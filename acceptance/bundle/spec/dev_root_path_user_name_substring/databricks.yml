@@ -1,0 +1,8 @@
+bundle:
+  name: test-bundle
+
+targets:
+  dev:
+    mode: development
+    workspace:
+      root_path: /Workspace/Users/someone/tester-tests

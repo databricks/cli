@@ -1,0 +1,52 @@
+
+>>> [CLI] shares create sales --comment "Monthly sales"
+{
+  "comment": "Monthly sales",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "name": "sales",
+  "owner": "[USERNAME]",
+  "updated_at": [UNIX_TIME_MILLIS][0],
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] shares create --json '{"name":"inventory","storage_root":"s3://example/root"}'
+{
+  "created_at": [UNIX_TIME_MILLIS][1],
+  "created_by": "[USERNAME]",
+  "name": "inventory",
+  "owner": "[USERNAME]",
+  "storage_root": "s3://example/root",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] shares create sales
+Error: Share 'sales' already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //shares
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/shares",
+  "body": {
+    "comment": "Monthly sales",
+    "name": "sales"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/shares",
+  "body": {
+    "name": "inventory",
+    "storage_root": "s3://example/root"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/shares",
+  "body": {
+    "name": "sales"
+  }
+}

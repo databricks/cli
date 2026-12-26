@@ -93,6 +93,13 @@ For every new type, function, flag, env var, config field, or code path:
   it do something (a file, a directory, an API response, a config value) and
   confirm that input can still be produced at `TARGET`. A mechanism whose
   trigger no longer exists is a finding.
+- When the change touches a resource in `bundle/direct/dresources`, read that
+  directory's `README.md`, "Partial progress". Each step that may fail or take
+  long after the resource exists needs a `dresources.Progress` call before it.
+  For each such step of `DoCreate`, and for a failed or skipped `WaitAfterCreate`
+  (the `StateBeforeWait` state), check that when the next plan schedules an
+  update from the state it leaves, `DoUpdate` finishes the resource and is
+  idempotent: the framework never repeats the create of a recorded resource.
 - When the change configures a pinned third-party action or tool, read that
   tool's README or source at the pinned version
   (`gh api repos/<owner>/<repo>/contents/README.md?ref=<sha>`) and verify
@@ -146,6 +153,21 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    reason to answer "yes".
    Table: `line | input that reaches it | what happens without the change |
    should it fail?`
+   Then list each place the change turns a failure into something else: a
+   fallback, a `nil` or `false` return, a default after a parse error, a
+   flag it ignores, a wait that cannot see the process exit. Write down what
+   the caller sees. A 5xx, timeout or parse error that reads as success or
+   as a definite "no" is a bug when the caller acts on it, for example by
+   deleting a marker or skipping a step, unless pass 1's BASE comparison
+   makes it a design question. For each early return on a failure
+   branch, list what the success path records, unlocks or deletes, and
+   check that the failure path does it too, on a context the failure did
+   not cancel. For each new or changed retry, list the calls it replays and
+   the total wait. A write whose response can be lost needs a read-back,
+   not a replay, unless pass 1's BASE comparison makes it a design
+   question. The total wait must stay under the caller's timeout.
+   Table: `line | failure | what the caller sees | what the failure path
+   skips | replayed calls, total wait vs timeout`
 5. **Sibling routes check the same things.** Find the routes in the change
    that accept, select or process the same kind of object differently (for
    example create vs update, matched by value vs named explicitly, deploy vs
@@ -284,9 +306,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      and the latest release, so, for a fix in the CLI binary, a test under
      `regression=` fails without the fix, one under `unreleased=` fails
      without it only when the fix is already on main, and one under
-     `coverage=` passes without it unless the fix is already released. Revert
-     the fix locally and run the test only when the report cannot tell: a
-     unit test, a test it did not select, a released fix, a fix with several
+     `coverage=` passes without it unless the fix is already released. A test
+     under `skipped=` did not run on the branch, so the report says nothing
+     about it. Revert the fix locally and run the test only when the report
+     cannot tell: a unit test, a test it did not select or that it lists under
+     `skipped=`, a released fix, a fix with several
      parts (the main column reverts them all at once), or, for a test under
      `coverage=` or `unreleased=` (both pass with main's CLI), a fix in code
      that the test runs from the branch outside the CLI binary: `acceptance/`
@@ -477,6 +501,15 @@ short list if there are several.
    heading, `### path:LINE (reply to <thread URL>)`, with LINE from
    `TARGET`, since the thread's line may be on an older commit. Don't open
    a new thread per layer.
+6. Decide which threads stay open. A thread is open while its point still
+   holds at TARGET and nobody has answered it. A reply with a reason the
+   maintainers accepted answers it, and so does a commit that fixes it, with
+   or without a reply. Bot threads count like any other, and any open
+   thread that is a nit gets no step 5 follow-up and is not repeated. A
+   point that only an earlier review's body makes has no thread, so it
+   cannot be an open thread. Do not repeat it inline. Name it in one body
+   line when it still holds at TARGET, is not a nit, and the description
+   does not already answer it.
 
 ## 5. Output
 

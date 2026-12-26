@@ -1,0 +1,100 @@
+
+=== create with flags
+
+>>> [CLI] account groups-v2 create --display-name analysts --external-id ext-1 --id 42 | tee LOG.analysts
+{
+  "displayName": "analysts",
+  "externalId": "ext-1",
+  "id": "[ANALYSTS_ID]"
+}
+
+=== create with --json
+
+>>> [CLI] account groups-v2 create --json '{"displayName": "engineers", "members": [{"value": "100", "display": "member"}], "roles": [{"value": "account_admin"}], "meta": {"resourceType": "Group"}}' | tee LOG.engineers
+{
+  "displayName": "engineers",
+  "id": "[ENGINEERS_ID]",
+  "members": [
+    {
+      "display": "member",
+      "value": "100"
+    }
+  ],
+  "meta": {
+    "resourceType": "Group"
+  },
+  "roles": [
+    {
+      "value": "account_admin"
+    }
+  ]
+}
+
+=== --json sets its keys over the flags
+
+>>> [CLI] account groups-v2 create --display-name from-flag --external-id from-flag --json '{"displayName": "from-json"}' | tee LOG.from-json
+{
+  "displayName": "from-json",
+  "externalId": "from-flag",
+  "id": "[FROM_JSON_ID]"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] account groups-v2 create --json '{"displayName": "unknown", "not_a_field": true}' | tee LOG.unknown
+Warning: unknown field: not_a_field
+  in (inline):1:29
+
+{
+  "displayName": "unknown",
+  "id": "[UNKNOWN_ID]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "body": {
+    "displayName": "analysts",
+    "externalId": "ext-1",
+    "id": "42"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "body": {
+    "displayName": "engineers",
+    "members": [
+      {
+        "display": "member",
+        "value": "100"
+      }
+    ],
+    "meta": {
+      "resourceType": "Group"
+    },
+    "roles": [
+      {
+        "value": "account_admin"
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "body": {
+    "displayName": "from-json",
+    "externalId": "from-flag"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "body": {
+    "displayName": "unknown"
+  }
+}

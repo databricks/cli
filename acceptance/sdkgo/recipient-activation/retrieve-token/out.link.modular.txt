@@ -1,0 +1,1 @@
+Error: No API found for 'GET /unity-catalog/public/data_sharing_activation/http:/[DATABRICKS_HOST]/delta_sharing/retrieve_config.html?[EXPIRING_ACTIVATION_TOKEN]'

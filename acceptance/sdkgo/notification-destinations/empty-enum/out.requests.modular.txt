@@ -1,0 +1,2 @@
+{"method": "GET", "path": "/api/2.0/notification-destinations/empty"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"service_now": {"url": "https://now.test/task"}}}}

@@ -1,0 +1,5 @@
+title "a dedicated update that fails lists its events"
+trace musterr $CLI air serve -f serve.yaml --watch
+
+title "a dedicated update that fails lists its events (json)"
+trace musterr $CLI air serve -f serve.yaml --watch -o json

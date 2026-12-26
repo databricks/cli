@@ -1,6 +1,6 @@
 
->>> [CLI] bundle sync --output text
-Action: PUT: .gitignore, anchored-patterns/data/c.txt, anchored-patterns/databricks.yml, anchored-patterns/logs, anchored-patterns/my_folder/a.txt, anchored-patterns/nested/data/d.txt, anchored-patterns/nested/my_folder/b.txt, anchored-patterns/out.test.toml, databricks.yml, dryrun/databricks.yml, dryrun/out.test.toml, ignored-folder/folder1/script.py, ignored-folder/script.py, replace-node-type/bom.sql, replace-node-type/databricks.yml.tmpl, replace-node-type/out.test.toml, replace-node-type/plain.sql, upload-504/databricks.yml, upload-504/out.test.toml, zip-extract/archive.zip, zip-extract/archive_v2.zip, zip-extract/databricks.yml.tmpl, zip-extract/out.test.toml
+>>> [CLI] bundle sync --output text | sort
+Action: PUT: .gitignore, anchored-patterns/data/c.txt, anchored-patterns/databricks.yml, anchored-patterns/logs, anchored-patterns/my_folder/a.txt, anchored-patterns/nested/data/d.txt, anchored-patterns/nested/my_folder/b.txt, anchored-patterns/out.test.toml, databricks.yml, dryrun/databricks.yml, dryrun/out.test.toml, exclude-symlinked-path/databricks.yml, exclude-symlinked-path/out.test.toml, exclude-symlinked-path/shared/a.py, exclude-symlinked-path/shared/data.csv, ignored-folder/folder1/script.py, ignored-folder/script.py, replace-node-type/bom.sql, replace-node-type/databricks.yml.tmpl, replace-node-type/out.test.toml, replace-node-type/plain.sql, unreadable-ignored-dir/databricks.yml, unreadable-ignored-dir/main.py, unreadable-ignored-dir/out.test.toml, upload-504/databricks.yml, upload-504/out.test.toml, zip-extract/archive.zip, zip-extract/archive_v2.zip, zip-extract/databricks.yml.tmpl, zip-extract/out.test.toml
 Initial Sync Complete
 Uploaded .gitignore
 Uploaded anchored-patterns/data
@@ -18,6 +18,11 @@ Uploaded databricks.yml
 Uploaded dryrun
 Uploaded dryrun/databricks.yml
 Uploaded dryrun/out.test.toml
+Uploaded exclude-symlinked-path/databricks.yml
+Uploaded exclude-symlinked-path/out.test.toml
+Uploaded exclude-symlinked-path/shared
+Uploaded exclude-symlinked-path/shared/a.py
+Uploaded exclude-symlinked-path/shared/data.csv
 Uploaded ignored-folder/folder1
 Uploaded ignored-folder/folder1/script.py
 Uploaded ignored-folder/script.py
@@ -26,6 +31,10 @@ Uploaded replace-node-type/bom.sql
 Uploaded replace-node-type/databricks.yml.tmpl
 Uploaded replace-node-type/out.test.toml
 Uploaded replace-node-type/plain.sql
+Uploaded unreadable-ignored-dir
+Uploaded unreadable-ignored-dir/databricks.yml
+Uploaded unreadable-ignored-dir/main.py
+Uploaded unreadable-ignored-dir/out.test.toml
 Uploaded upload-504
 Uploaded upload-504/databricks.yml
 Uploaded upload-504/out.test.toml

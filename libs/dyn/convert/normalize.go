@@ -26,20 +26,27 @@ const (
 	// ToTyped, which force-sends it, and the backend rejects it (e.g.
 	// "'' is not a valid cluster policy ID").
 	DropEmptyStrings
+
+	// OmitValues leaves the input values out of diagnostic messages, for input that may
+	// hold a secret.
+	OmitValues
 )
 
 type normalizeOptions struct {
 	includeMissingFields bool
 	dropEmptyStrings     bool
+	omitValues           bool
+}
+
+// quote returns the quoted value for a diagnostic message, or "the value" with OmitValues.
+func (n normalizeOptions) quote(v any) string {
+	if n.omitValues {
+		return "the value"
+	}
+	return fmt.Sprintf("%q", fmt.Sprint(v))
 }
 
 func Normalize(dst any, src dyn.Value, opts ...NormalizeOption) (dyn.Value, diag.Diagnostics) {
-	return NormalizeAt(dst, src, dyn.EmptyPath, opts...)
-}
-
-// NormalizeAt is [Normalize] for src at path in a larger value, so the paths of its
-// warnings start with path.
-func NormalizeAt(dst any, src dyn.Value, path dyn.Path, opts ...NormalizeOption) (dyn.Value, diag.Diagnostics) {
 	var n normalizeOptions
 	for _, opt := range opts {
 		switch opt {
@@ -47,10 +54,12 @@ func NormalizeAt(dst any, src dyn.Value, path dyn.Path, opts ...NormalizeOption)
 			n.includeMissingFields = true
 		case DropEmptyStrings:
 			n.dropEmptyStrings = true
+		case OmitValues:
+			n.omitValues = true
 		}
 	}
 
-	return n.normalizeType(reflect.TypeOf(dst), src, []reflect.Type{}, path)
+	return n.normalizeType(reflect.TypeOf(dst), src, []reflect.Type{}, dyn.EmptyPath)
 }
 
 func (n normalizeOptions) normalizeType(typ reflect.Type, src dyn.Value, seen []reflect.Type, path dyn.Path) (dyn.Value, diag.Diagnostics) {
@@ -134,10 +143,11 @@ func isAnchorContainer(v dyn.Value) bool {
 	return true
 }
 
-// UnknownFieldWarning is the warning for key, a field that the struct at path doesn't
+// unknownFieldWarning is the warning for key, a field that the struct at path doesn't
 // have. hasValueFrom reports whether the struct has a value_from field, which a
-// valueFrom key gets a more helpful message for.
-func UnknownFieldWarning(key dyn.Value, hasValueFrom bool, path dyn.Path) diag.Diagnostic {
+// valueFrom key gets a more helpful message for. The texts are repeated in
+// libs/sdkgo/normalize.go; keep them in sync.
+func unknownFieldWarning(key dyn.Value, hasValueFrom bool, path dyn.Path) diag.Diagnostic {
 	name := key.MustString()
 	if name == "valueFrom" && hasValueFrom {
 		return diag.Diagnostic{
@@ -172,7 +182,7 @@ func (n normalizeOptions) normalizeStruct(typ reflect.Type, src dyn.Value, seen 
 			if !ok {
 				if !isAnchorContainer(pv) {
 					_, hasValueFrom := info.Fields["value_from"]
-					diags = diags.Append(UnknownFieldWarning(pk, hasValueFrom, path))
+					diags = diags.Append(unknownFieldWarning(pk, hasValueFrom, path))
 				}
 				continue
 			}
@@ -309,9 +319,14 @@ func (n normalizeOptions) normalizeSlice(typ reflect.Type, src dyn.Value, seen [
 	switch src.Kind() {
 	case dyn.KindSequence:
 		out := make([]dyn.Value, 0, len(src.MustSequence()))
-		for _, v := range src.MustSequence() {
+		for i, v := range src.MustSequence() {
 			// Normalize the value according to the slice element type.
-			v, err := n.normalizeType(typ.Elem(), v, seen, path.Append(dyn.Index(len(out))))
+			// The path names the element's index in src, not in out, so a diagnostic still
+			// points at the right element after earlier ones were dropped in this call.
+			// Elements dropped by an earlier Normalize of the same value (bundle config is
+			// normalized at load and again after variable resolution) are not in src, so
+			// such a path is off by their count; the diagnostic's location stays right.
+			v, err := n.normalizeType(typ.Elem(), v, seen, path.Append(dyn.Index(i)))
 			if err != nil {
 				diags = diags.Extend(err)
 				// Skip the element if it cannot be normalized.
@@ -340,6 +355,9 @@ func (n normalizeOptions) normalizeSlice(typ reflect.Type, src dyn.Value, seen [
 	return dyn.InvalidValue, diags.Append(typeMismatch(dyn.KindSequence, src, path))
 }
 
+// The scalar rules of normalizeString, normalizeBool, normalizeInt and normalizeFloat are
+// repeated in libs/sdkgo/normalize.go, which doesn't import this package. Keep them in
+// sync; TestNormalizeMessageMatchesClassic in libs/sdkgo compares the two.
 func (n normalizeOptions) normalizeString(typ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
@@ -407,7 +425,7 @@ func (n normalizeOptions) normalizeInt(typ reflect.Type, src dyn.Value, path dyn
 		if src.MustFloat() != float64(out) {
 			return dyn.InvalidValue, diags.Append(diag.Diagnostic{
 				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf(`cannot accurately represent "%g" as integer due to precision loss`, src.MustFloat()),
+				Summary:   fmt.Sprintf(`cannot accurately represent %s as integer due to precision loss`, n.quote(strconv.FormatFloat(src.MustFloat(), 'g', -1, 64))),
 				Locations: []diag.Location{src.Location()},
 				Paths:     dyn.ToStructPaths(path),
 			})
@@ -424,7 +442,7 @@ func (n normalizeOptions) normalizeInt(typ reflect.Type, src dyn.Value, path dyn
 
 			return dyn.InvalidValue, diags.Append(diag.Diagnostic{
 				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf("cannot parse %q as an integer", src.MustString()),
+				Summary:   fmt.Sprintf("cannot parse %s as an integer", n.quote(src.MustString())),
 				Locations: []diag.Location{src.Location()},
 				Paths:     dyn.ToStructPaths(path),
 			})
@@ -451,7 +469,7 @@ func (n normalizeOptions) normalizeFloat(typ reflect.Type, src dyn.Value, path d
 		if src.MustInt() != int64(out) {
 			return dyn.InvalidValue, diags.Append(diag.Diagnostic{
 				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf(`cannot accurately represent "%d" as floating point number due to precision loss`, src.MustInt()),
+				Summary:   fmt.Sprintf(`cannot accurately represent %s as floating point number due to precision loss`, n.quote(src.MustInt())),
 				Locations: []diag.Location{src.Location()},
 				Paths:     dyn.ToStructPaths(path),
 			})
@@ -468,7 +486,7 @@ func (n normalizeOptions) normalizeFloat(typ reflect.Type, src dyn.Value, path d
 
 			return dyn.InvalidValue, diags.Append(diag.Diagnostic{
 				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf("cannot parse %q as a floating point number", src.MustString()),
+				Summary:   fmt.Sprintf("cannot parse %s as a floating point number", n.quote(src.MustString())),
 				Locations: []diag.Location{src.Location()},
 				Paths:     dyn.ToStructPaths(path),
 			})

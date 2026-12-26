@@ -1245,16 +1245,49 @@ func TestNormalizeStatusMessage(t *testing.T) {
 		raw  string
 		want string
 	}{
-		{"STATUS: Waiting for GPU capacity.", "Waiting for GPU capacity..."},
-		{"STATUS:Waiting for GPU capacity", "Waiting for GPU capacity..."},
-		{"STATUS: Waiting for GPU compute capacity to become available", waitingForComputeStatus},
-		{"status: provisioning", "provisioning..."}, // type match is case-insensitive
-		{"STATUS: done...", "done..."},              // trailing dots collapse to one "..."
-		{"INFO: not a status", ""},                  // other type ignored
-		{"no type prefix", ""},
-		{"STATUS:", ""},    // empty payload
-		{"STATUS:   ", ""}, // whitespace-only payload
-		{"", ""},
+		{
+			raw:  "STATUS: Waiting for GPU capacity.",
+			want: "Waiting for GPU capacity...",
+		},
+		{
+			raw:  "STATUS:Waiting for GPU capacity",
+			want: "Waiting for GPU capacity...",
+		},
+		{
+			raw:  "STATUS: Waiting for GPU compute capacity to become available",
+			want: waitingForComputeStatus,
+		},
+		{
+			// The type match is case-insensitive.
+			raw:  "status: provisioning",
+			want: "provisioning...",
+		},
+		{
+			// Trailing dots collapse to one "...".
+			raw:  "STATUS: done...",
+			want: "done...",
+		},
+		{
+			// Another type is ignored.
+			raw: "INFO: not a status",
+		},
+		{
+			raw: "no type prefix",
+		},
+		{
+			// An empty payload.
+			raw: "STATUS:",
+		},
+		{
+			// A whitespace-only payload.
+			raw: "STATUS:   ",
+		},
+		{},
+		{
+			// Escape sequences and control characters are dropped.
+			raw:  "STATUS: \x1b[2JWaiting for GPU\x07 capacity",
+			want: "Waiting for GPU capacity...",
+		},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, normalizeStatusMessage(tt.raw), "raw=%q", tt.raw)

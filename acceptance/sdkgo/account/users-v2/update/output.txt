@@ -1,0 +1,15 @@
+
+>>> [CLI] account users-v2 update 1234 --json '{"userName": "someone@example.com", "displayName": "Someone", "active": true}'
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Users/1234",
+  "body": {
+    "active": true,
+    "displayName": "Someone",
+    "userName": "someone@example.com"
+  }
+}

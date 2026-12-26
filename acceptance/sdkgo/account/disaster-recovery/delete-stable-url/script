@@ -1,0 +1,4 @@
+trace $CLI account disaster-recovery delete-stable-url accounts/abc-123/stable-urls/url-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

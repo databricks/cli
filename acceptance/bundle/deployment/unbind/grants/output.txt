@@ -7,7 +7,7 @@ Created schemas.schema_1.grants
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] grants get schema main.test-schema-[UNIQUE_NAME] --output json
+>>> [CLI] grants get schema main.test-schema-[UNIQUE_NAME] --output json | jq '.privilege_assignments[] | select(.principal == "account users")'
 {
   "principal": "account users",
   "privileges": [
@@ -18,7 +18,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deployment unbind schema_1
 
->>> [CLI] bundle deploy --var suffix=another
+>>> [CLI] bundle deploy --var "suffix=another"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created schemas.schema_1
 Created schemas.schema_1.grants
@@ -27,7 +27,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Grants should be the same as before unbind
 
->>> [CLI] grants get schema main.test-schema-[UNIQUE_NAME] --output json
+>>> [CLI] grants get schema main.test-schema-[UNIQUE_NAME] --output json | jq '.privilege_assignments[] | select(.principal == "account users")'
 {
   "principal": "account users",
   "privileges": [

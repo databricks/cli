@@ -10,7 +10,7 @@ Created schemas.src.grants
 Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> jq .state | map_values(.depends_on) .databricks/bundle/default/resources.json
+>>> jq '.state | map_values(.depends_on)' ".databricks/bundle/default/resources.json"
 {
   "resources.pipelines.load": [
     {
@@ -40,7 +40,7 @@ Updated schemas.src.grants
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 2 unchanged
 
->>> jq .state | map_values(.depends_on) .databricks/bundle/default/resources.json
+>>> jq '.state | map_values(.depends_on)' ".databricks/bundle/default/resources.json"
 {
   "resources.apps.app": [
     {

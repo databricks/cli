@@ -1,0 +1,19 @@
+# The flag keeps the U2M path for targets that use `databricks auth login`.
+setup_test_profile
+setup_test_token_cache
+unset DATABRICKS_AUTH_TYPE DATABRICKS_CLIENT_ID DATABRICKS_CLIENT_SECRET
+unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN SYSTEM_ACCESSTOKEN
+
+title "A profile with auth_type = databricks-cli"
+trace $CLI auth token --profile test-profile --experimental-all-auth-types | gron.py | grep access_token
+
+title "A profile without auth attributes keeps the U2M path"
+cat > "./home/.databrickscfg" <<ENDCFG
+[test-profile]
+host = $DATABRICKS_HOST_ORIG
+ENDCFG
+trace $CLI auth token --profile test-profile --experimental-all-auth-types | gron.py | grep access_token
+
+title "A host without credentials keeps the U2M error, which older SDKs depend on"
+rm ./home/.databrickscfg ./home/.databricks/token-cache.json
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" musterr $CLI auth token --experimental-all-auth-types

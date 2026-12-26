@@ -1,0 +1,18 @@
+
+>>> musterr [CLI] vector-search-indexes delete-data-vector-index main.default.docs \
+    --json '{"primary_keys": ["a", "c"]}'
+Warning: unknown field: primary_keys
+  in (inline):1:3
+
+Error: At least one primary key is required
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/indexes
+{
+  "method": "DELETE",
+  "path": "/api/2.0/vector-search/indexes/main.default.docs/delete-data"
+}
+
+=== Remaining rows
+3

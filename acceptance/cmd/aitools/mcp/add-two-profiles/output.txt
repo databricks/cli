@@ -8,7 +8,7 @@ Agents (named with --agents): claude-code
 genie_one_mcp-logfood  system.ai.genie_one_mcp
   claude-code  installed  [TEST_TMP_DIR]/home/.claude.json
 
->>> [CLI] aitools mcp add --profile dogfood --names system.ai.genie_one_mcp --agents claude-code --output json
+>>> [CLI] aitools mcp add --profile dogfood --names system.ai.genie_one_mcp --agents claude-code --output json | jq '{profile, servers: [.servers[] | {name, agents: [.agents[] | {name, status}]}]}'
 {
   "profile": "dogfood",
   "servers": [
@@ -26,7 +26,7 @@ genie_one_mcp-logfood  system.ai.genie_one_mcp
 
 === Both entries are in the Claude Code config
 
->>> jq .mcpServers | keys home/.claude.json
+>>> jq '.mcpServers | keys' home/.claude.json
 [
   "genie_one_mcp-dogfood",
   "genie_one_mcp-logfood"
@@ -34,7 +34,7 @@ genie_one_mcp-logfood  system.ai.genie_one_mcp
 
 === State holds one entry per profile
 
->>> jq .mcp | [.servers[] | {name, profile, agents: (.agents | keys)}] home/.databricks/aitools/skills/.state.json
+>>> jq '.mcp | [.servers[] | {name, profile, agents: (.agents | keys)}]' home/.databricks/aitools/skills/.state.json
 [
   {
     "name": "genie_one_mcp-logfood",

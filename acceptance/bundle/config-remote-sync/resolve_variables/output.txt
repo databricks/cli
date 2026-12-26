@@ -138,7 +138,7 @@ Resource: resources.pipelines.my_pipeline
 
 === Telemetry
 
->>> print_requests.py //telemetry-ext
+>>> print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | del(.engine) | .state_resource_ids.resource_job_ids |= length'
 {
   "save": true,
   "changes_total": 20,

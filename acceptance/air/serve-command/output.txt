@@ -1,0 +1,148 @@
+
+=== a dry run says the command would start the model server
+
+>>> [CLI] air serve -f serve.yaml --dry-run
+Dry run: would serve version 3 of main.models.qwen on endpoint qwen-chat. Without compute in the config:
+  An endpoint that serves one version of main.models.qwen on the same kind of compute keeps its compute.
+  A new endpoint, or one serving nothing, gets the default for the version's kind:
+    GPU_1xA10 with 1 replica for a version registered with a command.
+    600 model units in latency_sensitive mode for a checkpoint registered without engine.
+    CPU with 1 replica for any other version.
+  Serving refuses an endpoint that serves another model, or more than one version of main.models.qwen.
+  Serving also refuses one that serves main.models.qwen on the other kind of compute: dedicated inference or replicas.
+  When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing the endpoint.
+  Serving checks that the version can run on the endpoint's compute.
+Dry run: engine.command would start the model server, in place of the command the version was registered with. Serving checks that the version was registered with one.
+Dry run: configuration for endpoint "qwen-chat" is valid; nothing was changed.
+
+=== the JSON plan has the engine block
+
+>>> [CLI] air serve -f serve.yaml --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "status": "DRY_RUN_OK",
+    "dry_run": true,
+    "plan": {
+      "uc_model": "main.models.qwen",
+      "endpoint_name": "qwen-chat",
+      "model_version": "3",
+      "engine": {
+        "command": "python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080"
+      },
+      "default_compute": {
+        "command": {
+          "gpu": {
+            "accelerator_type": "GPU_1xA10",
+            "min_replicas": 1,
+            "max_replicas": 1
+          }
+        },
+        "dedicated": {
+          "mode": "latency_sensitive",
+          "model_units": {
+            "min_units": 600,
+            "max_units": 600
+          }
+        },
+        "other": {
+          "gpu": {
+            "accelerator_type": "CPU",
+            "min_replicas": 1,
+            "max_replicas": 1
+          }
+        }
+      }
+    }
+  }
+}
+
+=== an engine with no value is refused, not read as no engine
+
+>>> musterr [CLI] air serve -f engine-empty.yaml --dry-run
+Error: engine is empty: set engine.command, or remove engine to start the command the version was registered with
+
+=== engine.command replaces the registered command
+
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3 --override "engine.command=python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080"
+Override: setting engine.command to python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080
+Serving version 3 of main.models.qwen on endpoint qwen-chat, started by engine.command in place of the command it was registered with
+Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, started by engine.command, with no other environment variables.
+Endpoint qwen-chat is updating to serve version 3 of main.models.qwen, at [DATABRICKS_URL]/serving-endpoints/qwen-chat/invocations once it's ready. To wait for it, run:
+  databricks air serve --override 'engine.command=python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080' --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3 --watch
+
+>>> print_requests.py //serving-endpoints
+{
+  "method": "PUT",
+  "path": "/api/2.0/serving-endpoints/qwen-chat/config",
+  "body": {
+    "served_entities": [
+      {
+        "entity_name": "main.models.qwen",
+        "entity_version": "3",
+        "environment_vars": {
+          "DATABRICKS_SERVING_CUSTOM_ENTRYPOINT_OVERRIDE": "python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080"
+        },
+        "max_provisioned_concurrency": 4,
+        "min_provisioned_concurrency": 4,
+        "scale_to_zero_enabled": false,
+        "workload_type": "GPU_MEDIUM"
+      }
+    ]
+  }
+}
+
+=== a run without engine.command goes back to the registered command
+
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3
+Serving version 3 of main.models.qwen on endpoint qwen-chat
+Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, started as it was registered, not by the command the endpoint has now, with no environment variables.
+Endpoint qwen-chat is updating to serve version 3 of main.models.qwen, at [DATABRICKS_URL]/serving-endpoints/qwen-chat/invocations once it's ready. To wait for it, run:
+  databricks air serve --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3 --watch
+
+>>> print_requests.py //serving-endpoints
+{
+  "method": "PUT",
+  "path": "/api/2.0/serving-endpoints/qwen-chat/config",
+  "body": {
+    "served_entities": [
+      {
+        "entity_name": "main.models.qwen",
+        "entity_version": "3",
+        "max_provisioned_concurrency": 4,
+        "min_provisioned_concurrency": 4,
+        "scale_to_zero_enabled": false,
+        "workload_type": "GPU_MEDIUM"
+      }
+    ]
+  }
+}
+
+=== a workspace that leaves the command out of the update is reported
+
+>>> musterr [CLI] air serve -f serve.yaml --endpoint-name qwen-registered
+Serving version 3 of main.models.qwen on endpoint qwen-registered, started by engine.command in place of the command it was registered with
+Warning: updating endpoint qwen-registered replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, started by engine.command, with no other environment variables.
+Error: serving version 3 of main.models.qwen on endpoint qwen-registered failed: endpoint qwen-registered took version 3 of main.models.qwen without engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet, so the endpoint is set to start the command the version was registered with. Run air serve without engine to keep that, or register a version with the command you want and serve it without engine
+
+>>> print_requests.py //serving-endpoints
+{
+  "method": "PUT",
+  "path": "/api/2.0/serving-endpoints/qwen-registered/config",
+  "body": {
+    "served_entities": [
+      {
+        "entity_name": "main.models.qwen",
+        "entity_version": "3",
+        "environment_vars": {
+          "DATABRICKS_SERVING_CUSTOM_ENTRYPOINT_OVERRIDE": "python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080"
+        },
+        "max_provisioned_concurrency": 4,
+        "min_provisioned_concurrency": 4,
+        "scale_to_zero_enabled": false,
+        "workload_type": "GPU_MEDIUM"
+      }
+    ]
+  }
+}

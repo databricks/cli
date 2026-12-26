@@ -26,7 +26,7 @@ Cursor may ask you to approve user-server. Run: cursor-agent mcp enable user-ser
 
 === The user's entry that was not replaced is intact
 
->>> jq .mcpServers["genie_one_mcp-dogfood"] home/.cursor/mcp.json
+>>> jq '.mcpServers["genie_one_mcp-dogfood"]' home/.cursor/mcp.json
 {
   "command": "users-own",
   "args": [

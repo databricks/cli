@@ -1,0 +1,30 @@
+
+>>> [CLI] lakeview update [DASHBOARD_A_ID] --json "{\"dashboard_id\": \"[DASHBOARD_B_ID]\", \"display_name\": \"renamed\"}"
+{
+  "create_time": "[TIMESTAMP]",
+  "dashboard_id": "[DASHBOARD_A_ID]",
+  "display_name": "renamed",
+  "etag": "80611981",
+  "lifecycle_state": "ACTIVE",
+  "parent_path": "/Users/[USERNAME]",
+  "path": "/Users/[USERNAME]/renamed.lvdash.json",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== An update without --json
+
+>>> [CLI] lakeview update [DASHBOARD_A_ID] --display-name flags-only
+{
+  "create_time": "[TIMESTAMP]",
+  "dashboard_id": "[DASHBOARD_A_ID]",
+  "display_name": "flags-only",
+  "etag": "80611982",
+  "lifecycle_state": "ACTIVE",
+  "parent_path": "/Users/[USERNAME]",
+  "path": "/Users/[USERNAME]/flags-only.lvdash.json",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //lakeview &> out.requests.[SDK].txt

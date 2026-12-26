@@ -19,3 +19,7 @@ trace retry $CLI lakeview get $DASHBOARD_ID | jq '{lifecycle_state, parent_path}
 trace $CLI bundle destroy --auto-approve
 
 trace $CLI lakeview get $DASHBOARD_ID | jq '{lifecycle_state, parent_path}'
+
+# Trashing it again returns 404 NOT_FOUND. A destroy whose trash lands but times out relies on
+# this: its retry gets the 404 and counts the delete as done.
+trace musterr $CLI lakeview trash $DASHBOARD_ID

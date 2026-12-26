@@ -80,13 +80,19 @@ func aiRuntimeTaskOutput(ctx context.Context, w *databricks.WorkspaceClient, run
 	return out
 }
 
+// latestTaskRunID is the run ID of the last of tasks, the run's latest retry, or 0 if there are
+// none yet.
+func latestTaskRunID(tasks []jobs.RunTask) int64 {
+	if len(tasks) == 0 {
+		return 0
+	}
+	return tasks[len(tasks)-1].RunId
+}
+
 // latestTaskOutput fetches the output of the last of tasks, the run's latest
 // retry (see aiRuntimeTaskOutputForTask).
 func latestTaskOutput(ctx context.Context, w *databricks.WorkspaceClient, tasks []jobs.RunTask) (*jobs.AiRuntimeTaskOutput, error) {
-	if len(tasks) == 0 {
-		return nil, nil
-	}
-	return aiRuntimeTaskOutputForTask(ctx, w, tasks[len(tasks)-1].RunId)
+	return aiRuntimeTaskOutputForTask(ctx, w, latestTaskRunID(tasks))
 }
 
 // mlflowIDsForTask fetches a task run's MLflow experiment and run IDs from
@@ -107,7 +113,7 @@ func aiRuntimeTaskOutputForTask(ctx context.Context, w *databricks.WorkspaceClie
 
 	out, err := w.Jobs.GetRunOutputByRunId(ctx, taskRunID)
 	if err != nil {
-		log.Debugf(ctx, "air: could not fetch run output for MLflow link: %v", err)
+		log.Debugf(ctx, "air: could not fetch run output of task run %d: %v", taskRunID, err)
 		return nil, err
 	}
 

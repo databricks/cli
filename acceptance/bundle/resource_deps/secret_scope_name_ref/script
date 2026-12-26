@@ -1,0 +1,15 @@
+trace $CLI bundle validate -o json | jq '.resources.secret_scopes'
+
+# Badness: the reference in secret_scopes.scope.name is never resolved: the scope has no dependency
+# on jobs.foo and new_state.scope keeps the literal "${resources.jobs.foo.name}-scope", while
+# jobs.bar with the same reference depends on jobs.foo (out.plan.json). Expected: the scope
+# depends on jobs.foo and new_state.scope is "my-job-scope".
+# (https://github.com/databricks/cli/issues/9460, OSS-799)
+$CLI bundle plan -o json | plan_filter.py > out.plan.json
+trace plan_filter.py resources.secret_scopes.scope < out.plan.json
+
+# Badness: deploy sends the unresolved reference text as the scope name; jobs.bar is created as
+# "my-job-bar". Expected: the scope is created as "my-job-scope".
+# (https://github.com/databricks/cli/issues/9460, OSS-799)
+trace $CLI bundle deploy
+trace print_requests.py --sort //jobs/create //secrets/scopes | jq '{path, name: (.body.name // .body.scope)}'

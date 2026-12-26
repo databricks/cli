@@ -143,6 +143,36 @@ func TestServerFaultAfterHandlerKeepsTheHandlersEffect(t *testing.T) {
 	assert.Equal(t, int32(1), calls.Load())
 }
 
+func TestFaultRulesHandleRegistration(testingT *testing.T) {
+	for _, afterHandler := range []bool{false, true} {
+		testingT.Run(fmt.Sprintf("after_handler=%t", afterHandler), func(testingT *testing.T) {
+			rules := testserver.NewFaultRules()
+			body, err := json.Marshal(map[string]any{
+				"pattern":       "PATCH /dashboards/*",
+				"status_code":   http.StatusServiceUnavailable,
+				"body":          `{"error_code":"INJECTED"}`,
+				"offset":        1,
+				"times":         1,
+				"after_handler": afterHandler,
+				"body_contains": "intended",
+			})
+			require.NoError(testingT, err)
+			response := rules.HandleRegistration(testingT, testserver.Request{Token: "caller", Body: body})
+			assert.Equal(testingT, http.StatusOK, response.StatusCode)
+			assert.Empty(testingT, response.Body)
+			assert.Nil(testingT, rules.Check(http.MethodPatch, "/dashboards/1", "other", []byte("intended")))
+			assert.Nil(testingT, rules.Check(http.MethodPatch, "/dashboards/1", "caller", []byte("other")))
+			assert.Nil(testingT, rules.Check(http.MethodPatch, "/dashboards/1", "caller", []byte("intended")))
+			fault := rules.Check(http.MethodPatch, "/dashboards/1", "caller", []byte("intended"))
+			require.NotNil(testingT, fault)
+			assert.Equal(testingT, afterHandler, fault.AfterHandler)
+			assert.Equal(testingT, http.StatusServiceUnavailable, fault.StatusCode)
+			assert.Equal(testingT, `{"error_code":"INJECTED"}`, fault.Body)
+			assert.Nil(testingT, rules.Check(http.MethodPatch, "/dashboards/1", "caller", []byte("intended")))
+		})
+	}
+}
+
 // setTruncateTestFault registers a fault rule on server for the test's token through /__testserver/fault and
 // returns the endpoint's status.
 func setTruncateTestFault(t *testing.T, server *testserver.Server, rule map[string]any) int {
@@ -251,6 +281,44 @@ func TestServerFaultTruncateFailsTheTestWithoutABody(t *testing.T) {
 			assert.Equal(t, []string{"truncate fault on " + tc.method + " /item: the response has no body to cut"}, rt.errors)
 		})
 	}
+}
+
+func TestFaultRulesHandleRegistrationRejectsUnsupportedOptions(testingT *testing.T) {
+	for _, testCase := range []struct {
+		name      string
+		rule      map[string]any
+		wantError string
+	}{
+		{
+			name:      "truncate",
+			rule:      map[string]any{"pattern": "GET /item", "times": 1, "truncate": true},
+			wantError: "the proxy does not support truncate faults",
+		},
+		{
+			name:      "other host",
+			rule:      map[string]any{"pattern": "GET /item", "times": 1, "status_code": 503, "host": "storage"},
+			wantError: "unknown host storage",
+		},
+	} {
+		testingT.Run(testCase.name, func(testingT *testing.T) {
+			rules := testserver.NewFaultRules()
+			body, err := json.Marshal(testCase.rule)
+			require.NoError(testingT, err)
+			response := rules.HandleRegistration(testingT, testserver.Request{Token: "caller", Body: body})
+			assert.Equal(testingT, http.StatusBadRequest, response.StatusCode)
+			assert.JSONEq(testingT, fmt.Sprintf(`{"error":%q}`, testCase.wantError), string(response.Body))
+			assert.Nil(testingT, rules.Check(http.MethodGet, "/item", "caller", nil))
+		})
+	}
+}
+
+func TestFaultRulesHandleRegistrationInvalidJSON(testingT *testing.T) {
+	rules := testserver.NewFaultRules()
+	response := rules.HandleRegistration(testingT, testserver.Request{Body: []byte("{")})
+	assert.Equal(testingT, http.StatusBadRequest, response.StatusCode)
+	assert.Equal(testingT, "application/json", response.Headers.Get("Content-Type"))
+	assert.JSONEq(testingT, `{"error":"unexpected end of JSON input"}`, string(response.Body))
+	assert.Nil(testingT, rules.Check(http.MethodGet, "/", "", nil))
 }
 
 func TestServerFaultTruncateCutsAnEmptyBody(t *testing.T) {

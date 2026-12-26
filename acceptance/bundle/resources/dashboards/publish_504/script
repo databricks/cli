@@ -2,6 +2,7 @@
 # Windows; see the same workaround in acceptance/script.prepare.
 fault.py() { env -u MSYS_NO_PATHCONV "$(type -P fault.py)" "$@"; }
 print_requests.py() { env -u MSYS_NO_PATHCONV "$(type -P print_requests.py)" "$@"; }
+update_file.py() { env -u MSYS_NO_PATHCONV "$(type -P update_file.py)" "$@"; }
 
 # Every publish request carries the configured warehouse and embed_credentials.
 show_requests() {
@@ -16,6 +17,14 @@ trace $CLI bundle plan
 trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"
 
+title "The response to the publish after the create is cut off: deploy repeats the publish"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" truncate 0 1
+trace $CLI bundle deploy
+trace show_requests
+trace $CLI bundle plan
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+
 title "The publish after the create times out and the dashboard was not published: deploy repeats the publish"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 1 DEADLINE_EXCEEDED
 trace $CLI bundle deploy
@@ -24,16 +33,42 @@ trace $CLI bundle plan
 trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"
 
-title "Every publish attempt times out and so does the first cleanup: deploy trashes the dashboard and fails"
+title "Every publish attempt times out: deploy fails and keeps the dashboard in state as unpublished"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 3 DEADLINE_EXCEEDED
-fault.py --after-handler "DELETE /api/2.0/lakeview/dashboards/*" 504 0 1 DEADLINE_EXCEEDED
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace show_requests
 trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 
-title "The next deploy creates the dashboard again"
+title "The next deploy publishes the dashboard"
 trace $CLI bundle deploy
-trace show_requests
+# The plan and the remote-modification check read the dashboard concurrently, so sort the requests.
+trace show_requests | sort
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+
+title "Every publish attempt after an update times out: deploy fails and records the update's etag"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-renamed"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 3 DEADLINE_EXCEEDED
+trace musterr $CLI bundle deploy
+trace show_requests | sort
+trace $CLI bundle plan
+
+title "The next deploy publishes the renamed dashboard"
+trace $CLI bundle deploy
+trace show_requests | sort
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+
+title "The response to the publish after an update is cut off: deploy repeats the publish"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-cut"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" truncate 0 1
+trace $CLI bundle deploy
+trace show_requests | sort
+trace $CLI bundle plan
 trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"

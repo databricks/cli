@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -110,12 +112,20 @@ func (o *JobOptions) validatePipelineParams() (*jobs.PipelineParams, error) {
 	}
 
 	defaultErr := errors.New("job run argument --pipeline-params only supports `full_refresh=<bool>`")
-	v, ok := o.pipelineParams["full_refresh"]
-	if !ok {
-		return nil, defaultErr
+
+	// Only full_refresh is mapped into the request, so any other key would be dropped.
+	var unsupported []string
+	for k := range o.pipelineParams {
+		if k != "full_refresh" {
+			unsupported = append(unsupported, k)
+		}
+	}
+	if len(unsupported) > 0 {
+		slices.Sort(unsupported)
+		return nil, fmt.Errorf("%w, got: %s", defaultErr, strings.Join(unsupported, ", "))
 	}
 
-	b, err := strconv.ParseBool(v)
+	b, err := strconv.ParseBool(o.pipelineParams["full_refresh"])
 	if err != nil {
 		return nil, defaultErr
 	}

@@ -139,7 +139,7 @@ func TestResumeStaysByteExactUnderAResetStorm(t *testing.T) {
 
 	const chunks = 512
 	const chunkSize = 8 * 1024
-	var sent []byte
+	sent := make([]byte, 0, chunks*chunkSize)
 	for i := range chunks {
 		sent = append(sent, bytes.Repeat([]byte{byte('A' + i%26)}, chunkSize)...)
 	}

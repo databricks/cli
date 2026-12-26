@@ -1,0 +1,104 @@
+
+>>> [CLI] token-management create-obo-token "[APP_ID]" \
+    --comment "build token" --lifetime-seconds 3600
+{
+  "token_info": {
+    "autoscope_state": "AUTOSCOPE_STATE_DISABLED",
+    "comment": "build token",
+    "created_by_id": [USERID],
+    "created_by_username": "[USERNAME]",
+    "creation_time": [UNIX_TIME_MILLIS][0],
+    "expiry_time": [UNIX_TIME_MILLIS][1],
+    "owner_id": [OWNER_ID],
+    "token_id": "[UUID][0]",
+    "workspace_id": [WORKSPACE_ID]
+  },
+  "token_value": "test-token-[UUID][1]"
+}
+
+>>> [CLI] token-management create-obo-token "[APP_ID]" \
+    --autoscope-enabled --lifetime-seconds 7776000
+{
+  "token_info": {
+    "autoscope_state": "AUTOSCOPE_STATE_RUNNING",
+    "created_by_id": [USERID],
+    "created_by_username": "[USERNAME]",
+    "creation_time": [UNIX_TIME_MILLIS][2],
+    "expiry_time": [UNIX_TIME_MILLIS][3],
+    "owner_id": [OWNER_ID],
+    "token_id": "[UUID][2]",
+    "workspace_id": [WORKSPACE_ID]
+  },
+  "token_value": "test-token-[UUID][3]"
+}
+
+>>> [CLI] token-management create-obo-token --json "{
+    \"application_id\":\"[APP_ID]\",
+    \"lifetime_seconds\":7200,
+    \"scopes\":[\"jobs\"],
+    \"disable_autoscoping\":true
+}"
+{
+  "token_info": {
+    "autoscope_state": "AUTOSCOPE_STATE_USER_SELECTED",
+    "created_by_id": [USERID],
+    "created_by_username": "[USERNAME]",
+    "creation_time": [UNIX_TIME_MILLIS][4],
+    "disable_autoscoping": true,
+    "effective_scopes": [
+      "jobs"
+    ],
+    "expiry_time": [UNIX_TIME_MILLIS][5],
+    "owner_id": [OWNER_ID],
+    "scopes": [
+      "jobs"
+    ],
+    "token_id": "[UUID][4]",
+    "workspace_id": [WORKSPACE_ID]
+  },
+  "token_value": "test-token-[UUID][5]"
+}
+
+>>> musterr [CLI] token-management create-obo-token "[MISSING_ID]"
+Error: Service principal not found: [MISSING_ID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //token-management/
+{
+  "method": "POST",
+  "path": "/api/2.0/token-management/on-behalf-of/tokens",
+  "body": {
+    "application_id": "[APP_ID]",
+    "comment": "build token",
+    "lifetime_seconds": 3600
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/token-management/on-behalf-of/tokens",
+  "body": {
+    "application_id": "[APP_ID]",
+    "autoscope_enabled": true,
+    "lifetime_seconds": 7776000
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/token-management/on-behalf-of/tokens",
+  "body": {
+    "application_id": "[APP_ID]",
+    "disable_autoscoping": true,
+    "lifetime_seconds": 7200,
+    "scopes": [
+      "jobs"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/token-management/on-behalf-of/tokens",
+  "body": {
+    "application_id": "[MISSING_ID]"
+  }
+}

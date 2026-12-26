@@ -1,0 +1,17 @@
+title "update with a flag"
+trace $CLI account storage-credentials update metastore-1 cred --skip-validation
+
+title "update with --json"
+trace $CLI account storage-credentials update metastore-1 cred --json '{"credential_info": {"comment": "rotated", "owner": "admins", "aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/uc-2"}}}'
+
+title "--json names another metastore_id and name_arg than the arguments"
+trace $CLI account storage-credentials update metastore-1 cred --json '{"metastore_id": "metastore-2", "name_arg": "cred-2", "credential_info": {"comment": "rotated"}}'
+
+title "an unknown field in --json warns"
+trace $CLI account storage-credentials update metastore-1 cred --json '{"credential_info": {"comment": "rotated"}, "not_a_field": true}'
+
+title "a missing credential"
+trace musterr $CLI account storage-credentials update metastore-1 missing --skip-validation
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

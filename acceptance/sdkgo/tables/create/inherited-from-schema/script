@@ -1,0 +1,4 @@
+trace $CLI tables create mytable main default EXTERNAL DELTA s3://bucket/tables/mytable
+
+title "Recorded requests"
+trace print_requests.py //unity-catalog/tables

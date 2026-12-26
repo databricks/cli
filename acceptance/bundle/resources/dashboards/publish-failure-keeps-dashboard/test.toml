@@ -1,0 +1,17 @@
+Cloud = false
+RecordRequests = true
+
+Ignore = ["tmp.plan.json"]
+
+# Applying a saved plan must reach the same publish failure and keep the dashboard the
+# same way as an in-memory plan; both variants share out.dashboardrequests.txt.
+EnvMatrix.READPLAN = ["", "1"]
+
+[[Server]]
+Pattern = "POST /api/2.0/lakeview/dashboards/{dashboard_id}/published"
+Response.StatusCode = 400
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Warehouse doesnotexist does not exist"}'
+
+[[Repls]]
+Old = "[0-9a-f]{32}"
+New = "[DASHBOARD_ID]"

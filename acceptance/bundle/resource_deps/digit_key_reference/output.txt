@@ -96,7 +96,7 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 
 === jobs.00_clear.permissions and jobs.123.permissions are set on the ids of their jobs
 
->>> print_requests.py --keep //permissions/jobs/[00_CLEAR_ID]
+>>> print_requests.py --keep //permissions/jobs/$(read_id.py 00_clear)
 {
   "method": "PUT",
   "path": "/api/2.0/permissions/jobs/[00_CLEAR_ID]",
@@ -114,7 +114,7 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> print_requests.py //permissions/jobs/[123_ID]
+>>> print_requests.py //permissions/jobs/$(read_id.py 123)
 {
   "method": "PUT",
   "path": "/api/2.0/permissions/jobs/[123_ID]",

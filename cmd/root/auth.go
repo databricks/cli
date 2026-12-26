@@ -402,6 +402,8 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 	}
 	if newTransport := httpTransport(ctx); newTransport != nil {
 		cfg.HTTPTransport = newTransport(cfg)
+	} else if rt := httptransport.FromContext(ctx); rt != nil {
+		cfg.HTTPTransport = rt
 	}
 	liteswap.Apply(ctx, cfg)
 	bindHostMetadataLogger(ctx, cfg)
@@ -412,6 +414,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 		cfg.Profile = profile
 	}
 	applyProfileAuthPrecedence(ctx, cfg, hasProfileFlag)
+	envlib.ApplyIsolated(ctx, cfg)
 	ResolveDefaultProfile(ctx, cfg)
 
 	_, isTargetFlagSet := targetFlagValue(cmd)

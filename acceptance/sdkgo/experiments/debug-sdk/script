@@ -1,0 +1,9 @@
+# KD-17: The debug log names the selected SDK.
+title "SDK selected by DATABRICKS_CLI_GO_SDK"
+$CLI experiments list-experiments --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for experiments commands' \
+    > out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Default SDK"
+env -u DATABRICKS_CLI_GO_SDK $CLI experiments list-experiments --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for experiments commands'

@@ -53,16 +53,21 @@ func policyPatchValue(attribute []string, value any) any {
 	return value
 }
 
-// policyAttribute returns policyPath(path), or nil for an element that the fake doesn't
-// check: a virtual attribute, such as cluster_type or dbus_per_hour, the elements of an
-// array attribute, such as init_scripts.*.volumes.destination, and the log delivery
-// aliases of cluster_log_conf.
+// policyAttribute returns policyPath(path), or nil for an element that has no single map
+// path in a cluster's JSON shape, which clusterPolicyChanges doesn't check and
+// applyClusterPolicy doesn't fill in: a virtual attribute, such as cluster_type or
+// dbus_per_hour, the elements of an array attribute, such as
+// init_scripts.*.volumes.destination, a wildcard over the keys of a map attribute,
+// such as spark_conf.*, and the log delivery aliases of cluster_log_conf.
 func policyAttribute(path string) []string {
 	segments := policyPath(path)
 	if !clusterAttributeNames()[segments[0]] {
 		return nil
 	}
 	if len(segments) == 2 && slices.Contains(policyMapAttributes, segments[0]) {
+		if segments[1] == "*" {
+			return nil
+		}
 		return segments
 	}
 	if segments[0] == "cluster_log_conf" || slices.ContainsFunc(segments, isArrayIndex) {
@@ -81,12 +86,8 @@ func isArrayIndex(segment string) bool {
 // its policy is edited after the cluster was, and the patch of the cluster's JSON shape
 // that makes them. Callers must hold the workspace lock.
 func (s *FakeWorkspace) clusterPolicyChanges(cluster compute.ClusterDetails) ([]compute.ClusterSettingsChange, map[string]any) {
-	policy, ok := s.ClusterPolicies[cluster.PolicyId]
+	definition, ok := s.currentPolicyDefinition(cluster.PolicyId)
 	if !ok {
-		return nil, nil
-	}
-	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
-	if err != nil {
 		return nil, nil
 	}
 	doc := clusterDocument(cluster)
@@ -115,10 +116,11 @@ func (s *FakeWorkspace) clusterPolicyChanges(cluster compute.ClusterDetails) ([]
 	return changes, patch
 }
 
-// clusterDocument returns cluster in its JSON shape, which policy paths address, with
-// numbers as the float64 values that clusterpolicy.ValueEquals compares.
-func clusterDocument(cluster compute.ClusterDetails) map[string]any {
-	// A stored cluster always encodes, so neither call can fail.
+// clusterDocument returns cluster, a struct with cluster-spec JSON tags or a pointer to one,
+// in its JSON shape, which policy paths address, with numbers as the float64 values that
+// clusterpolicy.ValueEquals compares.
+func clusterDocument(cluster any) map[string]any {
+	// A stored cluster or a decoded spec always encodes, so neither call can fail.
 	raw, _ := json.Marshal(cluster)
 	var doc map[string]any
 	_ = json.Unmarshal(raw, &doc)
@@ -128,19 +130,8 @@ func clusterDocument(cluster compute.ClusterDetails) map[string]any {
 // applyClusterPatch writes the values of patch, a patch from clusterPolicyChanges, to the
 // cluster with the given ID. Callers must hold the workspace lock.
 func (s *FakeWorkspace) applyClusterPatch(clusterID string, patch map[string]any) error {
-	// The SDK decoder replaces a struct's ForceSendFields with the fields of the JSON it
-	// decodes, so the patch goes into the cluster's whole JSON shape, which is decoded
-	// again, and a zero value the cluster sent stays sent. A stored cluster always
-	// encodes and decodes, and so does a patch of policy values.
-	raw, _ := json.Marshal(s.Clusters[clusterID])
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var doc map[string]any
-	_ = decoder.Decode(&doc)
-	mergeClusterPatch(doc, patch)
-	raw, _ = json.Marshal(doc)
 	var cluster compute.ClusterDetails
-	if err := json.Unmarshal(raw, &cluster); err != nil {
+	if err := json.Unmarshal(patchedClusterJSON(s.Clusters[clusterID], patch), &cluster); err != nil {
 		return err
 	}
 	s.Clusters[clusterID] = cluster
@@ -149,6 +140,23 @@ func (s *FakeWorkspace) applyClusterPatch(clusterID string, patch map[string]any
 	s.dropClusterVenv(clusterID)
 	delete(s.clusterPendingEnforcements, clusterID)
 	return nil
+}
+
+// patchedClusterJSON returns cluster, a struct with cluster-spec JSON tags or a pointer to
+// one, in its JSON shape with the values of patch, a patch of policy values, merged in.
+func patchedClusterJSON(cluster any, patch map[string]any) []byte {
+	// The SDK decoder replaces a struct's ForceSendFields with the fields of the JSON it
+	// decodes, so the patch goes into the cluster's whole JSON shape, which is decoded
+	// again, and a zero value the cluster sent stays sent. A stored cluster always
+	// encodes and decodes, and so does a patch of policy values.
+	raw, _ := json.Marshal(cluster)
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var doc map[string]any
+	_ = decoder.Decode(&doc)
+	mergeClusterPatch(doc, patch)
+	raw, _ = json.Marshal(doc)
+	return raw
 }
 
 // mergeClusterPatch writes the values of patch into doc, merging the maps they both hold.
@@ -273,13 +281,8 @@ func (s *FakeWorkspace) ClusterComplianceCancelPending(req Request) Response {
 		return clusterDoesNotExist(request.ClusterId)
 	}
 	if _, ok := s.clusterPendingEnforcements[request.ClusterId]; !ok && !request.AllowMissing {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Cluster %s has no pending enforcement.", request.ClusterId),
-			},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Cluster %s has no pending enforcement.", request.ClusterId))
 	}
 	delete(s.clusterPendingEnforcements, request.ClusterId)
 	return Response{Body: compute.CancelPendingClusterEnforcementResponse{}}
@@ -327,22 +330,11 @@ func (s *FakeWorkspace) ClusterComplianceEnforce(req Request) Response {
 	case cluster.State != compute.StateRunning && cluster.State != compute.StateTerminated:
 		// The message follows the one that clusters/start gives for a cluster in the
 		// wrong state.
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_STATE",
-				"message":    fmt.Sprintf("Cluster %s is in unexpected state %s.", cluster.ClusterId, cluster.State),
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_STATE",
+			fmt.Sprintf("Cluster %s is in unexpected state %s.", cluster.ClusterId, cluster.State))
 	default:
 		if err := s.applyClusterPatch(cluster.ClusterId, patch); err != nil {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    err.Error(),
-				},
-			}
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
 		}
 		response.EnforceResult = compute.EnforcePolicyComplianceForClusterResponseEnforceResultApplied
 	}

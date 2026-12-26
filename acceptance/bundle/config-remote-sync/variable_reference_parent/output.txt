@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Detect and save all changes
 
->>> [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[MY_JOB_ID]
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[MY_JOB_ID]" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
 {
   "status": "partial",
   "files": [
@@ -76,7 +76,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Syncing again reports the same skips and writes nothing
 
->>> [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[MY_JOB_ID]
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[MY_JOB_ID]" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
 {
   "status": "partial",
   "files": null,
@@ -127,7 +127,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Telemetry
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> cat "[OUTPUT_DIR]/out.requests.txt" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | del(.engine)'
 {
   "save": true,
   "changes_total": 7,

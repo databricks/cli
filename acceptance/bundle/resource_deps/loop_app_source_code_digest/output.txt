@@ -1,0 +1,26 @@
+
+>>> [CLI] bundle validate
+Warning: internal field: source_code_digest
+  at resources.apps.myapp.source_code_digest
+  in databricks.yml:12:7
+
+The CLI sets this field. The value in the configuration is ignored.
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 warning
+
+>>> [CLI] bundle plan
+Warning: internal field: source_code_digest
+  at resources.apps.myapp.source_code_digest
+  in databricks.yml:12:7
+
+The CLI sets this field. The value in the configuration is ignored.
+
+create apps.myapp
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

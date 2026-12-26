@@ -68,7 +68,7 @@ Error: the -- separator is not supported: pass pytest arguments with --pytest-ar
 >>> musterr [CLI] pipelines test --pipeline-id 1234 --pytest-arg=-x
 Error: unsupported pytest argument "-x": only -k and -m are supported
 
->>> musterr [CLI] pipelines test --pipeline-id 1234 --pytest-arg=
+>>> musterr [CLI] pipelines test --pipeline-id 1234 --pytest-arg=""
 Error: --pytest-arg requires a non-empty value
 
 === The pipeline ID must be a pipeline ID
@@ -95,10 +95,10 @@ Error: --resume cannot be used with --no-wait
 >>> musterr [CLI] pipelines test --pipeline-id 1234 --no-wait --timeout 10m
 Error: --timeout cannot be used with --no-wait
 
->>> musterr [CLI] pipelines test --pipeline-id 1234 --resume 5678' OR '1'='1
+>>> musterr [CLI] pipelines test --pipeline-id 1234 --resume "5678' OR '1'='1"
 Error: --resume "5678' OR '1'='1" is not an update ID; pass the update ID that pipelines test printed
 
->>> musterr [CLI] pipelines test --pipeline-id 1234 --resume 
+>>> musterr [CLI] pipelines test --pipeline-id 1234 --resume ""
 Error: --resume "" is not an update ID; pass the update ID that pipelines test printed
 
 === --junit-xml needs the results

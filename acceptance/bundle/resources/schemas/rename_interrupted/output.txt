@@ -13,7 +13,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-
 
->>> update_file.py databricks.yml comment: c1 comment: c2
+>>> update_file.py databricks.yml "comment: c1" "comment: c2"
 
 >>> musterr [CLI] bundle deploy -q
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -33,13 +33,13 @@ Exit code: [KILLED]
 
 === The volume is gone from its recorded path, so the plan looks for it at its path in config
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.volumes.volume1"] | {__id__, volume_id: .state.volume_id}'
 {
   "__id__": "main.test-schema-[UNIQUE_NAME].myvolume",
   "volume_id": "[VOLUME_ID]"
 }
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | jq .plan | normalize_uc_payload.py created_at updated_at
 {
   "resources.schemas.schema1": {
     "action": "skip",
@@ -100,6 +100,7 @@ Exit code: [KILLED]
       "comment": "c1",
       "created_by": "[USERNAME]",
       "full_name": "main.test-schema-renamed-[UNIQUE_NAME].myvolume",
+      "metastore_id": "[UUID][0]",
       "name": "myvolume",
       "owner": "[USERNAME]",
       "schema_name": "test-schema-renamed-[UNIQUE_NAME]",
@@ -153,7 +154,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] volumes read main.test-schema-renamed-[UNIQUE_NAME].myvolume
+>>> [CLI] volumes read "main.test-schema-renamed-[UNIQUE_NAME].myvolume" | jq '{full_name, comment, volume_id}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].myvolume",
   "comment": "c2",

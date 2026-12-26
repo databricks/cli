@@ -1,0 +1,49 @@
+
+=== The create request for the synced table succeeds, waiting for its operation fails
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created postgres_catalogs.my_catalog
+Created postgres_projects.my_project
+Created schemas.pipeline_storage
+Error: created resources.postgres_synced_tables.my_table, but waiting for its create operation failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/postgres/synced_tables/lakebase_test.public.trips_synced/operations/[UUID]?
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+=== The synced table is in state, so the next deploy finds it instead of creating it again
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_catalogs.my_catalog
+  delete resources.postgres_projects.my_project
+  delete resources.postgres_synced_tables.my_table
+  delete resources.schemas.pipeline_storage
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.pipeline_storage
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 4 deleted

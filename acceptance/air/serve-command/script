@@ -1,0 +1,28 @@
+# engine.command in the serve config starts a version's model server in place of the
+# command the version was registered with. Model Serving takes it as an environment
+# variable of the served entity, so the requests are printed.
+
+title "a dry run says the command would start the model server"
+trace $CLI air serve -f serve.yaml --dry-run
+
+title "the JSON plan has the engine block"
+trace $CLI air serve -f serve.yaml --dry-run -o json
+
+title "an engine with no value is refused, not read as no engine"
+trace musterr $CLI air serve -f engine-empty.yaml --dry-run
+
+# Endpoint qwen-chat serves the version as it was registered.
+$CLI serving-endpoints create --no-wait --json @endpoint.json > LOG.create
+print_requests.py //serving-endpoints > LOG.create-request
+
+title "engine.command replaces the registered command"
+trace $CLI air serve --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3 --override "engine.command=python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080"
+trace print_requests.py //serving-endpoints
+
+title "a run without engine.command goes back to the registered command"
+trace $CLI air serve --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3
+trace print_requests.py //serving-endpoints
+
+title "a workspace that leaves the command out of the update is reported"
+trace musterr $CLI air serve -f serve.yaml --endpoint-name qwen-registered
+trace print_requests.py //serving-endpoints

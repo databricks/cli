@@ -1,0 +1,18 @@
+bundle:
+  name: no_resources_checks
+
+# No resources: the checks below must still run.
+targets:
+  permission_level:
+    permissions:
+      - level: CAN_EVERYTHING
+        user_name: someone@example.com
+  run_as_two_identities:
+    run_as:
+      user_name: someone@example.com
+      service_principal_name: 6a3bfb6c-2c5d-4b86-9f63-0f8c39c4a6c1
+  trigger_pause_status:
+    presets:
+      trigger_pause_status: SOMETIMES
+  dev_cluster_override:
+    mode: development

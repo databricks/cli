@@ -1,0 +1,84 @@
+if [ -z "$CLOUD_ENV" ]; then
+    export TEST_USER_EMAIL=viewer@example.com
+fi
+add_repl "${TEST_USER_EMAIL:?Set TEST_USER_EMAIL to a workspace user}" TEST_USER_EMAIL
+envsubst < databricks.yml.tmpl > databricks.yml
+envsubst < resources/agent.yml.tmpl > resources/agent.yml
+
+AGENT="zeroops-$UNIQUE_NAME"
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    trace print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+    trace musterr get_agent "$AGENT"
+}
+trap cleanup EXIT
+
+title "Summary before deploy"
+trace $CLI bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, display_name}'
+
+title "Create an agent with a chosen ID"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | plan_filter.py resources.zero_ops_agents.agent1
+trace $CLI bundle deploy
+replace_ids.py
+trace print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+trace $CLI bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, zero_ops_agent_id, display_name}'
+trace get_agent "$AGENT" | agent_fields
+
+title "An unchanged redeploy makes no writes"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+
+title "Update the description in place and remove one grant"
+trace update_file.py resources/agent.yml "Monitors the bundle job" "Monitors the bundle job, updated"
+grep -v REMOVE_GRANT resources/agent.yml > tmp.yml && mv tmp.yml resources/agent.yml
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //api/zero-ops/v1/agents //zero-ops-agents --sort
+trace get_agent "$AGENT" | agent_fields
+trace $CLI bundle plan
+
+title "Replace the monitored job and enable retries"
+grep -v REMOVE_EXCLUSION resources/agent.yml > tmp.yml && mv tmp.yml resources/agent.yml
+trace update_file.py resources/agent.yml 'resources.jobs.etl.id' 'resources.jobs.backup.id'
+trace update_file.py resources/agent.yml NO_AUTOMATIC_MAINTENANCE BASIC_RETRY_ONLY
+trace $CLI bundle deploy
+trace get_agent "$AGENT" | agent_fields
+trace $CLI bundle plan
+
+title "Clear optional settings and disable retries"
+trace update_file.py resources/agent.yml BASIC_RETRY_ONLY NO_AUTOMATIC_MAINTENANCE
+grep -v CLEAR_OPTIONALS resources/agent.yml > tmp.yml && mv tmp.yml resources/agent.yml
+trace $CLI bundle deploy
+trace get_agent "$AGENT" | agent_fields
+trace $CLI bundle plan
+
+title "Repair an out-of-band display name change"
+trace env MSYS_NO_PATHCONV=1 $CLI api patch "/api/zero-ops/v1/agents/$AGENT?update_mask=display_name" --json '{"display_name":"remote edit"}' | agent_fields
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace get_agent "$AGENT" | agent_fields
+trace $CLI bundle plan
+
+title "Changing the chosen ID recreates the agent"
+rm -f "$OUT_REQUESTS"
+trace update_file.py resources/agent.yml "$AGENT" "changed-$UNIQUE_NAME"
+trace $CLI bundle plan
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+trace musterr get_agent "$AGENT"
+AGENT="changed-$UNIQUE_NAME"
+trace get_agent "$AGENT" | agent_fields
+trace $CLI bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, zero_ops_agent_id, display_name}'
+trace $CLI bundle plan
+
+title "Removing the chosen ID lets the server assign a new ID"
+grep -v CLIENT_ID resources/agent.yml > tmp.yml && mv tmp.yml resources/agent.yml
+trace $CLI bundle plan
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+trace musterr get_agent "$AGENT"
+AGENT=$(read_id.py agent1)
+trace $CLI bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, display_name}'
+trace $CLI bundle plan

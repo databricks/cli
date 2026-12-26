@@ -1,0 +1,4 @@
+trace $CLI account groups-v2 patch 1234 --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "displayName", "value": "renamed"}]}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

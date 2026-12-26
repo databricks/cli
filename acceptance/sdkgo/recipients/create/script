@@ -1,0 +1,9 @@
+trace $CLI recipients create buyer TOKEN --comment "Sales team"
+trace $CLI recipients create --json '{
+  "name": "partner", "authentication_type": "OIDC_FEDERATION",
+  "properties_kvpairs": {"properties": {"region": "west"}}
+}'
+trace musterr $CLI recipients create buyer TOKEN
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/recipients

@@ -1,0 +1,26 @@
+PIPELINE_ID=$($CLI pipelines create --json '{"name": "permissions"}' | jq -r .pipeline_id)
+$CLI pipelines set-permissions $PIPELINE_ID --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"group_name": "users", "permission_level": "CAN_VIEW"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "update keeps the entries that it doesn't name"
+trace $CLI pipelines update-permissions $PIPELINE_ID --json '{"access_control_list": [{"service_principal_name": "11111111-2222-4333-8444-555555555555", "permission_level": "CAN_RUN"}]}'
+
+title "update replaces the entry of a principal that it names"
+trace $CLI pipelines update-permissions $PIPELINE_ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
+
+title "without --json, it sends an empty body"
+trace $CLI pipelines update-permissions $PIPELINE_ID
+
+title "an unknown field in --json warns"
+trace $CLI pipelines update-permissions $PIPELINE_ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}], "not_a_field": true}'
+
+# Dogfood gives a user who isn't an admin a 404 here; a service principal wasn't probed.
+title "a pipeline that doesn't exist, from a service principal that isn't an admin"
+trace musterr as-test-sp $CLI pipelines update-permissions missing-pipeline --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}'
+
+# The service principal neither created the pipeline nor has an entry in its ACL.
+title "a pipeline that exists, from a service principal that can't manage it"
+trace musterr as-test-sp $CLI pipelines update-permissions $PIPELINE_ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}'
+
+title "Recorded requests"
+trace print_requests.py //permissions/pipelines

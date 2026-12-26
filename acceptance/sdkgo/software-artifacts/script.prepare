@@ -1,0 +1,9 @@
+# newSoftwareArtifacts seeds main.default.worker and main.default.trainer.
+# Each has digest aaaa… tagged v1 and digest bbbb… tagged v2 and latest.
+SCHEMA=schemas/main.default
+ARTIFACT=software-artifacts/main.default.worker
+DIGEST=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+VERSION="$ARTIFACT/versions/$DIGEST"
+# Lookups ignore case, but errors preserve the requested name.
+TRAINER=software-artifacts/Main.Default.Trainer
+MISSING=software-artifacts/Main.Default.Missing

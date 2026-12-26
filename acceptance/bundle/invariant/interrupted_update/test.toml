@@ -1,0 +1,79 @@
+# The fault and the workspace snapshot need the fake server, so this suite runs locally only.
+Cloud = false
+# Fault mode: the suite fails requests itself, and its steps come from the reference deploy's
+# requests, which a retried fault would change.
+FaultInjection = false
+
+# A rule excludes a subtest when its config is one of the rule's INPUT_CONFIG values and its name,
+# <node>/<step>/<before|after>, matches one of its SUBTEST patterns.
+
+# Engine bug: the deploy stopped after the backend applied an update and before the state saved it.
+# The next deploy sees the backend already matching the config and plans skip instead of a
+# state-only update (ReasonRemoteAlreadySet), so the state keeps the old values for good. These
+# rules go once that bug is fixed.
+EnvMatrixExclude.bug_stale_state_after_update_dashboards = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*/lakeview-dashboards-published/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_genie_spaces = [
+  "INPUT_CONFIG=genie_space.yml.tmpl",
+  "SUBTEST=genie_spaces.*/genie-spaces/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_jobs = [
+  "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
+  "SUBTEST=jobs.*/jobs-reset/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_jobs_permissions = [
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
+  "SUBTEST=jobs.*.permissions/permissions-jobs/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_model_serving_endpoints = [
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
+  "SUBTEST=model_serving_endpoints.*/serving-endpoints-tags/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_pipelines = [
+  "INPUT_CONFIG=pipeline.yml.tmpl",
+  "SUBTEST=pipelines.*/pipelines/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_secrets = [
+  "INPUT_CONFIG=secret.yml.tmpl",
+  "SUBTEST=secrets.*/unity-catalog-secrets/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_sql_warehouses = [
+  "INPUT_CONFIG=sql_warehouse.yml.tmpl",
+  "SUBTEST=sql_warehouses.*/sql-warehouses-edit/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_zero_ops_agents = [
+  "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
+  "SUBTEST=zero_ops_agents.*/zero-ops-agents-notificationSubscription/after",
+]
+
+# Engine bug: the deploy stopped after the backend applied a dashboard update and before the state
+# saved it. The update moved the dashboard's etag and the state keeps the old one, so the next
+# deploy reports the dashboard as modified remotely and fails until --force.
+EnvMatrixExclude.bug_stale_etag_after_update_dashboards = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*/lakeview-dashboards/after",
+]
+
+# Engine bug: the deploy stopped in the wait after an update (WaitAfterUpdate). The engine saved
+# the state before that wait, so the next deploy plans skip and never waits for the update to
+# finish. These rules go once that bug is fixed. The check tells this case by the deploy error
+# "waiting after updating" (bundle/direct/apply.go). If that text changes, these subtests expect
+# skip and pass, and nothing flags it.
+EnvMatrixExclude.bug_wait_lost_after_update_model_serving_endpoints = [
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
+  "SUBTEST=model_serving_endpoints.*/serving-endpoints/before",
+]
+
+# Engine bugs: two of apps, both covered by this rule. An app update runs in the background and
+# the CLI polls its status. The deploy stopped after the update started, at the start or a poll.
+# The next deploy finds the new config on the app and plans skip: no deploy checks the status
+# again, so a failed update goes unreported, and the state keeps the old values for good. These
+# rules go once both bugs are fixed.
+EnvMatrixExclude.bug_update_status_lost_apps = [
+  "INPUT_CONFIG=app.yml.tmpl",
+  "SUBTEST=apps.*/apps-update/after",
+  "SUBTEST=apps.*/apps-update-get/before",
+]

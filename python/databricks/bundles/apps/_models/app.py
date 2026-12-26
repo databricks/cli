@@ -3,6 +3,10 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TypedDict
 
+from databricks.bundles.apps._models.app_compute_type import (
+    AppComputeType,
+    AppComputeTypeParam,
+)
 from databricks.bundles.apps._models.app_config import AppConfig, AppConfigParam
 from databricks.bundles.apps._models.app_permission import (
     AppPermission,
@@ -26,6 +30,7 @@ from databricks.bundles.apps._models.telemetry_export_destination import (
 from databricks.bundles.core._resource import Resource
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
+from databricks.bundles.core._unset import UnsetList
 from databricks.bundles.core._variable import (
     VariableOr,
     VariableOrList,
@@ -73,6 +78,17 @@ class App(Resource):
     CPU and memory at a higher hourly cost. Leave unset for an app in a space: apps in a space always
     run on space compute and reject any other size. See
     https://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size.
+    """
+
+    compute_type: VariableOrOptional[AppComputeType] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available
+    outside a space and is the default there. Omitting this field in a space creates a micro app.
+    The kind of compute can't change after the app is created. This field returns the last value
+    the client set and is omitted if the client never set it; effective_compute_type has the kind
+    of compute the app runs on.
     """
 
     config: VariableOrOptional[AppConfig] = None
@@ -151,7 +167,7 @@ class App(Resource):
     `budget_policy_id`.
     """
 
-    user_api_scopes: VariableOrList[str] = field(default_factory=list)
+    user_api_scopes: VariableOrList[str] = field(default_factory=UnsetList)
     """
     [Public Preview] API scopes the app requests for user authorization. The user access token that Databricks
     forwards to the app is limited to these scopes plus the default identity scopes, so the app
@@ -200,6 +216,17 @@ class AppDict(TypedDict, total=False):
     CPU and memory at a higher hourly cost. Leave unset for an app in a space: apps in a space always
     run on space compute and reject any other size. See
     https://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size.
+    """
+
+    compute_type: VariableOrOptional[AppComputeTypeParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available
+    outside a space and is the default there. Omitting this field in a space creates a micro app.
+    The kind of compute can't change after the app is created. This field returns the last value
+    the client set and is omitted if the client never set it; effective_compute_type has the kind
+    of compute the app runs on.
     """
 
     config: VariableOrOptional[AppConfigParam]

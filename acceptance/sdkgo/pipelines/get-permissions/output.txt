@@ -1,0 +1,123 @@
+
+=== permissions that were never set
+
+>>> [CLI] pipelines get-permissions [UUID][0]
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "[USERNAME]",
+      "user_name": "[USERNAME]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/pipelines/[UUID][0]",
+  "object_type": "pipelines"
+}
+
+>>> print_requests.py --get //permissions/pipelines
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]"
+}
+
+=== an entry for a user, a group and a service principal
+
+>>> [CLI] pipelines get-permissions [UUID][0]
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_VIEW"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_RUN"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/pipelines/[UUID][0]",
+  "object_type": "pipelines"
+}
+
+=== a pipeline that doesn't exist, from a service principal that isn't an admin
+
+>>> musterr as-test-sp [CLI] pipelines get-permissions missing-pipeline
+Error: pipelines missing-pipeline does not exist
+
+=== a pipeline that exists, from a service principal that can't manage it
+
+>>> musterr as-test-sp [CLI] pipelines get-permissions [UUID][0]
+Error: [UUID][2] does not have Manage permissions on Pipeline with ID: [UUID][0]. Please contact the owner or an administrator for access.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/pipelines
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/pipelines/missing-pipeline"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]"
+}

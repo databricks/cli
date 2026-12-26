@@ -108,6 +108,9 @@ resources:
       permissions:
         - level: READ
           group_name: users
-    # Every secret scope has permissions for the deploying identity.
+    # A secret scope without permissions has no ACLs to link to it, so these keys are accepted.
     "1scope_":
       name: scope without permissions
+    "2scope_":
+      name: scope with empty permissions
+      permissions: []

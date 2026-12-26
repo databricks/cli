@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
 	"testing"
 
@@ -106,7 +107,8 @@ func TestRootMergeTargetOverridesWithMode(t *testing.T) {
 		},
 	}
 	require.NoError(t, root.initializeDynamicValue())
-	require.NoError(t, root.MergeTargetOverrides("development"))
+	_, err := root.MergeTargetOverrides("development", nil)
+	require.NoError(t, err)
 	assert.Equal(t, Development, root.Bundle.Mode)
 }
 
@@ -162,7 +164,8 @@ func TestRootMergeTargetOverridesWithVariables(t *testing.T) {
 		},
 	}
 	require.NoError(t, root.initializeDynamicValue())
-	require.NoError(t, root.MergeTargetOverrides("development"))
+	_, err := root.MergeTargetOverrides("development", nil)
+	require.NoError(t, err)
 	assert.Equal(t, "bar", root.Variables["foo"].Default)
 	assert.Equal(t, "foo var", root.Variables["foo"].Description)
 
@@ -195,7 +198,8 @@ targets:
           cluster: some-cluster
 `))
 	require.NoError(t, diags.Error())
-	require.NoError(t, root.MergeTargetOverrides("dev"))
+	_, err := root.MergeTargetOverrides("dev", nil)
+	require.NoError(t, err)
 
 	assert.Equal(t, &variable.Provenance{
 		Winner:          variable.Origin{Kind: variable.OriginTargetOverride, File: "databricks.yml", Line: 13, Column: 21},
@@ -391,4 +395,26 @@ func TestLoadFromBytesKeepsDuplicateKeyWarningOnError(t *testing.T) {
 			assert.Contains(t, ids, diag.YAMLDuplicateKey)
 		})
 	}
+}
+
+func TestNonFiniteFloatErrors(t *testing.T) {
+	v := dyn.V(map[string]dyn.Value{
+		"ok":     dyn.V(1.5),
+		"inf":    dyn.V(math.Inf(1)),
+		"string": dyn.V("+Inf"),
+		"seq":    dyn.V([]dyn.Value{dyn.V(0.0), dyn.V(math.Inf(-1))}),
+		"map":    dyn.V(map[string]dyn.Value{"nan": dyn.V(math.NaN())}),
+	})
+
+	var got []string
+	for _, d := range NonFiniteFloatErrors(v) {
+		assert.Equal(t, diag.Error, d.Severity)
+		require.Len(t, d.Paths, 1)
+		got = append(got, d.Paths[0].String()+": "+d.Summary)
+	}
+	assert.ElementsMatch(t, []string{
+		"inf: +Inf is not supported: numbers must be finite",
+		"seq[1]: -Inf is not supported: numbers must be finite",
+		"map.nan: NaN is not supported: numbers must be finite",
+	}, got)
 }

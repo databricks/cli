@@ -1,0 +1,21 @@
+
+>>> musterr [CLI] notification-destinations get "array"
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire
+
+>>> musterr [CLI] notification-destinations get "string"
+Error: failed to unmarshal response body: json: cannot unmarshal string into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire
+
+>>> musterr [CLI] notification-destinations get "flag"
+Error: failed to unmarshal response body: json: cannot unmarshal string into Go struct field notificationDestinationWire.config.slack.url_set of type bool
+
+>>> musterr [CLI] notification-destinations get "top"
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go value of type notificationdestinations.notificationDestinationWire
+
+>>> musterr [CLI] notification-destinations list
+Error: failed to unmarshal response body: json: cannot unmarshal object into Go struct field listNotificationDestinationsResponseWire.results of type []notificationdestinations.listNotificationDestinationsResultWire
+
+>>> musterr [CLI] notification-destinations create --display-name Alerts
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire
+
+>>> musterr [CLI] notification-destinations update bad --display-name Alerts
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire

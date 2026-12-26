@@ -8,3 +8,7 @@ recreate_on_changes:
 updatable_id_fields:
   - field: name
     reason: id_changes
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: created_at
+  - field: created_by

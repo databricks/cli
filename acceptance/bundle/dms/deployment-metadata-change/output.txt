@@ -63,7 +63,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The plan records the deployment_history feature; the service holds the schema at version 1
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan "$@" -o json | jq 'del(.plan)'
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -74,10 +74,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan "$@"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
@@ -119,7 +119,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] bundle plan -t prod -o json
+>>> [CLI] bundle plan "-t prod" -o json | jq 'del(.plan)'
 Recommendation: target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
 
 A common practice is to use a username or principal name in this path, i.e. use
@@ -136,7 +136,7 @@ A common practice is to use a username or principal name in this path, i.e. use
   }
 }
 
->>> [CLI] bundle plan -t prod
+>>> [CLI] bundle plan "-t prod"
 Recommendation: target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
 
 A common practice is to use a username or principal name in this path, i.e. use
@@ -145,7 +145,7 @@ A common practice is to use a username or principal name in this path, i.e. use
 
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
@@ -169,7 +169,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --dms //api/2.0/bundle
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",

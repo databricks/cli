@@ -1,0 +1,87 @@
+
+>>> [CLI] alerts-v2 get-alert "[UUID]"
+{
+  "display_name": "Low orders",
+  "evaluation": {
+    "comparison_operator": "LESS_THAN",
+    "source": {
+      "name": "orders"
+    },
+    "threshold": {
+      "value": {
+        "double_value": 10
+      }
+    }
+  },
+  "id": "[UUID]",
+  "lifecycle_state": "ACTIVE",
+  "query_text": "SELECT 1 AS orders",
+  "schedule": {
+    "quartz_cron_schedule": "0 0 8 * * ?",
+    "timezone_id": "UTC"
+  },
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> musterr [CLI] alerts-v2 get-alert missing
+Error: Alert with id missing not found or has no folder node internal name
+
+=== a trashed alert remains readable until purged
+
+>>> [CLI] alerts-v2 get-alert "[UUID]"
+{
+  "display_name": "Low orders",
+  "evaluation": {
+    "comparison_operator": "LESS_THAN",
+    "source": {
+      "name": "orders"
+    },
+    "threshold": {
+      "value": {
+        "double_value": 10
+      }
+    }
+  },
+  "id": "[UUID]",
+  "lifecycle_state": "DELETED",
+  "query_text": "SELECT 1 AS orders",
+  "schedule": {
+    "quartz_cron_schedule": "0 0 8 * * ?",
+    "timezone_id": "UTC"
+  },
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> musterr [CLI] alerts-v2 get-alert "[UUID]"
+Error: Tree node with id [UUID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //alerts
+{
+  "method": "GET",
+  "path": "/api/2.0/alerts/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/alerts/missing"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/alerts/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/alerts/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/alerts/[UUID]",
+  "q": {
+    "purge": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/alerts/[UUID]"
+}

@@ -104,10 +104,10 @@ Trigger ID: [UUID][3]
 
 === An empty --deploy-as or --branch
 
->>> musterr [CLI] bundle deployment auto-deploy create --deploy-as 
+>>> musterr [CLI] bundle deployment auto-deploy create --deploy-as ""
 Error: --deploy-as is empty. Pass a service principal application ID, or your own email to deploy as you. Omit the flag to keep the trigger's service principal
 
->>> musterr [CLI] bundle deployment auto-deploy create -t unpinned --branch 
+>>> musterr [CLI] bundle deployment auto-deploy create -t unpinned --branch ""
 Error: --branch is empty. Pass a branch name, or omit the flag to use git.branch or the current branch
 
 === As another user
@@ -287,7 +287,7 @@ Error: auto-deploy needs the HTTPS URL of the repository, but the origin URL is 
 >>> musterr [CLI] bundle deployment auto-deploy create --var release_branch=hotfix
 Error: auto-deploy deploys with the variable values in the configuration only, but --var overrides them here. Set the values as variable defaults or target overrides instead
 
->>> BUNDLE_VAR_release_branch=hotfix [CLI] bundle deployment auto-deploy create -t staging
+>>> musterr BUNDLE_VAR_release_branch=hotfix [CLI] bundle deployment auto-deploy create -t staging
 Error: auto-deploy deploys with the variable values in the configuration only, but BUNDLE_VAR_release_branch overrides them here. Set the values as variable defaults or target overrides instead
 
 >>> [CLI] bundle deployment auto-deploy create -t staging

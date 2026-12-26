@@ -18,12 +18,12 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Plan converges
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Request order: config PUT, poll, telemetry PATCH
 
->>> print_requests.py --get --oneline //serving-endpoints
+>>> print_requests.py --get --oneline //serving-endpoints | uniq -c | sed 's/^ *//'
 1 {"method": "POST", "path": "/api/2.0/serving-endpoints", "body": {"config": {"served_entities": [{"entity_name": "main.default.test_model", "entity_version": "1", "name": "prod", "scale_to_zero_enabled": true, "workload_size": "Small"}]}, "name": "test-endpoint", "telemetry_config": {"inference_table_config": {"sampling_fraction": 0.5}, "table_names": {"logs_table": "main.default.test_logs"}}}}
 2 {"method": "GET", "path": "/api/2.0/serving-endpoints/test-endpoint"}
 1 {"method": "PUT", "path": "/api/2.0/serving-endpoints/test-endpoint/config", "body": {"served_entities": [{"entity_name": "main.default.test_model", "entity_version": "1", "name": "prod", "scale_to_zero_enabled": true, "workload_size": "Medium"}]}}
@@ -39,12 +39,12 @@ Updated model_serving_endpoints.endpoint1
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> [CLI] api get /api/2.0/serving-endpoints/test-endpoint
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/serving-endpoints/test-endpoint" | jq .telemetry_config
 null
 
 === Plan converges after removal
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Removal sends an empty telemetry PATCH

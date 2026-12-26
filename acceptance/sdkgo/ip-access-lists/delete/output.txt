@@ -1,0 +1,17 @@
+
+>>> [CLI] ip-access-lists delete "[UUID]"
+
+>>> musterr [CLI] ip-access-lists delete "[UUID]"
+Error: IP access list [UUID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //ip-access-lists
+{
+  "method": "DELETE",
+  "path": "/api/2.0/ip-access-lists/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/ip-access-lists/[UUID]"
+}

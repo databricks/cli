@@ -1,0 +1,51 @@
+
+>>> [CLI] grants list schema main.default --principal someone@example.com --page-size 150
+[
+  {
+    "principal": "someone@example.com",
+    "privileges": [
+      "SELECT",
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] grants list schema main.default
+[
+  {
+    "principal": "other@example.com",
+    "privileges": [
+      "USE_SCHEMA"
+    ]
+  },
+  {
+    "principal": "someone@example.com",
+    "privileges": [
+      "SELECT",
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/privilege-assignments
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/privilege-assignments/schema/main.default",
+  "q": {
+    "page_size": "150",
+    "principal": "someone@example.com"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/privilege-assignments/schema/main.default"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/privilege-assignments/schema/main.default",
+  "q": {
+    "page_token": "1"
+  }
+}

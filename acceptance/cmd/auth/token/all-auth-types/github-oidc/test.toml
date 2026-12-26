@@ -1,0 +1,5 @@
+RecordRequests = true
+
+[[Server]]
+Pattern = "GET /github/id-token"
+Response.Body = '{"value": "test-github-id-token"}'

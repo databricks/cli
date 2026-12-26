@@ -1,0 +1,12 @@
+setup_shared_tables
+$CLI recipients create partner TOKEN > LOG.partner
+$CLI shares update-permissions sales \
+  --json '{"changes":[{"principal":"partner","add":["SELECT"]}]}' > LOG.partner.grant
+rm -f "$OUT_REQUESTS"
+
+trace $CLI shares share-permissions sales --max-results 1
+trace $CLI shares share-permissions sales
+trace musterr $CLI shares share-permissions missing
+
+title "Recorded requests"
+trace print_requests.py --get //shares

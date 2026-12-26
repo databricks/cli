@@ -1,0 +1,6 @@
+trace $CLI software-artifacts delete-software-artifact-version "$VERSION"
+trace musterr $CLI software-artifacts delete-software-artifact-version "$VERSION"
+trace musterr $CLI software-artifacts resolve-software-artifact-version "$ARTIFACT" latest
+
+title "Recorded requests"
+trace print_requests.py --get //software-artifacts

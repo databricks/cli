@@ -6,13 +6,13 @@ resources:
     foo:
       catalog_name: main
       name: test-schema-$UNIQUE_NAME
-      comment: This is a test schema # CAN_REMOVE
-      custom_max_retention_hours: 240 # CAN_REMOVE
+      comment: This is a test schema # CAN_REMOVE # CHANGE_TO: Changed schema comment
+      custom_max_retention_hours: 240 # CAN_REMOVE # CHANGE_TO: 168
       # CANNOT_REMOVE: properties is a map, and ForceSendFields is inert for maps, so
       # clearing the whole map drops it from the request and the old value drifts back every plan.
       # Kept on one line so a future fix can flip it to CAN_REMOVE and have grep -v strip it cleanly.
-      properties: {"tier": "bronze"}
+      properties: {"tier": "bronze"} # CHANGE_TO: {"tier": "silver", "team": "a"}
       grants:
         - principal: account users
           privileges:
-            - USE_SCHEMA
+            - USE_SCHEMA # ADD: - CREATE_TABLE

@@ -1,0 +1,4 @@
+# model_version_numbers projects a list of model versions to their numbers.
+model_version_numbers() {
+    jq -c '[.[].version]'
+}

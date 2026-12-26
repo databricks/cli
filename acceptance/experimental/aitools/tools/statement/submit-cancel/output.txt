@@ -1,18 +1,18 @@
 
->>> [CLI] experimental aitools tools statement submit SELECT count(*) FROM range(1000000000000)
+>>> [CLI] experimental aitools tools statement submit "SELECT count(*) FROM range(1000000000000)" > out.submit.json
 {
   "statement_id": "[STATEMENT_ID]",
   "state": "[PENDING_OR_RUNNING]",
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> [CLI] experimental aitools tools statement cancel [STATEMENT_ID]
+>>> [CLI] experimental aitools tools statement cancel "[STATEMENT_ID]"
 {
   "statement_id": "[STATEMENT_ID]",
   "state": "CANCELED"
 }
 
->>> [CLI] experimental aitools tools statement get [STATEMENT_ID]
+>>> musterr [CLI] experimental aitools tools statement get "[STATEMENT_ID]"
 {
   "statement_id": "[STATEMENT_ID]",
   "state": "CANCELED",

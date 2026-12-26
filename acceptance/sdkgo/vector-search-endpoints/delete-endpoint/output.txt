@@ -1,0 +1,15 @@
+
+>>> [CLI] vector-search-endpoints delete-endpoint search
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/endpoints
+{
+  "method": "DELETE",
+  "path": "/api/2.0/vector-search/endpoints/search"
+}
+
+=== The endpoint is gone
+
+>>> musterr [CLI] vector-search-endpoints get-endpoint search
+Error: Resource vectorsearch.EndpointInfo not found: search

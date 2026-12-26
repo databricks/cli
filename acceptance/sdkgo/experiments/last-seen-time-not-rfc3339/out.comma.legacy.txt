@@ -1,0 +1,26 @@
+
+>>> "[CLI] experiments create-issue experiments/[ID] Slow LOW --last-seen-time 3030-01-02T03:04:05,5Z" 9>&2
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "issue_id": "iss-[HEX_ID]",
+  "last_seen_time": "3030-01-02T03:04:05.500Z",
+  "last_updated_by": "[USERNAME]",
+  "name": "experiments/[ID]/issues/iss-[HEX_ID]",
+  "severity": "LOW",
+  "source_type": "MANUAL",
+  "status": "PENDING",
+  "title": "Slow",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> print_requests.py //issues
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues",
+  "body": {
+    "last_seen_time": "3030-01-02T03:04:05.500Z",
+    "severity": "LOW",
+    "title": "Slow"
+  }
+}

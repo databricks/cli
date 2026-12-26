@@ -1,0 +1,39 @@
+
+>>> [CLI] vector-search-indexes query-next-page main.default.docs \
+    --endpoint-name search --page-token "[UUID]"
+{
+  "manifest": {
+    "column_count": 2,
+    "columns": [
+      {
+        "name": "id",
+        "type_text": "string"
+      },
+      {
+        "name": "text",
+        "type_text": "string"
+      }
+    ]
+  },
+  "result": {
+    "data_array": [
+      [
+        "c",
+        "Setup guide"
+      ]
+    ],
+    "row_count": 1
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/indexes
+{
+  "method": "POST",
+  "path": "/api/2.0/vector-search/indexes/main.default.docs/query-next-page",
+  "body": {
+    "endpoint_name": "search",
+    "page_token": "[UUID]"
+  }
+}

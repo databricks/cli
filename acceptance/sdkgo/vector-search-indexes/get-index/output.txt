@@ -1,0 +1,35 @@
+
+>>> [CLI] vector-search-indexes get-index main.default.docs \
+    --ensure-reranker-compatible
+{
+  "creator": "[USERNAME]",
+  "direct_access_index_spec": {
+    "embedding_vector_columns": [
+      {
+        "embedding_dimension": 2,
+        "name": "vector"
+      }
+    ],
+    "schema_json": "{\"id\":\"string\",\"text\":\"string\",\"vector\":\"array\u003cfloat\u003e\"}"
+  },
+  "endpoint_name": "search",
+  "index_subtype": "HYBRID",
+  "index_type": "DIRECT_ACCESS",
+  "name": "main.default.docs",
+  "primary_key": "id",
+  "status": {
+    "indexed_row_count": 3,
+    "ready": true
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/indexes
+{
+  "method": "GET",
+  "path": "/api/2.0/vector-search/indexes/main.default.docs",
+  "q": {
+    "ensure_reranker_compatible": "true"
+  }
+}

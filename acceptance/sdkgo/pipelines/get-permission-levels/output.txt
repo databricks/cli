@@ -1,0 +1,50 @@
+
+>>> [CLI] pipelines get-permission-levels [UUID]
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_VIEW"
+    },
+    {
+      "permission_level": "CAN_RUN"
+    },
+    {
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "permission_level": "IS_OWNER"
+    }
+  ]
+}
+
+=== a pipeline that doesn't exist still gets the levels of its type
+
+>>> [CLI] pipelines get-permission-levels missing-pipeline
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_VIEW"
+    },
+    {
+      "permission_level": "CAN_RUN"
+    },
+    {
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "permission_level": "IS_OWNER"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/pipelines
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/pipelines/[UUID]/permissionLevels"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/pipelines/missing-pipeline/permissionLevels"
+}

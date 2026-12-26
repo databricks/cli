@@ -1,0 +1,16 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    foo:
+      name: my-job
+
+    # Control: the same reference in a field whose config and state paths match.
+    bar:
+      name: ${resources.jobs.foo.name}-bar
+
+  secret_scopes:
+    scope:
+      # The config field is "name" but the state field is "scope".
+      name: ${resources.jobs.foo.name}-scope

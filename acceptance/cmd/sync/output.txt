@@ -1,5 +1,5 @@
 
->>> [CLI] sync . /Users/[USERNAME]
+>>> [CLI] sync . /Users/[USERNAME] | sort
 Action: PUT: .gitignore, dryrun-missing-remote/hello.py, dryrun-missing-remote/out.test.toml, dryrun-missing-remote/output.txt, dryrun/out.test.toml, dryrun/output.txt, get-status-504/hello.py, get-status-504/out.test.toml, get-status-504/output.txt, project-folder/app.py, project-folder/app.yaml, project-folder/query.sql, upload-504/hello.py, upload-504/out.test.toml, upload-504/output.txt
 Initial Sync Complete
 Uploaded .gitignore
@@ -23,31 +23,31 @@ Uploaded upload-504/hello.py
 Uploaded upload-504/out.test.toml
 Uploaded upload-504/output.txt
 
->>> [CLI] sync . /Users/[USERNAME] --exclude project-folder/app.*
+>>> [CLI] sync . /Users/[USERNAME] --exclude 'project-folder/app.*' | sort
 Action: DELETE: project-folder/app.py, project-folder/app.yaml
 Deleted project-folder/app.py
 Deleted project-folder/app.yaml
 Initial Sync Complete
 
->>> [CLI] sync . /Users/[USERNAME] --exclude project-folder/app.* --exclude project-folder/query.sql
+>>> [CLI] sync . /Users/[USERNAME] --exclude 'project-folder/app.*' --exclude 'project-folder/query.sql' | sort
 Action: DELETE: project-folder/query.sql
 Deleted project-folder
 Deleted project-folder/query.sql
 Initial Sync Complete
 
->>> [CLI] sync . /Users/[USERNAME] --exclude project-folder/app.* --exclude project-folder/query.sql --include ignored-folder/*.py
+>>> [CLI] sync . /Users/[USERNAME] --exclude 'project-folder/app.*' --exclude 'project-folder/query.sql' --include 'ignored-folder/*.py' | sort
 Action: PUT: ignored-folder/script.py
 Initial Sync Complete
 Uploaded ignored-folder
 Uploaded ignored-folder/script.py
 
->>> [CLI] sync . /Users/[USERNAME] --exclude project-folder/app.* --exclude project-folder/query.sql --include ignored-folder/**/*.py
+>>> [CLI] sync . /Users/[USERNAME] --exclude 'project-folder/app.*' --exclude 'project-folder/query.sql' --include 'ignored-folder/**/*.py' | sort
 Action: PUT: ignored-folder/folder1/script.py
 Initial Sync Complete
 Uploaded ignored-folder/folder1
 Uploaded ignored-folder/folder1/script.py
 
->>> [CLI] sync . /Users/[USERNAME] --include ignored-folder/** --include !ignored-folder/folder1/big-blob
+>>> [CLI] sync . /Users/[USERNAME] --include 'ignored-folder/**' --include '!ignored-folder/folder1/big-blob' | sort
 Action: PUT: ignored-folder/folder1/script.yaml, project-folder/app.py, project-folder/app.yaml, project-folder/query.sql
 Initial Sync Complete
 Uploaded ignored-folder/folder1/script.yaml
@@ -56,7 +56,7 @@ Uploaded project-folder/app.py
 Uploaded project-folder/app.yaml
 Uploaded project-folder/query.sql
 
->>> [CLI] sync . /Users/[USERNAME]
+>>> [CLI] sync . /Users/[USERNAME] | sort
 Action: DELETE: ignored-folder/folder1/script.py, ignored-folder/folder1/script.yaml, ignored-folder/script.py
 Deleted ignored-folder
 Deleted ignored-folder/folder1

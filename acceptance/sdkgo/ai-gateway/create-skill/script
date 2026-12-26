@@ -1,0 +1,7 @@
+trace $CLI ai-gateway create-skill schemas/main.default reports \
+    --comment "Monthly reports"
+
+trace musterr $CLI ai-gateway create-skill schemas/main reports
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/skills

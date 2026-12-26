@@ -21,6 +21,12 @@ const (
 	// Like the real server, only allowlisted OAuth clients can use device code
 	// login. The fake allows only the CLI's default client.
 	fakeDeviceClientID = "databricks-cli"
+
+	// Group authorization codes and refresh tokens retain the assumed principal
+	// so acceptance tests can distinguish profiles through normal CLI commands.
+	fakeGroupCodePrefix    = "assumed-group:"
+	fakeGroupRefreshPrefix = "assumed-group-refresh:"
+	fakeGroupTokenPrefix   = "oauth-assumed-group:"
 )
 
 // FakeOidc holds OAuth state for acceptance tests.
@@ -143,7 +149,21 @@ func (s *FakeOidc) OidcAuthorize(req Request) Response {
 	q := make(url.Values)
 
 	// Include an opaque authorization code that will be used to exchange for a token.
-	q.Set("code", "oauth-code")
+	groupID := req.URL.Query().Get("assume_group")
+	switch groupID {
+	case "denied-group":
+		// A nonempty ID still needs server authorization. Return an OAuth
+		// callback error so the CLI can surface the denial without a timeout.
+		q.Set("error", "access_denied")
+		q.Set("error_description", "Cannot assume group denied-group")
+	case "":
+		q.Set("code", "oauth-code")
+	default:
+		q.Set("code", fakeGroupCodePrefix+groupID)
+	}
+	if req.URL.Query().Get("accept_account_token") == "true" {
+		q.Set("iss", s.url+strings.TrimSuffix(req.URL.Path, "/v1/authorize"))
+	}
 
 	// Include the state parameter from the original request.
 	q.Set("state", req.URL.Query().Get("state"))
@@ -163,6 +183,25 @@ func (s *FakeOidc) OidcToken(req Request) Response {
 	form, err := url.ParseQuery(string(req.Body))
 	if err == nil && form.Get("grant_type") == deviceCodeGrantType {
 		return s.deviceCodeToken(form)
+	}
+	var groupID string
+	var assumedGroup bool
+	switch form.Get("grant_type") {
+	case "authorization_code":
+		groupID, assumedGroup = strings.CutPrefix(form.Get("code"), fakeGroupCodePrefix)
+	case "refresh_token":
+		groupID, assumedGroup = strings.CutPrefix(form.Get("refresh_token"), fakeGroupRefreshPrefix)
+	}
+	if assumedGroup {
+		return Response{
+			Body: map[string]string{
+				"access_token":  fakeGroupTokenPrefix + groupID,
+				"refresh_token": fakeGroupRefreshPrefix + groupID,
+				"expires_in":    "3600",
+				"scope":         "all-apis",
+				"token_type":    "Bearer",
+			},
+		}
 	}
 	return Response{
 		Body: map[string]string{

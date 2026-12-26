@@ -1,0 +1,13 @@
+create_version
+create_webhook --model-name forecast
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry delete-model forecast
+trace musterr $CLI model-registry delete-model forecast
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
+
+trace musterr $CLI model-registry get-model-version forecast 1
+trace $CLI model-registry list-webhooks | webhook_models
+rm -f "$OUT_REQUESTS"

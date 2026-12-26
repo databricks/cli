@@ -1,6 +1,7 @@
 # The symlinks are made here rather than committed: CopyDir in acceptance_test.go copies the test
 # directory through links, so a committed file link would arrive as plain content and a directory link
-# would fail the copy. Both point at shared/, outside template/, the way sibling templates share files.
+# would fail the copy. The file and directory links point at shared/, outside template/, the way sibling
+# templates share files.
 title "A symlink to a file is rendered as a regular file"
 ln -s ../shared/sub/common.txt template/linked_file.txt
 trace $CLI bundle init . --output-dir out
@@ -8,10 +9,24 @@ find.py '^out'
 cat out/linked_file.txt
 rm -r out
 
-title "A symlink to a directory fails"
+title "A symlink to a directory is rendered as a regular directory"
 ln -s ../shared/sub template/linked_dir
-musterr trace $CLI bundle init . --output-dir out
+trace $CLI bundle init . --output-dir out
 find.py '^out'
-echo "out/linked_dir size: $(wc -c < out/linked_dir | tr -d ' ')"
+cat out/linked_dir/common.txt
+rm -r out
 
-rm -r out template/linked_file.txt template/linked_dir
+title "A symlink to a directory that contains it is rejected before anything is written"
+# The cycle goes through two links: template/linked_dir -> shared/sub, shared/sub/back -> template.
+ln -s ../../template shared/sub/back
+trace musterr $CLI bundle init . --output-dir out
+find.py --dirs --expect 0 '^out($|/)'
+
+title "A skipped symlink is not followed, so a cycle in it does not matter"
+# template/skip.tmpl skips "loop"; in the steps above it matches nothing.
+rm shared/sub/back
+ln -s . template/loop
+trace $CLI bundle init . --output-dir out
+find.py '^out'
+
+rm -r out template/linked_file.txt template/linked_dir template/loop

@@ -10,7 +10,7 @@ trap cleanup EXIT
 # and downstream_job is reported as a failed dependency because it reads the
 # run's result_state.
 title "a run that finishes FAILED fails the deploy"
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
 # The framework saves the run id before WaitAfterCreate, so FAILED vs SUCCESS is drift.
 title "the failed run is recorded, and not having succeeded is drift"
@@ -21,7 +21,7 @@ trace $CLI bundle plan -o json | nostamp | jq '.plan["resources.job_runs.my_run"
 read_id.py my_job > /dev/null
 
 title "so a redeploy runs the job again, and fails again"
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 read_id.py my_run > /dev/null
 
 # The recreate leaves the failed run [MY_RUN_ID] alone and triggers [MY_RUN_ID_2]:

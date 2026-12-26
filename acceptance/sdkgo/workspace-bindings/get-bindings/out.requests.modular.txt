@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/bindings/catalog/main"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/bindings/catalog/main"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/bindings/catalog/main",
+  "q": {
+    "max_results": "2"
+  }
+}

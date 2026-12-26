@@ -10,3 +10,6 @@ resources:
     my_scope:
       name: test-scope
       backend_type: "DATABRICKS"
+      permissions:
+        - group_name: users
+          level: READ

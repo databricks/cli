@@ -19,6 +19,7 @@ func VisitPaths(root dyn.Value, fn VisitFunc) (dyn.Value, error) {
 		VisitGenieSpacePaths,
 		VisitPipelinePaths,
 		VisitPipelineLibrariesPaths,
+		VisitZeroOpsAgentPaths,
 	}
 
 	newRoot := root

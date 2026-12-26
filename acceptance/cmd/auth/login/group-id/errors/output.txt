@@ -1,0 +1,48 @@
+
+>>> [CLI] auth login --help | contains.py "!--group-id" "!--clear-group-id" > LOG.help
+
+=== Empty and conflicting group flags fail before login
+
+>>> musterr [CLI] auth login --group-id=
+Error: --group-id cannot be empty
+
+>>> musterr [CLI] auth login --group-id ' ' --profile unused
+Error: --group-id cannot be empty
+
+>>> musterr [CLI] auth login --group-id 42 --clear-group-id
+Error: --group-id and --clear-group-id cannot be used together
+
+=== Device code cannot honor an explicit or saved group
+
+>>> musterr [CLI] auth login --host "[DATABRICKS_URL]" --profile new-group --use-device-code --group-id 42
+Error: --use-device-code cannot be combined with --group-id
+
+>>> musterr [CLI] auth login --profile saved-group --use-device-code
+Error: --use-device-code cannot be used with profile saved-group because it sets group_id. Log in without --use-device-code, or use --clear-group-id
+
+>>> musterr [CLI] auth login saved-group --use-device-code
+Error: --use-device-code cannot be used with profile saved-group because it sets group_id. Log in without --use-device-code, or use --clear-group-id
+
+>>> test ! -s "[OUTPUT_DIR]/out.requests.txt"
+
+=== Clearing a group permits device code login as a user
+
+>>> [CLI] auth login --profile saved-group --clear-group-id --use-device-code
+Using a browser on another device, visit:
+[DATABRICKS_URL]/device/verification
+
+And enter the code:
+WDJB-0001
+
+Once finished, complete the login by running the same command with
+--user-code WDJB-0001 and --confirmation-code set to the confirmation code
+provided in your browser.
+
+>>> [CLI] auth login --profile saved-group --clear-group-id --use-device-code --user-code WDJB-0001 --confirmation-code FTFA-QQKY
+Profile saved-group was successfully saved
+
+>>> [CLI] auth token --profile saved-group -o text
+oauth-token
+
+>>> print_requests.py --oneline //device/auth
+{"method": "POST", "path": "/oidc/v1/device/auth", "raw_body": "client_id=databricks-cli&scope=offline_access+all-apis"}

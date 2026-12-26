@@ -47,6 +47,7 @@ func newPalette(ctx context.Context, out io.Writer) (palette, io.Writer, bool) {
 // calls or formatting decisions.
 type runView struct {
 	runID        string
+	runName      string
 	dashboardURL string
 	// task is the selected AI runtime task's key, shown only when the run has
 	// several AI runtime tasks to tell apart.
@@ -83,6 +84,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 
 	view := runView{
 		runID:        data.RunID,
+		runName:      data.RunName,
 		dashboardURL: data.DashboardURL,
 		task:         data.TaskDisplay,
 		status:       data.Status,
@@ -453,6 +455,9 @@ func renderFields(p palette, colorOn bool, v runView) string {
 	status := statusStyle(p, v.status).Render("● " + v.status)
 	rows := []string{
 		field(p, "Run ID", link(colorOn, p.Blue, v.runID, v.dashboardURL)),
+	}
+	if runName := stripControl(v.runName); runName != "" {
+		rows = append(rows, field(p, "Job Run Name", p.N12.Render(runName)))
 	}
 	if v.task != "" {
 		rows = append(rows, field(p, "Task", p.N12.Render(stripControl(v.task))))

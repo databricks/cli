@@ -1,0 +1,47 @@
+
+>>> [CLI] model-registry create-transition-request forecast 1 Staging --comment "Review"
+{
+  "request": {
+    "comment": "Review",
+    "to_stage": "Staging",
+    "user_id": "[USERNAME]"
+  }
+}
+
+>>> musterr [CLI] model-registry create-transition-request forecast 1 Staging
+Error: A request already exists for this stage.
+
+>>> musterr [CLI] model-registry create-transition-request forecast 2 Production
+Error: Model version not found: forecast version 2
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/transition-requests/create",
+  "body": {
+    "comment": "Review",
+    "name": "forecast",
+    "stage": "Staging",
+    "version": "1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/transition-requests/create",
+  "body": {
+    "name": "forecast",
+    "stage": "Staging",
+    "version": "1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/transition-requests/create",
+  "body": {
+    "name": "forecast",
+    "stage": "Production",
+    "version": "2"
+  }
+}

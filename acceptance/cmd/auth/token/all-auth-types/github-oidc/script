@@ -1,0 +1,13 @@
+# GitHub Actions sets ACTIONS_ID_TOKEN_REQUEST_URL and
+# ACTIONS_ID_TOKEN_REQUEST_TOKEN for jobs with the id-token permission. No auth
+# type is set: the credentials chain detects GitHub OIDC, as for other commands.
+# See https://docs.github.com/en/actions/reference/security/oidc
+setup_empty_home
+export DATABRICKS_CLIENT_ID=test-client-id
+export ACTIONS_ID_TOKEN_REQUEST_URL="$DATABRICKS_HOST/github/id-token?api-version=2.0"
+export ACTIONS_ID_TOKEN_REQUEST_TOKEN=test-github-request-token
+
+trace $CLI auth token --experimental-all-auth-types
+
+title "The GitHub ID token is exchanged for a Databricks token"
+trace print_requests.py --get //github/id-token //oidc/v1/token

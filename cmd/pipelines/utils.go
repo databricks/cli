@@ -7,13 +7,16 @@ import (
 	"slices"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/databricks/cli/bundle"
 	configresources "github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/resources"
 	"github.com/databricks/cli/bundle/run"
 	"github.com/databricks/cli/cmd/bundle/utils"
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
@@ -91,17 +94,64 @@ func resolvePipelineArgument(ctx context.Context, b *bundle.Bundle, args []strin
 // resolvePipelineIdFromKey resolves a pipeline KEY to its actual pipeline ID.
 // This function handles the bundle initialization, resource lookup, and pipeline ID extraction.
 func resolvePipelineIdFromKey(ctx context.Context, b *bundle.Bundle, key string) (string, error) {
-	ref, pipeline, err := lookupPipeline(b, key)
+	pipeline, err := lookupDeployedPipeline(b, key)
 	if err != nil {
 		return "", err
 	}
+	return pipeline.ID, nil
+}
 
-	pipelineId := pipeline.ID
-	if pipelineId == "" {
-		return "", fmt.Errorf("pipeline ID for pipeline %s is not found", ref.Key)
+// lookupDeployedPipeline is lookupPipeline for a pipeline that must have an ID.
+func lookupDeployedPipeline(b *bundle.Bundle, key string) (*configresources.Pipeline, error) {
+	ref, pipeline, err := lookupPipeline(b, key)
+	if err != nil {
+		return nil, err
+	}
+	if pipeline.ID == "" {
+		return nil, fmt.Errorf("pipeline ID for pipeline %s is not found", ref.Key)
+	}
+	return pipeline, nil
+}
+
+// pipelineTarget is the pipeline that the KEY or PIPELINE_ID argument names.
+type pipelineTarget struct {
+	// Key is the KEY, or the PIPELINE_ID when the argument is one.
+	Key string
+	ID  string
+	// URL is the pipeline's link from the bundle; empty for a PIPELINE_ID.
+	URL    string
+	Client *databricks.WorkspaceClient
+}
+
+// resolvePipelineTarget resolves the optional KEY or PIPELINE_ID argument. A
+// PIPELINE_ID needs no bundle unless --target is set.
+func resolvePipelineTarget(cmd *cobra.Command, args []string) (pipelineTarget, error) {
+	if len(args) == 1 {
+		if id, err := uuid.Parse(args[0]); err == nil {
+			if cmd.Flag("target").Value.String() == "" {
+				cmd.SetContext(root.SkipLoadBundle(cmd.Context()))
+			}
+			if err := root.MustWorkspaceClient(cmd, args); err != nil {
+				return pipelineTarget{}, err
+			}
+			return pipelineTarget{Key: id.String(), ID: id.String(), Client: cmdctx.WorkspaceClient(cmd.Context())}, nil
+		}
 	}
 
-	return pipelineId, nil
+	b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{InitIDs: true})
+	if err != nil {
+		return pipelineTarget{}, err
+	}
+	ctx := cmd.Context()
+	key, err := resolvePipelineArgument(ctx, b, args)
+	if err != nil {
+		return pipelineTarget{}, err
+	}
+	pipeline, err := lookupDeployedPipeline(b, key)
+	if err != nil {
+		return pipelineTarget{}, err
+	}
+	return pipelineTarget{Key: key, ID: pipeline.ID, URL: pipeline.URL, Client: b.WorkspaceClient(ctx)}, nil
 }
 
 // lookupPipeline finds the pipeline with the given KEY in the bundle config.
@@ -226,7 +276,8 @@ func parseAndFormatTimestamp(timestamp string) (string, error) {
 		return "", err
 	}
 
-	return t.Format("2006-01-02T15:04:05.000Z"), nil
+	// The format's literal Z claims UTC, so convert first or the offset is dropped.
+	return t.UTC().Format("2006-01-02T15:04:05.000Z"), nil
 }
 
 // parseTimeToUnixMillis parses a time string and returns the number of milliseconds since epoch in UTC.

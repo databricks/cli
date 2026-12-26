@@ -1,0 +1,1 @@
+* `bundle deploy` no longer fails for an app whose `compute_min_instances` and `compute_max_instances` were set outside the bundle, and leaves them as they are when the config does not set them. ([#9352](https://github.com/databricks/cli/pull/9352))

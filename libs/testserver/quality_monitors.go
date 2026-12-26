@@ -36,12 +36,28 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 				StatusCode: 404,
 			}
 		}
+		// As the backend does, reject an update while it still sets the monitor up.
+		if existing.Status == catalog.MonitorInfoStatusMonitorStatusPending {
+			return Response{
+				StatusCode: http.StatusConflict,
+				Body: map[string]string{
+					"error_code": "INVALID_STATE_TRANSITION",
+					"message":    "Cannot transition a monitor from `MONITOR_STATUS_PENDING` to `MONITOR_STATUS_PENDING`.",
+				},
+			}
+		}
 		// For updates, preserve fields that cannot be changed after creation
 		info.AssetsDir = existing.AssetsDir
 	}
 
+	// A new monitor is pending for its first qualityMonitorPendingReads reads (QualityMonitorGet), so
+	// a deploy that doesn't wait for it after create fails the next update, as on the backend.
+	if info.Status == "" && !checkExists {
+		info.Status = catalog.MonitorInfoStatusMonitorStatusPending
+		delete(s.MonitorPendingReads, tableName)
+	}
 	if info.Status == "" {
-		info.Status = "MONITOR_STATUS_ACTIVE"
+		info.Status = catalog.MonitorInfoStatusMonitorStatusActive
 	}
 
 	if info.TableName == "" {
@@ -57,11 +73,34 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 	}
 
 	if info.DashboardId == "" {
-		info.DashboardId = nextDashboardID()
+		info.DashboardId = s.nextDashboardID()
 	}
 
 	s.Monitors[tableName] = info
 	return Response{
 		Body: info,
 	}
+}
+
+// qualityMonitorPendingReads is how many reads a new monitor answers with MONITOR_STATUS_PENDING. Two,
+// so that the read of a plan alone does not make it active before the update that plan schedules.
+const qualityMonitorPendingReads = 2
+
+// QualityMonitorGet returns the monitor; a pending one turns active after qualityMonitorPendingReads reads.
+func (s *FakeWorkspace) QualityMonitorGet(tableName string) Response {
+	defer s.LockUnlock()()
+	info, ok := s.Monitors[tableName]
+	if !ok {
+		return resourceNotFound[catalog.MonitorInfo](tableName)
+	}
+	if info.Status == catalog.MonitorInfoStatusMonitorStatusPending {
+		s.MonitorPendingReads[tableName]++
+		if s.MonitorPendingReads[tableName] >= qualityMonitorPendingReads {
+			active := info
+			active.Status = catalog.MonitorInfoStatusMonitorStatusActive
+			s.Monitors[tableName] = active
+			delete(s.MonitorPendingReads, tableName)
+		}
+	}
+	return Response{Body: info}
 }

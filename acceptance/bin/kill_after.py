@@ -3,7 +3,8 @@
 
 Usage: kill_after.py PATTERN OFFSET TIMES
 
-  PATTERN   HTTP method and path, e.g. "POST /api/2.2/jobs/create"
+  PATTERN   HTTP method and path, e.g. "POST /api/2.2/jobs/create"; * matches within one
+            path segment, ** spans /, as in fault.py
   OFFSET    number of requests to let through before killing starts
   TIMES     number of times to kill the caller
 

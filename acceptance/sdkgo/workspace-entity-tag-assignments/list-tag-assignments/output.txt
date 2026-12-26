@@ -1,0 +1,65 @@
+
+>>> [CLI] workspace-entity-tag-assignments list-tag-assignments apps reports
+[
+  {
+    "entity_id": "reports",
+    "entity_type": "apps",
+    "tag_key": "internal"
+  },
+  {
+    "entity_id": "reports",
+    "entity_type": "apps",
+    "tag_key": "team",
+    "tag_value": "sales"
+  }
+]
+
+>>> [CLI] workspace-entity-tag-assignments list-tag-assignments apps reports \
+    --page-size 1 -o json
+[
+  {
+    "entity_id": "reports",
+    "entity_type": "apps",
+    "tag_key": "internal"
+  },
+  {
+    "entity_id": "reports",
+    "entity_type": "apps",
+    "tag_key": "team",
+    "tag_value": "sales"
+  }
+]
+
+>>> musterr [CLI] workspace-entity-tag-assignments list-tag-assignments apps reports \
+    --page-token invalid
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //entity-tag-assignments
+{
+  "method": "GET",
+  "path": "/api/2.0/entity-tag-assignments/apps/reports/tags"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/entity-tag-assignments/apps/reports/tags",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/entity-tag-assignments/apps/reports/tags",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/entity-tag-assignments/apps/reports/tags",
+  "q": {
+    "page_token": "invalid"
+  }
+}

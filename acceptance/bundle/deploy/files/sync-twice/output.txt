@@ -1,5 +1,5 @@
 
->>> [CLI] bundle sync --output text
+>>> [CLI] bundle sync --output text | sort
 Action: PUT: a.py, databricks.yml
 Initial Sync Complete
 Uploaded a.py
@@ -12,7 +12,7 @@ POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/tes
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/databricks.yml
 POST /api/2.0/workspace/mkdirs /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files
 
->>> [CLI] bundle sync --output text
+>>> [CLI] bundle sync --output text | sort
 Initial Sync Complete
 
 === A second sync with no local change writes nothing under files/

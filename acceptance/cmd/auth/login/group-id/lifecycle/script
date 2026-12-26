@@ -1,0 +1,60 @@
+title "Group login combines resources and scopes"
+trace $CLI auth login --host "$DATABRICKS_HOST" --profile group-a --group-id ' 42 ' --resource https://resource.test/mcp --scopes ai-gateway,identity
+trace $CLI auth login --profile group-a
+trace authorization_requests
+
+title "Separate profiles on one host retain their own principals"
+trace $CLI auth login --host "$DATABRICKS_HOST" --profile user
+trace $CLI auth login --host "$DATABRICKS_HOST" --profile group-b --group-id 84
+trace $CLI auth token --profile group-a -o text
+trace $CLI auth token --profile group-b -o text
+trace $CLI auth token --profile user -o text
+trace authorization_requests
+
+title "Refresh preserves the assumed principal"
+trace $CLI auth token --profile group-a --force-refresh -o text
+trace $CLI auth token --profile group-b --force-refresh -o text
+trace print_requests.py --summary //v1/token
+trace $CLI auth token --profile group-a -o text
+
+title "A rejected nonempty group leaves the saved profile and token usable"
+cp home/.databrickscfg home/before.databrickscfg
+cp home/.databricks/token-cache.json home/before-token-cache.json
+trace musterr $CLI auth login --profile group-a --group-id denied-group
+trace cmp home/before.databrickscfg home/.databrickscfg
+trace cmp home/before-token-cache.json home/.databricks/token-cache.json
+trace $CLI auth token --profile group-a -o text
+# One authorization request and no token exchange prove there was no user retry.
+trace print_requests.py --get //v1/authorize //v1/token | jq -c '{method, path, assume_group: .q.assume_group}'
+
+title "Switch the group in one profile, then clear it"
+trace $CLI auth login --profile group-a --group-id 84
+trace $CLI auth token --profile group-a -o text
+trace $CLI auth login --profile group-a --clear-group-id
+trace $CLI auth login --profile group-a
+trace $CLI auth token --profile group-a -o text
+trace $CLI auth token --profile group-b -o text
+trace authorization_requests
+
+title "PAT conversion does not restore a group on browser login"
+trace $CLI auth login --host "$DATABRICKS_HOST" --profile converted --group-id 42
+trace $CLI configure --token --host https://workspace.test --profile converted <<< "pat-token"
+# configure requires HTTPS, while the local OAuth server listens on HTTP.
+update_file.py home/.databrickscfg https://workspace.test "$DATABRICKS_HOST"
+trace $CLI auth describe --profile converted -o json | jq -c '{status, auth_type: .details.auth_type}' | contains.py '"auth_type":"pat"'
+trace $CLI auth login --profile converted
+trace $CLI auth token --profile converted -o text
+trace authorization_requests
+
+title "PAT conversion also permits device code login without clearing a group"
+trace $CLI auth login --profile converted --group-id 42
+trace $CLI configure --token --host https://workspace.test --profile converted <<< "pat-token"
+# configure requires HTTPS, while the local OAuth server listens on HTTP.
+update_file.py home/.databrickscfg https://workspace.test "$DATABRICKS_HOST"
+trace $CLI auth describe --profile converted -o json | jq -c '{status, auth_type: .details.auth_type}' | contains.py '"auth_type":"pat"'
+trace $CLI auth login --profile converted --use-device-code
+trace $CLI auth login --profile converted --use-device-code --user-code WDJB-0001 --confirmation-code FTFA-QQKY
+trace $CLI auth token --profile converted -o text
+trace authorization_requests
+
+mv home/.databrickscfg out.databrickscfg

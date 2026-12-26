@@ -717,6 +717,13 @@ func isValidField(s string) bool {
 	return len(s) > 0
 }
 
+// IsPureReference reports whether s is a single ${...} reference. Unlike
+// [PureReferenceToPath] it doesn't parse the path, so it also accepts a reference
+// whose index doesn't fit an int, as dynvar.IsPureVariableReference does.
+func IsPureReference(s string) bool {
+	return pureReference().MatchString(s)
+}
+
 // PureReferenceToPath returns a PathNode if s is a pure variable reference, otherwise false.
 // This function is similar to dynvar.PureReferenceToPath but returns a *PathNode instead of dyn.Path.
 func PureReferenceToPath(s string) (*PathNode, bool) {

@@ -1,0 +1,17 @@
+bundle:
+  name: test-bundle
+
+resources:
+  pipelines:
+    my_pipeline:
+      name: my-pipeline
+      catalog: main
+      schema: default
+      libraries:
+        - file:
+            path: src/**/*.py
+        - notebook:
+            path: notebooks/**/nb.py
+        # A remote path is not expanded locally: no warning.
+        - notebook:
+            path: /Workspace/Shared/**/nb

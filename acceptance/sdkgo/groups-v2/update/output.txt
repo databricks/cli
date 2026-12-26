@@ -1,7 +1,7 @@
 
 >>> [CLI] groups-v2 update [GROUP_ID] --display-name renamed --external-id ext-1
 
->>> [CLI] groups-v2 update [GROUP_ID] --json {"displayName": "json", "members": [{"value": "200"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a"}]}
+>>> [CLI] groups-v2 update [GROUP_ID] --json '{"displayName": "json", "members": [{"value": "200"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a"}]}'
 
 === the group after the updates
 {

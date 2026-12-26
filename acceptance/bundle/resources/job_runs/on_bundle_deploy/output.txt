@@ -31,7 +31,7 @@ recreate job_runs.my_run
 
 Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_bundle_deploy": {
     "action": "recreate",
@@ -90,7 +90,7 @@ Resources:
 >>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "result_state": {
     "action": "skip",

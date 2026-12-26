@@ -4,8 +4,7 @@ Simulates the login.databricks.com discovery flow for acceptance tests.
 
 When the CLI opens this "browser" with the login.databricks.com URL,
 the script extracts the OAuth parameters from the destination_url,
-constructs a callback to localhost with an iss parameter pointing
-at the testserver, and fetches it.
+opens the nested authorization URL on the testserver, and follows its callback.
 
 Usage: discovery_browser.py <url>
 """
@@ -53,20 +52,15 @@ if not testserver_host:
     sys.stderr.write("DATABRICKS_HOST not set\n")
     sys.exit(1)
 
-issuer = testserver_host.rstrip("/") + "/oidc"
-
-# Build the callback URL with code, state, and iss (the workspace issuer).
-callback_params = urllib.parse.urlencode(
-    {
-        "code": "oauth-code",
-        "state": state,
-        "iss": issuer,
-    }
-)
-callback_url = f"{redirect_uri}?{callback_params}"
+# The provider records the nested parameters and issues the corresponding
+# principal's token, just as it does for direct browser login.
+callback_url = testserver_host.rstrip("/") + destination_url
 
 try:
-    response = urllib.request.urlopen(callback_url)
+    # This plays the user's browser, not the CLI under test: keep it out of fault injection
+    # (testserver.NoFaultHeader), as browser.py does.
+    request = urllib.request.Request(callback_url, headers={"X-Databricks-Test-No-Fault": "1"})
+    response = urllib.request.urlopen(request)
     if response.status != 200:
         sys.stderr.write(f"Callback failed: {callback_url} (status {response.status})\n")
         sys.exit(1)

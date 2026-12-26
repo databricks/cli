@@ -1,0 +1,66 @@
+
+>>> [CLI] account budget-policy create --request-id request-1 --json '{"policy": {"policy_name": "team-a", "binding_workspace_ids": [1234, 5678], "custom_tags": [{"key": "team", "value": "a"}]}}'
+{
+  "binding_workspace_ids": [
+    1234,
+    5678
+  ],
+  "custom_tags": [
+    {
+      "key": "team",
+      "value": "a"
+    }
+  ],
+  "policy_id": "policy-1",
+  "policy_name": "team-a"
+}
+
+>>> [CLI] account budget-policy create --json '{"policy": {"policy_name": "team-b"}}'
+{
+  "binding_workspace_ids": [
+    1234,
+    5678
+  ],
+  "custom_tags": [
+    {
+      "key": "team",
+      "value": "a"
+    }
+  ],
+  "policy_id": "policy-1",
+  "policy_name": "team-a"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.1/accounts/abc-123/budget-policies",
+  "body": {
+    "policy": {
+      "binding_workspace_ids": [
+        1234,
+        5678
+      ],
+      "custom_tags": [
+        {
+          "key": "team",
+          "value": "a"
+        }
+      ],
+      "policy_name": "team-a"
+    },
+    "request_id": "request-1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/accounts/abc-123/budget-policies",
+  "body": {
+    "policy": {
+      "policy_name": "team-b"
+    },
+    "request_id": "[UUID]"
+  }
+}

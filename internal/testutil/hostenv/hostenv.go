@@ -21,7 +21,7 @@ import (
 // install on the machine running the tests reaches them: agent detection, the
 // session markers and the agent config-dir overrides that libs/aitools/agents
 // honors. TestHostAgentEnvCoversOtherLists checks that it covers the lists in
-// acceptance/acceptance_test.go and tools/aitools_quick.py.
+// acceptance/internal/hostenv.go and tools/aitools_quick.py.
 var hostAgentEnv = []string{
 	"AGENT",
 	"AI_AGENT",

@@ -6,3 +6,9 @@ trace $CLI provider-files create --display-name "Acme icon" --json '{"file_paren
 
 title "Recorded requests"
 trace print_requests.py --get //marketplace-provider
+
+title "A create whose --json leaves out the required file_parent"
+trace musterr $CLI provider-files create --display-name "Acme icon" --json '{"marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}'
+
+title "Its request"
+trace print_requests.py --get //marketplace-provider

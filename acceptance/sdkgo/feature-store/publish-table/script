@@ -1,0 +1,10 @@
+$CLI feature-store create-online-store sales CU_2 --read-replica-count 1 > LOG.store
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-store publish-table main.sales.orders --json "$publish_request"
+
+title "republish to the same online table"
+trace $CLI feature-store publish-table main.sales.orders --json "$publish_request"
+
+title "Recorded requests"
+trace print_requests.py --get //feature-store
