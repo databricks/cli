@@ -262,6 +262,8 @@ type PlanEntry struct {
 	//     the edges and keeps the saved state. It is likewise left out of the textual plan and counted
 	//     as unchanged.
 	//   - an Update adopting a resource that already matches the desired config.
+	//   - an Update whose every applying change is one the workspace already has
+	//     (ChangeDesc.StateOnly): applying it records those fields from the config.
 	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
 	//     resolved to the deployed values. Applying it writes the saved state again with the
 	//     current dependencies, and it is not reported as applied.
@@ -331,9 +333,18 @@ type ChangeDesc struct {
 	// ReasonDetails says more about Reason where the planner knows more, such as which
 	// cluster policy supplies a value skipped as ReasonSetByPolicy.
 	ReasonDetails string `json:"reason_details,omitempty"`
-	Old           any    `json:"old,omitempty"`
-	New           any    `json:"new,omitempty"`
-	Remote        any    `json:"remote,omitempty"`
+	// StateOnly is set on an Update the backend already has, such as one a deploy applied but did
+	// not record (ReasonRemoteAlreadySet): applying it only records it in the state.
+	StateOnly bool `json:"state_only,omitempty"`
+	Old       any  `json:"old,omitempty"`
+	New       any  `json:"new,omitempty"`
+	Remote    any  `json:"remote,omitempty"`
+}
+
+// Applies reports whether applying the change calls the backend: an Update or Recreate that is
+// not StateOnly.
+func (c *ChangeDesc) Applies() bool {
+	return c.Action != Skip && !c.StateOnly
 }
 
 // Possible values for Reason field
@@ -402,7 +413,7 @@ func (c *Changes) HasChange(fieldPath *structpath.PathNode) bool {
 	}
 
 	for field, change := range *c {
-		if change.Action == Skip {
+		if !change.Applies() {
 			continue
 		}
 		fieldNode, err := structpath.ParsePath(field)
@@ -424,7 +435,7 @@ func (c *Changes) HasChangeExcept(prefixes ...string) bool {
 	}
 	for field := range *c {
 		if !slices.Contains(prefixes, field) {
-			if (*c)[field].Action != Skip {
+			if (*c)[field].Applies() {
 				return true
 			}
 		}
@@ -445,11 +456,33 @@ func (c *Changes) HasIDChange() bool {
 	return false
 }
 
+// IsStateOnly reports whether every change that is not a Skip is StateOnly, and at least one is.
+func (c *Changes) IsStateOnly() bool {
+	found := false
+	for _, change := range *c {
+		if change.Applies() {
+			return false
+		}
+		found = found || change.StateOnly
+	}
+	return found
+}
+
+// HasReason reports whether any change, actionable or not, has the given reason.
+func (c *Changes) HasReason(reason string) bool {
+	for _, change := range *c {
+		if change.Reason == reason {
+			return true
+		}
+	}
+	return false
+}
+
 // HasOnlySingleReason reports whether every actionable change has the given reason. It also holds
 // when no change is actionable.
 func (c *Changes) HasOnlySingleReason(reason string) bool {
 	for _, change := range *c {
-		if change.Action != Skip && change.Reason != reason {
+		if change.Applies() && change.Reason != reason {
 			return false
 		}
 	}

@@ -32,10 +32,25 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === started: false -> (started omitted) -> deploy: no start/stop requests
 
+>>> [CLI] bundle plan -o json | plan_filter.py resources.apps.mykey | jq "{action, lifecycle: .changes.lifecycle}"
+{
+  "action": "update",
+  "lifecycle": {
+    "action": "update",
+    "old": {
+      "started": false
+    },
+    "remote": {
+      "started": false
+    }
+  }
+}
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default/files...
+Updated apps.mykey
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_app_requests
 

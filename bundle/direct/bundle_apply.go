@@ -423,7 +423,7 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 		}
 		resolved, err := structaccess.Get(value, path)
 		remoteUnchanged := structdiff.IsEqual(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
-		if ch.Action != deployplan.Skip && err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
+		if ch.Applies() && err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
 			madeUp = append(madeUp, ch)
 			continue
 		}
@@ -440,6 +440,10 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 	}
 	// The ID stays, so the update (or the state-only one a skip runs as) must not re-key it.
 	entry.ChangesID = false
+	if remaining.IsStateOnly() {
+		// Nothing left to send: the skip runs as a state-only update, which records these.
+		return deployplan.Skip
+	}
 	// remaining is a subset of the changes that explain action, so this never raises it.
 	return getMaxAction(remaining)
 }

@@ -303,6 +303,11 @@ func BuildStateFromTF(
 			return warningsSeen, fmt.Errorf("%s: reconciling id fields: %w", node, err)
 		}
 
+		// As the plan does, so the state holds what a deploy sends and saves (see UnescapeRefs).
+		if err := direct.UnescapeRefs(sv.Value); err != nil {
+			return warningsSeen, fmt.Errorf("%s: %w", node, err)
+		}
+
 		// The state comes from the config, which terraform may not have fully applied.
 		state, err := adapter.StateWithoutApply(sv.Value)
 		if err != nil {

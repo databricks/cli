@@ -27,12 +27,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "reason": "immutable",
     "old": "[FILE_HASH][0]",
     "new": "[FILE_HASH][3]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -45,12 +39,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "reason": "immutable",
     "old": "[FILE_HASH][1]",
     "new": "[FILE_HASH][4]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -63,12 +51,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "reason": "immutable",
     "old": "[FILE_HASH][2]",
     "new": "[FILE_HASH][5]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 

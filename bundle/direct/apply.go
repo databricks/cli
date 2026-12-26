@@ -420,10 +420,13 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 }
 
 // RecordState saves the resource's state at its ID without a backend call, for a state-only update
-// (see PlanEntry.StateOnly). Two cases, which differ in what they keep:
+// (see PlanEntry.StateOnly). Three cases, which differ in what they keep:
 //   - An adoption of a resource that already matches the config, or a saved state that lacks an
 //     internal ID or holds a stale one (see staleInternalID). newState, the config-derived state,
 //     is saved and the ID is recorded from the remote state.
+//   - The backend already has changes the saved state lacks (ChangeDesc.StateOnly), as after an
+//     update that applied but was not recorded. The saved state is kept with those changes copied
+//     in from newState (see recordStateOnlyChanges).
 //   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
 //     the config does not, such as a dashboard's etag, and only the edges are saved. A planned
 //     action the deploy lowered to a skip once delayed references resolved is saved this way too.
@@ -448,9 +451,15 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	// An edge-only update must keep the saved ID used to find moved resources.
 	var planRemote any
 	// An adoption has no owned state to keep, only at most a pending observation.
-	if stale || planEntry.Import {
+	switch {
+	case stale || planEntry.Import:
 		state = newState
 		planRemote = planEntry.RemoteState
+	case planEntry.Changes.IsStateOnly():
+		state, err = recordStateOnlyChanges(persisted, newState, planEntry.Changes)
+		if err != nil {
+			return fmt.Errorf("recording changes the backend has id=%s: %w", id, err)
+		}
 	}
 
 	err = d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
@@ -649,6 +658,34 @@ func parseState(destType reflect.Type, raw json.RawMessage) (any, error) {
 	}
 
 	return reflect.ValueOf(destPtr).Elem().Interface(), nil
+}
+
+// recordStateOnlyChanges returns persisted with each top-level field that holds a change the backend
+// already has (ChangeDesc.StateOnly) taken from newState. The rest of persisted is kept: it can
+// hold fields the config does not, such as an etag or a job run's trigger fingerprint. A state whose
+// top level is not a field, such as a permissions list, is one value, so newState is returned.
+func recordStateOnlyChanges(persisted, newState any, changes deployplan.Changes) (any, error) {
+	for path, change := range changes {
+		if !change.StateOnly {
+			continue
+		}
+		node, err := structpath.ParsePath(path)
+		if err != nil {
+			return nil, err
+		}
+		field := node.Prefix(1)
+		if _, ok := field.StringKey(); !ok {
+			return newState, nil
+		}
+		value, err := structaccess.Get(newState, field)
+		if err != nil {
+			return nil, err
+		}
+		if err := structaccess.Set(persisted, field, value); err != nil {
+			return nil, err
+		}
+	}
+	return persisted, nil
 }
 
 // loadPersistedState reads and parses the resource's last-persisted state for

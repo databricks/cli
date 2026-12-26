@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
@@ -25,6 +26,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -719,4 +721,54 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 			assert.Equal(t, test.wantID, db.GetResourceID(d.ResourceKey))
 		})
 	}
+}
+
+// A state-only update for a change the backend already has copies that field from the
+// config-derived state and keeps what only the saved state holds, here a job run's trigger
+// fingerprint, which the config drops when the trigger is removed.
+func TestRecordStateOnlyChangesKeepsStateOnlyFields(t *testing.T) {
+	fingerprint := &dresources.JobRunLifecycleState{TriggersState: &resources.JobRunTriggersState{OnBundleDeploy: "v1"}}
+	persisted := &dresources.JobRunState{Lifecycle: fingerprint}
+	newState := &dresources.JobRunState{ResultState: jobs.RunResultStateSuccess}
+	changes := deployplan.Changes{
+		"result_state": {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet},
+	}
+
+	got, err := recordStateOnlyChanges(persisted, newState, changes)
+	require.NoError(t, err)
+	state := got.(*dresources.JobRunState)
+	assert.Equal(t, jobs.RunResultStateSuccess, state.ResultState)
+	assert.Same(t, fingerprint, state.Lifecycle)
+}
+
+// A change below a top-level field copies that whole field: here a job parameter, which copies
+// job_parameters and keeps the rest of the saved state.
+func TestRecordStateOnlyChangesCopiesTopLevelField(t *testing.T) {
+	fingerprint := &dresources.JobRunLifecycleState{TriggersState: &resources.JobRunTriggersState{OnBundleDeploy: "v1"}}
+	persisted := &dresources.JobRunState{Lifecycle: fingerprint}
+	persisted.JobParameters = map[string]string{"env": "dev", "region": "us"}
+	newState := &dresources.JobRunState{}
+	newState.JobParameters = map[string]string{"env": "prod", "region": "us"}
+	changes := deployplan.Changes{
+		"job_parameters['env']": {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet},
+	}
+
+	got, err := recordStateOnlyChanges(persisted, newState, changes)
+	require.NoError(t, err)
+	state := got.(*dresources.JobRunState)
+	assert.Equal(t, map[string]string{"env": "prod", "region": "us"}, state.JobParameters)
+	assert.Same(t, fingerprint, state.Lifecycle)
+}
+
+// A permissions state is one list, so a change in it records the whole config-derived state.
+func TestRecordStateOnlyChangesPermissionsRecordsNewState(t *testing.T) {
+	persisted := &dresources.PermissionsState{ObjectID: "/jobs/1", EmbeddedSlice: []dresources.StatePermission{{Level: "CAN_VIEW", GroupName: "users"}}}
+	newState := &dresources.PermissionsState{ObjectID: "/jobs/1", EmbeddedSlice: []dresources.StatePermission{{Level: "CAN_MANAGE", GroupName: "users"}}}
+	changes := deployplan.Changes{
+		"[group_name='users'].level": {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet},
+	}
+
+	got, err := recordStateOnlyChanges(persisted, newState, changes)
+	require.NoError(t, err)
+	assert.Same(t, newState, got)
 }

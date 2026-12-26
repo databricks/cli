@@ -236,7 +236,7 @@ func (r *ResourceCluster) DoCreate(ctx context.Context, config *ClusterState) (s
 func changedTopLevelFields(entry *PlanEntry) map[string]bool {
 	fields := make(map[string]bool)
 	for field, change := range entry.Changes {
-		if change.Action == deployplan.Skip {
+		if !change.Applies() {
 			continue
 		}
 		node, err := structpath.ParsePath(field)

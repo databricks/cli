@@ -343,11 +343,11 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 		},
 		{
 			// Control: a real remote value that matches config is correctly skipped.
-			name:           "genuine remote_already_set is skipped",
+			name:           "genuine remote_already_set is a state-only update",
 			resource:       "jobs",
 			field:          "max_concurrent_runs",
 			ch:             &deployplan.ChangeDesc{Old: 1, New: 2, Remote: 2},
-			expectedAction: deployplan.Skip,
+			expectedAction: deployplan.Update,
 			expectedReason: deployplan.ReasonRemoteAlreadySet,
 		},
 	}
@@ -360,6 +360,7 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 			err := addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
+			assert.Equal(t, tt.expectedReason == deployplan.ReasonRemoteAlreadySet, tt.ch.StateOnly)
 			if tt.expectedReason != "" {
 				assert.Equal(t, tt.expectedReason, tt.ch.Reason)
 			} else {

@@ -142,8 +142,9 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
     },
     "changes": {
       "name": {
-        "action": "skip",
+        "action": "update",
         "reason": "remote_already_set",
+        "state_only": true,
         "old": "test-schema-[UNIQUE_NAME]",
         "new": "test-schema-renamed-[UNIQUE_NAME]",
         "remote": "test-schema-renamed-[UNIQUE_NAME]"
@@ -188,8 +189,9 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
     },
     "changes": {
       "schema_name": {
-        "action": "skip",
+        "action": "update",
         "reason": "remote_already_set",
+        "state_only": true,
         "old": "test-schema-[UNIQUE_NAME]",
         "new": "test-schema-renamed-[UNIQUE_NAME]",
         "remote": "test-schema-renamed-[UNIQUE_NAME]"

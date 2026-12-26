@@ -43,8 +43,9 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
   },
   "changes": {
     "name": {
-      "action": "skip",
+      "action": "update",
       "reason": "remote_already_set",
+      "state_only": true,
       "old": "myvolume",
       "new": "myvolume-moved",
       "remote": "myvolume-moved"
