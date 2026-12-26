@@ -3,6 +3,7 @@ package invariant
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -90,14 +91,21 @@ func TestWriteMarkers(t *testing.T) {
 	require.NoError(t, WriteMarkers(out, configDir))
 	got, err := os.ReadFile(filepath.Join(out, "markers.tsv"))
 	require.NoError(t, err)
-	assert.Equal(t, `config	line	marker	status	reason
-job	4	ADD: description: added	enabled	
-job	5	CHANGE_TO: 120	enabled	
-job	6	CHANGE_TO: 2	disabled	stale state
-job	8	CHANGE_TO[tags]: y	enabled	
-job	9	CHANGE_TO[tags]: "z"	enabled	
-job	11	ADD: notebook_task: {notebook_path: /x}	enabled	
-job	13	CHANGE_TO: b.whl	enabled	
-job	14	ADD: - whl: d.whl	enabled	
-`, string(got))
+	// Rows join with tabs: an enabled row ends in an empty reason column.
+	want := [][]string{
+		{"config", "line", "marker", "status", "reason"},
+		{"job", "4", "ADD: description: added", "enabled", ""},
+		{"job", "5", "CHANGE_TO: 120", "enabled", ""},
+		{"job", "6", "CHANGE_TO: 2", "disabled", "stale state"},
+		{"job", "8", "CHANGE_TO[tags]: y", "enabled", ""},
+		{"job", "9", `CHANGE_TO[tags]: "z"`, "enabled", ""},
+		{"job", "11", "ADD: notebook_task: {notebook_path: /x}", "enabled", ""},
+		{"job", "13", "CHANGE_TO: b.whl", "enabled", ""},
+		{"job", "14", "ADD: - whl: d.whl", "enabled", ""},
+	}
+	var b strings.Builder
+	for _, row := range want {
+		b.WriteString(strings.Join(row, "\t") + "\n")
+	}
+	assert.Equal(t, b.String(), string(got))
 }
