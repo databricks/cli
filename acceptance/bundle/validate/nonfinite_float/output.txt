@@ -1,0 +1,38 @@
+
+>>> [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
+
+>>> musterr [CLI] bundle validate -o json
+Error: json: unsupported value: NaN
+
+>>> musterr [CLI] bundle summary -o json
+Error: json: unsupported value: NaN
+
+>>> musterr [CLI] bundle plan
+Error: reading config: resources.jobs.j: cannot serialize state: json: error calling MarshalJSON for type *jobs.JobSettings: json: error calling MarshalJSON for type *jobs.JobCluster: json: error calling MarshalJSON for type *compute.ClusterSpec: json: error calling MarshalJSON for type *compute.AzureAttributes: json: unsupported value: NaN
+
+
+>>> [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
+
+>>> musterr [CLI] bundle validate -o json
+Error: json: unsupported value: +Inf
+
+>>> musterr [CLI] bundle summary -o json
+Error: json: unsupported value: +Inf
+
+>>> musterr [CLI] bundle plan
+Error: reading config: resources.model_serving_endpoints.e: cannot serialize state: json: error calling MarshalJSON for type *serving.CreateServingEndpoint: json: error calling MarshalJSON for type *serving.TelemetryConfig: json: error calling MarshalJSON for type *serving.TelemetryInferenceTableConfig: json: unsupported value: +Inf
+
