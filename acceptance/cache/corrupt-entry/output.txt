@@ -1,0 +1,18 @@
+
+=== Populate cache
+
+=== Second run is served from the cache
+
+=== Corrupt every cached JSON file
+
+=== First run after corruption recomputes
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Me"
+}
+
+=== Second run after corruption
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Me"
+}

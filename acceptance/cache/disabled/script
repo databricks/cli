@@ -1,0 +1,26 @@
+export DATABRICKS_CACHE_DIR="$TEST_TMP_DIR/.cache"
+export DATABRICKS_CACHE_ENABLED=false
+
+title "Running bundle validate with DATABRICKS_CACHE_ENABLED=false"
+# Today's measurement mode still creates the cache directory and writes entries.
+$CLI bundle validate > LOG.validate-1 2>&1
+$CLI bundle validate > LOG.validate-2 2>&1
+
+title "Both invocations call the current-user API"
+print_requests.py //api/2.0/preview/scim/v2/Me --get --sort
+
+title "Cache directory disk state after disabled runs"
+if [ -d "$DATABRICKS_CACHE_DIR" ]; then
+    echo "dir_exists=true"
+else
+    echo "dir_exists=false"
+fi
+find.py '^\.cache/' > LOG.cache-files
+if [ -s LOG.cache-files ]; then
+    echo "files_written=true"
+else
+    echo "files_written=false"
+fi
+
+title "cache clear still succeeds while DATABRICKS_CACHE_ENABLED=false"
+trace $CLI cache clear
