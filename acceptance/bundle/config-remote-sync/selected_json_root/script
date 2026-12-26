@@ -1,0 +1,27 @@
+envsubst < custom.json.tmpl > custom.json
+export DATABRICKS_BUNDLE_ROOT=custom.json
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+job_id=$($CLI bundle summary -o json | jq -r '.resources.jobs.my_job.id')
+add_repl.py "$job_id" MY_JOB_ID
+
+edit_resource.py jobs "$job_id" <<'PY'
+r["max_concurrent_runs"] = 2
+PY
+
+title "A sync saves the remote edit into the selected JSON file, keeping the rest as written"
+cp custom.json custom.json.backup
+trace $CLI bundle config-remote-sync --select-ids "jobs:$job_id" --save -o json | jq '{status, files: [.files[].path], changes, skippedChanges}'
+trace diff.py custom.json.backup custom.json
+rm custom.json.backup
+
+title "The saved file is still JSON"
+trace jq -c '.resources.jobs.my_job.max_concurrent_runs' custom.json
+
+title "The next sync finds no changes"
+trace $CLI bundle config-remote-sync --select-ids "jobs:$job_id" -o json | jq '{status, changes, skippedChanges}'

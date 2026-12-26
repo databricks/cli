@@ -3,6 +3,7 @@ package bundle
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
@@ -49,6 +50,31 @@ func TestRootFromEnvIsFile(t *testing.T) {
 	_, diags := mustGetRoot(ctx)
 	require.True(t, diags.HasError())
 	require.Contains(t, diags[0].Summary, "Invalid bundle root")
+}
+
+func TestRootFromEnvIsConfigFile(t *testing.T) {
+	ctx := t.Context()
+	file := filepath.Join(t.TempDir(), "custom.json")
+	require.NoError(t, os.WriteFile(file, []byte("{}"), 0o644))
+	t.Setenv(env.RootVariable, file)
+
+	root, diags := mustGetRoot(ctx)
+	require.NoError(t, diags.Error())
+	require.Equal(t, file, root)
+}
+
+func TestRootFromEnvRejectsConfigFileName(t *testing.T) {
+	for _, name := range []string{"bundle[prod].json", "my bundle.yml", strings.Repeat("a", 124) + ".json"} {
+		t.Run(name[:min(len(name), 20)], func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), name)
+			require.NoError(t, os.WriteFile(file, []byte("{}"), 0o644))
+			t.Setenv(env.RootVariable, file)
+
+			_, diags := mustGetRoot(t.Context())
+			require.True(t, diags.HasError())
+			require.Contains(t, diags[0].Summary, "the file name must be at most 128 letters, digits")
+		})
+	}
 }
 
 func TestRootIfEnvIsEmpty(t *testing.T) {

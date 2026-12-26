@@ -1,0 +1,5 @@
+{
+  "bundle": {"name": "custom"},
+  "include": ["*.json", "*.yml"],
+  "variables": {"suffix": {"default": "none"}}
+}

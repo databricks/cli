@@ -15,6 +15,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestLoadPreResolvedConfig_SelectedConfigFile fences that the reload reads the selected
+// configuration file, not the databricks.yml next to it.
+func TestLoadPreResolvedConfig_SelectedConfigFile(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	other := "bundle:\n  name: other\nresources:\n  jobs:\n    job:\n      name: other\n"
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(other), 0o644))
+	selected := "bundle:\n  name: selected\nvariables:\n  name:\n    default: selected\nresources:\n  jobs:\n    job:\n      name: ${var.name}\n"
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "custom.yml"), []byte(selected), 0o644))
+
+	b, err := bundle.Load(ctx, filepath.Join(tmpDir, "custom.yml"))
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	require.False(t, logdiag.HasError(ctx))
+
+	merged, _ := LoadPreResolvedConfig(ctx, b)
+	name, err := dyn.GetByPath(merged, dyn.MustPathFromString("resources.jobs.job.name"))
+	require.NoError(t, err)
+	assert.Equal(t, "${var.name}", name.MustString())
+}
+
 // TestRestoreOriginalRefs_HardcodedFieldNotRewritten fences the Replace safety
 // invariant: a hardcoded leaf must never be rewritten to a variable reference
 // just because the remote value coincidentally matches a variable elsewhere.

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -21,7 +22,9 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// ApplyChangesToYAML generates YAML files for the given field changes.
+// ApplyChangesToYAML generates the configuration files for the given field changes.
+// They are YAML, except the .json files of a bundle whose root DATABRICKS_BUNDLE_ROOT
+// selects as a file, which stay JSON.
 func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange) ([]FileChange, error) {
 	originalFiles := make(map[string][]byte)
 	docs := make(map[string]*yaml.Node)
@@ -52,22 +55,30 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 
 	var result []FileChange
 	for filePath, doc := range docs {
-		// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,
-		// when all of their keys/items are removed, but this should be tested for edge cases.
-		// In this case flow style will never appear because empty nodes are never serialized and we won't need clearFlowStyleAlongPath
-		for _, fieldChange := range fileFieldChanges[filePath] {
-			for _, candidate := range fieldChange.writePaths() {
-				clearFlowStyleAlongPath(doc, candidate)
+		var modified []byte
+		var err error
+		// Only the opt-in writes JSON: other bundles keep the output they always had.
+		if b != nil && b.SelectedConfigFile != "" && filepath.Ext(filePath) == ".json" {
+			modified, err = encodeJSON(originalFiles[filePath], doc)
+		} else {
+			// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,
+			// when all of their keys/items are removed, but this should be tested for edge cases.
+			// In this case flow style will never appear because empty nodes are never serialized and we won't need clearFlowStyleAlongPath
+			for _, fieldChange := range fileFieldChanges[filePath] {
+				for _, candidate := range fieldChange.writePaths() {
+					clearFlowStyleAlongPath(doc, candidate)
+				}
 			}
+			modified, err = encodeYAML(doc)
+			modified = restoreBlankLines(modified)
 		}
-		modified, err := encodeYAML(doc)
 		if err != nil {
 			return nil, fmt.Errorf("failed to encode %s: %w", filePath, err)
 		}
 		result = append(result, FileChange{
 			Path:            filePath,
 			OriginalContent: string(originalFiles[filePath]),
-			ModifiedContent: string(restoreBlankLines(modified)),
+			ModifiedContent: string(modified),
 		})
 	}
 

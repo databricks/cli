@@ -28,20 +28,20 @@ func (m *setVariables) Name() string {
 }
 
 // VariableOverridesPath is the bundle-relative path of the file that sets a target's variables.
-func VariableOverridesPath(target string) string {
-	return ".databricks/bundle/" + target + "/variable-overrides.json"
+func VariableOverridesPath(b *bundle.Bundle, target string) string {
+	return ".databricks/" + b.CacheDirName() + "/" + target + "/variable-overrides.json"
 }
 
 // setVariable assigns the value of a variable from its inputs. See assignVariable.
-func setVariable(ctx context.Context, v dyn.Value, variable *variable.Variable, name string, fileDefault dyn.Value) (dyn.Value, error) {
-	nv, _, err := assignVariable(ctx, v, variable, name, fileDefault, nil)
+func setVariable(ctx context.Context, v dyn.Value, variable *variable.Variable, name string, fileDefault dyn.Value, rootFileName, overridesPath string) (dyn.Value, error) {
+	nv, _, err := assignVariable(ctx, v, variable, name, fileDefault, nil, rootFileName, overridesPath)
 	return nv, err
 }
 
 // assignVariable is setVariable that also returns the origin of the value it assigns,
 // or nil when it assigns nothing. targetDefault is the default set by a target
 // override, if any.
-func assignVariable(ctx context.Context, v dyn.Value, vr *variable.Variable, name string, fileDefault dyn.Value, targetDefault *variable.Provenance) (dyn.Value, *variable.Provenance, error) {
+func assignVariable(ctx context.Context, v dyn.Value, vr *variable.Variable, name string, fileDefault dyn.Value, targetDefault *variable.Provenance, rootFileName, overridesPath string) (dyn.Value, *variable.Provenance, error) {
 	// case: variable already has value initialized, so skip
 	if vr.HasValue() {
 		return v, nil, nil
@@ -105,13 +105,13 @@ func assignVariable(ctx context.Context, v dyn.Value, vr *variable.Variable, nam
 	}
 
 	// We should have had a value to set for the variable at this point.
-	return dyn.InvalidValue, nil, fmt.Errorf(`no value assigned to required variable %s. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the %s environment variable, or %s`, name, VariableEnvPrefix+name, VariableOverridesPath("<target>"))
+	return dyn.InvalidValue, nil, fmt.Errorf(`no value assigned to required variable %s. Variables are usually assigned in %s, and they can be overridden using "--var", the %s environment variable, or %s`, name, rootFileName, VariableEnvPrefix+name, overridesPath)
 }
 
 func readVariablesFromFile(b *bundle.Bundle, target string) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
-	filePath := filepath.Join(b.BundleRootPath, VariableOverridesPath(target))
+	filePath := filepath.Join(b.BundleRootPath, VariableOverridesPath(b, target))
 	if _, err := os.Stat(filePath); err != nil {
 		return dyn.InvalidValue, nil
 	}
@@ -151,7 +151,7 @@ func (m *setVariables) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 			}
 
 			fileDefault, _ := dyn.Get(defaults, name)
-			nv, prov, err := assignVariable(ctx, variable, v, name, fileDefault, b.Config.TargetOverrideProvenance(name))
+			nv, prov, err := assignVariable(ctx, variable, v, name, fileDefault, b.Config.TargetOverrideProvenance(name), b.RootConfigFileName(), VariableOverridesPath(b, "<target>"))
 			if prov != nil {
 				b.Config.RecordVariableProvenance(name, *prov)
 			}

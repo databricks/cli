@@ -1,0 +1,46 @@
+
+=== A directory loads its databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] bundle validate -o json | summary
+{"name":"conventional","include":null,"jobs":["conventional_job"]}
+
+=== Selecting that databricks.yml is the same as selecting its directory
+
+>>> DATABRICKS_BUNDLE_ROOT=project/databricks.yml [CLI] bundle validate -o json | summary
+{"name":"conventional","include":null,"jobs":["conventional_job"]}
+
+=== A selected JSON file is the root, and its include glob loads neither it nor databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] bundle validate -o json | summary
+{"name":"custom","include":["resources.json"],"jobs":["custom_job"]}
+
+=== Each root keeps its own local state, so neither deploy touches the other's job
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] bundle deploy
+Bundle "conventional" path: /Workspace/Users/[USERNAME]/.bundle/conventional/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/conventional/default/files...
+Created jobs.conventional_job
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] bundle deploy
+Bundle "custom" path: /Workspace/Users/[USERNAME]/.bundle/custom/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom/default/files...
+Created jobs.custom_job
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> find project/.databricks -name resources.json | sort
+project/.databricks/bundle-custom.json/default/resources.json
+project/.databricks/bundle/default/resources.json
+
+=== Each root reads the variable overrides in its own local state
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] bundle validate -o json | jq -c .variables.suffix.value
+"conventional"
+
+>>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] bundle validate -o json | jq -c .variables.suffix.value
+"custom"

@@ -2,12 +2,16 @@ package apps
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -240,6 +244,31 @@ func TestBundleDeployOverrideErrorWrapping(t *testing.T) {
 	err := cmd.RunE(cmd, []string{"test-app"})
 	assert.Error(t, err)
 	assert.True(t, wrapperCalled)
+}
+
+func TestBundleDeployOverrideNoNameAndBundleFailsToLoad(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	path := filepath.Join(dir, "my bundle.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"bundle": {"name": "app"}}`), 0o644))
+	t.Setenv("DATABRICKS_BUNDLE_ROOT", path)
+
+	ctx := logdiag.InitContext(t.Context())
+	logdiag.SetCollect(ctx, true)
+	cmd := &cobra.Command{
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return errors.New("API deploy of " + args[0])
+		},
+	}
+	cmd.SetContext(ctx)
+	BundleDeployOverrideWithWrapper(func(_ *cobra.Command, _ string, err error) error { return err })(cmd, &apps.CreateAppDeploymentRequest{})
+
+	require.NoError(t, cmd.Args(cmd, nil))
+	err := cmd.RunE(cmd, nil)
+	assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	diags := logdiag.FlushCollected(ctx)
+	require.Len(t, diags, 1)
+	assert.Contains(t, diags[0].Summary, "Invalid bundle root")
 }
 
 func TestDeployStepDeployedApp(t *testing.T) {

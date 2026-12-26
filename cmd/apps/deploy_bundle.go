@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/resources"
 	"github.com/databricks/cli/bundle/run"
 	"github.com/databricks/cli/cmd/bundle/utils"
@@ -17,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/apps/validation"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
@@ -24,14 +27,32 @@ import (
 // ErrorWrapper is a function type for wrapping deployment errors.
 type ErrorWrapper func(cmd *cobra.Command, appName string, err error) error
 
-// hasBundleConfig checks if the current directory contains a bundle configuration file.
-func hasBundleConfig() bool {
+// hasBundleConfig checks if the current directory contains a bundle configuration file,
+// or holds the one DATABRICKS_BUNDLE_ROOT selects.
+func hasBundleConfig(ctx context.Context) bool {
 	wd, err := os.Getwd()
 	if err != nil {
 		return false
 	}
-	_, err = config.FileNames.FindInPath(wd)
-	return err == nil
+	if _, err := config.FileNames.FindInPath(wd); err == nil {
+		return true
+	}
+	// Only the variable can select a file that the directory alone does not load,
+	// such as a .json one. It must be in this directory, which the deploy validates.
+	path, ok := bundleenv.Root(ctx)
+	if !ok || !config.IsConfigFile(path) {
+		return false
+	}
+	selected, err := os.Stat(path)
+	if err != nil || !selected.Mode().IsRegular() {
+		return false
+	}
+	dir, err := os.Stat(filepath.Dir(path))
+	if err != nil {
+		return false
+	}
+	cwd, err := os.Stat(wd)
+	return err == nil && os.SameFile(dir, cwd)
 }
 
 // bundleDeployOptions holds flags for the bundle-aware deploy path.
@@ -94,6 +115,11 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 				if b != nil {
 					return runBundleDeploy(cmd, opts)
 				}
+				// The API deploy needs a name, so a bundle that failed to load ends here.
+				if logdiag.HasError(cmd.Context()) {
+					return root.ErrAlreadyPrinted
+				}
+				return missingAppNameError(cmd)
 			}
 
 			err := originalRunE(cmd, args)

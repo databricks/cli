@@ -172,7 +172,7 @@ func localVariableOverride(ctx context.Context, cmd *cobra.Command, b *bundle.Bu
 	}
 	// Like SetVariables, count only file entries that set a defined variable. It ignores the
 	// entry of a lookup variable.
-	overrides := mutator.VariableOverridesPath(b.Config.Bundle.Target)
+	overrides := mutator.VariableOverridesPath(b, b.Config.Bundle.Target)
 	data, err := os.ReadFile(filepath.Join(b.BundleRootPath, overrides))
 	if err != nil {
 		return ""

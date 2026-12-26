@@ -1,6 +1,8 @@
 package mutator
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -26,7 +28,7 @@ func TestSetVariableFromProcessEnvVar(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	require.NoError(t, err)
 
 	err = convert.ToTyped(&variable, v)
@@ -44,7 +46,7 @@ func TestSetVariableUsingDefaultValue(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	require.NoError(t, err)
 
 	err = convert.ToTyped(&variable, v)
@@ -66,7 +68,7 @@ func TestSetVariableWhenAlreadyAValueIsAssigned(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	require.NoError(t, err)
 
 	err = convert.ToTyped(&variable, v)
@@ -91,7 +93,7 @@ func TestSetVariableEnvVarValueDoesNotOverridePresetValue(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	require.NoError(t, err)
 
 	err = convert.ToTyped(&variable, v)
@@ -108,7 +110,7 @@ func TestSetVariablesErrorsIfAValueCouldNotBeResolved(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	_, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	_, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	assert.ErrorContains(t, err, "no value assigned to required variable foo. Variables are usually assigned in databricks.yml, and they can be overridden using \"--var\", the BUNDLE_VAR_foo environment variable, or .databricks/bundle/<target>/variable-overrides.json")
 }
 
@@ -164,7 +166,7 @@ func TestSetComplexVariablesViaEnvVariablesIsNotAllowed(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	_, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	_, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	assert.ErrorContains(t, err, "setting via environment variables (BUNDLE_VAR_foo) is not supported for complex variable foo")
 }
 
@@ -232,9 +234,25 @@ func TestAssignVariableOrigin(t *testing.T) {
 			}
 			v := dyn.V(map[string]dyn.Value{"default": dyn.NewValue("default", atDefault)})
 
-			_, got, err := assignVariable(ctx, v, &tc.variable, "foo", tc.fileDefault, tc.targetDefault)
+			_, got, err := assignVariable(ctx, v, &tc.variable, "foo", tc.fileDefault, tc.targetDefault, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestReadVariablesFromFileOfSelectedFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(cacheDir, value string) {
+		path := filepath.Join(dir, ".databricks", cacheDir, "dev", "variable-overrides.json")
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(`{"foo": "`+value+`"}`), 0o644))
+	}
+	write("bundle", "conventional")
+	write("bundle-custom.json", "selected")
+
+	b := &bundle.Bundle{BundleRootPath: dir, SelectedConfigFile: filepath.Join(dir, "custom.json")}
+	v, diags := readVariablesFromFile(b, "dev")
+	require.Empty(t, diags)
+	assert.Equal(t, "selected", v.Get("foo").MustString())
 }

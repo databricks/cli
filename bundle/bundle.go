@@ -134,6 +134,12 @@ type Bundle struct {
 	// Exclusively use this field for filesystem operations.
 	BundleRoot vfs.Path
 
+	// SelectedConfigFile is the root configuration file that DATABRICKS_BUNDLE_ROOT
+	// selects in [BundleRootPath] when it is not the one of [config.FileNames] that
+	// the directory alone loads. It is empty otherwise; [Bundle.RootConfigFile]
+	// returns the file either way.
+	SelectedConfigFile string
+
 	// SyncRootPath is the local path to the root directory of files that are synchronized to the workspace.
 	// By default, it is the same as [BundleRootPath].
 	// If it is different, it must be an ancestor to [BundleRootPath].
@@ -302,17 +308,53 @@ type Bundle struct {
 	Bitmap *bitmap.Builder
 }
 
+// Load loads the bundle at path: its root directory, or the root configuration
+// file in it that DATABRICKS_BUNDLE_ROOT selects.
 func Load(ctx context.Context, path string) (*Bundle, error) {
-	b := &Bundle{
-		BundleRootPath: filepath.Clean(path),
-		BundleRoot:     vfs.MustNew(path),
+	root, selected := path, ""
+	selectedStat, err := os.Stat(path)
+	if err == nil && !selectedStat.IsDir() {
+		root = filepath.Dir(path)
+		selected = filepath.Clean(path)
 	}
-	configFile, err := config.FileNames.FindInPath(path)
+	b := &Bundle{
+		BundleRootPath: filepath.Clean(root),
+		BundleRoot:     vfs.MustNew(root),
+	}
+	configFile, err := config.FileNames.FindInPath(root)
+	// Compare files, not names: a symlink, or another case of the name on a
+	// case-insensitive file system, still names the file the directory loads.
+	if selected != "" && (err != nil || !isFile(configFile, selectedStat)) {
+		b.SelectedConfigFile = selected
+		configFile, err = selected, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	log.Debugf(ctx, "Found bundle root at %s (file %s)", b.BundleRootPath, configFile)
 	return b, nil
+}
+
+func isFile(path string, info os.FileInfo) bool {
+	stat, err := os.Stat(path)
+	return err == nil && os.SameFile(stat, info)
+}
+
+// RootConfigFile returns the path to the bundle's root configuration file.
+func (b *Bundle) RootConfigFile() (string, error) {
+	if b.SelectedConfigFile != "" {
+		return b.SelectedConfigFile, nil
+	}
+	return config.FileNames.FindInPath(b.BundleRootPath)
+}
+
+// RootConfigFileName names the root configuration file in messages: the selected
+// file, or databricks.yml, the usual name.
+func (b *Bundle) RootConfigFileName() string {
+	if b.SelectedConfigFile != "" {
+		return filepath.Base(b.SelectedConfigFile)
+	}
+	return config.FileNames[0]
 }
 
 // MustLoad returns a bundle configuration.
@@ -326,13 +368,12 @@ func MustLoad(ctx context.Context) *Bundle {
 		return nil
 	}
 
-	logdiag.SetRoot(ctx, root)
-
 	b, err := Load(ctx, root)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return nil
 	}
+	logdiag.SetRoot(ctx, b.BundleRootPath)
 	return b
 }
 
@@ -353,13 +394,12 @@ func TryLoad(ctx context.Context) *Bundle {
 		return nil
 	}
 
-	logdiag.SetRoot(ctx, root)
-
 	b, err := Load(ctx, root)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return nil
 	}
+	logdiag.SetRoot(ctx, b.BundleRootPath)
 	return b
 }
 
@@ -419,6 +459,17 @@ func (b *Bundle) ClearWorkspaceClient(ctx context.Context) {
 	b.initClientOnce(ctx)
 }
 
+// CacheDirName names the directory under the bundle root's .databricks that holds the
+// local state and variable overrides of each target.
+func (b *Bundle) CacheDirName() string {
+	// A selected configuration file can sit next to another bundle's. State pull
+	// prefers local state, so sharing the cache would deploy with the other's state.
+	if b.SelectedConfigFile != "" {
+		return "bundle-" + filepath.Base(b.SelectedConfigFile)
+	}
+	return "bundle"
+}
+
 // LocalStateDir returns directory to use for temporary files for this bundle without creating
 // Scoped to the bundle's target.
 func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
@@ -433,8 +484,11 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 			b.BundleRootPath,
 			// Static cache directory.
 			".databricks",
-			"bundle",
+			b.CacheDirName(),
 		)
+	} else if b.SelectedConfigFile != "" {
+		// The same DATABRICKS_BUNDLE_TMP can be set for each entry file of a directory.
+		cacheDirName = filepath.Join(cacheDirName, b.CacheDirName())
 	}
 
 	// Fixed components of the result path.
