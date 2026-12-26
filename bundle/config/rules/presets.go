@@ -242,7 +242,7 @@ func jobMaxConcurrentRuns(jobsMaxConcurrentRuns int) int {
 //
 //spec:rewrite resources.pipelines.*.continuous
 //spec:arg triggerPauseStatus presets.trigger_pause_status@raw
-func pausedPipelineContinuous(value bool, valuePresent bool, triggerPauseStatus string) bool {
+func pausedPipelineContinuous(value, valuePresent bool, triggerPauseStatus string) bool {
 	if triggerPauseStatus == config.Paused {
 		return false
 	}
@@ -251,7 +251,7 @@ func pausedPipelineContinuous(value bool, valuePresent bool, triggerPauseStatus 
 
 //spec:rewrite resources.pipelines.*.development
 //spec:arg pipelinesDevelopment presets.pipelines_development@raw
-func pipelineDevelopment(value bool, valuePresent bool, pipelinesDevelopment *bool) bool {
+func pipelineDevelopment(value, valuePresent bool, pipelinesDevelopment *bool) bool {
 	return value || config.IsExplicitlyEnabled(pipelinesDevelopment)
 }
 
