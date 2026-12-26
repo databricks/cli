@@ -219,7 +219,7 @@ func sharedMux(patterns []string) (*http.ServeMux, error) {
 func buildMux(patterns []string) (mux *http.ServeMux, err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			err = fmt.Errorf("%v", p)
+			mux, err = nil, fmt.Errorf("%v", p)
 		}
 	}()
 	mux = http.NewServeMux()
