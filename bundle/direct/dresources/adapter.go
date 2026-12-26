@@ -102,7 +102,8 @@ type IResource interface {
 	DoUpdateWithID(ctx context.Context, id string, newState any, entry *PlanEntry) (newID string, remoteState any, e error)
 
 	// [Optional] WaitAfterCreate waits for the resource to become ready after creation. Returns optionally updated remote state.
-	// TODO: wait status should be persisted in the state.
+	// A wait a failed or killed deploy did not finish runs again on the next deploy, from whatever
+	// state the resource reached by then, so it must be safe to repeat (see ResumeWait).
 	WaitAfterCreate(ctx context.Context, id string, newState any) (remoteState any, e error)
 
 	// [Optional] StateBeforeWait returns the state to record right after DoCreate, before WaitAfterCreate runs:
@@ -889,6 +890,11 @@ func (a *Adapter) DoUpdateWithID(ctx context.Context, oldID string, newState any
 	id := outs[0].(string)
 	remoteState := normalizeNilPointer(outs[1])
 	return id, remoteState, nil
+}
+
+// HasWaitAfterCreate reports whether the resource waits after its create.
+func (a *Adapter) HasWaitAfterCreate() bool {
+	return a.waitAfterCreate != nil
 }
 
 // WaitAfterCreate waits for the resource to become ready after creation.

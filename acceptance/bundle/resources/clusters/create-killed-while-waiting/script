@@ -13,9 +13,12 @@ trace musterr $CLI bundle deploy
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 trace print_requests.py //clusters/create
 
-title "The cluster is recorded, so the next deploy keeps it and does not create another; Badness: it does not wait for it either"
+title "The cluster is recorded, so the next deploy keeps it, does not create another, and waits for it to start"
 # --force-lock: the killed deploy never released its lock.
 trace $CLI bundle plan
+trace $CLI bundle plan -o json | plan_filter.py resources.clusters.my_cluster
+rm -f "$OUT_REQUESTS"
 trace read_id.py my_cluster
 trace $CLI bundle deploy --force-lock
-trace print_requests.py //clusters/create
+# Two reads of the cluster: the deploy's plan, then the resumed wait.
+trace print_requests.py --get --oneline //clusters/create //clusters/get

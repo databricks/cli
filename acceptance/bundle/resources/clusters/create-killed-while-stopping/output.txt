@@ -1,0 +1,74 @@
+
+=== The deploy is killed after it terminates the new cluster
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+[PROCESS_KILLED]
+
+Exit code: [KILLED]
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.clusters.my_cluster
+{
+  "action": "update",
+  "state_only": true,
+  "wait_pending": true,
+  "new_state": {
+    "value": {
+      "autotermination_minutes": 60,
+      "cluster_name": "test-cluster",
+      "lifecycle": {
+        "started": false
+      },
+      "node_type_id": "[NODE_TYPE_ID]",
+      "num_workers": 1,
+      "spark_version": "13.3.x-scala2.12"
+    }
+  },
+  "changes": {
+    "aws_attributes": {
+      "action": "skip",
+      "reason": "managed",
+      "remote": {
+        "availability": "SPOT_WITH_FALLBACK",
+        "zone_id": "us-east-1c"
+      }
+    },
+    "driver_node_type_id": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "[NODE_TYPE_ID]"
+    },
+    "enable_elastic_disk": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": false
+    }
+  }
+}
+
+>>> [CLI] clusters get $(read_id.py my_cluster) -o json | jq -c '{state, termination_reason}'
+{"state":"TERMINATED","termination_reason":{"code":"USER_REQUEST","type":"SUCCESS"}}
+
+=== The next deploy resumes the wait, finds the cluster terminated as asked, and leaves it so
+
+>>> [CLI] bundle deploy --force-lock
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //clusters
+
+>>> [CLI] clusters get $(read_id.py my_cluster) -o json | jq -c '{state}'
+{"state":"TERMINATED"}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.clusters.my_cluster
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

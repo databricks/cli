@@ -1,0 +1,72 @@
+
+=== The deploy is killed after it stops the new warehouse
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+[PROCESS_KILLED]
+
+Exit code: [KILLED]
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.sql_warehouses.my_warehouse
+{
+  "action": "update",
+  "state_only": true,
+  "wait_pending": true,
+  "new_state": {
+    "value": {
+      "auto_stop_mins": 10,
+      "cluster_size": "2X-Small",
+      "enable_photon": true,
+      "lifecycle": {
+        "started": false
+      },
+      "max_num_clusters": 1,
+      "name": "test-warehouse",
+      "spot_instance_policy": "COST_OPTIMIZED"
+    }
+  },
+  "changes": {
+    "creator_name": {
+      "action": "skip",
+      "reason": "output_only",
+      "remote": "[USERNAME]"
+    },
+    "min_num_clusters": {
+      "action": "skip",
+      "reason": "managed",
+      "remote": 1
+    },
+    "warehouse_type": {
+      "action": "skip",
+      "reason": "managed",
+      "remote": "CLASSIC"
+    }
+  }
+}
+
+>>> [CLI] warehouses get $(read_id.py my_warehouse) -o json | jq -c '{state}'
+{"state":"STOPPED"}
+
+=== The next deploy resumes the wait, finds the warehouse stopped as asked, and leaves it so
+
+>>> [CLI] bundle deploy --force-lock
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //sql/warehouses
+
+>>> [CLI] warehouses get $(read_id.py my_warehouse) -o json | jq -c '{state}'
+{"state":"STOPPED"}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.sql_warehouses.my_warehouse
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

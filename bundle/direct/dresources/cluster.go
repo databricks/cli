@@ -383,16 +383,24 @@ func (r *ResourceCluster) WaitAfterUpdate(ctx context.Context, id string, config
 	return nil, err
 }
 
-// WaitAfterCreate waits for the cluster to reach RUNNING state (clusters always start on creation).
-// When lifecycle.started=false, it then terminates the cluster.
+// WaitAfterCreate waits for the new cluster to reach RUNNING (clusters start on creation), installs
+// its libraries, and terminates it for lifecycle.started=false. A deploy that resumes this wait (see
+// PlanEntry.WaitPending) can find the cluster terminated without a failure, by the earlier deploy
+// for started=false, by auto-termination or by a user: the cluster came up, so the wait is done and
+// the cluster is left terminated. For started=true the plan sees it stopped and starts it.
 func (r *ResourceCluster) WaitAfterCreate(ctx context.Context, id string, config *ClusterState) (*ClusterRemote, error) {
-	// Always wait for RUNNING first: clusters start in PENDING state and must be polled.
-	_, err := r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
+	running := true
+	var last *compute.ClusterDetails
+	_, err := r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, func(d *compute.ClusterDetails) { last = d })
 	if err != nil {
-		return nil, err
+		if last == nil || last.State != compute.StateTerminated || last.TerminationReason == nil || last.TerminationReason.Type != compute.TerminationReasonTypeSuccess {
+			return nil, err
+		}
+		running = false
 	}
 
-	// Install libraries once the cluster is running: installs only progress on a running cluster.
+	// Install libraries once the cluster is running: installs only progress on a running cluster
+	// (on a terminated one they are queued, and waitForInstall returns at once).
 	// TODO: Wait is supposed to be side effect free, but in this case moving it to
 	// the create will cause a wait for libraries to be installed befor the cluster is installed.
 	// this increases the risk of losing the cluster. This is a limitation
@@ -406,8 +414,7 @@ func (r *ResourceCluster) WaitAfterCreate(ctx context.Context, id string, config
 		}
 	}
 
-	if config.Lifecycle != nil && config.Lifecycle.Started != nil && !*config.Lifecycle.Started {
-		// started=false: terminate the cluster after it reaches RUNNING.
+	if running && config.Lifecycle != nil && config.Lifecycle.Started != nil && !*config.Lifecycle.Started {
 		// Note: Delete terminates the cluster; permanent removal is a separate API (permanent-delete).
 		deleteWaiter, err := r.client.Clusters.Delete(ctx, compute.DeleteCluster{ClusterId: id})
 		if err != nil {

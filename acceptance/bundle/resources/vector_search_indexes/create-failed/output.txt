@@ -8,10 +8,12 @@ Error: cannot create resources.vector_search_indexes.my_index: waiting after cre
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-create-failed/default/files...
+Error: cannot update resources.vector_search_indexes.my_index: waiting after creating id=main.default.vs_index_sync_failed: vector search index main.default.vs_index_sync_failed is OFFLINE_FAILED: Column 'vector' has dimension 3, expected 768.
+
 Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 >>> [CLI] vector-search-indexes get-index main.default.vs_index_sync_failed | jq '{name, detailed_state: .status.detailed_state, ready: (.status.ready // false)}'
 {

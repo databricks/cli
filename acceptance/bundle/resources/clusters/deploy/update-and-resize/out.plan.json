@@ -57,7 +57,11 @@
           "spark.executor.memory": "2g"
         },
         "spark_version": "13.3.x-snapshot-scala2.12",
-        "state": "TERMINATED"
+        "state": "TERMINATED",
+        "termination_reason": {
+          "code": "USER_REQUEST",
+          "type": "SUCCESS"
+        }
       },
       "changes": {
         "aws_attributes": {

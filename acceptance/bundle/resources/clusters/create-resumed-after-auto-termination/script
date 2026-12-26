@@ -1,0 +1,27 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The kill hits the first poll of the new cluster (see ../create-killed-while-waiting).
+kill_after.py "GET /api/2.1/clusters/get" 0 1
+
+title "The deploy is killed while it waits for the cluster to start"
+trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+# The plan reads the killed deploy's state, so read_id.py finds the cluster.
+trace $CLI bundle plan -o json | plan_filter.py resources.clusters.my_cluster
+read_id.py my_cluster > /dev/null
+
+title "The cluster terminates before the next deploy, as auto-termination would"
+$CLI clusters delete $(read_id.py my_cluster) > /dev/null
+trace $CLI clusters get $(read_id.py my_cluster) -o json | jq -c '{state, termination_reason}'
+
+title "The next deploy resumes the wait, finds the cluster came up and terminated, and leaves it so"
+rm -f "$OUT_REQUESTS"
+# --force-lock: the killed deploy never released its lock.
+trace $CLI bundle deploy --force-lock
+trace print_requests.py //clusters
+trace $CLI clusters get $(read_id.py my_cluster) -o json | jq -c '{state}'
+trace $CLI bundle plan

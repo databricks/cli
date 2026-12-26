@@ -387,43 +387,9 @@ EnvMatrixExclude.grants_adopted_volumes_grants = [
   "SUBTEST=volumes.*.grants/unity-catalog-permissions-volume/before",
 ]
 
-# CLI gap. The create applied, and the wait after it (the GET until the resource is ready, or the
-# poll of its operation) failed. The engine saves the state before the wait, so the plan treats the
-# resource as done and skips it.
-EnvMatrixExclude.wait_plans_skip_apps = [
-  "INPUT_CONFIG=app.yml.tmpl",
-  "INPUT_CONFIG=app_thumbnail.yml.tmpl",
-  "SUBTEST=apps.*/apps-get/before",
-]
-EnvMatrixExclude.wait_plans_skip_clusters_1 = [
-  "INPUT_CONFIG=cluster.yml.tmpl",
-  "SUBTEST=clusters.foo/clusters-get/before",
-  "SUBTEST=clusters.foo/libraries-cluster-status/before",
-]
-EnvMatrixExclude.wait_plans_skip_clusters_2 = [
-  "INPUT_CONFIG=cluster_apply_policy_default_values.yml.tmpl",
-  "SUBTEST=clusters.foo/clusters-get/before",
-]
-EnvMatrixExclude.wait_plans_skip_clusters_3 = [
-  "INPUT_CONFIG=cluster_libraries.yml.tmpl",
-  "SUBTEST=clusters.foo/libraries-cluster-status/before",
-]
-EnvMatrixExclude.wait_plans_skip_database_instances = [
-  "INPUT_CONFIG=database_catalog.yml.tmpl",
-  "INPUT_CONFIG=database_instance.yml.tmpl",
-  "INPUT_CONFIG=synced_database_table.yml.tmpl",
-  "SUBTEST=database_instances.*/database-instances-get/before",
-]
-EnvMatrixExclude.wait_plans_skip_job_runs = [
-  "INPUT_CONFIG=job_run.yml.tmpl",
-  "SUBTEST=job_runs.*/jobs-runs-get/before",
-]
-EnvMatrixExclude.wait_plans_skip_model_serving_endpoints = [
-  "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
-  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
-  "INPUT_CONFIG=model_serving_endpoint_telemetry.yml.tmpl",
-  "SUBTEST=model_serving_endpoints.*/serving-endpoints-get/before",
-]
+# CLI gap. The create applied, and the poll of its operation failed. These resources wait inside
+# DoCreate rather than in WaitAfterCreate, so no wait_pending mark is recorded and the plan treats the
+# resource as done and skips it. Resuming them needs the operation id recorded, a follow-up.
 EnvMatrixExclude.wait_plans_skip_postgres_branches = [
   "INPUT_CONFIG=postgres_branch.yml.tmpl",
   "INPUT_CONFIG=postgres_data_api.yml.tmpl",
@@ -458,15 +424,6 @@ EnvMatrixExclude.wait_plans_skip_postgres_roles = [
 EnvMatrixExclude.wait_plans_skip_postgres_synced_tables = [
   "INPUT_CONFIG=postgres_synced_table.yml.tmpl",
   "SUBTEST=postgres_synced_tables.*/postgres-synced_tables-operations/before",
-]
-EnvMatrixExclude.wait_plans_skip_vector_search_endpoints = [
-  "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
-  "INPUT_CONFIG=vector_search_index.yml.tmpl",
-  "SUBTEST=vector_search_endpoints.*/vector-search-endpoints-get/before",
-]
-EnvMatrixExclude.wait_plans_skip_vector_search_indexes = [
-  "INPUT_CONFIG=vector_search_index.yml.tmpl",
-  "SUBTEST=vector_search_indexes.*/vector-search-indexes-get/before",
 ]
 
 # CLI gap. The create applied, and the poll of its operation failed. The state doesn't record the
@@ -514,6 +471,11 @@ EnvMatrixExclude.follow_up_lost_zero_ops_agents = [
 EnvMatrixExclude.remote_state_read_cluster_policies = [
   "INPUT_CONFIG=cluster_policy.yml.tmpl",
   "SUBTEST=cluster_policies.*/policies-clusters-get/before",
+]
+# Without libraries in the config, the wait ends before the libraries read that fails here.
+EnvMatrixExclude.remote_state_read_clusters = [
+  "INPUT_CONFIG=cluster.yml.tmpl",
+  "SUBTEST=clusters.foo/libraries-cluster-status/before",
 ]
 EnvMatrixExclude.remote_state_read_database_catalogs = [
   "INPUT_CONFIG=synced_database_table.yml.tmpl",

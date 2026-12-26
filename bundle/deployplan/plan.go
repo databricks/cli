@@ -265,7 +265,10 @@ type PlanEntry struct {
 	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
 	//     resolved to the deployed values. Applying it writes the saved state again with the
 	//     current dependencies, and it is not reported as applied.
-	StateOnly   bool                     `json:"state_only,omitempty"`
+	StateOnly bool `json:"state_only,omitempty"`
+	// WaitPending marks a state-only Update of a resource whose create was recorded before the wait
+	// for it, and whose wait a failed or killed deploy did not finish: applying it waits again.
+	WaitPending bool                     `json:"wait_pending,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`

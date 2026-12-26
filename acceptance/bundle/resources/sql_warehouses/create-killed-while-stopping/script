@@ -1,0 +1,26 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# started=false: the create's wait stops the warehouse once it runs. The first poll sees it
+# running; the kill lands on the next one, which follows the stop request, so the warehouse is
+# stopped but the wait is not finished.
+kill_after.py "GET /api/2.0/sql/warehouses/*" 1 1
+
+title "The deploy is killed after it stops the new warehouse"
+trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+# The plan reads the killed deploy's state, so read_id.py finds the warehouse.
+trace $CLI bundle plan -o json | plan_filter.py resources.sql_warehouses.my_warehouse
+read_id.py my_warehouse > /dev/null
+trace $CLI warehouses get $(read_id.py my_warehouse) -o json | jq -c '{state}'
+
+title "The next deploy resumes the wait, finds the warehouse stopped as asked, and leaves it so"
+rm -f "$OUT_REQUESTS"
+# --force-lock: the killed deploy never released its lock.
+trace $CLI bundle deploy --force-lock
+trace print_requests.py //sql/warehouses
+trace $CLI warehouses get $(read_id.py my_warehouse) -o json | jq -c '{state}'
+trace $CLI bundle plan

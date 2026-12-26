@@ -1,6 +1,5 @@
 # Local only: the kill is staged by the test server.
 Cloud = false
-Badness = "The next deploy does not resume the wait the killed deploy cut short: it reports the cluster unchanged without waiting for it to start."
 
 # KillCaller needs the CLI pid; output normalized as in bundle/deploy/wal.
 Env.DATABRICKS_CLI_TEST_PID = "1"

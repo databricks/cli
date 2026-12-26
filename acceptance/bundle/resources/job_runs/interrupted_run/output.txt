@@ -35,7 +35,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
   }
 }
 
-=== a run that is still going is skipped
+=== a run whose wait was cut short is planned as a wait
 
 >>> jq '.plan["resources.job_runs.my_run"]' tmp.plan.json
 {
@@ -45,7 +45,15 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
       "label": "${resources.jobs.my_job.id}"
     }
   ],
-  "action": "skip",
+  "action": "update",
+  "state_only": true,
+  "wait_pending": true,
+  "new_state": {
+    "value": {
+      "job_id": [MY_JOB_ID],
+      "result_state": "SUCCESS"
+    }
+  },
   "remote_state": {
     "job_id": [MY_JOB_ID],
     "run_id": [MY_RUN_ID],
@@ -67,19 +75,21 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
 
 >>> jq '.plan["resources.jobs.downstream_job"].new_state.value.tags' tmp.plan.json
 {
-  "run_result": ""
+  "run_result": "${resources.job_runs.my_run.state.result_state}"
 }
 
-=== Badness: the next deploy does not wait for that run, and passes on an outcome it never saw
+=== the next deploy waits for that run before it creates downstream_job
 
 >>> [CLI] bundle deploy --plan tmp.plan.json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-interrupted-run/default/files...
+Output from job_runs.my_run: id=[MY_RUN_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID]?o=[WORKSPACE_ID]
+Output from job_runs.my_run: id=[MY_RUN_ID]: SUCCESS
 Created jobs.downstream_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] jobs get [DOWNSTREAM_JOB_ID] -o json | jq -c ".settings.tags"
-{"run_result":""}
+{"run_result":"SUCCESS"}
 
 === the same run is still tracked, and nothing was canceled, deleted or triggered: the one write is downstream_job's create
 
