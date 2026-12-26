@@ -3,112 +3,33 @@
 
 >>> [CLI] zerobus ingest --help
 Load JSON records into a Unity Catalog table with Zerobus, with no SQL
-warehouse, cluster or Volume. TABLE is the full name of the table, catalog.schema.table.
+warehouse, cluster or Volume. TABLE is the full table name, catalog.schema.table.
 
-Records are read from --records, --path, or stdin, as a JSON array or as JSON
-Lines (one object per line). --path takes one file; folders are not supported
-yet. With --path, the format is inferred from the .json, .jsonl, or .ndjson
-extension, unless --format is set to json. Inline records and stdin use json.
-Each record must be a JSON object; records are sent unchanged and the server
-validates them against the table schema.
+Read input from --records, --path, or stdin, as a JSON array or JSON Lines.
+--path takes one file; folders are not supported yet. The extension selects the
+format; use --format json when needed. A leading UTF-8 BOM is skipped.
 
-Records are sent with the Zerobus SDK unary client, packed into batches of up
-to about 10 MB, one after another. Each batch lands completely or not at all,
-so input up to 10 MB is all-or-nothing. A batch retried after a timeout or lost
-connection can be written more than once. A retry prints a line like "batch 2
-of 3: attempt 2 of 5" to stderr. Five attempts is the limit, and a second auth
-rejection stops retries. If two attempts may have written the batch, the
-command warns and reports maybe_duplicated for the retried batch. If a batch
-fails with code 15 or 17, the command tries the next batch. It stops after any
-other failure. For multi-batch input, it prints one error line per failed batch,
-then a summary. A rejected batch was not written. A failed batch may or may not
-have been written; the error says which. Records are numbered from 1 in input
-order; this is not the line number.
-
-This command supports only OAuth machine-to-machine (M2M) profiles for now:
-a profile in ~/.databrickscfg with the client ID and secret of a service
-principal. User logins (databricks auth login) are not supported yet.
-A client ID or secret from DATABRICKS_CLIENT_ID or DATABRICKS_CLIENT_SECRET
-stops the command (exit 11). With --profile, the profile's own client ID and
-secret win over these variables.
-DATABRICKS_HOST behaves as in other commands.
-The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table.
-
-  [SERVICE_PRINCIPAL]
-  host             = https://<workspace-url>
-  client_id        = <client-id>
-  client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
-
-  databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
-
-The table-scoped token is cached with the CLI's login tokens, in the OS keyring
-or ~/.databricks/token-cache.json, according to the token storage setting. The
-default can fall back to the file if the keyring is unavailable. The token is
-reused for the same workspace, service principal and table even after a secret
-change, until it is about to expire (typically up to about 1 hour). To remove it,
-delete its zerobus|v1| entry by hand from the databricks-cli keyring or the file.
-
-The Zerobus endpoint comes from the required profile key zerobus_endpoint.
-Find the workspace ID and region at:
-  https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id
+Use an OAuth M2M profile with client_id, client_secret and zerobus_endpoint.
+User logins are not supported yet.
 
 Exit codes:
-
   0   all records written
-  1   unexpected error, a flag or argument error, or a failure that has no
-      code below
-  10  configuration error: the profile has no zerobus_endpoint, or it is not
-      valid (not https, not a host that starts with a numeric workspace ID,
-      or for another workspace than the profile's workspace_id); the config
-      file or the profile can't be loaded, or the profile is an account
-      profile, has no valid host, or (with DATABRICKS_HOST unset) no host;
-      the workspace host is not found or its TLS certificate is not valid;
-      --target or --environment is set; the command runs in a bundle
-      directory without --profile; or the token storage setting
-      (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid
-  11  the profile is not an OAuth M2M (service principal) profile, sets
-      another auth_type, or a credential comes from an environment variable
-  12  the service principal's client ID or secret was rejected; the command
-      stops and does not send later batches
-  13  the token request was denied (no grant on the table, or no such table),
-      or Zerobus denied the service principal access to the table; the command
-      stops and does not send later batches
-  14  Zerobus reports that the table does not exist (rare: after a token was
-      issued); the command stops and does not send later batches
-  15  invalid input found before sending (parse error, unknown extension or
-      --format, size or UTF-8 pre-check) stops the command with no records
-      written; a batch rejected by the server for its records was not written,
-      and the command tries later batches
-  16  at least one batch was written and at least one failed or was not sent, or
-      no batch was written and failed batches had different exit codes
-  17  the service or token endpoint stayed unavailable, throttled or unreachable
-      after retries; the command tries later batches, and the error reports the
-      failed batch's outcome
+  1   other error, including flag or argument errors
+  10  configuration error
+  11  unsupported authentication
+  12  client ID or secret rejected
+  13  table access denied or table not found
+  14  table not found by Zerobus
+  15  invalid input or a batch rejected by the server
+  16  partial write or different batch failure codes
+  17  service or token endpoint unavailable
+  130 stopped by a signal
 
-  130 stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier
-      batches stay written, the batch in flight may or may not have been
-      written, and later batches were not sent. After the report, the command
-      ends by the signal, so a shell shows 128 plus the signal number
-      (130 for Ctrl-C; always 130 on Windows)
+With --output json, results and command errors are JSON on stdout; warnings
+and retry lines go to stderr.
 
-Exit code 12 means no batch was confirmed written. A stop signal stays 130 in
-the error's exit code, even after a written batch. Run the command with --debug
-to see the underlying error.
-
-With --output json, errors that the command reports go to stdout as a JSON
-object. For a failed write, of one batch or many, error.batches lists each
-failed batch with its record range, exit code, outcome and message. The
-outcome is not_sent, rejected or unknown. error.records lists the 1-based
-inclusive record ranges written, failed and not_sent. Adjacent ranges merge,
-and an empty list is omitted. Unknown flags are printed as text, and warnings,
-retry and batch error lines go to stderr.
-maybe_duplicated lists record ranges that may have been written more than once.
-It appears in records on errors and at the top level on success, and is omitted
-when empty:
-
-  {"table": "main.default.events", "records": 2500, "bytes": 212345,
-   "batches": 3, "ingest_ms": 9120, "maybe_duplicated": [[1001, 2000]]}
+See https://github.com/databricks/cli/blob/main/cmd/zerobus/README.md for more
+information on batches, retries, duplicates and JSON output.
 
 Examples:
 
