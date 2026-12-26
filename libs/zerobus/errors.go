@@ -68,6 +68,8 @@ type BatchesError struct {
 	Total int
 	// TotalRecords is the number of records in the input.
 	TotalRecords int
+	// MaybeDuplicated lists the batches that may have been written more than once.
+	MaybeDuplicated []DuplicateRange
 	// NotSent is the number of batches after the last failure that were not sent.
 	NotSent int
 	// NotSentFirst and NotSentLast are the 1-based positions of the first and last
@@ -123,6 +125,14 @@ const (
 	BatchUnknown BatchOutcome = "unknown"
 )
 
+// DuplicateRange is a 1-based inclusive record range in a batch that may have
+// been written more than once because the SDK retried it.
+type DuplicateRange struct {
+	First int // First record in the range.
+	Last  int // Last record in the range.
+	Batch int // 1-based batch number.
+}
+
 // WriteProgress describes how far a failed ingest got. Records 1 to Written
 // were written; the next Failed records are the failed batch; Total is the input size.
 type WriteProgress struct {
@@ -134,6 +144,8 @@ type WriteProgress struct {
 	Total int
 	// Outcome says what happened to the failed batch.
 	Outcome BatchOutcome
+	// MaybeDuplicated holds the failed batch's range if it may have been written more than once.
+	MaybeDuplicated []DuplicateRange
 }
 
 // WriteError is a failed ingest that carries its WriteProgress. The wrapped

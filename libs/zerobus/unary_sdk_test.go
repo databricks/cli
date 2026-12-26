@@ -8,16 +8,19 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/databricks/databricks-sdk-go/useragent"
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -85,13 +88,16 @@ func startTokenServer(t *testing.T, refreshFails bool) *TokenSource {
 
 // writeWithSDK writes the batches with the SDK unary client, as IngestUnary
 // does, but with a short retry backoff.
-func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte, refreshFails bool) (int, error) {
-	tokens := startTokenServer(t, refreshFails)
-	attempts := &attemptTracker{TokenSource: tokens}
+func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte, refreshFails bool, logRetry func(string)) (int, []DuplicateRange, error) {
+	return writeWithTokens(t, ctx, endpoint, batches, startTokenServer(t, refreshFails), logRetry)
+}
+
+func writeWithTokens(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte, tokens *TokenSource, logRetry func(string)) (int, []DuplicateRange, error) {
+	attempts := &attemptTracker{TokenSource: tokens, logRetry: logRetry}
 	client, err := sdk.New(endpoint, tokens.Host, sdk.WithTLSConfig(attempts.tlsConfig(true)))
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
-	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes), sdk.WithUnaryRecoveryBackoff(time.Millisecond))
+	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes), sdk.WithUnaryRecoveryRetries(unaryRecoveryRetries), sdk.WithUnaryRecoveryBackoff(time.Millisecond))
 	require.NoError(t, err)
 	return writeBatches(ctx, unary, attempts, endpoint, batches, func(string) {})
 }
@@ -101,23 +107,85 @@ func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches []
 func TestWriteBatchesWithSDK(t *testing.T) {
 	batches := [][][]byte{{[]byte(`{"a":1}`)}, {[]byte(`{"a":2}`)}}
 	for _, tc := range []struct {
-		name         string
-		answers      []func(context.Context) error
-		refreshFails bool
-		written      int
-		exitCode     int
-		progress     WriteProgress
+		name                string
+		answers             []func(context.Context) error
+		refreshFails        bool
+		written             int
+		exitCode            int
+		progress            WriteProgress
+		wantRetryLines      []string
+		wantMaybeDuplicated []DuplicateRange
 	}{
 		{
 			name:    "all batches are written",
 			written: 2,
 		},
 		{
-			name:     "a rejection after a retried attempt was not written",
-			written:  1,
-			answers:  []func(context.Context) error{fail(codes.Unavailable), fail(codes.InvalidArgument)},
-			exitCode: ExitPartiallyWritten,
-			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
+			name:                "a retry then success may duplicate a batch",
+			answers:             []func(context.Context) error{fail(codes.Unavailable), succeed},
+			written:             2,
+			wantRetryLines:      []string{"batch 1 of 2: attempt 2 of 5"},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
+		},
+		{
+			// The server rejected the first attempt, so it did not write the batch.
+			name:           "an auth rejection then success is retried with a new token and is not duplicated",
+			answers:        []func(context.Context) error{fail(codes.Unauthenticated), succeed},
+			written:        2,
+			wantRetryLines: []string{"batch 1 of 2: attempt 2 of 5"},
+		},
+		{
+			name:                "an auth rejection after an unavailable attempt keeps the duplicate range",
+			answers:             []func(context.Context) error{fail(codes.Unavailable), fail(codes.Unauthenticated), succeed},
+			written:             2,
+			wantRetryLines:      []string{"batch 1 of 2: attempt 2 of 5", "batch 1 of 2: attempt 3 of 5"},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
+		},
+		{
+			name: "success on the last attempt may duplicate a batch",
+			answers: []func(context.Context) error{
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				succeed,
+			},
+			written: 2,
+			wantRetryLines: []string{
+				"batch 1 of 2: attempt 2 of 5",
+				"batch 1 of 2: attempt 3 of 5",
+				"batch 1 of 2: attempt 4 of 5",
+				"batch 1 of 2: attempt 5 of 5",
+			},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
+		},
+		{
+			name: "a batch that fails on every attempt is unknown",
+			answers: []func(context.Context) error{
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+			},
+			written:             1,
+			exitCode:            ExitPartiallyWritten,
+			progress:            WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
+			wantRetryLines: []string{
+				"batch 1 of 2: attempt 2 of 5",
+				"batch 1 of 2: attempt 3 of 5",
+				"batch 1 of 2: attempt 4 of 5",
+				"batch 1 of 2: attempt 5 of 5",
+			},
+		},
+		{
+			name:           "a rejection after a retried attempt was not written",
+			written:        1,
+			answers:        []func(context.Context) error{fail(codes.Unavailable), fail(codes.InvalidArgument)},
+			exitCode:       ExitPartiallyWritten,
+			progress:       WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
+			wantRetryLines: []string{"batch 1 of 2: attempt 2 of 5"},
 		},
 		{
 			name:     "a first rejection was not written",
@@ -132,17 +200,19 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 				fail(codes.Unauthenticated),
 				fail(codes.Unauthenticated),
 			},
-			exitCode: ExitNotAuthorized,
-			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
+			exitCode:       ExitNotAuthorized,
+			progress:       WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
+			wantRetryLines: []string{"batch 1 of 2: attempt 2 of 5"},
 		},
 		{
 			name: "a failed token refresh after an auth rejection was not written",
 			answers: []func(context.Context) error{
 				fail(codes.Unauthenticated),
 			},
-			refreshFails: true,
-			exitCode:     ExitCredentialsRejected,
-			progress:     WriteProgress{Failed: 1, Total: 2, Outcome: BatchNotSent},
+			refreshFails:   true,
+			exitCode:       ExitCredentialsRejected,
+			progress:       WriteProgress{Failed: 1, Total: 2, Outcome: BatchNotSent},
+			wantRetryLines: []string{"batch 1 of 2: attempt 2 of 5"},
 		},
 		{
 			name: "a failed token refresh after an unavailable attempt may have been written",
@@ -150,9 +220,23 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 				fail(codes.Unavailable),
 				fail(codes.Unauthenticated),
 			},
-			refreshFails: true,
-			exitCode:     ExitCredentialsRejected,
-			progress:     WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			refreshFails:   true,
+			exitCode:       ExitCredentialsRejected,
+			progress:       WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			wantRetryLines: []string{"batch 1 of 2: attempt 2 of 5", "batch 1 of 2: attempt 3 of 5"},
+		},
+		{
+			name: "a failed token refresh after two unavailable attempts may duplicate the batch",
+			answers: []func(context.Context) error{
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unauthenticated),
+			},
+			refreshFails:        true,
+			exitCode:            ExitCredentialsRejected,
+			progress:            WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			wantRetryLines:      []string{"batch 1 of 2: attempt 2 of 5", "batch 1 of 2: attempt 3 of 5", "batch 1 of 2: attempt 4 of 5"},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
 		},
 		{
 			name:     "an endpoint without Zerobus",
@@ -170,7 +254,12 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			endpoint := startZerobusServer(t, tc.answers...)
-			written, err := writeWithSDK(t, t.Context(), endpoint, batches, tc.refreshFails)
+			var retryLines []string
+			written, maybeDuplicated, err := writeWithSDK(t, t.Context(), endpoint, batches, tc.refreshFails, func(line string) {
+				retryLines = append(retryLines, line)
+			})
+			assert.Equal(t, tc.wantRetryLines, retryLines)
+			assert.Equal(t, tc.wantMaybeDuplicated, maybeDuplicated)
 			assert.Equal(t, tc.written, written)
 			if tc.exitCode == 0 {
 				require.NoError(t, err)
@@ -181,6 +270,7 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 			assert.Equal(t, tc.exitCode, exitErr.Code, "%v", err)
 			batchErr, ok := errors.AsType[*BatchesError](err)
 			require.True(t, ok)
+			assert.Equal(t, tc.wantMaybeDuplicated, batchErr.MaybeDuplicated)
 			require.Len(t, batchErr.Failures, 1)
 			failure := batchErr.Failures[0]
 			assert.Equal(t, tc.progress.Written+1, failure.First)
@@ -201,7 +291,7 @@ func TestWriteBatchesWithSDKWithoutConnection(t *testing.T) {
 	endpoint := "https://" + lis.Addr().String()
 	require.NoError(t, lis.Close())
 
-	_, err = writeWithSDK(t, t.Context(), endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false)
+	_, _, err = writeWithSDK(t, t.Context(), endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false, discardRetry)
 	exitErr, ok := errors.AsType[*ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, ExitUnavailable, exitErr.Code)
@@ -220,7 +310,7 @@ func TestWriteBatchesWithSDKInterrupted(t *testing.T) {
 		<-callCtx.Done()
 		return callCtx.Err()
 	})
-	_, err := writeWithSDK(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false)
+	_, _, err := writeWithSDK(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false, discardRetry)
 	exitErr, ok := errors.AsType[*ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, ExitInterrupted, exitErr.Code)
@@ -230,12 +320,45 @@ func TestWriteBatchesWithSDKInterrupted(t *testing.T) {
 	assert.EqualError(t, err, "record 1 failed, so it may or may not have been written: the command was interrupted. Check the table for record 1 before you run the command again: a new run can write it twice")
 }
 
+func TestWriteBatchesWithSDKInterruptedDuringTokenRefresh(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var tokenRequests atomic.Int32
+	releaseTokenRequest := make(chan struct{})
+	// Runs before tokenSrv.Close, which waits for the blocked handler, also
+	// when a require in writeWithTokens fails.
+	defer close(releaseTokenRequest)
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if tokenRequests.Add(1) == 1 {
+			_, _ = fmt.Fprint(w, `{"access_token":"tok","expires_in":3600}`)
+			return
+		}
+		// The retry is waiting for a token when the user presses Ctrl-C.
+		cancel()
+		<-releaseTokenRequest
+	}))
+	t.Cleanup(tokenSrv.Close)
+	tokens := &TokenSource{Host: tokenSrv.URL, WorkspaceID: "1", Table: "c.s.t", Source: "profile P", Creds: Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: tokenSrv.Client()}
+	endpoint := startZerobusServer(t, fail(codes.Unavailable), fail(codes.Unauthenticated))
+
+	written, ranges, err := writeWithTokens(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, tokens, discardRetry)
+	assert.Zero(t, written)
+	assert.Empty(t, ranges)
+	assert.Equal(t, int32(2), tokenRequests.Load())
+	exitErr, ok := errors.AsType[*ExitError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, ExitInterrupted, exitErr.Code)
+	writeErr, ok := errors.AsType[*WriteError](err)
+	require.True(t, ok)
+	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchUnknown}, writeErr.Progress)
+}
+
 // IngestUnary must connect through the attempt tracker: otherwise every server
 // rejection reads as "could not connect".
 func TestIngestUnaryReportsServerRejection(t *testing.T) {
 	endpoint := startZerobusServer(t, fail(codes.InvalidArgument))
 	tokens := startTokenServer(t, false)
-	_, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, func(string) {})
+	_, _, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry, func(string) {})
 	exitErr, ok := errors.AsType[*ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, ExitInvalidInput, exitErr.Code)
@@ -243,4 +366,37 @@ func TestIngestUnaryReportsServerRejection(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchRejected}, writeErr.Progress)
 	assert.Contains(t, err.Error(), `(server message: "server says InvalidArgument")`)
+}
+
+// IngestUnary has no backoff option, so this test waits for the SDK's default
+// backoff once.
+func TestIngestUnaryReportsRetryAndDuplicateRange(t *testing.T) {
+	endpoint := startZerobusServer(t, fail(codes.Unavailable), succeed)
+	tokens := startTokenServer(t, false)
+	var retryLines []string
+
+	count, maybeDuplicated, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, func(line string) {
+		retryLines = append(retryLines, line)
+	}, func(string) {})
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+	assert.Equal(t, []string{"batch 1 of 1: attempt 2 of 5"}, retryLines)
+	assert.Equal(t, []DuplicateRange{{First: 1, Last: 1, Batch: 1}}, maybeDuplicated)
+}
+
+func TestIngestUnarySendsTheCLIUserAgent(t *testing.T) {
+	var userAgent string
+	endpoint := startZerobusServer(t, func(ctx context.Context) error {
+		md, ok := metadata.FromIncomingContext(ctx)
+		require.True(t, ok)
+		userAgent = strings.Join(md.Get("user-agent"), " ")
+		return nil
+	})
+	tokens := startTokenServer(t, false)
+
+	ctx := useragent.InContext(t.Context(), "ingest-test", "1")
+
+	_, _, err := IngestUnary(ctx, endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry, func(string) {})
+	require.NoError(t, err)
+	assert.Contains(t, userAgent, useragent.FromContext(ctx))
 }
