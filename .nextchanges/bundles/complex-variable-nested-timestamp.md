@@ -1,0 +1,1 @@
+* Fix `bundle validate` failing with an internal error when a complex variable contains a timestamp, such as `created: 2020-01-02`; the value keeps the text as written. ([#9546](https://github.com/databricks/cli/pull/9546))
