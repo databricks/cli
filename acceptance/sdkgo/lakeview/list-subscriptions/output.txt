@@ -1,0 +1,73 @@
+
+>>> [CLI] lakeview list-subscriptions "[SALES_ID]" "[DAILY_ID]" --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "created_by_user_id": [USERID],
+    "dashboard_id": "[SALES_ID]",
+    "etag": "1",
+    "schedule_id": "[DAILY_ID]",
+    "subscriber": {
+      "user_subscriber": {
+        "user_id": [USERID]
+      }
+    },
+    "subscription_id": "[OWNER_ID]",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "created_by_user_id": [USERID],
+    "dashboard_id": "[SALES_ID]",
+    "etag": "1",
+    "schedule_id": "[DAILY_ID]",
+    "subscriber": {
+      "user_subscriber": {
+        "user_id": 1000012346
+      }
+    },
+    "subscription_id": "[ANALYST_ID]",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] lakeview list-subscriptions "[SALES_ID]" "[DAILY_ID]" --limit 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "created_by_user_id": [USERID],
+    "dashboard_id": "[SALES_ID]",
+    "etag": "1",
+    "schedule_id": "[DAILY_ID]",
+    "subscriber": {
+      "user_subscriber": {
+        "user_id": [USERID]
+      }
+    },
+    "subscription_id": "[OWNER_ID]",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]/subscriptions",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]/subscriptions",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]/subscriptions"
+}

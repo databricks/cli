@@ -1,21 +1,35 @@
 
 === with --no-wait, the command starts the operation and gets it once, still running
 
->>> [CLI] genie-migrate convert-project-files projects/proj-nowait --no-wait
+>>> [CLI] genie-migrate convert-project-files "projects/[SALES_ID]" --json "{"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}" --no-wait
 {
   "done": false,
   "metadata": {
-    "@type": "type.googleapis.com/databricks.geniemigrate.v1.ConvertProjectFilesMetadata"
+    "files": [
+      {
+        "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
+        "status": "FILE_STATUS_IN_PROGRESS"
+      }
+    ],
+    "project": "projects/[SALES_ID]",
+    "state": "CONVERSION_RUN_STATE_ACTIVE"
   },
-  "name": "projects/proj-nowait/operations/op-1"
+  "name": "projects/[SALES_ID]/operations/1"
 }
 
 === without --no-wait, the command waits for the operation and prints what it returns
 
->>> [CLI] genie-migrate convert-project-files projects/proj-wait --start-over
+>>> [CLI] genie-migrate convert-project-files "projects/[SALES_ID]" --start-over \
+    --json "{\"names\":[\"projects/[SALES_ID]/files/[ORDERS_FILE_ID]\"]}"
 {
   "run": {
-    "project": "projects/proj-wait",
+    "files": [
+      {
+        "name": "projects/[SALES_ID]/files/[ORDERS_FILE_ID]",
+        "status": "FILE_STATUS_SUCCESS"
+      }
+    ],
+    "project": "projects/[SALES_ID]",
     "state": "CONVERSION_RUN_STATE_COMPLETED"
   }
 }
@@ -25,21 +39,32 @@
 >>> print_requests.py --get //migrations
 {
   "method": "POST",
-  "path": "/api/2.0/migrations/projects/proj-nowait/files:convert",
-  "body": {}
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files:convert",
+  "body": {
+    "names": [
+      "projects/[SALES_ID]/files/[SALES_FILE_ID]"
+    ]
+  }
 }
 {
   "method": "GET",
-  "path": "/api/2.0/migrations/projects/proj-nowait/operations/op-1"
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/operations/1"
 }
 {
   "method": "POST",
-  "path": "/api/2.0/migrations/projects/proj-wait/files:convert",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files:convert",
   "body": {
+    "names": [
+      "projects/[SALES_ID]/files/[ORDERS_FILE_ID]"
+    ],
     "start_over": true
   }
 }
 {
   "method": "GET",
-  "path": "/api/2.0/migrations/projects/proj-wait/operations/op-2"
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/operations/2"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/operations/2"
 }

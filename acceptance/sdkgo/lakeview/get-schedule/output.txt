@@ -1,0 +1,30 @@
+
+>>> [CLI] lakeview get-schedule "[SALES_ID]" "[DAILY_ID]"
+{
+  "create_time": "[TIMESTAMP]",
+  "cron_schedule": {
+    "quartz_cron_expression": "0 0 9 * * ?",
+    "timezone_id": "UTC"
+  },
+  "dashboard_id": "[SALES_ID]",
+  "display_name": "DAILY",
+  "etag": "1",
+  "pause_status": "UNPAUSED",
+  "schedule_id": "[DAILY_ID]",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] lakeview get-schedule "[SALES_ID]" missing
+Error: Resource dashboards.Schedule not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/missing"
+}

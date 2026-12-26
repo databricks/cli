@@ -1,0 +1,26 @@
+
+>>> [CLI] lakeview unpublish "[SALES_ID]"
+
+>>> musterr [CLI] lakeview get-published "[SALES_ID]"
+Error: Unable to find published dashboard [[SALES_ID]]
+
+>>> [CLI] lakeview get-schedule "[SALES_ID]" "[DAILY_ID]" | schedule_fields
+{
+  "pause_status": "PAUSED"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/published"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/published"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]"
+}

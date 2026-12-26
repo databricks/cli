@@ -1,0 +1,26 @@
+
+>>> [CLI] genie-migrate get-file "projects/[SALES_ID]/files/[SALES_FILE_ID]"
+{
+  "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
+  "source": {
+    "workspace": {
+      "object_id": [SALES_OBJECT_ID],
+      "path": "/Workspace/Shared/sales.sql"
+    }
+  }
+}
+
+>>> musterr [CLI] genie-migrate get-file "projects/[SALES_ID]/files/missing"
+Error: Resource geniemigrate.ProjectFile not found: projects/[SALES_ID]/files/missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //migrations
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files/[SALES_FILE_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files/missing"
+}

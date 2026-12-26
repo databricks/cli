@@ -1,0 +1,58 @@
+
+>>> [CLI] genie-migrate create --folder folders/123 \
+    --json "{\"display_name\":\"Sales\",\"project_config\":{
+  "source_dialect": "SOURCE_DIALECT_SNOWFLAKE",
+  "target_framework": "TARGET_FRAMEWORK_SQL",
+  "destination_location": {"workspace": {"path": "/Workspace/Shared/converted"}}
+}}" | tee LOG.project
+{
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Sales",
+  "folder": "folders/123",
+  "name": "projects/[PROJECT_ID]",
+  "project_config": {
+    "destination_location": {
+      "workspace": {
+        "path": "/Workspace/Shared/converted"
+      }
+    },
+    "source_dialect": "SOURCE_DIALECT_SNOWFLAKE",
+    "target_framework": "TARGET_FRAMEWORK_SQL"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] genie-migrate create --json '{"display_name":"No configuration"}'
+Error: Incomplete migration project
+
+=== Recorded requests
+
+>>> print_requests.py --get //migrations
+{
+  "method": "POST",
+  "path": "/api/2.0/migrations/projects",
+  "body": {
+    "display_name": "Sales",
+    "folder": "folders/123",
+    "project_config": {
+      "destination_location": {
+        "workspace": {
+          "path": "/Workspace/Shared/converted"
+        }
+      },
+      "source_dialect": "SOURCE_DIALECT_SNOWFLAKE",
+      "target_framework": "TARGET_FRAMEWORK_SQL"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/migrations/projects",
+  "body": {
+    "display_name": "No configuration",
+    "project_config": {
+      "source_dialect": "",
+      "target_framework": ""
+    }
+  }
+}

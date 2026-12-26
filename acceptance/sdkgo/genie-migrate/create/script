@@ -1,0 +1,9 @@
+trace $CLI genie-migrate create --folder folders/123 \
+    --json "{\"display_name\":\"Sales\",\"project_config\":$config}" | tee LOG.project
+project=$(jq -r .name LOG.project)
+add_repl "${project#projects/}" PROJECT_ID
+
+trace musterr $CLI genie-migrate create --json '{"display_name":"No configuration"}'
+
+title "Recorded requests"
+trace print_requests.py --get //migrations

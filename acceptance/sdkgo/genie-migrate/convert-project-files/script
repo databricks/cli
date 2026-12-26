@@ -1,8 +1,12 @@
+setup_files
+rm -f "$OUT_REQUESTS"
+
 title "with --no-wait, the command starts the operation and gets it once, still running"
-trace $CLI genie-migrate convert-project-files projects/proj-nowait --no-wait
+trace $CLI genie-migrate convert-project-files "$project" --json "$selection" --no-wait
 
 title "without --no-wait, the command waits for the operation and prints what it returns"
-trace $CLI genie-migrate convert-project-files projects/proj-wait --start-over
+trace $CLI genie-migrate convert-project-files "$project" --start-over \
+    --json "{\"names\":[\"$other\"]}"
 
 title "Recorded requests"
 trace print_requests.py --get //migrations

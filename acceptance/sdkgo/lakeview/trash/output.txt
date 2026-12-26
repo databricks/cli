@@ -1,0 +1,17 @@
+
+>>> [CLI] lakeview trash "[SALES_ID]"
+
+>>> musterr [CLI] lakeview trash "[SALES_ID]"
+Error: dashboard [dashboards/[SALES_ID]] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]"
+}

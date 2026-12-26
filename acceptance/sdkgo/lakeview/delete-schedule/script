@@ -1,0 +1,9 @@
+setup_subscription
+rm -f "$OUT_REQUESTS"
+
+trace musterr $CLI lakeview delete-schedule "$dashboard" "$schedule" --etag stale
+trace $CLI lakeview delete-schedule "$dashboard" "$schedule" --etag "$schedule_etag"
+trace musterr $CLI lakeview get-subscription "$dashboard" "$schedule" "$subscription"
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

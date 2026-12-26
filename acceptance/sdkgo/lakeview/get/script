@@ -1,0 +1,8 @@
+create_dashboard SALES
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakeview get "$dashboard"
+trace musterr $CLI lakeview get missing
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

@@ -1,0 +1,13 @@
+create_dashboard SALES
+rm -f "$OUT_REQUESTS"
+
+title "Legacy dashboard migration is no longer supported"
+source_id=5baffecd-3c46-4bbc-a286-13938e9b3444
+trace MSYS_NO_PATHCONV=1 musterr $CLI lakeview migrate "$source_id" \
+    --display-name Migrated --parent-path /Shared --update-parameter-syntax
+
+title "An existing Lakeview dashboard cannot be migrated"
+trace musterr $CLI lakeview migrate "$dashboard"
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

@@ -1,0 +1,61 @@
+
+>>> [CLI] lakeview update-schedule "[SALES_ID]" "[DAILY_ID]" --pause-status PAUSED \
+    --display-name Evening --json "{
+  "etag": "1",
+  "cron_schedule": {
+    "quartz_cron_expression": "0 0 18 * * ?",
+    "timezone_id": "UTC"
+  }
+}"
+{
+  "create_time": "[TIMESTAMP]",
+  "cron_schedule": {
+    "quartz_cron_expression": "0 0 18 * * ?",
+    "timezone_id": "UTC"
+  },
+  "dashboard_id": "[SALES_ID]",
+  "display_name": "Evening",
+  "etag": "2",
+  "pause_status": "PAUSED",
+  "schedule_id": "[DAILY_ID]",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== The previous schedule etag is stale
+
+>>> musterr [CLI] lakeview update-schedule "[SALES_ID]" "[DAILY_ID]" --json "{
+  "etag": "1",
+  "cron_schedule": {
+    "quartz_cron_expression": "0 0 18 * * ?",
+    "timezone_id": "UTC"
+  }
+}"
+Error: Schedule etag does not match
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "PUT",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]",
+  "body": {
+    "cron_schedule": {
+      "quartz_cron_expression": "0 0 18 * * ?",
+      "timezone_id": "UTC"
+    },
+    "display_name": "Evening",
+    "etag": "1",
+    "pause_status": "PAUSED"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]",
+  "body": {
+    "cron_schedule": {
+      "quartz_cron_expression": "0 0 18 * * ?",
+      "timezone_id": "UTC"
+    },
+    "etag": "1"
+  }
+}

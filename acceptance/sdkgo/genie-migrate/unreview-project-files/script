@@ -1,0 +1,10 @@
+setup_files
+convert_file
+$CLI genie-migrate review-project-files "$project" --json "$selection" > LOG.review
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie-migrate unreview-project-files "$project" --json "$selection"
+trace musterr $CLI genie-migrate unreview-project-files "$project" --json "$selection"
+
+title "Recorded requests"
+trace print_requests.py --get //migrations

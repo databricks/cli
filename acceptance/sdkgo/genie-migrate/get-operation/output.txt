@@ -1,0 +1,43 @@
+
+>>> [CLI] genie-migrate get-operation "projects/[SALES_ID]/operations/1"
+{
+  "done": true,
+  "metadata": {
+    "files": [
+      {
+        "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
+        "status": "FILE_STATUS_SUCCESS"
+      }
+    ],
+    "project": "projects/[SALES_ID]",
+    "state": "CONVERSION_RUN_STATE_COMPLETED"
+  },
+  "name": "projects/[SALES_ID]/operations/1",
+  "response": {
+    "run": {
+      "files": [
+        {
+          "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
+          "status": "FILE_STATUS_SUCCESS"
+        }
+      ],
+      "project": "projects/[SALES_ID]",
+      "state": "CONVERSION_RUN_STATE_COMPLETED"
+    }
+  }
+}
+
+>>> musterr [CLI] genie-migrate get-operation "projects/[SALES_ID]/operations/missing"
+Error: Resource geniemigrate.Operation not found: projects/[SALES_ID]/operations/missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //migrations
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/operations/1"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/operations/missing"
+}

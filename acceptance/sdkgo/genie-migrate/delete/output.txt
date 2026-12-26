@@ -1,0 +1,17 @@
+
+>>> [CLI] genie-migrate delete "projects/[SALES_ID]"
+
+>>> musterr [CLI] genie-migrate delete "projects/[SALES_ID]"
+Error: Resource geniemigrate.Project not found: projects/[SALES_ID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //migrations
+{
+  "method": "DELETE",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]"
+}

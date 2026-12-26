@@ -1,0 +1,14 @@
+parent=/Workspace/Shared/reports
+MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "$parent/archive"
+MSYS_NO_PATHCONV=1 $CLI workspace import "$parent/sales.sql" \
+    --format RAW --content U0VMRUNUIDE=
+MSYS_NO_PATHCONV=1 $CLI workspace list "$parent" -o json > LOG.objects
+add_repl "$(jq -r '.[0].object_id' LOG.objects)" DIR_ID
+add_repl "$(jq -r '.[1].object_id' LOG.objects)" FILE_ID
+rm -f "$OUT_REQUESTS"
+
+trace MSYS_NO_PATHCONV=1 $CLI workspace-files-v2 list-objects "$parent" --page-size 1
+trace MSYS_NO_PATHCONV=1 musterr $CLI workspace-files-v2 list-objects "$parent/sales.sql"
+
+title "Recorded requests"
+trace print_requests.py --get //api/3.0/workspace/list

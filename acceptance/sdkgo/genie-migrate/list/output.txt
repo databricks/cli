@@ -1,0 +1,69 @@
+
+>>> [CLI] genie-migrate list --filter 'folder = "folders/123"' --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "SALES",
+    "folder": "folders/123",
+    "name": "projects/[SALES_ID]",
+    "project_config": {
+      "source_dialect": "",
+      "target_framework": ""
+    },
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "ORDERS",
+    "folder": "folders/123",
+    "name": "projects/[ORDERS_ID]",
+    "project_config": {
+      "source_dialect": "",
+      "target_framework": ""
+    },
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] genie-migrate list --filter 'folder = "folders/456"'
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "ARCHIVE",
+    "folder": "folders/456",
+    "name": "projects/[ARCHIVE_ID]",
+    "project_config": {
+      "source_dialect": "",
+      "target_framework": ""
+    },
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //migrations
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects",
+  "q": {
+    "filter": "folder = \"folders/123\"",
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects",
+  "q": {
+    "filter": "folder = \"folders/123\"",
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects",
+  "q": {
+    "filter": "folder = \"folders/456\""
+  }
+}

@@ -57,6 +57,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/tags"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/databricks/databricks-sdk-go/service/workspacefilesv2"
 	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
@@ -312,7 +313,9 @@ type FakeWorkspace struct {
 	Grants                map[string][]catalog.PrivilegeAssignment
 	Volumes               map[string]catalog.VolumeInfo
 	Dashboards            *EventualMap[string, *fakeDashboard]
-	PublishedDashboards   map[string]dashboards.PublishedDashboard
+	PublishedDashboards   map[string]publishedDashboard
+	Schedules             map[string]map[string]*dashboardSchedule
+	MigrationProjects     map[string]*migrationProject
 	GenieSpaces           map[string]*fakeGenieSpace
 	GenieAgents           map[string]genieagents.GenieAgent
 	GenieAgentIDsInTrash  map[string]bool
@@ -329,6 +332,7 @@ type FakeWorkspace struct {
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
 	Experiments           map[string]ml.GetExperimentResponse
+	Forecasts             map[string]ml.ForecastingExperiment
 	issueDetectionRuns    map[string]*issueDetectionRun
 	issues                map[string]ml.Issue
 	loggedModels          map[string]*ml.LoggedModel
@@ -986,7 +990,9 @@ func newFakeWorkspace(url, token string, ids idSource) *FakeWorkspace {
 		FeatureSpecs:          map[string]ml.FeatureSpec{},
 		Volumes:               map[string]catalog.VolumeInfo{},
 		Dashboards:            NewEventualMap[string, *fakeDashboard](eventualConsistency),
-		PublishedDashboards:   map[string]dashboards.PublishedDashboard{},
+		PublishedDashboards:   map[string]publishedDashboard{},
+		Schedules:             map[string]map[string]*dashboardSchedule{},
+		MigrationProjects:     map[string]*migrationProject{},
 		GenieSpaces:           map[string]*fakeGenieSpace{},
 		GenieAgents:           map[string]genieagents.GenieAgent{},
 		GenieAgentIDsInTrash:  map[string]bool{},
@@ -1077,6 +1083,7 @@ func newFakeWorkspace(url, token string, ids idSource) *FakeWorkspace {
 		DeletedComputeMigrations:  map[string]computemigrations.Migration{},
 		ComputeMigrationRequests:  map[string]string{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
+		Forecasts:                 map[string]ml.ForecastingExperiment{},
 		issueDetectionRuns:        map[string]*issueDetectionRun{},
 		issues:                    map[string]ml.Issue{},
 		loggedModels:              map[string]*ml.LoggedModel{},
@@ -1323,6 +1330,56 @@ func notebookExportFormat(entry FileEntry) workspace.ExportFormat {
 func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 	defer s.LockUnlock()()
 
+	objects, failure := s.workspaceObjects(listPath)
+	if failure != nil {
+		return *failure
+	}
+	return Response{Body: workspace.ListResponse{Objects: objects}}
+}
+
+func (s *FakeWorkspace) WorkspaceListObjects(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	parent := query.Get("parent")
+	size, _ := strconv.Atoi(query.Get("page_size"))
+	if !strings.HasPrefix(parent, "/") || size < 0 {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Expected an absolute path and a nonnegative page size")
+	}
+	if _, file := s.files[path.Clean(parent)]; file {
+		return apiError(400, "INVALID_PARAMETER_VALUE", parent+" is not a directory")
+	}
+	objects, failure := s.workspaceObjects(parent)
+	if failure != nil {
+		return *failure
+	}
+	if size == 0 {
+		size = 100
+	}
+	page, token, invalid := pageAtOffset(req, objects, min(size, 1000))
+	if invalid != nil {
+		return *invalid
+	}
+	result := workspacefilesv2.ListObjectsResponse{NextPageToken: token}
+	for _, obj := range page {
+		info := workspacefilesv2.ObjectInfo{
+			ObjectId:   obj.ObjectId,
+			ObjectType: workspacefilesv2.ObjectType(obj.ObjectType),
+			Path:       obj.Path,
+		}
+		if obj.ObjectType == workspace.ObjectTypeDirectory {
+			_, git := s.repoIdByPath[obj.Path]
+			info.DirectoryInfo = &workspacefilesv2.ObjectInfoDirectoryInfo{IsGitFolder: git}
+		}
+		result.Objects = append(result.Objects, info)
+	}
+	return Response{Body: result}
+}
+
+func (s *FakeWorkspace) workspaceObjects(
+	listPath string,
+) ([]workspace.ObjectInfo, *Response) {
 	// The real API collapses duplicate slashes, so look up the cleaned path.
 	cleaned := cleanWorkspacePath(listPath)
 
@@ -1331,15 +1388,13 @@ func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 	// The root always exists in a real workspace.
 	// Listing a file or notebook returns that object alone.
 	if entry, ok := s.files[cleaned]; ok {
-		return Response{
-			Body: workspace.ListResponse{Objects: []workspace.ObjectInfo{entry.Info}},
-		}
+		return []workspace.ObjectInfo{entry.Info}, nil
 	}
 
 	_, isDir := s.directories[cleaned]
 	_, isRepo := s.repoIdByPath[cleaned]
 	if !isDir && !isRepo && cleaned != "/" {
-		return Response{
+		return nil, &Response{
 			StatusCode: 404,
 			Body:       map[string]string{"message": fmt.Sprintf("Path (%s) doesn't exist.", listPath)},
 		}
@@ -1362,9 +1417,7 @@ func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 		return strings.Compare(a.Path, b.Path)
 	})
 
-	return Response{
-		Body: workspace.ListResponse{Objects: objects},
-	}
+	return objects, nil
 }
 
 // RecordSnapshot stores a create-request record for the snapshot at contentPath.

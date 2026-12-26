@@ -1,0 +1,96 @@
+
+>>> [CLI] genie-migrate add-files "projects/[SALES_ID]" --json "{"sources": [
+  {"workspace": {"path": "/Workspace/Shared/sales.sql"}},
+  {"workspace": {"path": "/Workspace/Shared/orders.sql"}}
+]}" | tee LOG.files
+{
+  "files": [
+    {
+      "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
+      "source": {
+        "workspace": {
+          "object_id": [SALES_OBJECT_ID],
+          "path": "/Workspace/Shared/sales.sql"
+        }
+      }
+    },
+    {
+      "name": "projects/[SALES_ID]/files/[ORDERS_FILE_ID]",
+      "source": {
+        "workspace": {
+          "object_id": [ORDERS_OBJECT_ID],
+          "path": "/Workspace/Shared/orders.sql"
+        }
+      }
+    }
+  ]
+}
+
+=== Adding the same sources returns their existing file names
+
+>>> [CLI] genie-migrate add-files "projects/[SALES_ID]" --json "{"sources": [
+  {"workspace": {"path": "/Workspace/Shared/sales.sql"}},
+  {"workspace": {"path": "/Workspace/Shared/orders.sql"}}
+]}"
+{
+  "files": [
+    {
+      "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
+      "source": {
+        "workspace": {
+          "object_id": [SALES_OBJECT_ID],
+          "path": "/Workspace/Shared/sales.sql"
+        }
+      }
+    },
+    {
+      "name": "projects/[SALES_ID]/files/[ORDERS_FILE_ID]",
+      "source": {
+        "workspace": {
+          "object_id": [ORDERS_OBJECT_ID],
+          "path": "/Workspace/Shared/orders.sql"
+        }
+      }
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //migrations
+{
+  "method": "POST",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files:add",
+  "body": {
+    "sources": [
+      {
+        "workspace": {
+          "path": "/Workspace/Shared/sales.sql"
+        }
+      },
+      {
+        "workspace": {
+          "path": "/Workspace/Shared/orders.sql"
+        }
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files:add",
+  "body": {
+    "sources": [
+      {
+        "workspace": {
+          "path": "/Workspace/Shared/sales.sql"
+        }
+      },
+      {
+        "workspace": {
+          "path": "/Workspace/Shared/orders.sql"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+
+>>> [CLI] lakeview get "[SALES_ID]"
+{
+  "create_time": "[TIMESTAMP]",
+  "dashboard_id": "[SALES_ID]",
+  "display_name": "SALES",
+  "etag": "80611980",
+  "lifecycle_state": "ACTIVE",
+  "parent_path": "/Users/[USERNAME]",
+  "path": "/Users/[USERNAME]/SALES.lvdash.json",
+  "serialized_dashboard": "{\"pages\":[{\"name\":\"overview\",\"pageType\":\"PAGE_TYPE_CANVAS\"}]}\n",
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> musterr [CLI] lakeview get missing
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/missing"
+}

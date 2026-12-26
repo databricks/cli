@@ -1,0 +1,42 @@
+create_dashboard() {
+    $CLI lakeview create --display-name "$1" --warehouse-id "$TEST_DEFAULT_WAREHOUSE_ID" \
+        --serialized-dashboard '{"pages":[{"name":"overview"}]}' > LOG.dashboard
+    dashboard=$(jq -r .dashboard_id LOG.dashboard)
+    add_repl "$dashboard" "$1_ID"
+}
+
+publish_dashboard() {
+    create_dashboard SALES
+    $CLI lakeview publish "$dashboard" "$@" > LOG.publish
+}
+
+create_schedule() {
+    $CLI lakeview create-schedule "$dashboard" --display-name "$1" --json '{
+      "cron_schedule": {"quartz_cron_expression": "0 0 9 * * ?", "timezone_id": "UTC"}
+    }' > LOG.schedule
+    schedule=$(jq -r .schedule_id LOG.schedule)
+    schedule_etag=$(jq -r .etag LOG.schedule)
+    add_repl "$schedule" "$1_ID"
+}
+
+setup_schedule() {
+    publish_dashboard
+    create_schedule DAILY
+}
+
+schedule_fields() {
+    jq '{pause_status} | with_entries(select(.value != null))'
+}
+
+create_subscription() {
+    $CLI lakeview create-subscription "$dashboard" "$schedule" "${@:3}" \
+        --json "{\"subscriber\":{\"user_subscriber\":{\"user_id\":$1}}}" > LOG.sub
+    subscription=$(jq -r .subscription_id LOG.sub)
+    subscription_etag=$(jq -r .etag LOG.sub)
+    add_repl "$subscription" "$2_ID"
+}
+
+setup_subscription() {
+    setup_schedule
+    create_subscription 1000012345 OWNER --skip-notify
+}

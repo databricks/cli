@@ -1,0 +1,41 @@
+
+>>> [CLI] genie-migrate unreview-project-files "projects/[SALES_ID]" --json "{"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}"
+{
+  "project_files": [
+    {
+      "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
+      "source": {
+        "workspace": {
+          "object_id": [SALES_OBJECT_ID],
+          "path": "/Workspace/Shared/sales.sql"
+        }
+      },
+      "status": "FILE_STATUS_SUCCESS"
+    }
+  ]
+}
+
+>>> musterr [CLI] genie-migrate unreview-project-files "projects/[SALES_ID]" --json "{"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}"
+Error: Unexpected status for projects/[SALES_ID]/files/[SALES_FILE_ID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //migrations
+{
+  "method": "POST",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files:unreview",
+  "body": {
+    "names": [
+      "projects/[SALES_ID]/files/[SALES_FILE_ID]"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files:unreview",
+  "body": {
+    "names": [
+      "projects/[SALES_ID]/files/[SALES_FILE_ID]"
+    ]
+  }
+}
