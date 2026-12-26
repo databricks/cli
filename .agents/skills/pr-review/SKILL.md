@@ -367,6 +367,25 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      it is dead at this commit. For a change to a shared helper under
      `acceptance/bin`, check that some golden shows each new option doing
      something.
+   - Lift each new or changed entry that skips a case or hides output
+     (`FaultSkip`, `EnvMatrixExclude`, `SuppressLines`, `Repls`, a harness
+     `t.Skip`) in a scratch copy and rerun in the mode the entry applies
+     in: `-fault '<METHOD /path> #n <kind>'` or `-faultcount all` for
+     `FaultSkip` and fault-only `SuppressLines`, a cloud run for
+     `CONFIG_Cloud` exclusions. A pass means the entry is dead; a failure
+     unlike its stated reason means the note is wrong. Check that the log
+     shows the fault fired or the variant ran, not a "Disabled via ..."
+     skip.
+   - Check its width: with the entry lifted, run in the same mode a case it
+     matches but its reason does not cover, such as a sibling key or the
+     same key with the mode off. A pass means the entry is too wide and
+     hides coverage.
+   - When an entry keys on less than what decides the failure (a request
+     path when the variant or config decides), run each item once per
+     variant and config. An item that passes in one hides coverage there.
+   - A harness `t.Skip` that fires when setup fails (no fault placed, no
+     trigger found) hides a broken test. Ask for a failure there, with an
+     explicit exclusion for the known cases.
    - The fake server in `libs/testserver` only returns what its handlers were
      taught, so a test that records the request, or a handler that echoes a
      field back, shows what the CLI sends, not what the API accepts. When the
