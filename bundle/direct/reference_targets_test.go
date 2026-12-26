@@ -1,11 +1,15 @@
 package direct
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsIDReference(t *testing.T) {
@@ -68,4 +72,92 @@ func TestCheckReferenceTargetsReportsIDReferencesWithFieldReference(t *testing.T
 	err := checkReferenceTargets(&config.Root{}, plan)
 	assert.ErrorContains(t, err, "cannot plan resources.jobs.by_name: ${resources.jobs.gone.name} refers to resources.jobs.gone")
 	assert.ErrorContains(t, err, "cannot plan resources.jobs.by_id: ${resources.jobs.gone.id} refers to resources.jobs.gone")
+}
+
+func TestFindMissingReferenceTargets(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  jobs:
+    live:
+      name: "${resources.jobs.absent.name}"
+      description: "${resources.jobs.gone.name} ${resources.jobs.gone.name}"
+      tags:
+        k: "${resources.jobs.gone.name}"
+    by_id: {name: "${resources.jobs.gone.id}"}
+`))
+	require.Empty(t, diags)
+	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.jobs.gone": {ID: "1"}}}
+
+	found := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, db))
+	var got []string
+	for _, f := range found {
+		got = append(got, f.Path.String()+" -> "+f.Target)
+	}
+	// Each config value that holds a reference, also the id one, which the plan reports with the others.
+	assert.Equal(t, []string{
+		"resources.jobs.by_id.name -> resources.jobs.gone",
+		"resources.jobs.live.description -> resources.jobs.gone",
+		"resources.jobs.live.name -> resources.jobs.absent",
+		"resources.jobs.live.tags.k -> resources.jobs.gone",
+	}, got)
+	assert.EqualError(t, found[2].Err, "cannot plan resources.jobs.live: ${resources.jobs.absent.name} refers to resources.jobs.absent, which is not defined in the bundle configuration")
+	assert.EqualError(t, found[0].Err, "cannot plan resources.jobs.by_id: ${resources.jobs.gone.id} refers to resources.jobs.gone, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.by_id too, or add resources.jobs.gone back to the configuration")
+}
+
+// Id references to deleted resources alone do not fail the plan.
+func TestFindMissingReferenceTargetsOnlyIDReferences(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  jobs:
+    by_id: {name: "${resources.jobs.gone.id}"}
+`))
+	require.Empty(t, diags)
+	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.jobs.gone": {ID: "1"}}}
+
+	found := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, db))
+	require.Len(t, found, 1)
+	assert.False(t, found[0].FailsPlan())
+	assert.Equal(t, "resources.jobs.by_id.name", found[0].Path.String())
+}
+
+// A secret scope ACL's principal is a reference its adapter registers under a state path the config
+// does not have; each config value that holds it gets its own location.
+func TestFindMissingReferenceTargetsSecretScopeACLs(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  secret_scopes:
+    s:
+      name: s
+      permissions:
+        - {level: READ, user_name: "${resources.jobs.gone.name}"}
+        - {level: READ, group_name: "${resources.jobs.gone.name}"}
+        - {level: READ, service_principal_name: "${resources.jobs.gone.name}"}
+`))
+	require.Empty(t, diags)
+
+	found := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, nil))
+	var got []string
+	for _, f := range found {
+		got = append(got, f.Path.String())
+		assert.NotEmpty(t, f.Value.Locations(), f.Path.String())
+	}
+	assert.Equal(t, []string{
+		"resources.secret_scopes.s.permissions[0].user_name",
+		"resources.secret_scopes.s.permissions[1].group_name",
+		"resources.secret_scopes.s.permissions[2].service_principal_name",
+	}, got)
+}
+
+func TestComparePaths(t *testing.T) {
+	paths := []string{"a.tasks[10].x", "a.tasks[2].x", "a.name", "a.tasks[2]"}
+	parsed := make([]dyn.Path, len(paths))
+	for i, p := range paths {
+		parsed[i] = dyn.MustPathFromString(p)
+	}
+	slices.SortFunc(parsed, comparePaths)
+	var got []string
+	for _, p := range parsed {
+		got = append(got, p.String())
+	}
+	assert.Equal(t, []string{"a.name", "a.tasks[2]", "a.tasks[2].x", "a.tasks[10].x"}, got)
 }

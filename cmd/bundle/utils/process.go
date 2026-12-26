@@ -599,8 +599,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// (and well before deploy uploads anything). Deletion targets live only in state,
 		// so this is the earliest point a selector can be checked. Note: for a valid
 		// deletion target whose live dependent makes it unsafe to delete, the predeploy
-		// script still runs before RunPlan (CheckReferencesToDeleted) catches the conflict;
-		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil),
+		// script still runs before validate.PlanReferencesAfterBuild (below) reports the
+		// conflict; that case requires the offline plan to detect it. Skipped for a saved plan (plan != nil),
 		// which FilterToSelected already filtered above; a fresh plan is filtered in RunPlan.
 		if (opts.Deploy || opts.PreDeployChecks) && plan == nil && len(b.Select) > 0 {
 			if err := validateSelectedResources(ctx, b); err != nil {
@@ -661,8 +661,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
-	// Report a dependency cycle or a reference to a missing resource field, which the plan would
-	// reject, before deploy uploads anything. It runs
+	// Report a dependency cycle, a reference to a missing resource field, or a reference to a
+	// resource that is not in the config or is planned for deletion, which the plan would reject,
+	// before deploy uploads anything. It runs
 	// after every step above that changes the config, so it checks what the plan sees (for
 	// example, SecretScopeFixups adds a secret scope's ACL, which refers back to the scope); a
 	// saved plan (--plan) is not planned again, so PreDeployChecks is off for it.

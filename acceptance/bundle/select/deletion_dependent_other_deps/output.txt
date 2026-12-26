@@ -10,6 +10,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> musterr [CLI] bundle plan --select jobs.producer
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
+  at resources.jobs.consumer.tasks[1].run_job_task.job_id
+  in databricks.yml:15:21
 
 
 >>> [CLI] bundle destroy --auto-approve

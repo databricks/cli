@@ -12,16 +12,20 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> musterr [CLI] bundle plan -q --select jobs.producer
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
+  at resources.jobs.consumer.tasks[0].run_job_task.job_id
+  in databricks.yml:15:21
 
 
 >>> musterr [CLI] bundle deploy --select jobs.producer
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-deldep-[UNIQUE_NAME]/default/files...
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
+  at resources.jobs.consumer.tasks[0].run_job_task.job_id
+  in databricks.yml:15:21
 
-Files: 1 uploaded, 0 deleted
 
 >>> musterr [CLI] bundle plan -o json
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
+  at resources.jobs.consumer.tasks[0].run_job_task.job_id
+  in databricks.yml:15:21
 
 
 >>> musterr [CLI] bundle deploy --plan plan.json
@@ -41,6 +45,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 2 not selected
 
 >>> musterr [CLI] bundle plan -q
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
+  at resources.jobs.consumer.tasks[0].run_job_task.job_id
+  in databricks.yml:15:21
 
 
 >>> [CLI] bundle plan -q --select jobs.producer

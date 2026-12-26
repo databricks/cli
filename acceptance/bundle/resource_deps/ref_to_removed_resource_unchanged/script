@@ -11,4 +11,8 @@ trace print_requests.py --nostamp //jobs/delete
 
 cp "$TESTDIR/databricks.yml" databricks.yml
 trace $CLI bundle plan
+
+title "Destroy works while exp still references the removed bar"
+grep -v REMOVE_BAR databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace musterr $CLI bundle plan
 trace $CLI bundle destroy --auto-approve
