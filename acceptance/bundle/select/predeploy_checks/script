@@ -1,0 +1,37 @@
+envsubst '$TEST_DEFAULT_WAREHOUSE_ID' < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+$CLI lakeview update "$(read_id.py edited)" --json '{"serialized_dashboard": "{}", "warehouse_id": "'$TEST_DEFAULT_WAREHOUSE_ID'"}' &> LOG.lakeview-update
+
+title "A remote edit of the dashboard does not block a deploy of another job"
+trace $CLI bundle plan --select jobs.other
+trace $CLI bundle deploy --select jobs.other
+
+title "It blocks a deploy that selects the dashboard, or a job that refers to it"
+trace musterr $CLI bundle deploy --select dashboards.edited
+trace musterr $CLI bundle deploy --select jobs.uses_dashboard
+
+title "Dropping a reference to a job does not make the selection check every resource"
+cp databricks.yml databricks.yml.full
+trace update_file.py databricks.yml '${resources.jobs.other.name}' 'other'
+trace $CLI bundle deploy --select schemas.notes
+mv databricks.yml.full databricks.yml
+
+title "Deleting a job something still refers to fails in planning, not on the unrelated dashboard"
+grep -v REMOVE_PRODUCER databricks.yml > tmp.yml && mv databricks.yml databricks.yml.full && mv tmp.yml databricks.yml
+trace musterr $CLI bundle deploy --select jobs.producer
+mv databricks.yml.full databricks.yml
+
+title "A running job blocks every deploy: the files and artifacts it runs from are uploaded with any selection"
+$CLI jobs run-now --no-wait "$(read_id.py running)" &> LOG.run-now
+trace musterr $CLI bundle deploy --select jobs.other
+
+title "And a deploy of the whole bundle, with --force past the dashboard"
+trace musterr $CLI bundle deploy
+trace musterr $CLI bundle deploy --force

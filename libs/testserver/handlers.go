@@ -681,7 +681,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.2/jobs/runs/list", func(req Request) any {
-		return MapList(req.Workspace, req.Workspace.JobRuns, "runs")
+		return req.Workspace.JobsListRuns(req)
 	})
 
 	server.Handle("GET", "/oidc/.well-known/oauth-authorization-server", func(_ Request) any {

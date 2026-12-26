@@ -1,0 +1,33 @@
+bundle:
+  name: select-predeploy-checks
+  deployment:
+    fail_on_active_runs: true
+
+resources:
+  jobs:
+    running:
+      name: running
+    other:
+      name: other
+    # Selecting it plans the dashboard too.
+    uses_dashboard:
+      name: uses_dashboard
+      description: shows ${resources.dashboards.edited.id}
+    producer: # REMOVE_PRODUCER
+      name: producer # REMOVE_PRODUCER
+    consumer:
+      name: consumer
+      tasks:
+        - task_key: run_producer
+          run_job_task:
+            job_id: ${resources.jobs.producer.id}
+  schemas:
+    notes:
+      catalog_name: main
+      name: notes
+      comment: ${resources.jobs.other.name}
+  dashboards:
+    edited:
+      display_name: edited
+      file_path: ./dashboard.lvdash.json
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
