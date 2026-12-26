@@ -1,0 +1,11 @@
+RecordRequests = true
+
+# Both files/v2 engine flags are set, so their defaults don't change this test.
+# Small files go up in one PUT with the upload engine on or off, so every cell
+# records the same requests, and the download back writes the same files with
+# the download engine on or off. EnvRepl is off so that "false" in a recorded
+# query is not replaced with the flag's name.
+EnvMatrix.DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD = ["false", "true"]
+EnvRepl.DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD = false
+EnvMatrix.DATABRICKS_FILES_DOWNLOAD_ENGINE = ["false", "true"]
+EnvRepl.DATABRICKS_FILES_DOWNLOAD_ENGINE = false
