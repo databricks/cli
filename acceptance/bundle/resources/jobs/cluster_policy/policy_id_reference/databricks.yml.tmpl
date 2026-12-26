@@ -1,0 +1,33 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  cluster_policies:
+    my_policy:
+      name: test-policy-$UNIQUE_NAME
+      definition:
+        spark_version:
+          type: fixed
+          value: $DEFAULT_SPARK_VERSION
+        spark_env_vars.PIP_INDEX_URL: # REMOVE_ELEMENT
+          type: fixed # REMOVE_ELEMENT
+          value: https://pypi.example.test/simple # REMOVE_ELEMENT
+
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      job_clusters:
+        - job_cluster_key: job_cluster
+          new_cluster:
+            # The policy_id field of the bundle's policy instead of its id.
+            policy_id: ${resources.cluster_policies.my_policy.policy_id}
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+      tasks:
+        - task_key: on_job_cluster
+          job_cluster_key: job_cluster
+          spark_python_task:
+            python_file: ./hello_world.py

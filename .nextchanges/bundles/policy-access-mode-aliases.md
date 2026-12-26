@@ -1,0 +1,1 @@
+* A cluster policy that sets `data_security_mode` to `DATA_SECURITY_MODE_STANDARD`, `DATA_SECURITY_MODE_DEDICATED` or `DATA_SECURITY_MODE_AUTO` no longer causes an update on every deploy. ([#9357](https://github.com/databricks/cli/pull/9357))

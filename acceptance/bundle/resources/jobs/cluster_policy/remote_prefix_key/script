@@ -1,0 +1,11 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "A bundle policy keyed __remote, with permissions, is planned and deployed like any other"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI bundle plan

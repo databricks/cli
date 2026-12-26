@@ -351,15 +351,16 @@ const (
 	// beyond what the bundle declares, so the addition is not treated as drift. We do not
 	// attribute the value to any particular source: on a cluster with a policy_id it is the
 	// reason only when the value cannot be checked against the policy: the policy cannot be
-	// read, its ID is still an unresolved ${...} reference, or the field is libraries, which a
-	// policy lists outside its definition.
+	// read, its ID is an unresolved ${...} reference to something other than a bundle policy's
+	// ID, or the field is libraries, which a policy lists outside its definition.
 	ReasonRemoteAddition = "remote_addition"
 	// ReasonSetByPolicy: a remote-only value inside a cluster spec that the spec's cluster
 	// policy supplies: a "fixed" element, or a "defaultValue" one with
 	// apply_policy_default_values set. ReasonDetails names the policy and the element kind:
-	// "policy [fixed|default] [key=<name>] id=<policy id>", where the kind is left out when the
-	// value's parts come from several kinds or from backend defaults, and key is the policy's
-	// name in the bundle when the bundle manages it.
+	// "policy [fixed|default] [key=<name>] [id=<policy id>]", where the kind is left out when
+	// the value's parts come from several kinds or from backend defaults, key is the policy's
+	// name in the bundle when the bundle manages it, and id is left out while the spec's
+	// policy_id is an unresolved reference, such as for a policy this deploy creates.
 	ReasonSetByPolicy = "set_by_policy"
 	// ReasonImmutableBackendValue: an immutable (recreate_on_changes) field the config never
 	// set but the backend populated (old and new nil, remote set). It is left in place rather

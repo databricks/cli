@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
@@ -436,13 +437,9 @@ func (r *ResourceCluster) OverrideChangeDesc(ctx context.Context, p *structpath.
 	case "data_security_mode":
 		// We do change skip here in the same way TF provider does suppress diff if the alias is used.
 		// https://github.com/databricks/terraform-provider-databricks/blob/main/clusters/resource_cluster.go#L109-L117
-		if change.New == compute.DataSecurityModeDataSecurityModeStandard && change.Remote == compute.DataSecurityModeUserIsolation && change.New == change.Old {
-			change.Action = deployplan.Skip
-			change.Reason = deployplan.ReasonAlias
-		} else if change.New == compute.DataSecurityModeDataSecurityModeDedicated && change.Remote == compute.DataSecurityModeSingleUser && change.New == change.Old {
-			change.Action = deployplan.Skip
-			change.Reason = deployplan.ReasonAlias
-		} else if change.New == compute.DataSecurityModeDataSecurityModeAuto && (change.Remote == compute.DataSecurityModeSingleUser || change.Remote == compute.DataSecurityModeUserIsolation) && change.New == change.Old {
+		configured, _ := change.New.(compute.DataSecurityMode)
+		reported, _ := change.Remote.(compute.DataSecurityMode)
+		if change.New == change.Old && clusterpolicy.IsDataSecurityModeAlias(string(configured), string(reported), true) {
 			change.Action = deployplan.Skip
 			change.Reason = deployplan.ReasonAlias
 		}

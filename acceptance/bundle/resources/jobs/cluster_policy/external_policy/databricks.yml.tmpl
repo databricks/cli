@@ -1,0 +1,22 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      job_clusters:
+        # The policy is not part of the bundle: policy_id is its literal ID.
+        - job_cluster_key: job_cluster
+          new_cluster:
+            policy_id: "$POLICY_ID" # Quoted: an unquoted hex ID such as 1234E56 is a YAML number.
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+      tasks:
+        - task_key: main
+          job_cluster_key: job_cluster
+          spark_python_task:
+            python_file: ./hello_world.py

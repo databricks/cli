@@ -95,11 +95,12 @@ func matchesAllowedValue(remote any, values []json.RawMessage) bool {
 // coming back set from the remote is an addition by the backend, not drift.
 //
 // When WhenSet is a cluster spec's policy_id, the planner checks such a field against the
-// policy: it is skipped as set_by_policy when the policy or backend_defaults supply every
-// value in it, and reported as an update otherwise, such as a value a removed policy element
-// left behind. It stays remote_addition, unchecked, when the policy cannot be checked: the
-// policy cannot be read, its ID is a reference to a policy this deploy creates, or the field
-// is libraries, which a policy lists outside its definition.
+// policy: against the definition this deploy leaves on a bundle policy, including one this
+// deploy creates, and against the workspace's copy of any other. It is skipped as
+// set_by_policy when the policy or backend_defaults supply every value in it, and reported
+// as an update otherwise, such as a value a removed policy element left behind. It stays
+// remote_addition, unchecked, when the policy cannot be read, or the field is libraries,
+// which a policy lists outside its definition.
 //
 // Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
 // path within that object, relative to it, whose value gates the rule.
