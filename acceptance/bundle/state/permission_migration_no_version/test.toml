@@ -1,4 +1,1 @@
 Badness = "A state without state_version (version 0) is migrated from v1 to v2 twice: migrations maps both 0 and 1 to migrateV1ToV2, and the second pass reads the already migrated permissions as the old format and drops them. The saved permissions are lost, so the plan shows an update of jobs.my_job.permissions that the remote already matches. Expected: version 0 is migrated once, like version 1, and the plan has nothing to change."
-
-# Recording needs a bundle it has seen from the start; this test rewrites the state file.
-EnvMatrix.DMS = [""]
