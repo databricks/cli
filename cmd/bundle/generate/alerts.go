@@ -34,7 +34,7 @@ func NewGenerateAlertCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "alert",
-		Short: "Generate configuration for an alert",
+		Short: "Generate bundle configuration for an alert",
 		Long: `Generate bundle configuration for an existing Databricks alert.
 
 This command downloads an existing SQL alert and creates bundle files

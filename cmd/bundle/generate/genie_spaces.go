@@ -378,7 +378,7 @@ func init() {
 func NewGenerateGenieSpaceCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "genie-space",
-		Short: "Generate configuration for a Genie space",
+		Short: "Generate bundle configuration for a Genie space",
 		Long: `Generate bundle configuration for an existing Databricks Genie space.
 
 This command downloads an existing Genie space and creates bundle files

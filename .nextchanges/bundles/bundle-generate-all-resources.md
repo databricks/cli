@@ -1,0 +1,1 @@
+* Add `databricks bundle generate <resource>` subcommands for every bundle resource type except job runs, secret scopes, secrets, vector search indexes, Genie agents, Postgres catalogs and Postgres synced tables. The generated configuration has no permissions or grants. ([#7365](https://github.com/databricks/cli/pull/7365), [#9300](https://github.com/databricks/cli/pull/9300))

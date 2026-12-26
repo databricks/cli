@@ -88,6 +88,10 @@ func (s *saver) toYamlNodeWithStyle(v dyn.Value, style yaml.Style) (*yaml.Node, 
 			pk := pair.Key
 			pv := pair.Value
 			node := yaml.Node{Kind: yaml.ScalarNode, Value: pk.MustString(), Style: style}
+			// A key such as 123 or true would not load back as a string key.
+			if isScalarValueInString(pk) {
+				node.Style = yaml.DoubleQuotedStyle
+			}
 			var nestedNodeStyle yaml.Style
 			if customStyle, ok := s.hasStyle(pk.MustString()); ok {
 				nestedNodeStyle = customStyle
@@ -146,6 +150,10 @@ func isScalarValueInString(v dyn.Value) bool {
 		return false
 	}
 
+	if resolvesToNonString(v.MustString()) {
+		return true
+	}
+
 	// Parse value of the string and check if it's a scalar value.
 	// If it's a scalar value, we want to quote it.
 	switch v.MustString() {
@@ -157,6 +165,18 @@ func isScalarValueInString(v dyn.Value) bool {
 		_, err := parseNumber(v.MustString())
 		return err == nil
 	}
+}
+
+// resolvesToNonString reports whether s, written as a plain scalar, loads back as
+// another type, such as null, ~ or True. The emitter quotes a string only when it
+// cannot be written plain at all.
+func resolvesToNonString(s string) bool {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(s), &doc); err != nil || len(doc.Content) != 1 {
+		return false
+	}
+	n := doc.Content[0]
+	return n.Kind == yaml.ScalarNode && n.Style == 0 && n.ShortTag() != "!!str"
 }
 
 func parseNumber(s string) (any, error) {

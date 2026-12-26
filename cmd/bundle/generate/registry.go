@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/spf13/cobra"
 )
 
@@ -22,12 +23,29 @@ func registerGenerator(resourceKey string, newCommand func() *cobra.Command) {
 	generatorCommands[resourceKey] = newCommand
 }
 
-// NewGenerateCommands returns the "bundle generate" subcommands of all
-// registered generators, ordered by resource key.
+// NewGenerateCommands returns a "bundle generate" subcommand for every bundle
+// resource type, ordered by resource key: the registered generator where there
+// is one, else the generic command. Each command also answers to its resource
+// key ("catalogs"), so callers that hold a key from deployment state can address
+// it without a singular/plural mapping.
 func NewGenerateCommands() []*cobra.Command {
+	descriptions := config.SupportedResources()
 	var cmds []*cobra.Command
-	for _, resourceKey := range slices.Sorted(maps.Keys(generatorCommands)) {
-		cmds = append(cmds, generatorCommands[resourceKey]())
+	for _, resourceKey := range slices.Sorted(maps.Keys(descriptions)) {
+		if notGenerated[resourceKey] {
+			continue
+		}
+		var cmd *cobra.Command
+		if newCommand, ok := generatorCommands[resourceKey]; ok {
+			cmd = newCommand()
+			if name, ok := generatorIDFlags[resourceKey]; ok {
+				aliasFlag(cmd, idFlag, name)
+			}
+		} else {
+			cmd = newResourceCommand(resourceKey, descriptions[resourceKey])
+		}
+		cmd.Aliases = append(cmd.Aliases, resourceKey)
+		cmds = append(cmds, cmd)
 	}
 	return cmds
 }

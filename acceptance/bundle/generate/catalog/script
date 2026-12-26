@@ -1,0 +1,29 @@
+CATALOG_NAME="test_catalog_$UNIQUE_NAME"
+
+cleanup() {
+    trace $CLI catalogs delete "$CATALOG_NAME" --force
+}
+trap cleanup EXIT
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+$CLI catalogs create "$CATALOG_NAME" --comment "primary catalog" > LOG.create
+
+trace $CLI bundle generate catalog --existing-id "$CATALOG_NAME"
+
+trace cat "resources/$CATALOG_NAME.catalog.yml"
+
+# The generated configuration loads as part of the bundle.
+trace $CLI bundle validate
+
+# A key that is not a plain name is rejected before anything is written.
+trace musterr $CLI bundle generate catalog --existing-id "$CATALOG_NAME" --key "my key/../x" --force
+
+# --bind binds the generated catalog to the existing one, which then plans no change.
+trace $CLI bundle generate catalog --existing-id "$CATALOG_NAME" --force --bind
+trace $CLI bundle plan
+
+trace $CLI bundle deployment unbind "$CATALOG_NAME"
+trace $CLI bundle destroy --auto-approve
+
+rm -r resources

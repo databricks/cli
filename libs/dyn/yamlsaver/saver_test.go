@@ -1,10 +1,13 @@
 package yamlsaver
 
 import (
+	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -211,6 +214,29 @@ func TestMarshalBoolValueIsQuoted(t *testing.T) {
 	assert.Equal(t, "true", v.Value)
 	assert.Equal(t, yaml.DoubleQuotedStyle, v.Style)
 	assert.Equal(t, yaml.ScalarNode, v.Kind)
+}
+
+func TestMarshalScalarLookingStringsLoadBackAsStrings(t *testing.T) {
+	strs := []string{"null", "Null", "NULL", "~", "True", "FALSE", "true", "123", "0x1F", ".inf", "-.Inf", ".NaN", "2024-01-01", "<<", "", "plain"}
+	m := map[string]dyn.Value{}
+	for i, s := range strs {
+		// Each string is both a key and a value; the location gives the order.
+		m[s] = dyn.NewValue(s, []diag.Location{{Line: i + 1}})
+	}
+
+	var buf bytes.Buffer
+	require.NoError(t, NewSaver().encode(m, &buf))
+	out := buf.String()
+	v, err := yamlloader.LoadYAML("out.yml", strings.NewReader(out))
+	require.NoError(t, err, out)
+
+	want := map[string]any{}
+	for _, s := range strs {
+		want[s] = s
+	}
+	assert.Equal(t, want, v.AsAny(), out)
+	// Strings that load back as strings anyway stay unquoted.
+	assert.Contains(t, out, "\nplain: plain\n")
 }
 
 func TestCustomStylingWithNestedMap(t *testing.T) {

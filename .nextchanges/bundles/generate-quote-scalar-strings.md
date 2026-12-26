@@ -1,0 +1,1 @@
+* Generated YAML (`bundle generate`, `pipelines generate`, `apps import`) quotes strings such as `null`, `True` or `123` in keys and values, so they load back as strings. ([#9300](https://github.com/databricks/cli/pull/9300))

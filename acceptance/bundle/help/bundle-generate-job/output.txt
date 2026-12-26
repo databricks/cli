@@ -30,6 +30,9 @@ After generation, you can deploy this job to other targets using:
 Usage:
   databricks bundle generate job [flags]
 
+Aliases:
+  job, jobs
+
 Flags:
   -d, --config-dir string                          Dir path where the output config will be stored (default "resources")
       --config-only[=true|false]                   write only the job configuration, keeping original source paths

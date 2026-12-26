@@ -462,7 +462,7 @@ func init() {
 func NewGenerateDashboardCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dashboard",
-		Short: "Generate configuration for a dashboard",
+		Short: "Generate bundle configuration for a dashboard",
 		Long: `Generate bundle configuration for an existing Databricks dashboard.
 
 This command downloads an existing AI/BI dashboard and creates bundle files
