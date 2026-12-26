@@ -189,9 +189,30 @@ func secretEnvVarEntries(secrets map[string]string) []secretEnvVarEntry {
 // TODO(DABs): this client-side upload could move onto libs/sync / a bundle deploy
 // so the CLI reuses DABs' file-staging machinery instead of writing files itself.
 func uploadArtifacts(ctx context.Context, w fileWriter, items []uploadItem) error {
+	if err := mkdirArtifactDirs(ctx, w, items); err != nil {
+		return err
+	}
+	return writeArtifacts(ctx, w, items)
+}
+
+// mkdirArtifactDirs creates the launch dir and every subdirectory the items need.
+func mkdirArtifactDirs(ctx context.Context, w fileWriter, items []uploadItem) error {
+	if err := mkdirLaunchDir(ctx, w); err != nil {
+		return err
+	}
+	return mkdirArtifactSubdirs(ctx, w, items)
+}
+
+// mkdirLaunchDir creates the run's launch dir.
+func mkdirLaunchDir(ctx context.Context, w fileWriter) error {
 	if err := w.Mkdir(ctx, "."); err != nil {
 		return fmt.Errorf("failed to create launch directory: %w", err)
 	}
+	return nil
+}
+
+// mkdirArtifactSubdirs creates each subdirectory the items need. The launch dir must exist.
+func mkdirArtifactSubdirs(ctx context.Context, w fileWriter, items []uploadItem) error {
 	directories := map[string]struct{}{}
 	for _, item := range items {
 		if dir := path.Dir(item.name); dir != "." {
@@ -203,7 +224,11 @@ func uploadArtifacts(ctx context.Context, w fileWriter, items []uploadItem) erro
 			return fmt.Errorf("failed to create launch directory %s: %w", dir, err)
 		}
 	}
+	return nil
+}
 
+// writeArtifacts writes the items in parallel. The directories must already exist.
+func writeArtifacts(ctx context.Context, w fileWriter, items []uploadItem) error {
 	group, groupCtx := errgroup.WithContext(ctx)
 	for _, item := range items {
 		group.Go(func() error {
