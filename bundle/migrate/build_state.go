@@ -253,6 +253,11 @@ func BuildStateFromTF(
 				warningsSeen = true
 			}
 
+			value, err = decodeToFieldType(sv.Value, fieldPath, value)
+			if err != nil {
+				return warningsSeen, fmt.Errorf("%s: cannot decode resolved value for field %q: %w", node, pending.fieldPathStr, err)
+			}
+
 			// Set the resolved value directly and remove the ref entry.
 			if err := structaccess.Set(sv.Value, fieldPath, value); err != nil {
 				return warningsSeen, fmt.Errorf("%s: cannot set resolved value for field %q: %w", node, pending.fieldPathStr, err)
@@ -322,6 +327,23 @@ func BuildStateFromTF(
 	}
 
 	return warningsSeen, nil
+}
+
+// decodeToFieldType converts a map or list read from the terraform state, decoded as
+// map[string]any or []any, into the type of the field it is set on. A reference to a whole map
+// or list (tags: ${resources.jobs.src.tags}) resolves to such a value. Scalars are returned
+// as is: structaccess.Set converts them.
+func decodeToFieldType(target any, fieldPath *structpath.PathNode, value any) (any, error) {
+	switch value.(type) {
+	case map[string]any, []any:
+	default:
+		return value, nil
+	}
+	typ, err := structaccess.TypeAt(reflect.TypeOf(target), fieldPath)
+	if err != nil {
+		return nil, err
+	}
+	return structaccess.DecodeJSONAs(typ, value)
 }
 
 // unsetField sets the field at fieldPath to its type's zero value.

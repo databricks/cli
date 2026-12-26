@@ -1,0 +1,20 @@
+
+=== Replay a prior terraform deployment of two jobs with the same schedule and task
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+=== Plan with dst's schedule referring to src's whole schedule block
+
+>>> musterr [CLI] bundle plan
+Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.dst: cannot decode resolved value for field "schedule": json: cannot unmarshal array into Go value of type map[string]jsontext.Value
+
+The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+
+
+=== Plan with dst's tasks referring to src's whole list of tasks
+
+>>> musterr [CLI] bundle plan
+Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.dst: cannot decode resolved value for field "tasks": json: cannot unmarshal string into Go value of type map[string]jsontext.Value
+
+The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+

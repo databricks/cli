@@ -1,0 +1,62 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/2.2/jobs/create",
+    "body": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/tester@databricks.com/.bundle/migrate-whole-block-ref/default/state/metadata.json"
+      },
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "Source",
+      "queue": {
+        "enabled": true
+      },
+      "schedule": {
+        "pause_status": "UNPAUSED",
+        "quartz_cron_expression": "0 0 * * * ?",
+        "timezone_id": "UTC"
+      },
+      "tasks": [
+        {
+          "task_key": "a",
+          "notebook_task": {
+            "notebook_path": "/Workspace/Shared/x"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/2.2/jobs/create",
+    "body": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/tester@databricks.com/.bundle/migrate-whole-block-ref/default/state/metadata.json"
+      },
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "Destination",
+      "queue": {
+        "enabled": true
+      },
+      "schedule": {
+        "pause_status": "UNPAUSED",
+        "quartz_cron_expression": "0 0 * * * ?",
+        "timezone_id": "UTC"
+      },
+      "tasks": [
+        {
+          "task_key": "a",
+          "notebook_task": {
+            "notebook_path": "/Workspace/Shared/x"
+          }
+        }
+      ]
+    }
+  }
+]

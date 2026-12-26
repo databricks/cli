@@ -19,3 +19,10 @@ resources:
         #ADD_DST_ON_FAILURE#on_failure: ${resources.jobs.src.email_notifications.on_failure}
         on_failure: # REMOVE_ON_FAILURE
           - oncall@example.com # REMOVE_ON_FAILURE
+    dst_new:
+      name: "New destination"
+      # Deployed without tags; the reference was added since.
+      tags: ${resources.jobs.src.tags}
+      email_notifications:
+        on_failure:
+          - oncall@example.com
