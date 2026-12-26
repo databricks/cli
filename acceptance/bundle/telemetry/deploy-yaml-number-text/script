@@ -1,0 +1,21 @@
+# The yaml_number_* bits record where an unquoted number whose text differs from how it is sent
+# (007 is sent as "7") is used in a string field, and how it is written.
+bitmap() {
+    print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.bundle_bitmap' > LOG.bitmap
+    $CLI bundle bitmap decode < LOG.bitmap | contains.py "$@" > LOG.decode
+    rm LOG.bitmap LOG.decode
+}
+
+title "quoted: no bit set"
+trace $CLI bundle deploy -t quoted
+bitmap '!telemetry.yaml_number_in_other_string' '!telemetry.yaml_number_trailing_zero'
+
+title "scope_name: a resource ID written with a leading zero"
+trace $CLI bundle deploy -t scope_name
+bitmap telemetry.yaml_number_in_resource_id telemetry.yaml_number_leading_zero '!telemetry.yaml_number_via_reference'
+
+title "policy_variable: a reference to another object, through a variable"
+trace $CLI bundle deploy -t policy_variable
+bitmap telemetry.yaml_number_in_external_id telemetry.yaml_number_via_reference telemetry.yaml_number_leading_zero '!telemetry.yaml_number_in_resource_id'
+
+rm -f "$OUT_REQUESTS"

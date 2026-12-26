@@ -1,0 +1,36 @@
+bundle:
+  name: yaml-number-text
+
+variables:
+  policy:
+    default: 0012345678901234
+
+resources:
+  jobs:
+    my_job:
+      name: my_job
+
+targets:
+  quoted:
+    resources:
+      jobs:
+        my_job:
+          tags:
+            version: "3.10"
+  scope_name:
+    resources:
+      secret_scopes:
+        my_scope:
+          name: 007
+  policy_variable:
+    resources:
+      jobs:
+        my_job:
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Workspace/test
+              new_cluster:
+                spark_version: 13.3.x-scala2.12
+                num_workers: 1
+                policy_id: ${var.policy}

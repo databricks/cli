@@ -174,6 +174,28 @@ type Telemetry struct {
 	// which writes the text "<nil>" into the string. This measures how many
 	// deploys a change of that text would affect.
 	EmbeddedReferenceToNull bool
+
+	// Where an unquoted YAML number in a string field has a text that differs from how
+	// the CLI formats it (`name: 007` is sent as "7", `version: 3.10` as "3.1"), grouped
+	// by what keeping the text as written would change for a deployed bundle. This
+	// measures how many deploys such a change would affect (see RecordNumberTextTelemetry).
+	YAMLNumberInDeploymentPath bool // the bundle name or a workspace path: the bundle would move
+	YAMLNumberInResourceID     bool // a resource ID, or the name prefix: it would be recreated
+	YAMLNumberInRecreateField  bool // another recreate_on_changes field: it would be recreated
+	YAMLNumberInRenameField    bool // an updatable_id_fields field: it would be renamed
+	YAMLNumberInJobRunTrigger  bool // a job_run on_value_change: the run would fire again
+	YAMLNumberInExternalID     bool // a field naming another object by ID, e.g. policy_id
+	YAMLNumberInOtherString    bool // any other string field: its value would update
+
+	// Whether such a number reached a string field through a reference: to a variable, the
+	// bundle name or another resource's field.
+	YAMLNumberViaReference bool
+
+	// How such numbers are written: with a leading zero (007), with a trailing zero after
+	// the decimal point (3.10), or otherwise (1e3, 0x1F, 1_000, +12, .5).
+	YAMLNumberLeadingZero   bool
+	YAMLNumberTrailingZero  bool
+	YAMLNumberOtherSpelling bool
 }
 
 // BoolValues returns the flags that have a metric tag as deploy-event entries, in

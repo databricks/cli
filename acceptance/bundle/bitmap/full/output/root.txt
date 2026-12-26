@@ -334,3 +334,14 @@
 5444 telemetry.resource_key_has_star
 5481 variables.*.lookup.usage_policy
 5538 telemetry.embedded_reference_to_null
+5632 telemetry.yaml_number_in_deployment_path
+5633 telemetry.yaml_number_in_resource_id
+5634 telemetry.yaml_number_in_recreate_field
+5635 telemetry.yaml_number_in_rename_field
+5636 telemetry.yaml_number_in_job_run_trigger
+5637 telemetry.yaml_number_in_external_id
+5638 telemetry.yaml_number_in_other_string
+5639 telemetry.yaml_number_via_reference
+5640 telemetry.yaml_number_leading_zero
+5641 telemetry.yaml_number_trailing_zero
+5642 telemetry.yaml_number_other_spelling

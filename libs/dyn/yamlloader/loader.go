@@ -209,6 +209,20 @@ func newIntValue(i64 int64, loc diag.Location) dyn.Value {
 }
 
 func (d *loader) loadScalar(node *yaml.Node, loc diag.Location) (dyn.Value, error) {
+	v, err := d.resolveScalar(node, loc)
+	if err != nil {
+		return v, err
+	}
+	switch v.Kind() {
+	case dyn.KindInt, dyn.KindFloat:
+		// Recorded so the configuration loader can tell how the number was written.
+		return v.WithSourceText(node.Value), nil
+	default:
+		return v, nil
+	}
+}
+
+func (d *loader) resolveScalar(node *yaml.Node, loc diag.Location) (dyn.Value, error) {
 	st := node.ShortTag()
 	switch st {
 	case "!!str":

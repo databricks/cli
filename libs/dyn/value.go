@@ -21,6 +21,11 @@ type Value struct {
 	// Whether or not this value is an anchor.
 	// If this node doesn't map to a type, we don't need to warn about it.
 	anchor bool
+
+	// Source text of a scalar that the YAML loader resolved to a number, e.g. "0042" for
+	// the int 42. Only read right after loading: copies made by WithLocations and similar
+	// don't keep it.
+	src string
 }
 
 // InvalidValue is equal to the zero-value of Value.
@@ -73,6 +78,20 @@ func (v Value) AppendLocationsFromValue(w Value) Value {
 		k: v.k,
 		l: append(v.l, w.l...),
 	}
+}
+
+// WithSourceText returns a copy of the value that remembers the text it was parsed from.
+func (v Value) WithSourceText(text string) Value {
+	v.src = text
+	return v
+}
+
+// SourceText returns the text a number was parsed from, if it was recorded.
+func (v Value) SourceText() (string, bool) {
+	if v.k != KindInt && v.k != KindFloat {
+		return "", false
+	}
+	return v.src, v.src != ""
 }
 
 func (v Value) Kind() Kind {
@@ -187,6 +206,8 @@ func (v Value) MarkAnchor() Value {
 		l: v.l,
 
 		anchor: true,
+
+		src: v.src,
 	}
 }
 
