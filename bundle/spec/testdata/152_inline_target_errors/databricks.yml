@@ -1,0 +1,73 @@
+# select_target.go:95-130, target_variable_overrides.go:155-178: an error of inlining a complex variable into a target ends the selection
+# with the text of Go's diagnostic and no value. One target per case: a sensitive variable (sensitive: true), a value that is a
+# reference, a value that is a scalar, a required variable with no value, a variable defined with a lookup, and a target of another
+# kind than the variable's value.
+bundle:
+  name: inline-target-errors
+workspace:
+  host: https://acme.test
+variables:
+  explicit_secret:
+    type: complex
+    sensitive: true
+    default:
+      spark_version: 15.4.x-scala2.12
+  base:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+  reference:
+    type: complex
+    default: ${var.base}
+  scalar:
+    type: complex
+    default: would-be-secret-value
+  required:
+    type: complex
+  lookup_cluster:
+    type: complex
+    lookup:
+      cluster: some-cluster
+  map_value:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+resources:
+  clusters:
+    secret: ${var.explicit_secret}
+    ref: ${var.reference}
+    scalar: ${var.scalar}
+    required: ${var.required}
+    from_lookup: ${var.lookup_cluster}
+    kind: ${var.map_value}
+targets:
+  sensitive:
+    resources:
+      clusters:
+        secret:
+          num_workers: 1
+  reference:
+    resources:
+      clusters:
+        ref:
+          num_workers: 1
+  scalar:
+    resources:
+      clusters:
+        scalar:
+          num_workers: 1
+  required:
+    resources:
+      clusters:
+        required:
+          num_workers: 1
+  lookup:
+    resources:
+      clusters:
+        from_lookup:
+          num_workers: 1
+  kind:
+    resources:
+      clusters:
+        kind:
+          - spark_version: 14.3.x-scala2.12

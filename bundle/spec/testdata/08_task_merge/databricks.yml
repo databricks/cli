@@ -1,0 +1,22 @@
+bundle:
+  name: tasks
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      tasks:
+        - task_key: b
+          existing_cluster_id: base-cluster
+        - task_key: a
+          existing_cluster_id: a-cluster
+targets:
+  dev:
+    mode: development
+    resources:
+      jobs:
+        j:
+          tasks:
+            - task_key: b
+              existing_cluster_id: dev-cluster

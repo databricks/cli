@@ -1,0 +1,12 @@
+# bundle/env/target.go: DATABRICKS_BUNDLE_ENV is the older name of the variable (the spec warns: Δ43).
+bundle:
+  name: target-env-legacy
+workspace:
+  host: https://acme.test
+targets:
+  dev:
+    workspace:
+      root_path: /Workspace/dev
+  prod:
+    workspace:
+      root_path: /Workspace/prod

@@ -1,0 +1,38 @@
+# Presence, source = the root file alone: empty maps and lists written where nothing else writes
+# (spec §4, presence table).
+bundle:
+  name: presence
+  git: {}
+  deployment: {}
+workspace:
+  host: https://acme.test
+presets:
+  tags: {}
+variables: {}
+permissions: []
+sync: {}
+artifacts: {}
+resources:
+  jobs:
+    j:
+      name: job
+      queue: {}
+      tags: {}
+      schedule: {}
+      email_notifications:
+        on_failure: []
+      health: {}
+      tasks: []
+      job_clusters:
+        - job_cluster_key: c
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            num_workers: 1
+            workload_type:
+              clients: {}
+            spark_conf: {}
+            init_scripts: []
+    k: {}
+  pipelines: {}
+  schemas:
+    s: {}

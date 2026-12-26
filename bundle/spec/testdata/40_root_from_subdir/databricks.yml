@@ -1,0 +1,5 @@
+# bundle/root.go:44-55: the root is the nearest folder above the working directory that holds a root file.
+bundle:
+  name: root-subdir
+workspace:
+  host: https://acme.test

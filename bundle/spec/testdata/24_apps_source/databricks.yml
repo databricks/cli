@@ -1,0 +1,16 @@
+# An app needs a source code path or a git source, and not both (Go bundle/apps/validate.go:24-45).
+bundle:
+  name: apps-source
+
+workspace:
+  host: https://acme.test
+
+resources:
+  apps:
+    none:
+      name: none
+    both:
+      name: both
+      source_code_path: ./app
+      git_source:
+        branch: main

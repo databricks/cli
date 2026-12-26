@@ -1,0 +1,8 @@
+# scripts.go: a preinit hook that exits with a status other than 0 ends the load.
+bundle:
+  name: script-preinit
+workspace:
+  host: https://acme.test
+experimental:
+  scripts:
+    preinit: exit 3

@@ -63,32 +63,8 @@ func BenchmarkComponentEnumWithReference(b *testing.B) {
 	benchmarkMutatorWithReference(b, validate.Enum())
 }
 
-func BenchmarkComponentNormalizePathsWithReference(b *testing.B) {
-	benchmarkMutatorWithReference(b, mutator.NormalizePaths())
-}
-
 func BenchmarkComponentSingleNodeCluster(b *testing.B) {
 	benchmarkMutator(b, validate.SingleNodeCluster())
-}
-
-func BenchmarkComponentTFOnlyReferences(b *testing.B) {
-	benchmarkMutator(b, validate.TFOnlyReferences())
-}
-
-func BenchmarkComponentTranslatePaths(b *testing.B) { benchmarkMutator(b, mutator.TranslatePaths()) }
-
-func BenchmarkComponentNormalizePaths(b *testing.B) { benchmarkMutator(b, mutator.NormalizePaths()) }
-
-func BenchmarkComponentRewriteWorkspacePrefix(b *testing.B) {
-	benchmarkMutator(b, mutator.RewriteWorkspacePrefix())
-}
-
-func BenchmarkComponentPrependWorkspacePrefix(b *testing.B) {
-	benchmarkMutator(b, mutator.PrependWorkspacePrefix())
-}
-
-func BenchmarkComponentDropEmptyStrings(b *testing.B) {
-	benchmarkMutator(b, mutator.DropEmptyStrings())
 }
 
 func BenchmarkComponentResolveVariableReferences(b *testing.B) {

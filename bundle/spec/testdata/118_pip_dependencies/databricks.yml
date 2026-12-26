@@ -1,0 +1,51 @@
+# translate_paths.go:121-126, 160-190: an environment dependency written as a pip flag with a local path (-r file,
+# -e folder or file) names the uploaded file or folder; the path is checked like any other local path.
+bundle:
+  name: pip-dependencies
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      environments:
+        - environment_key: e
+          spec:
+            client: "1"
+            dependencies:
+              - "-r ./requirements.txt"
+              - "-e ./proj"
+              - "-e ./proj[test]"
+              - "--editable ./src/plain.py"
+              - "-r /Workspace/shared/requirements.txt"
+              - "-i http://index.test"
+targets:
+  ok:
+    default: true
+  missing:
+    resources:
+      jobs:
+        j:
+          environments:
+            - environment_key: e
+              spec:
+                dependencies:
+                  - "-r ./nope.txt"
+  notebook:
+    resources:
+      jobs:
+        j:
+          environments:
+            - environment_key: e
+              spec:
+                dependencies:
+                  - "-r ./src/nb.py"
+  outside:
+    resources:
+      jobs:
+        j:
+          environments:
+            - environment_key: e
+              spec:
+                dependencies:
+                  - "-r ../outside.txt"

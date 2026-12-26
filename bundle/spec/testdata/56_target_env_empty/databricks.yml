@@ -1,0 +1,9 @@
+# bundle/env/target.go: an empty DATABRICKS_BUNDLE_TARGET is set, so the older variable is not read and the default target is used.
+bundle:
+  name: target-env-empty
+workspace:
+  host: https://acme.test
+targets:
+  dev:
+    default: true
+  prod: {}

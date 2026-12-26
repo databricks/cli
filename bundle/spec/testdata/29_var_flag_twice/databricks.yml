@@ -1,0 +1,8 @@
+# --var gives one variable twice: the second assignment fails (variable.go:77-80).
+bundle:
+  name: var-flag-twice
+workspace:
+  host: https://acme.test
+variables:
+  a:
+    default: x

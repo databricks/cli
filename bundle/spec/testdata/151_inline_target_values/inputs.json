@@ -1,0 +1,7 @@
+{
+  "overrides": {
+    "from_file": {
+      "cluster": {"spark_version": "14.3.x-scala2.12", "num_workers": 2}
+    }
+  }
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	bundleConfig "github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/phases"
+	"github.com/databricks/cli/bundle/specphases"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/dbr"
@@ -74,7 +75,7 @@ func assertBuiltinTemplateValid(t *testing.T, template string, settings map[stri
 	ctx = logdiag.InitContext(ctx)
 	logdiag.SetCollect(ctx, true)
 
-	phases.LoadNamedTarget(ctx, b, target)
+	specphases.LoadNamedTarget(ctx, b, target)
 	diags := logdiag.FlushCollected(ctx)
 	require.Empty(t, diags)
 
@@ -87,7 +88,7 @@ func assertBuiltinTemplateValid(t *testing.T, template string, settings map[stri
 	b.SetWorkpaceClient(w)
 	b.WorkspaceClient(ctx)
 
-	phases.Initialize(ctx, b)
+	specphases.Initialize(ctx, b)
 	diags = logdiag.FlushCollected(ctx)
 	require.Empty(t, diags)
 

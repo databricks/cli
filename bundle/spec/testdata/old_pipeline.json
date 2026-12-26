@@ -1,0 +1,2190 @@
+{
+ "TestArtifactErrorsMatchGo": {
+  "bad pattern": [
+   "[: syntax error in pattern [artifacts.a.files[0].source]"
+  ],
+  "misconfigured": [
+   "misconfigured artifact: please specify 'build' or 'files' property []"
+  ],
+  "no match": [
+   "missing-*.whl: no matching files [artifacts.a.files[0].source]"
+  ],
+  "tgz build": [
+   "artifact \"a\": `build` cannot be combined with `git`/`include` []"
+  ],
+  "tgz no files": [
+   "artifact \"a\": a tgz artifact needs a `files` entry naming the output path []",
+   "misconfigured artifact: please specify 'build' or 'files' property []"
+  ]
+ },
+ "TestDifferential": {
+  "01_basic/dev": {
+   "diagnostics": null,
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "my_job": {
+      "continuous": null,
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] my job",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": [
+       {
+        "task_key": "a"
+       }
+      ],
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/basic/dev/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/basic/dev/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/basic/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/basic/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/basic/dev/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "01_basic/prod": {
+   "diagnostics": null,
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "production",
+     "target": "prod"
+    },
+    "jobs": {
+     "my_job": {
+      "continuous": null,
+      "max_concurrent_runs": 1,
+      "name": "my job",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": [
+       {
+        "task_key": "a"
+       }
+      ],
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 0,
+     "name_prefix": "",
+     "trigger_pause_status": ""
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/prod/artifacts",
+     "file_path": "/Workspace/prod/files",
+     "resource_path": "/Workspace/prod/resources",
+     "root_path": "/Workspace/prod",
+     "state_path": "/Workspace/prod/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "02_dev_explicit/dev": {
+   "diagnostics": [
+    {
+     "severity": 0,
+     "summary": "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'"
+    },
+    {
+     "severity": 0,
+     "summary": "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 7,
+      "name": "[mine] explicit job",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 9,
+     "name_prefix": "[mine] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/someone@example.com/custom/artifacts",
+     "file_path": "/Workspace/Users/someone@example.com/custom/files",
+     "resource_path": "/Workspace/Users/someone@example.com/custom/resources",
+     "root_path": "/Workspace/Users/someone@example.com/custom",
+     "state_path": "/Workspace/Users/someone@example.com/custom/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "03_target_override/dev": {
+   "diagnostics": [
+    {
+     "severity": 0,
+     "summary": "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] base",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/dev-root/artifacts",
+     "file_path": "/Workspace/dev-root/files",
+     "resource_path": "/Workspace/dev-root/resources",
+     "root_path": "/Workspace/dev-root",
+     "state_path": "/Workspace/dev-root/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "03_target_override/stage": {
+   "diagnostics": null,
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "",
+     "target": "stage"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 1,
+      "name": "base",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 0,
+     "name_prefix": "",
+     "trigger_pause_status": ""
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/root/artifacts",
+     "file_path": "/Workspace/stage-files",
+     "resource_path": "/Workspace/root/resources",
+     "root_path": "/Workspace/root",
+     "state_path": "/Workspace/root/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "04_variables/dev": {
+   "diagnostics": [
+    {
+     "severity": 0,
+     "summary": "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {},
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {
+     "base": "root",
+     "flagged": "fallback2",
+     "from_env": "fallback",
+     "suffix": "env-suffix"
+    },
+    "workspace": {
+     "artifact_path": "/Workspace/root/env-suffix/artifacts",
+     "file_path": "/Workspace/root/env-suffix/files",
+     "resource_path": "/Workspace/root/env-suffix/resources",
+     "root_path": "/Workspace/root/env-suffix",
+     "state_path": "/Workspace/root/env-suffix/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "05_coercions/dev": {
+   "diagnostics": [
+    {
+     "severity": 0,
+     "summary": "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 3,
+      "name": "[dev steve] 42",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 5,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/c/artifacts",
+     "file_path": "/Workspace/c/files",
+     "resource_path": "/Workspace/c/resources",
+     "root_path": "/Workspace/c",
+     "state_path": "/Workspace/c/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "06_unknown_fields/dev": {
+   "diagnostics": [
+    {
+     "paths": [
+      "bundle"
+     ],
+     "severity": 1,
+     "summary": "unknown field: nonsense"
+    },
+    {
+     "paths": [
+      "workspace"
+     ],
+     "severity": 1,
+     "summary": "unknown field: bogus_key"
+    },
+    {
+     "paths": [
+      "resources.jobs.j"
+     ],
+     "severity": 1,
+     "summary": "unknown field: made_up"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] j",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/unknown/dev/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/unknown/dev/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/unknown/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/unknown/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/unknown/dev/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "07_pause_status/dev": {
+   "diagnostics": null,
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "j": {
+      "continuous": {
+       "pause_status": "UNPAUSED"
+      },
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] j",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": {
+       "pause_status": "PAUSED",
+       "quartz_cron_expression": "0 0 * * * ?",
+       "timezone_id": "UTC"
+      },
+      "tasks": null,
+      "trigger": null
+     },
+     "k": {
+      "continuous": null,
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] k",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": {
+       "pause_status": "PAUSED",
+       "periodic": {
+        "interval": 1,
+        "unit": "DAYS"
+       }
+      }
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/pause/dev/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/pause/dev/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/pause/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/pause/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/pause/dev/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "08_task_merge/dev": {
+   "diagnostics": null,
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] j",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": [
+       {
+        "existing_cluster_id": "a-cluster",
+        "task_key": "a"
+       },
+       {
+        "existing_cluster_id": "dev-cluster",
+        "task_key": "b"
+       }
+      ],
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/tasks/dev/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/tasks/dev/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/tasks/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/tasks/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/tasks/dev/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "09_prod_root_path/prod": {
+   "diagnostics": [
+    {
+     "severity": 0,
+     "summary": "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "production",
+     "target": "prod"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 1,
+      "name": "j",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 0,
+     "name_prefix": "",
+     "trigger_pause_status": ""
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/prodroot/prod/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/prodroot/prod/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/prodroot/prod/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/prodroot/prod",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/prodroot/prod/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "10_include/dev": {
+   "diagnostics": null,
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "base_job": {
+      "continuous": null,
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] base",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     },
+     "extra_job": {
+      "continuous": null,
+      "max_concurrent_runs": 2,
+      "name": "[dev steve] extra",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/inc/dev/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/inc/dev/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/inc/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/inc/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/inc/dev/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "11_null_and_dupes/dev": {
+   "diagnostics": [
+    {
+     "paths": [
+      "resources.jobs.j.name"
+     ],
+     "severity": 1,
+     "summary": "duplicate key \"name\" (first defined at line 9, column 7); the last value is used"
+    },
+    {
+     "paths": [
+      "workspace.root_path"
+     ],
+     "severity": 1,
+     "summary": "expected a string value, found null"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] second",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/nulls/dev/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/nulls/dev/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/nulls/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/nulls/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/nulls/dev/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "12_wrong_kinds/dev": {
+   "diagnostics": [
+    {
+     "paths": [
+      "bundle.mode"
+     ],
+     "severity": 1,
+     "summary": "expected string, found sequence"
+    },
+    {
+     "paths": [
+      "resources.jobs.j.name"
+     ],
+     "severity": 1,
+     "summary": "expected string, found map"
+    },
+    {
+     "paths": [
+      "resources.jobs.j.max_concurrent_runs"
+     ],
+     "severity": 1,
+     "summary": "expected int, found sequence"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] ",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/kinds/dev/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/kinds/dev/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/kinds/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/kinds/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/kinds/dev/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "13_bundle_cluster/dev": {
+   "diagnostics": null,
+   "projection": {
+    "bundle": {
+     "cluster_id": "dev-cluster",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {},
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/cluster/dev/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/cluster/dev/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/cluster/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/cluster/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/cluster/dev/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "14_user_names/dev": {
+   "diagnostics": null,
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 4,
+      "name": "[dev steve] j",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/users/dev/artifacts",
+     "file_path": "/Workspace/Users/steve@example.com/.bundle/users/dev/files",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/users/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/users/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/users/dev/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "14_user_names/prod": {
+   "diagnostics": [
+    {
+     "severity": 1,
+     "summary": "the bundle root path /Workspace/Shared/prod is writable by all workspace users"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "production",
+     "target": "prod"
+    },
+    "jobs": {
+     "j": {
+      "continuous": null,
+      "max_concurrent_runs": 1,
+      "name": "j",
+      "queue": {
+       "enabled": true
+      },
+      "schedule": null,
+      "tasks": null,
+      "trigger": null
+     }
+    },
+    "presets": {
+     "jobs_max_concurrent_runs": 0,
+     "name_prefix": "",
+     "trigger_pause_status": ""
+    },
+    "variables": {},
+    "workspace": {
+     "artifact_path": "/Workspace/Shared/prod/artifacts",
+     "file_path": "/Workspace/Shared/prod/files",
+     "resource_path": "/Workspace/Shared/prod/resources",
+     "root_path": "/Workspace/Shared/prod",
+     "state_path": "/Workspace/Shared/prod/state",
+     "sync_mode": ""
+    }
+   }
+  },
+  "15_variable_refs/dev": {
+   "diagnostics": [
+    {
+     "severity": 0,
+     "summary": "file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'"
+    }
+   ],
+   "projection": {
+    "bundle": {
+     "cluster_id": "",
+     "mode": "development",
+     "target": "dev"
+    },
+    "jobs": {},
+    "presets": {
+     "jobs_max_concurrent_runs": 4,
+     "name_prefix": "[dev steve] ",
+     "trigger_pause_status": "PAUSED"
+    },
+    "variables": {
+     "env": "dev-env"
+    },
+    "workspace": {
+     "artifact_path": "/Workspace/Users/steve@example.com/.bundle/varref/dev/artifacts",
+     "file_path": "/Workspace/files/dev-env",
+     "resource_path": "/Workspace/Users/steve@example.com/.bundle/varref/dev/resources",
+     "root_path": "/Workspace/Users/steve@example.com/.bundle/varref/dev",
+     "state_path": "/Workspace/Users/steve@example.com/.bundle/varref/dev/state",
+     "sync_mode": ""
+    }
+   }
+  }
+ },
+ "TestStepsThreeWay": {
+  "16_permissions/dev": {
+   "diagnostics": [
+    {
+     "severity": 2,
+     "summary": "permissions section should explicitly include the current deployment identity 'steve@example.com' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - user_name: steve@example.com\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration."
+    }
+   ],
+   "fields": {
+    ".permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_RUN",
+      "user_name": "runner@example.com"
+     }
+    ],
+    ".resources.cluster_policies.c.permissions": [
+     {
+      "group_name": "users",
+      "level": "CAN_USE"
+     }
+    ],
+    ".resources.experiments.e.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_READ"
+     },
+     {
+      "level": "CAN_MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.empty.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.other_owner.permissions": [
+     {
+      "level": "IS_OWNER",
+      "user_name": "owner@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "level": "CAN_MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.own.permissions": [
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_MANAGE_RUN"
+     },
+     {
+      "level": "CAN_VIEW",
+      "service_principal_name": "6a6ffa73-af58-4f47-94cd-bed9ffcc1234"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     }
+    ],
+    ".resources.jobs.plain.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.several.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "a@example.com"
+     },
+     {
+      "group_name": "g",
+      "level": "CAN_MANAGE_RUN"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.pipelines.p.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.secret_scopes.s.permissions": [
+     {
+      "group_name": "readers",
+      "level": "READ"
+     },
+     {
+      "group_name": "viewers",
+      "level": "READ"
+     }
+    ],
+    ".resources.sql_warehouses.w.permissions": [
+     {
+      "group_name": "users",
+      "level": "CAN_USE"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MONITOR",
+      "user_name": "runner@example.com"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ]
+   }
+  },
+  "16_permissions/prod": {
+   "diagnostics": null,
+   "fields": {
+    ".permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "CAN_MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.cluster_policies.c.permissions": [
+     {
+      "group_name": "users",
+      "level": "CAN_USE"
+     }
+    ],
+    ".resources.experiments.e.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_READ"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "CAN_MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.empty.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.other_owner.permissions": [
+     {
+      "level": "IS_OWNER",
+      "user_name": "owner@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "CAN_MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.own.permissions": [
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_MANAGE_RUN"
+     },
+     {
+      "level": "CAN_VIEW",
+      "service_principal_name": "6a6ffa73-af58-4f47-94cd-bed9ffcc1234"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     }
+    ],
+    ".resources.jobs.plain.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.several.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "a@example.com"
+     },
+     {
+      "group_name": "g",
+      "level": "CAN_MANAGE_RUN"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.pipelines.p.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.secret_scopes.s.permissions": [
+     {
+      "group_name": "readers",
+      "level": "READ"
+     },
+     {
+      "group_name": "viewers",
+      "level": "READ"
+     },
+     {
+      "group_name": "admins",
+      "level": "MANAGE"
+     },
+     {
+      "level": "MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.sql_warehouses.w.permissions": [
+     {
+      "group_name": "users",
+      "level": "CAN_USE"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MONITOR",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ]
+   }
+  },
+  "16_permissions/shared": {
+   "diagnostics": [
+    {
+     "severity": 2,
+     "summary": "permissions section should explicitly include the current deployment identity 'steve@example.com' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - user_name: steve@example.com\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration."
+    },
+    {
+     "severity": 1,
+     "summary": "the bundle root path /Workspace/Shared/permissions is writable by all workspace users"
+    }
+   ],
+   "fields": {
+    ".permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     }
+    ],
+    ".resources.cluster_policies.c.permissions": [
+     {
+      "group_name": "users",
+      "level": "CAN_USE"
+     }
+    ],
+    ".resources.experiments.e.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_READ"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "CAN_MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.empty.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.other_owner.permissions": [
+     {
+      "level": "IS_OWNER",
+      "user_name": "owner@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "CAN_MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.own.permissions": [
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_MANAGE_RUN"
+     },
+     {
+      "level": "CAN_VIEW",
+      "service_principal_name": "6a6ffa73-af58-4f47-94cd-bed9ffcc1234"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     }
+    ],
+    ".resources.jobs.plain.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.several.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "a@example.com"
+     },
+     {
+      "group_name": "g",
+      "level": "CAN_MANAGE_RUN"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MANAGE_RUN",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.pipelines.p.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.secret_scopes.s.permissions": [
+     {
+      "group_name": "readers",
+      "level": "READ"
+     },
+     {
+      "group_name": "viewers",
+      "level": "READ"
+     },
+     {
+      "group_name": "admins",
+      "level": "MANAGE"
+     }
+    ],
+    ".resources.sql_warehouses.w.permissions": [
+     {
+      "group_name": "users",
+      "level": "CAN_USE"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "CAN_MONITOR",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "admins",
+      "level": "CAN_MANAGE"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ]
+   }
+  },
+  "17_run_as/group": {
+   "diagnostics": [
+    {
+     "severity": 2,
+     "summary": "permissions section should explicitly include the current deployment identity 'steve@example.com' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - user_name: steve@example.com\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration."
+    }
+   ],
+   "fields": {
+    ".permissions": [
+     {
+      "group_name": "runners",
+      "level": "CAN_VIEW"
+     }
+    ],
+    ".resources.jobs.own.permissions": [
+     {
+      "group_name": "runners",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.own.run_as": {
+     "service_principal_name": "6a6ffa73-af58-4f47-94cd-bed9ffcc1234"
+    },
+    ".resources.jobs.plain.permissions": [
+     {
+      "group_name": "runners",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.jobs.plain.run_as": {
+     "group_name": "runners"
+    },
+    ".resources.pipelines.p.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "runners",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.pipelines.p.run_as": {
+     "group_name": "runners"
+    },
+    ".run_as": {
+     "group_name": "runners"
+    }
+   }
+  },
+  "17_run_as/me": {
+   "diagnostics": null,
+   "fields": {
+    ".resources.jobs.own.run_as": {
+     "service_principal_name": "6a6ffa73-af58-4f47-94cd-bed9ffcc1234"
+    },
+    ".resources.jobs.plain.run_as": {
+     "user_name": "steve@example.com"
+    },
+    ".resources.pipelines.p.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "runner@example.com"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.pipelines.p.run_as": {
+     "user_name": "steve@example.com"
+    },
+    ".run_as": {
+     "user_name": "steve@example.com"
+    }
+   }
+  },
+  "17_run_as/other": {
+   "diagnostics": [
+    {
+     "severity": 1,
+     "summary": "run_as identity \"runner@example.com\" is not in bundle top-level permissions"
+    }
+   ],
+   "fields": {
+    ".resources.jobs.own.run_as": {
+     "service_principal_name": "6a6ffa73-af58-4f47-94cd-bed9ffcc1234"
+    },
+    ".resources.jobs.plain.run_as": {
+     "user_name": "runner@example.com"
+    },
+    ".resources.pipelines.p.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "runner@example.com"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.pipelines.p.run_as": {
+     "user_name": "runner@example.com"
+    },
+    ".run_as": {
+     "user_name": "runner@example.com"
+    }
+   }
+  },
+  "17_run_as/two": {
+   "diagnostics": [
+    {
+     "severity": 0,
+     "summary": "run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name"
+    }
+   ]
+  },
+  "18_legacy_run_as/me": {
+   "diagnostics": [
+    {
+     "paths": [
+      "experimental.use_legacy_run_as"
+     ],
+     "severity": 1,
+     "summary": "You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC."
+    }
+   ],
+   "fields": {
+    ".resources.jobs.plain.run_as": {
+     "user_name": "steve@example.com"
+    },
+    ".resources.pipelines.p.permissions": [
+     {
+      "level": "CAN_VIEW",
+      "user_name": "runner@example.com"
+     },
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".run_as": {
+     "user_name": "steve@example.com"
+    }
+   }
+  },
+  "18_legacy_run_as/other": {
+   "diagnostics": [
+    {
+     "paths": [
+      "experimental.use_legacy_run_as"
+     ],
+     "severity": 1,
+     "summary": "You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC."
+    },
+    {
+     "severity": 1,
+     "summary": "run_as identity \"runner@example.com\" is not in bundle top-level permissions"
+    }
+   ],
+   "fields": {
+    ".resources.jobs.plain.run_as": {
+     "user_name": "runner@example.com"
+    },
+    ".resources.pipelines.p.permissions": [
+     {
+      "group_name": "viewers",
+      "level": "CAN_VIEW"
+     },
+     {
+      "level": "IS_OWNER",
+      "user_name": "runner@example.com"
+     },
+     {
+      "level": "CAN_MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".resources.pipelines.q.permissions": [
+     {
+      "level": "IS_OWNER",
+      "user_name": "runner@example.com"
+     },
+     {
+      "level": "CAN_MANAGE",
+      "user_name": "steve@example.com"
+     }
+    ],
+    ".run_as": {
+     "user_name": "runner@example.com"
+    }
+   }
+  },
+  "19_job_lists/dev": {
+   "diagnostics": null,
+   "fields": {
+    ".resources.clusters.plain.node_type_id": "i3.xlarge",
+    ".resources.clusters.plain.num_workers": 1,
+    ".resources.clusters.pooled.aws_attributes": {
+     "instance_profile_arn": "arn:aws:iam::1:instance-profile/p"
+    },
+    ".resources.clusters.pooled.driver_instance_pool_id": "pool-2",
+    ".resources.clusters.pooled.instance_pool_id": "pool-1",
+    ".resources.clusters.pooled.num_workers": 1,
+    ".resources.clusters.pooled.workload_type": {
+     "clients": {
+      "jobs": false,
+      "notebooks": true
+     }
+    },
+    ".resources.jobs.j.job_clusters[0].job_cluster_key": "pooled",
+    ".resources.jobs.j.job_clusters[0].new_cluster.azure_attributes": {},
+    ".resources.jobs.j.job_clusters[0].new_cluster.gcp_attributes": {
+     "google_service_account": "sa@example.com"
+    },
+    ".resources.jobs.j.job_clusters[0].new_cluster.instance_pool_id": "pool-1",
+    ".resources.jobs.j.job_clusters[0].new_cluster.num_workers": 0,
+    ".resources.jobs.j.job_clusters[1].job_cluster_key": "no_workers",
+    ".resources.jobs.j.job_clusters[1].new_cluster.node_type_id": "i3.xlarge",
+    ".resources.jobs.j.job_clusters[1].new_cluster.num_workers": 0,
+    ".resources.jobs.j.job_clusters[1].new_cluster.workload_type": {
+     "clients": {
+      "jobs": true,
+      "notebooks": false
+     }
+    },
+    ".resources.jobs.j.max_concurrent_runs": 4,
+    ".resources.jobs.j.tasks[0].new_cluster.instance_pool_id": "pool-1",
+    ".resources.jobs.j.tasks[0].new_cluster.num_workers": 2,
+    ".resources.jobs.j.tasks[0].task_key": "alpha",
+    ".resources.jobs.j.tasks[1].task_key": "alpha2",
+    ".resources.jobs.j.tasks[2].task_key": "mid",
+    ".resources.jobs.j.tasks[3].task_key": "zeta",
+    ".resources.jobs.sorted.max_concurrent_runs": 4,
+    ".resources.jobs.sorted.tasks[0].task_key": "a",
+    ".resources.jobs.sorted.tasks[1].task_key": "b",
+    ".resources.jobs.sorted.triggers[0].pause_status": "PAUSED",
+    ".resources.jobs.sorted.triggers[1].pause_status": "UNPAUSED"
+   }
+  },
+  "19_job_lists/prod": {
+   "diagnostics": null,
+   "fields": {
+    ".resources.clusters.plain.node_type_id": "i3.xlarge",
+    ".resources.clusters.plain.num_workers": 1,
+    ".resources.clusters.pooled.aws_attributes": {
+     "instance_profile_arn": "arn:aws:iam::1:instance-profile/p"
+    },
+    ".resources.clusters.pooled.driver_instance_pool_id": "pool-2",
+    ".resources.clusters.pooled.instance_pool_id": "pool-1",
+    ".resources.clusters.pooled.num_workers": 1,
+    ".resources.clusters.pooled.workload_type": {
+     "clients": {
+      "jobs": false,
+      "notebooks": true
+     }
+    },
+    ".resources.jobs.j.job_clusters[0].job_cluster_key": "pooled",
+    ".resources.jobs.j.job_clusters[0].new_cluster.azure_attributes": {},
+    ".resources.jobs.j.job_clusters[0].new_cluster.gcp_attributes": {
+     "google_service_account": "sa@example.com"
+    },
+    ".resources.jobs.j.job_clusters[0].new_cluster.instance_pool_id": "pool-1",
+    ".resources.jobs.j.job_clusters[0].new_cluster.num_workers": 0,
+    ".resources.jobs.j.job_clusters[1].job_cluster_key": "no_workers",
+    ".resources.jobs.j.job_clusters[1].new_cluster.node_type_id": "i3.xlarge",
+    ".resources.jobs.j.job_clusters[1].new_cluster.num_workers": 0,
+    ".resources.jobs.j.job_clusters[1].new_cluster.workload_type": {
+     "clients": {
+      "jobs": true,
+      "notebooks": false
+     }
+    },
+    ".resources.jobs.j.max_concurrent_runs": 1,
+    ".resources.jobs.j.tasks[0].new_cluster.instance_pool_id": "pool-1",
+    ".resources.jobs.j.tasks[0].new_cluster.num_workers": 2,
+    ".resources.jobs.j.tasks[0].task_key": "alpha",
+    ".resources.jobs.j.tasks[1].task_key": "alpha2",
+    ".resources.jobs.j.tasks[2].task_key": "mid",
+    ".resources.jobs.j.tasks[3].task_key": "zeta",
+    ".resources.jobs.sorted.max_concurrent_runs": 0,
+    ".resources.jobs.sorted.tasks[0].task_key": "a",
+    ".resources.jobs.sorted.tasks[1].task_key": "b",
+    ".resources.jobs.sorted.triggers[1].pause_status": "UNPAUSED"
+   }
+  },
+  "20_run_as_refs/embedded": {
+   "diagnostics": [
+    {
+     "severity": 0,
+     "summary": "dashboards with embed_credentials set to true do not support a setting a run_as user that is different from the owner.\nCurrent identity: steve@example.com. Run as identity: runner@example.com.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property."
+    }
+   ]
+  },
+  "20_run_as_refs/plain": {
+   "diagnostics": [
+    {
+     "severity": 1,
+     "summary": "run_as identity \"runner@example.com\" is not in bundle top-level permissions"
+    }
+   ],
+   "fields": {
+    ".resources.jobs.plain.run_as": {
+     "user_name": "runner@example.com"
+    },
+    ".run_as": {
+     "user_name": "runner@example.com"
+    }
+   }
+  },
+  "21_pipeline_libraries/dev": {
+   "diagnostics": null,
+   "fields": {
+    ".resources.pipelines.p.libraries": [
+     {
+      "notebook": {
+       "path": "/Workspace/Users/steve@example.com/.bundle/pipeline-libraries/dev/files/nb_a"
+      }
+     },
+     {
+      "notebook": {
+       "path": "/Workspace/Users/steve@example.com/.bundle/pipeline-libraries/dev/files/nb_b"
+      }
+     },
+     {
+      "file": {
+       "path": "/Workspace/Users/steve@example.com/.bundle/pipeline-libraries/dev/files/q_a.sql"
+      }
+     },
+     {
+      "file": {
+       "path": "/Workspace/Users/steve@example.com/.bundle/pipeline-libraries/dev/files/q_a.sql"
+      }
+     },
+     {
+      "file": {
+       "path": "/Workspace/Users/steve@example.com/.bundle/pipeline-libraries/dev/files/q_b.sql"
+      }
+     },
+     {
+      "notebook": {
+       "path": "/Workspace/Shared/remote"
+      }
+     },
+     {
+      "file": {
+       "path": "dbfs:/remote/*.sql"
+      }
+     }
+    ]
+   }
+  },
+  "32_artifacts/dev": {
+   "diagnostics": null,
+   "fields": {
+    ".artifacts": {
+     "built": {
+      "build": "python3 setup.py bdist_wheel",
+      "files": [
+       {
+        "source": "$DIR/dist/*.whl"
+       }
+      ],
+      "path": "$DIR",
+      "type": "whl"
+     },
+     "custom": {
+      "build": "make",
+      "files": [
+       {
+        "source": "$DIR/out/*.jar"
+       }
+      ],
+      "path": "$DIR"
+     },
+     "prebuilt": {
+      "dynamic_version": false,
+      "files": [
+       {
+        "source": "$DIR/lib-0.10-py3-none-any.whl"
+       },
+       {
+        "source": "$DIR/other-1.0-py3-none-any.whl"
+       }
+      ],
+      "path": "$DIR",
+      "type": "whl"
+     },
+     "tarball": {
+      "files": [
+       {
+        "source": "$DIR/out.tgz"
+       }
+      ],
+      "include": [
+       "notes.txt"
+      ],
+      "path": "$DIR",
+      "type": "tgz"
+     }
+    }
+   }
+  },
+  "32_artifacts/dynamic": {
+   "diagnostics": null,
+   "fields": {
+    ".artifacts": {
+     "built": {
+      "build": "python3 setup.py bdist_wheel",
+      "dynamic_version": true,
+      "files": [
+       {
+        "source": "$DIR/dist/*.whl"
+       }
+      ],
+      "path": "$DIR",
+      "type": "whl"
+     },
+     "custom": {
+      "build": "make",
+      "files": [
+       {
+        "source": "$DIR/out/*.jar"
+       }
+      ],
+      "path": "$DIR"
+     },
+     "prebuilt": {
+      "dynamic_version": true,
+      "files": [
+       {
+        "source": "$DIR/lib-0.10-py3-none-any.whl"
+       },
+       {
+        "source": "$DIR/other-1.0-py3-none-any.whl"
+       }
+      ],
+      "path": "$DIR",
+      "type": "whl"
+     },
+     "tarball": {
+      "files": [
+       {
+        "source": "$DIR/out.tgz"
+       }
+      ],
+      "include": [
+       "notes.txt"
+      ],
+      "path": "$DIR",
+      "type": "tgz"
+     }
+    }
+   }
+  },
+  "32_artifacts/merged": {
+   "diagnostics": null,
+   "fields": {
+    ".artifacts": {
+     "built": {
+      "build": "make wheel",
+      "files": [
+       {
+        "source": "$DIR/dist/*.whl"
+       }
+      ],
+      "path": "$DIR",
+      "type": "whl"
+     },
+     "custom": {
+      "build": "make",
+      "files": [
+       {
+        "source": "$DIR/out/*.jar"
+       }
+      ],
+      "path": "$DIR"
+     },
+     "extra": {
+      "build": "make extra",
+      "dynamic_version": true,
+      "files": [
+       {
+        "source": "$DIR/dist/*.whl"
+       }
+      ],
+      "path": "$DIR",
+      "type": "whl"
+     },
+     "prebuilt": {
+      "dynamic_version": false,
+      "files": [
+       {
+        "source": "$DIR/lib-0.10-py3-none-any.whl"
+       },
+       {
+        "source": "$DIR/other-1.0-py3-none-any.whl"
+       }
+      ],
+      "path": "$DIR",
+      "type": "whl"
+     },
+     "tarball": {
+      "files": [
+       {
+        "source": "$DIR/out.tgz"
+       }
+      ],
+      "include": [
+       "notes.txt"
+      ],
+      "path": "$DIR",
+      "type": "tgz"
+     }
+    }
+   }
+  },
+  "33_python_artifact/dev": {
+   "diagnostics": null,
+   "fields": {
+    ".artifacts": {
+     "python_artifact": {
+      "build": "python3 setup.py bdist_wheel",
+      "files": [
+       {
+        "source": "$DIR/dist/*.whl"
+       }
+      ],
+      "path": "$DIR",
+      "type": "whl"
+     }
+    }
+   }
+  },
+  "33_python_artifact/dynamic": {
+   "diagnostics": null,
+   "fields": {
+    ".artifacts": {
+     "python_artifact": {
+      "build": "python3 setup.py bdist_wheel",
+      "files": [
+       {
+        "source": "$DIR/dist/*.whl"
+       }
+      ],
+      "path": "$DIR",
+      "type": "whl"
+     }
+    }
+   }
+  },
+  "34_uc_names/dev": {
+   "diagnostics": null,
+   "fields": {
+    ".resources.pipelines.by_schema.catalog": "${resources.catalogs.main.name}",
+    ".resources.pipelines.by_schema.schema": "${resources.schemas.sales.name}",
+    ".resources.pipelines.by_target.catalog": "other",
+    ".resources.pipelines.by_target.target": "${resources.schemas.other_sales.name}",
+    ".resources.quality_monitors.monitor.output_schema_name": "${resources.catalogs.main.name}.${resources.schemas.sales.name}",
+    ".resources.registered_models.model.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.registered_models.model.schema_name": "${resources.schemas.from_var.name}",
+    ".resources.schemas.from_var.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.schemas.other_sales.catalog_name": "other",
+    ".resources.schemas.sales.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.volumes.explicit.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.volumes.explicit.schema_name": "${resources.schemas.sales.name}",
+    ".resources.volumes.found.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.volumes.found.schema_name": "${resources.schemas.sales.name}",
+    ".resources.volumes.literal.catalog_name": "elsewhere",
+    ".resources.volumes.literal.schema_name": "nothing",
+    ".resources.volumes.other.catalog_name": "other",
+    ".resources.volumes.other.schema_name": "${resources.schemas.other_sales.name}"
+   }
+  },
+  "34_uc_names/prod": {
+   "diagnostics": null,
+   "fields": {
+    ".resources.pipelines.by_schema.catalog": "${resources.catalogs.main.name}",
+    ".resources.pipelines.by_schema.schema": "${resources.schemas.sales.name}",
+    ".resources.pipelines.by_target.catalog": "other",
+    ".resources.pipelines.by_target.target": "${resources.schemas.other_sales.name}",
+    ".resources.quality_monitors.monitor.output_schema_name": "${resources.catalogs.main.name}.${resources.schemas.sales.name}",
+    ".resources.registered_models.model.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.registered_models.model.schema_name": "${resources.schemas.from_var.name}",
+    ".resources.schemas.from_var.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.schemas.other_sales.catalog_name": "other",
+    ".resources.schemas.sales.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.volumes.explicit.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.volumes.explicit.schema_name": "${resources.schemas.sales.name}",
+    ".resources.volumes.found.catalog_name": "${resources.catalogs.main.name}",
+    ".resources.volumes.found.schema_name": "${resources.schemas.sales.name}",
+    ".resources.volumes.literal.catalog_name": "elsewhere",
+    ".resources.volumes.literal.schema_name": "nothing",
+    ".resources.volumes.other.catalog_name": "other",
+    ".resources.volumes.other.schema_name": "${resources.schemas.other_sales.name}"
+   }
+  },
+  "35_task_source/dev": {
+   "diagnostics": null,
+   "fields": {
+    ".resources.jobs.from_git.tasks": [
+     {
+      "dbt_task": {
+       "commands": [
+        "dbt run"
+       ],
+       "source": "GIT"
+      },
+      "task_key": "dbt"
+     },
+     {
+      "for_each_task": {
+       "inputs": "[1, 2]",
+       "task": {
+        "notebook_task": {
+         "notebook_path": "notebooks/b",
+         "source": "GIT"
+        },
+        "task_key": "inner"
+       }
+      },
+      "task_key": "each"
+     },
+     {
+      "notebook_task": {
+       "notebook_path": "notebooks/a",
+       "source": "GIT"
+      },
+      "task_key": "notebook"
+     },
+     {
+      "spark_python_task": {
+       "python_file": "src/main.py",
+       "source": "GIT"
+      },
+      "task_key": "python"
+     },
+     {
+      "sql_task": {
+       "file": {
+        "path": "queries/q.sql",
+        "source": "GIT"
+       },
+       "warehouse_id": "abc"
+      },
+      "task_key": "sql"
+     },
+     {
+      "python_wheel_task": {
+       "entry_point": "run",
+       "package_name": "pkg"
+      },
+      "task_key": "wheel"
+     },
+     {
+      "notebook_task": {
+       "notebook_path": "/Workspace/a",
+       "source": "WORKSPACE"
+      },
+      "task_key": "workspace_notebook"
+     }
+    ],
+    ".resources.jobs.plain.tasks": [
+     {
+      "notebook_task": {
+       "notebook_path": "/Workspace/a"
+      },
+      "task_key": "notebook"
+     }
+    ]
+   }
+  },
+  "36_cluster_override/over": {
+   "diagnostics": null,
+   "fields": {
+    ".bundle.cluster_id": "override-1",
+    ".resources.jobs.job.tasks": [
+     {
+      "for_each_task": {
+       "inputs": "[1, 2]",
+       "task": {
+        "existing_cluster_id": "override-1",
+        "notebook_task": {
+         "notebook_path": "/Workspace/a"
+        },
+        "task_key": "inner"
+       }
+      },
+      "task_key": "each"
+     },
+     {
+      "existing_cluster_id": "override-1",
+      "notebook_task": {
+       "notebook_path": "/Workspace/a"
+      },
+      "task_key": "existing"
+     },
+     {
+      "existing_cluster_id": "override-1",
+      "notebook_task": {
+       "notebook_path": "/Workspace/a"
+      },
+      "task_key": "keyed"
+     },
+     {
+      "existing_cluster_id": "override-1",
+      "notebook_task": {
+       "notebook_path": "/Workspace/a"
+      },
+      "task_key": "new"
+     },
+     {
+      "notebook_task": {
+       "notebook_path": "/Workspace/a"
+      },
+      "task_key": "none"
+     },
+     {
+      "existing_cluster_id": "override-1",
+      "spark_python_task": {
+       "python_file": "/Workspace/a.py"
+      },
+      "task_key": "serverless"
+     }
+    ]
+   }
+  },
+  "36_cluster_override/plain": {
+   "diagnostics": null,
+   "fields": {
+    ".resources.jobs.job.tasks": [
+     {
+      "for_each_task": {
+       "inputs": "[1, 2]",
+       "task": {
+        "existing_cluster_id": "other",
+        "notebook_task": {
+         "notebook_path": "/Workspace/a"
+        },
+        "task_key": "inner"
+       }
+      },
+      "task_key": "each"
+     },
+     {
+      "existing_cluster_id": "other",
+      "notebook_task": {
+       "notebook_path": "/Workspace/a"
+      },
+      "task_key": "existing"
+     },
+     {
+      "job_cluster_key": "shared",
+      "notebook_task": {
+       "notebook_path": "/Workspace/a"
+      },
+      "task_key": "keyed"
+     },
+     {
+      "new_cluster": {
+       "node_type_id": "i3.xlarge",
+       "num_workers": 2,
+       "spark_version": "15.4.x-scala2.12"
+      },
+      "notebook_task": {
+       "notebook_path": "/Workspace/a"
+      },
+      "task_key": "new"
+     },
+     {
+      "notebook_task": {
+       "notebook_path": "/Workspace/a"
+      },
+      "task_key": "none"
+     },
+     {
+      "environment_key": "env",
+      "spark_python_task": {
+       "python_file": "/Workspace/a.py"
+      },
+      "task_key": "serverless"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,27 @@
+# validate/single_node_cluster.go:118-121: the cluster of a task, and of the task of a for_each_task, written with
+# num_workers 0 gets the single node warning too.
+bundle:
+  name: single-node-task
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: job
+      tasks:
+        - task_key: a
+          notebook_task:
+            notebook_path: /Workspace/x
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            num_workers: 0
+        - task_key: b
+          for_each_task:
+            inputs: "[1]"
+            task:
+              task_key: inner
+              notebook_task:
+                notebook_path: /Workspace/x
+              new_cluster:
+                spark_version: 15.4.x-scala2.12
+                num_workers: 0

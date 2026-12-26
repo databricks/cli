@@ -1,0 +1,13 @@
+bundle:
+  name: nulls
+workspace:
+  host: https://acme.test
+  root_path:
+resources:
+  jobs:
+    j:
+      name: first
+      name: second
+targets:
+  dev:
+    mode: development

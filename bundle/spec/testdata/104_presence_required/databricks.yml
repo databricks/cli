@@ -1,0 +1,48 @@
+# Presence and the required-field warning (validate/required.go): a required field is missing when the
+# tree has no value for it; a written "" is a value, a null is none (spec §4, presence table).
+bundle:
+  name: presence
+workspace:
+  host: https://acme.test
+resources:
+  alerts:
+    absent:
+      warehouse_id: w
+      query_text: select 1
+      evaluation:
+        comparison_operator: EQUAL
+        source:
+          name: "1"
+      schedule:
+        quartz_cron_schedule: "0 0 * * * ?"
+        timezone_id: UTC
+    empty:
+      display_name: ""
+      warehouse_id: ""
+      query_text: ""
+      evaluation:
+        comparison_operator: EQUAL
+        source:
+          name: ""
+      schedule:
+        quartz_cron_schedule: ""
+        timezone_id: ""
+    nulls:
+      display_name: null
+      warehouse_id: null
+      query_text: null
+      evaluation: null
+      schedule: null
+  schemas:
+    s_absent:
+      comment: c
+    s_empty:
+      name: ""
+      catalog_name: ""
+  jobs:
+    j:
+      name: job
+      parameters:
+        - name: absent
+        - name: empty
+          default: ""

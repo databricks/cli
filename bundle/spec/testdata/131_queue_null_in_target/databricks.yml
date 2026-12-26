@@ -1,0 +1,19 @@
+# Presence in a target: `queue:` with no value, written only in a target, is a key of the job once the target is
+# merged in, so the job gets no queue (set_default.go:39-42); a job the target does not touch gets the default.
+bundle:
+  name: queue-null-in-target
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+    k:
+      name: k
+targets:
+  plain: {}
+  null_queue:
+    resources:
+      jobs:
+        j:
+          queue:

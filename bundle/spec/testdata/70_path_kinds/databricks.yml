@@ -1,0 +1,68 @@
+# translate_paths.go: a local path of the wrong kind, and a path outside the sync root.
+bundle:
+  name: path-kinds
+workspace:
+  host: https://acme.test
+targets:
+  notebook_is_file:
+    resources:
+      jobs:
+        j:
+          name: j
+          tasks:
+            - task_key: t
+              notebook_task:
+                notebook_path: ./src/plain.py
+  file_is_notebook:
+    resources:
+      jobs:
+        j:
+          name: j
+          tasks:
+            - task_key: t
+              spark_python_task:
+                python_file: ./src/nb.py
+  dir_is_file:
+    resources:
+      pipelines:
+        p:
+          name: p
+          root_path: ./src/plain.py
+  glob_outside:
+    resources:
+      pipelines:
+        p:
+          name: p
+          libraries:
+            - glob:
+                include: ../outside/**
+  file_path_outside:
+    resources:
+      dashboards:
+        d:
+          display_name: d
+          warehouse_id: w
+          file_path: ../outside/d.lvdash.json
+  artifact_path_is_file:
+    artifacts:
+      a:
+        type: whl
+        path: ./src/plain.py
+  notebook_no_extension:
+    resources:
+      jobs:
+        j:
+          name: j
+          tasks:
+            - task_key: t
+              notebook_task:
+                notebook_path: ./src/nb
+  notebook_missing:
+    resources:
+      jobs:
+        j:
+          name: j
+          tasks:
+            - task_key: t
+              notebook_task:
+                notebook_path: ./src/none

@@ -1,0 +1,13 @@
+bundle:
+  name: inc
+workspace:
+  host: https://acme.test
+include:
+  - extra.yml
+resources:
+  jobs:
+    base_job:
+      name: base
+targets:
+  dev:
+    mode: development

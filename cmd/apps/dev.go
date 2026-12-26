@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/databricks/cli/bundle/phases"
+	"github.com/databricks/cli/bundle/specphases"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/apps/prompt"
 	"github.com/databricks/cli/libs/apps/vite"
@@ -54,7 +54,7 @@ func detectAppNameFromBundle(cmd *cobra.Command) string {
 	}
 
 	// Run initialization to resolve variables, apply prefixes, etc.
-	phases.Initialize(ctx, b)
+	specphases.Initialize(ctx, b)
 
 	// Check for apps in the bundle
 	bundleApps := b.Config.Resources.Apps

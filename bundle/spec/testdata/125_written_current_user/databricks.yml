@@ -1,0 +1,24 @@
+# Δ57: a workspace.current_user section that a file wrote is ignored, with a warning: the field is read-only, and the
+# current user is the one the workspace reports. Go takes the section as the current user (populate_current_user.go:
+# 29-31) and fails on one without a user name.
+bundle:
+  name: written-user
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: job of ${workspace.current_user.short_name}
+targets:
+  asked: {}
+  full:
+    workspace:
+      current_user:
+        userName: other@example.com
+        displayName: Other
+        short_name: someone
+        id: "42"
+  no_name:
+    workspace:
+      current_user:
+        short_name: someone

@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/appdeploy"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/libs/cmdio"
@@ -50,15 +49,17 @@ func setupBundle(t *testing.T) (context.Context, *bundle.Bundle, *mocks.MockWork
 		SyncRootPath:   root,
 		SyncRoot:       vfs.MustNew(root),
 		Config: config.Root{
+			// as initialize leaves it: the default paths, the source code path translated
 			Workspace: config.Workspace{
 				RootPath: "/Workspace/Users/foo@bar.test/",
+				FilePath: "/Workspace/Users/foo@bar.test/files",
 			},
 			Resources: config.Resources{
 				Apps: map[string]*resources.App{
 					"my_app": {
 						App: apps.App{
 							Name:           "my_app",
-							SourceCodePath: "./my_app",
+							SourceCodePath: "/Workspace/Users/foo@bar.test/files/my_app",
 						},
 					},
 				},
@@ -71,13 +72,6 @@ func setupBundle(t *testing.T) (context.Context, *bundle.Bundle, *mocks.MockWork
 	bundletest.SetLocation(b, "resources.apps.my_app", []diag.Location{{File: filepath.Join(root, "./databricks.yml")}})
 
 	ctx := cmdio.MockDiscard(t.Context())
-
-	diags := bundle.ApplySeq(ctx, b,
-		mutator.DefineDefaultWorkspacePaths(),
-		mutator.NormalizePaths(),
-		mutator.TranslatePaths(),
-	)
-	require.Empty(t, diags)
 
 	return ctx, b, mwc
 }

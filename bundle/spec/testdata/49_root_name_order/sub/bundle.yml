@@ -1,0 +1,4 @@
+bundle:
+  name: root-order-sub
+workspace:
+  host: https://acme.test

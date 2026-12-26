@@ -1,0 +1,17 @@
+bundle:
+  name: override
+workspace:
+  host: https://acme.test
+  root_path: /Workspace/root
+resources:
+  jobs:
+    j:
+      name: base
+targets:
+  dev:
+    mode: development
+    workspace:
+      root_path: /Workspace/dev-root
+  stage:
+    workspace:
+      file_path: /Workspace/stage-files

@@ -1,0 +1,17 @@
+bundle:
+  name: 123
+workspace:
+  host: https://acme.test
+  root_path: /Workspace/c
+resources:
+  jobs:
+    j:
+      name: 42
+      max_concurrent_runs: "3"
+      queue:
+        enabled: "true"
+presets:
+  jobs_max_concurrent_runs: "5"
+targets:
+  dev:
+    mode: development

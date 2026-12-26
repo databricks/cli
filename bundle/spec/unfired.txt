@@ -1,0 +1,4 @@
+# Rules of initialize.dspec that no test bundle fires (bundle/spec/firing.py, ./task spec-firing): the
+# acceptance bundles and bundle/spec/testdata, run by the reference interpreter. One rule id per line
+# (header#kind#n: the n-th rule of that kind under the header), two spaces, the reason.
+variables.*.lookup#check#4  the lookup effect needs a workspace, which the interpreter's runs do not have; the typed engine's TestLookupVariable gives the effect and its failure

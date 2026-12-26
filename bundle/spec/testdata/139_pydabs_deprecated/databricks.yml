@@ -1,0 +1,12 @@
+# python_mutator.go:122-133 getOpts: experimental.pydabs is refused before the Python process runs.
+bundle:
+  name: pydabs-deprecated
+workspace:
+  host: https://acme.test
+experimental:
+  pydabs:
+    enabled: true
+resources:
+  jobs:
+    j:
+      name: j

@@ -1,0 +1,58 @@
+# resourcemutator/normalize_materialization_set_materialized_feature_members.go:42-87: two members of a set with the
+# same feature name (case ignored), online store name and streaming mode are one member declared twice: one error
+# that names the features, at every such member. repeated: the first two members; distinct: an offline and an
+# online member, and a streaming member, of one feature.
+bundle:
+  name: materialization-set-members
+workspace:
+  host: https://acme.test
+
+resources:
+  materialization_sets:
+    repeated:
+      materialized_features:
+        - feature_name: main.default.Feat
+          offline_store_config:
+            catalog_name: main
+            schema_name: default
+            table_name_prefix: feat_off
+          cron_schedule_trigger:
+            mode: DERIVED
+        - feature_name: main.default.feat
+          offline_store_config:
+            catalog_name: main
+            schema_name: default
+            table_name_prefix: feat_elsewhere
+          cron_schedule_trigger:
+            mode: DERIVED
+        - feature_name: main.default.other
+          offline_store_config:
+            catalog_name: main
+            schema_name: default
+            table_name_prefix: other
+          cron_schedule_trigger:
+            mode: DERIVED
+    distinct:
+      materialized_features:
+        - feature_name: main.default.feat
+          offline_store_config:
+            catalog_name: main
+            schema_name: default
+            table_name_prefix: offline
+          cron_schedule_trigger:
+            mode: DERIVED
+        - feature_name: main.default.feat
+          online_store_config:
+            online_store_name: store
+            catalog_name: main
+            schema_name: default
+            table_name_prefix: online
+          cron_schedule_trigger:
+            mode: DERIVED
+        - feature_name: main.default.feat
+          offline_store_config:
+            catalog_name: main
+            schema_name: default
+            table_name_prefix: streaming
+          streaming_mode:
+            mode: STREAMING_MODE_TYPE_RTM

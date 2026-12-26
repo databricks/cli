@@ -1,0 +1,62 @@
+bundle:
+  name: cluster_override
+
+workspace:
+  host: https://acme.test
+
+resources:
+  jobs:
+    job:
+      job_clusters:
+        - job_cluster_key: shared
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 1
+      environments:
+        - environment_key: env
+          spec:
+            environment_version: "2"
+      tasks:
+        # each kind of compute is replaced by the cluster of the override
+        - task_key: new
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 2
+          notebook_task:
+            notebook_path: /Workspace/a
+        - task_key: existing
+          existing_cluster_id: other
+          notebook_task:
+            notebook_path: /Workspace/a
+        - task_key: keyed
+          job_cluster_key: shared
+          notebook_task:
+            notebook_path: /Workspace/a
+        - task_key: serverless
+          environment_key: env
+          spark_python_task:
+            python_file: /Workspace/a.py
+        # a task without compute keeps none
+        - task_key: none
+          notebook_task:
+            notebook_path: /Workspace/a
+        # of a for_each_task, the inner task is the one with compute
+        - task_key: each
+          for_each_task:
+            inputs: "[1, 2]"
+            task:
+              task_key: inner
+              existing_cluster_id: other
+              notebook_task:
+                notebook_path: /Workspace/a
+
+targets:
+  # the cluster of the target overrides the compute of every task
+  over:
+    mode: development
+    cluster_id: override-1
+  # no override
+  plain:
+    default: true

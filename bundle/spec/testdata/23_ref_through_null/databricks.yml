@@ -1,0 +1,21 @@
+# X7, Δ52: a reference that steps through a null stays as written. Go leaves the other reference of
+# the same pass (the job name) unresolved too; the spec resolves it.
+bundle:
+  name: through-null
+
+workspace:
+  host: https://acme.test
+
+variables:
+  m:
+    type: complex
+    default:
+      k: null
+  n:
+    default: job
+
+resources:
+  jobs:
+    j:
+      name: "${var.n}"
+      description: "${var.m.k.z}"

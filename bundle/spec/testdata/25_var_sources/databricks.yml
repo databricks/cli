@@ -1,0 +1,25 @@
+# The sources of a variable's value, in the order of set_variables.go: --var, the environment, the
+# overrides file, the default. An unknown key of the overrides file is ignored, without a diagnostic.
+bundle:
+  name: var-sources
+workspace:
+  host: https://acme.test
+variables:
+  from_flag:
+    default: d1
+  from_env:
+    default: d2
+  from_file:
+    default: d3
+  from_default:
+    default: d4
+  complex_file:
+    type: complex
+    default: {a: 1}
+  flag_over_env:
+    default: d5
+resources:
+  jobs:
+    j:
+      name: "${var.from_flag}-${var.from_env}-${var.from_file}-${var.from_default}-${var.flag_over_env}"
+      tags: ${var.complex_file}

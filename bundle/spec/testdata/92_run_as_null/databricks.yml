@@ -1,0 +1,10 @@
+# run_as.go:224-226: a run_as written with no value is no section: nothing is validated.
+bundle:
+  name: run-as-null
+workspace:
+  host: https://acme.test
+run_as:
+resources:
+  jobs:
+    j:
+      name: j

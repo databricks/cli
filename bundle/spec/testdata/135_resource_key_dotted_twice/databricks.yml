@@ -1,0 +1,13 @@
+# L7 with a key that holds ".": the key is one step of the path, so its two definitions are counted and reported
+# at resources.jobs['a.b'] and resources.pipelines['a.b'].
+bundle:
+  name: key-dotted-twice
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    a.b:
+      name: job
+  pipelines:
+    a.b:
+      name: pipeline

@@ -1,0 +1,17 @@
+# apply_bundle_permissions.go:171-176: a top-level permission level outside the three bundle levels.
+bundle:
+  name: permission-level
+workspace:
+  host: https://acme.test
+permissions:
+  - level: CAN_FOO
+    user_name: other@example.com
+# resource_mutator.go applyToResources: the level is checked in a bundle without a resource too.
+targets:
+  no_resources:
+    default: true
+  with_job:
+    resources:
+      jobs:
+        j:
+          name: job

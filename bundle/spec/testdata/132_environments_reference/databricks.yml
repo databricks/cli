@@ -1,0 +1,13 @@
+# An environments section written as one reference is no targets section (L2): Go reads no target from it, selects
+# the default target and resolves the reference in place, so the value of the variable is in the output at environments.
+bundle:
+  name: environments-reference
+workspace:
+  host: https://acme.test
+variables:
+  x:
+    type: complex
+    default:
+      dev:
+        default: true
+environments: ${var.x}

@@ -1,0 +1,28 @@
+# select_target.go:154-163 (pythonConfigured): a reference that may give a python section counts as Python, since the bundle's
+# sensitivity is not known before the Python code runs. Inlining a complex variable into a target is then an error, and no value is
+# shown.
+bundle:
+  name: inline-target-python-reference
+workspace:
+  host: https://acme.test
+variables:
+  py:
+    type: complex
+    default:
+      python:
+        resources:
+          - "resources:load_resources"
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+experimental: ${var.py}
+resources:
+  clusters:
+    c: ${var.cluster}
+targets:
+  python_ref:
+    resources:
+      clusters:
+        c:
+          num_workers: 4

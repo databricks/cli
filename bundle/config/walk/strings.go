@@ -63,24 +63,6 @@ func ResourceStringsOf(root *config.Root, typ, name string, mode Mode, fn String
 	c.resource(&rn, &root.Resources, typ, name)
 }
 
-// VariableLookupStrings is [Strings] for the lookups of the variables
-// ("variables.*.lookup"), in the order of the variable names.
-func VariableLookupStrings(root *config.Root, mode Mode, fn StringFunc) {
-	c := &stringsWalk{mode: mode, fn: fn}
-	n := rootWithReferencesUnder(root, structpath.NewStringKey(nil, "variables"))
-	vn := n.Child("variables")
-	for _, k := range sortedKeys(root.Variables) {
-		v := root.Variables[k]
-		if v == nil || v.Lookup == nil {
-			continue
-		}
-		ch := vn.Child(k)
-		ln := ch.Child("lookup")
-		c.strct(lookupInfo(), c.root(ln), unsafe.Pointer(v.Lookup))
-		c.pop()
-	}
-}
-
 type stringsWalk struct {
 	arena
 	mode          Mode

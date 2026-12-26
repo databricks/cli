@@ -1,0 +1,12 @@
+# no_star_in_resource_key.go, no_path_syntax_in_resource_key.go: destroy, summary and unbind report a
+# resource key with "*", "." or "[" as a warning (the resource may be deployed already).
+bundle:
+  name: key-command
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    "a*b":
+      name: star
+    "c.d":
+      name: dot

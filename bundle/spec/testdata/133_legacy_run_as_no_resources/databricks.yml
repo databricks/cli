@@ -1,0 +1,30 @@
+# run_as.go:232-246: with experimental.use_legacy_run_as a group identity is refused, and any other identity gets
+# the warning of the legacy mode. SetRunAs is a step of the resources, and those run for a bundle without any
+# resource too (resource_mutator.go applyToResources).
+bundle:
+  name: legacy-run-as
+workspace:
+  host: https://acme.test
+experimental:
+  use_legacy_run_as: true
+targets:
+  group_none:
+    run_as:
+      group_name: admins
+  group_job:
+    run_as:
+      group_name: admins
+    resources:
+      jobs:
+        j:
+          name: j
+  user_none:
+    run_as:
+      user_name: other@example.com
+  user_job:
+    run_as:
+      user_name: other@example.com
+    resources:
+      jobs:
+        j:
+          name: j

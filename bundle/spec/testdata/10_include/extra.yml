@@ -1,0 +1,5 @@
+resources:
+  jobs:
+    extra_job:
+      name: extra
+      max_concurrent_runs: 2

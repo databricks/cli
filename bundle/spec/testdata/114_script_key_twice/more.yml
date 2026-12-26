@@ -1,0 +1,3 @@
+scripts:
+  twice:
+    content: echo two

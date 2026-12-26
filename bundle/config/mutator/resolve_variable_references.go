@@ -11,7 +11,6 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -58,8 +57,6 @@ const (
 	scopeConfig resolveScope = iota
 	// scopeResources is "resources".
 	scopeResources
-	// scopeVariableLookups is "variables.*.lookup", each lookup resolved separately.
-	scopeVariableLookups
 	// scopeGit is "bundle.git".
 	scopeGit
 )
@@ -112,15 +109,6 @@ func ResolveVariableReferencesWithoutResources(prefixes ...string) bundle.Mutato
 	}
 }
 
-func ResolveVariableReferencesInLookup() bundle.Mutator {
-	return &resolveVariableReferences{
-		prefixes:    defaultPrefixes,
-		scope:       scopeVariableLookups,
-		lookupFn:    lookupForVariables,
-		extraRounds: maxResolutionRounds - 1,
-	}
-}
-
 // ResolveVariableReferencesInGit resolves references in bundle.git only, for a command that reads
 // the Git settings without running Initialize. It leaves ${workspace.*} references unresolved,
 // since only Initialize sets those values.
@@ -164,29 +152,6 @@ func lookup(v structvar.View, path *structpath.PathNode, b *bundle.Bundle) (stru
 // string if a bundle isn't located in a Git repository (yet).
 func lookupValue(x structvar.View, path *structpath.PathNode) (structvar.View, error) {
 	return x.LookupWithDefaults(path)
-}
-
-func lookupForVariables(v structvar.View, path *structpath.PathNode, b *bundle.Bundle) (structvar.View, error) {
-	if path.KeyAt(0) != "variables" {
-		return lookup(v, path, b)
-	}
-
-	varV, err := lookupValue(v, path.Parent())
-	if err != nil {
-		return structvar.View{}, err
-	}
-
-	if lookupV := varV.Get("lookup"); lookupV.IsValid() {
-		var vl variable.Lookup
-		if _, err := (&structvar.StructVar{Value: &vl}).Assign(nil, lookupV); err != nil {
-			return structvar.View{}, err
-		}
-		if vl.String() != "" {
-			return structvar.View{}, errors.New("lookup variables cannot contain references to another lookup variables")
-		}
-	}
-
-	return lookup(v, path, b)
 }
 
 func (m *resolveVariableReferences) Name() string {
@@ -322,8 +287,6 @@ func (m *resolveVariableReferences) walkStrings(r *config.Root, fn walk.StringFu
 		}
 	case scopeResources:
 		walk.ResourceStrings(r, walk.WithReferences, fn)
-	case scopeVariableLookups:
-		walk.VariableLookupStrings(r, walk.WithReferences, fn)
 	case scopeGit:
 		walk.StringsWithoutResources(r, walk.WithReferences, func(n *walk.Node, s string) (string, bool) {
 			if !n.Path().HasPrefix(gitPath) {
@@ -339,8 +302,6 @@ func (m *resolveVariableReferences) inScope(path *structpath.PathNode) bool {
 	switch m.scope {
 	case scopeResources:
 		return path.KeyAt(0) == "resources"
-	case scopeVariableLookups:
-		return path.KeyAt(0) == "variables" && path.KeyAt(2) == "lookup"
 	case scopeGit:
 		return path.HasPrefix(gitPath)
 	default:
@@ -544,8 +505,6 @@ func (m *resolveVariableReferences) base(path *structpath.PathNode) *structpath.
 	switch m.scope {
 	case scopeResources:
 		return path.Prefix(1)
-	case scopeVariableLookups:
-		return path.Prefix(3)
 	default:
 		return nil
 	}

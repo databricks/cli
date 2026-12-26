@@ -1,0 +1,9 @@
+resources:
+  pipelines:
+    p:
+      name: p
+  jobs:
+    a:
+      name: a
+    b:
+      name: b

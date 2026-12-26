@@ -1,0 +1,12 @@
+# verify_cli_version.go (mutator.DefaultMutators, before a target is selected): a constraint this build
+# does not meet is a warning for a development build (the harness runs one). The constraint a target
+# writes is not checked: the check is of the load.
+bundle:
+  name: cli-version
+  databricks_cli_version: ">= 999.0.0"
+workspace:
+  host: https://acme.test
+targets:
+  dev:
+    bundle:
+      databricks_cli_version: "about 1.0"

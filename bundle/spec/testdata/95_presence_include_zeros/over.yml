@@ -1,0 +1,25 @@
+bundle:
+  git:
+    branch: ""
+  deployment:
+    lock:
+      enabled: false
+workspace:
+  root_path: ""
+  file_path: ""
+artifacts:
+  a:
+    build: ""
+    path: ""
+    dynamic_version: false
+presets:
+  name_prefix: ""
+  jobs_max_concurrent_runs: 0
+  artifacts_dynamic_version: false
+  pipelines_development: false
+targets:
+  t:
+    workspace:
+      root_path: ""
+    presets:
+      name_prefix: ""

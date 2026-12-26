@@ -1,0 +1,27 @@
+bundle:
+  name: legacy-run-as
+workspace:
+  host: https://acme.test
+experimental:
+  use_legacy_run_as: true
+run_as:
+  user_name: runner@example.com
+resources:
+  jobs:
+    plain:
+      name: plain
+  pipelines:
+    p:
+      name: p
+      permissions:
+        - level: CAN_VIEW
+          user_name: runner@example.com
+        - level: CAN_VIEW
+          group_name: viewers
+    q:
+      name: q
+targets:
+  other: {}
+  me:
+    run_as:
+      user_name: steve@example.com

@@ -1,0 +1,21 @@
+# X9, Δ55: a block of a resource written as one whole reference to another resource stays that reference. Go fails
+# in its path step, which looks for the path field below the text.
+bundle:
+  name: block-as-reference
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    base:
+      name: base
+      tasks:
+        - task_key: a
+          existing_cluster_id: "0101-120000-aaaaaaaa"
+          notebook_task:
+            notebook_path: ./notebook.py
+    other:
+      name: other
+      tasks:
+        - task_key: b
+          existing_cluster_id: "0101-120000-aaaaaaaa"
+          notebook_task: ${resources.jobs.base.tasks[0].notebook_task}

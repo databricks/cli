@@ -1,0 +1,8 @@
+# --var needs an assignment with "=" (config/root.go:299-302).
+bundle:
+  name: var-flag-no-equals
+workspace:
+  host: https://acme.test
+variables:
+  a:
+    default: x

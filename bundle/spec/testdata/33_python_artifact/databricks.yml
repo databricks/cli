@@ -1,0 +1,25 @@
+bundle:
+  name: python_artifact
+
+workspace:
+  host: https://acme.test
+
+# no artifacts section: a task with a local library and a setup.py at the root make one
+resources:
+  jobs:
+    wheel:
+      tasks:
+        - task_key: main
+          existing_cluster_id: abc
+          python_wheel_task:
+            package_name: pkg
+            entry_point: run
+          libraries:
+            - whl: ./dist/*.whl
+
+targets:
+  dev:
+    default: true
+  dynamic:
+    presets:
+      artifacts_dynamic_version: true

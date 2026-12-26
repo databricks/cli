@@ -1,0 +1,6 @@
+{
+  "overrides": {
+    "scalar_file": {"cluster": "not-a-map"},
+    "invalid_file": "[1, 2]"
+  }
+}

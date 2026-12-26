@@ -1,0 +1,17 @@
+# apply_target_mode.go: in development a preset written as its zero value gets the development value.
+bundle:
+  name: presets-zero
+  mode: development
+workspace:
+  host: https://acme.test
+presets:
+  jobs_max_concurrent_runs: 0
+  trigger_pause_status: ""
+  name_prefix: ""
+resources:
+  jobs:
+    j:
+      name: job
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: UTC

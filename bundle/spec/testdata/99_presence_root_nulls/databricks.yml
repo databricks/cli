@@ -1,0 +1,63 @@
+# Presence, source = the root file alone: nulls written where nothing else writes (spec §4, presence table).
+# The job `refs` reads them through references.
+bundle:
+  name: presence
+  uuid: null
+  git:
+    branch: null
+  deployment:
+    lock:
+      enabled: null
+workspace:
+  host: https://acme.test
+  root_path: null
+artifacts:
+  a:
+    type: whl
+    build: null
+    path: ./a
+    dynamic_version: null
+presets:
+  name_prefix: null
+  jobs_max_concurrent_runs: null
+  pipelines_development: null
+  tags: null
+resources:
+  jobs:
+    j:
+      name: null
+      description: null
+      max_concurrent_runs: null
+      tags: null
+      schedule: null
+      email_notifications: null
+      health: null
+      tasks:
+        - task_key: main
+          description: null
+          notebook_task:
+            notebook_path: /Workspace/x
+          new_cluster: null
+    k:
+      name: k
+      queue:
+        enabled: null
+      tags:
+        a: null
+      schedule:
+        quartz_cron_expression: null
+        timezone_id: null
+        pause_status: null
+      tasks: null
+    refs:
+      name: refs
+      tags:
+        string_plain: "<${bundle.uuid}>"
+        string_recorded: "<${presets.name_prefix}>"
+        int_recorded: "<${presets.jobs_max_concurrent_runs}>"
+        bool_pointer: "<${bundle.deployment.lock.enabled}>"
+  schemas:
+    s:
+      name: null
+      catalog_name: main
+      comment: null
