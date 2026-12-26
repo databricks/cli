@@ -63,9 +63,10 @@ func ParseMarkers(config string) ([]Marker, error) {
 		if markerTokenRe().MatchString(m[4]) {
 			return nil, fmt.Errorf("line %d: two markers on one line: %s", i+1, line)
 		}
-		// On a comment-only line, ADD would insert at column 0 and CHANGE_TO has no value to change.
-		if strings.TrimSpace(line[:markerRe().FindStringIndex(line)[0]]) == "" {
-			return nil, fmt.Errorf("line %d: a marker needs a field before it: %s", i+1, line)
+		// A marker after a comment or a bare "-" has no field: ADD would insert at the comment's
+		// indent and CHANGE_TO has no value to change.
+		if !valueRe().MatchString(strings.TrimRight(line[:markerRe().FindStringIndex(line)[0]], " ")) {
+			return nil, fmt.Errorf("line %d: a marker needs a \"key:\" or \"- value\" line: %s", i+1, line)
 		}
 		if strings.TrimSpace(m[4]) == "" {
 			return nil, fmt.Errorf("line %d: empty marker: %s", i+1, line)
@@ -76,7 +77,7 @@ func ParseMarkers(config string) ([]Marker, error) {
 	groupReason := map[string]string{}
 	for _, m := range markers {
 		if m.Group != "" && m.Disabled != "" && groupReason[m.Group] == "" {
-			groupReason[m.Group] = m.Disabled
+			groupReason[m.Group] = fmt.Sprintf("%s (group %s)", m.Disabled, m.Group)
 		}
 	}
 	for i := range markers {
