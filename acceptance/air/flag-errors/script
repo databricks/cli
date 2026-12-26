@@ -15,7 +15,7 @@ DATABRICKS_OUTPUT_FORMAT=json musterr $CLI air serve -f serve.yaml --replicas 2 
 title "serve: text mode, unknown flag"
 musterr $CLI air serve -f serve.yaml --replicas 2 --dry-run > out.serve-text-unknown-flag.stdout.txt 2> out.serve-text-unknown-flag.stderr.txt
 
-title "serve: -o json after an unknown flag is not read yet, so text"
+title "serve: -o json after an unknown flag is read, so JSON"
 musterr $CLI air serve -f serve.yaml --replicas 2 -o json > out.serve-json-after-flag.stdout.txt 2> out.serve-json-after-flag.stderr.txt
 
 title "register: -o json before an unknown flag"
@@ -35,3 +35,63 @@ musterr $CLI air models registr -o json > out.models-json-typo.stdout.txt 2> out
 
 title "models: unknown subcommand in text mode"
 musterr $CLI air models registr > out.models-text-typo.stdout.txt 2> out.models-text-typo.stderr.txt
+
+title "serve: -o json and -p after an unknown flag"
+musterr $CLI air serve -f serve.yaml --replicas 2 --dry-run -o json -p PROFILE > out.serve-json-after-flag-profile.stdout.txt 2> out.serve-json-after-flag-profile.stderr.txt
+
+title "serve: -o json and -p after a bad value"
+musterr $CLI air serve -f serve.yaml --timeout soon --dry-run -o json -p PROFILE > out.serve-json-after-bad-value.stdout.txt 2> out.serve-json-after-bad-value.stderr.txt
+
+title "serve: --output=json after an unknown flag"
+musterr $CLI air serve -f serve.yaml --replicas 2 --output=json > out.serve-json-output-equals.stdout.txt 2> out.serve-json-output-equals.stderr.txt
+
+title "serve: --output json, space form, after an unknown flag"
+musterr $CLI air serve -f serve.yaml --replicas 2 --output json > out.serve-json-output-space.stdout.txt 2> out.serve-json-output-space.stderr.txt
+
+title "serve: -ojson after an unknown flag"
+musterr $CLI air serve -f serve.yaml --replicas 2 -ojson > out.serve-json-attached.stdout.txt 2> out.serve-json-attached.stderr.txt
+
+title "serve: -o=json after an unknown flag"
+musterr $CLI air serve -f serve.yaml --replicas 2 -o=json > out.serve-json-equals-short.stdout.txt 2> out.serve-json-equals-short.stderr.txt
+
+title "serve: -o json after an unknown flag with a value"
+musterr $CLI air serve --replicas=2 -o json > out.serve-json-after-equals-value.stdout.txt 2> out.serve-json-after-equals-value.stderr.txt
+
+title "serve: -o json after a file flag whose attached value has an o"
+musterr $CLI air serve -fconfig.yaml --replicas 2 -o json > out.serve-json-after-attached-o.stdout.txt 2> out.serve-json-after-attached-o.stderr.txt
+
+title "serve: -o JSON in uppercase after an unknown flag"
+musterr $CLI air serve -f serve.yaml --replicas 2 -o JSON > out.serve-json-upper-value.stdout.txt 2> out.serve-json-upper-value.stderr.txt
+
+title "serve: -xo json after an unknown shorthand"
+musterr $CLI air serve -f serve.yaml -xo json > out.serve-json-cluster.stdout.txt 2> out.serve-json-cluster.stderr.txt
+
+title "serve: the last -o wins after an unknown flag"
+musterr $CLI air serve -o text --replicas 2 -o json > out.serve-last-output-wins.stdout.txt 2> out.serve-last-output-wins.stderr.txt
+
+title "serve: a misspelled flag after -o json gets root's hint"
+musterr $CLI air serve -f serve.yaml --dryrun -o json > out.serve-json-hint.stdout.txt 2> out.serve-json-hint.stderr.txt
+
+title "serve: DATABRICKS_OUTPUT_FORMAT=JSON in uppercase with an unknown flag"
+DATABRICKS_OUTPUT_FORMAT=JSON musterr $CLI air serve -f serve.yaml --replicas 2 --dry-run > out.serve-env-json-upper.stdout.txt 2> out.serve-env-json-upper.stderr.txt
+
+title "serve: -o text after an unknown flag overrides JSON from the environment"
+DATABRICKS_OUTPUT_FORMAT=json musterr $CLI air serve -f serve.yaml --replicas 2 -o text > out.serve-env-json-text-override.stdout.txt 2> out.serve-env-json-text-override.stderr.txt
+
+title "serve: -o json after -- is an argument, so text"
+musterr $CLI air serve -f serve.yaml --replicas 2 -- -o json > out.serve-json-after-dashdash.stdout.txt 2> out.serve-json-after-dashdash.stderr.txt
+
+title "register: --output json after an unknown flag"
+musterr $CLI air models register --uc-model main.serving.m --replicas 2 --output json > out.register-json-output-long.stdout.txt 2> out.register-json-output-long.stderr.txt
+
+title "serve: -o as the last argument, in text mode"
+musterr $CLI air serve -f serve.yaml --dry-run -o > out.serve-o-last.stdout.txt 2> out.serve-o-last.stderr.txt
+
+title "serve: -o as the last argument, with JSON in the environment"
+DATABRICKS_OUTPUT_FORMAT=json musterr $CLI air serve -f serve.yaml --dry-run -o > out.serve-o-last-env-json.stdout.txt 2> out.serve-o-last-env-json.stderr.txt
+
+title "serve: -o json after a flag syntax error stays text"
+musterr $CLI air serve --=x -o json > out.serve-syntax-error-json.stdout.txt 2> out.serve-syntax-error-json.stderr.txt
+
+title "root: -o json before the subcommand"
+musterr $CLI air -o json serve -f serve.yaml --replicas 2 --dry-run > out.root-o-json-before-serve.stdout.txt 2> out.root-o-json-before-serve.stderr.txt

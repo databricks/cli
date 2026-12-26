@@ -7,7 +7,7 @@
 
 === serve: text mode, unknown flag
 
-=== serve: -o json after an unknown flag is not read yet, so text
+=== serve: -o json after an unknown flag is read, so JSON
 
 === register: -o json before an unknown flag
 
@@ -20,3 +20,43 @@
 === models: unknown subcommand in JSON mode
 
 === models: unknown subcommand in text mode
+
+=== serve: -o json and -p after an unknown flag
+
+=== serve: -o json and -p after a bad value
+
+=== serve: --output=json after an unknown flag
+
+=== serve: --output json, space form, after an unknown flag
+
+=== serve: -ojson after an unknown flag
+
+=== serve: -o=json after an unknown flag
+
+=== serve: -o json after an unknown flag with a value
+
+=== serve: -o json after a file flag whose attached value has an o
+
+=== serve: -o JSON in uppercase after an unknown flag
+
+=== serve: -xo json after an unknown shorthand
+
+=== serve: the last -o wins after an unknown flag
+
+=== serve: a misspelled flag after -o json gets root's hint
+
+=== serve: DATABRICKS_OUTPUT_FORMAT=JSON in uppercase with an unknown flag
+
+=== serve: -o text after an unknown flag overrides JSON from the environment
+
+=== serve: -o json after -- is an argument, so text
+
+=== register: --output json after an unknown flag
+
+=== serve: -o as the last argument, in text mode
+
+=== serve: -o as the last argument, with JSON in the environment
+
+=== serve: -o json after a flag syntax error stays text
+
+=== root: -o json before the subcommand

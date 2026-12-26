@@ -135,3 +135,29 @@ func TestExecuteJsonFlagReadsTheTreeInput(t *testing.T) {
 	require.NoError(t, r.Execute(t.Context(), []string{"one", "--json", "@-"}))
 	assert.Equal(t, `{"a": 1}`, string(got))
 }
+
+// TestArgsFromContext checks that a command sees the args its tree ran with, which is how a
+// flag error func reads the rest of the command line after a bad flag.
+func TestArgsFromContext(t *testing.T) {
+	var got []string
+	r := root.NewTree(t.Context())
+	r.SetOut(io.Discard)
+	r.SetErr(io.Discard)
+	r.Add(root.CommandSpec{
+		Use: "one",
+		Build: func(ctx context.Context, cmd *cobra.Command) {
+			cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+				got = root.ArgsFromContext(cmd.Context())
+				return nil
+			}
+		},
+	})
+	args := []string{"one", "x", "--debug"}
+	require.NoError(t, r.Execute(t.Context(), args))
+	assert.Equal(t, args, got)
+}
+
+// Only Tree.Execute sets the args, so a context that did not come from it has none.
+func TestArgsFromContextWithoutExecute(t *testing.T) {
+	assert.Nil(t, root.ArgsFromContext(t.Context()))
+}
