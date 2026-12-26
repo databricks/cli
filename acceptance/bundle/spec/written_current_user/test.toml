@@ -1,0 +1,1 @@
+Badness = "A workspace.current_user section written in the configuration is taken as the current user: the workspace is not asked, and the root path and the job name follow the written user. In development mode the CLI panics, because the cloud's tagging rules are set up only when the user is fetched. Expected the section, which is read-only, to be ignored with a warning."
