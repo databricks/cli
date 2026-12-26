@@ -86,7 +86,7 @@ var internalFields = sync.OnceValues(func() ([]internalField, error) {
 
 // skipInternalFieldWalk reports whether the walk skips p and everything under it: a top-level YAML
 // anchors block, the CLI's own __ metadata, per-target copies (merged away before this runs), the
-// internal resources that RejectInternalResources already rejects, and workspace.metadata_service_url,
+// internal resources that rules.EntryChecks already rejects, and workspace.metadata_service_url,
 // which users set for auth and which is internal only to keep it out of the JSON schema.
 func skipInternalFieldWalk(p string) bool {
 	top, _, _ := strings.Cut(p, ".")
