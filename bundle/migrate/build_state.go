@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -53,7 +54,7 @@ func SeedState(ctx context.Context, stateDB *dstate.DeploymentState, tfState *TF
 	}
 	for key, id := range tfState.IDs {
 		if err := stateDB.SaveState(ctx, key, id, json.RawMessage("{}"), nil); err != nil {
-			return fmt.Errorf("seeding migrated state for %s: %w", key, err)
+			return safeerr.Errorf("seeding migrated state for %s: %w", config.ResourceKey(key), err)
 		}
 	}
 	return nil
@@ -94,6 +95,10 @@ func BuildStateFromTF(
 	}
 
 	for _, node := range nodes {
+		// Errors below name the resource by its key, whose stand-in in the safe
+		// message keeps the resource type and drops the user's resource name.
+		key := config.ResourceKey(node)
+
 		id, ok := tfIDs[node]
 		if !ok {
 			// Resource is in config but not in TF state (new resource); skip.
@@ -103,7 +108,7 @@ func BuildStateFromTF(
 
 		group := config.GetResourceTypeFromKey(node)
 		if group == "" {
-			return warningsSeen, fmt.Errorf("cannot determine resource type for %q", node)
+			return warningsSeen, safeerr.Errorf("cannot determine resource type for %q", key)
 		}
 
 		adapter, ok := adapters[group]
@@ -115,22 +120,22 @@ func BuildStateFromTF(
 
 		inputConfig, err := configRoot.GetResourceConfig(node)
 		if err != nil {
-			return warningsSeen, fmt.Errorf("%s: getting config: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: getting config: %w", key, err)
 		}
 
 		inputSV, err := adapter.PrepareInputConfig(inputConfig, node)
 		if err != nil {
-			return warningsSeen, fmt.Errorf("%s: PrepareInputConfig: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: PrepareInputConfig: %w", key, err)
 		}
 
 		newStateValue, err := adapter.PrepareState(inputSV.Value)
 		if err != nil {
-			return warningsSeen, fmt.Errorf("%s: PrepareState: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: PrepareState: %w", key, err)
 		}
 
 		refs, err := direct.ExtractReferences(configRoot.Value(), node, adapter.StateType())
 		if err != nil {
-			return warningsSeen, fmt.Errorf("%s: extracting references: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: extracting references: %w", key, err)
 		}
 		maps.Copy(refs, inputSV.Refs)
 
@@ -170,7 +175,7 @@ func BuildStateFromTF(
 		}
 		lifecycleDeps, err := direct.LifecycleDependsOn(configRoot, inputConfig)
 		if err != nil {
-			return warningsSeen, fmt.Errorf("%s: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: %w", key, err)
 		}
 		for _, dep := range lifecycleDeps {
 			if !slices.Contains(dependsOn, dep) {
@@ -190,7 +195,7 @@ func BuildStateFromTF(
 		// is absent there (model_serving_endpoints, database_instances).
 		if _, ok := sv.Refs["object_id"]; ok {
 			if err := structaccess.Set(sv.Value, structpath.NewStringKey(nil, "object_id"), id); err != nil {
-				return warningsSeen, fmt.Errorf("%s: setting object_id: %w", node, err)
+				return warningsSeen, safeerr.Errorf("%s: setting object_id: %w", key, err)
 			}
 			delete(sv.Refs, "object_id")
 		}
@@ -218,7 +223,7 @@ func BuildStateFromTF(
 		for _, pending := range pendingRefs {
 			fieldPath, err := structpath.ParsePath(pending.fieldPathStr)
 			if err != nil {
-				return warningsSeen, fmt.Errorf("%s: parsing field path %q: %w", node, pending.fieldPathStr, err)
+				return warningsSeen, safeerr.Errorf("%s: parsing field path %q: %w", key, pending.fieldPathStr, err)
 			}
 
 			// The referenced resource was never deployed (new in config), so the deployed
@@ -226,7 +231,7 @@ func BuildStateFromTF(
 			// plan sees the difference and applies it once the referenced resource exists.
 			if referencesUndeployed(pending.refTemplate, tfIDs) {
 				if err := unsetField(sv.Value, fieldPath); err != nil {
-					return warningsSeen, fmt.Errorf("%s: %w", node, err)
+					return warningsSeen, safeerr.Errorf("%s: %w", key, err)
 				}
 				delete(sv.Refs, pending.fieldPathStr)
 				clearedUndeployed = true
@@ -241,13 +246,13 @@ func BuildStateFromTF(
 			// of another new task). Record it as unset, as above: the first direct plan applies it.
 			if errors.Is(err, ErrFieldNotDeployed) {
 				if err := unsetField(sv.Value, fieldPath); err != nil {
-					return warningsSeen, fmt.Errorf("%s: %w", node, err)
+					return warningsSeen, safeerr.Errorf("%s: %w", key, err)
 				}
 				delete(sv.Refs, pending.fieldPathStr)
 				continue
 			}
 			if err != nil {
-				return warningsSeen, fmt.Errorf("%s: cannot resolve field %q (template %q): %w", node, pending.fieldPathStr, pending.refTemplate, err)
+				return warningsSeen, safeerr.Errorf("%s: cannot resolve field %q (template %q): %w", key, pending.fieldPathStr, pending.refTemplate, err)
 			}
 			if warned {
 				warningsSeen = true
@@ -255,13 +260,13 @@ func BuildStateFromTF(
 
 			// Set the resolved value directly and remove the ref entry.
 			if err := structaccess.Set(sv.Value, fieldPath, value); err != nil {
-				return warningsSeen, fmt.Errorf("%s: cannot set resolved value for field %q: %w", node, pending.fieldPathStr, err)
+				return warningsSeen, safeerr.Errorf("%s: cannot set resolved value for field %q: %w", key, pending.fieldPathStr, err)
 			}
 			delete(sv.Refs, pending.fieldPathStr)
 		}
 
 		if len(sv.Refs) > 0 {
-			return warningsSeen, fmt.Errorf("%s: unresolved references: %v", node, sv.Refs)
+			return warningsSeen, safeerr.Errorf("%s: unresolved references: %v", key, sv.Refs)
 		}
 
 		if clearedUndeployed {
@@ -275,7 +280,7 @@ func BuildStateFromTF(
 		if v, err := LookupTFField(tfAttrs, group, srcName, structpath.NewStringKey(nil, "etag")); err == nil {
 			if etag, ok := v.(string); ok && etag != "" {
 				if err := structaccess.Set(sv.Value, structpath.NewStringKey(nil, "etag"), etag); err != nil {
-					return warningsSeen, fmt.Errorf("%s: cannot set etag: %w", node, err)
+					return warningsSeen, safeerr.Errorf("%s: cannot set etag: %w", key, err)
 				}
 			}
 		}
@@ -285,12 +290,12 @@ func BuildStateFromTF(
 		if adapter.HasInternalID() {
 			path, err := structpath.ParsePath(adapter.ResourceConfig().InternalIDField)
 			if err != nil {
-				return warningsSeen, fmt.Errorf("%s: %w", node, err)
+				return warningsSeen, safeerr.Errorf("%s: %w", key, err)
 			}
 			if v, err := LookupTFField(tfAttrs, group, srcName, path); err == nil {
 				if internalID, ok := v.(string); ok && internalID != "" {
 					if err := structaccess.Set(sv.Value, path, internalID); err != nil {
-						return warningsSeen, fmt.Errorf("%s: cannot set %s: %w", node, path, err)
+						return warningsSeen, safeerr.Errorf("%s: cannot set %s: %w", key, path, err)
 					}
 				}
 			}
@@ -300,24 +305,24 @@ func BuildStateFromTF(
 		// change surfaces in the plan instead of being snapshotted as already applied. A no-op
 		// for permissions/grants sub-nodes: their adapters declare no id fields.
 		if err := reconcileIDFields(ctx, adapter, srcGroup, srcName, sv.Value, tfAttrs, warnPrefix); err != nil {
-			return warningsSeen, fmt.Errorf("%s: reconciling id fields: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: reconciling id fields: %w", key, err)
 		}
 
 		// The state comes from the config, which terraform may not have fully applied.
 		state, err := adapter.StateWithoutApply(sv.Value)
 		if err != nil {
-			return warningsSeen, fmt.Errorf("%s: preparing state: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: preparing state: %w", key, err)
 		}
 
 		// Compact hashed_fields fields so the migrated state stays small. Not needed for
 		// correctness — the first plan (CalculatePlan) compacts the saved state on read.
 		compacted, err := dresources.CompactState(adapter.ResourceConfig(), state)
 		if err != nil {
-			return warningsSeen, fmt.Errorf("%s: compacting state: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: compacting state: %w", key, err)
 		}
 
 		if err := stateDB.SaveState(ctx, node, id, compacted, dependsOn); err != nil {
-			return warningsSeen, fmt.Errorf("%s: SaveState: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: SaveState: %w", key, err)
 		}
 	}
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -28,14 +29,22 @@ type Diagnostic struct {
 
 	// A diagnostic ID. Only used for select diagnostic messages.
 	ID ID
+
+	// Safe is Summary without user data, reported to telemetry (see SafeError).
+	// Errorf and FromErr set it; it is empty when nothing safe is known.
+	Safe string
 }
 
 // Errorf creates a new error diagnostic.
+// The format string is kept in Safe with its arguments left as verbs, unless an
+// argument is marked with safeerr.Safe or is a safeerr.SafeStringer.
 func Errorf(format string, args ...any) Diagnostics {
+	msg := safeerr.Sprintf(format, args...)
 	return []Diagnostic{
 		{
 			Severity: Error,
-			Summary:  fmt.Sprintf(format, args...),
+			Summary:  msg.String(),
+			Safe:     msg.SafeString(),
 		},
 	}
 }
@@ -50,7 +59,26 @@ func FromErr(err error) Diagnostics {
 			Severity: Error,
 			Summary:  FormatAPIErrorSummary(err),
 			Detail:   FormatAPIErrorDetails(err),
+			Safe:     SafeError(err),
 		},
+	}
+}
+
+// SafeError returns a description of err that carries no user data, for
+// telemetry: its libs/safeerr template, then the status and code of the API
+// error in its chain in brackets. Either half may be missing: an error not
+// raised through safeerr has no template, and most errors wrap no API error.
+func SafeError(err error) string {
+	template := safeerr.SafeError(err)
+	apiDescription := SafeAPIErrorDescription(err)
+
+	switch {
+	case apiDescription == "":
+		return template
+	case template == "":
+		return "[" + apiDescription + "]"
+	default:
+		return template + " [" + apiDescription + "]"
 	}
 }
 

@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -222,7 +223,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 	plan, err := b.makePlan(ctx, configRoot, &b.StateDB.Data, false)
 	if err != nil {
-		return nil, fmt.Errorf("reading config: %w", err)
+		return nil, safeerr.Errorf("reading config: %w", err)
 	}
 
 	// The plan records the state it was built against so deploy --plan can reject a plan built for a
@@ -266,17 +267,17 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
 	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
-		errorPrefix := "cannot plan " + resourceKey
+		errorPrefix := safeerr.Sprintf("cannot plan %s", config.ResourceKey(resourceKey))
 		ctx := nodeContext(log.WithPrefix(ctx, "planning "+resourceKey), resourceKey)
 
 		entry, err := plan.WriteLockEntry(resourceKey)
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: %w", errorPrefix, err))
 			return false
 		}
 
 		if entry == nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: node not in graph", errorPrefix))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: node not in graph", errorPrefix))
 			return false
 		}
 
@@ -284,13 +285,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		if failedDependency != nil {
 			// TODO: this should be a warning
-			logdiag.LogError(ctx, fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: dependency failed: %s", errorPrefix, config.ResourceKey(*failedDependency)))
 			return false
 		}
 
 		adapter, err := b.getAdapterForKey(resourceKey)
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: getting adapter: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: getting adapter: %w", errorPrefix, err))
 			return false
 		}
 
@@ -337,7 +338,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				// sent for it, and only the state entry is dropped.
 				message, err := b.otherObjectAtRecordedID(resourceKey, adapter, id, remoteState)
 				if err != nil {
-					logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+					logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 					return false
 				}
 				if message != "" {
@@ -360,14 +361,14 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if canFollowParentRename(adapter) {
 			parentRenames, err = b.parentRenames(resourceKey)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
 		}
 
 		if adapter.HasIDFromState() {
 			if err := b.recordRefTypes(resourceKey); err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
 		}
@@ -386,7 +387,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// This means distinguishing between 0 that are actually object ids and 0 that are there because typed struct integer cannot contain ${...} string.
 		sv, ok := b.StateCache.Load(resourceKey)
 		if !ok {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no state cache entry found for %q", errorPrefix, resourceKey))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: no state cache entry found for %q", errorPrefix, resourceKey))
 			return false
 		}
 
@@ -398,7 +399,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			entry.Action = deployplan.Create
 			if !adapter.ResourceConfig().ImportOnPlan {
 				if dbentry.AdoptionPending {
-					logdiag.LogError(ctx, fmt.Errorf("%s: resource type does not support adoption", errorPrefix))
+					logdiag.LogError(ctx, safeerr.Errorf("%s: resource type does not support adoption", errorPrefix))
 					return false
 				}
 				return true
@@ -409,13 +410,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				for _, dependency := range entry.DependsOn {
 					parent, err := plan.ReadLockEntry(dependency.Node)
 					if err != nil {
-						logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+						logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 						return false
 					}
 					renaming := parent != nil && parent.ChangesID
 					plan.ReadUnlockEntry(dependency.Node)
 					if renaming {
-						logdiag.LogError(ctx, fmt.Errorf("%s: cannot adopt while %s changes its ID; deploy the parent rename separately before adopting grants", errorPrefix, dependency.Node))
+						logdiag.LogError(ctx, safeerr.Errorf("%s: cannot adopt while %s changes its ID; deploy the parent rename separately before adopting grants", errorPrefix, dependency.Node))
 						return false
 					}
 				}
@@ -423,7 +424,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			}
 			id, err := adapter.IDFromState(sv.Value)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: determining import ID: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: determining import ID: %w", errorPrefix, err))
 				return false
 			}
 			dbentry.ID = id
@@ -435,14 +436,14 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if !entry.Import {
 			savedState, err = parseState(adapter.StateType(), dbentry.State)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: interpreting state: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: interpreting state: %w", errorPrefix, err))
 				return false
 			}
 
 			// Compact the saved state so hashed_fields fields are hashes.
 			compactedSavedState, err = dresources.CompactState(adapter.ResourceConfig(), savedState)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: compacting saved state: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: compacting saved state: %w", errorPrefix, err))
 				return false
 			}
 		}
@@ -451,7 +452,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// the deploy sends to the API.
 		localState, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: compacting local state: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: compacting local state: %w", errorPrefix, err))
 			return false
 		}
 		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
@@ -461,7 +462,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			if apierr.IsMissing(err) {
 				remoteState = nil
 			} else {
-				logdiag.LogError(ctx, fmt.Errorf("%s: reading id=%q: %w", errorPrefix, dbentry.ID, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: reading id=%q: %w", errorPrefix, dbentry.ID, err))
 				return false
 			}
 		}
@@ -469,7 +470,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// there, so the plan neither updates nor later deletes it.
 		otherID, err := otherInternalID(adapter, savedState, remoteState)
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 			return false
 		}
 		if otherID != "" {
@@ -478,7 +479,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if remoteState == nil && !entry.Import {
 			entry.ID, remoteState, err = findMoved(ctx, adapter, sv, dbentry.ID, savedState)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
 		}
@@ -504,7 +505,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if remoteState != nil {
 			remoteStateComparable, err = adapter.RemapState(remoteState)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: interpreting remote state id=%q: %w", errorPrefix, cmp.Or(entry.ID, dbentry.ID), err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: interpreting remote state id=%q: %w", errorPrefix, cmp.Or(entry.ID, dbentry.ID), err))
 				return false
 			}
 
@@ -512,13 +513,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			// is a hash on all three sides of the diff (saved, local, remote)
 			remoteStateComparable, err = dresources.CompactState(adapter.ResourceConfig(), remoteStateComparable)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: compacting remote state id=%q: %w", errorPrefix, cmp.Or(entry.ID, dbentry.ID), err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: compacting remote state id=%q: %w", errorPrefix, cmp.Or(entry.ID, dbentry.ID), err))
 				return false
 			}
 
 			remoteDiff, err = structdiff.GetStructDiff(remoteStateComparable, localState, adapter.KeyedSlices())
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: diffing remote state: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: diffing remote state: %w", errorPrefix, err))
 				return false
 			}
 		}
@@ -531,19 +532,19 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		localDiff, err := structdiff.GetStructDiff(compactedSavedState, localState, adapter.KeyedSlices())
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: diffing local state: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: diffing local state: %w", errorPrefix, err))
 			return false
 		}
 
 		entry.Changes, err = prepareChanges(ctx, adapter, localDiff, remoteDiff, compactedSavedState, remoteStateComparable)
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 			return false
 		}
 
 		err = addPerFieldActions(ctx, adapter, policies, entry.Changes, sv.Value, remoteState, parentRenames)
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
 		}
 		if b.HistoryAutoEnrolled {
@@ -572,7 +573,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if action == deployplan.Skip {
 			stale, err := staleInternalID(adapter, savedState, remoteStateComparable)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
 			if stale || entry.Import {
@@ -598,7 +599,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// Validate that resources without DoUpdate don't have update actions. A state-only update
 		// never calls it.
 		if action == deployplan.Update && !entry.StateOnly && !entry.ChangesID && !adapter.HasDoUpdate() {
-			logdiag.LogError(ctx, fmt.Errorf("%s: resource does not support update action but plan produced update", errorPrefix))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: resource does not support update action but plan produced update", errorPrefix))
 			return false
 		}
 
@@ -614,7 +615,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	})
 
 	if logdiag.HasError(ctx) {
-		return nil, errors.New("planning failed")
+		return nil, safeerr.New("planning failed")
 	}
 
 	if err := b.addParentMoves(plan); err != nil {
@@ -1881,10 +1882,10 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.
-func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey string, entry *deployplan.PlanEntry, errorPrefix string, isPreDeploy bool) bool {
+func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey string, entry *deployplan.PlanEntry, errorPrefix safeerr.Message, isPreDeploy bool) bool {
 	sv, ok := b.StateCache.Load(resourceKey)
 	if !ok {
-		logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no cache entry found for %q", errorPrefix, resourceKey))
+		logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: no cache entry found for %q", errorPrefix, resourceKey))
 		return false
 	}
 
@@ -1892,7 +1893,7 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	for fieldPathStr, refString := range sv.Refs {
 		refs, ok := dynvar.NewRef(dyn.V(refString))
 		if !ok {
-			logdiag.LogError(ctx, fmt.Errorf("%s: cannot parse %q", errorPrefix, refString))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: cannot parse %q", errorPrefix, refString))
 			return false
 		}
 
@@ -1910,7 +1911,7 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 			ref := "${" + pathString + "}"
 			targetPath, err := structpath.ParsePath(pathString)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: cannot parse reference %q: %w", errorPrefix, ref, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: cannot parse reference %q: %w", errorPrefix, ref, err))
 				return false
 			}
 
@@ -1921,20 +1922,20 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 					if errors.Is(err, errDelayed) {
 						continue
 					}
-					logdiag.LogError(ctx, fmt.Errorf("%s: cannot resolve %q: %w", errorPrefix, ref, err))
+					logdiag.LogError(ctx, safeerr.Errorf("%s: cannot resolve %q: %w", errorPrefix, ref, err))
 					return false
 				}
 			} else {
 				value, err = b.LookupReferencePostDeploy(ctx, targetPath)
 				if err != nil {
-					logdiag.LogError(ctx, fmt.Errorf("%s: cannot resolve %q: %w", errorPrefix, ref, err))
+					logdiag.LogError(ctx, safeerr.Errorf("%s: cannot resolve %q: %w", errorPrefix, ref, err))
 					return false
 				}
 			}
 
 			err = sv.ResolveRef(ref, value)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: cannot update %s with value of %q: %w", errorPrefix, fieldPathStr, ref, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: cannot update %s with value of %q: %w", errorPrefix, fieldPathStr, ref, err))
 				return false
 			}
 			resolved = true
@@ -1944,7 +1945,7 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	// Sync resolved values back to StructVarJSON for serialization
 	if resolved {
 		if err := sv.SyncToJSON(entry.NewState); err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: cannot save state: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: cannot save state: %w", errorPrefix, err))
 			return false
 		}
 	}
@@ -1982,11 +1983,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 					s := p.String()
 					resourceType := config.GetResourceTypeFromKey(s)
 					if resourceType == "" {
-						return v, fmt.Errorf("cannot parse resource key: %q", s)
+						return v, safeerr.Errorf("cannot parse resource key: %q", s)
 					}
 					_, ok := dresources.SupportedResources[resourceType]
 					if !ok {
-						return v, fmt.Errorf("unsupported resource type: %s", resourceType)
+						return v, safeerr.Errorf("unsupported resource type: %s", config.ResourceGroupName(resourceType))
 					}
 
 					nodes = append(nodes, s)
@@ -2003,7 +2004,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	for _, node := range nodes {
 		delete(existingKeys, node)
 
-		prefix := "cannot plan " + node
+		prefix := safeerr.Sprintf("cannot plan %s", config.ResourceKey(node))
 		inputConfig, err := configRoot.GetResourceConfig(node)
 		if err != nil {
 			return nil, err
@@ -2013,22 +2014,22 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// from a string, so a key containing "." or "[" resolves to a different path.
 		// validate.NoPathSyntaxInResourceKey rejects such keys earlier.
 		if inputConfig == nil {
-			return nil, fmt.Errorf("%s: resource configuration not found; resource keys must not contain \".\" or \"[\"", prefix)
+			return nil, safeerr.Errorf("%s: resource configuration not found; resource keys must not contain \".\" or \"[\"", prefix)
 		}
 
 		adapter, err := b.getAdapterForKey(node)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+			return nil, safeerr.Errorf("%s: %w", prefix, err)
 		}
 
 		inputStructVar, err := adapter.PrepareInputConfig(inputConfig, node)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+			return nil, safeerr.Errorf("%s: %w", prefix, err)
 		}
 
 		newStateConfig, err := adapter.PrepareState(inputStructVar.Value)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+			return nil, safeerr.Errorf("%s: %w", prefix, err)
 		}
 
 		// Unescape "$${...}" to a literal "${...}" in the typed state, which is what
@@ -2042,7 +2043,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// without it.
 		if !graphOnly {
 			if err := unescapeRefs(newStateConfig); err != nil {
-				return nil, fmt.Errorf("%s: %w", prefix, err)
+				return nil, safeerr.Errorf("%s: %w", prefix, err)
 			}
 		}
 
@@ -2052,7 +2053,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		if entry, hasState := db.State[node]; !hasState || entry.AdoptionPending {
 			empty, err := adapter.IsEmptyState(newStateConfig)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", prefix, err)
+				return nil, safeerr.Errorf("%s: %w", prefix, err)
 			}
 			if empty {
 				if hasState {
@@ -2068,7 +2069,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 
 		refs, err := extractReferences(configRoot.Value(), node, adapter.StateType())
 		if err != nil {
-			return nil, fmt.Errorf("failed to read references from config for %s: %w", node, err)
+			return nil, safeerr.Errorf("failed to read references from config for %s: %w", config.ResourceKey(node), err)
 		}
 
 		maps.Copy(refs, inputStructVar.Refs)
@@ -2083,7 +2084,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			for _, targetPath := range ref.References() {
 				targetPathParsed, err := dyn.NewPathFromString(targetPath)
 				if err != nil {
-					return nil, fmt.Errorf("parsing %q: %w", targetPath, err)
+					return nil, safeerr.Errorf("parsing %q: %w", targetPath, err)
 				}
 
 				targetNodeDP, _ := config.GetNodeAndType(targetPathParsed)
@@ -2109,7 +2110,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 
 		lifecycleDeps, err := LifecycleDependsOn(configRoot, inputConfig)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+			return nil, safeerr.Errorf("%s: %w", prefix, err)
 		}
 		for _, dep := range lifecycleDeps {
 			if !slices.Contains(dependsOn, dep) {
@@ -2145,7 +2146,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// are resolved before plan time, so SyncToJSON (called when cross-resource
 		// refs are resolved during planNode) will never re-serialize these fields.
 		if err := redactStruct(adapter, newStateConfig); err != nil {
-			return nil, fmt.Errorf("%s: cannot redact state: %w", node, err)
+			return nil, safeerr.Errorf("%s: cannot redact state: %w", config.ResourceKey(node), err)
 		}
 
 		newState := &structvar.StructVar{
@@ -2156,7 +2157,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// Convert to JSON for serialization in plan (values already redacted above).
 		newStateJSON, err := newState.ToJSON()
 		if err != nil {
-			return nil, fmt.Errorf("%s: cannot serialize state: %w", node, err)
+			return nil, safeerr.Errorf("%s: cannot serialize state: %w", config.ResourceKey(node), err)
 		}
 
 		e := deployplan.PlanEntry{

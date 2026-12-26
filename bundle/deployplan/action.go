@@ -63,6 +63,15 @@ var actionOrder = map[ActionType]int{
 	Delete:    5,
 }
 
+// SafeString implements safeerr.SafeStringer: a saved plan can carry any action
+// string, so only the actions defined above are reported to telemetry.
+func (a ActionType) SafeString() string {
+	if _, ok := actionOrder[a]; !ok || a == Undefined {
+		return "*"
+	}
+	return string(a)
+}
+
 // AppliedLine renders the user-facing line reporting that action has been applied
 // to resourceKey, e.g. "Created jobs.foo". The past-tense verb is the action name
 // plus "d" (create->Created, delete->Deleted, ...), capitalized to match the

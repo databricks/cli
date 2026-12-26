@@ -66,3 +66,10 @@ func TestRemovedFromStateLine(testingT *testing.T) {
 		})
 	}
 }
+
+func TestActionTypeSafeString(t *testing.T) {
+	assert.Equal(t, "create", deployplan.Create.SafeString())
+	assert.Equal(t, "*", deployplan.Undefined.SafeString())
+	// A saved plan is a file the user can edit, so an unknown action is not reported.
+	assert.Equal(t, "*", deployplan.ActionType("alice@example.com").SafeString())
+}

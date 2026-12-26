@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/cmdio"
@@ -16,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -83,12 +85,12 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		ctx := nodeContext(ctx, resourceKey)
 		entry, err := plan.WriteLockEntry(resourceKey)
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: %w", resourceKey, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: %w", config.ResourceKey(resourceKey), err))
 			return false
 		}
 
 		if entry == nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: node not in graph", resourceKey))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: node not in graph", config.ResourceKey(resourceKey)))
 			return false
 		}
 
@@ -100,30 +102,30 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		entry.Attempted = true
 
 		action := entry.Action
-		errorPrefix := fmt.Sprintf("cannot %s %s", action, resourceKey)
+		errorPrefix := safeerr.Sprintf("cannot %s %s", action, config.ResourceKey(resourceKey))
 
 		if action == deployplan.Undefined {
-			logdiag.LogError(ctx, fmt.Errorf("cannot deploy %s: unknown action %q", resourceKey, action))
+			logdiag.LogError(ctx, safeerr.Errorf("cannot deploy %s: unknown action %q", config.ResourceKey(resourceKey), action))
 			return false
 		}
 
 		// If a dependency failed, report and skip execution for this node by returning false
 		if failedDependency != nil {
 			if action != deployplan.Skip {
-				logdiag.LogError(ctx, fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: dependency failed: %s", errorPrefix, config.ResourceKey(*failedDependency)))
 			}
 			return false
 		}
 
 		// Stop resource CRUD once recording state with DMS has failed.
 		if err := b.StateDB.RecordingError(); err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 			return false
 		}
 
 		adapter, err := b.getAdapterForKey(resourceKey)
 		if adapter == nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: cannot get adapter: %w", errorPrefix, err))
 			return false
 		}
 
@@ -158,7 +160,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				err = d.Destroy(ctx, &b.StateDB, entry)
 			}
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
 			// A state-only delete performs no backend operation, so it is neither recorded nor
@@ -184,12 +186,12 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			// Get the cached StructVar to check for unresolved refs and get value
 			sv, ok := b.StateCache.Load(resourceKey)
 			if !ok {
-				logdiag.LogError(ctx, fmt.Errorf("%s: internal error: missing cached StructVar", errorPrefix))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: missing cached StructVar", errorPrefix))
 				return false
 			}
 
 			if len(sv.Refs) > 0 {
-				logdiag.LogError(ctx, fmt.Errorf("%s: unresolved references: %s", errorPrefix, jsonDump(sv.Refs)))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: unresolved references: %s", errorPrefix, jsonDump(sv.Refs)))
 				return false
 			}
 
@@ -207,7 +209,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				}
 				action = downgraded
 				entry.Action = action
-				errorPrefix = fmt.Sprintf("cannot %s %s", action, resourceKey)
+				errorPrefix = safeerr.Sprintf("cannot %s %s", action, config.ResourceKey(resourceKey))
 			}
 
 			// Success is recorded by the state writes inside Deploy, so a recreate reports
@@ -244,13 +246,13 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {
-				logdiag.LogError(ctx, fmt.Errorf("%s: internal error: missing entry in state after deploy", errorPrefix))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: missing entry in state after deploy", errorPrefix))
 				return false
 			}
 
 			err = d.refreshRemoteState(ctx, id)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: failed to read remote state: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: failed to read remote state: %w", errorPrefix, err))
 				return false
 			}
 			b.RemoteStateCache.Store(resourceKey, d.RemoteState)
@@ -460,13 +462,13 @@ func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) s
 // failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
 // since "cannot create" would say it does not exist. The summary still counts it as failed: the
 // next deploy finishes it. action is the action that ran: a recreate's partial step is its create.
-func applyError(errorPrefix string, action deployplan.ActionType, resourceKey string, err error) error {
+func applyError(errorPrefix safeerr.Message, action deployplan.ActionType, resourceKey string, err error) error {
 	if _, stepFailed := errors.AsType[*stepFailedError](err); !stepFailed {
-		return fmt.Errorf("%s: %w", errorPrefix, err)
+		return safeerr.Errorf("%s: %w", errorPrefix, err)
 	}
 	done := "updated"
 	if action == deployplan.Create || action == deployplan.Recreate {
 		done = "created"
 	}
-	return fmt.Errorf("%s %s, but %w", done, resourceKey, err)
+	return safeerr.Errorf("%s %s, but %w", safeerr.Safe(done), config.ResourceKey(resourceKey), err)
 }

@@ -71,10 +71,6 @@ func (n *normalizer) warn(offset int64, summary string) {
 	})
 }
 
-func (n *normalizer) errorf(format string, args ...any) {
-	n.diags = n.diags.Extend(diag.Errorf(format, args...))
-}
-
 // mismatch warns that src isn't of the expected kind and drops it.
 func (n *normalizer) mismatch(expected jsonKind, src *jsonValue) (any, bool) {
 	n.warn(src.offset, fmt.Sprintf("expected %s, found %s", expected, src.kind))
@@ -132,7 +128,7 @@ func (n *normalizer) value(typ JSONType, ref string, src *jsonValue) (any, bool)
 	case JSONTypeAny:
 		return src.any(), true
 	default:
-		n.errorf("unsupported climod type %q at %s", typ, n.pathString())
+		n.diags = n.diags.Extend(diag.Errorf("unsupported climod type %q at %s", typ, n.pathString()))
 		return nil, false
 	}
 }
@@ -140,7 +136,7 @@ func (n *normalizer) value(typ JSONType, ref string, src *jsonValue) (any, bool)
 func (n *normalizer) object(schema string, src *jsonValue) (any, bool) {
 	s, ok := n.mapping.Schemas[schema]
 	if !ok {
-		n.errorf("climod mapping has no schema %q", schema)
+		n.diags = n.diags.Extend(diag.Errorf("climod mapping has no schema %q", schema))
 		return nil, false
 	}
 	if src.kind != jsonMap {
