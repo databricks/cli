@@ -30,6 +30,9 @@ func (m *validateVolumePath) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 		{b.Config.Workspace.FilePath, "workspace.file_path", structpath.NewPath(nil, "workspace", "file_path")},
 		{b.Config.Workspace.StatePath, "workspace.state_path", structpath.NewPath(nil, "workspace", "state_path")},
 		{b.Config.Workspace.ResourcePath, "workspace.resource_path", structpath.NewPath(nil, "workspace", "resource_path")},
+		// A relative artifact_path used to get "/Workspace" glued on as text, so "my/artifacts"
+		// went to "/Workspacemy/artifacts", a root folder only an admin can create.
+		{b.Config.Workspace.ArtifactPath, "workspace.artifact_path", structpath.NewPath(nil, "workspace", "artifact_path")},
 	}
 
 	// Check each path
@@ -60,7 +63,7 @@ func (m *validateVolumePath) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 			continue
 		}
 
-		if strings.HasPrefix(check.path, "/Volumes/") {
+		if check.configName != "workspace.artifact_path" && strings.HasPrefix(check.path, "/Volumes/") {
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
 				Summary:   fmt.Sprintf("%s %s starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", check.configName, check.path),

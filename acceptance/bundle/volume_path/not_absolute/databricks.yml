@@ -24,6 +24,15 @@ targets:
   relative_state:
     workspace:
       state_path: relative/state
+  relative_artifact:
+    workspace:
+      artifact_path: relative/artifacts
+  scheme_artifact:
+    workspace:
+      artifact_path: dbfs:/my/artifacts
+  volume_artifact:
+    workspace:
+      artifact_path: /Volumes/main/default/artifacts
   relative_resource:
     workspace:
       resource_path: relative/resources

@@ -72,7 +72,7 @@ Found 1 error
 >>> musterr [CLI] bundle validate -t relative_resource
 Error: workspace.resource_path relative/resources is not an absolute path: it must start with /
   at workspace.resource_path
-  in databricks.yml:29:22
+  in databricks.yml:38:22
 
 For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
 
@@ -83,6 +83,51 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/relative_resource
 
 Found 1 error
+
+=== relative_artifact
+
+>>> musterr [CLI] bundle validate -t relative_artifact
+Error: workspace.artifact_path relative/artifacts is not an absolute path: it must start with /
+  at workspace.artifact_path
+  in databricks.yml:29:22
+
+For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
+
+Name: test-bundle
+Target: relative_artifact
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/relative_artifact
+
+Found 1 error
+
+=== scheme_artifact
+
+>>> musterr [CLI] bundle validate -t scheme_artifact
+Error: workspace.artifact_path dbfs:/my/artifacts is not an absolute path: it must start with /
+  at workspace.artifact_path
+  in databricks.yml:32:22
+
+For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
+
+Name: test-bundle
+Target: scheme_artifact
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/scheme_artifact
+
+Found 1 error
+
+=== volume_artifact
+
+>>> [CLI] bundle validate -t volume_artifact
+Name: test-bundle
+Target: volume_artifact
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/volume_artifact
+
+Validation OK!
 
 === absolute_root_from_variable
 

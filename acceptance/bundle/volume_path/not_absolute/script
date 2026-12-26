@@ -1,8 +1,11 @@
 # The workspace API rejects a path that does not start with "/", so validate rejects it without a request.
-for target in relative_root home_root_from_variable relative_file relative_state relative_resource; do
+for target in relative_root home_root_from_variable relative_file relative_state relative_resource relative_artifact scheme_artifact; do
   title "$target"
   trace musterr $CLI bundle validate -t $target
 done
+
+title "volume_artifact"
+trace $CLI bundle validate -t volume_artifact
 
 title "absolute_root_from_variable"
 trace $CLI bundle validate -t absolute_root_from_variable
