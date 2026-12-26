@@ -252,8 +252,8 @@ func (c *checker) checkProgressBeforeWait(fn *ast.FuncDecl, method string, repor
 // lastOps returns the operations that end stmts: those of the last statement that makes one, on
 // each of its branches.
 func (c *checker) lastOps(stmts []ast.Stmt) []op {
-	for i := len(stmts) - 1; i >= 0; i-- {
-		if ops := c.stmtLast(stmts[i]); len(ops) > 0 {
+	for _, stmt := range slices.Backward(stmts) {
+		if ops := c.stmtLast(stmt); len(ops) > 0 {
 			return ops
 		}
 	}
@@ -309,10 +309,10 @@ func (c *checker) clausesLast(body *ast.BlockStmt) []op {
 // exprLast returns the last operation the calls in n make, in the order they run.
 func (c *checker) exprLast(n ast.Node) []op {
 	calls := callsInOrder(n, false)
-	for i := len(calls) - 1; i >= 0; i-- {
-		if ops := c.callLast(calls[i]); len(ops) > 0 {
+	for _, call := range slices.Backward(calls) {
+		if ops := c.callLast(call); len(ops) > 0 {
 			for j := range ops {
-				ops[j].at = calls[i]
+				ops[j].at = call
 			}
 			return ops
 		}
@@ -333,8 +333,8 @@ func (c *checker) callLast(call *ast.CallExpr) []op {
 	}
 	// A call that runs the functions it is passed, as retry.With and WaitCapped do, ends with what
 	// the last of them ends with.
-	for i := len(call.Args) - 1; i >= 0; i-- {
-		switch arg := call.Args[i].(type) {
+	for _, arg := range slices.Backward(call.Args) {
+		switch arg := arg.(type) {
 		case *ast.FuncLit:
 			return c.lastOps(arg.Body.List)
 		default:
@@ -536,8 +536,8 @@ func callsInOrder(n ast.Node, intoLiterals bool) []*ast.CallExpr {
 }
 
 func lastFuncLit(call *ast.CallExpr) *ast.FuncLit {
-	for i := len(call.Args) - 1; i >= 0; i-- {
-		if lit, ok := call.Args[i].(*ast.FuncLit); ok {
+	for _, arg := range slices.Backward(call.Args) {
+		if lit, ok := arg.(*ast.FuncLit); ok {
 			return lit
 		}
 	}
@@ -545,9 +545,8 @@ func lastFuncLit(call *ast.CallExpr) *ast.FuncLit {
 }
 
 func takesWorkspaceClient(fn *types.Func) bool {
-	params := fn.Signature().Params()
-	for i := range params.Len() {
-		if strings.HasSuffix(params.At(i).Type().String(), "databricks-sdk-go.WorkspaceClient") {
+	for param := range fn.Signature().Params().Variables() {
+		if strings.HasSuffix(param.Type().String(), "databricks-sdk-go.WorkspaceClient") {
 			return true
 		}
 	}
