@@ -63,8 +63,8 @@ func ParseMarkers(config string) ([]Marker, error) {
 		if markerTokenRe().MatchString(m[4]) {
 			return nil, fmt.Errorf("line %d: two markers on one line: %s", i+1, line)
 		}
-		// A marker after a comment or a bare "-" has no field: ADD would insert at the comment's
-		// indent and CHANGE_TO has no value to change.
+		// A marker on a line with no key, such as a comment-only line or a bare "-", has no field:
+		// ADD would insert at the comment's indent and CHANGE_TO has no value to change.
 		if !valueRe().MatchString(strings.TrimRight(line[:markerRe().FindStringIndex(line)[0]], " ")) {
 			return nil, fmt.Errorf("line %d: a marker needs a \"key:\" or \"- value\" line: %s", i+1, line)
 		}
