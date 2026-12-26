@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -153,6 +154,11 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	// Normalize dynamic configuration tree according to configuration type.
 	v, normalizeDiags := convert.Normalize(r, v)
 	diags = diags.Extend(normalizeDiags)
+
+	// After normalization, so that .inf in a string field, which becomes "+Inf", is accepted.
+	if floatDiags := NonFiniteFloatErrors(v); floatDiags.HasError() {
+		return nil, diags.Extend(floatDiags)
+	}
 
 	// Convert normalized configuration tree to typed configuration.
 	err = r.updateWithDynamicValue(v)
@@ -626,6 +632,26 @@ func scalarTargetsError(v dyn.Value) diag.Diagnostics {
 	case dyn.KindInvalid, dyn.KindNil, dyn.KindMap, dyn.KindSequence:
 	}
 	return nil
+}
+
+// NonFiniteFloatErrors rejects infinite and NaN numbers, such as the YAML values .inf and .nan
+// or a string like "inf" resolved into a numeric field. JSON has no form for them, so a bundle
+// holding one could not be printed with -o json or sent to the API.
+func NonFiniteFloatErrors(v dyn.Value) diag.Diagnostics {
+	var diags diag.Diagnostics
+	_ = dyn.WalkReadOnly(v, func(p dyn.Path, v dyn.Value) error {
+		f, ok := v.AsFloat()
+		if ok && (math.IsInf(f, 0) || math.IsNaN(f)) {
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   fmt.Sprintf("%v is not supported: numbers must be finite", f),
+				Locations: v.Locations(),
+				Paths:     dyn.ToStructPaths(p),
+			})
+		}
+		return nil
+	})
+	return diags
 }
 
 // rewriteShorthands performs lightweight rewriting of the configuration

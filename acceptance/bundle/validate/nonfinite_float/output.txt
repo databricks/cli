@@ -1,38 +1,120 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
+Error: +Inf is not supported: numbers must be finite
+  at variables.ratio.default
+  in databricks.yml:6:14
+
+Error: NaN is not supported: numbers must be finite
+  at resources.jobs.j.job_clusters[0].new_cluster.azure_attributes.spot_bid_max_price
+  in databricks.yml:19:35
+
+
+Found 2 errors
+
+>>> musterr [CLI] bundle validate -o json
+Error: +Inf is not supported: numbers must be finite
+  at variables.ratio.default
+  in databricks.yml:6:14
+
+Error: NaN is not supported: numbers must be finite
+  at resources.jobs.j.job_clusters[0].new_cluster.azure_attributes.spot_bid_max_price
+  in databricks.yml:19:35
+
+{}
+
+>>> musterr [CLI] bundle summary -o json
+Error: +Inf is not supported: numbers must be finite
+  at variables.ratio.default
+  in databricks.yml:6:14
+
+Error: NaN is not supported: numbers must be finite
+  at resources.jobs.j.job_clusters[0].new_cluster.azure_attributes.spot_bid_max_price
+  in databricks.yml:19:35
+
+
+>>> musterr [CLI] bundle plan
+Error: +Inf is not supported: numbers must be finite
+  at variables.ratio.default
+  in databricks.yml:6:14
+
+Error: NaN is not supported: numbers must be finite
+  at resources.jobs.j.job_clusters[0].new_cluster.azure_attributes.spot_bid_max_price
+  in databricks.yml:19:35
+
+
+>>> musterr [CLI] bundle validate
+Error: +Inf is not supported: numbers must be finite
+  at resources.model_serving_endpoints.e.telemetry_config.inference_table_config.sampling_fraction
+  in databricks.yml:15:30
+
 Name: test-bundle
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Validation OK!
+Found 1 error
 
 >>> musterr [CLI] bundle validate -o json
-Error: json: unsupported value: NaN
+Error: +Inf is not supported: numbers must be finite
+  at resources.model_serving_endpoints.e.telemetry_config.inference_table_config.sampling_fraction
+  in databricks.yml:15:30
+
+{
+  "bundle": {
+    "environment": "default",
+    "git": {
+      "bundle_root_path": "."
+    },
+    "name": "test-bundle",
+    "target": "default"
+  },
+  "resources": {
+    "model_serving_endpoints": {
+      "e": {
+        "name": "e",
+        "telemetry_config": {
+          "inference_table_config": {
+            "sampling_fraction": "${var.fraction}"
+          }
+        }
+      }
+    }
+  },
+  "sync": {
+    "paths": [
+      "."
+    ]
+  },
+  "variables": {
+    "fraction": {
+      "default": "inf",
+      "value": "inf"
+    }
+  },
+  "workspace": {
+    "artifact_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts",
+    "current_user": {
+      "domain_friendly_name": "[USERNAME]",
+      "id": "[USERID]",
+      "short_name": "[USERNAME]",
+      "userName": "[USERNAME]"
+    },
+    "file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+    "resource_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/resources",
+    "root_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default",
+    "state_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
+  }
+}
 
 >>> musterr [CLI] bundle summary -o json
-Error: json: unsupported value: NaN
+Error: +Inf is not supported: numbers must be finite
+  at resources.model_serving_endpoints.e.telemetry_config.inference_table_config.sampling_fraction
+  in databricks.yml:15:30
+
 
 >>> musterr [CLI] bundle plan
-Error: reading config: resources.jobs.j: cannot serialize state: json: error calling MarshalJSON for type *jobs.JobSettings: json: error calling MarshalJSON for type *jobs.JobCluster: json: error calling MarshalJSON for type *compute.ClusterSpec: json: error calling MarshalJSON for type *compute.AzureAttributes: json: unsupported value: NaN
-
-
->>> [CLI] bundle validate
-Name: test-bundle
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-
-Validation OK!
-
->>> musterr [CLI] bundle validate -o json
-Error: json: unsupported value: +Inf
-
->>> musterr [CLI] bundle summary -o json
-Error: json: unsupported value: +Inf
-
->>> musterr [CLI] bundle plan
-Error: reading config: resources.model_serving_endpoints.e: cannot serialize state: json: error calling MarshalJSON for type *serving.CreateServingEndpoint: json: error calling MarshalJSON for type *serving.TelemetryConfig: json: error calling MarshalJSON for type *serving.TelemetryInferenceTableConfig: json: unsupported value: +Inf
+Error: +Inf is not supported: numbers must be finite
+  at resources.model_serving_endpoints.e.telemetry_config.inference_table_config.sampling_fraction
+  in databricks.yml:15:30
 
