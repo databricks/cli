@@ -342,7 +342,10 @@ func newDeleteModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Functions drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*functions.FunctionInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListFunctionsIter(ctx, functions.ListFunctionsRequest{})
+				var listReq functions.ListFunctionsRequest
+				listReq.CatalogName = new(string)
+				listReq.SchemaName = new(string)
+				return c.ListFunctionsIter(ctx, listReq)
 			}
 			name := func(item *functions.FunctionInfo) *string { return item.Name }
 			id := func(item *functions.FunctionInfo) *string { return item.FullName }
@@ -512,7 +515,10 @@ func newGetModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Functions drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*functions.FunctionInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListFunctionsIter(ctx, functions.ListFunctionsRequest{})
+				var listReq functions.ListFunctionsRequest
+				listReq.CatalogName = new(string)
+				listReq.SchemaName = new(string)
+				return c.ListFunctionsIter(ctx, listReq)
 			}
 			name := func(item *functions.FunctionInfo) *string { return item.Name }
 			id := func(item *functions.FunctionInfo) *string { return item.FullName }
@@ -899,7 +905,10 @@ func newUpdateModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Functions drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*functions.FunctionInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListFunctionsIter(ctx, functions.ListFunctionsRequest{})
+				var listReq functions.ListFunctionsRequest
+				listReq.CatalogName = new(string)
+				listReq.SchemaName = new(string)
+				return c.ListFunctionsIter(ctx, listReq)
 			}
 			name := func(item *functions.FunctionInfo) *string { return item.Name }
 			id := func(item *functions.FunctionInfo) *string { return item.FullName }

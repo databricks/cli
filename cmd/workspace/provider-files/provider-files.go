@@ -322,7 +322,9 @@ func newDeleteModular() *cobra.Command {
 			sp.Update("No FILE_ID argument specified. Loading names for Provider Files drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*marketplaces.FileInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListFilesIter(ctx, marketplaces.ListFilesRequest{})
+				var listReq marketplaces.ListFilesRequest
+				listReq.FileParent = new(marketplaces.FileParent)
+				return c.ListFilesIter(ctx, listReq)
 			}
 			name := func(item *marketplaces.FileInfo) *string { return item.DisplayName }
 			id := func(item *marketplaces.FileInfo) *string { return item.Id }
@@ -475,7 +477,9 @@ func newGetModular() *cobra.Command {
 			sp.Update("No FILE_ID argument specified. Loading names for Provider Files drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*marketplaces.FileInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListFilesIter(ctx, marketplaces.ListFilesRequest{})
+				var listReq marketplaces.ListFilesRequest
+				listReq.FileParent = new(marketplaces.FileParent)
+				return c.ListFilesIter(ctx, listReq)
 			}
 			name := func(item *marketplaces.FileInfo) *string { return item.DisplayName }
 			id := func(item *marketplaces.FileInfo) *string { return item.Id }
@@ -655,6 +659,12 @@ func newListModular() *cobra.Command {
 			}
 		} else {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if listReq.FileParent == nil {
+			listReq.FileParent = new(marketplaces.FileParent)
 		}
 
 		if listLimit < 0 {

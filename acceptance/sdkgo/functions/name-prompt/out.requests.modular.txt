@@ -1,12 +1,24 @@
 {
   "method": "GET",
-  "path": "/api/2.1/unity-catalog/functions"
+  "path": "/api/2.1/unity-catalog/functions",
+  "q": {
+    "catalog_name": "",
+    "schema_name": ""
+  }
 }
 {
   "method": "GET",
-  "path": "/api/2.1/unity-catalog/functions"
+  "path": "/api/2.1/unity-catalog/functions",
+  "q": {
+    "catalog_name": "",
+    "schema_name": ""
+  }
 }
 {
   "method": "GET",
-  "path": "/api/2.1/unity-catalog/functions"
+  "path": "/api/2.1/unity-catalog/functions",
+  "q": {
+    "catalog_name": "",
+    "schema_name": ""
+  }
 }
