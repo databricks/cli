@@ -13,8 +13,9 @@
 // Retrier.Run with a poll that continues without writing, and functions named Wait*. Reads are SDK
 // Get*, List*, Read* and ClusterStatus* calls and DoRead. A call to a function of the package counts
 // as what that function and the functions passed to it do, and the reads in create and etag recovery
-// (recover*) decide whether a failed write landed, so they count as the write. Only the last statement of each branch counts as the end: a
-// wait that ends the method on some paths only is not found.
+// (recover*) decide whether a failed write landed, so they count as the write. The end is found on
+// each path through the last statements, including one that skips an if without an else; a path
+// that leaves through an earlier return is not followed, so a wait just before it is not found.
 //
 // Usage, from the repository root: go run -modfile=tools/go.mod ./tools/checkwaits [package]
 package main
