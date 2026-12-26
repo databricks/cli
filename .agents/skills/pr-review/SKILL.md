@@ -329,10 +329,12 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      its production hunk and check that the output changes where the note
      says. Otherwise, find the golden line that shows the behavior the note
      calls wrong, and check that the note or a script comment says what the
-     right output would be. For a test that asserts an invariant over existing
-     types or files, run a scratch positive control to see the check fire, and
-     compare the check with the walker or helper the repo already uses for
-     that traversal.
+     right output would be. Either way, check that the test's `Badness` notes
+     together name every wrong line in the golden, not only the first, so a
+     second cause does not stay unexplained. For a test that asserts an
+     invariant over existing types or files, run a scratch positive control
+     to see the check fire, and compare the check with the walker or helper
+     the repo already uses for that traversal.
    - When the change adds a branch, guard or wrapped return, or a new
      mechanism (batching, a lookup by index), break each one in turn in a
      scratch copy and rerun the package and the nearest acceptance
@@ -412,6 +414,15 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - One long script that walks many failure modes is hard to review:
      suggest splitting it by category, unless its sections share setup that
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
+   - A test whose PR description or script comment calls its output a bug or
+     known gap needs a `Badness` note, so the known bug is recorded; ask for
+     it as a nit. The note can be in the test's or a parent directory's
+     `test.toml` (`Badness` is inherited, but `out.test.toml` does not list
+     it), or in the script as `# Badness:` or `title "Badness: ..."`.
+   - When a PR adds a `Badness`, grep other tests of the same field or rule
+     for goldens that pin the same wrong value with no note. A scratch fix to
+     the rule, reverted afterwards, shows which goldens it would change. List
+     tests the PR doesn't touch in one line of the review body, not inline.
 10. **User-facing text.** Read every new or changed changelog fragment
     (`.nextchanges/`), error message, warning and help text. It should be
     short, accurate and written for users, follow `.nextchanges/README.md`
