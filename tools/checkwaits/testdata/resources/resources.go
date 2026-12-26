@@ -146,3 +146,26 @@ func (r *SDKRead) DoCreate(ctx context.Context, config *State) (string, *State, 
 	_ = r.c.WaitGetClusterRunning()
 	return "id", nil, r.c.Get()
 }
+
+// RecoverIf recovers a failed create in an if: the path that skips it ends with the wait.
+type RecoverIf struct{ c *compute.ClustersAPI }
+
+func (r *RecoverIf) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	err := r.c.CreateAndWait()
+	if err != nil {
+		r.recoverCreate()
+	}
+	return "id", nil, err
+}
+
+func (r *RecoverIf) recoverCreate() { _ = r.c.Get() }
+
+// AndWaitFirst creates and waits in one call before reporting progress.
+type AndWaitFirst struct{ c *compute.ClustersAPI }
+
+func (r *AndWaitFirst) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	_ = r.c.CreateAndWait()
+	Progress(ctx, "id", config, "created")
+	_, _ = r.c.Create()
+	return "id", nil, nil
+}

@@ -19,3 +19,6 @@ func (w *WaitGetClusterRunning) GetWithTimeout(timeout time.Duration) error { re
 type LibrariesAPI struct{}
 
 func (a *LibrariesAPI) ClusterStatusByClusterId() error { return nil }
+
+// CreateAndWait stands in for a request and the wait for it in one call.
+func (a *ClustersAPI) CreateAndWait() error { return nil }

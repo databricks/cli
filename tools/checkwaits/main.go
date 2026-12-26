@@ -187,7 +187,7 @@ func check(dir, pattern string, allow map[string]string) ([]string, error) {
 				continue
 			}
 			method := recv.Obj().Name() + "." + fn.Name.Name
-			for _, last := range c.lastOps(fn.Body.List) {
+			for _, last := range c.bodyLast(fn.Body) {
 				switch last.kind {
 				case wait:
 					report(last.at, method+": ends with a wait", "%s ends with a wait (%s): call dresources.Pending instead, and let the framework wait", method, last.name)
@@ -251,40 +251,52 @@ func (c *checker) checkProgressBeforeWait(fn *ast.FuncDecl, method string, repor
 	}
 }
 
-// lastOps returns the operations that end stmts: those of the last statement that makes one, on
-// each of its branches.
-func (c *checker) lastOps(stmts []ast.Stmt) []op {
+// lastOps returns the operations that end stmts, on each path: those of the last statement that
+// makes one, and of the statements before it while some path through it makes none (an if without
+// an else, a switch without a default). It also reports whether every path makes one.
+func (c *checker) lastOps(stmts []ast.Stmt) ([]op, bool) {
+	var ops []op
 	for _, stmt := range slices.Backward(stmts) {
-		if ops := c.stmtLast(stmt); len(ops) > 0 {
-			return ops
+		last, all := c.stmtLast(stmt)
+		ops = append(ops, last...)
+		if all {
+			return ops, true
 		}
 	}
-	return nil
+	return ops, false
 }
 
-func (c *checker) stmtLast(s ast.Stmt) []op {
+func (c *checker) stmtLast(s ast.Stmt) ([]op, bool) {
 	switch s := s.(type) {
 	case *ast.BlockStmt:
 		return c.lastOps(s.List)
 	case *ast.IfStmt:
-		ops := c.lastOps(s.Body.List)
+		ops, all := c.lastOps(s.Body.List)
 		if s.Else != nil {
-			ops = append(ops, c.stmtLast(s.Else)...)
+			elseOps, elseAll := c.stmtLast(s.Else)
+			ops = append(ops, elseOps...)
+			all = all && elseAll
+		} else {
+			all = false
 		}
-		if len(ops) > 0 {
-			return ops
+		if all {
+			return ops, true
 		}
-		if ops := c.exprLast(s.Cond); len(ops) > 0 {
-			return ops
+		// A path whose branch makes none ends with the condition, or what comes before it.
+		if cond := c.exprLast(s.Cond); len(cond) > 0 {
+			return append(ops, cond...), true
 		}
 		if s.Init != nil {
-			return c.stmtLast(s.Init)
+			init, initAll := c.stmtLast(s.Init)
+			return append(ops, init...), initAll
 		}
-		return nil
+		return ops, false
 	case *ast.ForStmt:
-		return c.lastOps(s.Body.List)
+		ops := c.bodyLast(s.Body)
+		return ops, len(ops) > 0
 	case *ast.RangeStmt:
-		return c.lastOps(s.Body.List)
+		ops := c.bodyLast(s.Body)
+		return ops, len(ops) > 0
 	case *ast.SwitchStmt:
 		return c.clausesLast(s.Body)
 	case *ast.TypeSwitchStmt:
@@ -292,20 +304,30 @@ func (c *checker) stmtLast(s ast.Stmt) []op {
 	case *ast.LabeledStmt:
 		return c.stmtLast(s.Stmt)
 	case *ast.DeferStmt, *ast.GoStmt, *ast.SelectStmt:
-		return nil
+		return nil, false
 	default:
-		return c.exprLast(s)
+		ops := c.exprLast(s)
+		return ops, len(ops) > 0
 	}
 }
 
-func (c *checker) clausesLast(body *ast.BlockStmt) []op {
+func (c *checker) bodyLast(body *ast.BlockStmt) []op {
+	ops, _ := c.lastOps(body.List)
+	return ops
+}
+
+func (c *checker) clausesLast(body *ast.BlockStmt) ([]op, bool) {
 	var ops []op
+	all, hasDefault := true, false
 	for _, clause := range body.List {
 		if cc, ok := clause.(*ast.CaseClause); ok {
-			ops = append(ops, c.lastOps(cc.Body)...)
+			clauseOps, clauseAll := c.lastOps(cc.Body)
+			ops = append(ops, clauseOps...)
+			all = all && clauseAll
+			hasDefault = hasDefault || cc.List == nil
 		}
 	}
-	return ops
+	return ops, all && hasDefault
 }
 
 // exprLast returns the last operation the calls in n make, in the order they run.
@@ -329,7 +351,7 @@ func (c *checker) callLast(call *ast.CallExpr) []op {
 		return []op{{kind: k, name: name}}
 	}
 	if lit, ok := call.Fun.(*ast.FuncLit); ok {
-		return c.lastOps(lit.Body.List)
+		return c.bodyLast(lit.Body)
 	}
 	if decl := c.localDecl(call); decl != nil {
 		if ops := c.declLast(decl); len(ops) > 0 {
@@ -341,7 +363,7 @@ func (c *checker) callLast(call *ast.CallExpr) []op {
 	for _, arg := range slices.Backward(call.Args) {
 		switch arg := arg.(type) {
 		case *ast.FuncLit:
-			return c.lastOps(arg.Body.List)
+			return c.bodyLast(arg.Body)
 		default:
 			if decl := c.funcValueDecl(arg); decl != nil {
 				return c.declLast(decl)
@@ -362,7 +384,7 @@ func (c *checker) declLast(decl *ast.FuncDecl) []op {
 		return nil
 	}
 	c.visiting[decl] = true
-	ops := c.lastOps(decl.Body.List)
+	ops := c.bodyLast(decl.Body)
 	delete(c.visiting, decl)
 	c.lastMemo[decl] = ops
 	return slices.Clone(ops)
@@ -382,6 +404,10 @@ func (c *checker) seq(decl *ast.FuncDecl) []op {
 	for _, call := range callsInOrder(decl.Body, true) {
 		k, name := c.classify(call)
 		if k != none {
+			if k == wait && strings.HasSuffix(name, "AndWait") {
+				// The request and the wait for it in one call.
+				ops = append(ops, op{kind: write, name: name, at: call})
+			}
 			ops = append(ops, op{kind: k, name: name, at: call})
 			continue
 		}
