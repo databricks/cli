@@ -41,9 +41,11 @@ type node struct {
 	args   []binding
 }
 
-// group is the rules of one file, and the lets and effects they use; it is one generated function.
+// group is the rules of its files, and the lets and effects they use; it is one generated
+// function. A file that no //spec:group names is a group of its own.
 type group struct {
 	name  string
+	files []string
 	nodes map[string]*node
 	raw   map[string]binding
 	// usesEffects is set when a rule of the group creates an effect per entry.
@@ -55,30 +57,43 @@ type generator struct {
 	imports map[string]string
 	// named holds the lets and effects by name; they are shared by the groups, and each computes
 	// those its rules use.
-	named      map[string]*rule
-	namedOrder map[string]int
-	used       map[string]bool
+	named map[string]*rule
+	used  map[string]bool
 }
 
 func generate(dir string) ([]byte, error) {
-	rules, err := parseRules(dir)
+	rules, decls, err := parseRules(dir)
 	if err != nil {
 		return nil, err
 	}
-	g := &generator{schema: newSchema(), imports: map[string]string{}, named: map[string]*rule{}, namedOrder: map[string]int{}, used: map[string]bool{}}
+	g := &generator{schema: newSchema(), imports: map[string]string{}, named: map[string]*rule{}, used: map[string]bool{}}
 	var groups []*group
-	byName := map[string]*group{}
-	for i, r := range rules {
+	declared := map[string]bool{}
+	files := map[string]bool{}
+	for _, r := range rules {
+		files[r.file] = true
+	}
+	for _, d := range decls {
+		for _, f := range d.files {
+			if !files[f] {
+				return nil, fmt.Errorf("//spec:group %s: no rules in %s.go", d.name, f)
+			}
+			declared[f] = true
+		}
+		groups = append(groups, &group{name: d.name, files: d.files, nodes: map[string]*node{}, raw: map[string]binding{}})
+	}
+	own := map[string]bool{}
+	for _, r := range rules {
 		if r.kind == kindLet || r.kind == kindEffect {
 			g.named[r.fn] = r
-			g.namedOrder[r.fn] = i * 1000
 			continue
 		}
-		if byName[r.group] == nil {
-			byName[r.group] = &group{name: r.group, nodes: map[string]*node{}, raw: map[string]binding{}}
-			groups = append(groups, byName[r.group])
+		if !declared[r.file] && !own[r.file] {
+			own[r.file] = true
+			groups = append(groups, &group{name: groupFunc(r.file), files: []string{r.file}, nodes: map[string]*node{}, raw: map[string]binding{}})
 		}
 	}
+	slices.SortStableFunc(groups, func(a, b *group) int { return strings.Compare(a.name, b.name) })
 	for _, gr := range groups {
 		if err := g.addNodes(gr, rules); err != nil {
 			return nil, err
@@ -132,15 +147,25 @@ func generate(dir string) ([]byte, error) {
 	return format.Source(out.Bytes())
 }
 
+// orderOf is the position of rule r in the group: the order of the group's files, then the
+// order in the file. A let or an effect from another file comes after them.
+func (gr *group) orderOf(r *rule) int {
+	i := slices.Index(gr.files, r.file)
+	if i < 0 {
+		i = len(gr.files)
+	}
+	return i*1_000_000 + r.index*1000
+}
+
 func (g *generator) addNodes(gr *group, rules []*rule) error {
-	for i, r := range rules {
-		if r.group != gr.name {
+	for _, r := range rules {
+		if !slices.Contains(gr.files, r.file) || r.kind == kindLet || r.kind == kindEffect {
 			continue
 		}
 		switch r.kind {
 		case kindCheck, kindDefault, kindRewrite, kindSet:
 			if len(r.targets) == 0 {
-				if err := gr.addNode(r, "check "+r.fn, nil, i*1000); err != nil {
+				if err := gr.addNode(r, "check "+r.fn, nil, gr.orderOf(r)); err != nil {
 					return err
 				}
 				continue
@@ -156,7 +181,7 @@ func (g *generator) addNodes(gr *group, rules []*rule) error {
 				} else if mapValueAbove(f) {
 					return r.errorf("cannot write %s: a map above it holds values, not pointers", t)
 				}
-				if err := gr.addNode(r, id, f, i*1000+j); err != nil {
+				if err := gr.addNode(r, id, f, gr.orderOf(r)+j); err != nil {
 					return err
 				}
 				if r.kind == kindSet && (gr.nodes["default "+t] != nil || gr.nodes["rewrite "+t] != nil) {
@@ -167,7 +192,7 @@ func (g *generator) addNodes(gr *group, rules []*rule) error {
 			if !hasBundleField(r.output) {
 				return r.errorf("bundle.Bundle has no field %s", r.output)
 			}
-			if err := gr.addNode(r, "output "+r.output, nil, i*1000); err != nil {
+			if err := gr.addNode(r, "output "+r.output, nil, gr.orderOf(r)); err != nil {
 				return err
 			}
 		}
@@ -228,10 +253,17 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 			}
 			id := namedID(nr)
 			if gr.nodes[id] == nil {
-				if err := gr.addNode(nr, id, nil, g.namedOrder[name]); err != nil {
+				if err := gr.addNode(nr, id, nil, gr.orderOf(nr)); err != nil {
 					return nil, err
 				}
 				added = append(added, gr.nodes[id])
+			}
+			// An effect is declared as early as its arguments allow, so that it can start early; a let
+			// just before the first rule that reads it.
+			if nr.kind == kindEffect {
+				gr.nodes[id].order = -1
+			} else {
+				gr.nodes[id].order = min(gr.nodes[id].order, n.order-1)
 			}
 			g.used[name] = true
 			gr.wait(n, id)
@@ -287,11 +319,12 @@ func (g *generator) bindInline(gr *group, n *node, er *rule) (*node, []*node, er
 			nr := g.named[b.effect]
 			id := namedID(nr)
 			if gr.nodes[id] == nil {
-				if err := gr.addNode(nr, id, nil, g.namedOrder[b.effect]); err != nil {
+				if err := gr.addNode(nr, id, nil, gr.orderOf(nr)); err != nil {
 					return nil, nil, err
 				}
 				added = append(added, gr.nodes[id])
 			}
+			gr.nodes[id].order = -1
 			g.used[b.effect] = true
 			gr.wait(n, id)
 		case b.field != nil:
@@ -480,7 +513,7 @@ func (gr *group) sort() ([]*node, error) {
 	for len(out) < len(gr.nodes) {
 		var next *node
 		for _, n := range gr.nodes {
-			if done[n.id] || (next != nil && n.order > next.order) {
+			if done[n.id] || (next != nil && (n.order > next.order || n.order == next.order && n.id > next.id)) {
 				continue
 			}
 			ready := true
@@ -519,7 +552,7 @@ func groupFunc(name string) string {
 }
 
 func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
-	fn := groupFunc(gr.name)
+	fn := gr.name
 	var body bytes.Buffer
 	usesRoot, usesEffects := len(gr.raw) > 0, gr.usesEffects
 	for _, name := range slices.Sorted(maps.Keys(gr.raw)) {
@@ -532,7 +565,7 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 		} else {
 			line(&body, "// %s", n.id)
 		}
-		usesRoot = usesRoot || n.target != nil || slices.ContainsFunc(n.args, func(b binding) bool { return b.field != nil })
+		usesRoot = usesRoot || n.target != nil || n.rule.second == "diag.Diagnostics" || slices.ContainsFunc(n.args, func(b binding) bool { return b.field != nil })
 		switch n.rule.kind {
 		case kindLet:
 			g.emitLet(&body, n)
@@ -551,7 +584,7 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 			return err
 		}
 	}
-	line(w, "\n// %s applies the rules of %s.go, each after the values it reads.\nfunc %s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", fn, gr.name, fn)
+	line(w, "\n// %s applies the rules of %s.go, each after the values it reads.\nfunc %s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", fn, strings.Join(gr.files, ".go, "), fn)
 	if usesRoot {
 		line(w, "r := &b.Config")
 	}
@@ -584,7 +617,7 @@ func (g *generator) emitLet(w *bytes.Buffer, n *node) {
 	name := namedVar(n.rule)
 	call := fmt.Sprintf("%s(%s)", n.rule.fn, strings.Join(a.exprs, ", "))
 	if n.rule.second == "diag.Diagnostics" {
-		line(w, "%s, d := %s\ndiags = diags.Extend(d)\nif d.HasError() {\nreturn diags\n}", name, call)
+		line(w, "%s, d := %s\ndiags = diags.Extend(located(r, d))\nif d.HasError() {\nreturn diags\n}", name, call)
 	} else {
 		line(w, "%s := %s", name, call)
 	}
@@ -893,7 +926,7 @@ func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ ref
 	case "bool":
 		line(w, "if v, ok := %s; ok {\n%s = v\n} else {\n%s = %s\n}", call, target, target, g.zero(typ))
 	case "diag.Diagnostics":
-		line(w, "v, d := %s\ndiags = diags.Extend(d)\nif d.HasError() {\nreturn diags\n}\n%s = v", call, target)
+		line(w, "v, d := %s\ndiags = diags.Extend(located(r, d))\nif d.HasError() {\nreturn diags\n}\n%s = v", call, target)
 	}
 }
 

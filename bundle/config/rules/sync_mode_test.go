@@ -1,4 +1,4 @@
-package mutator_test
+package rules
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/libs/dbr"
@@ -16,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestApplySyncMode(t *testing.T) {
+func TestSyncMode(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("this test is not applicable on Windows because source-linked mode works only in the Databricks Workspace")
 	}
@@ -246,7 +245,7 @@ func TestApplySyncMode(t *testing.T) {
 			bundletest.SetLocation(b, "experimental.immutable_folder", []diag.Location{{File: "databricks.yml"}})
 			bundletest.SetLocation(b, "workspace.file_path", []diag.Location{{File: "databricks.yml"}})
 
-			diags := bundle.Apply(tt.ctx, b, mutator.ApplySyncMode())
+			diags := decide(tt.ctx, b)
 			if diags.HasError() && tt.expectedError == "" {
 				t.Fatalf("unexpected error: %v", diags)
 			}
@@ -277,7 +276,7 @@ func requireDiagnosticWithLocation(t *testing.T, diags diag.Diagnostics, severit
 	t.Fatalf("expected diagnostic %q, got %v", summary, diags)
 }
 
-func TestApplySyncModeDeprecatedSourceLinkedDeploymentLocations(t *testing.T) {
+func TestSyncModeDeprecatedSourceLinkedDeploymentLocations(t *testing.T) {
 	enabled := true
 	b := &bundle.Bundle{
 		SyncRootPath: "/Workspace/user.name@company.com",
@@ -289,11 +288,24 @@ func TestApplySyncModeDeprecatedSourceLinkedDeploymentLocations(t *testing.T) {
 	}
 	bundletest.SetLocation(b, "presets.source_linked_deployment", []diag.Location{{File: "databricks.yml", Line: 5}})
 
-	diags := bundle.Apply(dbr.MockRuntime(t.Context(), dbr.Environment{}), b, mutator.ApplySyncMode())
+	diags := decide(dbr.MockRuntime(t.Context(), dbr.Environment{}), b)
 	require.Len(t, diags, 2)
 
 	// The in-place warning points at the deprecated setting that enabled it.
 	assert.Equal(t, "source-linked deployment is available only in the Databricks Workspace", diags[1].Summary)
 	assert.Equal(t, "presets.source_linked_deployment", diags[1].Paths[0].String())
 	assert.Equal(t, []diag.Location{{File: "databricks.yml", Line: 5}}, diags[1].Locations)
+}
+
+// decide applies the sync mode rules to b as the generated code does: the decision on the values
+// as written, the mode written back, and the locations of the paths the diagnostics name.
+func decide(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var immutableFolder *bool
+	if b.Config.Experimental != nil {
+		immutableFolder = b.Config.Experimental.ImmutableFolder
+	}
+	w := b.Config.Workspace
+	d, diags := syncModeChoice(ctx, w.SyncMode, immutableFolder, b.Config.Presets.SourceLinkedDeployment, b.Config.Bundle.Mode, b.SyncRootPath, w.FilePath)
+	b.Config.Workspace.SyncMode = d.mode
+	return located(&b.Config, diags)
 }

@@ -39,8 +39,9 @@ type rule struct {
 	fn   string
 	pos  token.Position
 	kind string
-	// group is the file the rule is in, without .go: the rules of a file run together.
-	group string
+	// file is the file the rule is in, without .go; index its position among all rules.
+	file  string
+	index int
 	// targets of a default, a rewrite or a check: the rule applies to each.
 	targets []string
 	// output is the field of bundle.Bundle an output rule sets.
@@ -54,13 +55,21 @@ type rule struct {
 	sync bool
 }
 
-func parseRules(dir string) ([]*rule, error) {
+// groupDecl is a //spec:group directive: the files whose rules run together as one function, in
+// that order.
+type groupDecl struct {
+	name  string
+	files []string
+}
+
+func parseRules(dir string) ([]*rule, []groupDecl, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	fset := token.NewFileSet()
 	var rules []*rule
+	var decls []groupDecl
 	for _, e := range entries {
 		name := e.Name()
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "rules_generated.go" {
@@ -68,7 +77,24 @@ func parseRules(dir string) ([]*rule, error) {
 		}
 		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ParseComments)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		for _, cg := range f.Comments {
+			for _, c := range cg.List {
+				rest, ok := strings.CutPrefix(c.Text, "//spec:group ")
+				if !ok {
+					continue
+				}
+				groupName, files, ok := strings.Cut(rest, ":")
+				if !ok {
+					return nil, nil, fmt.Errorf("%s: //spec:group needs a name, a colon and files", fset.Position(c.Pos()))
+				}
+				d := groupDecl{name: strings.TrimSpace(groupName)}
+				for file := range strings.SplitSeq(files, ",") {
+					d.files = append(d.files, strings.TrimSpace(file))
+				}
+				decls = append(decls, d)
+			}
 		}
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -77,18 +103,19 @@ func parseRules(dir string) ([]*rule, error) {
 			}
 			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"))
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if r != nil {
+				r.index = len(rules)
 				rules = append(rules, r)
 			}
 		}
 	}
-	return rules, nil
+	return rules, decls, nil
 }
 
-func parseRule(fset *token.FileSet, fn *ast.FuncDecl, group string) (*rule, error) {
-	r := &rule{fn: fn.Name.Name, pos: fset.Position(fn.Pos()), group: group, args: map[string]string{}}
+func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error) {
+	r := &rule{fn: fn.Name.Name, pos: fset.Position(fn.Pos()), file: file, args: map[string]string{}}
 	for _, c := range fn.Doc.List {
 		directive, ok := strings.CutPrefix(c.Text, "//spec:")
 		if !ok {

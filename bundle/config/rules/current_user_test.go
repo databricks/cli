@@ -8,8 +8,10 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go"
 	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
@@ -40,7 +42,8 @@ func setupCurrentUserTest(t *testing.T) (*bundle.Bundle, *testserver.Server) {
 	server := testserver.New(t)
 	w := newCurrentUserTestClient(t, server.URL)
 
-	b := &bundle.Bundle{}
+	root := vfs.MustNew(t.TempDir())
+	b := &bundle.Bundle{BundleRoot: root, SyncRoot: root}
 	b.Config.Bundle = config.Bundle{Name: "test", Target: "dev"}
 	b.Config.Workspace.Host = server.URL
 	b.SetWorkpaceClient(w)
@@ -52,7 +55,7 @@ func TestCurrentUserRecordsScimRead(t *testing.T) {
 	b, server := setupCurrentUserTest(t)
 	testserver.AddDefaultHandlers(server)
 
-	diags := rules.Workspace(t.Context(), b)
+	diags := rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b)
 	require.NoError(t, diags.Error())
 	require.NotNil(t, b.Config.Workspace.CurrentUser)
 
@@ -66,19 +69,19 @@ func TestCurrentUserCacheHitRecordsNothing(t *testing.T) {
 	b, server := setupCurrentUserTest(t)
 	testserver.AddDefaultHandlers(server)
 
-	diags := rules.Workspace(t.Context(), b)
+	diags := rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b)
 	require.NoError(t, diags.Error())
 	assert.True(t, b.CurrentUserReadFromSCIM)
 
 	// A second bundle with the same fingerprint hits the cache: it records no
 	// read, so there is nothing for the deploy to measure.
-	b2 := &bundle.Bundle{}
+	b2 := &bundle.Bundle{BundleRoot: b.BundleRoot, SyncRoot: b.SyncRoot}
 	b2.Config.Bundle = config.Bundle{Name: "test", Target: "dev"}
 	b2.Config.Workspace.Host = b.Config.Workspace.Host
 	b2.SetWorkpaceClient(b.WorkspaceClient(t.Context()))
 	b2.Cache = cache.NewCache(t.Context(), "user", 30*time.Minute, &b2.Metrics)
 
-	diags = rules.Workspace(t.Context(), b2)
+	diags = rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b2)
 	require.NoError(t, diags.Error())
 	require.NotNil(t, b2.Config.Workspace.CurrentUser)
 
@@ -88,8 +91,8 @@ func TestCurrentUserCacheHitRecordsNothing(t *testing.T) {
 // A current user that is already set is not read again: neither the workspace client nor the
 // read runs, so a bundle without a client gets through.
 func TestCurrentUserThatIsSetIsNotRead(t *testing.T) {
-	b := newBundle(config.Workspace{})
-	diags := rules.Workspace(t.Context(), b)
+	b := newBundle(t, config.Workspace{})
+	diags := rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b)
 	require.NoError(t, diags.Error())
 	assert.False(t, b.CurrentUserReadFromSCIM)
 	assert.Nil(t, b.Tagging)
