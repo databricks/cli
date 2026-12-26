@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -116,12 +117,19 @@ func (r *ResourceVectorSearchEndpoint) DoCreate(ctx context.Context, config *vec
 	return config.Name, newVectorSearchEndpointRemote(info), nil
 }
 
-func (r *ResourceVectorSearchEndpoint) WaitAfterCreate(ctx context.Context, id string, config *vectorsearch.CreateEndpoint) (*VectorSearchEndpointRemote, error) {
-	info, err := r.client.VectorSearchEndpoints.WaitGetEndpointVectorSearchEndpointOnline(ctx, config.Name, 60*time.Minute, nil)
-	if err != nil {
-		return nil, err
+// Status reports an endpoint that is not online yet as pending. An offline one has failed.
+func (*ResourceVectorSearchEndpoint) Status(_ context.Context, remote *VectorSearchEndpointRemote) (ResourceStatus, error) {
+	if remote.EndpointStatus == nil {
+		return StatusPending, nil
 	}
-	return newVectorSearchEndpointRemote(info), nil
+	switch remote.EndpointStatus.State {
+	case vectorsearch.EndpointStatusStateOnline:
+		return StatusReady, nil
+	case vectorsearch.EndpointStatusStateOffline:
+		return StatusFailed, fmt.Errorf("vector search endpoint %s is %s: %s", remote.Name, remote.EndpointStatus.State, remote.EndpointStatus.Message)
+	default:
+		return StatusPending, nil
+	}
 }
 
 func (r *ResourceVectorSearchEndpoint) DoUpdate(ctx context.Context, id string, config *vectorsearch.CreateEndpoint, entry *PlanEntry) (*VectorSearchEndpointRemote, error) {

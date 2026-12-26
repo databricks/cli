@@ -55,7 +55,7 @@ func (d *ResourceDatabaseInstance) DoCreate(ctx context.Context, config *databas
 	if err != nil {
 		return "", nil, err
 	}
-	// The remote state is read back by the framework once WaitAfterCreate finds the instance ready.
+	// The remote state is read back by the framework once Status finds the instance available.
 	return instance.Name, nil, nil
 }
 
@@ -70,18 +70,13 @@ func (d *ResourceDatabaseInstance) DoUpdate(ctx context.Context, id string, conf
 	return nil, err
 }
 
-func (d *ResourceDatabaseInstance) WaitAfterCreate(ctx context.Context, id string, config *database.DatabaseInstance) (*database.DatabaseInstance, error) {
-	waiter := &database.WaitGetDatabaseInstanceDatabaseAvailable[database.DatabaseInstance]{
-		Response: config,
-		Name:     config.Name,
-		Poll: func(timeout time.Duration, callback func(*database.DatabaseInstance)) (*database.DatabaseInstance, error) {
-			return d.client.Database.WaitGetDatabaseInstanceDatabaseAvailable(ctx, config.Name, timeout, callback)
-		},
+// Status reports an instance that is not available yet as pending, as the SDK's waiter for its
+// create does.
+func (*ResourceDatabaseInstance) Status(_ context.Context, remote *database.DatabaseInstance) (ResourceStatus, error) {
+	if remote.State != database.DatabaseInstanceStateAvailable {
+		return StatusPending, nil
 	}
-
-	// _ is remoteState, should we return it here?
-	_, err := waiter.GetWithTimeout(20 * time.Minute)
-	return nil, err
+	return StatusReady, nil
 }
 
 func (d *ResourceDatabaseInstance) DoDelete(ctx context.Context, name string, _ *database.DatabaseInstance) error {

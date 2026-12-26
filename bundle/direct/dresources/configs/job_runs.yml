@@ -1,3 +1,6 @@
+# The timeout `bundle run` allows a run (bundle/run/jobs.go).
+settle_timeout: 24h
+
 # Every jobs.RunNow field is listed, so nothing the request carries is drift.
 # TestJobRunIgnoresEveryRequestField keeps the list in step with the SDK.
 # result_state is not in the list: comparing it against the remote is what

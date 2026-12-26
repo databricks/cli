@@ -273,8 +273,11 @@ func (r *goneAfterDeleteResource) DoDelete(ctx context.Context, id string, _ *em
 	return err
 }
 
-func (r *goneAfterDeleteResource) IsGone(remote *emptyIDState) bool {
-	return r.gone
+func (r *goneAfterDeleteResource) Status(_ context.Context, _ *emptyIDState) (dresources.ResourceStatus, error) {
+	if r.gone {
+		return dresources.StatusDeleting, nil
+	}
+	return dresources.StatusReady, nil
 }
 
 func (r *goneAfterDeleteResource) WaitAfterDelete(ctx context.Context, id string) error {

@@ -41,7 +41,8 @@ func (s *FakeWorkspace) DatabaseInstanceCreate(req Request) Response {
 
 	// set default fields:
 	databaseInstance.Uid = s.nextUUID()
-	databaseInstance.State = database.DatabaseInstanceStateAvailable
+	// Available from the first read after the create (see MapGetSettled).
+	databaseInstance.State = database.DatabaseInstanceStateStarting
 	databaseInstance.PgVersion = "PG_VERSION_16"
 	databaseInstance.EffectiveNodeCount = 1
 	databaseInstance.EffectiveRetentionWindowInDays = 7
@@ -74,6 +75,11 @@ func DatabaseInstanceMapGet(w *FakeWorkspace, collection map[string]database.Dat
 	}
 
 	value.ForceSendFields = slices.Clone(ForceSendFields)
+	if value.State == database.DatabaseInstanceStateStarting {
+		settled := value
+		settled.State = database.DatabaseInstanceStateAvailable
+		collection[key] = settled
+	}
 
 	return Response{
 		Body: value,

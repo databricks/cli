@@ -160,7 +160,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		warned:         false,
 		notFoundReads:  0,
 	}
-	// An app can stay DELETING for up to ~20 minutes (see IsGone).
+	// An app can stay DELETING for up to ~20 minutes (see Status).
 	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
 	app, err := retrier.Run(ctx, c.attempt)
 	if err != nil {
@@ -592,7 +592,7 @@ func (r *ResourceApp) DoDelete(ctx context.Context, id string, _ *AppState) erro
 //   - "Cannot update app X as its compute is in UPDATING state. App compute needs to be ACTIVE or STOPPED to update."
 //   - "Cannot delete app X as it is not terminal with state UPDATING, and was updated less than 20 minutes ago. ..."
 //
-// The DELETING variant of the delete message is left out: IsGone and deleteConfirmedGone
+// The DELETING variant of the delete message is left out: Status and deleteConfirmedGone
 // handle a delete of a DELETING app, and waiting would not help.
 var computeUpdatingErrorMessages = []string{
 	"compute is in UPDATING state",
@@ -699,7 +699,7 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 	})
 }
 
-// IsGone treats a DELETING app as already-deleted. The Apps DELETE is
+// Status reports a DELETING app, which a delete treats as already deleted. The Apps DELETE is
 // fire-and-forget: it returns success while the app sits in
 // ComputeState=DELETING for up to ~20 minutes, and a GET during that window
 // returns the app (not 404), so callers cannot rely on IsMissing. A second
@@ -708,10 +708,12 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 // Consulted both at plan time (bundle_plan.go) and after a failed apply-time
 // delete (apply.go deleteConfirmedGone), which covers saved-plan deploys where
 // the app enters DELETING only after the plan was computed.
-// Still uncovered: a DELETING app hit during a normal deploy/update (not a
-// delete) produces a spurious update/skip because plan/apply do not special-case it there.
-func (*ResourceApp) IsGone(remote *AppRemote) bool {
-	return isAppDeleting(&remote.App)
+// A deploy that finds it DELETING creates it again: DoCreate waits for the deletion.
+func (*ResourceApp) Status(_ context.Context, remote *AppRemote) (ResourceStatus, error) {
+	if isAppDeleting(&remote.App) {
+		return StatusDeleting, nil
+	}
+	return StatusReady, nil
 }
 
 func (r *ResourceApp) WaitAfterCreate(ctx context.Context, id string, config *AppState) (*AppRemote, error) {

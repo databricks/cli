@@ -61,7 +61,11 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 		case planEntry.ChangesID:
 			return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
 		case planEntry.StateOnly:
-			return d.RecordState(ctx, db, oldID, newState, planEntry)
+			err := d.RecordState(ctx, db, oldID, newState, planEntry)
+			if err != nil || !planEntry.Settling {
+				return err
+			}
+			return d.waitSettled(ctx, oldID)
 		default:
 			return d.Update(ctx, db, oldID, newState, planEntry)
 		}
@@ -132,13 +136,18 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	// waitCapped returns no error for a wait it skipped or cut short, so this records whether
 	// WaitAfterCreate itself succeeded.
 	waited := false
-	waitRemoteState, err := waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
-		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return d.Adapter.WaitAfterCreate(ctx, newID, newState)
+	var waitRemoteState any
+	if d.Adapter.Settles() {
+		waitRemoteState, waited, err = d.settle(ctx, newID, "creation of "+d.ResourceKey)
+	} else {
+		waitRemoteState, err = waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
+			remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+				return d.Adapter.WaitAfterCreate(ctx, newID, newState)
+			})
+			waited = err == nil
+			return remoteState, err
 		})
-		waited = err == nil
-		return remoteState, err
-	})
+	}
 	if err != nil {
 		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
 	}
@@ -276,20 +285,39 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return p.err
 	}
 
-	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, id, newState, planEntry)
-	})
-	if err != nil {
-		return fmt.Errorf("waiting after updating id=%s: %w", id, err)
-	}
-
-	// Update remote state with the result from wait operation
-	err = d.SetRemoteState(waitRemoteState)
+	err = d.waitAfterUpdate(ctx, id, newState, planEntry)
 	if err != nil {
 		return err
 	}
 
 	return nil
+}
+
+// waitSettled waits for a resource the plan found settling (see PlanEntry.Settling).
+func (d *DeploymentUnit) waitSettled(ctx context.Context, id string) error {
+	remoteState, _, err := d.settle(ctx, id, d.ResourceKey)
+	if err != nil {
+		return fmt.Errorf("waiting for id=%s: %w", id, err)
+	}
+	return d.SetRemoteState(remoteState)
+}
+
+// waitAfterUpdate waits for the resource after its update, through WaitAfterUpdate or settle,
+// and keeps the remote state that wait read.
+func (d *DeploymentUnit) waitAfterUpdate(ctx context.Context, id string, newState any, planEntry *deployplan.PlanEntry) error {
+	var remoteState any
+	var err error
+	if d.Adapter.Settles() {
+		remoteState, _, err = d.settle(ctx, id, "update of "+d.ResourceKey)
+	} else {
+		remoteState, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+			return d.Adapter.WaitAfterUpdate(ctx, id, newState, planEntry)
+		})
+	}
+	if err != nil {
+		return fmt.Errorf("waiting after updating id=%s: %w", id, err)
+	}
+	return d.SetRemoteState(remoteState)
 }
 
 func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any, planEntry *deployplan.PlanEntry) error {
@@ -330,15 +358,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
 	}
 
-	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, newID, newState, planEntry)
-	})
-	if err != nil {
-		return fmt.Errorf("waiting after updating id=%s: %w", newID, err)
-	}
-
-	// Update remote state with the result from wait operation
-	err = d.SetRemoteState(waitRemoteState)
+	err = d.waitAfterUpdate(ctx, newID, newState, planEntry)
 	if err != nil {
 		return err
 	}
@@ -541,9 +561,9 @@ func logDeletedDespiteError(ctx context.Context, resourceKey, id string, err err
 
 // deleteConfirmedGone reports whether a failed DoDelete can be treated as
 // complete: the backend already removed the resource, or it is in a transient
-// terminal-teardown state (e.g. an app in DELETING) that IsGone recognizes and a
+// terminal-teardown state (e.g. an app in DELETING) that Status reports as StatusDeleting and a
 // retried delete would keep rejecting. This closes the plan/apply gap for saved
-// plans: IsGone is consulted at plan time, but with `deploy --plan` the resource
+// plans: Status is consulted at plan time, but with `deploy --plan` the resource
 // may enter that state only after the plan is saved. We re-read rather than match
 // the delete error because the backend returns a generic 400 BAD_REQUEST (see
 // apps/src/utils/AppsStatusUtils.scala) that carries no distinct SDK sentinel.
@@ -555,7 +575,21 @@ func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) boo
 	if err != nil {
 		return false
 	}
-	return d.Adapter.IsGone(remote)
+	// A failed status's error says why it failed, which doesn't matter to a delete.
+	status, _ := d.Adapter.Status(ctx, remote)
+	return deletedAlready(status)
+}
+
+// deletedAlready reports whether a delete finds nothing left to delete in a resource with this
+// status, though a GET still returns it.
+func deletedAlready(status dresources.ResourceStatus) bool {
+	switch status {
+	case dresources.StatusDeleting:
+		return true
+	case dresources.StatusReady, dresources.StatusPending, dresources.StatusFailed:
+		return false
+	}
+	return false
 }
 
 // saveState compacts the state (replacing fields declared in hashed_fields

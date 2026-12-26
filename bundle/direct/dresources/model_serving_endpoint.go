@@ -214,12 +214,21 @@ func (r *ResourceModelServingEndpoint) waitForEndpointReady(ctx context.Context,
 	return newModelServingEndpointRemote(details), nil
 }
 
-func (r *ResourceModelServingEndpoint) WaitAfterCreate(ctx context.Context, id string, config *serving.CreateServingEndpoint) (*ModelServingEndpointRemote, error) {
-	return r.waitForEndpointReady(ctx, config.Name)
-}
-
-func (r *ResourceModelServingEndpoint) WaitAfterUpdate(ctx context.Context, id string, config *serving.CreateServingEndpoint, _ *PlanEntry) (*ModelServingEndpointRemote, error) {
-	return r.waitForEndpointReady(ctx, config.Name)
+// Status reports an endpoint whose config is still being applied as pending. One whose last config
+// update failed or was canceled serves an older config than the one recorded.
+func (*ResourceModelServingEndpoint) Status(_ context.Context, remote *ModelServingEndpointRemote) (ResourceStatus, error) {
+	details := remote.EndpointDetails
+	if details == nil || details.State == nil {
+		return StatusPending, nil
+	}
+	switch details.State.ConfigUpdate {
+	case serving.EndpointStateConfigUpdateNotUpdating:
+		return StatusReady, nil
+	case serving.EndpointStateConfigUpdateUpdateFailed, serving.EndpointStateConfigUpdateUpdateCanceled:
+		return StatusFailed, fmt.Errorf("serving endpoint %s: config update is %s", details.Name, details.State.ConfigUpdate)
+	default:
+		return StatusPending, nil
+	}
 }
 
 func (r *ResourceModelServingEndpoint) updateAiGateway(ctx context.Context, id string, aiGateway *serving.AiGatewayConfig) error {

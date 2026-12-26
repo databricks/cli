@@ -132,12 +132,12 @@ type IResource interface {
 	// Example: func (*ResourcePermissions) KeyedSlices(state *PermissionsState) map[string]any
 	KeyedSlices() map[string]any
 
-	// [Optional] IsGone reports whether a remote resource should be treated as
-	// already-deleted when planning a delete. Use for backends whose DELETE is
-	// asynchronous and leaves the resource in a transient terminal-teardown state
-	// (returned by GET, not 404) that rejects a second DELETE.
-	// Example: func (*ResourceApp) IsGone(remote *AppRemote) bool
-	IsGone(remoteState any) bool
+	// [Optional] Status classifies the remote state DoRead returned (see ResourceStatus). The plan
+	// calls it, so it must not write. The error is non-nil exactly for StatusFailed and says why.
+	// A resource that has transitional states (StatusPending) also sets settle_timeout: after its
+	// create or update, the framework reads it until it leaves them.
+	// Example: func (r *ResourceJobRun) Status(ctx context.Context, remote *JobRunRemote) (ResourceStatus, error)
+	Status(ctx context.Context, remoteState any) (ResourceStatus, error)
 
 	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
 	// is built from their own fields (a UC full name). With it, an update that changes the ID only to
@@ -168,7 +168,7 @@ type Adapter struct {
 	waitAfterUpdate    *calladapt.BoundCaller
 	waitAfterDelete    *calladapt.BoundCaller
 	overrideChangeDesc *calladapt.BoundCaller
-	isGone             *calladapt.BoundCaller
+	status             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
 	keyedSlicesCall    *calladapt.BoundCaller
 
@@ -308,7 +308,7 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 		waitAfterUpdate:         nil,
 		waitAfterDelete:         nil,
 		overrideChangeDesc:      nil,
-		isGone:                  nil,
+		status:                  nil,
 		idFromState:             nil,
 		keyedSlicesCall:         nil,
 		internalIDPath:          nil,
@@ -364,7 +364,7 @@ func (a *Adapter) callers() [19]**calladapt.BoundCaller {
 		&a.waitAfterUpdate,
 		&a.waitAfterDelete,
 		&a.overrideChangeDesc,
-		&a.isGone,
+		&a.status,
 		&a.idFromState,
 		&a.keyedSlicesCall,
 	}
@@ -471,7 +471,7 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	a.isGone, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "IsGone")
+	a.status, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "Status")
 	if err != nil {
 		return err
 	}
@@ -562,12 +562,21 @@ func (a *Adapter) validate() error {
 		validations = append(validations, "DoUpdate remoteState return", a.doUpdate.OutTypes[0], remoteType)
 	}
 
-	if a.isGone != nil {
-		validations = append(validations, "IsGone remoteState", a.isGone.InTypes[0], remoteType)
+	if a.status != nil {
+		validations = append(validations, "Status remoteState", a.status.InTypes[1], remoteType)
+		if len(a.status.OutTypes) != 2 || a.status.OutTypes[0] != reflect.TypeFor[ResourceStatus]() {
+			return errors.New("Status must return (ResourceStatus, error)")
+		}
 	}
 
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
+	}
+	if a.resourceConfig.SettleTimeout > 0 && a.status == nil {
+		return errors.New("settle_timeout requires Status")
+	}
+	if a.resourceConfig.SettleTimeout > 0 && (a.waitAfterCreate != nil || a.waitAfterUpdate != nil) {
+		return errors.New("settle_timeout replaces WaitAfterCreate and WaitAfterUpdate")
 	}
 	if a.resourceConfig.ImportOnPlan {
 		if a.idFromState == nil {
@@ -891,6 +900,29 @@ func (a *Adapter) DoUpdateWithID(ctx context.Context, oldID string, newState any
 	return id, remoteState, nil
 }
 
+// Settles reports whether the framework waits for the resource to settle after its create or
+// update (settle_timeout).
+func (a *Adapter) Settles() bool {
+	return a.resourceConfig.SettleTimeout > 0
+}
+
+// Status calls the resource's Status; StatusReady if it doesn't implement it. A status method
+// that breaks the error contract is reported as failed with an internal error.
+func (a *Adapter) Status(ctx context.Context, remoteState any) (ResourceStatus, error) {
+	if a.status == nil {
+		return StatusReady, nil
+	}
+	outs, err := a.status.Call(ctx, remoteState)
+	if outs == nil {
+		return StatusFailed, err
+	}
+	status := outs[0].(ResourceStatus)
+	if (status == StatusFailed) != (err != nil) {
+		return StatusFailed, fmt.Errorf("internal error: Status returned %s with error %w", status, err)
+	}
+	return status, err
+}
+
 // WaitAfterCreate waits for the resource to become ready after creation.
 // If the resource doesn't implement this method, this is a no-op.
 // Returns the updated remoteState if available, otherwise returns nil
@@ -978,19 +1010,6 @@ func (a *Adapter) OverrideChangeDesc(ctx context.Context, path *structpath.PathN
 // If the resource doesn't implement KeyedSlices, returns nil.
 func (a *Adapter) KeyedSlices() map[string]any {
 	return a.keyedSlices
-}
-
-// IsGone reports whether the remote state represents an already-deleted resource
-// for planning purposes. Resources that don't implement IsGone are never gone.
-func (a *Adapter) IsGone(remoteState any) bool {
-	if a.isGone == nil {
-		return false
-	}
-	outs, err := a.isGone.Call(remoteState)
-	if err != nil {
-		return false
-	}
-	return outs[0].(bool)
 }
 
 // HasIDFromState reports whether the resource implements IDFromState.

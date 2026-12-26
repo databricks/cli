@@ -68,6 +68,7 @@ Error: engine is empty: set engine.command, or remove engine to start the comman
 >>> [CLI] air serve --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3 --override "engine.command=python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080"
 Override: setting engine.command to python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080
 Serving version 3 of main.models.qwen on endpoint qwen-chat, started by engine.command in place of the command it was registered with
+Endpoint qwen-chat has another update in progress. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.
 Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, started by engine.command, with no other environment variables.
 Endpoint qwen-chat is updating to serve version 3 of main.models.qwen, at [DATABRICKS_URL]/serving-endpoints/qwen-chat/invocations once it's ready. To wait for it, run:
   databricks air serve --override 'engine.command=python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080' --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3 --watch

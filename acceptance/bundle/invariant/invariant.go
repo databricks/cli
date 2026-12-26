@@ -236,6 +236,23 @@ func VerifyNoDrift(v Variant) {
 	verifyNoDriftJSON(v.T(), planJSON, "detected")
 }
 
+// VerifyNoDriftAfterReplay is VerifyNoDrift after ReplayTFState, which also accepts a state-only
+// update that only waits for a resource to settle (see deployplan.PlanEntry.Settling). The replay
+// sends Terraform's writes but not the reads Terraform waited with, so the fake still holds a
+// resource it creates in a transitional state there.
+func VerifyNoDriftAfterReplay(v Variant) {
+	v.T().Helper()
+	p := decodePlan(v.T(), v.MustCLI("bundle", "plan", "-o", "json"))
+	var changes []string
+	for key, entry := range p.Plan {
+		if entry.Action != "skip" && (entry.Action != "update" || !entry.StateOnly || !entry.Settling || entry.hasChange()) {
+			changes = append(changes, fmt.Sprintf("Unexpected action=%q for %s", entry.Action, key))
+		}
+	}
+	slices.Sort(changes)
+	require.Emptyf(v.T(), changes, "drift detected:\n%s", strings.Join(changes, "\n"))
+}
+
 // VerifyUpdate checks that the plan updates at least one resource in place and does nothing more
 // drastic: no_drift uses it after dropping an optional field, whose removal must be seen as an
 // update, never ignored (all "skip") and never a create, delete or recreate.
@@ -296,10 +313,27 @@ func AssertNoPanicOrInternalError(t *testing.T, output string, err error) {
 }
 
 type planFile struct {
-	Plan map[string]struct {
-		Action    string `json:"action"`
-		ChangesID bool   `json:"changes_id"`
-	} `json:"plan"`
+	Plan map[string]planFileEntry `json:"plan"`
+}
+
+type planFileEntry struct {
+	Action    string `json:"action"`
+	ChangesID bool   `json:"changes_id"`
+	StateOnly bool   `json:"state_only"`
+	Settling  bool   `json:"settling"`
+	Changes   map[string]struct {
+		Action string `json:"action"`
+	} `json:"changes"`
+}
+
+// hasChange reports whether any change of the entry applies.
+func (e planFileEntry) hasChange() bool {
+	for _, ch := range e.Changes {
+		if ch.Action != "skip" {
+			return true
+		}
+	}
+	return false
 }
 
 // decodePlan decodes raw and requires its plan, as the bash verifiers' data["plan"] does.

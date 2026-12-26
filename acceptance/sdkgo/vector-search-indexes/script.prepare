@@ -1,4 +1,4 @@
-$CLI vector-search-endpoints create-endpoint search STANDARD --no-wait > LOG.endpoint
+$CLI vector-search-endpoints create-endpoint search STANDARD > LOG.endpoint
 
 DIRECT_INDEX='{
   "name": "main.default.docs",

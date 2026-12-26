@@ -265,7 +265,12 @@ type PlanEntry struct {
 	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
 	//     resolved to the deployed values. Applying it writes the saved state again with the
 	//     current dependencies, and it is not reported as applied.
-	StateOnly   bool                     `json:"state_only,omitempty"`
+	//   - an Update of an otherwise unchanged resource that is still settling (see Settling).
+	StateOnly bool `json:"state_only,omitempty"`
+	// Settling marks a resource the plan found pending or failed (see dresources.ResourceStatus),
+	// such as one whose create a killed deploy did not wait for: applying the entry waits for it, and
+	// fails, failing its dependents, if it settled in a failed state.
+	Settling    bool                     `json:"settling,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
