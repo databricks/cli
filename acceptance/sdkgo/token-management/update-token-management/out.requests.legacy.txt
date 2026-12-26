@@ -1,0 +1,97 @@
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "token": {
+      "comment": "renamed",
+      "scopes": [
+        "jobs"
+      ]
+    },
+    "update_mask": "comment"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "token": {
+      "scopes": [
+        "jobs"
+      ]
+    },
+    "update_mask": "scopes"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "token": {},
+    "update_mask": "scopes"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/token-management/tokens/[UUID]"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "disable_autoscoping": true,
+    "token": {},
+    "update_mask": ""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/token-management/tokens/[UUID]"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "disable_autoscoping": false,
+    "token": {
+      "comment": "ignored"
+    },
+    "update_mask": "comment"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "disable_autoscoping": true,
+    "token": {
+      "scopes": [
+        "clusters"
+      ]
+    },
+    "update_mask": "scopes"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "disable_autoscoping": false,
+    "token": {},
+    "update_mask": "scopes"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/token-management/tokens/[UUID]"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[MISSING_ID]",
+  "body": {
+    "token": {
+      "comment": "missing"
+    },
+    "update_mask": "comment"
+  }
+}
