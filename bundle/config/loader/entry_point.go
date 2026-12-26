@@ -24,7 +24,7 @@ func (m *entryPoint) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	this, diags := config.Load(path)
+	this, diags := config.LoadToMerge(path)
 	b.Telemetry.MarkYAMLDuplicateKeys(diags)
 	if diags.HasError() {
 		return diags

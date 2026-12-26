@@ -155,7 +155,7 @@ func (m *processInclude) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnos
 
 // load loads and validates the included file.
 func (m *processInclude) load() (*config.Root, diag.Diagnostics) {
-	this, diags := config.Load(m.fullPath)
+	this, diags := config.LoadToMerge(m.fullPath)
 	if diags.HasError() {
 		return nil, diags
 	}

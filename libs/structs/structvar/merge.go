@@ -21,6 +21,19 @@ import (
 // a value src holds that the destination type cannot (an unknown key, a string for an
 // integer) is an error, found before anything is merged.
 func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
+	return sv.merge(path, src, merger{refs: maps.Clone(sv.Refs)}, nil)
+}
+
+// MergeOwned merges all of src, a value of the same type as sv's that is not used
+// afterwards, into sv: a value that src has where sv has none or a nil one is moved into
+// sv rather than decoded again. For src decoded with [DecodeYAMLNodeToMerge] it is the same as
+// [StructVar.Merge] of its [View.WrittenAll] view; with [DecodeYAMLNode], a moved value
+// keeps the locations of written nulls that the view leaves out.
+func (sv *StructVar) MergeOwned(src *StructVar) error {
+	return sv.merge(nil, src.View().WrittenAll(), merger{refs: maps.Clone(sv.Refs), move: true}, src.Refs)
+}
+
+func (sv *StructVar) merge(path *structpath.PathNode, src View, m merger, srcRefs map[string]string) error {
 	// Merging nothing changes nothing.
 	if !src.IsValid() {
 		return nil
@@ -39,7 +52,6 @@ func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
 		return err
 	}
 
-	m := merger{refs: maps.Clone(sv.Refs)}
 	var locs *Locations
 	err = update(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) (bool, error) {
 		dstView.v = dst
@@ -50,9 +62,37 @@ func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
 	if err != nil {
 		return err
 	}
+	m.moveRefs(srcRefs)
 	sv.Refs = m.refs
 	sv.Locations = sv.Locations.With(path, locs)
 	return nil
+}
+
+// moveRefs copies the references of src below the values the merge moved.
+func (m *merger) moveRefs(srcRefs map[string]string) {
+	if len(m.moved) == 0 || len(srcRefs) == 0 {
+		return
+	}
+	if m.refs == nil {
+		m.refs = map[string]string{}
+	}
+	if _, ok := m.moved[""]; ok {
+		// The whole value was moved.
+		maps.Copy(m.refs, srcRefs)
+		return
+	}
+	for k, ref := range srcRefs {
+		p, ok := ParseRefKey(k)
+		if !ok {
+			continue
+		}
+		for q := p; q != nil; q = q.Parent() {
+			if _, ok := m.moved[q.String()]; ok {
+				m.refs[k] = ref
+				break
+			}
+		}
+	}
 }
 
 // checkDecodes returns an error if src holds a value that a value of type t cannot,
@@ -164,6 +204,12 @@ func CheckMerge(dst, src View) error {
 type merger struct {
 	// refs is a copy of the references, owned by the merge.
 	refs map[string]string
+
+	// move moves a source value whose destination is absent or nil instead of decoding it,
+	// for a source that is not used after the merge and is merged at its own path;
+	// moved holds the paths of the moved values.
+	move  bool
+	moved map[string]struct{}
 }
 
 // assign sets dst to src (see [StructVar.Assign]) and returns its locations.
@@ -192,6 +238,31 @@ func (m *merger) assign(dst reflect.Value, src View, path *structpath.PathNode) 
 	return n.locations(), nil
 }
 
+// movable returns the value of src to move into dst: src's own value, or the one it
+// points to, if it has dst's type.
+func (m *merger) movable(dst reflect.Value, src View) (reflect.Value, bool) {
+	if !m.move {
+		return reflect.Value{}, false
+	}
+	v := src.v
+	if v.Type() != dst.Type() && v.Kind() == reflect.Pointer && !v.IsNil() {
+		v = v.Elem()
+	}
+	return v, v.Type() == dst.Type()
+}
+
+// moveValue sets dst to v, the value of src, and returns its locations.
+func (m *merger) moveValue(dst, v reflect.Value, src View, path *structpath.PathNode) *Locations {
+	dst.Set(v)
+	key := path.String()
+	delete(m.refs, key)
+	if m.moved == nil {
+		m.moved = map[string]struct{}{}
+	}
+	m.moved[key] = struct{}{}
+	return src.loc
+}
+
 // merge merges src into dst (settable; dstView is its view, invalid if absent).
 func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.PathNode) (*Locations, error) {
 	ak, bk := dstView.Kind(), src.Kind()
@@ -199,8 +270,14 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 	case bk == KindInvalid:
 		return dstView.loc, nil
 	case ak == KindInvalid:
+		if v, ok := m.movable(dst, src); ok {
+			return m.moveValue(dst, v, src, path), nil
+		}
 		return m.assign(dst, src, path)
 	case ak == KindNil:
+		if v, ok := m.movable(dst, src); ok {
+			return m.moveValue(dst, v, src, path).WithLocations(concatLocations(src.loc.Get(), dstView.loc.Get())), nil
+		}
 		locs, err := m.assign(dst, src, path)
 		return locs.WithLocations(concatLocations(src.loc.Get(), dstView.loc.Get())), err
 	case bk == KindNil, ak != KindMap && isEmptyStruct(src):
