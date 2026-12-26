@@ -228,6 +228,9 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			firstErr = cmp.Or(firstErr, refErr)
 		}
 
+		// The release the migration left to the skills reconcile below.
+		var pendingRelease string
+
 		// Update plugin agents through their own CLI (check mode and
 		// auto-install skip this).
 		if !f.check && !f.keepModified && refErr == nil {
@@ -247,12 +250,22 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", pu.Agent, versionToken(pu.Version)))
 			}
 
-			migrated, err := migrateLegacyRawSkillsToPlugins(ctx, scope, ref, migrationCandidates)
+			// The skills reconcile below records the release once every skill is in
+			// (see installer.UpdateSkills), so the migration leaves it, unless no skill
+			// is recorded and no reconcile follows.
+			releaseRef := ref
+			if state != nil && len(state.Skills) > 0 {
+				releaseRef = ""
+			}
+			migrated, err := migrateLegacyRawSkillsToPlugins(ctx, scope, ref, releaseRef, migrationCandidates)
 			if err != nil {
 				return err
 			}
 			if migrated {
 				updatedAnything = true
+				if releaseRef == "" {
+					pendingRelease = ref
+				}
 				state, err = installer.LoadState(dir)
 				if err != nil {
 					return err
@@ -322,6 +335,14 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			if state != nil && len(manifestPlugins)+len(keptPlugins) > 0 && !slices.ContainsFunc(fileAgents, func(a *agents.Agent) bool {
 				return scope != installer.ScopeProject || a.SupportsProjectSkills
 			}) {
+				// No reconcile records the release the migration left to
+				// it, and every agent left has the plugin of that release.
+				if pendingRelease != "" {
+					state.Release = pendingRelease
+					if err := installer.SaveState(dir, state); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 
@@ -408,7 +429,10 @@ func printPluginMigrationCheckResults(ctx context.Context, candidates []pluginMi
 	}
 }
 
-func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, candidates []pluginMigrationCandidate) (bool, error) {
+// migrateLegacyRawSkillsToPlugins installs the plugin of release ref for each
+// candidate and records releaseRef as the installed skills release (see
+// installer.RecordPluginInstalls).
+func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref, releaseRef string, candidates []pluginMigrationCandidate) (bool, error) {
 	if len(candidates) == 0 {
 		return false, nil
 	}
@@ -429,7 +453,7 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, can
 	if len(records) == 0 {
 		return false, nil
 	}
-	if err := updateRecordPluginInstallsFn(ctx, scope, records, ref); err != nil {
+	if err := updateRecordPluginInstallsFn(ctx, scope, records, releaseRef); err != nil {
 		return false, err
 	}
 	for _, result := range migrated {

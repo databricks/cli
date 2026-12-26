@@ -264,6 +264,119 @@ func TestUpdateMigratesManagedRawSkillsToPlugins(t *testing.T) {
 	assert.Contains(t, state.Plugins, agents.NameCopilot)
 }
 
+// A pinned update that migrates agents to the plugin must not record the
+// pinned release before the skills are reconciled: the skills update compares
+// the recorded release with the pinned one, and would report "Already up to
+// date." while skills of the release are missing.
+func TestUpdatePluginMigrationLeavesTheReleaseToTheSkillsUpdate(t *testing.T) {
+	ctx, dir, releaseAtSkillsUpdate := setupPinnedPluginMigration(t)
+	require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.2.5",
+		Skills:        map[string]string{"databricks": "0.2.5"},
+	}))
+
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--scope", "global"})
+	require.NoError(t, cmd.Execute())
+
+	assert.Equal(t, []string{"v0.2.5"}, *releaseAtSkillsUpdate)
+	st, err := installer.LoadState(dir)
+	require.NoError(t, err)
+	// The plugin record is still labeled with the new release.
+	assert.Equal(t, "0.2.6", st.Plugins[agents.NameClaudeCode].Version)
+}
+
+// A migration that leaves no agent on file skills skips the skills update, so
+// the update records the pinned release itself. Here Claude Code migrates and
+// Codex CLI has the plugin installed outside aitools.
+func TestUpdatePluginMigrationWithoutFileAgentsRecordsTheRelease(t *testing.T) {
+	ctx, dir, releaseAtSkillsUpdate := setupPinnedPluginMigration(t)
+	home := os.Getenv("HOME")
+	// Cursor is the only detected agent without a plugin.
+	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	hasManagedRawSkillsForAgentFn = func(_ context.Context, a *agents.Agent, _ string) (bool, error) {
+		return a.Name == agents.NameClaudeCode, nil
+	}
+	origAlreadyInstalled := pluginAlreadyInstalledFn
+	t.Cleanup(func() { pluginAlreadyInstalledFn = origAlreadyInstalled })
+	pluginAlreadyInstalledFn = func(context.Context, *agents.Agent, string) bool { return true }
+	require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.2.5",
+		Skills:        map[string]string{"databricks": "0.2.5"},
+	}))
+
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--scope", "global"})
+	require.NoError(t, cmd.Execute())
+
+	assert.Empty(t, *releaseAtSkillsUpdate)
+	st, err := installer.LoadState(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.6", st.Release)
+	assert.Equal(t, "0.2.6", st.Plugins[agents.NameClaudeCode].Version)
+}
+
+// Without recorded skills no skills update follows the migration, so the
+// migration records the pinned release itself.
+func TestUpdatePluginMigrationWithoutRecordedSkillsRecordsTheRelease(t *testing.T) {
+	ctx, dir, releaseAtSkillsUpdate := setupPinnedPluginMigration(t)
+
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--scope", "global"})
+	require.NoError(t, cmd.Execute())
+
+	assert.Empty(t, *releaseAtSkillsUpdate)
+	st, err := installer.LoadState(dir)
+	require.NoError(t, err)
+	require.NotNil(t, st)
+	assert.Equal(t, "v0.2.6", st.Release)
+}
+
+// setupPinnedPluginMigration pins the skills release to v0.2.6 and stubs the
+// plugin seams so that every agent with a plugin migrates to it, recording the
+// migration in the real state. It returns the global skills directory and the
+// recorded release each skills update saw.
+func setupPinnedPluginMigration(t *testing.T) (context.Context, string, *[]string) {
+	t.Helper()
+	noTelemetryAuth(t)
+	setupTestAgents(t)
+	fakeBinsOnPath(t, "claude", "codex", "copilot")
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+	resetUpdatePluginSeams(t)
+
+	ctx := cmdio.MockDiscard(t.Context())
+	dir, err := installer.GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+
+	var releaseAtSkillsUpdate []string
+	origUpdateSkills := updateSkillsFn
+	t.Cleanup(func() { updateSkillsFn = origUpdateSkills })
+	updateSkillsFn = func(context.Context, installer.ManifestSource, []*agents.Agent, installer.UpdateOptions) (*installer.UpdateResult, error) {
+		st, err := installer.LoadState(dir)
+		require.NoError(t, err)
+		releaseAtSkillsUpdate = append(releaseAtSkillsUpdate, st.Release)
+		return &installer.UpdateResult{}, nil
+	}
+	updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
+		return nil, nil
+	}
+	updateInstallPluginForAgentFn = func(_ context.Context, a *agents.Agent, scope, ref string) (installer.PluginRecord, error) {
+		return installer.PluginRecord{Marketplace: a.Plugin.Marketplace, Plugin: a.Plugin.ID, Scope: scope, Version: installer.DisplaySkillsVersion(ref)}, nil
+	}
+	updateCleanupLegacyFn = func(context.Context, *agents.Agent, string) error { return nil }
+	updateRecordPluginInstallsFn = installer.RecordPluginInstalls
+	hasManagedRawSkillsForAgentFn = func(_ context.Context, a *agents.Agent, _ string) (bool, error) {
+		return a.Plugin != nil, nil
+	}
+	return ctx, dir, &releaseAtSkillsUpdate
+}
+
 func TestUpdateKeepsRawSkillsWhenPluginMigrationStateWriteFails(t *testing.T) {
 	noTelemetryAuth(t)
 	setupTestAgents(t)

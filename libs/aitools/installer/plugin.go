@@ -487,7 +487,8 @@ func claudeAlreadyDisabled(err error) bool {
 // the given CLI scope (global or project), creating state if none exists. ref
 // is the resolved skills release the install corresponds to. An empty ref
 // leaves state.Release unchanged: the release could not be resolved, or the
-// skills install failed and the skills on disk are still at the old release.
+// skills install failed and the skills on disk are still at the old release, or
+// the skills update that follows records the release once every skill is in.
 func RecordPluginInstalls(ctx context.Context, cliScope string, records map[string]PluginRecord, ref string) error {
 	dir, err := skillsDir(ctx, cliScope)
 	if err != nil {
