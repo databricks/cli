@@ -36,5 +36,6 @@ the same update at every cut; a field whose update cuts fail there gets an `EnvM
 replaces the line's value, `# ADD: <line>` inserts a line after it at its indent, and markers with one group
 id (`# CHANGE_TO[g]: ...`) apply together. Each step must plan a change and deploy without drift. A marker
 that fails stays in the config, disabled by a short reason in parentheses right before it:
-`foo: v1 # (stale state)CHANGE_TO: v2`. `-invariantcoverage` lists every marker and its reason in
-`markers.tsv` (see `markers.go`).
+`foo: v1 # (stale state)CHANGE_TO: v2`. A marker that fails only on cloud stays enabled and gets an
+`EnvMatrixExclude` with `CONFIG_Cloud=true` in `field_ops/test.toml`. `-invariantcoverage` lists every
+marker and its reason in `markers.tsv` (see `markers.go`).
