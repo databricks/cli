@@ -128,7 +128,7 @@ func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.Z
 func (r *ResourceZeroOpsAgent) DoUpdate(ctx context.Context, id string, config *resources.ZeroOpsAgentConfig, entry *PlanEntry) (*resources.ZeroOpsAgentConfig, error) {
 	var agentChanged, notificationsChanged bool
 	for field, change := range entry.Changes {
-		if !change.Applies() {
+		if !change.CallsBackend() {
 			continue
 		}
 		path, err := structpath.ParsePath(field)

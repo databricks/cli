@@ -285,7 +285,7 @@ func (r *ResourceCluster) startCreated(ctx context.Context, id string, config *C
 func changedTopLevelFields(entry *PlanEntry) map[string]bool {
 	fields := make(map[string]bool)
 	for field, change := range entry.Changes {
-		if !change.Applies() {
+		if !change.CallsBackend() {
 			continue
 		}
 		node, err := structpath.ParsePath(field)

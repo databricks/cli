@@ -100,7 +100,7 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 				cmdio.LogString(ctx, "\nChanges detected:")
 				for _, field := range slices.Sorted(maps.Keys(entry.Changes)) {
 					change := entry.Changes[field]
-					if change.Applies() {
+					if change.CallsBackend() {
 						cmdio.LogString(ctx, fmt.Sprintf("  ~ %s: %v -> %v", field, jsonDump(ctx, change.Remote, field), jsonDump(ctx, change.New, field)))
 					}
 				}

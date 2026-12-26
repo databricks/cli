@@ -349,9 +349,9 @@ type ChangeDesc struct {
 	Remote    any  `json:"remote,omitempty"`
 }
 
-// Applies reports whether applying the change calls the backend: an Update or Recreate that is
+// CallsBackend reports whether applying the change calls the backend: an Update or Recreate that is
 // not StateOnly.
-func (c *ChangeDesc) Applies() bool {
+func (c *ChangeDesc) CallsBackend() bool {
 	return c.Action != Skip && !c.StateOnly
 }
 
@@ -421,7 +421,7 @@ func (c *Changes) HasChange(fieldPath *structpath.PathNode) bool {
 	}
 
 	for field, change := range *c {
-		if !change.Applies() {
+		if !change.CallsBackend() {
 			continue
 		}
 		fieldNode, err := structpath.ParsePath(field)
@@ -443,7 +443,7 @@ func (c *Changes) HasChangeExcept(prefixes ...string) bool {
 	}
 	for field := range *c {
 		if !slices.Contains(prefixes, field) {
-			if (*c)[field].Applies() {
+			if (*c)[field].CallsBackend() {
 				return true
 			}
 		}
@@ -468,7 +468,7 @@ func (c *Changes) HasIDChange() bool {
 func (c *Changes) IsStateOnly() bool {
 	found := false
 	for _, change := range *c {
-		if change.Applies() {
+		if change.CallsBackend() {
 			return false
 		}
 		found = found || change.StateOnly
@@ -490,7 +490,7 @@ func (c *Changes) HasReason(reason string) bool {
 // when no change is actionable.
 func (c *Changes) HasOnlySingleReason(reason string) bool {
 	for _, change := range *c {
-		if change.Applies() && change.Reason != reason {
+		if change.CallsBackend() && change.Reason != reason {
 			return false
 		}
 	}

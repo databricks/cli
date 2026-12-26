@@ -911,9 +911,12 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 			}
 		}
 
-		// After the override, so it decides on the same skip as before. The backend has the config's
-		// value; if the state does not, as after an update that applied but was not recorded,
-		// applying records it without calling the backend.
+		// The backend has the config's value; if the state does not, as after an update that applied
+		// but was not recorded, applying records it without calling the backend. After the override,
+		// which sees the skip it always saw: some act on updates only or return early on a skip
+		// (experiment's name alias, cluster's unmanaged libraries) and would otherwise turn this into
+		// a skip of their own, which records nothing. An override that keeps the skip's reason keeps
+		// the recording; one that sets its own decides.
 		if ch.Action == deployplan.Skip && ch.Reason == deployplan.ReasonRemoteAlreadySet && !structdiff.IsEqual(ch.Old, ch.New) {
 			ch.Action = deployplan.Update
 			ch.StateOnly = true

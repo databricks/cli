@@ -390,7 +390,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	}
 
 	switch {
-	case !change.Applies():
+	case !change.CallsBackend():
 		skipped := "skipped"
 		if change.StateOnly {
 			skipped = "state only"
@@ -417,7 +417,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	if hidden {
 		oldSpans, newSpans = nil, line{{hiddenText, styleDim}}
 	}
-	if !change.Applies() {
+	if !change.CallsBackend() {
 		// Deploy leaves the field as it is: the whole line is shown faint.
 		head, oldSpans, newSpans, remote = head.restyled(styleFaint), oldSpans.restyled(styleFaint), newSpans.restyled(styleFaint), remote.restyled(styleFaint)
 	}
@@ -440,7 +440,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	hasValues := len(oldSpans) > 0 || len(newSpans) > 0
 	wide := oldSpans.width() > maxInlineValue || newSpans.width() > maxInlineValue || remote.width() > maxInlineValue
 	// A skipped field is not changed: a value line would read as an edit.
-	separate := change.Applies() && (wide || single.width() > maxLineWidth)
+	separate := change.CallsBackend() && (wide || single.width() > maxLineWidth)
 	if !separate || (!hasValues && !showRemote) || hasFieldsBelow {
 		return []line{single}, nil
 	}
@@ -461,7 +461,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		}
 	}
 	valueLine := func(sign string, signStyle style, value line) {
-		if !change.Applies() {
+		if !change.CallsBackend() {
 			signStyle = styleFaint
 		}
 		lines = append(lines, append(line{{valueIndent, styleNone}, {sign, signStyle}, {" ", styleNone}}, value...))
@@ -508,7 +508,7 @@ func fieldSign(change *deployplan.ChangeDesc, was, now, remoteVal value, hasFiel
 		before = remoteVal
 	}
 	switch {
-	case !change.Applies():
+	case !change.CallsBackend():
 		return " "
 	case hasFieldsBelow || before.present && now.present:
 		return "~"
@@ -524,7 +524,7 @@ func fieldSign(change *deployplan.ChangeDesc, was, now, remoteVal value, hasFiel
 // groupSign is the sign of a group of fields: a change, unless deploy skips
 // every field in it.
 func groupSign(n *node) string {
-	if n.change != nil && n.change.Applies() {
+	if n.change != nil && n.change.CallsBackend() {
 		return "~"
 	}
 	for _, c := range n.children {
