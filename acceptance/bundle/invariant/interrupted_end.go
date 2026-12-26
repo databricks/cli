@@ -21,11 +21,10 @@ import (
 // end is what a run of deploys leaves behind: the fake server's workspace and the direct engine's
 // state, and the ids of the resources the run deployed, by resource key, to normalize them by.
 type end struct {
-	ids     map[string]string
-	backend string
-	state   string
+	ids   map[string]string
+	state string
 
-	// backendText and stateText are backend and state as assertSameEnd compares them. A reference
+	// backendText and stateText are the workspace and state as assertSameEnd compares them. A reference
 	// end is compared with the end of every cut or subtest, so capture makes them once.
 	backendText, stateText string
 }
@@ -69,9 +68,8 @@ func (e *end) capture(v Variant) {
 	}
 	require.NoError(v.T(), json.Unmarshal(readState(v), &db))
 	e.state = string(db.State)
-	e.backend = string(v.WorkspaceSnapshot())
 	// The ids are noted before the capture, so the texts normalize them.
-	e.backendText = indentJSON(v.T(), decodeBackend(v.T(), e))
+	e.backendText = indentJSON(v.T(), decodeBackend(v.T(), string(v.WorkspaceSnapshot()), e.ids))
 	e.stateText = indentJSON(v.T(), decodeNormalized(v.T(), e.state, e.ids))
 }
 
@@ -197,8 +195,8 @@ var deploymentHistory = []string{"Versions", "Operations", "LastSuccessfulVersio
 // requests listed them, which can differ between two deploys of the same config.
 var unorderedLists = []string{"Grants", "Acls"}
 
-func decodeBackend(t require.TestingT, e *end) any {
-	backend := decodeNormalized(t, e.backend, e.ids).(map[string]any)
+func decodeBackend(t require.TestingT, snapshot string, ids map[string]string) any {
+	backend := decodeNormalized(t, snapshot, ids).(map[string]any)
 	for _, field := range operationLogs {
 		delete(backend, field)
 	}
