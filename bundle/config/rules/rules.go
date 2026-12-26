@@ -6,16 +6,20 @@
 package rules
 
 import (
+	"slices"
+	"sync"
+
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // placeAt gives the diagnostics of a check on path p the path and the locations they don't set:
-// the path is p, the locations are those of the first path.
+// the path is p, the locations are those of the first path. A diagnostic that sets locations and
+// no path keeps no path.
 func placeAt(r *config.Root, p *structpath.PathNode, diags diag.Diagnostics) diag.Diagnostics {
 	for i := range diags {
-		if len(diags[i].Paths) == 0 {
+		if len(diags[i].Paths) == 0 && len(diags[i].Locations) == 0 {
 			diags[i].Paths = []*structpath.PathNode{p}
 		}
 		if len(diags[i].Locations) == 0 {
@@ -23,4 +27,124 @@ func placeAt(r *config.Root, p *structpath.PathNode, diags diag.Diagnostics) dia
 		}
 	}
 	return diags
+}
+
+// source is an argument of an effect: a value known when the effect is declared, or another
+// effect.
+type source[T any] interface {
+	start()
+	get() (T, error)
+}
+
+type value[T any] struct{ v T }
+
+func (value[T]) start() {}
+
+func (v value[T]) get() (T, error) { return v.v, nil }
+
+func val[T any](v T) value[T] { return value[T]{v} }
+
+// effects are the effects a generated function started; it waits for them before it returns, so
+// that none runs on after the bundle moves on.
+type effects struct {
+	mu      sync.Mutex
+	started []chan struct{}
+}
+
+func (g *effects) add(done chan struct{}) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.started = append(g.started, done)
+}
+
+func (g *effects) wait() {
+	g.mu.Lock()
+	started := slices.Clone(g.started)
+	g.mu.Unlock()
+	for _, done := range started {
+		<-done
+	}
+}
+
+// effect is a value that takes I/O to get. It runs once, from its first start: in the background,
+// or, when sync, right there on the caller's goroutine (for an effect that reads the configuration
+// the rules write). Its arguments that are effects start with it.
+type effect[T any] struct {
+	group *effects
+	sync  bool
+	args  []interface{ start() }
+	run   func() (T, error)
+	once  func()
+	done  chan struct{}
+	v     T
+	err   error
+}
+
+func (e *effect[T]) begin() {
+	for _, a := range e.args {
+		a.start()
+	}
+	if e.sync {
+		e.v, e.err = e.run()
+		close(e.done)
+		return
+	}
+	e.group.add(e.done)
+	go func() {
+		defer close(e.done)
+		e.v, e.err = e.run()
+	}()
+}
+
+func (e *effect[T]) start() {
+	e.once()
+}
+
+func (e *effect[T]) get() (T, error) {
+	e.start()
+	<-e.done
+	return e.v, e.err
+}
+
+func newEffect[T any](g *effects, onCaller bool, args []interface{ start() }, run func() (T, error)) *effect[T] {
+	e := &effect[T]{group: g, sync: onCaller, args: args, run: run, done: make(chan struct{})}
+	e.once = sync.OnceFunc(e.begin)
+	return e
+}
+
+func effect2[A, B, T any](g *effects, onCaller bool, fn func(A, B) (T, error), a source[A], b source[B]) *effect[T] {
+	return newEffect(g, onCaller, []interface{ start() }{a, b}, func() (T, error) {
+		av, err := a.get()
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		bv, err := b.get()
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		return fn(av, bv)
+	})
+}
+
+func effect3[A, B, C, T any](g *effects, onCaller bool, fn func(A, B, C) (T, error), a source[A], b source[B], c source[C]) *effect[T] {
+	return newEffect(g, onCaller, []interface{ start() }{a, b, c}, func() (T, error) {
+		av, err := a.get()
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		bv, err := b.get()
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		cv, err := c.get()
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		return fn(av, bv, cv)
+	})
 }
