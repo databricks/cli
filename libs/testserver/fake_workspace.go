@@ -1923,6 +1923,7 @@ func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite
 		Info: s.writtenObjectInfo(workspace.ObjectInfo{
 			ObjectType: "FILE",
 			Path:       filePath,
+			Size:       int64(len(body)),
 		}),
 		Data:     body,
 		Modified: s.nextModifiedLocked(),
