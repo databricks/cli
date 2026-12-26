@@ -30,8 +30,8 @@ func (m *validateVolumePath) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 		{b.Config.Workspace.FilePath, "workspace.file_path", structpath.NewPath(nil, "workspace", "file_path")},
 		{b.Config.Workspace.StatePath, "workspace.state_path", structpath.NewPath(nil, "workspace", "state_path")},
 		{b.Config.Workspace.ResourcePath, "workspace.resource_path", structpath.NewPath(nil, "workspace", "resource_path")},
-		// A relative artifact_path used to get "/Workspace" glued on as text, so "my/artifacts"
-		// went to "/Workspacemy/artifacts", a root folder only an admin can create.
+		// Uploads put "/Workspace" in front of artifact_path as text, so a relative one would
+		// name a new folder at the workspace root ("/Workspacemy/artifacts").
 		{b.Config.Workspace.ArtifactPath, "workspace.artifact_path", structpath.NewPath(nil, "workspace", "artifact_path")},
 	}
 
@@ -45,7 +45,7 @@ func (m *validateVolumePath) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 		ignored := check.configName == "workspace.file_path" && b.IsSourceLinkedDeployment()
 		if check.path != "" && !ignored && !strings.HasPrefix(check.path, "/") && !strings.HasPrefix(check.path, "${") {
 			detail := "For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace"
-			if strings.HasPrefix(check.path, "~") {
+			if check.configName == "workspace.root_path" && strings.HasPrefix(check.path, "~/") {
 				detail = "~/ is expanded only in a root_path written as is, not in a value that comes from a variable. " + detail
 			}
 			diags = diags.Append(diag.Diagnostic{
