@@ -1,3 +1,6 @@
+# How long the backend takes to set a monitor up.
+settle_timeout: 15m
+
 provided_id_fields:
   - field: table_name
     reason: id_field

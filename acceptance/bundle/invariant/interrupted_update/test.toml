@@ -62,7 +62,7 @@ EnvMatrixExclude.bug_stale_etag_after_update_dashboards = [
   "SUBTEST=dashboards.*/lakeview-dashboards/after",
 ]
 
-# Engine bug: the deploy stopped in the wait after an update (WaitAfterUpdate). The engine saved
+# Engine bug: the deploy stopped in the wait after an update. The engine saved
 # the state before that wait, so the next deploy plans skip and never waits for the update to
 # finish. These rules go once that bug is fixed. The check tells this case by the deploy error
 # "waiting after updating" (bundle/direct/apply.go). If that text changes, these subtests expect

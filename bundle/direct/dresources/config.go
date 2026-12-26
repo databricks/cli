@@ -120,8 +120,7 @@ type ResourceLifecycleConfig struct {
 	ImportOnPlan bool `yaml:"import_on_plan,omitempty"`
 
 	// SettleTimeout makes the framework read the resource after its create or update until its
-	// Status leaves StatusPending, for at most this long. Requires Status, and replaces
-	// WaitAfterCreate and WaitAfterUpdate.
+	// Status leaves StatusPending, for at most this long. Requires Status.
 	SettleTimeout time.Duration `yaml:"settle_timeout,omitempty"`
 
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).

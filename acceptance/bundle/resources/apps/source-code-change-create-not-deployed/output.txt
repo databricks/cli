@@ -4,7 +4,7 @@
 >>> musterr [CLI] bundle deploy
 Bundle "source-code-change-create-not-deployed" path: /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default/files...
-Error: cannot create resources.apps.myapp: waiting after creating id=myapp: Fault injected by test. (400 INJECTED)
+Error: created resources.apps.myapp, but deploying it failed: Fault injected by test. (400 INJECTED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/apps/myapp/deployments
 HTTP Status: 400 Bad Request

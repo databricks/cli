@@ -101,26 +101,12 @@ type IResource interface {
 	// Example: func (r *ResourceCatalog) DoUpdateWithID(ctx context.Context, id string, newState *catalog.CreateCatalog, entry *PlanEntry) (string, *catalog.CatalogInfo, error)
 	DoUpdateWithID(ctx context.Context, id string, newState any, entry *PlanEntry) (newID string, remoteState any, e error)
 
-	// [Optional] WaitAfterCreate waits for the resource to become ready after creation. Returns optionally updated remote state.
-	// TODO: wait status should be persisted in the state.
-	WaitAfterCreate(ctx context.Context, id string, newState any) (remoteState any, e error)
-
-	// [Optional] StateBeforeWait returns the state to record right after DoCreate, before WaitAfterCreate runs:
-	// newState without the fields that describe work only WaitAfterCreate does. Create records newState once
-	// WaitAfterCreate succeeds, so a wait that fails, is interrupted or is cut short by the max wait leaves those
-	// fields unrecorded, and the next plan applies them again. Return newState itself to record it only once.
-	// Example: func (*ResourceApp) StateBeforeWait(state *AppState) *AppState
-	StateBeforeWait(newState any) any
-
 	// [Optional] StateWithoutApply returns the state to record for a resource that is recorded without being
 	// deployed: bind takes over an existing resource, and migrate takes over a terraform deployment. That state
 	// comes from the config, so it claims the config is applied. Leave out the fields the plan cannot check
 	// against the remote (absent from RemoteType) when the CLI may not have applied them, so the next plan applies them.
 	// Example: func (*ResourceApp) StateWithoutApply(state *AppState) *AppState
 	StateWithoutApply(newState any) any
-
-	// [Optional] WaitAfterUpdate waits for the resource to become ready after update. Returns optionally updated remote state.
-	WaitAfterUpdate(ctx context.Context, id string, newState any, entry *PlanEntry) (remoteState any, e error)
 
 	// [Optional] WaitAfterDelete waits for the resource to be fully removed after DoDelete returns.
 	// Useful for backends with asynchronous deletion: a follow-up create on the same name (recreate path)
@@ -162,10 +148,7 @@ type Adapter struct {
 	isEmptyState       *calladapt.BoundCaller
 	doUpdate           *calladapt.BoundCaller
 	doUpdateWithID     *calladapt.BoundCaller
-	waitAfterCreate    *calladapt.BoundCaller
-	stateBeforeWait    *calladapt.BoundCaller
 	stateWithoutApply  *calladapt.BoundCaller
-	waitAfterUpdate    *calladapt.BoundCaller
 	waitAfterDelete    *calladapt.BoundCaller
 	overrideChangeDesc *calladapt.BoundCaller
 	status             *calladapt.BoundCaller
@@ -302,10 +285,7 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 		isEmptyState:            nil,
 		doUpdate:                nil,
 		doUpdateWithID:          nil,
-		waitAfterCreate:         nil,
-		stateBeforeWait:         nil,
 		stateWithoutApply:       nil,
-		waitAfterUpdate:         nil,
 		waitAfterDelete:         nil,
 		overrideChangeDesc:      nil,
 		status:                  nil,
@@ -346,7 +326,7 @@ func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCa
 
 // callers lists every BoundCaller field so bind can rebind them all;
 // TestAdapterBindsAllCallers fails if one is missing.
-func (a *Adapter) callers() [19]**calladapt.BoundCaller {
+func (a *Adapter) callers() [16]**calladapt.BoundCaller {
 	return [...]**calladapt.BoundCaller{
 		&a.prepareState,
 		&a.remapState,
@@ -358,10 +338,7 @@ func (a *Adapter) callers() [19]**calladapt.BoundCaller {
 		&a.isEmptyState,
 		&a.doUpdate,
 		&a.doUpdateWithID,
-		&a.waitAfterCreate,
-		&a.stateBeforeWait,
 		&a.stateWithoutApply,
-		&a.waitAfterUpdate,
 		&a.waitAfterDelete,
 		&a.overrideChangeDesc,
 		&a.status,
@@ -441,22 +418,7 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	a.waitAfterCreate, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "WaitAfterCreate")
-	if err != nil {
-		return err
-	}
-
-	a.stateBeforeWait, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "StateBeforeWait")
-	if err != nil {
-		return err
-	}
-
 	a.stateWithoutApply, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "StateWithoutApply")
-	if err != nil {
-		return err
-	}
-
-	a.waitAfterUpdate, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "WaitAfterUpdate")
 	if err != nil {
 		return err
 	}
@@ -575,9 +537,6 @@ func (a *Adapter) validate() error {
 	if a.resourceConfig.SettleTimeout > 0 && a.status == nil {
 		return errors.New("settle_timeout requires Status")
 	}
-	if a.resourceConfig.SettleTimeout > 0 && (a.waitAfterCreate != nil || a.waitAfterUpdate != nil) {
-		return errors.New("settle_timeout replaces WaitAfterCreate and WaitAfterUpdate")
-	}
 	if a.resourceConfig.ImportOnPlan {
 		if a.idFromState == nil {
 			return errors.New("import_on_plan requires IDFromState")
@@ -614,38 +573,12 @@ func (a *Adapter) validate() error {
 		validations = append(validations, "DoUpdateWithID remoteState return", a.doUpdateWithID.OutTypes[1], remoteType)
 	}
 
-	if a.waitAfterCreate != nil {
-		validations = append(validations, "WaitAfterCreate newState", a.waitAfterCreate.InTypes[2], stateType)
-		// WaitAfterCreate must return (remoteType, error)
-		if len(a.waitAfterCreate.OutTypes) != 2 {
-			return fmt.Errorf("WaitAfterCreate must return (remoteType, error), got %d return values", len(a.waitAfterCreate.OutTypes))
-		}
-		validations = append(validations, "WaitAfterCreate remoteState return", a.waitAfterCreate.OutTypes[0], remoteType)
-	}
-
-	if a.stateBeforeWait != nil {
-		validations = append(
-			validations,
-			"StateBeforeWait newState", a.stateBeforeWait.InTypes[0], stateType,
-			"StateBeforeWait return", a.stateBeforeWait.OutTypes[0], stateType,
-		)
-	}
-
 	if a.stateWithoutApply != nil {
 		validations = append(
 			validations,
 			"StateWithoutApply newState", a.stateWithoutApply.InTypes[0], stateType,
 			"StateWithoutApply return", a.stateWithoutApply.OutTypes[0], stateType,
 		)
-	}
-
-	if a.waitAfterUpdate != nil {
-		validations = append(validations, "WaitAfterUpdate newState", a.waitAfterUpdate.InTypes[2], stateType)
-		// WaitAfterUpdate must return (remoteType, error)
-		if len(a.waitAfterUpdate.OutTypes) != 2 {
-			return fmt.Errorf("WaitAfterUpdate must return (remoteType, error), got %d return values", len(a.waitAfterUpdate.OutTypes))
-		}
-		validations = append(validations, "WaitAfterUpdate remoteState return", a.waitAfterUpdate.OutTypes[0], remoteType)
 	}
 
 	err = validateTypes(validations...)
@@ -923,37 +856,6 @@ func (a *Adapter) Status(ctx context.Context, remoteState any) (ResourceStatus, 
 	return status, err
 }
 
-// WaitAfterCreate waits for the resource to become ready after creation.
-// If the resource doesn't implement this method, this is a no-op.
-// Returns the updated remoteState if available, otherwise returns nil
-func (a *Adapter) WaitAfterCreate(ctx context.Context, id string, newState any) (any, error) {
-	if a.waitAfterCreate == nil {
-		return nil, nil // no-op if not implemented
-	}
-
-	outs, err := a.waitAfterCreate.Call(ctx, id, newState)
-	if err != nil {
-		return nil, err
-	}
-
-	remoteState := normalizeNilPointer(outs[0])
-	return remoteState, nil
-}
-
-// StateBeforeWait returns the state Create records before WaitAfterCreate; newState itself if
-// the resource doesn't implement this method.
-func (a *Adapter) StateBeforeWait(newState any) (any, error) {
-	if a.stateBeforeWait == nil {
-		return newState, nil
-	}
-
-	outs, err := a.stateBeforeWait.Call(newState)
-	if err != nil {
-		return nil, err
-	}
-	return outs[0], nil
-}
-
 // StateWithoutApply returns the state bind and migrate record; newState itself if the resource
 // doesn't implement this method.
 func (a *Adapter) StateWithoutApply(newState any) (any, error) {
@@ -966,23 +868,6 @@ func (a *Adapter) StateWithoutApply(newState any) (any, error) {
 		return nil, err
 	}
 	return outs[0], nil
-}
-
-// WaitAfterUpdate waits for the resource to become ready after update.
-// If the resource doesn't implement this method, this is a no-op.
-// Returns the updated remoteState if available, otherwise returns nil.
-func (a *Adapter) WaitAfterUpdate(ctx context.Context, id string, newState any, entry *PlanEntry) (any, error) {
-	if a.waitAfterUpdate == nil {
-		return nil, nil // no-op if not implemented
-	}
-
-	outs, err := a.waitAfterUpdate.Call(ctx, id, newState, entry)
-	if err != nil {
-		return nil, err
-	}
-
-	remoteState := normalizeNilPointer(outs[0])
-	return remoteState, nil
 }
 
 // WaitAfterDelete waits for the resource to be fully removed after DoDelete.

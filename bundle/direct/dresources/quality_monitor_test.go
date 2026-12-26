@@ -48,40 +48,36 @@ func qualityMonitorServer(t *testing.T, statuses []catalog.MonitorInfoStatus, fa
 	return (&ResourceQualityMonitor{}).New(jobRunClientFor(t, server)), calls
 }
 
-func TestQualityMonitorWaitAfterCreateWaitsUntilActive(t *testing.T) {
-	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
-		catalog.MonitorInfoStatusMonitorStatusPending,
-		catalog.MonitorInfoStatusMonitorStatusActive,
-	}, "")
-
-	info, err := r.WaitAfterCreate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{})
-
-	require.NoError(t, err)
-	assert.Equal(t, catalog.MonitorInfoStatusMonitorStatusActive, info.Status)
-	assert.Equal(t, int32(2), calls.gets.Load())
-}
-
-func TestQualityMonitorWaitAfterCreateStopsOnError(t *testing.T) {
-	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
-		catalog.MonitorInfoStatusMonitorStatusError,
-	}, "output schema does not exist")
-
-	_, err := r.WaitAfterCreate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{})
-
-	require.EqualError(t, err, "quality monitor main.schema.table is MONITOR_STATUS_ERROR: output schema does not exist")
-	assert.Equal(t, int32(1), calls.gets.Load())
-}
-
-// A monitor deleted outside the bundle never becomes active, so the wait must not run out its timeout.
-func TestQualityMonitorWaitAfterCreateStopsOnDeletePending(t *testing.T) {
-	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
-		catalog.MonitorInfoStatusMonitorStatusDeletePending,
-	}, "")
-
-	_, err := r.WaitAfterCreate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{})
-
-	require.EqualError(t, err, "quality monitor main.schema.table is MONITOR_STATUS_DELETE_PENDING")
-	assert.Equal(t, int32(1), calls.gets.Load())
+func TestQualityMonitorStatus(t *testing.T) {
+	tests := []struct {
+		status  catalog.MonitorInfoStatus
+		message string
+		want    ResourceStatus
+		wantErr string
+	}{
+		{status: catalog.MonitorInfoStatusMonitorStatusActive, want: StatusReady},
+		{status: catalog.MonitorInfoStatusMonitorStatusPending, want: StatusPending},
+		// A monitor deleted outside the bundle never becomes active, so the wait must not run out its timeout.
+		{status: catalog.MonitorInfoStatusMonitorStatusDeletePending, want: StatusDeleting},
+		{
+			status:  catalog.MonitorInfoStatusMonitorStatusError,
+			message: "output schema does not exist",
+			want:    StatusFailed,
+			wantErr: "quality monitor main.schema.table is MONITOR_STATUS_ERROR: output schema does not exist",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(string(tc.status), func(t *testing.T) {
+			info := &catalog.MonitorInfo{TableName: qualityMonitorTestTable, Status: tc.status, LatestMonitorFailureMsg: tc.message}
+			status, err := (&ResourceQualityMonitor{}).Status(t.Context(), info)
+			assert.Equal(t, tc.want, status)
+			if tc.wantErr != "" {
+				require.EqualError(t, err, tc.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
 }
 
 // plannedMonitor returns the plan entry of an update whose read found the monitor in status.
@@ -201,8 +197,8 @@ func TestQualityMonitorUpdateSkipsWaitForZeroMaxWait(t *testing.T) {
 	assert.Equal(t, int32(1), calls.updates.Load())
 }
 
-// A transient read error the SDK does not retry, such as a 500, keeps the wait polling, so the retry
-// around DoUpdate does not start it over.
+// A transient read error the SDK does not retry, such as a 500, keeps the wait before an update
+// polling, so the retry around DoUpdate does not start it over.
 func TestQualityMonitorWaitPollsThroughTransientReadError(t *testing.T) {
 	var gets atomic.Int32
 	server := testserver.New(t)
@@ -214,7 +210,7 @@ func TestQualityMonitorWaitPollsThroughTransientReadError(t *testing.T) {
 	})
 	r := (&ResourceQualityMonitor{}).New(jobRunClientFor(t, server))
 
-	info, err := r.WaitAfterCreate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{})
+	info, err := r.waitWhilePending(t.Context(), qualityMonitorTestTable, time.Minute)
 
 	require.NoError(t, err)
 	assert.Equal(t, catalog.MonitorInfoStatusMonitorStatusActive, info.Status)

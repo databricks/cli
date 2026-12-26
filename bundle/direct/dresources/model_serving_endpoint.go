@@ -181,8 +181,8 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *ser
 	start := time.Now()
 	endpoint, err := create(ctx)
 	if err != nil {
-		// Endpoint names are chosen by the bundle and unique in the workspace. WaitAfterCreate waits
-		// for a recovered endpoint as it does for one the first request created.
+		// Endpoint names are chosen by the bundle and unique in the workspace. The framework waits
+		// for a recovered endpoint to settle as it does for one the first request created.
 		endpoint, err = recoverCreate(ctx, createRecovery[serving.ServingEndpointDetailed, *serving.ServingEndpointDetailed]{
 			name:  "serving endpoint " + config.Name,
 			start: start,

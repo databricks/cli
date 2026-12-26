@@ -79,6 +79,8 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	var newID string
 	var remoteState any
 	var p progress
+	// Set when DoCreate skipped or cut short a wait under MaxWait.
+	notWaited := false
 	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper. A create that reported
 	// progress is not repeated: the resource exists, and an update finishes it.
 	_, err := retry.With(ctx, func(ctx context.Context, err error) bool {
@@ -87,7 +89,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		var e error
 		// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK
 		// repeated on its own (see httptransport.WriteMayHaveApplied).
-		newID, remoteState, e = d.Adapter.DoCreate(d.withProgress(httptransport.WithWriteTracking(ctx), db, nil, &p), newState)
+		newID, remoteState, e = d.Adapter.DoCreate(d.withProgress(httptransport.WithWriteTracking(dresources.WithNotWaited(dresources.WithResourceMaxWait(ctx, d.MaxWait), &notWaited)), db, nil, &p), newState)
 		return struct{}{}, e
 	})
 	err = dresources.UnwrapRetrySafe(err)
@@ -118,13 +120,15 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		return err
 	}
 
-	// Recorded before the wait so the new resource stays tracked if the wait fails or the deploy
-	// is killed, without what only the wait does (see StateBeforeWait).
-	stateBeforeWait, err := d.Adapter.StateBeforeWait(newState)
-	if err != nil {
-		return err
+	// A wait in DoCreate that MaxWait skipped or cut short leaves the resource as its last
+	// progress report recorded it, so the next deploy applies the rest.
+	savedState := newState
+	if notWaited && p.id != "" {
+		savedState = p.state
 	}
-	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil)
+	// Recorded before the wait so the new resource stays tracked if the wait fails or the deploy
+	// is killed.
+	err = d.saveState(ctx, db, newID, savedState, d.DependsOn, nil)
 	if err != nil {
 		return fmt.Errorf("saving state after creating id=%s: %w", newID, err)
 	}
@@ -133,40 +137,17 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		return p.err
 	}
 
-	// waitCapped returns no error for a wait it skipped or cut short, so this records whether
-	// WaitAfterCreate itself succeeded.
-	waited := false
-	var waitRemoteState any
-	if d.Adapter.Settles() {
-		waitRemoteState, waited, err = d.settle(ctx, newID, "creation of "+d.ResourceKey)
-	} else {
-		waitRemoteState, err = waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
-			remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-				return d.Adapter.WaitAfterCreate(ctx, newID, newState)
-			})
-			waited = err == nil
-			return remoteState, err
-		})
+	// MaxWait already stopped a wait in DoCreate, which warned about it.
+	if notWaited {
+		d.createNotWaited = true
+		return nil
 	}
+	waitRemoteState, waited, err := d.settle(ctx, newID, "creation of "+d.ResourceKey)
 	if err != nil {
 		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
 	}
 	d.createNotWaited = !waited
-
-	err = d.SetRemoteState(waitRemoteState)
-	if err != nil {
-		return err
-	}
-
-	// State types are pointers, so this is false when StateBeforeWait returned newState itself.
-	if waited && stateBeforeWait != newState {
-		err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
-		if err != nil {
-			return fmt.Errorf("saving state after waiting for id=%s: %w", newID, err)
-		}
-	}
-
-	return nil
+	return d.SetRemoteState(waitRemoteState)
 }
 
 func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any) error {
@@ -285,7 +266,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return p.err
 	}
 
-	err = d.waitAfterUpdate(ctx, id, newState, planEntry)
+	err = d.waitAfterUpdate(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -302,18 +283,10 @@ func (d *DeploymentUnit) waitSettled(ctx context.Context, id string) error {
 	return d.SetRemoteState(remoteState)
 }
 
-// waitAfterUpdate waits for the resource after its update, through WaitAfterUpdate or settle,
-// and keeps the remote state that wait read.
-func (d *DeploymentUnit) waitAfterUpdate(ctx context.Context, id string, newState any, planEntry *deployplan.PlanEntry) error {
-	var remoteState any
-	var err error
-	if d.Adapter.Settles() {
-		remoteState, _, err = d.settle(ctx, id, "update of "+d.ResourceKey)
-	} else {
-		remoteState, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return d.Adapter.WaitAfterUpdate(ctx, id, newState, planEntry)
-		})
-	}
+// waitAfterUpdate waits for the resource to settle after its update, and keeps the remote state
+// that wait read.
+func (d *DeploymentUnit) waitAfterUpdate(ctx context.Context, id string) error {
+	remoteState, _, err := d.settle(ctx, id, "update of "+d.ResourceKey)
 	if err != nil {
 		return fmt.Errorf("waiting after updating id=%s: %w", id, err)
 	}
@@ -358,7 +331,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
 	}
 
-	err = d.waitAfterUpdate(ctx, newID, newState, planEntry)
+	err = d.waitAfterUpdate(ctx, newID)
 	if err != nil {
 		return err
 	}
@@ -537,7 +510,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	// even when a rejected first attempt cannot be counted. First missing and known unbinding
 	// skip the wait. Unlike Recreate's general wait, this one is capped: only Recreate needs
 	// the name released for the create that follows.
-	_, err = waitCapped(ctx, d.MaxWait, "deletion of "+d.ResourceKey, func(ctx context.Context) (struct{}, error) {
+	_, _, err = dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "deletion of "+d.ResourceKey, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.WaitAfterDelete(ctx, oldID)
 	})
 	// A NotFound means the resource is gone, which is the success the wait polls for.
@@ -717,9 +690,10 @@ func (d *DeploymentUnit) refreshRemoteState(ctx context.Context, id string) erro
 
 // progress is what a DoCreate or DoUpdate reported with dresources.Progress during one call.
 type progress struct {
-	// id and step are those of the last report; id is empty when there was none.
-	id   string
-	step string
+	// id, state and step are those of the last report; id is empty when there was none.
+	id    string
+	state any
+	step  string
 	// err is the first failure to record a report.
 	err error
 }
@@ -739,7 +713,7 @@ func (d *DeploymentUnit) withProgress(ctx context.Context, db *dstate.Deployment
 			p.err = fmt.Errorf("internal error: progress state has type %T, expected %s", state, d.Adapter.StateType())
 			return
 		}
-		p.id, p.step = id, step
+		p.id, p.state, p.step = id, state, step
 		log.Infof(ctx, "Recording the progress of %s id=%#v before %s", d.ResourceKey, id, step)
 		if err := d.saveState(ctx, db, id, state, d.DependsOn, planRemote); err != nil {
 			p.err = fmt.Errorf("recording the progress of id=%s: %w", id, err)

@@ -167,13 +167,14 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		return "", nil, err
 	}
 
+	// Recorded without source_code_digest until the app is deployed, and without the thumbnail
+	// until it is uploaded, so a deploy that fails or is killed before either leaves the next
+	// deploy to finish it.
+	partial := *config
+	partial.SourceCodeDigest = ""
 	if config.Thumbnail != "" {
-		// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
-		// make, so a failed or killed upload leaves the next deploy to upload the thumbnail and
-		// deploy the app.
-		partial := *config
 		partial.Thumbnail = ""
-		Progress(ctx, app.Name, r.StateBeforeWait(&partial), "uploading its thumbnail")
+		Progress(ctx, app.Name, &partial, "uploading its thumbnail")
 		// DoCreate is not retried after Progress, so retry the upload here; it is idempotent.
 		_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
 			return struct{}{}, r.updateThumbnail(ctx, app.Name, config.Thumbnail)
@@ -181,9 +182,14 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		if err != nil {
 			return "", nil, err
 		}
+		partial.Thumbnail = config.Thumbnail
 	}
 
-	return app.Name, nil, nil
+	Progress(ctx, app.Name, &partial, "deploying it")
+	remote, _, err := WaitCapped(ctx, "creation of resources."+ResourceKey(ctx), func(ctx context.Context) (*AppRemote, error) {
+		return r.waitAfterCreate(ctx, config)
+	})
+	return app.Name, remote, withMissingServicePrincipalHint(err, config.Name)
 }
 
 // appCreate is one DoCreate of an app, across the create attempts that its retrier makes.
@@ -716,11 +722,6 @@ func (*ResourceApp) Status(_ context.Context, remote *AppRemote) (ResourceStatus
 	return StatusReady, nil
 }
 
-func (r *ResourceApp) WaitAfterCreate(ctx context.Context, id string, config *AppState) (*AppRemote, error) {
-	remote, err := r.waitAfterCreate(ctx, config)
-	return remote, withMissingServicePrincipalHint(err, config.Name)
-}
-
 func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*AppRemote, error) {
 	remote, err := r.waitForApp(ctx, r.client, config.Name)
 	if err != nil {
@@ -731,18 +732,6 @@ func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*A
 		return nil, err
 	}
 	return remote, nil
-}
-
-// StateBeforeWait leaves source_code_digest out of the state recorded right after the app is
-// created: the deployment it describes is only made in WaitAfterCreate (manageLifecycle). If that
-// fails or is cut short, the next deploy with the same files deploys the app again.
-func (*ResourceApp) StateBeforeWait(state *AppState) *AppState {
-	if state.SourceCodeDigest == "" {
-		return state
-	}
-	s := *state
-	s.SourceCodeDigest = ""
-	return &s
 }
 
 // StateWithoutApply leaves the thumbnail out of the state bind and migrate record. The API can't

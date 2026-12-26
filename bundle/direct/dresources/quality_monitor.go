@@ -112,7 +112,7 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 	}
 
 	// An update of a monitor the backend is still setting up fails with 409 INVALID_STATE_TRANSITION.
-	// WaitAfterCreate covers the deploy that created it, but not one whose wait was skipped
+	// The wait after its create covers the deploy that created it, but not one whose wait was skipped
 	// (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT), interrupted, or run by a CLI without the wait. No
 	// framework hook runs before an update, so DoUpdate waits, and only when the plan saw it pending.
 	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT bounds this wait like the others: 0 skips it, and once
@@ -137,17 +137,19 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 	return response, nil
 }
 
-// WaitAfterCreate waits until the backend has set the monitor up, so a deploy that reports success
-// leaves a monitor that works and that the next deploy can change.
-func (r *ResourceQualityMonitor) WaitAfterCreate(ctx context.Context, id string, _ *QualityMonitorState) (*catalog.MonitorInfo, error) {
-	info, err := r.waitWhilePending(ctx, id, qualityMonitorReadyTimeout)
-	if err != nil {
-		return nil, err
+// Status reports a monitor the backend is still setting up as pending, so a deploy that reports
+// success leaves a monitor that works and that the next deploy can change.
+func (*ResourceQualityMonitor) Status(_ context.Context, info *catalog.MonitorInfo) (ResourceStatus, error) {
+	switch info.Status {
+	case catalog.MonitorInfoStatusMonitorStatusActive:
+		return StatusReady, nil
+	case catalog.MonitorInfoStatusMonitorStatusPending:
+		return StatusPending, nil
+	case catalog.MonitorInfoStatusMonitorStatusDeletePending:
+		return StatusDeleting, nil
+	default:
+		return StatusFailed, qualityMonitorStatusError(info.TableName, info)
 	}
-	if info.Status != catalog.MonitorInfoStatusMonitorStatusActive {
-		return nil, qualityMonitorStatusError(id, info)
-	}
-	return info, nil
 }
 
 // qualityMonitorUpdateWait returns how long DoUpdate may wait for a pending monitor: 0 when

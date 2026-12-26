@@ -2,14 +2,12 @@ package direct
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -46,81 +44,6 @@ func TestResourceMaxWait(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
-}
-
-// TestWaitCappedAbandonsPoll covers the shape produced by retries.Poll, which every resource
-// wait goes through: the parent deadline wins over the resource's own timeout and surfaces as
-// ErrTimedOut rather than a context error.
-func TestWaitCappedAbandonsPoll(t *testing.T) {
-	polls := 0
-	_, err := waitCapped(t.Context(), 50*time.Millisecond, "test resource", func(ctx context.Context) (any, error) {
-		return retries.Poll(ctx, time.Hour, func() (*struct{}, *retries.Err) {
-			polls++
-			return nil, retries.Continues("still provisioning")
-		})
-	})
-
-	require.NoError(t, err)
-	assert.Positive(t, polls)
-}
-
-// TestWaitCappedAbandonsBareContextError covers the other shape: retry.With returns ctx.Err()
-// directly when the cap lands while it sleeps between transient-error retries.
-func TestWaitCappedAbandonsBareContextError(t *testing.T) {
-	_, err := waitCapped(t.Context(), 20*time.Millisecond, "test resource", waitForCtx)
-	require.NoError(t, err)
-}
-
-func TestWaitCappedPropagatesFailure(t *testing.T) {
-	sentinel := errors.New("index failed to provision")
-
-	_, err := waitCapped(t.Context(), time.Minute, "test resource", func(ctx context.Context) (any, error) {
-		return retries.Poll(ctx, time.Hour, func() (*struct{}, *retries.Err) {
-			return nil, retries.Halt(sentinel)
-		})
-	})
-
-	require.ErrorIs(t, err, sentinel)
-}
-
-// TestWaitCappedPropagatesCancellation asserts the cap does not swallow the deployment being
-// canceled or timing out as a whole, which would carry on past the user's interrupt.
-func TestWaitCappedPropagatesCancellation(t *testing.T) {
-	t.Run("canceled", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(t.Context())
-		cancel()
-
-		_, err := waitCapped(ctx, time.Minute, "test resource", waitForCtx)
-		require.ErrorIs(t, err, context.Canceled)
-	})
-
-	t.Run("parent deadline", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-		defer cancel()
-
-		// Cap is longer than the parent deadline, so the parent is what expires.
-		_, err := waitCapped(ctx, time.Minute, "test resource", waitForCtx)
-		require.ErrorIs(t, err, context.DeadlineExceeded)
-	})
-}
-
-func TestWaitCappedUnsetAddsNoDeadline(t *testing.T) {
-	_, err := waitCapped(t.Context(), maxWaitUnset, "test resource", func(ctx context.Context) (struct{}, error) {
-		_, ok := ctx.Deadline()
-		assert.False(t, ok, "unset cap must not impose a deadline")
-		return struct{}{}, nil
-	})
-	require.NoError(t, err)
-}
-
-func TestWaitCappedZeroDoesNotWait(t *testing.T) {
-	called := false
-	_, err := waitCapped(t.Context(), 0, "test resource", func(ctx context.Context) (struct{}, error) {
-		called = true
-		return struct{}{}, nil
-	})
-	require.NoError(t, err)
-	assert.False(t, called, "a zero cap must not call the wait at all")
 }
 
 // waitForCtx blocks until the context is done and reports its error, standing in for a wait

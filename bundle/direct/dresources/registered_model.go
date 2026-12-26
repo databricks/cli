@@ -99,14 +99,19 @@ func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, config *catalog.
 		}
 	}
 
-	return response.FullName, response, nil
-}
+	if len(config.Aliases) > 0 {
+		// Recorded first: an alias can only point at a registered version, so a failure here leaves
+		// the model tracked and the next deploy plans the alias again.
+		partial := *config
+		partial.Aliases = nil
+		Progress(ctx, response.FullName, &partial, "setting its aliases")
+		err = r.syncAliases(ctx, response.FullName, config.Aliases, nil)
+		if err != nil {
+			return "", nil, err
+		}
+	}
 
-// WaitAfterCreate sets the configured aliases through the alias API. It is not a wait, but unlike
-// DoCreate it runs after the model is saved to state: an alias can only point at a registered version,
-// so a failure here leaves the model tracked and the next deploy plans the alias again.
-func (r *ResourceRegisteredModel) WaitAfterCreate(ctx context.Context, id string, config *catalog.CreateRegisteredModelRequest) (*catalog.RegisteredModelInfo, error) {
-	return nil, r.syncAliases(ctx, id, config.Aliases, nil)
+	return response.FullName, response, nil
 }
 
 // See schemaForceSend. Verified against a real workspace: {"comment": ""} clears it.

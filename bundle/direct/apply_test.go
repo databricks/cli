@@ -151,8 +151,9 @@ func TestCreateFailsOnProgressWithoutID(t *testing.T) {
 	assert.Equal(t, "new-id", db.GetResourceID(d.ResourceKey))
 }
 
-// slowWaitResource is a fake resource whose WaitAfterCreate completes at once without a
-// deadline and otherwise outlasts it, standing in for a wait longer than the max wait.
+// slowWaitResource is a fake resource whose DoCreate waits under WaitCapped: the wait completes at
+// once without a deadline and otherwise outlasts it, standing in for a wait longer than the max
+// wait. It reports progress first, so a wait the max wait stopped leaves the state it recorded.
 type slowWaitResource struct{}
 
 func (*slowWaitResource) New(client *databricks.WorkspaceClient) any {
@@ -168,19 +169,18 @@ func (*slowWaitResource) DoRead(ctx context.Context, id string) (*emptyIDState, 
 }
 
 func (*slowWaitResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
-	return "new-id", nil, nil
+	dresources.Progress(ctx, "new-id", &emptyIDState{Name: "partial"}, "waiting for it")
+	_, _, err := dresources.WaitCapped(ctx, "creation of fake", func(ctx context.Context) (struct{}, error) {
+		if _, ok := ctx.Deadline(); !ok {
+			return struct{}{}, nil
+		}
+		return waitForCtx(ctx)
+	})
+	return "new-id", nil, err
 }
 
 func (*slowWaitResource) DoUpdate(ctx context.Context, id string, newState *emptyIDState, entry *dresources.PlanEntry) (*emptyIDState, error) {
 	return nil, nil
-}
-
-func (*slowWaitResource) WaitAfterCreate(ctx context.Context, id string, newState *emptyIDState) (*emptyIDState, error) {
-	if _, ok := ctx.Deadline(); !ok {
-		return nil, nil
-	}
-	_, err := waitForCtx(ctx)
-	return nil, err
 }
 
 func TestCreateRecordsWhetherItWaited(t *testing.T) {
@@ -188,20 +188,24 @@ func TestCreateRecordsWhetherItWaited(t *testing.T) {
 		name          string
 		maxWait       time.Duration
 		wantNotWaited bool
+		wantState     string
 	}{
 		{
-			name:    "no max wait",
-			maxWait: maxWaitUnset,
+			name:      "no max wait",
+			maxWait:   maxWaitUnset,
+			wantState: `{"name":"foo"}`,
 		},
 		{
 			name:          "max wait skips the wait",
 			maxWait:       0,
 			wantNotWaited: true,
+			wantState:     `{"name":"partial"}`,
 		},
 		{
 			name:          "max wait cuts the wait short",
 			maxWait:       time.Millisecond,
 			wantNotWaited: true,
+			wantState:     `{"name":"partial"}`,
 		},
 	}
 
@@ -209,12 +213,20 @@ func TestCreateRecordsWhetherItWaited(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter, err := dresources.NewAdapter((*slowWaitResource)(nil), "fake", nil)
 			require.NoError(t, err)
-			db := newEmptyIDDeploymentState(t)
-			defer finalizeEmptyIDState(t, db)
+			path := filepath.Join(t.TempDir(), "resources.json")
+			db := &dstate.DeploymentState{}
+			require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: tc.maxWait}
 
 			require.NoError(t, d.Create(t.Context(), db, &emptyIDState{Name: "foo"}))
 			assert.Equal(t, tc.wantNotWaited, d.createNotWaited)
+			finalizeEmptyIDState(t, db)
+
+			saved := &dstate.DeploymentState{}
+			require.NoError(t, saved.Open(t.Context(), path, dstate.ReadingFile, dstate.WithRecovery(false), dstate.OpenDmsArgs{}))
+			entry, ok := saved.GetResourceEntry(d.ResourceKey)
+			require.True(t, ok)
+			assert.JSONEq(t, tc.wantState, string(entry.State))
 		})
 	}
 }

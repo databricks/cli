@@ -1384,18 +1384,6 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			"unexpected differences between remappedState and remappedRemoteStateFromCreate")
 	}
 
-	remoteStateFromWaitCreate, err := adapter.WaitAfterCreate(ctx, createdID, newState)
-	require.NoError(t, err)
-	if remoteStateFromWaitCreate != nil {
-		// Re-read after the wait: the earlier remote can be stale for resources
-		// whose state settles while WaitAfterCreate blocks (e.g. job_runs).
-		remote, err = adapter.DoRead(ctx, createdID)
-		require.NoError(t, err)
-		require.Equal(t, remote, remoteStateFromWaitCreate)
-
-		remappedState, err = adapter.RemapState(remote)
-		require.NoError(t, err)
-	}
 	if adapter.Settles() {
 		remote = settleForTest(t, ctx, adapter, createdID)
 		remappedState, err = adapter.RemapState(remote)
@@ -1422,14 +1410,6 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			remappedState = remappedStateFromUpdate
 		}
 
-		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
-		require.NoError(t, err)
-		if remoteStateFromWaitUpdate != nil {
-			remappedStateFromWaitUpdate, err := adapter.RemapState(remoteStateFromWaitUpdate)
-			require.NoError(t, err)
-			ignoreFilter.requireEqual(t, remappedState, remappedStateFromWaitUpdate,
-				"unexpected differences between remappedState and remappedStateFromWaitUpdate")
-		}
 		if adapter.Settles() {
 			settleForTest(t, ctx, adapter, createdID)
 		}
