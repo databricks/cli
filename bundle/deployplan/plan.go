@@ -445,6 +445,16 @@ func (c *Changes) HasIDChange() bool {
 	return false
 }
 
+// HasReason reports whether any change, actionable or not, has the given reason.
+func (c *Changes) HasReason(reason string) bool {
+	for _, change := range *c {
+		if change.Reason == reason {
+			return true
+		}
+	}
+	return false
+}
+
 // HasOnlySingleReason reports whether every actionable change has the given reason. It also holds
 // when no change is actionable.
 func (c *Changes) HasOnlySingleReason(reason string) bool {

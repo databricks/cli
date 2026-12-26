@@ -84,12 +84,6 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
       "reason": "immutable",
       "old": "[FILE_HASH][1]",
       "new": "[FILE_HASH][0]"
-    },
-    "result_state": {
-      "action": "skip",
-      "reason": "remote_already_set",
-      "new": "SUCCESS",
-      "remote": "SUCCESS"
     }
   }
 }
@@ -164,12 +158,6 @@ Warning: lifecycle.triggers.on_file_change: no synced files match "seed.txt"
       "reason": "immutable",
       "old": "[FILE_HASH][0]",
       "new": "[FILE_HASH][2]"
-    },
-    "result_state": {
-      "action": "skip",
-      "reason": "remote_already_set",
-      "new": "SUCCESS",
-      "remote": "SUCCESS"
     }
   }
 }

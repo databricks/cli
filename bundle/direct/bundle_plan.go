@@ -575,11 +575,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
-			if stale || entry.Import {
+			if stale || entry.Import || entry.Changes.HasReason(deployplan.ReasonRemoteAlreadySet) {
 				// The state was recorded without the internal ID (by an older CLI, or by a migration
 				// that could not read the resource), or with one of an object since replaced at the
-				// same ID outside the bundle, or the resource is being adopted: applying only records
-				// it, from the remote state.
+				// same ID outside the bundle, or the resource is being adopted: applying records it from
+				// the remote state. Or the backend already has a change the state lacks (an update that
+				// applied but was not recorded): applying records the config's value for that field.
+				// Neither calls the backend (see RecordState).
 				action = deployplan.Update
 				entry.StateOnly = true
 			}

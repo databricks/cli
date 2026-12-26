@@ -52,6 +52,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
     "result_state": {
       "action": "recreate",
       "reason": "immutable",
+      "old": "SUCCESS",
       "new": "SUCCESS",
       "remote": "FAILED"
     }

@@ -35,7 +35,8 @@ type JobRunLifecycleState struct {
 type JobRunState struct {
 	jobs.RunNow
 
-	// Always SUCCESS during planning and cleared before persistence.
+	// The outcome the run must reach, always SUCCESS. The plan compares it with the remote run, so
+	// a run that stopped without succeeding is recreated.
 	ResultState jobs.RunResultState `json:"result_state,omitempty"`
 
 	// Local-only fingerprint. Nested under lifecycle to avoid colliding with a
@@ -198,7 +199,6 @@ func (r *ResourceJobRun) DoCreate(ctx context.Context, config *JobRunState) (str
 	if err != nil {
 		return "", nil, err
 	}
-	config.ResultState = ""
 	return strconv.FormatInt(wait.RunId, 10), nil, nil
 }
 
