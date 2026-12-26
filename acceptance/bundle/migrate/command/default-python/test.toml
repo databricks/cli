@@ -1,2 +1,7 @@
 RecordRequests = false
 Ignore = ["my_default_python"]
+
+# The uploaded file count differs between local and CI build environments.
+[[Repls]]
+Old = 'Files: \d+ uploaded, 0 deleted'
+New = 'Files: [N] uploaded, 0 deleted'
