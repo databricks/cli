@@ -56,7 +56,7 @@ The CLI sets workspace.current_user to the user it authenticates as. Remove the 
 >>> [CLI] current-user me -t written_user | gron.py | grep userName
 json.userName = "[USERNAME]";
 
-=== references to the current user resolve to the workspace's user
+=== without the section, references to the current user resolve to the workspace's user
 
 >>> [CLI] bundle validate -o json | gron.py | grep -E 'current_user.userName|jobs.job.name'
 json.resources.jobs.job.name = "job of [USERNAME]";
