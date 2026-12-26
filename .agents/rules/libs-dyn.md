@@ -7,7 +7,7 @@ paths:
 
 # libs/dyn is deprecated
 
-`libs/dyn` and its subpackages (`convert`, `dynassert`, `dynloc`, `dynref`, `dynvar`, `jsonloader`, `merge`, `yamlloader`, `yamlsaver`) hold configuration as untyped `dyn.Value` trees. Code that still imports them is being moved to typed Go structs.
+`libs/dyn` and its subpackages (`convert`, `dynassert`, `dynvar`, `jsonloader`) hold configuration as untyped `dyn.Value` trees. Code that still imports them is being moved to typed Go structs.
 
 **RULE: Do not add an import of `github.com/databricks/cli/libs/dyn` or of a subpackage to a package that doesn't import it already.** Keep data in typed Go structs: decode JSON with `encoding/json` and YAML with `go.yaml.in/yaml/v4`, and use `libs/structs` (`structpath` for paths, `structaccess` to get and set by path, `structwalk` to visit fields, `structdiff` to compare) for generic access. In a package that already imports it, prefer the typed value over a new use of `dyn.Value` when both are at hand.
 
