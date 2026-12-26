@@ -1,0 +1,8 @@
+# KD-17 shows which SDK the command selected.
+$CLI genie list-spaces --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for genie commands' \
+        > out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Default SDK"
+env -u DATABRICKS_CLI_GO_SDK $CLI genie list-spaces --debug 2>&1 |
+    grep -o 'Using the legacy Go SDK for genie commands'

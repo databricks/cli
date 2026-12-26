@@ -1,0 +1,1 @@
+* Support `DATABRICKS_CLI_GO_SDK=modular` for `genie` and `genie-agents` except for `genie ask`, `genie create-message`, `genie download-message-attachment-visualization`, `genie start-conversation` and `genie-agents update-genie-agent`. The classic Go SDK remains the default. ([#9400](https://github.com/databricks/cli/pull/9400))

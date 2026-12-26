@@ -91,6 +91,10 @@ github.com/databricks/sdk-go/experiments v0.17.0 h1:LdZ9GwHXkgUhwmBCWmyFr6Aww55m
 github.com/databricks/sdk-go/experiments v0.17.0/go.mod h1:tAq2Lw9rA5esUlNEyNJxL9EImO/YWN8ADNJKcSQ442g=
 github.com/databricks/sdk-go/files v0.18.0 h1:S1FLq8Ayi+PFjN0KGbCNPuyKqJI+0O1BmIAmaGcqI3A=
 github.com/databricks/sdk-go/files v0.18.0/go.mod h1:qZwjI6t+FYaLtM84Orlnhb1mbQYwed/8IR5q5EY0ZxQ=
+github.com/databricks/sdk-go/genie v0.17.0 h1:8hMU4Rc25fM/dHKigEFSACe6d8yieg31i3Q/5z5anVI=
+github.com/databricks/sdk-go/genie v0.17.0/go.mod h1:t72is00b+W1kUA7Lxd3fQbAtYoMyQnkpKoWZeCmvc9U=
+github.com/databricks/sdk-go/genieagents v0.14.0 h1:K/S6ClrQgzKbpHNTG6ABPVlpYo6mGccJuqJTZd2Ys6w=
+github.com/databricks/sdk-go/genieagents v0.14.0/go.mod h1:mLZo4lJofIDaQ7pQiOOqntOK5TmP9Lbu7E1Jt7ISc20=
 github.com/databricks/sdk-go/jobs v0.28.0 h1:OXLef2LStehs+Dv5q3PC9jdhUOEPjiS1EMQnbBvmpFo=
 github.com/databricks/sdk-go/jobs v0.28.0/go.mod h1:jQkopS8ADIazmR9cX4om+/38QREZUzX2YumUoH6Tbco=
 github.com/databricks/sdk-go/lakeview v0.14.0 h1:u6F5LG3qt0k0xlY3H5cCtX23LNJUaTGaBo2Fijwv2hA=

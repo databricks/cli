@@ -29,6 +29,8 @@ require (
 	github.com/databricks/sdk-go/customllms v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/experiments v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.18.0 // Apache-2.0
+	github.com/databricks/sdk-go/genie v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/genieagents v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/jobs v0.28.0 // Apache-2.0
 	github.com/databricks/sdk-go/lakeview v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/marketplaces v0.13.0 // Apache-2.0
