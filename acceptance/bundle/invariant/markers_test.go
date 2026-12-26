@@ -1,6 +1,8 @@
 package invariant
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -65,6 +67,7 @@ func TestParseMarkersRejectsMalformed(t *testing.T) {
 		"foo: v1 # ()CHANGE_TO: v2",
 		"foo: v1 # ADD comment: x",
 		"name: foo # CHANGE_TO: bar # ADD: comment: hi",
+		"foo: v1 # CAN_REMOVE CHANGE_TO: v2",
 	} {
 		_, err := ParseMarkers(line)
 		assert.Error(t, err, line)
@@ -78,4 +81,23 @@ func TestApplyMarkersListScalarWithColon(t *testing.T) {
 	got, err := ApplyMarkers(config, markers)
 	require.NoError(t, err)
 	assert.Equal(t, "urls:\n  - s3://b2", got)
+}
+
+func TestWriteMarkers(t *testing.T) {
+	configDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "job.yml.tmpl"), []byte(markersConfig), 0o600))
+	out := t.TempDir()
+	require.NoError(t, WriteMarkers(out, configDir))
+	got, err := os.ReadFile(filepath.Join(out, "markers.tsv"))
+	require.NoError(t, err)
+	assert.Equal(t, `config	line	marker	status	reason
+job	4	ADD: description: added	enabled	
+job	5	CHANGE_TO: 120	enabled	
+job	6	CHANGE_TO: 2	disabled	stale state
+job	8	CHANGE_TO[tags]: y	enabled	
+job	9	CHANGE_TO[tags]: "z"	enabled	
+job	11	ADD: notebook_task: {notebook_path: /x}	enabled	
+job	13	CHANGE_TO: b.whl	enabled	
+job	14	ADD: - whl: d.whl	enabled	
+`, string(got))
 }

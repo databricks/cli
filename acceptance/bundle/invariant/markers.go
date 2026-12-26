@@ -14,7 +14,8 @@ import (
 //
 //	description: v1 # CHANGE_TO: v2       replaces the line's value (after "key:" or "- ")
 //	name: foo # ADD: comment: hi          inserts "comment: hi" after the line, at its indent
-//	tags: # CHANGE_TO[team]: {}           markers of one group ([team]) apply together
+//	a: 1 # CHANGE_TO[g]: 2                markers of one group ([g]) apply together
+//	b: 1 # CHANGE_TO[g]: 3
 //	foo: v1 # (stale state)CHANGE_TO: v2  disabled: not applied; the text is why
 //
 // Markers apply in the order of their lines, a group at the first line of the group, each step on
@@ -36,7 +37,9 @@ type Marker struct {
 var (
 	markerRe = regexp.MustCompile(`\s#\s*(?:\(([^)]+)\))?(CHANGE_TO|ADD)(?:\[([\w-]+)\])?:\s?(.*)$`)
 	// markerTokenRe finds what looks like a marker, to reject one markerRe can't parse.
-	markerTokenRe = regexp.MustCompile(`#\s*(\([^)]*\))?\s*(CHANGE_TO|ADD)\b`)
+	// It also matches a marker after other comment text (`# CAN_REMOVE CHANGE_TO: v2`), which
+	// markerRe can't parse because the marker doesn't follow a "#".
+	markerTokenRe = regexp.MustCompile(`#\s*(\([^)]*\))?\s*(CHANGE_TO|ADD)\b|#.*\b(CHANGE_TO|ADD)(\[[^\]]*\])?:`)
 )
 
 // ParseMarkers returns the markers of config in line order. A line that looks like it has a

@@ -1,2 +1,2 @@
-# Each marker step is one more deploy; configs without enabled markers skip.
-EnvMatrix.DMS = [""]
+# The default DMS variants: a suite dir needs a test.toml with a setting.
+EnvMatrix.DMS = ["", "true"]
