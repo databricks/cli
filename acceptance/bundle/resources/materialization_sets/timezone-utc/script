@@ -1,0 +1,37 @@
+# Each request's members, with the trigger it sends.
+request_triggers() {
+    print_requests.py //feature-engineering/materialization-sets | jq -s 'sort_by(.body.materialized_features[0].feature_name) | map({method, triggers: [.body.materialized_features[] | {feature_name, cron_schedule_trigger}]})'
+}
+
+trace $CLI bundle deploy
+replace_ids.py
+
+title "Each set is created with no timezone"
+trace request_triggers
+
+title "The service runs an unset timezone in UTC, so adding UTC is skipped, and removing a member updates each set"
+trace update_file.py databricks.yml '#ADD_UTC#' ''
+grep -v REMOVE_C databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.derived
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.manual
+
+title "The update requests carry UTC, which the service accepts"
+trace $CLI bundle deploy
+trace request_triggers
+trace $CLI bundle plan
+
+title "Removing UTC again is skipped too, and the update requests carry no timezone"
+grep -v -e REMOVE_UTC -e REMOVE_B databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.derived
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.manual
+trace $CLI bundle deploy
+trace request_triggers
+trace $CLI bundle plan
+
+title "Any other timezone still recreates the set"
+trace update_file.py databricks.yml '#ADD_LA#' ''
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.manual
+
+trace $CLI bundle destroy --auto-approve
+
+rm -f out.requests.txt

@@ -1,0 +1,722 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created features.derived_a
+Created features.derived_b
+Created features.derived_c
+Created features.manual_a
+Created features.manual_b
+Created features.manual_c
+Created materialization_sets.derived
+Created materialization_sets.manual
+Files: 1 uploaded, 0 deleted
+Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Each set is created with no timezone
+
+>>> request_triggers
+[
+  {
+    "method": "POST",
+    "triggers": [
+      {
+        "feature_name": "[DERIVED_A_ID]",
+        "cron_schedule_trigger": {
+          "mode": "DERIVED"
+        }
+      },
+      {
+        "feature_name": "[DERIVED_B_ID]",
+        "cron_schedule_trigger": {
+          "mode": "DERIVED"
+        }
+      },
+      {
+        "feature_name": "[DERIVED_C_ID]",
+        "cron_schedule_trigger": {
+          "mode": "DERIVED"
+        }
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "triggers": [
+      {
+        "feature_name": "[MANUAL_A_ID]",
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        }
+      },
+      {
+        "feature_name": "[MANUAL_B_ID]",
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        }
+      },
+      {
+        "feature_name": "[MANUAL_C_ID]",
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        }
+      }
+    ]
+  }
+]
+
+=== The service runs an unset timezone in UTC, so adding UTC is skipped, and removing a member updates each set
+
+>>> update_file.py databricks.yml #ADD_UTC# 
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.features.derived_a",
+      "label": "${resources.features.derived_a.full_name}"
+    },
+    {
+      "node": "resources.features.derived_b",
+      "label": "${resources.features.derived_b.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "mode": "DERIVED",
+            "timezone_id": "UTC"
+          },
+          "feature_name": "[DERIVED_A_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "derived"
+          }
+        },
+        {
+          "cron_schedule_trigger": {
+            "mode": "DERIVED",
+            "timezone_id": "UTC"
+          },
+          "feature_name": "[DERIVED_B_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "derived"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[DERIVED_ID]"
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+      "action": "skip",
+      "reason": "timezone_defaults_to_utc",
+      "new": "UTC"
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[DERIVED_ID]"
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][0]"
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "derived"
+      }
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[DERIVED_B_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+      "action": "skip",
+      "reason": "timezone_defaults_to_utc",
+      "new": "UTC"
+    },
+    "materialized_features[member='feature_name=[DERIVED_B_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[DERIVED_ID]"
+    },
+    "materialized_features[member='feature_name=[DERIVED_B_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][1]"
+    },
+    "materialized_features[member='feature_name=[DERIVED_B_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "derived"
+      }
+    },
+    "materialized_features[member='feature_name=[DERIVED_B_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[DERIVED_C_ID]|is_streaming_mode=false']": {
+      "action": "update",
+      "reason": "custom",
+      "old": {
+        "cron_schedule_trigger": {
+          "mode": "DERIVED"
+        },
+        "feature_name": "[DERIVED_C_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "derived"
+        }
+      },
+      "remote": {
+        "cron_schedule_trigger": {
+          "mode": "DERIVED",
+          "timezone_id": "UTC"
+        },
+        "feature_name": "[DERIVED_C_ID]",
+        "materialization_set_id": "[DERIVED_ID]",
+        "materialized_feature_id": "[UUID][2]",
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.features.manual_a",
+      "label": "${resources.features.manual_a.full_name}"
+    },
+    {
+      "node": "resources.features.manual_b",
+      "label": "${resources.features.manual_b.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL",
+            "timezone_id": "UTC"
+          },
+          "feature_name": "[MANUAL_A_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "manual"
+          }
+        },
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL",
+            "timezone_id": "UTC"
+          },
+          "feature_name": "[MANUAL_B_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "manual"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[MANUAL_ID]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+      "action": "skip",
+      "reason": "timezone_defaults_to_utc",
+      "new": "UTC"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[MANUAL_ID]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][3]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "manual"
+      }
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[MANUAL_B_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+      "action": "skip",
+      "reason": "timezone_defaults_to_utc",
+      "new": "UTC"
+    },
+    "materialized_features[member='feature_name=[MANUAL_B_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[MANUAL_ID]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_B_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][4]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_B_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "manual"
+      }
+    },
+    "materialized_features[member='feature_name=[MANUAL_B_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[MANUAL_C_ID]|is_streaming_mode=false']": {
+      "action": "update",
+      "reason": "custom",
+      "old": {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "[MANUAL_C_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "manual"
+        }
+      },
+      "remote": {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "timezone_id": "UTC"
+        },
+        "feature_name": "[MANUAL_C_ID]",
+        "materialization_set_id": "[MANUAL_ID]",
+        "materialized_feature_id": "[UUID][5]",
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    }
+  }
+}
+
+=== The update requests carry UTC, which the service accepts
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated materialization_sets.derived
+Updated materialization_sets.manual
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 6 unchanged
+
+>>> request_triggers
+[
+  {
+    "method": "PATCH",
+    "triggers": [
+      {
+        "feature_name": "[DERIVED_A_ID]",
+        "cron_schedule_trigger": {
+          "mode": "DERIVED",
+          "timezone_id": "UTC"
+        }
+      },
+      {
+        "feature_name": "[DERIVED_B_ID]",
+        "cron_schedule_trigger": {
+          "mode": "DERIVED",
+          "timezone_id": "UTC"
+        }
+      }
+    ]
+  },
+  {
+    "method": "PATCH",
+    "triggers": [
+      {
+        "feature_name": "[MANUAL_A_ID]",
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "timezone_id": "UTC"
+        }
+      },
+      {
+        "feature_name": "[MANUAL_B_ID]",
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "timezone_id": "UTC"
+        }
+      }
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
+
+=== Removing UTC again is skipped too, and the update requests carry no timezone
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.features.derived_a",
+      "label": "${resources.features.derived_a.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "mode": "DERIVED"
+          },
+          "feature_name": "[DERIVED_A_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "derived"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[DERIVED_ID]"
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+      "action": "skip",
+      "reason": "timezone_defaults_to_utc",
+      "old": "UTC",
+      "remote": "UTC"
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[DERIVED_ID]"
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][0]"
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "derived"
+      }
+    },
+    "materialized_features[member='feature_name=[DERIVED_A_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[DERIVED_B_ID]|is_streaming_mode=false']": {
+      "action": "update",
+      "reason": "custom",
+      "old": {
+        "cron_schedule_trigger": {
+          "mode": "DERIVED",
+          "timezone_id": "UTC"
+        },
+        "feature_name": "[DERIVED_B_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "derived"
+        }
+      },
+      "remote": {
+        "cron_schedule_trigger": {
+          "mode": "DERIVED",
+          "timezone_id": "UTC"
+        },
+        "feature_name": "[DERIVED_B_ID]",
+        "materialization_set_id": "[DERIVED_ID]",
+        "materialized_feature_id": "[UUID][1]",
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.features.manual_a",
+      "label": "${resources.features.manual_a.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "[MANUAL_A_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "manual"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[MANUAL_ID]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+      "action": "skip",
+      "reason": "timezone_defaults_to_utc",
+      "old": "UTC",
+      "remote": "UTC"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[MANUAL_ID]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][3]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "manual"
+      }
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[MANUAL_B_ID]|is_streaming_mode=false']": {
+      "action": "update",
+      "reason": "custom",
+      "old": {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "timezone_id": "UTC"
+        },
+        "feature_name": "[MANUAL_B_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "manual"
+        }
+      },
+      "remote": {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "timezone_id": "UTC"
+        },
+        "feature_name": "[MANUAL_B_ID]",
+        "materialization_set_id": "[MANUAL_ID]",
+        "materialized_feature_id": "[UUID][4]",
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated materialization_sets.derived
+Updated materialization_sets.manual
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 6 unchanged
+
+>>> request_triggers
+[
+  {
+    "method": "PATCH",
+    "triggers": [
+      {
+        "feature_name": "[DERIVED_A_ID]",
+        "cron_schedule_trigger": {
+          "mode": "DERIVED"
+        }
+      }
+    ]
+  },
+  {
+    "method": "PATCH",
+    "triggers": [
+      {
+        "feature_name": "[MANUAL_A_ID]",
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        }
+      }
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
+
+=== Any other timezone still recreates the set
+
+>>> update_file.py databricks.yml #ADD_LA# 
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.features.manual_a",
+      "label": "${resources.features.manual_a.full_name}"
+    }
+  ],
+  "action": "recreate",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL",
+            "timezone_id": "America/Los_Angeles"
+          },
+          "feature_name": "[MANUAL_A_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "manual"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[MANUAL_ID]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+      "action": "recreate",
+      "reason": "immutable",
+      "new": "America/Los_Angeles",
+      "remote": "UTC"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[MANUAL_ID]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][3]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "manual"
+      }
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.features.derived_a
+  delete resources.features.derived_b
+  delete resources.features.derived_c
+  delete resources.features.manual_a
+  delete resources.features.manual_b
+  delete resources.features.manual_c
+  delete resources.materialization_sets.derived
+  delete resources.materialization_sets.manual
+
+This action will result in the deletion of the following Feature Views.
+Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
+  delete resources.features.derived_a
+  delete resources.features.derived_b
+  delete resources.features.derived_c
+  delete resources.features.manual_a
+  delete resources.features.manual_b
+  delete resources.features.manual_c
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 8 deleted

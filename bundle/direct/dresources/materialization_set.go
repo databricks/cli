@@ -41,6 +41,11 @@ var (
 
 	materializedFeatureMemberFeatureName = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
 
+	materializedFeatureMemberTimezoneID = structpath.NewPatternDotString(
+		structpath.NewPatternDotString(materializedFeatureMember, "cron_schedule_trigger"),
+		"timezone_id",
+	)
+
 	// The destination fields the server accepts on write and never returns on read. The whole
 	// offline block is input-only; online_store_name is returned, so it is deliberately absent.
 	redactedDestinationPatterns = []*structpath.PatternNode{
@@ -82,8 +87,37 @@ const reasonMemberAdded = "member_added"
 // one only in case.
 const reasonFeatureNameCaseOnly = "feature_name_case_only"
 
+// reasonTimezoneDefaultsToUTC marks a skip of a member's trigger timezone that changes only between
+// unset and UTC.
+const reasonTimezoneDefaultsToUTC = "timezone_defaults_to_utc"
+
+// isUTCOrUnset reports whether a trigger runs in UTC, which the service uses for an omitted
+// timezone.
+func isUTCOrUnset(timezoneID any) bool {
+	return timezoneID == nil || timezoneID == "" || timezoneID == "UTC"
+}
+
+// remoteMemberTimezoneID returns the cron schedule timezone of the deployed member that path names,
+// and false when the deployed set has no such member with a cron schedule trigger.
+func remoteMemberTimezoneID(path *structpath.PathNode, remote *ml.MaterializationSet) (string, bool) {
+	if remote == nil {
+		return "", false
+	}
+	_, memberKey, ok := path.Prefix(2).KeyValue()
+	if !ok {
+		return "", false
+	}
+	for _, member := range remote.MaterializedFeatures {
+		if _, key := resources.MaterializedFeatureMemberKey(member); key == memberKey && member.CronScheduleTrigger != nil {
+			return member.CronScheduleTrigger.TimezoneId, true
+		}
+	}
+	return "", false
+}
+
 // OverrideChangeDesc plans a member removed from the set as an update and a member the deployed
-// set lacks as a recreate, skips a member's feature name that differs only in case, and suppresses
+// set lacks as a recreate, skips a member's feature name that differs only in case and a trigger
+// timezone that changes only between unset and UTC on a member deployed in UTC, and suppresses
 // the drift left behind by an ignore_remote_changes rule that cannot fire.
 func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
 	// The immutable field rules also match a whole member, materialized_features[member=...], and
@@ -111,6 +145,16 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 	if path.HasPatternPrefix(materializedFeatureMemberFeatureName) {
 		change.Action = deployplan.Skip
 		change.Reason = reasonFeatureNameCaseOnly
+		return nil
+	}
+
+	// The planner's remote lookup resolves no member key, so remote_already_set never fires here.
+	if path.HasPatternPrefix(materializedFeatureMemberTimezoneID) && change.Old != change.New &&
+		isUTCOrUnset(change.Old) && isUTCOrUnset(change.New) {
+		if remoteTimezoneID, found := remoteMemberTimezoneID(path, remote); found && isUTCOrUnset(remoteTimezoneID) {
+			change.Action = deployplan.Skip
+			change.Reason = reasonTimezoneDefaultsToUTC
+		}
 		return nil
 	}
 

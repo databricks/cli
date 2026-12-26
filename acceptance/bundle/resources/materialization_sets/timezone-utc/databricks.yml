@@ -1,0 +1,163 @@
+bundle:
+  name: test-bundle
+
+resources:
+  features:
+    derived_a:
+      full_name: main.myschema.derived_a
+      source:
+        delta_table_source:
+          full_name: main.myschema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
+    derived_b:
+      full_name: main.myschema.derived_b
+      source:
+        delta_table_source:
+          full_name: main.myschema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
+    derived_c:
+      full_name: main.myschema.derived_c
+      source:
+        delta_table_source:
+          full_name: main.myschema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
+    manual_a:
+      full_name: main.myschema.manual_a
+      source:
+        delta_table_source:
+          full_name: main.myschema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
+    manual_b:
+      full_name: main.myschema.manual_b
+      source:
+        delta_table_source:
+          full_name: main.myschema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
+    manual_c:
+      full_name: main.myschema.manual_c
+      source:
+        delta_table_source:
+          full_name: main.myschema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
+
+  materialization_sets:
+    derived:
+      materialized_features:
+        - feature_name: ${resources.features.derived_a.full_name}
+          offline_store_config:
+            catalog_name: main
+            schema_name: myschema
+            table_name_prefix: derived
+          cron_schedule_trigger:
+            #ADD_UTC#timezone_id: UTC # REMOVE_UTC
+            mode: DERIVED
+        - feature_name: ${resources.features.derived_b.full_name} # REMOVE_B
+          offline_store_config: # REMOVE_B
+            catalog_name: main # REMOVE_B
+            schema_name: myschema # REMOVE_B
+            table_name_prefix: derived # REMOVE_B
+          cron_schedule_trigger: # REMOVE_B
+            #ADD_UTC#timezone_id: UTC # REMOVE_B
+            mode: DERIVED # REMOVE_B
+        - feature_name: ${resources.features.derived_c.full_name} # REMOVE_C
+          offline_store_config: # REMOVE_C
+            catalog_name: main # REMOVE_C
+            schema_name: myschema # REMOVE_C
+            table_name_prefix: derived # REMOVE_C
+          cron_schedule_trigger: # REMOVE_C
+            mode: DERIVED # REMOVE_C
+    manual:
+      materialized_features:
+        - feature_name: ${resources.features.manual_a.full_name}
+          offline_store_config:
+            catalog_name: main
+            schema_name: myschema
+            table_name_prefix: manual
+          cron_schedule_trigger:
+            #ADD_LA#timezone_id: America/Los_Angeles
+            #ADD_UTC#timezone_id: UTC # REMOVE_UTC
+            mode: MANUAL
+            cron_expression: "0 0 * * * ?"
+        - feature_name: ${resources.features.manual_b.full_name} # REMOVE_B
+          offline_store_config: # REMOVE_B
+            catalog_name: main # REMOVE_B
+            schema_name: myschema # REMOVE_B
+            table_name_prefix: manual # REMOVE_B
+          cron_schedule_trigger: # REMOVE_B
+            #ADD_UTC#timezone_id: UTC # REMOVE_B
+            mode: MANUAL # REMOVE_B
+            cron_expression: "0 0 * * * ?" # REMOVE_B
+        - feature_name: ${resources.features.manual_c.full_name} # REMOVE_C
+          offline_store_config: # REMOVE_C
+            catalog_name: main # REMOVE_C
+            schema_name: myschema # REMOVE_C
+            table_name_prefix: manual # REMOVE_C
+          cron_schedule_trigger: # REMOVE_C
+            mode: MANUAL # REMOVE_C
+            cron_expression: "0 0 * * * ?" # REMOVE_C

@@ -74,6 +74,11 @@ func populateMaterializationSetMember(s *FakeWorkspace, member ml.MaterializedFe
 	member.MaterializationSetId = setID
 	member.IsOnline = member.OnlineStoreConfig != nil
 	member.PipelineScheduleState = effectivePipelineScheduleState(member.PipelineScheduleState) //nolint:staticcheck // SA1019: the service still defaults schedule state
+	if member.CronScheduleTrigger != nil && member.CronScheduleTrigger.TimezoneId == "" {
+		trigger := *member.CronScheduleTrigger
+		trigger.TimezoneId = "UTC"
+		member.CronScheduleTrigger = &trigger
+	}
 	member.OfflineStoreConfig = nil
 	if member.OnlineStoreConfig != nil {
 		member.OnlineStoreConfig = &ml.OnlineStoreConfig{

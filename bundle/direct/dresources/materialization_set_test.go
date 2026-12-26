@@ -187,6 +187,108 @@ func TestMaterializationSetMembershipChangeAction(t *testing.T) {
 	}
 }
 
+// TestMaterializationSetTimezoneChangeAction checks that the override skips a member's trigger
+// timezone changing between unset and UTC on a member deployed in UTC, and leaves every other change
+// as the rules planned it.
+func TestMaterializationSetTimezoneChangeAction(t *testing.T) {
+	path, err := structpath.ParsePath(
+		"materialized_features[member='feature_name=main.ns.feat|is_streaming_mode=false'].cron_schedule_trigger.timezone_id")
+	require.NoError(t, err)
+
+	deployedIn := func(featureName, timezoneID string) *ml.MaterializationSet {
+		return &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{{
+			FeatureName:         featureName,
+			CronScheduleTrigger: &ml.CronSchedule{Mode: ml.CronScheduleModeDerived, TimezoneId: timezoneID},
+		}}}
+	}
+
+	for _, test := range []struct {
+		name   string
+		old    any
+		new    any
+		remote *ml.MaterializationSet
+		action deployplan.ActionType
+		reason string
+	}{
+		{
+			name:   "unset to UTC on a member deployed in UTC",
+			new:    "UTC",
+			remote: deployedIn("main.ns.feat", "UTC"),
+			action: deployplan.Skip,
+			reason: reasonTimezoneDefaultsToUTC,
+		},
+		{
+			name:   "UTC to unset on a member deployed in UTC",
+			old:    "UTC",
+			remote: deployedIn("main.ns.feat", "UTC"),
+			action: deployplan.Skip,
+			reason: reasonTimezoneDefaultsToUTC,
+		},
+		{
+			name:   "unset to UTC on a member deployed with no timezone",
+			new:    "UTC",
+			remote: deployedIn("main.ns.feat", ""),
+			action: deployplan.Skip,
+			reason: reasonTimezoneDefaultsToUTC,
+		},
+		{
+			name:   "unset to UTC on a member deployed in another timezone",
+			new:    "UTC",
+			remote: deployedIn("main.ns.feat", "America/Los_Angeles"),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "unset to UTC on a member the deployed set lacks",
+			new:    "UTC",
+			remote: deployedIn("main.ns.other", "UTC"),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "unset to UTC on a set missing remotely",
+			new:    "UTC",
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "unset to another timezone",
+			new:    "America/Los_Angeles",
+			remote: deployedIn("main.ns.feat", "UTC"),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "UTC to another timezone",
+			old:    "UTC",
+			new:    "America/Los_Angeles",
+			remote: deployedIn("main.ns.feat", "UTC"),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "another timezone to unset",
+			old:    "America/Los_Angeles",
+			remote: deployedIn("main.ns.feat", "America/Los_Angeles"),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "unset in config and state",
+			remote: deployedIn("main.ns.feat", "UTC"),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			change := &ChangeDesc{Action: deployplan.Recreate, Reason: "immutable", Old: test.old, New: test.new}
+			require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(t.Context(), path, change, test.remote))
+			assert.Equal(t, test.action, change.Action)
+			assert.Equal(t, test.reason, change.Reason)
+		})
+	}
+}
+
 // TestMaterializationSetDestinationSuppressionStillReachesMemberFields keeps the two blocks of
 // OverrideChangeDesc disjoint: widening the membership carve-out to one segment must not shadow the
 // input-only suppression, which only ever sees a member's destination three segments down.
