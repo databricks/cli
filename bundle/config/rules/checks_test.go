@@ -96,7 +96,7 @@ func TestInterpolationInAuthFields(t *testing.T) {
 	}
 	// A bool field keeps the reference written there apart from its typed value.
 	require.NoError(t, b.Config.SetReference(structpath.NewPath(nil, "workspace", "azure_use_msi"), "${var.msi}"))
-	diags := rules.Interpolation(t.Context(), b)
+	diags := rules.EntryChecks(t.Context(), b)
 	require.Len(t, diags, 2)
 	assert.Equal(t, "workspace.host", diags[0].Paths[0].String())
 	assert.Equal(t, "workspace.azure_use_msi", diags[1].Paths[0].String())
@@ -105,7 +105,7 @@ func TestInterpolationInAuthFields(t *testing.T) {
 
 func TestInterpolationInBundleName(t *testing.T) {
 	b := &bundle.Bundle{Config: config.Root{Bundle: config.Bundle{Name: "${var.name}"}}}
-	diags := rules.Interpolation(t.Context(), b)
+	diags := rules.EntryChecks(t.Context(), b)
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.Warning, diags[0].Severity)
 	assert.Equal(t, "bundle.name", diags[0].Paths[0].String())
