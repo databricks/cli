@@ -16,5 +16,3 @@ EnvMatrixExclude.bug_stale_etag_after_update_dashboards = [
   "SUBTEST=dashboards.*/write-lakeview-dashboards",
   "SUBTEST=dashboards.*/write-lakeview-dashboards-published",
 ]
-
-# state-only update, so the state keeps the old values for good.
