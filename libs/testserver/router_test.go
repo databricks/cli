@@ -231,6 +231,29 @@ func TestRouterHandleWhileServing(t *testing.T) {
 	wg.Wait()
 }
 
+// TestRouterConflictingPatterns checks that patterns that can't share a mux answer every request
+// with a 500 naming the conflict, instead of a panic the server would swallow.
+func TestRouterConflictingPatterns(t *testing.T) {
+	r, c := newRouter(t)
+	r.Handle("GET", "/conflict/{id}", handlerNamed("id"))
+	r.Handle("GET", "/conflict/{name}", handlerNamed("name"))
+	for range 2 {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/conflict/1", nil))
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+		assert.Contains(t, w.Body.String(), "/conflict/{name}")
+		assert.Empty(t, c.handler)
+	}
+}
+
+// TestDefaultHandlersConflictPanics checks that a stub that conflicts with a default route fails
+// when the defaults are added, as ServeMux registration did.
+func TestDefaultHandlersConflictPanics(t *testing.T) {
+	s := testserver.NewInMemory(t)
+	s.Handle("GET", "/api/2.0/postgres/{other}", func(req testserver.Request) any { return nil })
+	assert.Panics(t, func() { testserver.AddDefaultHandlers(s) })
+}
+
 // BenchmarkNewDefaultServer measures what each fake server costs before it answers its first
 // wildcard request: the invariant crash suites build one per cut.
 func BenchmarkNewDefaultServer(b *testing.B) {
