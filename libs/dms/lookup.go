@@ -2,17 +2,20 @@ package dms
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"path"
 	"strconv"
 	"time"
 
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	databricksclient "github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
-	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
 // FetchDeployment returns the deployment recorded under statePath and its id, the object id of
@@ -33,24 +36,76 @@ func FetchDeployment(ctx context.Context, w *databricks.WorkspaceClient, statePa
 // FetchDeploymentWithPause is FetchDeployment with pause between the attempts of each read, for a
 // caller whose failure only turns history off, such as BestEffortRetryPause's users.
 func FetchDeploymentWithPause(ctx context.Context, w *databricks.WorkspaceClient, statePath string, pause time.Duration) (string, *bundledeployments.Deployment, error) {
-	nodePath := path.Join(statePath, DeploymentNodeName)
-	obj, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (*workspace.ObjectInfo, error) {
-		return w.Workspace.GetStatusByPath(ctx, nodePath)
-	})
+	deploymentID, deployment, _, err := fetchDeployment(ctx, w, statePath, pause)
+	return deploymentID, deployment, err
+}
+
+// GetDeploymentIDAtStatePath returns the deployment ID stored under statePath, or an empty ID if
+// the deployment node does not exist. The error is the lookup's own, so a caller that retries it
+// adds its context once, after the retries.
+func GetDeploymentIDAtStatePath(ctx context.Context, w *databricks.WorkspaceClient, statePath string) (string, error) {
+	obj, err := w.Workspace.GetStatusByPath(ctx, path.Join(statePath, DeploymentNodeName))
 	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
-		return "", nil, nil
+		return "", nil
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("looking up deployment at %s: %w", nodePath, err)
+		return "", err
 	}
-	deploymentID := strconv.FormatInt(obj.ObjectId, 10)
-	deployment, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (*bundledeployments.Deployment, error) {
-		return w.BundleDeployments.GetDeployment(ctx, bundledeployments.GetDeploymentRequest{
-			Name: DeploymentName(deploymentID),
-		})
+	return strconv.FormatInt(obj.ObjectId, 10), nil
+}
+
+// FetchDeploymentWithSiblingTargets is FetchDeployment that also returns the deployment's sibling
+// targets, from the same response.
+func FetchDeploymentWithSiblingTargets(ctx context.Context, w *databricks.WorkspaceClient, statePath string) (string, *bundledeployments.Deployment, []SiblingTarget, error) {
+	return fetchDeployment(ctx, w, statePath, retry.DefaultInterval)
+}
+
+// fetchDeployment is the one read of the deployment record. It is a raw GET rather than the SDK's
+// GetDeployment because the SDK's Deployment does not carry sibling_targets yet.
+//
+// TODO: switch to the SDK's GetDeployment once its Deployment has sibling_targets.
+func fetchDeployment(ctx context.Context, w *databricks.WorkspaceClient, statePath string, pause time.Duration) (string, *bundledeployments.Deployment, []SiblingTarget, error) {
+	deploymentID, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (string, error) {
+		return GetDeploymentIDAtStatePath(ctx, w, statePath)
 	})
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, fmt.Errorf("looking up deployment at %s: %w", path.Join(statePath, DeploymentNodeName), err)
 	}
-	return deploymentID, deployment, nil
+	if deploymentID == "" {
+		return "", nil, nil, nil
+	}
+
+	client, err := databricksclient.New(w.Config)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	response, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (*deploymentWithSiblingTargets, error) {
+		var response deploymentWithSiblingTargets
+		err := client.Do(ctx, http.MethodGet, deploymentPath(deploymentID), auth.WorkspaceIDHeaders(client.Config), nil, nil, &response)
+		if err != nil {
+			return nil, err
+		}
+		return &response, nil
+	})
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return deploymentID, &response.Deployment, response.SiblingTargets, nil
+}
+
+type deploymentWithSiblingTargets struct {
+	Deployment     bundledeployments.Deployment
+	SiblingTargets []SiblingTarget
+}
+
+func (d *deploymentWithSiblingTargets) UnmarshalJSON(data []byte) error {
+	if err := json.Unmarshal(data, &d.Deployment); err != nil {
+		return err
+	}
+	var siblingTargets siblingTargetsBody
+	if err := json.Unmarshal(data, &siblingTargets); err != nil {
+		return err
+	}
+	d.SiblingTargets = siblingTargets.SiblingTargets
+	return nil
 }

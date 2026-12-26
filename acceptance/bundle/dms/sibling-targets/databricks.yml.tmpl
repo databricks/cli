@@ -1,0 +1,39 @@
+bundle:
+  name: dms-siblings-$UNIQUE_NAME
+experimental:
+  deployment_history: true
+
+variables:
+  folder:
+    default: shared
+
+resources:
+  schemas:
+    foo:
+      name: dms_siblings_${bundle.target}_$UNIQUE_NAME
+      catalog_name: main
+
+targets:
+  dev: # REMOVE_OTHERS
+    default: true # REMOVE_OTHERS
+  prod: {}
+  # Never deployed, so it is left out. # REMOVE_OTHERS
+  staging: {} # REMOVE_OTHERS
+  # The state path names a variable, which only a deploy of this target resolves, so it is skipped. # REMOVE_OTHERS
+  custom: # REMOVE_OTHERS
+    workspace: # REMOVE_OTHERS
+      state_path: /Workspace/Shared/${var.folder}/state # REMOVE_OTHERS
+  # Targets in other workspaces are out of scope. # REMOVE_OTHERS
+  other: # REMOVE_OTHERS
+    workspace: # REMOVE_OTHERS
+      host: https://other.test/?o=1234567890 # REMOVE_OTHERS
+  # Shares dev's deployment path but spells the state path with a workspace prefix. # REMOVE_OTHERS
+  alias: # REMOVE_OTHERS
+    workspace: # REMOVE_OTHERS
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/dev # REMOVE_OTHERS
+      state_path: /Workspace${workspace.root_path}/state # REMOVE_OTHERS
+  # A different profile could point at a different workspace despite a matching host and ID. # REMOVE_OTHERS
+  other_profile: # REMOVE_OTHERS
+    workspace: # REMOVE_OTHERS
+      profile: sibling-profile-$UNIQUE_NAME # REMOVE_OTHERS
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/prod # REMOVE_OTHERS

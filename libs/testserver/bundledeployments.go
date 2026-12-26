@@ -103,6 +103,15 @@ type DmsDeployment struct {
 	// The read path treats a non-empty value as "DMS owns the state";
 	// the SDK Deployment struct does not yet carry this field.
 	LastSuccessfulVersionID string
+	// SiblingTargets is the deployment's sibling_targets, which the SDK Deployment struct does
+	// not yet carry either.
+	SiblingTargets []DmsSiblingTarget
+}
+
+// DmsSiblingTarget is one same-workspace entry of a deployment's sibling_targets.
+type DmsSiblingTarget struct {
+	TargetName   string `json:"target_name"`
+	DeploymentID string `json:"deployment_id,omitempty"`
 }
 
 func (s *FakeWorkspace) CreateDeployment(req Request) Response {
@@ -199,6 +208,9 @@ func deploymentBody(d *DmsDeployment) (map[string]any, error) {
 	if d.LastSuccessfulVersionID != "" {
 		body["last_successful_version_id"] = d.LastSuccessfulVersionID
 	}
+	if len(d.SiblingTargets) > 0 {
+		body["sibling_targets"] = d.SiblingTargets
+	}
 
 	// The service emits these blocks in proto field order rather than the SDK's
 	// alphabetical order, and `databricks api` prints response keys verbatim.
@@ -235,7 +247,39 @@ type dmsWorkspaceInfo struct {
 }
 
 // dmsUpdatableDeploymentFields are the update_mask paths UpdateDeployment accepts.
-var dmsUpdatableDeploymentFields = []string{"display_name", "target_name", "deployment_mode", "workspace_info"}
+var dmsUpdatableDeploymentFields = []string{"display_name", "target_name", "deployment_mode", "workspace_info", "sibling_targets"}
+
+// The service's caps on sibling_targets.
+const (
+	dmsMaxSiblingTargets   = 20
+	dmsMaxShortStringChars = 1024
+	dmsMaxIDDigits         = 20
+)
+
+// checkSiblingTargets rejects what the service rejects in sibling_targets: too many entries, an
+// entry without a name, a name used twice or naming the deployment's own target.
+func checkSiblingTargets(targets []DmsSiblingTarget, ownTarget string) (Response, bool) {
+	if len(targets) > dmsMaxSiblingTargets {
+		return dmsInvalidArgument(fmt.Sprintf("sibling_targets must have at most %d entries", dmsMaxSiblingTargets)), false
+	}
+	seen := map[string]bool{}
+	for _, t := range targets {
+		switch {
+		case t.TargetName == "":
+			return dmsInvalidArgument("sibling_targets.target_name is required"), false
+		case len(t.TargetName) > dmsMaxShortStringChars:
+			return dmsInvalidArgument("sibling_targets.target_name is too long"), false
+		case seen[t.TargetName]:
+			return dmsInvalidArgument("sibling_targets.target_name " + t.TargetName + " is used more than once"), false
+		case t.TargetName == ownTarget:
+			return dmsInvalidArgument("sibling_targets must not name the deployment's own target " + ownTarget), false
+		case len(t.DeploymentID) > dmsMaxIDDigits || strings.Trim(t.DeploymentID, "0123456789") != "":
+			return dmsInvalidArgument("sibling_targets.deployment_id must be decimal digits"), false
+		}
+		seen[t.TargetName] = true
+	}
+	return Response{}, true
+}
 
 // checkWorkspaceInfo rejects a bundle_root_path without the git_folder_path it is relative to,
 // and a root_path or file_path that is not absolute, which is what the service does.
@@ -261,6 +305,12 @@ func (s *FakeWorkspace) UpdateDeployment(req Request, deploymentID string) Respo
 	}
 	var dep bundledeployments.Deployment
 	if err := json.Unmarshal(req.Body, &dep); err != nil {
+		return Response{StatusCode: 400, Body: map[string]string{"message": err.Error()}}
+	}
+	var siblings struct {
+		SiblingTargets []DmsSiblingTarget `json:"sibling_targets"`
+	}
+	if err := json.Unmarshal(req.Body, &siblings); err != nil {
 		return Response{StatusCode: 400, Body: map[string]string{"message": err.Error()}}
 	}
 
@@ -292,6 +342,16 @@ func (s *FakeWorkspace) UpdateDeployment(req Request, deploymentID string) Respo
 		return dmsNotFound("deployment " + deploymentID)
 	}
 
+	if update["sibling_targets"] {
+		ownTarget := d.Deployment.TargetName
+		if update["target_name"] {
+			ownTarget = dep.TargetName
+		}
+		if resp, ok := checkSiblingTargets(siblings.SiblingTargets, ownTarget); !ok {
+			return resp
+		}
+	}
+
 	// Only the masked paths are written; every other field of the body is ignored.
 	if update["display_name"] {
 		d.Deployment.DisplayName = dep.DisplayName
@@ -304,6 +364,9 @@ func (s *FakeWorkspace) UpdateDeployment(req Request, deploymentID string) Respo
 	}
 	if update["workspace_info"] {
 		d.Deployment.WorkspaceInfo = dep.WorkspaceInfo
+	}
+	if update["sibling_targets"] {
+		d.SiblingTargets = siblings.SiblingTargets
 	}
 
 	body, err := deploymentBody(d)

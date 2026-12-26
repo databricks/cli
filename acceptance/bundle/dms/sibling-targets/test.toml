@@ -1,0 +1,4 @@
+# The service stores sibling targets behind a flag that no workspace has on yet, so a real
+# workspace would reject every write; the local fake stores them.
+Cloud = false
+Litebox = false

@@ -131,7 +131,8 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 		return fmt.Errorf("failed to compute deployment metadata: %w", err)
 	}
 	deploymentID := db.StateDB.DeploymentID
-	if deploymentID == "" {
+	created := deploymentID == ""
+	if created {
 		deploymentID, err = createDeployment(ctx, b, metadata)
 		if err != nil {
 			return err
@@ -154,6 +155,7 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
 		b.Config.Bundle.Deployment.DeploymentID = deploymentID
 	})
+	recordSiblingTargets(ctx, b, deploymentID, created)
 	return nil
 }
 
