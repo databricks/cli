@@ -223,7 +223,7 @@ func TestAgentChoicesOnlyOffersActionableAgents(t *testing.T) {
 	// Project scope: agents that support project-scoped skills are offered (Claude
 	// via plugin; Pi/Gemini/Goose via skills). User-only plugin agents and
 	// global-only files agents are not.
-	choices := agentChoices(ctx, installer.ScopeProject, false)
+	choices := agentChoices(ctx, installInvocation{scope: installer.ScopeProject})
 	var names []string
 	for _, c := range choices {
 		names = append(names, c.agent.Name)
@@ -243,7 +243,7 @@ func TestAgentChoicesOnlyOffersActionableAgents(t *testing.T) {
 // choiceLabels returns the picker label of each offered agent, by agent name.
 func choiceLabels(ctx context.Context, scope string, skillsOnly bool) map[string]string {
 	m := map[string]string{}
-	for _, c := range agentChoices(ctx, scope, skillsOnly) {
+	for _, c := range agentChoices(ctx, installInvocation{scope: scope, skillsOnly: skillsOnly}) {
 		m[c.agent.Name] = c.label
 	}
 	return m
@@ -266,7 +266,7 @@ func TestAgentChoicesSkillsOnlyLabelsSkippedPluginAgentSkills(t *testing.T) {
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 
 	// Copilot has no project-scoped skills, so it is skipped and only listed.
-	agentChoices(ctx, installer.ScopeProject, true)
+	agentChoices(ctx, installInvocation{scope: installer.ScopeProject, skillsOnly: true})
 	assert.Regexp(t, `GitHub Copilot +skills · does not support project-scoped skills`, stderr.String())
 	assert.NotContains(t, stderr.String(), "plugin")
 }
@@ -277,9 +277,9 @@ func TestAgentChoicesSkillsOnlyPreselectsByConfigDir(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 
 	// Plugin delivery needs the CLI, so it starts unchecked.
-	assert.False(t, choicePreselected(t, agentChoices(ctx, installer.ScopeGlobal, false), agents.NameClaudeCode))
+	assert.False(t, choicePreselected(t, agentChoices(ctx, installInvocation{scope: installer.ScopeGlobal}), agents.NameClaudeCode))
 	// Skills delivery only needs the config dir, as in a non-interactive run.
-	assert.True(t, choicePreselected(t, agentChoices(ctx, installer.ScopeGlobal, true), agents.NameClaudeCode))
+	assert.True(t, choicePreselected(t, agentChoices(ctx, installInvocation{scope: installer.ScopeGlobal, skillsOnly: true}), agents.NameClaudeCode))
 }
 
 // choicePreselected reports whether the named agent's picker row starts checked.
@@ -292,6 +292,177 @@ func choicePreselected(t *testing.T, choices []agentChoice, name string) bool {
 	}
 	t.Fatalf("%s not offered", name)
 	return false
+}
+
+func TestAgentChoicesPrintsSetupCommandForSkippedDetectedAgents(t *testing.T) {
+	isolateAgents(t)
+	setupTestAgents(t) // ~/.claude and ~/.cursor
+	fakeBinsOnPath(t, "claude", "codex")
+	stubPluginAlreadyInstalled(t, false)
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+
+	agentChoices(ctx, installInvocation{scope: installer.ScopeProject})
+	out := stderr.String()
+	// Cursor has no project skills and Codex has a user-only plugin; each gets
+	// the command a run without the picker prints, below the detection list.
+	assert.True(t, strings.HasSuffix(out, "  Kiro             not found\n\n"+
+		"To set up Cursor in the global scope, run: databricks aitools install --scope=global --agents=cursor\n"+
+		"To install skill files for Codex CLI in the project scope instead, run: databricks aitools install --scope=project --agents=codex --skills-only\n"), out)
+	// Agents that were not detected get no command.
+	assert.NotContains(t, out, "OpenCode in")
+	assert.NotContains(t, out, "GitHub Copilot in")
+	assert.NotContains(t, out, "Antigravity in")
+}
+
+func TestAgentChoicesSkipsGlobalSetupCommandWhenAgentHasGlobalTools(t *testing.T) {
+	t.Run("skills in the global scope", func(t *testing.T) {
+		isolateAgents(t)
+		home := setupTestAgents(t) // ~/.claude and ~/.cursor
+		require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor", "skills", "databricks-core"), 0o755))
+		fakeBinsOnPath(t, "claude", "codex")
+		stubPluginAlreadyInstalled(t, false)
+		ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+
+		agentChoices(ctx, installInvocation{scope: installer.ScopeProject})
+		out := stderr.String()
+		assert.NotContains(t, out, "To set up Cursor", out)
+		// Codex keeps its --skills-only command for the project scope.
+		assert.Contains(t, out, "To install skill files for Codex CLI in the project scope instead, run: databricks aitools install --scope=project --agents=codex --skills-only\n")
+	})
+
+	t.Run("plugin in the global scope under --skills-only", func(t *testing.T) {
+		isolateAgents(t)
+		tmp := t.TempDir()
+		t.Setenv("HOME", tmp)
+		t.Setenv("USERPROFILE", tmp)
+		t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, ".config"))
+		require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".copilot"), 0o755))
+		fakeBinsOnPath(t)
+		orig := pluginAlreadyInstalledFn
+		t.Cleanup(func() { pluginAlreadyInstalledFn = orig })
+		pluginAlreadyInstalledFn = func(_ context.Context, a *agents.Agent, scope string) bool {
+			return a.Name == agents.NameCopilot && scope == installer.ScopeGlobal
+		}
+		ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+
+		agentChoices(ctx, installInvocation{scope: installer.ScopeProject, skillsOnly: true})
+		out := stderr.String()
+		assert.Regexp(t, `GitHub Copilot +skills · does not support project-scoped skills`, out)
+		assert.NotContains(t, out, "run:", out)
+	})
+}
+
+func TestAgentChoicesSetupCommandKeepsRunFlags(t *testing.T) {
+	isolateAgents(t)
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, ".config"))
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".copilot"), 0o755))
+	fakeBinsOnPath(t)
+	stubPluginAlreadyInstalled(t, false)
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+
+	// Copilot has no project skills, so --skills-only skips it in the project scope.
+	agentChoices(ctx, installInvocation{scope: installer.ScopeProject, skillsOnly: true, skills: "databricks-ai-runtime", experimental: true})
+	assert.Contains(t, stderr.String(), "To set up GitHub Copilot in the global scope, run: databricks aitools install --scope=global --agents=copilot --skills-only --skills=databricks-ai-runtime --experimental\n")
+}
+
+func TestAgentChoicesPrintsNoSetupCommandWhenEveryDetectedAgentFits(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		scope string
+		setup func(t *testing.T)
+	}{
+		{
+			name:  "project scope with only Claude Code",
+			scope: installer.ScopeProject,
+			setup: func(t *testing.T) {
+				tmp := t.TempDir()
+				t.Setenv("HOME", tmp)
+				t.Setenv("USERPROFILE", tmp)
+				t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, ".config"))
+				require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude"), 0o755))
+				fakeBinsOnPath(t, "claude")
+			},
+		},
+		{
+			name:  "global scope",
+			scope: installer.ScopeGlobal,
+			setup: func(t *testing.T) {
+				setupTestAgents(t)
+				fakeBinsOnPath(t, "claude", "codex")
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateAgents(t)
+			tc.setup(t)
+			stubPluginAlreadyInstalled(t, false)
+			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+
+			agentChoices(ctx, installInvocation{scope: tc.scope})
+			out := stderr.String()
+			assert.NotContains(t, out, "run:")
+			assert.False(t, strings.HasSuffix(out, "\n\n"), out)
+		})
+	}
+}
+
+func TestInstallInteractiveProjectPickerPrintsSetupCommandsOnly(t *testing.T) {
+	isolateAgents(t)
+	setupTestAgents(t) // ~/.claude and ~/.cursor
+	fakeBinsOnPath(t, "claude", "codex")
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+	skills := setupInstallMock(t)
+	plugins := setupPluginMock(t)
+	stubPluginAlreadyInstalled(t, false)
+	setupScopeMock(t, installer.ScopeProject)
+
+	type offered struct {
+		name, label string
+		preselect   bool
+	}
+	var got []offered
+	orig := promptAgentSelection
+	t.Cleanup(func() { promptAgentSelection = orig })
+	promptAgentSelection = func(_ context.Context, _ string, choices []agentChoice) ([]*agents.Agent, error) {
+		var picked []*agents.Agent
+		for _, c := range choices {
+			got = append(got, offered{c.agent.Name, c.label, c.preselect})
+			if c.agent.Name == agents.NameClaudeCode {
+				picked = append(picked, c.agent)
+			}
+		}
+		return picked, nil
+	}
+
+	_, stderr := runInstallWithStderr(t, true)
+
+	// The picker itself is unchanged.
+	assert.Equal(t, []offered{
+		{agents.NameClaudeCode, "Claude Code  plugin", true},
+		{agents.NamePi, "Pi  not found", false},
+		{agents.NameGemini, "Gemini CLI  not found", false},
+		{agents.NameGoose, "Goose  not found", false},
+		{agents.NameKiro, "Kiro  not found", false},
+	}, got)
+	assert.Equal(t, []pluginCall{{agent: agents.NameClaudeCode, scope: agentScopeProject}}, *plugins)
+	assert.Empty(t, *skills)
+
+	scopeLine := strings.Index(stderr, "Install scope: project")
+	require.NotEqual(t, -1, scopeLine, stderr)
+	for _, hint := range []string{
+		"To set up Cursor in the global scope, run: databricks aitools install --scope=global --agents=cursor\n",
+		"To install skill files for Codex CLI in the project scope instead, run: databricks aitools install --scope=project --agents=codex --skills-only\n",
+	} {
+		i := strings.Index(stderr, hint)
+		assert.NotEqual(t, -1, i, "missing %q in:\n%s", hint, stderr)
+		assert.Less(t, i, scopeLine, stderr)
+	}
+	// Agents left out of the picker are not in the plan, so nothing is skipped.
+	assert.NotContains(t, stderr, "Skipped Cursor")
+	assert.NotContains(t, stderr, "Skipped Codex CLI")
 }
 
 func TestBuildPlanProjectScopeSkipsUserOnlyAgent(t *testing.T) {

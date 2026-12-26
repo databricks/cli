@@ -365,7 +365,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			funnel.step(ctx, protos.AitoolsCommandStepScopeResolved)
 
 			if !explicit {
-				targetAgents, err = selectAgents(ctx, scope, skillsOnly, interactive)
+				targetAgents, err = selectAgents(ctx, rerun, interactive)
 				if err != nil {
 					return withRecovery(ctx, rerun, err)
 				}
@@ -492,22 +492,23 @@ func installOutputIsJSON(cmd *cobra.Command) bool {
 // needs a config dir, so in --skills-only mode an agent is "detected" by its
 // config dir (PATH-independent); plugin delivery additionally detects agents by
 // their CLI binary on PATH, which fixes the Codex/Copilot config-dir miss.
-func selectAgents(ctx context.Context, scope string, skillsOnly, interactive bool) ([]*agents.Agent, error) {
+// rerun is the run so far; its scope and skillsOnly drive the selection.
+func selectAgents(ctx context.Context, rerun installInvocation, interactive bool) ([]*agents.Agent, error) {
 	// Interactive: the picker decides; a prompt error or empty selection is a real
 	// error, not a "nothing detected" no-op.
 	if interactive {
-		choices := agentChoices(ctx, scope, skillsOnly)
+		choices := agentChoices(ctx, rerun)
 		if len(choices) == 0 {
 			// Agents were detected but none can be acted on in this scope; the
 			// caller prints the no-agents message rather than showing an empty picker.
 			return nil, nil
 		}
-		return promptAgentSelection(ctx, scope, choices)
+		return promptAgentSelection(ctx, rerun.scope, choices)
 	}
 
 	var selected []*agents.Agent
 	for _, a := range agents.Registry {
-		if agentFound(ctx, a, skillsOnly) {
+		if agentFound(ctx, a, rerun.skillsOnly) {
 			selected = append(selected, a)
 		}
 	}
@@ -528,15 +529,24 @@ func agentFound(ctx context.Context, a *agents.Agent, skillsOnly bool) bool {
 // acted on in the chosen scope (plugin or skills delivery) become selectable
 // options. Agents that would be skipped (e.g. a files-only agent under project
 // scope) are listed with their reason but are not checkboxes, so the picker never
-// offers an option that does nothing.
-func agentChoices(ctx context.Context, scope string, skillsOnly bool) []agentChoice {
+// offers an option that does nothing. Below the list, each detected agent the
+// scope cannot take gets the command that sets it up, the same one a run
+// without the picker prints when it skips the agent, unless that command is
+// --scope=global and the agent already has tools there. rerun is the run so
+// far; the commands keep its flags.
+func agentChoices(ctx context.Context, rerun installInvocation) []agentChoice {
+	scope, skillsOnly := rerun.scope, rerun.skillsOnly
 	cmdio.LogString(ctx, "Detecting coding agents...")
 	var choices []agentChoice
+	var hinted []agentPlanItem
 	for _, a := range agents.Registry {
 		item := planItemFor(ctx, a, scope, skillsOnly, false)
 		label := agentChoiceLabel(ctx, a, item, skillsOnly)
 		cmdio.LogString(ctx, fmt.Sprintf("  %-16s %s", a.DisplayName, label))
 		if item.delivery == deliverySkip {
+			if item.skipErrorCategory == protos.AitoolsErrorCategoryUnsupportedScope && agentFound(ctx, a, skillsOnly) && !hasGlobalToolsForHint(ctx, a) {
+				hinted = append(hinted, item)
+			}
 			continue
 		}
 		choices = append(choices, agentChoice{
@@ -548,7 +558,25 @@ func agentChoices(ctx context.Context, scope string, skillsOnly bool) []agentCho
 			preselect: a.IsPreselected(ctx) || (skillsOnly && a.Detected(ctx)),
 		})
 	}
+	if len(hinted) > 0 {
+		cmdio.LogString(ctx, "")
+		for _, item := range hinted {
+			cmdio.LogString(ctx, skipRecovery(rerun, item))
+		}
+	}
 	return choices
+}
+
+// hasGlobalToolsForHint reports whether a already has databricks tools in the
+// global scope while its picker hint would be the --scope=global command, so
+// that command would set up nothing new. The --skills-only hint for an agent
+// with project-scoped skills is still printed.
+func hasGlobalToolsForHint(ctx context.Context, a *agents.Agent) bool {
+	if a.SupportsProjectSkills {
+		return false
+	}
+	return agentHasSkillsInScope(ctx, a, installer.ScopeGlobal) ||
+		(a.Plugin != nil && pluginAlreadyInstalledFn(ctx, a, installer.ScopeGlobal))
 }
 
 // agentChoiceLabel is the picker label: the detection state, plus the skip
