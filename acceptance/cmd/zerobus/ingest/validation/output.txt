@@ -37,6 +37,13 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
   databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
 
+The table-scoped token is cached with the CLI's login tokens, in the OS keyring
+or ~/.databricks/token-cache.json, according to the token storage setting. The
+default can fall back to the file if the keyring is unavailable. The token is
+reused for the same workspace, service principal and table even after a secret
+change, until it is about to expire (typically up to about 1 hour). To remove it,
+delete its zerobus|v1| entry by hand from the databricks-cli keyring or the file.
+
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 Find the workspace ID and region at:
   https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id
@@ -49,8 +56,9 @@ Exit codes:
       valid (not https, no numeric workspace ID first, or for another workspace
       than the profile's workspace_id); the profile can't be loaded, is an
       account profile, or is a service principal profile with no host (and
-      DATABRICKS_HOST is not set); --target or --environment is set, or the
-      command runs in a bundle directory without --profile
+      DATABRICKS_HOST is not set); --target or --environment is set; the command
+      runs in a bundle directory without --profile; or the token storage setting
+      (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
@@ -416,3 +424,26 @@ Use "databricks zerobus [command] --help" for more information about a command.
 
 
 Exit code: 1
+
+=== an invalid token storage mode is refused
+
+>>> musterr DATABRICKS_AUTH_STORAGE=invalid [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
+Error: DATABRICKS_AUTH_STORAGE: unknown storage mode "invalid" (want plaintext or secure)
+
+Exit code: 10
+
+=== an invalid auth_storage setting is refused
+
+>>> musterr DATABRICKS_AUTH_STORAGE= [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
+Error: auth_storage: unknown storage mode "invalid" (want plaintext or secure)
+
+Exit code: 10
+
+=== a corrupt token cache file gives a warning, and the run goes on to reject the secret
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
+Warning: the Zerobus token cache in ~/.databricks/token-cache.json can't be used, so the command continues without it. Fix or delete the file, or run the command with --debug to see the error
+
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12

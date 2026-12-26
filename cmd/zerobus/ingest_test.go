@@ -18,10 +18,12 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/logdiag"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -98,6 +100,10 @@ func TestRunIngestResult(t *testing.T) {
 	t.Cleanup(srv.Close)
 	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
 	testutil.CleanupEnvironment(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DATABRICKS_AUTH_STORAGE", "plaintext")
 	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
 	profile := fmt.Sprintf("[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\nzerobus_endpoint = %s\n", srv.URL, srv.URL, endpoint)
 	for name, tc := range map[string]struct {
@@ -595,5 +601,222 @@ func TestIngestTemplateRecordCount(t *testing.T) {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
 		require.NoError(t, cmdio.RenderWithTemplate(ctx, ingestResult{Records: tc.count, Batches: tc.batches, Table: "t"}, "", ingestTemplate))
 		assert.Equal(t, tc.want, out.String())
+	}
+}
+
+// setIngestProfile sets HOME to a temp dir with an M2M profile and a plaintext token cache, and returns the home dir and the mint count.
+func setIngestProfile(t *testing.T) (string, *int) {
+	t.Helper()
+	mints := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
+		mints++
+		_, _ = fmt.Fprintf(w, `{"access_token":"private-token-%d","expires_in":3600}`, mints)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	testutil.CleanupEnvironment(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	// The default storage mode uses the OS keyring; tests never touch it.
+	t.Setenv("DATABRICKS_AUTH_STORAGE", "plaintext")
+	path := filepath.Join(home, "databrickscfg")
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\nzerobus_endpoint = https://1.zerobus.us-west-2.cloud.databricks.test\n", srv.URL), 0o600))
+	return home, &mints
+}
+
+// runIngest runs the ingest command for one record and returns its output streams.
+func runIngest(t *testing.T, extra ...string) (string, string, error) {
+	t.Helper()
+	var out, stderr bytes.Buffer
+	cli := root.NewTree(t.Context())
+	cli.Add(Spec)
+	cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+	cli.SetOut(&out)
+	cli.SetErr(&stderr)
+	args := append([]string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--records", `{"id":1}`}, extra...)
+	err := cli.Execute(t.Context(), args)
+	return out.String(), stderr.String(), err
+}
+
+func TestRunIngestCachesToken(t *testing.T) {
+	_, mints := setIngestProfile(t)
+	reject := false
+	var got string
+	var stored storage.Entry
+	calls := 0
+	original := ingestUnary
+	t.Cleanup(func() { ingestUnary = original })
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
+		calls++
+		tok, err := tokens.Token(ctx)
+		if reject {
+			// The server rejects the cached token, as the SDK reports through Invalidate.
+			tokens.Invalidate(ctx, "main.default.events")
+			tok, err = tokens.Token(ctx)
+		}
+		got = tok
+		if err != nil {
+			return 1, err
+		}
+		stored, err = tokens.Store.Lookup("zerobus|v1|" + tokens.Host + "|1|id|main.default.events")
+		return 1, err
+	}
+	// The rows run in order: each row reads the token that the earlier rows left in the cache.
+	for _, tc := range []struct {
+		name   string
+		json   bool
+		reject bool
+		// The token the command used, and the total mints after the run.
+		token string
+		mints int
+	}{
+		{
+			name:  "new",
+			token: "private-token-1",
+			mints: 1,
+		},
+		{
+			name:  "cached text",
+			token: "private-token-1",
+			mints: 1,
+		},
+		{
+			name:  "cached json",
+			json:  true,
+			token: "private-token-1",
+			mints: 1,
+		},
+		{
+			name:   "rejected token is replaced",
+			reject: true,
+			token:  "private-token-2",
+			mints:  2,
+		},
+		{
+			name:  "replaced token is cached",
+			token: "private-token-2",
+			mints: 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reject = tc.reject
+			got, stored, calls = "", storage.Entry{}, 0
+			var extra []string
+			if tc.json {
+				extra = []string{"-o", "json"}
+			}
+			out, _, err := runIngest(t, extra...)
+			require.NoError(t, err)
+			require.NotNil(t, stored.Token)
+			assert.Equal(t, tc.token, stored.Token.AccessToken)
+			assert.NotContains(t, out, "private-token")
+			assert.Equal(t, tc.token, got)
+			assert.Equal(t, 1, calls)
+			assert.Equal(t, tc.mints, *mints)
+		})
+	}
+}
+
+func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
+	_, mints := setIngestProfile(t)
+	original := ingestUnary
+	t.Cleanup(func() { ingestUnary = original })
+	first := true
+	ingestUnary = func(ctx context.Context, endpoint, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
+		_, err := tokens.Token(ctx)
+		if err != nil {
+			return 0, err
+		}
+		if first {
+			first = false
+			tokens.Invalidate(ctx, "main.default.events")
+			// An oversized record stops the real unary path before any network write.
+			rows := []json.RawMessage{[]byte(strings.Repeat("a", 10*1024*1024))}
+			return zb.IngestUnary(ctx, endpoint, host, tokens, rows, false, func(string) {})
+		}
+		return 1, nil
+	}
+	_, _, err := runIngest(t)
+	assert.ErrorContains(t, err, "over the Zerobus payload size limit")
+	assert.Equal(t, 15, root.ExitStatus(err))
+	assert.Equal(t, 1, *mints)
+	_, _, err = runIngest(t)
+	require.NoError(t, err)
+	assert.Equal(t, 2, *mints)
+}
+
+func TestCacheWarningNamesKeyring(t *testing.T) {
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	ctx = logdiag.InitContext(ctx)
+	warning := &cacheWarning{mode: storage.StorageModeSecure}
+	warning.report(ctx, errors.New("locked"))
+	warning.report(ctx, errors.New("locked again"))
+	assert.Equal(t, 1, strings.Count(stderr.String(), "Warning:"))
+	assert.Contains(t, stderr.String(), "OS keyring")
+	assert.Contains(t, stderr.String(), "Unlock the keyring")
+	// The store's error is in the debug log, not in the warning.
+	assert.NotContains(t, stderr.String(), "locked")
+}
+
+func TestRunIngestStorageErrors(t *testing.T) {
+	original := ingestUnary
+	t.Cleanup(func() { ingestUnary = original })
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
+		_, err := tokens.Token(ctx)
+		return 1, err
+	}
+	for _, tc := range []struct {
+		name       string
+		corrupt    bool
+		homeIsFile bool
+	}{
+		{
+			name:    "corrupt token cache",
+			corrupt: true,
+		},
+		{
+			name: "plaintext cache mints",
+		},
+		{
+			// No cache file exists, so no cached token is lost: no warning.
+			name:       "home can't hold the cache",
+			homeIsFile: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, mints := setIngestProfile(t)
+			if tc.corrupt {
+				require.NoError(t, os.MkdirAll(filepath.Join(home, ".databricks"), 0o700))
+				require.NoError(t, os.WriteFile(filepath.Join(home, ".databricks", "token-cache.json"), []byte("not json"), 0o600))
+			}
+			if tc.homeIsFile {
+				// A regular file as the home directory makes creating
+				// ~/.databricks fail on every OS, without chmod.
+				file := filepath.Join(home, "file")
+				require.NoError(t, os.WriteFile(file, nil, 0o600))
+				t.Setenv("HOME", file)
+				t.Setenv("USERPROFILE", file)
+			}
+			_, stderr, err := runIngest(t)
+			require.NoError(t, err)
+			assert.Equal(t, 1, *mints)
+			if !tc.corrupt {
+				assert.NotContains(t, stderr, "Warning")
+			}
+			if tc.corrupt {
+				assert.Equal(t, 1, strings.Count(stderr, "Warning: the Zerobus token cache"))
+				assert.Contains(t, stderr, "~/.databricks/token-cache.json")
+				assert.Contains(t, stderr, "Fix or delete the file")
+				assert.Contains(t, stderr, "the command continues without it")
+				data, err := os.ReadFile(filepath.Join(home, ".databricks", "token-cache.json"))
+				require.NoError(t, err)
+				assert.Equal(t, "not json", string(data))
+			}
+		})
 	}
 }

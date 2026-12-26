@@ -76,6 +76,27 @@ func TestNotFoundHintStore_SecureWithEmptyLegacyFile_UsesGenericMessage(t *testi
 	assert.NotContains(t, err.Error(), "stored credentials from older CLI versions")
 }
 
+func TestNotFoundHintStore_ZerobusEntriesAreNotLoginTokens(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cache.json")
+	body := `{"version":1,"tokens":{"zerobus|v1|workspace|table":{"access_token":"abc"}}}`
+	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+	c := &notFoundHintStore{inner: missingStore{}, mode: StorageModeSecure, legacyStorePath: path}
+	_, err := c.Lookup("anything")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no cached credentials")
+	assert.NotContains(t, err.Error(), "stored credentials from older CLI versions")
+}
+
+func TestNotFoundHintStore_ZerobusAndLoginEntries_UsesUpgradeMessage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cache.json")
+	body := `{"version":1,"tokens":{"zerobus|v1|workspace|table":{"access_token":"abc"},"my-profile":{"access_token":"def"}}}`
+	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+	c := &notFoundHintStore{inner: missingStore{}, mode: StorageModeSecure, legacyStorePath: path}
+	_, err := c.Lookup("anything")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "stored credentials from older CLI versions")
+}
+
 func TestNotFoundHintStore_SecureNoLegacyFile_UsesGenericMessage(t *testing.T) {
 	c := &notFoundHintStore{inner: missingStore{}, mode: StorageModeSecure, legacyStorePath: filepath.Join(t.TempDir(), "missing.json")}
 	_, err := c.Lookup("anything")
