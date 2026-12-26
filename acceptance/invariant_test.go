@@ -225,9 +225,19 @@ func TestInvariant(t *testing.T) {
 
 	var inMemServer *testserver.Server
 	if cliPath == "" {
-		// The default GOGC spends a third of the run in GC; 400 keeps peak RSS near 1.2 GB.
-		prevGC := debug.SetGCPercent(400)
-		t.Cleanup(func() { debug.SetGCPercent(prevGC) })
+		// GC only as the heap nears the memory limit: GOGC=400 still spent 6% of the CPU in GC, for a
+		// 0.85 GB peak. The live heap stays near 0.2 GB, so the limit is reached by garbage, not by
+		// what the run keeps. A finite limit already in effect (GOMEMLIMIT) is kept; without one,
+		// such as GOMEMLIMIT=off, nothing would trigger a collection.
+		prevGC := debug.SetGCPercent(-1)
+		prevLimit := debug.SetMemoryLimit(-1)
+		if prevLimit == math.MaxInt64 {
+			debug.SetMemoryLimit(2 << 30)
+		}
+		t.Cleanup(func() {
+			debug.SetGCPercent(prevGC)
+			debug.SetMemoryLimit(prevLimit)
+		})
 		if !isCloud {
 			inMemServer = internal.NewDefaultInMemoryServer(t, rootCfg.Server, LogRequests)
 		}
