@@ -5,9 +5,11 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -71,76 +73,141 @@ func TestPlanBudgetRejectsAnInvalidOverride(t *testing.T) {
 	assert.Zero(t, live.calls)
 }
 
-// slowServer delays the first request it receives by first and every later
-// one by rest.
+// slowServer serves the release in fsys to HTTPClient, and delays the first
+// request it receives by first and every later one by rest. It must run in a
+// synctest bubble: the server and the client talk over net.Pipe, and a
+// goroutine blocked on a pipe is durably blocked, unlike one blocked on a
+// loopback socket. The fake clock then moves only by the delays and the budget
+// timers, so how long a loaded runner takes to deliver an answer does not
+// matter. The test must not run in parallel, since it replaces HTTPClient.
 func slowServer(t *testing.T, first, rest time.Duration, fsys fs.FS) {
 	t.Helper()
 	files := http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(fsys)))
 	var seen atomic.Bool
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if seen.Swap(true) {
 			time.Sleep(rest)
 		} else {
 			time.Sleep(first)
 		}
 		files.ServeHTTP(w, r)
-	}))
-	t.Cleanup(server.Close)
-	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+	})}
+	listener := newPipeListener()
+	go func() { _ = server.Serve(listener) }()
+	transport := &http.Transport{DialContext: listener.dial}
+	client := &http.Client{Transport: transport}
+	oldClient := HTTPClient
+	HTTPClient = func() *http.Client { return client }
+	t.Cleanup(func() {
+		HTTPClient = oldClient
+		transport.CloseIdleConnections()
+		// Shutdown waits for a handler that still sleeps, which Close does
+		// not: a call that timed out returns before the server answers, and
+		// the bubble must not end with the handler still running. t.Context
+		// is canceled before cleanups run, so the wait must not depend on it.
+		_ = server.Shutdown(context.WithoutCancel(t.Context()))
+	})
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", "http://skills.test")
 	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
 }
 
-// setLiveBudget overrides the package variables liveFirstAnswerWait and
-// liveBudget for one test. liveBudget is also both waits of the bundled-only
-// plan (cold or stale catalogs and file reads), so the override applies there
-// too. A test that calls it must not run in parallel.
-func setLiveBudget(t *testing.T, firstAnswer, total time.Duration) {
-	oldFirst, oldTotal := liveFirstAnswerWait, liveBudget
-	liveFirstAnswerWait, liveBudget = firstAnswer, total
-	t.Cleanup(func() { liveFirstAnswerWait, liveBudget = oldFirst, oldTotal })
+// pipeListener is a net.Listener whose connections are net.Pipe pairs that its
+// dial method makes.
+type pipeListener struct {
+	conns  chan net.Conn
+	closed chan struct{}
+	close  func()
 }
+
+func newPipeListener() *pipeListener {
+	closed := make(chan struct{})
+	return &pipeListener{
+		conns:  make(chan net.Conn),
+		closed: closed,
+		close:  sync.OnceFunc(func() { close(closed) }),
+	}
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.conns:
+		return conn, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *pipeListener) Close() error {
+	l.close()
+	return nil
+}
+
+func (l *pipeListener) Addr() net.Addr { return pipeAddr{} }
+
+func (l *pipeListener) dial(ctx context.Context, _, _ string) (_ net.Conn, err error) {
+	server, client := net.Pipe()
+	select {
+	case l.conns <- server:
+		return client, nil
+	case <-l.closed:
+		err = net.ErrClosed
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	server.Close()
+	client.Close()
+	return nil, err
+}
+
+type pipeAddr struct{}
+
+func (pipeAddr) Network() string { return "pipe" }
+func (pipeAddr) String() string  { return "pipe" }
 
 // A server that has answered once is slow, not hung. The refresh takes longer
 // than the first-answer wait in all, and still completes and is cached, so a
 // slow network that works converges. The catalog read makes a second request
 // (RULES.md, from catalog_rules in the manifest), and only that one is slow.
-// The first is answered at once, but a loaded CI runner has delivered it later
-// than the default 300ms wait, so the wait is widened here.
 func TestChainSlowServerStillRefreshesTheCache(t *testing.T) {
-	setLiveBudget(t, time.Second, 5*time.Second)
-	slowServer(t, 0, liveFirstAnswerWait+100*time.Millisecond, os.DirFS("testdata/release"))
-	c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
-	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
-	*now = t0.Add(catalogFreshFor + time.Minute)
+	synctest.Test(t, func(t *testing.T) {
+		rest := liveFirstAnswerWait + 100*time.Millisecond
+		slowServer(t, 0, rest, os.DirFS("testdata/release"))
+		c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
+		require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
+		*now = t0.Add(catalogFreshFor + time.Minute)
 
-	start := time.Now()
-	cat, err := c.Catalog(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, "1.2.0", cat.Version)
-	assert.False(t, cat.Stale)
-	assert.Greater(t, time.Since(start), liveFirstAnswerWait, "the refresh outlasts the first-answer wait")
-	latest, ok := c.cache.Latest()
-	require.True(t, ok)
-	assert.Equal(t, "1.2.0", latest.Version, "the refresh is stored")
+		start := time.Now()
+		cat, err := c.Catalog(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "1.2.0", cat.Version)
+		assert.False(t, cat.Stale, cat.Reason)
+		assert.Equal(t, rest, time.Since(start), "the refresh waits out the slow second answer, past the first-answer wait")
+		latest, ok := c.cache.Latest()
+		require.True(t, ok)
+		assert.Equal(t, "1.2.0", latest.Version, "the refresh is stored")
+	})
 }
 
 // A catalog older than catalogLongWaitAfter waits the whole liveBudget for the
-// first answer, not liveFirstAnswerWait. The budget is widened so that the two
-// slow requests fit in it with seconds to spare on a loaded CI runner.
+// first answer, not liveFirstAnswerWait.
 func TestChainOldCatalogRefreshesWithASlowFirstAnswer(t *testing.T) {
-	setLiveBudget(t, 100*time.Millisecond, 5*time.Second)
-	slowServer(t, 350*time.Millisecond, 350*time.Millisecond, os.DirFS("testdata/release"))
-	c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
-	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
-	*now = t0.Add(catalogLongWaitAfter)
+	synctest.Test(t, func(t *testing.T) {
+		delay := liveFirstAnswerWait + 50*time.Millisecond
+		slowServer(t, delay, delay, os.DirFS("testdata/release"))
+		c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
+		require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
+		*now = t0.Add(catalogLongWaitAfter)
 
-	cat, err := c.Catalog(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, "1.2.0", cat.Version)
-	assert.False(t, cat.Stale)
-	cached, ok := c.cache.Latest()
-	require.True(t, ok)
-	assert.Equal(t, "1.2.0", cached.Version)
+		start := time.Now()
+		cat, err := c.Catalog(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "1.2.0", cat.Version)
+		assert.False(t, cat.Stale, cat.Reason)
+		assert.Equal(t, 2*delay, time.Since(start), "both requests are answered, within liveBudget")
+		cached, ok := c.cache.Latest()
+		require.True(t, ok)
+		assert.Equal(t, "1.2.0", cached.Version)
+	})
 }
 
 // An independent client represents the compatibility-manifest fetch. Receiving
@@ -154,8 +221,6 @@ func TestLiveBudgetBoundsAStalledBodyFromAnyHTTPClient(t *testing.T) {
 			name = "http2"
 		}
 		t.Run(name, func(t *testing.T) {
-			// The plan is explicit, not the package variables, so the
-			// subtests can wait out their budgets side by side.
 			t.Parallel()
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
