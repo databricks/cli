@@ -33,7 +33,10 @@ func TestDowngradeAction(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		entry *deployplan.PlanEntry
-		want  deployplan.ActionType
+		// want is the entry's action after the call, and wantStateOnly whether it is a state-only
+		// update: nothing is left to send.
+		want          deployplan.ActionType
+		wantStateOnly bool
 		// wantChangesID is the entry's ChangesID after the call: a lowered entry keeps its ID.
 		wantChangesID bool
 	}{
@@ -44,7 +47,8 @@ func TestDowngradeAction(t *testing.T) {
 				DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.updated"}},
 				Changes:   deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")},
 			},
-			want: deployplan.Skip,
+			want:          deployplan.Update,
+			wantStateOnly: true,
 		},
 		{
 			name: "another change remains",
@@ -83,7 +87,8 @@ func TestDowngradeAction(t *testing.T) {
 			entry: &deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true, Changes: deployplan.Changes{
 				"name": {Action: deployplan.Update, ChangesID: true, Old: "consumer", New: "${resources.jobs.other.name}", Remote: "consumer"},
 			}},
-			want: deployplan.Skip,
+			want:          deployplan.Update,
+			wantStateOnly: true,
 		},
 		{
 			// Lowered to the same action: the real change still needs an update, but not a new ID.
@@ -125,16 +130,22 @@ func TestDowngradeAction(t *testing.T) {
 				"description": placeholderChange(deployplan.Update, "by alice"),
 				"name":        {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet, Old: "old", New: "consumer", Remote: "consumer"},
 			}},
-			want: deployplan.Skip,
+			want:          deployplan.Update,
+			wantStateOnly: true,
 		},
 		{
-			name:  "state-only update",
-			entry: &deployplan.PlanEntry{Action: deployplan.Update, StateOnly: true, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
-			want:  deployplan.Update,
+			name:          "state-only update",
+			entry:         &deployplan.PlanEntry{Action: deployplan.Update, StateOnly: true, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
+			want:          deployplan.Update,
+			wantStateOnly: true,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, downgradeAction(t.Context(), adapter, "resources.jobs.consumer", tt.entry, value, testPlan()))
+			planned, plannedStateOnly := tt.entry.Action, tt.entry.StateOnly
+			lowered := downgradeAction(t.Context(), adapter, "resources.jobs.consumer", tt.entry, value, testPlan())
+			assert.Equal(t, tt.want, tt.entry.Action)
+			assert.Equal(t, tt.wantStateOnly, tt.entry.StateOnly)
+			assert.Equal(t, tt.want != planned || tt.wantStateOnly != plannedStateOnly, lowered)
 			assert.Equal(t, tt.wantChangesID, tt.entry.ChangesID)
 		})
 	}
@@ -151,7 +162,8 @@ func TestDowngradeActionMarksMadeUpChanges(t *testing.T) {
 		"description": {Action: deployplan.Update, Old: "by alice", New: "by ${resources.jobs.other.creator_user_name}", Remote: "by alice"},
 		"name":        {Action: deployplan.Update, Old: "old", New: "consumer", Remote: "old"},
 	}}
-	assert.Equal(t, deployplan.Update, downgradeAction(t.Context(), adapter, "resources.jobs.consumer", entry, value, testPlan()))
+	assert.False(t, downgradeAction(t.Context(), adapter, "resources.jobs.consumer", entry, value, testPlan()))
+	assert.Equal(t, deployplan.Update, entry.Action)
 	assert.Equal(t, deployplan.Skip, entry.Changes["description"].Action)
 	assert.Equal(t, deployplan.ReasonResolvedUnchanged, entry.Changes["description"].Reason)
 	assert.Equal(t, deployplan.Update, entry.Changes["name"].Action)
