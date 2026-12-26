@@ -291,6 +291,11 @@ tasks:
     cmds:
       - go run -modfile=tools/go.mod ./tools/checkprogress/main.go
 
+  check-waits:
+    desc: Check that resources report pending instead of ending DoCreate or DoUpdate with a wait or a read
+    cmds:
+      - go run -modfile=tools/go.mod ./tools/checkwaits/main.go
+
   test-cli-wheels:
     # release-build.yml runs the scripts themselves on the release binaries.
     desc: Unit-test the scripts that build and validate the CLI wheels for PyPI
@@ -342,6 +347,7 @@ tasks:
       - task: check-codeowners
       - task: check-dyn-allowlist
       - task: check-progress
+      - task: check-waits
       - task: check-lockfiles
       - task: test-cli-wheels
 
