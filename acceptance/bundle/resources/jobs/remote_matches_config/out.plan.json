@@ -91,8 +91,9 @@
           "remote": {}
         },
         "max_concurrent_runs": {
-          "action": "skip",
+          "action": "update",
           "reason": "remote_already_set",
+          "state_only": true,
           "old": 1,
           "new": 2,
           "remote": 2

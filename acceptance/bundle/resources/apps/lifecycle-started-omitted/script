@@ -45,6 +45,7 @@ resources:
       description: my_app_description
       source_code_path: ./app
 DABSEOF
+trace $CLI bundle plan -o json | plan_filter.py resources.apps.mykey
 trace $CLI bundle deploy
 trace print_app_requests
 

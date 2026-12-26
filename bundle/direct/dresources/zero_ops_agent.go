@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
@@ -129,7 +128,7 @@ func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.Z
 func (r *ResourceZeroOpsAgent) DoUpdate(ctx context.Context, id string, config *resources.ZeroOpsAgentConfig, entry *PlanEntry) (*resources.ZeroOpsAgentConfig, error) {
 	var agentChanged, notificationsChanged bool
 	for field, change := range entry.Changes {
-		if change.Action == deployplan.Skip {
+		if !change.Applies() {
 			continue
 		}
 		path, err := structpath.ParsePath(field)

@@ -30,14 +30,14 @@ func buildTree(changes deployplan.Changes, withSkipped bool) (*node, error) {
 	}
 	var fields []field
 	for path, change := range changes {
-		if change.Action == deployplan.Skip && !withSkipped {
+		if !change.Applies() && !withSkipped {
 			continue
 		}
 		segments, err := splitPath(path, func(prefix string) bool {
 			// A change to the whole list or map ("tasks") nests the changes to
 			// its elements ("tasks[task_key='a'].x") under it.
 			c, ok := changes[prefix]
-			return ok && (c.Action != deployplan.Skip || withSkipped)
+			return ok && (c.Applies() || withSkipped)
 		})
 		if err != nil {
 			return nil, err

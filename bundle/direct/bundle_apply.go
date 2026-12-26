@@ -423,7 +423,7 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 		}
 		resolved, err := structaccess.Get(value, path)
 		remoteUnchanged := structdiff.IsEqual(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
-		if ch.Action != deployplan.Skip && err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
+		if ch.Applies() && err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
 			madeUp = append(madeUp, ch)
 			continue
 		}
