@@ -33,8 +33,9 @@ ok nor not-killed also gets a directory with the CLI output, `.databricks` and t
 the recovery output, the plan and the end diff. A random-time seed picks a fraction of the reference
 deploy's duration, so its replay kills at about the same point, not the same instruction. A random-time case
 whose deploy finished first runs again at the same fraction of that run's duration, up to twice.
-Every killed case records the crashed suites' cut it is nearest to (`event`: the write before the
-kill) and the rule that excludes that cut as a known bug (`known`).
+Every killed case records the crashed suites' cut it is nearest to (`event`: the last write the
+backend applied, `<node>/wal` or `deploy/finalized` after a WAL line or Finalize, `deploy/start`, or
+nothing when a write was in flight) and the rule that excludes that cut as a known bug (`known`).
 
 To add a test, add a config to `configs/` and list it in `test.toml`. A config that needs setup
 before its deploy or cleanup after it (a table, an env var) gets a file in `configs/` named after

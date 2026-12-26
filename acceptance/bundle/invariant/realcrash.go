@@ -292,7 +292,7 @@ func runRealCrashCase(v Variant, opts RealCrashOptions, c crashCase, ref *realCr
 	if len(ic.names) > 0 {
 		rec.LastWrite = ic.names[len(ic.names)-1]
 	}
-	rec.Event = nearestEvent(v, ic)
+	rec.Event = nearestEvent(c, ic)
 	// Other rules skip cuts for speed: a failure there is not a known bug.
 	if rule := v.ExcludedBy("SUBTEST=" + rec.Event); rec.Event != "" && (strings.HasPrefix(rule, "create_not_recorded_") || strings.HasPrefix(rule, "bug_")) {
 		rec.Known = rule
@@ -401,43 +401,62 @@ func crashDeploy(v Variant, c crashCase, delay time.Duration) (*killableProcess,
 		defer timer.Stop()
 	}
 	run.start()
+	// The server may still be reading a request the dead process sent: give it time to reach the
+	// interceptor, which counts it as in flight.
+	time.Sleep(100 * time.Millisecond)
 	faults.SetInterceptor(nil)
 	return run, ic
 }
 
 // nearestEvent names the crashed suites' cut the kill is nearest to, from what the interceptor saw
-// at the kill: the last write the backend applied, or "<node>/wal" when the WAL on disk already has
-// that node's line (the crashed suites pass those cuts, so no rule names them). A kill with a write
-// still in flight, other than the one a before-write kill resets, matches no cut: it returns "" and
-// the case stays unlabelled. "deploy/start" when nothing was applied.
-func nearestEvent(v Variant, ic *crashInterceptor) string {
-	applied, inFlight := ic.atKill()
-	if inFlight {
+// at the kill and the WAL on disk after it:
+//   - "" when a write was in flight, other than the one a before-write kill resets: no cut matches,
+//     and the case stays unlabeled;
+//   - the killed write for an after-write kill;
+//   - "deploy/start" when the backend had applied no write;
+//   - "<node>/wal" when the WAL has more lines of the last applied write's node than when that write
+//     was applied, and "deploy/finalized" when the deploy wrote a WAL and Finalize removed it. No
+//     rule names these cuts: the crashed suites pass them (their names there are <node>/wal-N and
+//     deploy/wal-remove);
+//   - otherwise the last write the backend applied.
+func nearestEvent(c crashCase, ic *crashInterceptor) string {
+	ic.mu.Lock()
+	defer ic.mu.Unlock()
+	switch {
+	case ic.killInFlight:
 		return ""
-	}
-	if applied == "" {
+	case c.kind == KillAfterWrite:
+		return c.name
+	case ic.killApplied == "":
 		return "deploy/start"
 	}
-	node, _, _ := strings.Cut(applied, "/")
-	if node != "deploy" && walHasNode(v, node) {
+	lines, exists := ic.walLines(ic.killApplied)
+	switch {
+	case exists && lines > ic.killAppliedWAL:
+		node, _, _ := strings.Cut(ic.killApplied, "/")
 		return node + "/wal"
+	case !exists && ic.sawWAL:
+		return "deploy/finalized"
 	}
-	return applied
+	return ic.killApplied
 }
 
-// walHasNode reports whether the WAL the killed deploy left has a line for node.
-func walHasNode(v Variant, node string) bool {
-	raw, err := os.ReadFile(statePath(v) + ".wal")
+// walLines returns how many lines of the node of write the WAL on disk has, and whether it exists.
+// Callers must hold ic.mu.
+func (ic *crashInterceptor) walLines(write string) (int, bool) {
+	raw, err := os.ReadFile(ic.walPath)
 	if err != nil {
-		return false
+		return 0, false
 	}
+	node, _, _ := strings.Cut(write, "/")
+	n := 0
 	for line := range strings.SplitSeq(string(raw), "\n") {
 		var entry dstate.WALEntry
 		if json.Unmarshal([]byte(line), &entry) == nil && entry.Key != "" && nodeName(entry.Key) == node {
-			return true
+			n++
 		}
 	}
-	return false
+	return n, true
 }
 
 // planChanges returns the actions of the plan other than skip, as "<key>: <action>", sorted.
@@ -552,13 +571,14 @@ func (p *killableProcess) timedOut() bool {
 	return p.killTimeout
 }
 
-// killed reports whether the kill ended the process, rather than the process finishing first.
+// killSent reports whether kill sent SIGKILL, whether or not the process had exited by then.
 func (p *killableProcess) killSent() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.sentKill
 }
 
+// killed reports whether the kill ended the process, rather than the process finishing first.
 func (p *killableProcess) killed() bool {
 	exitErr, ok := errors.AsType[*exec.ExitError](p.err)
 	return p.killSent() && ok && !exitErr.Exited()
@@ -581,10 +601,17 @@ type crashInterceptor struct {
 	// came; applied is the name of the last write whose handler ran.
 	pending map[string][]string
 	applied string
-	// killApplied and killInFlight are applied, and whether a write was in flight, at the first kill.
-	killed       bool
-	killApplied  string
-	killInFlight bool
+	// appliedWAL is how many WAL lines applied's node had when applied's handler ran, and sawWAL
+	// whether the deploy had a WAL then.
+	walPath    string
+	appliedWAL int
+	sawWAL     bool
+	// killApplied, killAppliedWAL and killInFlight are applied, appliedWAL, and whether a write was
+	// in flight, at the first kill. A write that reaches the server after it is in flight too.
+	killed         bool
+	killApplied    string
+	killAppliedWAL int
+	killInFlight   bool
 }
 
 // killWith notes what the backend has applied and kills the deploy. reset is the key of the request a
@@ -594,6 +621,7 @@ func (ic *crashInterceptor) killWith(reset string) {
 	if !ic.killed {
 		ic.killed = true
 		ic.killApplied = ic.applied
+		ic.killAppliedWAL = ic.appliedWAL
 		for key, names := range ic.pending {
 			if len(names) > 1 || (len(names) == 1 && key != reset) {
 				ic.killInFlight = true
@@ -606,18 +634,12 @@ func (ic *crashInterceptor) killWith(reset string) {
 
 func (ic *crashInterceptor) kill() { ic.killWith("") }
 
-func (ic *crashInterceptor) atKill() (applied string, inFlight bool) {
-	ic.mu.Lock()
-	defer ic.mu.Unlock()
-	return ic.killApplied, ic.killInFlight
-}
-
 func writeKey(r testserver.RecordedRequest) string {
 	return r.Method + " " + r.Path + " " + string(r.Body)
 }
 
 func newCrashInterceptor(v Variant, c crashCase, run *killableProcess) *crashInterceptor {
-	return &crashInterceptor{c: c, run: run, normalize: pathNormalizer(v.UniqueName()), nodeSteps: map[string]map[string]bool{}, pending: map[string][]string{}}
+	return &crashInterceptor{c: c, run: run, normalize: pathNormalizer(v.UniqueName()), nodeSteps: map[string]map[string]bool{}, pending: map[string][]string{}, walPath: statePath(v) + ".wal"}
 }
 
 func (ic *crashInterceptor) FaultKind(r testserver.RecordedRequest) string {
@@ -625,6 +647,9 @@ func (ic *crashInterceptor) FaultKind(r testserver.RecordedRequest) string {
 		return ""
 	}
 	ic.mu.Lock()
+	if ic.killed {
+		ic.killInFlight = true
+	}
 	node := nodeName(r.Resource)
 	if ic.nodeSteps[node] == nil {
 		ic.nodeSteps[node] = map[string]bool{}
@@ -655,6 +680,9 @@ func (ic *crashInterceptor) Responded(r testserver.RecordedRequest) {
 	}
 	if names := ic.pending[writeKey(r)]; len(names) > 0 {
 		ic.applied = names[0]
+		lines, exists := ic.walLines(ic.applied)
+		ic.appliedWAL = lines
+		ic.sawWAL = ic.sawWAL || exists
 		if len(names) == 1 {
 			delete(ic.pending, writeKey(r))
 		} else {
