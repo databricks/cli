@@ -95,6 +95,9 @@ type invariantRunner struct {
 	rootCfg          internal.TestConfig
 	inMemServer      *testserver.Server
 
+	// coverage collects the field ops of the variants' plans, nil without -invariantcoverage.
+	coverage *invariant.Coverage
+
 	// cliPath is the CLI binary to run, "" to run the CLI in-process (see invariantCLIPath).
 	cliPath string
 	// wheelPath is the databricks-bundles wheel the pydabs configs and the bitmap check use,
@@ -653,6 +656,31 @@ func (s *syncBuffer) String() string {
 // runCLI executes a CLI command in-process, or the -clipath binary in the bundle dir,
 // returning stdout, stderr, and error.
 func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, error) {
+	// In fault mode an extra plan could take the fault meant for the command.
+	if vr.runner.coverage == nil || vr.inHook || vr.faultRun != nil {
+		return vr.runCLIOnce(stdin, args...)
+	}
+	// Plan each deploy that doesn't apply a saved plan, whose plan was recorded when it was written.
+	// Not over a WAL: the plan recovers it, so the deploy under test would not see the crash.
+	if len(args) >= 2 && args[0] == "bundle" && args[1] == "deploy" && !slices.Contains(args, "--plan") && !vr.walExists() {
+		_, _, _ = vr.runCLI(nil, "bundle", "plan", "-o", "json")
+	}
+	stdout, stderr, err := vr.runCLIOnce(stdin, args...)
+	if err == nil && slices.Equal(args, []string{"bundle", "plan", "-o", "json"}) {
+		source := vr.suiteName + ":" + strings.TrimSuffix(vr.inputConfig, ".yml.tmpl")
+		assert.NoError(vr.t, vr.runner.coverage.AddPlan(source, stdout))
+	}
+	return stdout, stderr, err
+}
+
+// walExists reports whether the bundle's deployment state has a WAL, in the WAL store on the
+// variant's context or in its state file for a CLI binary.
+func (vr *variantRun) walExists() bool {
+	// The CLI keys the in-memory WAL by a slash path (StateFilenameDirect).
+	return dstate.WALExists(vr.ctx, filepath.ToSlash(filepath.Join(vr.tmpDir, ".databricks", "bundle", "default", "resources.json")))
+}
+
+func (vr *variantRun) runCLIOnce(stdin io.Reader, args ...string) (string, string, error) {
 	ctx := vr.ctx
 	if vr.inHook && vr.faultRun != nil {
 		// In fault mode a config hook's commands run in-process, also with -clipath, with requests
@@ -903,4 +931,46 @@ func (vr *variantRun) useServer(server *testserver.Server, token string) {
 	vr.ctx = httptransport.WithTransport(vr.ctx, server.RoundTripper())
 	vr.token = token
 	vr.SetEnv("DATABRICKS_TOKEN", token)
+}
+
+// TestRunCLIPlansBeforeDeploy checks that runCLI plans before a deploy that applies no saved plan,
+// but not over a WAL, which that plan would recover before the deploy under test.
+func TestRunCLIPlansBeforeDeploy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake CLI is a shell script")
+	}
+	for _, tc := range []struct {
+		name      string
+		wal       bool
+		wantCalls string
+	}{
+		{name: "no WAL", wantCalls: "bundle plan -o json\nbundle deploy --auto-approve\n"},
+		{name: "WAL", wal: true, wantCalls: "bundle deploy --auto-approve\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			// A CLI binary that records its arguments in tmpDir and prints an empty plan.
+			cli := filepath.Join(t.TempDir(), "databricks")
+			script := "#!/bin/sh\necho \"$*\" >> calls.txt\necho '{\"plan\":{}}'\n"
+			require.NoError(t, os.WriteFile(cli, []byte(script), 0o755))
+
+			store := dstate.NewMemoryWALStore()
+			if tc.wal {
+				require.NoError(t, store.WriteFile(filepath.ToSlash(filepath.Join(tmpDir, ".databricks", "bundle", "default", "resources.json.wal")), []byte("x")))
+			}
+			vr := &variantRun{
+				t:           t,
+				runner:      &invariantRunner{cliPath: cli, coverage: invariant.NewCoverage()},
+				ctx:         dstate.WithWALStore(t.Context(), store),
+				tmpDir:      tmpDir,
+				inputConfig: "test.yml.tmpl",
+				suiteName:   "test",
+			}
+			_, _, err := vr.runCLI(nil, "bundle", "deploy", "--auto-approve")
+			require.NoError(t, err)
+			calls, err := os.ReadFile(filepath.Join(tmpDir, "calls.txt"))
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantCalls, string(calls))
+		})
+	}
 }

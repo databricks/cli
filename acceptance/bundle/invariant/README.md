@@ -15,6 +15,7 @@ suite and holds its `test.toml` and its code, a Go package whose `init` register
     go test ./acceptance -run TestInvariant/no_drift             # one suite
     go test ./acceptance -run TestInvariant -clipath=<databricks> # a CLI binary instead
     go test ./acceptance -run TestInvariant -faultcount 1        # each variant again with one request failed
+    go test ./acceptance -run TestInvariant -invariantcoverage=<dir> # field ops the plans apply, see coverage.go
 
 To add a test, add a config to `configs/` and list it in `test.toml`. A config that needs setup
 before its deploy or cleanup after it (a table, an env var) gets a file in `configs/` named after
