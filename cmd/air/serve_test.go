@@ -352,10 +352,11 @@ func TestServeSaysItWaitsBehindAnotherUpdateOnStderrInJSONMode(t *testing.T) {
 func TestServeWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
 	shortenProgress(t, time.Millisecond)
 	// The endpoint is created still updating, and is ready on the third read, so the
-	// first two reads see it updating. Its ready state carries a control character,
-	// which the line leaves out.
+	// first two reads see it updating. Its ready state carries a color code and a control
+	// character, which the line shows escaped. The color code is there because the stderr
+	// writer would escape the control character on its own, but not the color code.
 	endpoints := newFakeEndpoints(t, nil)
-	endpoints.finalState = serving.EndpointState{Ready: "NOT_READY\x07", ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
+	endpoints.finalState = serving.EndpointState{Ready: "NOT_READY\x1b[31m\x07", ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
 	endpoints.readyAfterGets = 3
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
@@ -366,7 +367,7 @@ func TestServeWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
 
 	lines := progressLines(stderr.String())
 	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
-	assert.Contains(t, stderr.String(), "Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS), ")
+	assert.Contains(t, stderr.String(), "Waiting for endpoint qwen-chat (NOT_READY\\u001b[31m\\u0007, IN_PROGRESS), ")
 	assert.NotContains(t, stderr.String(), "\x07")
 	assert.NotContains(t, stderr.String(), "…")
 	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
@@ -528,7 +529,7 @@ func serveWaitStderr(t *testing.T, endpoints *fakeEndpoints, readyAfterGets int)
 }
 
 // The wait line shows the server's message on this command's version, after the time
-// waited, with control characters left out and the message's own ellipsis kept.
+// waited, with control characters escaped and the message's own ellipsis kept.
 func TestServeWaitLineShowsTheServersMessage(t *testing.T) {
 	shortenProgress(t, time.Millisecond)
 	tests := []struct {
@@ -542,9 +543,11 @@ func TestServeWaitLineShowsTheServersMessage(t *testing.T) {
 			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far: Deploying served entities\.$`,
 		},
 		{
-			name:     "control characters are left out",
-			endpoint: ownUpdateEndpoint("qwen-4", serving.ServedModelState{DeploymentStateMessage: "Deploying\x1b[2J  served\nentities."}, 0),
-			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far: Deploying served entities\.$`,
+			name: "control characters are escaped",
+			// The color code is there because the stderr writer would escape the other
+			// control characters on its own, but not a color code.
+			endpoint: ownUpdateEndpoint("qwen-4", serving.ServedModelState{DeploymentStateMessage: "Deploying\x1b[31m\x1b[2J  served\nentities."}, 0),
+			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far: Deploying\\u001b\[31m\\u001b\[2J served entities\.$`,
 		},
 		{
 			name:     "the message's own ellipsis is kept",

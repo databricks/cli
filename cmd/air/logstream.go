@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -60,14 +61,15 @@ const waitingForWorkloadStatus = "Waiting for the latest workload status..."
 
 // normalizeStatusMessage returns the payload of a "STATUS:<payload>" message,
 // normalized for display (trailing "." stripped, "..." suffix added), or "" for
-// any other type or an empty/absent message.
+// any other type or an empty/absent message. Control characters are escaped here
+// once for every output, JSON included, since the value is display text.
 func normalizeStatusMessage(raw string) string {
 	messageType, payload, ok := strings.Cut(raw, ":")
 	if !ok || !strings.EqualFold(strings.TrimSpace(messageType), statusMessageType) {
 		return ""
 	}
-	// The text reaches a terminal: drop escape sequences and control characters.
-	payload = strings.TrimSpace(stripControl(payload))
+	// Trim first: escaping would turn surrounding line breaks into visible text.
+	payload = textutil.EscapeControlOneLine(strings.TrimSpace(payload))
 	payload = strings.TrimRight(payload, ".")
 	payload = strings.TrimSpace(payload)
 	if payload == "" {

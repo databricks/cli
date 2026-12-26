@@ -1289,6 +1289,39 @@ func TestRenderComputeHelpDocs(t *testing.T) {
 	}
 }
 
+func TestRenderComputeHelpEscapesTheAcceleratorType(t *testing.T) {
+	// The accelerator types come from the workspace's compute options.
+	field, err := resolveConfigField("config.compute.accelerator_type")
+	require.NoError(t, err)
+	var out strings.Builder
+	renderConfigField(&out, runCommandPath, field, []computeOption{{HardwareAccelerator: "GPU\x1b]0;t\x07\x1b[31m\nx", PerNodeAcceleratorCount: new(1)}}, false)
+	assert.NotContains(t, out.String(), "\x1b")
+	assert.Contains(t, out.String(), "\n    GPU\\u001b]0;t\\u0007\\u001b[31m\\nx - 1 accelerator per node\n")
+}
+
+func TestRunCommandHelpEscapesTheWorkspaceWarning(t *testing.T) {
+	// The error from resolving the workspace names the profile, and can carry a server's
+	// message.
+	testutil.CleanupEnvironment(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".databrickscfg"), []byte("[DEFAULT]\nhost = https://x.test\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(dir, ".databrickscfg"))
+	t.Setenv("DATABRICKS_CONFIG_PROFILE", "p\x1b]0;pwned\x07\x1b[31m")
+
+	var out, errOut strings.Builder
+	cmd := newRunCommand(true)
+	cmd.SetContext(t.Context())
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs([]string{"-h", "config.compute"})
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, errOut.String(), "Warning: couldn't resolve a workspace to list accelerator types: ")
+	assert.NotContains(t, errOut.String(), "\x1b")
+	assert.Contains(t, errOut.String(), `p\u001b]0;pwned\u0007\u001b[31m`)
+}
+
 func TestRunCommandHelpComputeOptionsUsesBundleTarget(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 

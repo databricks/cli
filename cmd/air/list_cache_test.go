@@ -223,3 +223,12 @@ func TestIsTerminal(t *testing.T) {
 	assert.False(t, isTerminal(&jobs.Run{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}))
 	assert.False(t, isTerminal(&jobs.Run{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}))
 }
+
+func TestCachedRowEscapesTheMLflowLabelOfAnOlderCLI(t *testing.T) {
+	// An older CLI cached the label as the server sent it.
+	row := cachedRun{MLflowURL: "https://h/ml/experiments/E/runs/rid", MLflowLabel: "my\x1b[31m-run\r"}.toRow()
+
+	assert.Equal(t, `my\u001b[31m-run\r`, row.MLflowLabel)
+	// The MLflow column is as wide as the label it shows.
+	assert.Equal(t, len(`my\u001b[31m-run\r`), listCols{}.compact([]listRow{row}).mlflow)
+}

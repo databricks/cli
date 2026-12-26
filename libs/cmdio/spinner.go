@@ -21,6 +21,9 @@ type spinnerModel struct {
 	suffix    string
 	quitting  bool
 	startTime time.Time // non-zero when elapsed time display is enabled
+
+	// keepColors says whether colors in the suffix are kept; see escapeComposed.
+	keepColors bool
 }
 
 // Message types for spinner updates.
@@ -54,6 +57,8 @@ func newSpinnerModel(ctx context.Context, w io.Writer, opts ...SpinnerOption) sp
 	m := spinnerModel{
 		spinner: s,
 		glyph:   r,
+		// The spinner draws on stderr, with the color profile of that stream.
+		keepColors: fromContext(ctx).capabilities.termColor && fromContext(ctx).capabilities.stderrIsTTY,
 	}
 	for _, opt := range opts {
 		opt(&m)
@@ -68,7 +73,9 @@ func (m spinnerModel) Init() tea.Cmd {
 func (m spinnerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case suffixMsg:
-		m.suffix = string(msg)
+		// The message can quote an API response (a status or state message), so
+		// terminal control characters in it are escaped; see LogString.
+		m.suffix = escapeComposed(string(msg), m.keepColors)
 		return m, nil
 
 	case quitMsg:

@@ -99,7 +99,7 @@ Example:
 				// A name equal to the id renders as `-`, so don't let
 				// it expand the column.
 				if sandboxLabel(e) != "" && sandboxLabel(e) != sandboxResourceID(e) {
-					if l := cmdio.Width(sandboxLabel(e)); l > nameCol {
+					if l := cmdio.Width(shownLabel(e)); l > nameCol {
 						nameCol = l
 					}
 				}
@@ -131,7 +131,7 @@ Example:
 				}
 				nm := cmdio.Faint(ctx, "-")
 				if sandboxLabel(e) != "" && sandboxLabel(e) != id {
-					nm = sandboxLabel(e)
+					nm = shownLabel(e)
 				}
 				// cmdio.PadRight measures visible width, so the ANSI escapes
 				// the color helpers wrap each cell in don't break alignment.

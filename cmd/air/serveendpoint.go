@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -98,7 +99,7 @@ func (e servedEntity) withComputeOf(name string, served []observedEntity) (serve
 		return e, nil
 	}
 	s := served[0]
-	name = stripControl(name)
+	name = textutil.EscapeControlOneLine(name)
 	if e.Dedicated != nil {
 		if s.ProvisionedModelUnits <= 0 || s.ComputeProfile == "" {
 			return e, fmt.Errorf("endpoint %s doesn't report its model units, so they can't be kept: set compute.model_units to say what it should serve on", name)
@@ -308,7 +309,7 @@ func checkKind(endpoint *servingEndpoint, dedicated bool) error {
 	if isDedicated {
 		kind, want = want, kind
 	}
-	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s serves on %s, and this version is served on %s; an endpoint can't change between the two, so set endpoint_name to another name", stripControl(endpoint.Name), kind, want))
+	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s serves on %s, and this version is served on %s; an endpoint can't change between the two, so set endpoint_name to another name", textutil.EscapeControlOneLine(endpoint.Name), kind, want))
 }
 
 // checkReplaceable fails unless the endpoint serves at most one entity, a version
@@ -319,7 +320,7 @@ func checkKind(endpoint *servingEndpoint, dedicated bool) error {
 func checkReplaceable(endpoint *servingEndpoint, model string) error {
 	for _, served := range [][]observedEntity{currentEntities(endpoint), pendingEntities(endpoint)} {
 		if len(served) > 1 || (len(served) == 1 && !strings.EqualFold(served[0].EntityName, model)) {
-			return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s serves %s, and air serve replaces only a single version of %s; set endpoint_name to another name, or change this endpoint with databricks serving-endpoints update-config", stripControl(endpoint.Name), describeEntities(served), model))
+			return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s serves %s, and air serve replaces only a single version of %s; set endpoint_name to another name, or change this endpoint with databricks serving-endpoints update-config", textutil.EscapeControlOneLine(endpoint.Name), describeEntities(served), model))
 		}
 	}
 	return nil
@@ -412,7 +413,7 @@ func checkTookCommand(ctx context.Context, e *endpointAPI, name string, entity s
 	}
 	endpoint, err := e.read(ctx, name)
 	if err != nil {
-		return fmt.Errorf("endpoint %s took the request, but air serve couldn't read it back to check engine.command: %w", stripControl(name), err)
+		return fmt.Errorf("endpoint %s took the request, but air serve couldn't read it back to check engine.command: %w", textutil.EscapeControlOneLine(name), err)
 	}
 	// What the endpoint took is its pending config while it updates, and its current
 	// config once it serves it.
@@ -439,7 +440,7 @@ func servesAsRegistered(served []observedEntity, entity servedEntity) bool {
 // errCommandLeftOut says that the endpoint named name took entity without its
 // command. The same request would meet the same answer, so it isn't retryable.
 func errCommandLeftOut(name string, entity servedEntity) error {
-	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s took version %s of %s without engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet, so the endpoint is set to start the command the version was registered with. Run air serve without engine to keep that, or register a version with the command you want and serve it without engine", stripControl(name), entity.EntityVersion, entity.EntityName))
+	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s took version %s of %s without engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet, so the endpoint is set to start the command the version was registered with. Run air serve without engine to keep that, or register a version with the command you want and serve it without engine", textutil.EscapeControlOneLine(name), entity.EntityVersion, entity.EntityName))
 }
 
 // checkEndpoint fails when air serve won't make endpoint serve entity: it serves
@@ -637,8 +638,8 @@ func (e *endpointAPI) recentEvents(ctx context.Context, name string) []errorEven
 		shown = append(shown, errorEvent{
 			Time:          eventTime(event.Timestamp),
 			ConfigVersion: int(event.ConfigVersion),
-			Type:          cutLine(oneLine(event.EventType)),
-			Message:       cutLine(oneLine(event.Message)),
+			Type:          cutLine(outputLine(event.EventType)),
+			Message:       cutLine(outputLine(event.Message)),
 		})
 	}
 	return shown
@@ -712,9 +713,16 @@ func eventsCommand(goos, profile, name string) string {
 	return strings.Join(args, " ")
 }
 
-// oneLine is s on one line, without terminal escape sequences or control characters.
+// oneLine is s on one line, with terminal control characters escaped.
 func oneLine(s string) string {
-	return stripControl(strings.Join(strings.Fields(s), " "))
+	return textutil.EscapeControlOneLine(strings.Join(strings.Fields(s), " "))
+}
+
+// outputLine is oneLine for a line of the model server's output (a service log line or
+// an event text), whose colors are its own: they are removed rather than shown as
+// escapes, as cmdio does for a local process's output.
+func outputLine(s string) string {
+	return textutil.EscapeControlStripColors(strings.Join(strings.Fields(s), " "))
 }
 
 // Limits on the service log lines and event texts an update error shows: at most maxLogLines
@@ -733,9 +741,9 @@ func cutLine(line string) string {
 }
 
 // serviceLogLines returns the last lines of the service log of served on the endpoint named
-// name, for an update error to show before the commands that read the whole log. Control
-// characters are stripped and blank lines dropped. It returns nil when the log can't be read
-// in time or has no lines, and the error then names only the commands.
+// name, for an update error to show before the commands that read the whole log. Colors are
+// removed, other control characters escaped and blank lines dropped. It returns nil when the
+// log can't be read in time or has no lines, and the error then names only the commands.
 func (e *endpointAPI) serviceLogLines(ctx context.Context, name, served string) []string {
 	ctx, cancel := context.WithTimeout(ctx, failureReadTimeout)
 	defer cancel()
@@ -745,9 +753,9 @@ func (e *endpointAPI) serviceLogLines(ctx context.Context, name, served string) 
 	}
 	var lines []string
 	for line := range strings.SplitSeq(logs.Logs, "\n") {
-		// Whitespace becomes single spaces before control characters are stripped, so that
-		// a tab between two words doesn't join them.
-		line = oneLine(line)
+		// Whitespace becomes single spaces before control characters are escaped, so that
+		// a tab between two words shows as a space.
+		line = outputLine(line)
 		if line == "" {
 			continue
 		}
@@ -837,7 +845,7 @@ var errEndpointNotReady = errors.New("endpoint isn't ready")
 // checkServes reports whether endpoint serves only entity and is ready to serve,
 // failing when it doesn't.
 func checkServes(endpoint *servingEndpoint, entity servedEntity) (bool, error) {
-	name := stripControl(endpoint.Name)
+	name := textutil.EscapeControlOneLine(endpoint.Name)
 	if !servesOnly(currentEntities(endpoint), entity) {
 		// checkTookCommand reports this first, unless the endpoint didn't show what
 		// it took when that read it.
@@ -882,12 +890,12 @@ func describeEntities(served []observedEntity) string {
 	}
 	names := make([]string, 0, len(served))
 	for _, s := range served {
-		name := stripControl(s.EntityName)
+		name := textutil.EscapeControlOneLine(s.EntityName)
 		if s.EntityVersion == "" {
 			names = append(names, name)
 			continue
 		}
-		names = append(names, fmt.Sprintf("version %s of %s", stripControl(s.EntityVersion), name))
+		names = append(names, fmt.Sprintf("version %s of %s", textutil.EscapeControlOneLine(s.EntityVersion), name))
 	}
 	return strings.Join(names, " and ")
 }

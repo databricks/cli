@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -429,7 +430,7 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 		return fmt.Errorf("reading version %s of %s: %w", version, model, describeEmptyAPIError(err))
 	}
 	if info.Status != catalog.ModelVersionInfoStatusReady {
-		return withCode(codeInvalidArgs, false, fmt.Errorf("version %s of %s is %s, not READY, so it can't be served; register one with %s, or leave out model_version to serve the newest READY version", version, model, stripControl(string(info.Status)), registerCommandPath))
+		return withCode(codeInvalidArgs, false, fmt.Errorf("version %s of %s is %s, not READY, so it can't be served; register one with %s, or leave out model_version to serve the newest READY version", version, model, textutil.EscapeControlOneLine(string(info.Status)), registerCommandPath))
 	}
 	return nil
 }
@@ -524,7 +525,7 @@ type waitView struct {
 
 // stateOf is the endpoint's ready and config update states, as "NOT_READY, IN_PROGRESS".
 func stateOf(endpoint *servingEndpoint) string {
-	return stripControl(string(endpoint.State.Ready)) + ", " + stripControl(string(endpoint.State.ConfigUpdate))
+	return textutil.EscapeControlOneLine(string(endpoint.State.Ready)) + ", " + textutil.EscapeControlOneLine(string(endpoint.State.ConfigUpdate))
 }
 
 // viewOf is what a wait shows of endpoint for the version entity (see waitView).
@@ -540,7 +541,7 @@ func viewOf(endpoint *servingEndpoint, entity servedEntity) waitView {
 		}
 	}
 	if view.entity != nil && view.entity.State != nil {
-		view.message = stripControl(strings.Join(strings.Fields(view.entity.State.DeploymentStateMessage), " "))
+		view.message = textutil.EscapeControlOneLine(strings.Join(strings.Fields(view.entity.State.DeploymentStateMessage), " "))
 	}
 	return view
 }
@@ -613,7 +614,7 @@ func slowUpdateNotice(endpoint string, view waitView, elapsed time.Duration, pro
 		return ""
 	}
 	return fmt.Sprintf("Endpoint %s: version %s of %s hasn't become ready after %d minutes. Its logs may show what it is doing.\n%s",
-		endpoint, stripControl(entity.EntityVersion), stripControl(entity.EntityName), int(elapsed.Round(time.Minute).Minutes()), hint)
+		endpoint, textutil.EscapeControlOneLine(entity.EntityVersion), textutil.EscapeControlOneLine(entity.EntityName), int(elapsed.Round(time.Minute).Minutes()), hint)
 }
 
 // stoppedWaitDetail says what a wait stopped by --timeout or an interrupt last saw of this
@@ -626,7 +627,7 @@ func stoppedWaitDetail(endpoint string, seen waitView, profile string) string {
 	}
 	detail := " Last seen: endpoint " + seen.state + "."
 	if seen.message != "" {
-		detail += fmt.Sprintf(" Version %s of %s: %s", stripControl(seen.entity.EntityVersion), stripControl(seen.entity.EntityName), seen.message)
+		detail += fmt.Sprintf(" Version %s of %s: %s", textutil.EscapeControlOneLine(seen.entity.EntityVersion), textutil.EscapeControlOneLine(seen.entity.EntityName), seen.message)
 	}
 	if hint := waitLogsHint(endpoint, seen, profile); hint != "" {
 		detail += "\n" + hint
@@ -643,7 +644,7 @@ func waitingNotice(name string, current *servingEndpoint) string {
 	if pending := pendingEntities(current); len(pending) > 0 {
 		other = "is being updated to serve " + describeEntities(pending)
 	}
-	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.", stripControl(name), other)
+	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.", textutil.EscapeControlOneLine(name), other)
 }
 
 // replaceWarning says that updating endpoint, which serves what current reports,
@@ -652,7 +653,7 @@ func waitingNotice(name string, current *servingEndpoint) string {
 // the list of removed variables; the warning names the command that will start the
 // server instead.
 func replaceWarning(name string, entity servedEntity, current *servingEndpoint) string {
-	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", stripControl(name), entity.EntityVersion, entity.EntityName)
+	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", textutil.EscapeControlOneLine(name), entity.EntityVersion, entity.EntityName)
 	switch {
 	case !entity.KeepCompute:
 		warning += ", on the config's compute"
@@ -667,7 +668,7 @@ func replaceWarning(name string, entity servedEntity, current *servingEndpoint) 
 				hasCommand = true
 				continue
 			}
-			vars = append(vars, stripControl(key))
+			vars = append(vars, textutil.EscapeControlOneLine(key))
 		}
 	}
 	// With a command, the endpoint keeps one environment variable: the command's.

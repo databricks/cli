@@ -1027,9 +1027,9 @@ func TestServeOnEndpointReportsWhyAnUpdateFailed(t *testing.T) {
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
 	require.Error(t, err)
-	// The reason is the server's text: it's put on one line, without terminal
-	// escape sequences.
-	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3). Please see service logs.\n\n"+
+	// The reason is the server's text: it's put on one line, with its control
+	// characters escaped.
+	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3). Please see service logs.\\u001b[31m\n\n"+
 		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3\n"+
 		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3", err.Error())
 	code, retryable := modelErrorCode(err)
@@ -1676,17 +1676,18 @@ func TestServeOnEndpointCleansAndCutsEventTexts(t *testing.T) {
 }
 
 // An event with no time or message is shown by what it has: its time is unknown, and its type
-// stands for its text.
+// stands for its text, cleaned like a message: its colors removed and its other control
+// characters escaped.
 func TestServeOnEndpointShowsAnEventWithNoTimeOrMessage(t *testing.T) {
 	fake := newFakeEndpoints(t, nil)
 	fake.deployFails = true
 	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
-	fake.events = []fakeEvent{{eventType: "ENDPOINT_UPDATE_EVENT"}}
+	fake.events = []fakeEvent{{eventType: "ENDPOINT_\x1b[31mUPDATE\x1b[0m_EVENT\x07"}}
 	srv := fake.start()
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
 	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
-		"Latest events on the endpoint, newest first:\n  unknown time  ENDPOINT_UPDATE_EVENT\n"+
+		"Latest events on the endpoint, newest first:\n  unknown time  ENDPOINT_UPDATE_EVENT\\u0007\n"+
 		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
 }
 

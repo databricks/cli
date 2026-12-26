@@ -68,7 +68,7 @@ Examples:
 				}
 				question := "Delete sandbox " + cmdio.Bold(ctx, sandboxResourceID(entry))
 				if sandboxLabel(entry) != "" && sandboxLabel(entry) != sandboxResourceID(entry) {
-					question += " (name: " + sandboxLabel(entry) + ", status: " + sandboxStatus(entry) + ")"
+					question += " (name: " + shownLabel(entry) + ", status: " + sandboxStatus(entry) + ")"
 				} else {
 					question += " (status: " + sandboxStatus(entry) + ")"
 				}

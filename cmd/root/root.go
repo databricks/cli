@@ -31,6 +31,7 @@ import (
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -317,7 +318,8 @@ Stack Trace:
 		if cmdctx.HasWorkspaceClient(cmd.Context()) {
 			err = auth.AppendAccountHostHint(cmdctx.WorkspaceClient(cmd.Context()).Config, err)
 		}
-		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err.Error())
+		// The message of an API error is the server's text.
+		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", textutil.EscapeControl(err.Error()))
 	}
 
 	// A coding agent that hits a CLI defect or a server error gets the pointer to `databricks

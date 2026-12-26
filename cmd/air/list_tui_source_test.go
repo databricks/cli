@@ -295,6 +295,19 @@ func TestTableModelEmptyShowsLoadingThenTheError(t *testing.T) {
 	assert.Equal(t, "Could not load: boom", plainViewLines(m.render())[0])
 }
 
+func TestTableModelEscapesControlCharactersInTheLoadError(t *testing.T) {
+	// The error carries the server's message, which the view prints in place.
+	s := &testPoolSource{pending: [][]testPoolRow{testPoolRows()}}
+	m, fetch := updatePoolModel(t, newTestPoolModelFrom(t, s, nil), tea.WindowSizeMsg{Width: 200, Height: 24})
+	require.NotNil(t, fetch)
+	s.err = errors.New("boom\x1b]0;title\x07\x1b[2J\nnext")
+	m, _ = updatePoolModel(t, m, fetch())
+	view := m.render()
+	assert.NotContains(t, view, "\x1b]")
+	assert.NotContains(t, view, "\x1b[2J")
+	assert.Equal(t, `Could not load: boom\u001b]0;title\u0007\u001b[2J\nnext`, plainViewLines(view)[0])
+}
+
 func TestTableModelHeadingAndReload(t *testing.T) {
 	// The heading sits above the table and takes its lines from the page.
 	rows := testPoolRows()
