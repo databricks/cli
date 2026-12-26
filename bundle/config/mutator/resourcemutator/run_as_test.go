@@ -577,3 +577,30 @@ resources:
 		})
 	}
 }
+
+func TestRunAsLegacyPipelinePermissionsKeepTheirLocations(t *testing.T) {
+	yaml := `workspace: {current_user: {userName: deployer}}
+experimental: {use_legacy_run_as: true}
+run_as: {user_name: runner}
+resources:
+  pipelines:
+    p:
+      permissions:
+        - {level: CAN_VIEW, user_name: runner}
+        - {level: CAN_MANAGE, user_name: other}
+`
+	r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
+	require.NoError(t, diags.Error())
+	b := &bundle.Bundle{Config: *r}
+	otherLocation := b.Config.GetLocation("resources.pipelines.p.permissions[1]")
+	require.Equal(t, 9, otherLocation.Line)
+
+	diags = bundle.Apply(t.Context(), b, SetRunAs())
+	require.NoError(t, diags.Error())
+
+	perms := b.Config.Resources.Pipelines["p"].Permissions
+	require.Len(t, perms, 2)
+	assert.Equal(t, "other", perms[0].UserName)
+	assert.Equal(t, "runner", perms[1].UserName)
+	assert.Equal(t, otherLocation, b.Config.GetLocation("resources.pipelines.p.permissions[0]"))
+}
