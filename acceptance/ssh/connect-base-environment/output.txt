@@ -25,7 +25,7 @@ Connection successful
 {"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_amd64/databricks", "return_export_info": "true"}}
 {"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_arm64/databricks.sha256", "return_export_info": "true"}}
 {"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_arm64/databricks", "return_export_info": "true"}}
-{"method": "GET", "path": "/api/environments/v1/workspace-base-environments/cpu-env-id"}
+{"method": "GET", "path": "/api/environments/v1/workspace-base-environments"}
 
 >>> print_requests.py //api/2.2/jobs/runs/submit | jq '.body.environments'
 [
@@ -61,8 +61,20 @@ Connection successful
 
 >>> musterr [CLI] ssh connect --name base-env-unknown --base-environment=no-such-env --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
 Connecting to base-env-unknown...
-Error: failed to ensure that ssh server is running: no workspace base environment found with display name "no-such-env"; available display names: "team-cpu", "team-gpu"
+Error: failed to ensure that ssh server is running: no workspace base environment found with display name "no-such-env"; available display names: "system-gpu", "team-cpu", "team-gpu"
 
-=== Jobs submitted for the unknown display name
+=== A system resource ID without --accelerator
+
+>>> musterr [CLI] ssh connect --name base-env-system-id --base-environment=workspace-base-environments/system-gpu-env-id --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Connecting to base-env-system-id...
+Error: failed to ensure that ssh server is running: base environment "workspace-base-environments/system-gpu-env-id" is a GPU environment; pass --accelerator with a GPU type (for example --accelerator=GPU_1xA10) to use it
+
+=== An unknown resource ID
+
+>>> musterr [CLI] ssh connect --name base-env-unknown-id --base-environment=workspace-base-environments/no-such-id --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Connecting to base-env-unknown-id...
+Error: failed to ensure that ssh server is running: no workspace base environment found with ID "workspace-base-environments/no-such-id"; available IDs: "workspace-base-environments/cpu-env-id", "workspace-base-environments/gpu-env-id", "workspace-base-environments/system-gpu-env-id"
+
+=== Jobs submitted for the rejected values
 
 >>> print_requests.py //api/2.2/jobs/runs/submit
