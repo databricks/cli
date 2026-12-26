@@ -505,10 +505,10 @@ func (n normalizeOptions) normalizeFloat(typ reflect.Type, src dyn.Value, path d
 func (n normalizeOptions) normalizeInterface(_ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	// Deal with every [dyn.Kind] here to ensure completeness.
 	switch src.Kind() {
-	case dyn.KindMap:
-		// Fall through
-	case dyn.KindSequence:
-		// Fall through
+	case dyn.KindMap, dyn.KindSequence:
+		// A [time.Time] nested in a map or sequence cannot be converted back to the
+		// dynamic configuration either, so its value is normalized the same way.
+		return stringifyTimes(src), nil
 	case dyn.KindString:
 		// Fall through
 	case dyn.KindBool:
@@ -524,7 +524,7 @@ func (n normalizeOptions) normalizeInterface(_ reflect.Type, src dyn.Value, path
 		// a [time.Time] struct from any other struct.
 		//
 		// Therefore, we normalize the time value to a string.
-		return dyn.NewValue(src.MustTime().String(), src.Locations()), nil
+		return stringifyTimes(src), nil
 	case dyn.KindNil:
 		// Fall through
 	default:
@@ -532,4 +532,15 @@ func (n normalizeOptions) normalizeInterface(_ reflect.Type, src dyn.Value, path
 	}
 
 	return src, nil
+}
+
+// stringifyTimes replaces every time value in v, v included, with its original string.
+func stringifyTimes(v dyn.Value) dyn.Value {
+	out, _ := dyn.Walk(v, func(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
+		if v.Kind() == dyn.KindTime {
+			return dyn.NewValue(v.MustTime().String(), v.Locations()), nil
+		}
+		return v, nil
+	})
+	return out
 }
