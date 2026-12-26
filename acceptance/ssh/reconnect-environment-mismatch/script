@@ -18,9 +18,9 @@ echo '{"port":7772,"cluster_id":"1234-567890-serverless","environment_version":5
 $CLI workspace mkdirs "$TUNNEL_DIR/env-mismatch"
 $CLI workspace import "$TUNNEL_DIR/env-mismatch/metadata.json" --format AUTO --file metadata.json
 # Metadata written before the server recorded its environment.
-echo '{"port":7772,"cluster_id":"1234-567890-serverless"}' >metadata.json
-$CLI workspace mkdirs "$TUNNEL_DIR/env-legacy"
-$CLI workspace import "$TUNNEL_DIR/env-legacy/metadata.json" --format AUTO --file metadata.json
+mkdir -p legacy-metadata
+echo '{"port":7772,"cluster_id":"1234-567890-serverless"}' >legacy-metadata/metadata.json
+$CLI workspace import-dir legacy-metadata "$TUNNEL_DIR/env-legacy" >/dev/null
 # Drop the setup requests so the checks below only see what ssh connect sent.
 print_requests.py //api >/dev/null
 
