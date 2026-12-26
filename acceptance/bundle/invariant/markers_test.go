@@ -23,7 +23,8 @@ const markersConfig = `resources:
             - whl: c.whl # ADD: - whl: d.whl`
 
 func TestParseMarkers(t *testing.T) {
-	markers := ParseMarkers(markersConfig)
+	markers, err := ParseMarkers(markersConfig)
+	require.NoError(t, err)
 	require.Len(t, markers, 8)
 	assert.Equal(t, Marker{Line: 4, Kind: "ADD", Value: "description: added"}, markers[0])
 	assert.Equal(t, Marker{Line: 6, Kind: "CHANGE_TO", Value: "2", Disabled: "stale state"}, markers[2])
@@ -35,7 +36,9 @@ func TestParseMarkers(t *testing.T) {
 }
 
 func TestApplyMarkers(t *testing.T) {
-	got, err := ApplyMarkers(markersConfig, ParseMarkers(markersConfig))
+	markers, err := ParseMarkers(markersConfig)
+	require.NoError(t, err)
+	got, err := ApplyMarkers(markersConfig, markers)
 	require.NoError(t, err)
 	assert.Equal(t, `resources:
   jobs:
@@ -54,4 +57,24 @@ func TestApplyMarkers(t *testing.T) {
             - whl: b.whl
             - whl: c.whl
             - whl: d.whl`, got)
+}
+
+func TestParseMarkersRejectsMalformed(t *testing.T) {
+	for _, line := range []string{
+		"foo: v1 # CHANGE_TO v2",
+		"foo: v1 # ()CHANGE_TO: v2",
+		"foo: v1 # ADD comment: x",
+	} {
+		_, err := ParseMarkers(line)
+		assert.Error(t, err, line)
+	}
+}
+
+func TestApplyMarkersListScalarWithColon(t *testing.T) {
+	config := "urls:\n  - s3://bucket # CHANGE_TO: s3://b2"
+	markers, err := ParseMarkers(config)
+	require.NoError(t, err)
+	got, err := ApplyMarkers(config, markers)
+	require.NoError(t, err)
+	assert.Equal(t, "urls:\n  - s3://b2", got)
 }

@@ -21,7 +21,9 @@ func run(v invariant.Variant) {
 	configPath := filepath.Join(v.TmpDir(), "databricks.yml")
 	raw, err := os.ReadFile(configPath)
 	require.NoError(t, err)
-	steps := invariant.MarkerSteps(invariant.ParseMarkers(string(raw)))
+	markers, err := invariant.ParseMarkers(string(raw))
+	require.NoError(t, err)
+	steps := invariant.MarkerSteps(markers)
 	if len(steps) == 0 {
 		t.Skip("the config has no enabled field-op marker")
 	}

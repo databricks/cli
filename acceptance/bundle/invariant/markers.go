@@ -33,19 +33,27 @@ type Marker struct {
 	Disabled string
 }
 
-var markerRe = regexp.MustCompile(`\s#\s*(?:\(([^)]*)\))?(CHANGE_TO|ADD)(?:\[([\w-]+)\])?:\s?(.*)$`)
+var (
+	markerRe = regexp.MustCompile(`\s#\s*(?:\(([^)]+)\))?(CHANGE_TO|ADD)(?:\[([\w-]+)\])?:\s?(.*)$`)
+	// markerTokenRe finds what looks like a marker, to reject one markerRe can't parse.
+	markerTokenRe = regexp.MustCompile(`#\s*(\([^)]*\))?\s*(CHANGE_TO|ADD)\b`)
+)
 
-// ParseMarkers returns the markers of config in line order.
-func ParseMarkers(config string) []Marker {
+// ParseMarkers returns the markers of config in line order. A line that looks like it has a
+// marker but doesn't parse is an error, so a typo doesn't drop a step.
+func ParseMarkers(config string) ([]Marker, error) {
 	var markers []Marker
 	for i, line := range strings.Split(config, "\n") {
 		m := markerRe.FindStringSubmatch(line)
 		if m == nil {
+			if markerTokenRe.MatchString(line) {
+				return nil, fmt.Errorf("line %d: malformed marker, want \" # CHANGE_TO: v\", \" # ADD: line\" or \" # (reason)CHANGE_TO: v\": %s", i+1, line)
+			}
 			continue
 		}
 		markers = append(markers, Marker{Line: i + 1, Kind: m[2], Group: m[3], Value: strings.TrimRight(m[4], " "), Disabled: m[1]})
 	}
-	return markers
+	return markers, nil
 }
 
 // MarkerSteps groups the enabled markers into the steps the suite applies, in order.
@@ -68,7 +76,9 @@ func MarkerSteps(markers []Marker) [][]Marker {
 	return steps
 }
 
-var valueRe = regexp.MustCompile(`^(\s*(?:- )?[^\s#:'"][^#:]*:\s?|\s*- )`)
+// valueRe matches what precedes a line's value: "key: " (a YAML key followed by a space or the
+// line's end) or a list item's "- ".
+var valueRe = regexp.MustCompile(`^(\s*(?:- )?[A-Za-z_][\w.-]*:(?:\s|$)|\s*- )`)
 
 // ApplyMarkers returns config with markers applied. Each marker's comment is dropped from its line.
 func ApplyMarkers(config string, markers []Marker) (string, error) {
@@ -118,14 +128,17 @@ func WriteMarkers(dir, configDir string) error {
 	slices.Sort(paths)
 	var rows strings.Builder
 	rows.WriteString("config\tline\tmarker\tstatus\treason\n")
-	enabled, disabled := 0, 0
 	for _, path := range paths {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
 		config := strings.TrimSuffix(filepath.Base(path), ".yml.tmpl")
-		for _, m := range ParseMarkers(string(raw)) {
+		markers, err := ParseMarkers(string(raw))
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		for _, m := range markers {
 			name := m.Kind
 			if m.Group != "" {
 				name += "[" + m.Group + "]"
@@ -133,14 +146,10 @@ func WriteMarkers(dir, configDir string) error {
 			status := "applied"
 			if m.Disabled != "" {
 				status = "disabled"
-				disabled++
-			} else {
-				enabled++
 			}
 			fmt.Fprintf(&rows, "%s\t%d\t%s: %s\t%s\t%s\n", config, m.Line, name, m.Value, status, m.Disabled)
 		}
 	}
-	fmt.Fprintf(&rows, "# %d applied, %d disabled\n", enabled, disabled)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
