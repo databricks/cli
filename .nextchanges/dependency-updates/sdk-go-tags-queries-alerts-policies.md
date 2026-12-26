@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/alerts` and `uc/rfa` v0.14.0, `uc/abacpolicies` v0.15.0, and `queries`, `tagassignments`, `tagpolicies` and `uc/entitytagassignments` v0.12.0 for the modular Go SDK. ([#9389](https://github.com/databricks/cli/pull/9389))
