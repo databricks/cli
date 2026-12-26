@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/bundle/config/validate"
 
 	"github.com/databricks/cli/libs/logdiag"
@@ -35,8 +36,12 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Overrides job compute settings with a specified cluster ID for development or testing
 		OverrideCompute(),
 
-		// ApplyPresets should have more priority than defaults below, so it should be run first
-		ApplyPresets(),
+		// The rules of bundle/config/rules/presets.go apply the presets before the defaults below, so
+		// they run first, and see only the resources of this selection. The last two steps are plain
+		// Go, for the reasons given in that file.
+		bundle.RulesStep("rules.Presets", rules.Presets),
+		bundle.RulesStep("rules.PresetTitles", rules.PresetTitles),
+		bundle.RulesStep("rules.TriggerPauseStatus", rules.TriggerPauseStatus),
 	)
 
 	if logdiag.HasError(ctx) {
