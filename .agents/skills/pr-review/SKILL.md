@@ -23,6 +23,7 @@ and `BASE` to its merge base with the PR's base branch:
 ```bash
 TARGET=HEAD
 BASE=$(git merge-base "$TARGET" origin/main)
+git log --format=%B "$BASE..$TARGET"
 git diff --stat "$BASE" "$TARGET"
 git diff "$BASE" "$TARGET"
 ```
@@ -31,12 +32,28 @@ For a stacked PR (`gh pr view --json baseRefName` is not `main`), fetch that
 branch and take `BASE` from `git merge-base "$TARGET" origin/<baseRefName>`
 instead, so the parent PR's hunks are not reviewed again here.
 
+A PR based on `main` can carry a commit cherry-picked from another open PR
+that the change needs. Review the combined diff against `BASE` once. When
+the description doesn't name the source PR, a
+`(cherry picked from commit <sha>)` line in a commit message marks a
+cherry-pick; ask which PR it comes from. Form your own view before reading
+the source PR's threads, then skip an ask settled there only when `TARGET`
+has its fix or the reason the maintainers accepted still holds at `TARGET`.
+
+If the description names a stacked follow-up PR, search its whole diff for
+the symbols this change adds. It shows what the new code is for: use it to
+word the question about a duplicate-looking body or a test that passes for
+the old function, not to drop the finding.
+
 If the change has a PR, read its title and description to learn the intent.
 Do not read existing review comments before forming your own view. List the
 hunks that are not part of the change the description states: a fix riding
 along with the main change belongs in its own PR (`AGENTS.md`: one change
-per PR), so ask for the split. A hunk that follows from the stated change
-needs no mention in the description.
+per PR), so ask for the split. Skip that ask for a commit cherry-picked from
+another open PR when the change builds on that commit and no rule under
+`.agents/rules/` requires the split, as `cmdio-shared-api.md` does for a
+`libs/cmdio` change. A hunk that follows from the stated change needs no
+mention in the description.
 
 When the description says the change addresses a review thread on another
 PR, that thread is part of the intent. Still form your own view first, then
@@ -333,6 +350,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      types or files, run a scratch positive control to see the check fire, and
      compare the check with the walker or helper the repo already uses for
      that traversal.
+   - For a stacked PR, before building a scratch check, read the parent
+     branch's tests for a harness, such as a real SDK client over `httptest`,
+     that already runs the code.
    - When the change adds a branch, guard or wrapped return, or a new
      mechanism (batching, a lookup by index), break each one in turn in a
      scratch copy and rerun the package and the nearest acceptance
