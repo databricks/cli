@@ -4,7 +4,7 @@
 title "variables reference"
 trace $CLI bundle validate -t variables_reference
 
-for target in pure_var_reference dotted_value_reference dotted_default_reference complex_field_reference; do
+for target in pure_var_reference dotted_value_reference dotted_default_reference complex_field_reference complex_default_field_reference; do
   title "$target"
   trace musterr $CLI bundle validate -t $target
 done

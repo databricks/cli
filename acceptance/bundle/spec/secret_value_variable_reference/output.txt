@@ -91,6 +91,25 @@ Target: complex_field_reference
 
 Found 1 error
 
+=== complex_default_field_reference
+
+>>> musterr [CLI] bundle validate -t complex_default_field_reference
+Error: Variable used for secret value must not have a default value
+  at resources.secrets.my_secret.value
+  in databricks.yml:10:7
+     databricks.yml:46:18
+     databricks.yml:18:14
+
+The variable "complex_with_default" used for the secret "my_secret" must not have a default value.
+A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
+Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_complex_with_default environment variable, or a variable overrides file.
+Reference the value as ${var.complex_with_default.password}: ${variables.complex_with_default.default.password} reads only the default.
+
+Name: test-bundle
+Target: complex_default_field_reference
+
+Found 1 error
+
 === deploy sends no secret
 
 >>> musterr [CLI] bundle deploy -t dotted_value_reference

@@ -106,7 +106,8 @@ A default value is stored in plain text in the configuration file, which defeats
 Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_%s environment variable, or a variable overrides file.`, varName, secretKey, varName)
 	// A value passed that way never reaches ${variables.<name>.default}.
 	if refPath[0].Key() == "variables" && refPath[2].Key() == "default" {
-		detail += fmt.Sprintf("\nReference the value as ${var.%s}: ${variables.%s.default} reads only the default.", varName, varName)
+		valueRef := dyn.NewPath(dyn.Key("var"), refPath[1]).Append(refPath[3:]...)
+		detail += fmt.Sprintf("\nReference the value as ${%s}: ${%s} reads only the default.", valueRef, refPath)
 	}
 
 	return diag.Diagnostics{{
