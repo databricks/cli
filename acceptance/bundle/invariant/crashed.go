@@ -67,15 +67,15 @@ func runCrashed(v Variant, second func(v Variant)) {
 	if !v.InProcess() {
 		t.Skip("the crashed suites need the in-process CLI: its WAL is in memory")
 	}
-	if v.Cloud() {
-		runCrashedCloud(v, second)
-		return
-	}
 	// The resource key on each request tells which node a write belongs to.
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
 	// One resource at a time, so every run reaches the reference deploy's events in the same order,
 	// file uploads aside (see CrashedCreate).
 	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
+	if v.Cloud() {
+		runCrashedCloud(v, second)
+		return
+	}
 
 	ws := v.RecordNewWorkspace()
 	clearBundleDir(v)
