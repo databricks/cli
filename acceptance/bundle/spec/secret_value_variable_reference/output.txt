@@ -4,11 +4,11 @@
 >>> [CLI] bundle validate -t variables_reference
 Warning: expected string, found map
   at resources.secrets.my_secret.value
-  in databricks.yml:14:14
+  in databricks.yml:18:14
 
 Warning: required field "value" is not set
   at resources.secrets.my_secret
-  in databricks.yml:11:7
+  in databricks.yml:15:7
 
 Name: test-bundle
 Target: variables_reference
@@ -24,8 +24,8 @@ Found 2 warnings
 Error: Variable used for secret value must not have a default value
   at resources.secrets.my_secret.value
   in databricks.yml:6:14
-     databricks.yml:22:18
-     databricks.yml:14:14
+     databricks.yml:26:18
+     databricks.yml:18:14
 
 The variable "with_default" used for the secret "my_secret" must not have a default value.
 A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
@@ -42,8 +42,8 @@ Found 1 error
 Error: Variable used for secret value must not have a default value
   at resources.secrets.my_secret.value
   in databricks.yml:6:14
-     databricks.yml:27:18
-     databricks.yml:14:14
+     databricks.yml:31:18
+     databricks.yml:18:14
 
 The variable "with_default" used for the secret "my_secret" must not have a default value.
 A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
@@ -60,15 +60,34 @@ Found 1 error
 Error: Variable used for secret value must not have a default value
   at resources.secrets.my_secret.value
   in databricks.yml:6:14
-     databricks.yml:32:18
-     databricks.yml:14:14
+     databricks.yml:36:18
+     databricks.yml:18:14
 
 The variable "with_default" used for the secret "my_secret" must not have a default value.
 A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
 Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_with_default environment variable, or a variable overrides file.
+Reference the value as ${var.with_default}: ${variables.with_default.default} reads only the default.
 
 Name: test-bundle
 Target: dotted_default_reference
+
+Found 1 error
+
+=== complex_field_reference
+
+>>> musterr [CLI] bundle validate -t complex_field_reference
+Error: Variable used for secret value must not have a default value
+  at resources.secrets.my_secret.value
+  in databricks.yml:10:7
+     databricks.yml:41:18
+     databricks.yml:18:14
+
+The variable "complex_with_default" used for the secret "my_secret" must not have a default value.
+A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
+Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_complex_with_default environment variable, or a variable overrides file.
+
+Name: test-bundle
+Target: complex_field_reference
 
 Found 1 error
 
@@ -78,8 +97,8 @@ Found 1 error
 Error: Variable used for secret value must not have a default value
   at resources.secrets.my_secret.value
   in databricks.yml:6:14
-     databricks.yml:27:18
-     databricks.yml:14:14
+     databricks.yml:31:18
+     databricks.yml:18:14
 
 The variable "with_default" used for the secret "my_secret" must not have a default value.
 A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.

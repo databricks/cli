@@ -1,9 +1,10 @@
 # ${variables.NAME} as a secret value validates with a warning and an empty value. Every spelling that reads the
-# value of a variable with a plaintext default is an error: ${var.NAME}, ${variables.NAME.value} and ${variables.NAME.default}.
+# value of a variable with a plaintext default is an error: ${var.NAME}, ${variables.NAME.value} and ${variables.NAME.default},
+# also when followed by a field of a complex variable.
 title "variables reference"
 trace $CLI bundle validate -t variables_reference
 
-for target in pure_var_reference dotted_value_reference dotted_default_reference; do
+for target in pure_var_reference dotted_value_reference dotted_default_reference complex_field_reference; do
   title "$target"
   trace musterr $CLI bundle validate -t $target
 done

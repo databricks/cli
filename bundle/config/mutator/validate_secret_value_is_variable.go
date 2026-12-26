@@ -101,24 +101,31 @@ func (v *validateSecretValueIsVariable) checkVariableDefault(b *bundle.Bundle, s
 		locations = append(defaultVal.Locations(), locations...)
 	}
 
-	return diag.Diagnostics{{
-		Severity: diag.Error,
-		Summary:  "Variable used for secret value must not have a default value",
-		Detail: fmt.Sprintf(`The variable "%s" used for the secret "%s" must not have a default value.
+	detail := fmt.Sprintf(`The variable "%s" used for the secret "%s" must not have a default value.
 A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
-Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_%s environment variable, or a variable overrides file.`, varName, secretKey, varName),
+Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_%s environment variable, or a variable overrides file.`, varName, secretKey, varName)
+	// A value passed that way never reaches ${variables.<name>.default}.
+	if refPath[0].Key() == "variables" && refPath[2].Key() == "default" {
+		detail += fmt.Sprintf("\nReference the value as ${var.%s}: ${variables.%s.default} reads only the default.", varName, varName)
+	}
+
+	return diag.Diagnostics{{
+		Severity:  diag.Error,
+		Summary:   "Variable used for secret value must not have a default value",
+		Detail:    detail,
 		Locations: locations,
 		Paths:     dyn.ToStructPaths(p),
 	}}
 }
 
 // referencedVariableName returns the variable whose value refPath reads: ${var.<name>},
-// or the same value spelled ${variables.<name>.value} or ${variables.<name>.default}.
+// or the same value spelled ${variables.<name>.value} or ${variables.<name>.default}, each
+// optionally followed by a field of a complex variable.
 func referencedVariableName(refPath dyn.Path) (string, bool) {
 	switch {
 	case len(refPath) >= 2 && refPath[0].Key() == "var":
 		return refPath[1].Key(), true
-	case len(refPath) == 3 && refPath[0].Key() == "variables" && (refPath[2].Key() == "value" || refPath[2].Key() == "default"):
+	case len(refPath) >= 3 && refPath[0].Key() == "variables" && (refPath[2].Key() == "value" || refPath[2].Key() == "default"):
 		return refPath[1].Key(), true
 	}
 	return "", false
