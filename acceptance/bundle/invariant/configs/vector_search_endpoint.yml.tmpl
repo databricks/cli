@@ -5,7 +5,7 @@ resources:
   vector_search_endpoints:
     foo:
       name: test-endpoint-$UNIQUE_NAME
-      endpoint_type: STANDARD
+      endpoint_type: STANDARD # RECREATE_TO: STORAGE_OPTIMIZED
       # CANNOT_REMOVE: on cloud the backend refuses a target_qps change (409 RESOURCE_CONFLICT) for
       # about 5 minutes after the create's; drift/target_qps_removed covers the removal.
       target_qps: 2 # CHANGE_TO: 4

@@ -9,7 +9,7 @@ resources:
         - feature_lookup:
             table: main.fspec_inv_$UNIQUE_NAME.user_features
             lookup_keys: [user_id]
-            feature_names: [age]
+            feature_names: [age] # RECREATE_TO: [age, country]
       grants:
         - principal: account users
           privileges:
