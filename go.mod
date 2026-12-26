@@ -76,15 +76,15 @@ require (
 	github.com/tailscale/hujson v0.0.0-20250605163823-992244df8c5a // BSD-3-Clause
 	github.com/zalando/go-keyring v0.2.8 // MIT
 	go.yaml.in/yaml/v4 v4.0.0 // MIT AND Apache-2.0
-	golang.org/x/crypto v0.60.0 // BSD-3-Clause
-	golang.org/x/image v0.48.0 // BSD-3-Clause
-	golang.org/x/mod v0.43.0 // BSD-3-Clause
-	golang.org/x/net v0.64.0 // BSD-3-Clause
+	golang.org/x/crypto v0.61.0 // BSD-3-Clause
+	golang.org/x/image v0.49.0 // BSD-3-Clause
+	golang.org/x/mod v0.44.0 // BSD-3-Clause
+	golang.org/x/net v0.65.0 // BSD-3-Clause
 	golang.org/x/oauth2 v0.38.0 // BSD-3-Clause
 	golang.org/x/sync v0.25.0 // BSD-3-Clause
 	golang.org/x/sys v0.51.0 // BSD-3-Clause
-	golang.org/x/term v0.48.0 // BSD-3-Clause
-	golang.org/x/text v0.44.0 // BSD-3-Clause
+	golang.org/x/term v0.49.0 // BSD-3-Clause
+	golang.org/x/text v0.45.0 // BSD-3-Clause
 	google.golang.org/grpc v1.84.1 // Apache-2.0
 	google.golang.org/protobuf v1.36.12 // BSD-3-Clause
 	gopkg.in/ini.v1 v1.68.0 // Apache-2.0

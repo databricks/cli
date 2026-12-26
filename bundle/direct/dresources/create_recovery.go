@@ -423,16 +423,19 @@ func (e *recoveryError) Unwrap() []error {
 // services), Lakebase branches, apps and database instances answer with 409 ALREADY_EXISTS (apps
 // observed on AWS, Azure and GCP, 2026-12; database instances per the backend's
 // CreateDatabaseInstance handler, not observed on a workspace); serving endpoints, Unity Catalog
-// volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs and Unity
-// Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
-// SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11). Lakebase projects, databases and roles answer
-// with 400 BAD_REQUEST, e.g. "A project with this resource name already exists in the workspace.";
-// cluster policies with 400 INVALID_PARAMETER_VALUE, "Cluster Policy with name `NAME` already
-// exists". The API has no error code for it, so match the message. Pipelines answer with 409
-// RESOURCE_CONFLICT when another pipeline has the name.
+// volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; Unity Catalog uses a code per
+// object type, such as CATALOG_ALREADY_EXISTS and SCHEMA_ALREADY_EXISTS, so any code ending in
+// _ALREADY_EXISTS is matched. Lakebase projects, databases and roles answer with 400 BAD_REQUEST,
+// e.g. "A project with this resource name already exists in the workspace."; cluster policies with
+// 400 INVALID_PARAMETER_VALUE, "Cluster Policy with name `NAME` already exists". The API has no
+// error code for it, so match the message. Pipelines answer with 409 RESOURCE_CONFLICT when
+// another pipeline has the name.
 //
 // A match only leads to another lookup and the create-time check, so matching too much cannot take
-// over a resource; matching too little fails a deploy that could have recovered.
+// over a resource; matching too little fails a deploy that could have recovered. A code about
+// another object type, such as TABLE_ALREADY_EXISTS for a volume whose name a table holds, is
+// harmless: recovery's lookup does not find the resource, and the repeated create fails with the
+// same error, which is returned.
 func isAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
@@ -441,10 +444,10 @@ func isAlreadyExists(err error) bool {
 	if !ok {
 		return false
 	}
-	switch apiErr.ErrorCode {
-	case "CATALOG_ALREADY_EXISTS", "SCHEMA_ALREADY_EXISTS":
+	if strings.HasSuffix(apiErr.ErrorCode, "_ALREADY_EXISTS") {
 		return true
-	case "RESOURCE_CONFLICT":
+	}
+	if apiErr.ErrorCode == "RESOURCE_CONFLICT" {
 		return apiErr.StatusCode == http.StatusConflict
 	}
 	return apiErr.StatusCode == http.StatusBadRequest && strings.Contains(apiErr.Message, "already exists")
