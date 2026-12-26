@@ -3,3 +3,4 @@ delete: Using the modular Go SDK for pipelines commands
 list-graph-elements: Using the modular Go SDK for pipelines commands
 list-pipeline-events: Using the modular Go SDK for pipelines commands
 list-pipelines: Using the modular Go SDK for pipelines commands
+start-update: Using the modular Go SDK for pipelines commands

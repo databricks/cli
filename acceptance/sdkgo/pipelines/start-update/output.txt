@@ -18,9 +18,45 @@
 >>> musterr [CLI] pipelines start-update [UUID][3]
 Error: The specified pipeline [UUID][3] was not found.
 
+=== --wait logs the update's URL and returns once the update completes
+
+>>> [CLI] pipelines start-update [UUID][0] --wait --timeout 5m
+{
+  "update_id": "[UUID][4]"
+}
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][4]
+
+
+=== --wait with --json sets its keys over the flags and warns about pipeline_id
+
+>>> [CLI] pipelines start-update [UUID][0] --wait --full-refresh --json {"full_refresh": false, "refresh_selection": ["sales"], "pipeline_id": "ignored"}
+Warning: unknown field: pipeline_id
+  in (inline):1:58
+
+{
+  "update_id": "[UUID][5]"
+}
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][5]
+
+
+=== --wait with two arguments
+
+>>> musterr [CLI] pipelines start-update [UUID][0] extra --wait
+Error: expected to have the id of the pipeline to start an update for
+
+=== --wait without PIPELINE_ID asks for the pipeline, which needs a terminal
+
+>>> musterr [CLI] pipelines start-update --wait
+Error: expected to have The ID of the pipeline to start an update for
+
+=== --timeout requires --wait
+
+>>> musterr [CLI] pipelines start-update [UUID][0] --timeout 5m
+Error: --timeout requires --wait
+
 === Recorded requests
 
->>> print_requests.py //pipelines
+>>> print_requests.py --get --unique //pipelines
 {
   "method": "POST",
   "path": "/api/2.0/pipelines/[UUID][0]/updates",
@@ -44,4 +80,47 @@ Error: The specified pipeline [UUID][3] was not found.
   "method": "POST",
   "path": "/api/2.0/pipelines/[UUID][3]/updates",
   "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
+    "filter": "update_id = '[UUID][4]'",
+    "max_results": "100"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates/[UUID][4]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
+  "body": {
+    "full_refresh": false,
+    "refresh_selection": [
+      "sales"
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
+    "filter": "update_id = '[UUID][5]'",
+    "max_results": "100"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates/[UUID][5]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines"
 }

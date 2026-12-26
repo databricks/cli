@@ -68,7 +68,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newListPipelines(ctx))
 	cmd.AddCommand(newListUpdates())
 	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newStartUpdate())
+	cmd.AddCommand(newStartUpdate(ctx))
 	cmd.AddCommand(newStop())
 	cmd.AddCommand(newUpdate())
 	cmd.AddCommand(newUpdatePermissions())
@@ -1541,7 +1541,11 @@ var startUpdateModularOverrides []func(
 	*pipelinesv2.StartUpdateRequest,
 )
 
-func newStartUpdate() *cobra.Command {
+func newStartUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "pipelines", newStartUpdateLegacy, newStartUpdateModular)
+}
+
+func newStartUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var startUpdateReq pipelines.StartUpdate
@@ -1637,6 +1641,105 @@ func newStartUpdate() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range startUpdateOverrides {
+		fn(cmd, &startUpdateReq)
+	}
+
+	return cmd
+}
+
+func newStartUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var startUpdateReq pipelinesv2.StartUpdateRequest
+	var startUpdateJson flags.JsonFlag
+
+	cmd.Flags().Var(&startUpdateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.EnumVar(cmd.Flags(), &startUpdateReq.Cause, "cause", "StartUpdateCause", `What triggered this update, as recorded in the update's cause. Supported values: [
+  API_CALL,
+  INFRASTRUCTURE_MAINTENANCE,
+  JOB_TASK,
+  RETRY_ON_FAILURE,
+  SCHEMA_CHANGE,
+  SERVICE_UPGRADE,
+  USER_ACTION,
+]`, "API_CALL", "INFRASTRUCTURE_MAINTENANCE", "JOB_TASK", "RETRY_ON_FAILURE", "SCHEMA_CHANGE", "SERVICE_UPGRADE", "USER_ACTION")
+	flags.PtrVar(cmd.Flags(), &startUpdateReq.Development, "development", `Whether the update is started in the development mode.`)
+	flags.PtrVar(cmd.Flags(), &startUpdateReq.FullRefresh, "full-refresh", `If true, this update will reset all tables before running.`)
+	flags.PtrVar(cmd.Flags(), &startUpdateReq.TestOnly, "test-only", `If true, this is a test-only update: it runs the pipeline's tests and does not update the pipeline's datasets.`)
+	flags.PtrVar(cmd.Flags(), &startUpdateReq.ValidateOnly, "validate-only", `If true, this update only validates the correctness of pipeline source code but does not materialize or publish any datasets.`)
+
+	cmd.Use = "start-update PIPELINE_ID"
+	cmd.Short = `Start a pipeline.`
+	cmd.Long = `Start a pipeline.
+
+  Starts a new update for the pipeline. If there is already an active update for
+  the pipeline, the request will fail and the active update will remain running.
+
+  Arguments:
+    PIPELINE_ID: The ID of the pipeline to start an update for.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, pipelinesv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&startUpdateJson, &startUpdateReq, &climodMapping, "pipelines/v2.StartUpdateRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No PIPELINE_ID argument specified. Loading names for Pipelines drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*pipelinesv2.PipelineStateInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListIter(ctx, pipelinesv2.ListPipelinesRequest{})
+			}
+			name := func(item *pipelinesv2.PipelineStateInfo) *string { return item.Name }
+			id := func(item *pipelinesv2.PipelineStateInfo) *string { return item.PipelineId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Pipelines drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The ID of the pipeline to start an update for")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the id of the pipeline to start an update for")
+		}
+		startUpdateReq.PipelineId = &args[0]
+
+		response, err := c.Start(ctx, startUpdateReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range startUpdateModularOverrides {
 		fn(cmd, &startUpdateReq)
 	}
 
