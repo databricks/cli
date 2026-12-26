@@ -463,7 +463,7 @@ func modularResult(
 	ctx := withDecodeErrorSlot(t.Context())
 	value, err := call(ctx, w)
 	if err != nil {
-		err = describeLikeExecute(ctx, ReplaceDecodeError(ctx, err))
+		err = describeLikeExecute(ctx, classicDecodeError(ctx, err))
 	}
 	return resultOf(value, err)
 }
@@ -668,7 +668,7 @@ func TestOptionsReturnVisitorErrorLikeClassic(t *testing.T) {
 	}
 }
 
-func TestReplaceDecodeErrorOnlyForItsBody(t *testing.T) {
+func TestClassicDecodeErrorOnlyForItsBody(t *testing.T) {
 	testCases := []struct {
 		name string
 		// otherHost reports whether a request to another host goes out after the delete.
@@ -718,7 +718,7 @@ func TestReplaceDecodeErrorOnlyForItsBody(t *testing.T) {
 
 			var v any
 			sdkGoErr := fmt.Errorf("failed to unmarshal response body: %w", json.Unmarshal([]byte(tc.sdkGoBody), &v))
-			got := ReplaceDecodeError(ctx, sdkGoErr)
+			got := classicDecodeError(ctx, sdkGoErr)
 
 			if tc.wantClassic {
 				assert.Contains(t, got.Error(), "invalid character 'o' looking for beginning of value. This is likely a bug")
@@ -726,6 +726,170 @@ func TestReplaceDecodeErrorOnlyForItsBody(t *testing.T) {
 			} else {
 				assert.Equal(t, sdkGoErr, got)
 			}
+		})
+	}
+}
+
+// reportOf returns the bug-report prompt and request log that follow the JSON error in
+// the text of a decode error.
+func reportOf(err string) string {
+	_, report, _ := strings.Cut(err, ". This is likely a bug")
+	return report
+}
+
+// createModularFrom creates a file through sdk-go with a client built from w's config, as
+// a command builds its client.
+func createModularFrom(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	c, err := NewClient(ctx, w.Config, files.NewClient)
+	if err != nil {
+		return "", err
+	}
+	return "", createModular(ctx, c)
+}
+
+func TestClassicDecodeErrorReportsAWrongTypeLikeClassic(t *testing.T) {
+	testCases := []struct {
+		name    string
+		handler http.HandlerFunc
+		classic func(context.Context, *databricks.WorkspaceClient) (string, error)
+		modular func(context.Context, *databricks.WorkspaceClient) (string, error)
+		// wantLog is a part of the request log that both reports hold.
+		wantLog string
+	}{
+		{
+			name:    "GET",
+			handler: respond(http.StatusOK, nil, `[1]`),
+			classic: getPolicyClassic,
+			modular: getPolicyModular,
+			wantLog: "```\nGET /api/2.0/policies/clusters/get?policy_id=a-policy\n> * Host: \n",
+		},
+		{
+			name:    "POST with a JSON body",
+			handler: respond(http.StatusOK, nil, `{"handle": true}`),
+			classic: func(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+				return "", createClassic(ctx, w)
+			},
+			modular: createModularFrom,
+			wantLog: "\n> {\n>   \"overwrite\": true,\n>   \"path\": \"/a\"\n> }\n< HTTP/1.1 200 OK\n",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			w, _ := clients(t, server, &databricks.Config{})
+
+			var classic, modular callResult
+			var modularErr error
+			server.record(func() { classic = resultOf(tc.classic(t.Context(), w)) }, tc.handler)
+			server.record(func() {
+				ctx := withDecodeErrorSlot(t.Context())
+				_, err := tc.modular(ctx, w)
+				modularErr = classicDecodeError(ctx, err)
+				modular = resultOf("", modularErr)
+			}, tc.handler)
+
+			assert.Contains(t, classic.err, tc.wantLog)
+			assert.True(t, strings.HasPrefix(modular.err, "failed to unmarshal response body: json: cannot unmarshal "), modular.err)
+			assert.NotEmpty(t, reportOf(classic.err))
+			assert.Equal(t, reportOf(classic.err), reportOf(modular.err))
+			_, ok := errors.AsType[*json.UnmarshalTypeError](modularErr)
+			assert.True(t, ok)
+		})
+	}
+}
+
+func TestClassicDecodeErrorReportsTheLatestCall(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{})
+	ctx := withDecodeErrorSlot(t.Context())
+
+	var err error
+	server.record(func() {
+		_, err = getPolicyModular(ctx, w)
+		require.NoError(t, err)
+		_, err = getPolicyModular(ctx, w)
+	}, respond(http.StatusOK, nil, `{"policy_id": "first"}`), respond(http.StatusOK, nil, `[2]`))
+
+	require.Error(t, err)
+	got := classicDecodeError(ctx, err).Error()
+	assert.Contains(t, got, "< [\n<   2\n< ]\n```")
+	assert.NotContains(t, got, "first")
+}
+
+func TestClassicDecodeErrorKeepsOtherErrors(t *testing.T) {
+	var v bool
+	sdkGoErr := fmt.Errorf("failed to unmarshal response body: %w", json.Unmarshal([]byte("1"), &v))
+	testCases := []struct {
+		name string
+		err  error
+		// noSlot reports whether the context has no slot, as that of a legacy command.
+		noSlot bool
+		// then is the call that follows a get of a policy, which leaves nothing in the slot.
+		then func(t *testing.T, ctx context.Context, w *databricks.WorkspaceClient)
+	}{
+		{
+			name: "no error",
+		},
+		{
+			name: "an error that isn't a decode error",
+			err:  errors.New("boom"),
+		},
+		{
+			name: "a wrapper of sdk-go's decode error",
+			err:  fmt.Errorf("get: %w", sdkGoErr),
+		},
+		{
+			name:   "a decode error on a context without a slot",
+			err:    sdkGoErr,
+			noSlot: true,
+		},
+		{
+			name: "a decode error after a streamed response",
+			err:  sdkGoErr,
+			then: func(t *testing.T, ctx context.Context, w *databricks.WorkspaceClient) {
+				_, err := downloadContentsModular(ctx, w)
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "a decode error after a request to another host",
+			err:  sdkGoErr,
+			then: func(t *testing.T, ctx context.Context, w *databricks.WorkspaceClient) {
+				other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+				t.Cleanup(other.Close)
+				httpClient, err := newHTTPClient(w.Config)
+				require.NoError(t, err)
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, other.URL, nil)
+				require.NoError(t, err)
+				resp, err := httpClient.Do(req)
+				require.NoError(t, err)
+				require.NoError(t, resp.Body.Close())
+			},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			w, _ := clients(t, server, &databricks.Config{})
+			ctx := t.Context()
+			if !tc.noSlot {
+				ctx = withDecodeErrorSlot(ctx)
+			}
+
+			server.record(func() {
+				_, err := getPolicyModular(ctx, w)
+				require.NoError(t, err)
+				if tc.then != nil {
+					tc.then(t, ctx, w)
+				}
+			}, respond(http.StatusOK, nil, `{"policy_id": "a-policy"}`), func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = w.Write([]byte("file contents"))
+			})
+
+			assert.Equal(t, tc.err, classicDecodeError(ctx, tc.err))
 		})
 	}
 }

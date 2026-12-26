@@ -1,4 +1,4 @@
-# KD-40. Both commands fail, but the classic SDK includes the request log.
+# KD-40. Both commands fail with a request log, but with different JSON errors.
 {
     for id in array string flag top; do
         trace musterr $CLI notification-destinations get "$id"

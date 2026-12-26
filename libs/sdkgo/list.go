@@ -50,7 +50,7 @@ func SCIMFirstPage(startIndex, count **int64) {
 // build it: list's requests carry the same User-Agent segment, a missing name or id reads
 // as its zero value, two items with one name are an error that names nameField, the Go
 // path of the name, such as "Settings.Name", and an error of list has the classic SDK's
-// text (see classicError and ReplaceDecodeError), since the prompt wraps it in its own
+// text (see classicError and classicDecodeError), since the prompt wraps it in its own
 // text. Each id is the text that fmt.Sprint writes, which is how cmdio.Select shows the
 // id of a classic map, such as a map[string]int64.
 func NameToIDMap[T any, ID string | int64](
@@ -64,7 +64,7 @@ func NameToIDMap[T any, ID string | int64](
 	mapping := map[string]string{}
 	for item, err := range list(ctx) {
 		if err != nil {
-			return nil, classicError(ctx, ReplaceDecodeError(ctx, err))
+			return nil, classicError(ctx, classicDecodeError(ctx, err))
 		}
 		key := valueOf(name(item))
 		if _, duplicate := mapping[key]; duplicate {

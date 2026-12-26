@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
+	"github.com/databricks/databricks-sdk-go/logger/httplog"
 	"github.com/databricks/databricks-sdk-go/version"
 )
 
@@ -87,6 +89,10 @@ type exchange struct {
 	// queryMethodBody is the body of request when its method is GET, DELETE or HEAD. The
 	// classic client sends request data on these methods as a query, so copyRequest sets it.
 	queryMethodBody []byte
+
+	// jsonBody is the JSON body that the classic client sends for request, as it logs it, or
+	// nil when request has a body of a query method, a stream or none.
+	jsonBody []byte
 
 	// asksForJSON reports whether request asks for JSON or names no media type, as sdk-go's
 	// requests do unless they stream a download. The classic client asks for JSON, as a
@@ -165,6 +171,8 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err == nil || responded.Contents != nil {
 		if err != nil {
 			keepDecodeError(ctx, err, ex.body.Bytes())
+		} else if ex.asksForJSON {
+			keepExchange(ctx, ex)
 		}
 		if ex.asksForJSON {
 			body = io.NopCloser(bytes.NewReader(ex.body.Bytes()))
@@ -216,20 +224,29 @@ func UnwrapTransportError(err error) error {
 
 type decodeErrorKey struct{}
 
-// decodeErrorSlot holds the classic client's error decoding the body of the latest request
-// that transport got on a context, or nil when it had none.
+// decodeErrorSlot holds what classicDecodeError needs of the latest request that transport
+// got on a context.
 type decodeErrorSlot struct {
-	mu  sync.Mutex
+	mu sync.Mutex
+
+	// err is the classic client's error decoding the response body, or nil when it had none.
 	err error
 
 	// syntax is the error of json.Unmarshal on that body. It depends only on the bytes, as
 	// Unmarshal checks the whole input before decoding it, so sdk-go's decode of the same
 	// body fails with an equal one.
 	syntax json.SyntaxError
+
+	// response is the classic client's response, whose Request is the request it sent, when
+	// it read a JSON response in full and decoded it without an error, and nil otherwise.
+	// requestBody is the JSON body of that request, which a request without one lacks, and
+	// responseBody the body of response.
+	response     *http.Response
+	requestBody  []byte
+	responseBody []byte
 }
 
-// withDecodeErrorSlot returns ctx with a slot for the classic decode error, which
-// ReplaceDecodeError puts in place of sdk-go's own.
+// withDecodeErrorSlot returns ctx with a slot for what classicDecodeError needs.
 func withDecodeErrorSlot(ctx context.Context) context.Context {
 	return context.WithValue(ctx, decodeErrorKey{}, &decodeErrorSlot{})
 }
@@ -240,7 +257,24 @@ func clearDecodeError(ctx context.Context) {
 		slot.mu.Lock()
 		defer slot.mu.Unlock()
 		slot.err = nil
+		slot.response = nil
+		slot.requestBody = nil
+		slot.responseBody = nil
 	}
+}
+
+// keepExchange puts the response of ex, which the classic client read in full and decoded
+// without an error, in the slot of ctx with the bodies of both, when ctx has one.
+func keepExchange(ctx context.Context, ex *exchange) {
+	slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot)
+	if !ok {
+		return
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	slot.response = ex.response
+	slot.requestBody = ex.jsonBody
+	slot.responseBody = ex.body.Bytes()
 }
 
 // keepDecodeError puts err, the classic client's error decoding body, in the slot of ctx,
@@ -260,26 +294,50 @@ func keepDecodeError(ctx context.Context, err error, body []byte) {
 	slot.syntax = *syntax
 }
 
-// ReplaceDecodeError returns the classic decode error in the slot of ctx in place of err
-// when err is sdk-go's error decoding the same body, which lacks the classic error's
-// bug-report prompt and request log. Any other error comes back as is, as does a wrapper.
-// root.Execute calls it on every command's error.
-func ReplaceDecodeError(ctx context.Context, err error) error {
-	// sdk-go wraps the error of json.Unmarshal once (decodeJSONResponse in genhelper.go).
-	syntax, ok := errors.Unwrap(err).(*json.SyntaxError) //nolint:errorlint // Only sdk-go's own wrapper.
-	if !ok {
-		return err
-	}
+// classicDecodeError returns err, the error of a call through sdk-go on ctx, with the
+// classic error's bug-report prompt and request log, which sdk-go's error decoding a
+// response body lacks, when err is that error for the body of the latest request that
+// transport got on ctx. For a body that isn't JSON, it returns the classic client's own
+// error. For JSON with a value of the wrong type for sdk-go's message, which the classic
+// client decoded into a json.RawMessage, it appends the classic client's report to err.
+// Any other error comes back as is, as does a wrapper.
+func classicDecodeError(ctx context.Context, err error) error {
 	slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot)
 	if !ok {
 		return err
 	}
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
-	if slot.err == nil || *syntax != slot.syntax {
-		return err
+	// sdk-go wraps the error of json.Unmarshal once (decodeJSONResponse in genhelper.go).
+	switch jsonErr := errors.Unwrap(err).(type) { //nolint:errorlint // Only sdk-go's own wrapper.
+	case *json.SyntaxError:
+		if slot.err != nil && *jsonErr == slot.syntax {
+			return slot.err
+		}
+	case *json.UnmarshalTypeError:
+		// Unlike a syntax error, a type error depends on sdk-go's message, which isn't known
+		// here, so the latest JSON response stands for the body that failed to decode.
+		if slot.response != nil {
+			report := unexpectedResponse(slot.response, slot.requestBody, slot.responseBody)
+			return fmt.Errorf("%w. %s", err, report)
+		}
 	}
-	return slot.err
+	return err
+}
+
+// unexpectedResponse returns the report that the classic client appends to its error
+// decoding the body of resp (makeUnexpectedResponse in httpclient/response.go).
+func unexpectedResponse(resp *http.Response, requestBody, responseBody []byte) string {
+	rts := httplog.RoundTripStringer{
+		Request:                  resp.Request,
+		Response:                 resp,
+		RequestBody:              requestBody,
+		ResponseBody:             responseBody,
+		DebugHeaders:             true,
+		DebugTruncateBytes:       10 * 1024,
+		DebugAuthorizationHeader: false,
+	}
+	return fmt.Sprintf("This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:\n```\n%s\n```", rts.String())
 }
 
 // requestOptions hands the body of ex's request to the classic client. A JSON body, which
@@ -309,6 +367,7 @@ func requestOptions(ex *exchange) ([]httpclient.DoOption, error) {
 	if err != nil {
 		return nil, err
 	}
+	ex.jsonBody = body
 	return []httpclient.DoOption{httpclient.WithRequestData(body)}, nil
 }
 

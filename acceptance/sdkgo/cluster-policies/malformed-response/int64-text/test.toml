@@ -1,0 +1,4 @@
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/get"
+Response.Body = '{"max_clusters_per_user": "seven"}'
+Response.Headers = { "Content-Type" = ["application/json"] }
