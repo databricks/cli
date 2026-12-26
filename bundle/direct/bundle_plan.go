@@ -561,7 +561,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			// Found at a new ID: the state has to follow it there (see PlanEntry.ChangesID).
 			action = deployplan.GetHigherAction(action, deployplan.Update)
 		}
-		// Below, only a Skip turns into a state-only update, and a Skip changes no ID.
+		// Below, only a Skip or an Update without an ID change turns into a state-only update.
 		// An adoption's ID is where it is adopted, not a move.
 		entry.ChangesID = action == deployplan.Update && ((entry.ID != "" && !entry.Import) || entry.Changes.HasIDChange())
 		if entry.ChangesID && adapter.HasIDFromState() && entry.Changes.HasOnlySingleReason(deployplan.ReasonParentRenamed) {
