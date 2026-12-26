@@ -309,6 +309,9 @@ const (
 	// FlagTimestamp is a string flag that the command parses into a timestamp field, as
 	// the legacy command parses it.
 	FlagTimestamp
+
+	// FlagOneofBool selects a boolean query member only when the flag is true.
+	FlagOneofBool
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -389,6 +392,30 @@ var classicPagedReads = map[string]classicOnly{
 	// The API returns 100 elements of each of a job's arrays a page.
 	"GET /api/2.2/jobs/get": "the classic SDK's Jobs.Get merges every page of the job's " +
 		"tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one",
+}
+
+type responseField struct {
+	path   string
+	schema string
+}
+
+// knownResponseGaps lists the missing fields allowed for each opt-in method by
+// join key. Each entry names the issue blocking the switch to modular by default.
+var knownResponseGaps = map[string]map[responseField]string{
+	"GET /api/2.2/jobs/runs/list": {
+		{
+			path:   "runs[*].tasks[*].for_each_task.stats",
+			schema: "jobs/v2.ForEachTask",
+		}: "KD-43",
+		{
+			path:   "runs[*].tasks[*].resolved_values.spark_python_task.parameters",
+			schema: "jobs/v2.ResolvedValues_SparkPythonTaskResolvedValues",
+		}: "KD-44",
+		{
+			path:   "runs[*].tasks[*].resolved_values.spark_submit_task.parameters",
+			schema: "jobs/v2.ResolvedValues_SparkSubmitTaskResolvedValues",
+		}: "KD-44",
+	},
 }
 
 // modularPlanner plans the commands of one batch.
@@ -600,7 +627,10 @@ func (p *modularPlanner) planCall(
 			}
 		}
 		plan.JSONViews = map[jsonView]*jsonViewFields{}
-		reason := p.missing("request", classicJSON, bodySchema, queryFields, plan.JSONViews)
+		reason := p.missing("request", classicJSON, bodySchema, schemaCheck{
+			omit:  queryFields,
+			views: plan.JSONViews,
+		})
 		if reason != "" {
 			return nil, reason
 		}
@@ -716,7 +746,8 @@ func (p *modularPlanner) planCall(
 			return nil, classicOnlyf("sdk-go's %s has no JSON methods", cm.Response)
 		}
 		classicKey := pkg + "." + m.Response.PascalName
-		if reason := p.missing("response", classicKey, cm.Response, nil, nil); reason != "" {
+		check := schemaCheck{gaps: knownResponseGaps[cm.JoinKey]}
+		if reason := p.missing("response", classicKey, cm.Response, check); reason != "" {
 			return nil, reason
 		}
 		if m.Pagination != nil {
@@ -757,7 +788,9 @@ func (p *modularPlanner) planWait(
 	}
 	object := cm.Wait.Result
 	classicKey := pkg + "." + w.Poll.Response.PascalName
-	if reason := p.missing("polled object", classicKey, object, nil, nil); reason != "" {
+	if reason := p.missing(
+		"polled object", classicKey, object, schemaCheck{},
+	); reason != "" {
 		return nil, reason
 	}
 	status, reason := p.waitPath("status", object, w.StatusPath)
@@ -847,6 +880,11 @@ func (p *modularPlanner) planFlag(
 	e := fp.Field.Entity
 	mf := fp.Climod
 	if mf.OneofVariant != "" {
+		// The classic SDK omits false query parameters, even for an explicit =false.
+		if fp.Field.IsQuery && e.IsBool && goType(mf) == "bool" && !mf.Pointer {
+			flag.Kind = FlagOneofBool
+			return flag, ""
+		}
 		return flag, classicOnlyf("flag --%s sets a member of a oneof", f.Name)
 	}
 	switch {
@@ -1060,7 +1098,7 @@ func (p *modularPlanner) operationMismatch(
 		// Both SDKs name the result after its proto message, and cli.json doesn't name
 		// the classic one.
 		classicKey := pkg + op.Result[strings.LastIndex(op.Result, "."):]
-		return p.missing("result", classicKey, op.Result, nil, nil)
+		return p.missing("result", classicKey, op.Result, schemaCheck{})
 	}
 	return ""
 }
@@ -1100,7 +1138,9 @@ func (p *modularPlanner) planOperation(
 		return nil, classicOnlyf("sdk-go's %s has no JSON methods", cm.Response)
 	}
 	classicKey := s.Package.Name + "." + get.Response.PascalName
-	if reason := p.missing("operation", classicKey, cm.Response, nil, nil); reason != "" {
+	if reason := p.missing(
+		"operation", classicKey, cm.Response, schemaCheck{},
+	); reason != "" {
 		return nil, reason
 	}
 	return &OperationPlan{Get: cm, Name: name, Result: start.LongRunningOperation.Result}, ""
@@ -1303,26 +1343,38 @@ func (p *modularPlanner) fieldByGo(schema, goName string) *sdkgo.Field {
 	return nil
 }
 
-// missing returns why the fields of the classic schema classicKey, and of the messages
-// they hold, aren't all in climod's schema climodKey under the same JSON names, or why
-// sdk-go holds a request field they reach, or its items, in a float32, or "". It skips
-// the fields of classicKey named in omit, which --json drops.
-// Unless views is nil, it records in it each view of a climod schema that it compares,
-// starting with climodKey as classicKey, whose view omits them.
+type schemaCheck struct {
+	// Requests omit the query fields of the root message from --json.
+	omit  []string
+	views map[jsonView]*jsonViewFields
+
+	// walk skips a missing response field only for a listed path and SDK schema.
+	gaps map[responseField]string
+}
+
+// missing reports a missing or incompatible field, including a request float32.
+// It skips the root fields in check.omit and missing classic fields in check.gaps.
+// For --json it also records the views it visits.
 func (p *modularPlanner) missing(
-	kind, classicKey, climodKey string, omit []string, views map[jsonView]*jsonViewFields,
+	kind, classicKey, climodKey string, check schemaCheck,
 ) classicOnly {
-	return p.walk(kind, classicKey, climodKey, "", omit, map[[2]string]bool{}, views)
+	return p.walk(kind, classicKey, climodKey, "", check, map[[2]string]bool{})
 }
 
 func (p *modularPlanner) walk(
-	kind, classicKey, climodKey, prefix string, omit []string,
-	seen map[[2]string]bool, views map[jsonView]*jsonViewFields,
+	kind, classicKey, climodKey, prefix string, check schemaCheck, seen map[[2]string]bool,
 ) classicOnly {
-	if seen[[2]string{classicKey, climodKey}] {
+	pair := [2]string{classicKey, climodKey}
+	if seen[pair] {
 		return ""
 	}
-	seen[[2]string{classicKey, climodKey}] = true
+	seen[pair] = true
+	if len(check.gaps) != 0 {
+		// Break cycles, but recheck a shared message reached along another path.
+		defer delete(seen, pair)
+	}
+	omit, views := check.omit, check.views
+	check.omit = nil
 	cs := p.classic[classicKey]
 	if cs == nil {
 		return classicOnlyf("cli.json has no schema %s for the %s", classicKey, kind)
@@ -1348,6 +1400,10 @@ func (p *modularPlanner) walk(
 		cf := cs.Fields[name]
 		mf := ms.Fields[name]
 		if mf == nil {
+			field := responseField{path: prefix + name, schema: climodKey}
+			if check.gaps[field] != "" {
+				continue
+			}
 			return classicOnlyf("%s field %s%s isn't in sdk-go's %s",
 				kind, prefix, name, climodKey)
 		}
@@ -1404,7 +1460,7 @@ func (p *modularPlanner) walk(
 			if view != nil {
 				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.Ref}
 			}
-			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", nil, seen, views)
+			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", check, seen)
 			if reason != "" {
 				return reason
 			}
@@ -1420,7 +1476,7 @@ func (p *modularPlanner) walk(
 			if view != nil {
 				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.ItemsRef}
 			}
-			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", nil, seen, views)
+			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", check, seen)
 			if reason != "" {
 				return reason
 			}

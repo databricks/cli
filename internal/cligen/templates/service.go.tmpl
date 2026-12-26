@@ -745,6 +745,20 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		}
 		{{- end }}
 		{{- end }}
+		{{- range $i, $flag := $mod.Flags }}
+		{{- if eq .Kind "oneof-bool" }}
+		if *{{.Field.CamelName}}Param {
+			{{- range slice $mod.Flags 0 $i }}
+			{{- if eq .Target $flag.Target }}
+			if *{{.Field.CamelName}}Param {
+				return errors.New("--{{.Name}} and --{{$flag.Name}} cannot both be true")
+			}
+			{{- end }}
+			{{- end }}
+			{{.Target}} = &{{.OneofVariant}}{ {{.OneofMember}}: true }
+		}
+		{{- end }}
+		{{- end }}
 		{{- if $mod.Required }}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
@@ -900,6 +914,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- else if eq $f.Kind "timestamp" -}}
 	var {{$f.Field.CamelName}}Param string
 	cmd.Flags().StringVar(&{{$f.Field.CamelName}}Param, "{{$f.Name}}", {{$f.Field.CamelName}}Param, `{{template "modular-flag-usage" .}}`)
+	{{- else if eq $f.Kind "oneof-bool" -}}
+	{{$f.Field.CamelName}}Param := cmd.Flags().Bool("{{$f.Name}}", false, `{{-
+		template "modular-flag-usage" .}}`)
 	{{- else -}}
 	cmd.Flags().{{$f.ArgType}}(&{{$f.Target}}, "{{$f.Name}}", {{$f.Target}}, `{{template "modular-flag-usage" .}}`)
 	{{- end -}}

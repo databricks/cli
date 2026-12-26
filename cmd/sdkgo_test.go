@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
 	"maps"
 	"reflect"
@@ -13,6 +15,8 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/sdkgo"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+	jobsv2 "github.com/databricks/sdk-go/jobs/v2"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
@@ -136,6 +140,25 @@ func errorText(err error) string {
 	return err.Error()
 }
 
+// The row templates read different Go types. Compare their colored output instead.
+func listRunsAnnotations[T any](t *testing.T, cmd *cobra.Command) map[string]string {
+	t.Helper()
+	var runs []T
+	require.NoError(t, json.Unmarshal([]byte(`[
+		{"job_id": 1, "run_id": 3, "state": {"result_state": "SUCCESS"}},
+		{"job_id": 1, "run_id": 2, "state": {"result_state": "FAILED"}},
+		{"run_id": 1, "state": {"life_cycle_state": "RUNNING"}}
+	]`), &runs))
+	var out bytes.Buffer
+	testIO := cmdio.NewTestIOWith(nil, &out, io.Discard, cmdio.TestOptions{StdoutTTY: true})
+	ctx := cmdio.InContext(t.Context(), testIO)
+	annotations := maps.Clone(cmd.Annotations)
+	require.NotEmpty(t, annotations["template"])
+	require.NoError(t, cmdio.RenderWithTemplate(ctx, runs, "", annotations["template"]))
+	annotations["template"] = out.String()
+	return annotations
+}
+
 // TestModularCommandsMatchLegacy checks that the constructor of each command on the
 // modular Go SDK gives it the surface, the Args check and the PreRunE of its legacy
 // constructor, and that these commands are the only ones that
@@ -153,8 +176,9 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 
 	var built []string
 	for path, cmd := range legacy {
-		want := surfaceOf(cmd)
-		if path == "jobs list" {
+		want, got := surfaceOf(cmd), surfaceOf(modular[path])
+		switch path {
+		case "jobs list":
 			// Only the two value calls for sdk-go's pointer fields may differ.
 			require.NotEmpty(t, want.Annotations["template"])
 			want.Annotations = maps.Clone(want.Annotations)
@@ -162,8 +186,11 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 				".JobId", "(value .JobId)",
 				".Settings.Name", "value .Settings.Name",
 			).Replace(want.Annotations["template"])
+		case "jobs list-runs":
+			want.Annotations = listRunsAnnotations[jobs.BaseRun](t, cmd)
+			got.Annotations = listRunsAnnotations[*jobsv2.BaseRun](t, modular[path])
 		}
-		assert.Equal(t, want, surfaceOf(modular[path]), path)
+		assert.Equal(t, want, got, path)
 		// Each constructor's RunE is its own function literal.
 		legacyRunE := reflect.ValueOf(cmd.RunE).Pointer()
 		modularRunE := reflect.ValueOf(modular[path].RunE).Pointer()
@@ -388,6 +415,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"jobs delete-run",
 		"jobs export-run",
 		"jobs list",
+		"jobs list-runs",
 		"jobs reset",
 		"jobs update",
 		"lakeview-embedded get-published-dashboard-token-info",

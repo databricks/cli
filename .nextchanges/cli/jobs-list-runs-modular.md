@@ -1,0 +1,1 @@
+* Run `jobs list-runs` on the modular Go SDK when `DATABRICKS_CLI_GO_SDK=modular`. In this mode, the CLI rejects setting both `--active-only` and `--completed-only` to true, and `--expand-tasks -o json` omits for-each statistics and resolved Spark Python and Spark Submit parameters. ([#9365](https://github.com/databricks/cli/pull/9365))
