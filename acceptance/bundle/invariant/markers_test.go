@@ -64,6 +64,7 @@ func TestParseMarkersRejectsMalformed(t *testing.T) {
 		"foo: v1 # CHANGE_TO v2",
 		"foo: v1 # ()CHANGE_TO: v2",
 		"foo: v1 # ADD comment: x",
+		"name: foo # CHANGE_TO: bar # ADD: comment: hi",
 	} {
 		_, err := ParseMarkers(line)
 		assert.Error(t, err, line)

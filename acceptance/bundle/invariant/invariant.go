@@ -226,7 +226,7 @@ func isDeploy(args []string) bool {
 func VerifyNoDrift(v Variant) {
 	v.T().Helper()
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
-	verifyNoDriftJSON(v.T(), planJSON)
+	verifyNoDriftJSON(v.T(), planJSON, "detected")
 }
 
 // VerifyUpdate checks that the plan updates at least one resource in place and does nothing more
@@ -238,8 +238,10 @@ func VerifyUpdate(v Variant) {
 	verifyUpdateJSON(v.T(), planJSON)
 }
 
-// VerifyChange checks that the plan changes at least one resource and deletes none: a config edit
-// that plans only skips was ignored. where names the edit in the failure.
+// VerifyChange checks that the plan updates or creates at least one resource and deletes, recreates
+// or changes the ID of none: a config edit that plans only skips was ignored, and one that
+// recreates is either in recreate_on_changes by mistake or needs a RECREATE_TO marker instead.
+// where names the edit in the failure.
 func VerifyChange(v Variant, where string) {
 	v.T().Helper()
 	raw := v.MustCLI("bundle", "plan", "-o", "json")
@@ -247,10 +249,10 @@ func VerifyChange(v Variant, where string) {
 	changed := false
 	var unexpected []string
 	for key, entry := range p.Plan {
-		switch entry.Action {
-		case "skip":
-		case "delete":
-			unexpected = append(unexpected, "Unexpected delete of "+key)
+		switch {
+		case entry.Action == "skip":
+		case entry.Action == "delete" || entry.Action == "recreate" || entry.ChangesID:
+			unexpected = append(unexpected, fmt.Sprintf("Unexpected action=%q changes_id=%v for %s", entry.Action, entry.ChangesID, key))
 		default:
 			changed = true
 		}
@@ -265,16 +267,7 @@ func VerifyChange(v Variant, where string) {
 // VerifyNoDriftAfter is VerifyNoDrift with where, the step before it, in the failure.
 func VerifyNoDriftAfter(v Variant, where string) {
 	v.T().Helper()
-	raw := v.MustCLI("bundle", "plan", "-o", "json")
-	p := decodePlan(v.T(), raw)
-	var changes []string
-	for key, entry := range p.Plan {
-		if entry.Action != "skip" {
-			changes = append(changes, fmt.Sprintf("Unexpected action=%q for %s", entry.Action, key))
-		}
-	}
-	slices.Sort(changes)
-	require.Emptyf(v.T(), changes, "drift %s:\n%s\nplan:\n%s", where, strings.Join(changes, "\n"), raw)
+	verifyNoDriftJSON(v.T(), v.MustCLI("bundle", "plan", "-o", "json"), "after "+where)
 }
 
 func WritePlanFile(v Variant, filename string) string {
@@ -311,7 +304,7 @@ func decodePlan(t *testing.T, raw string) planFile {
 	return p
 }
 
-func verifyNoDriftJSON(t *testing.T, raw string) {
+func verifyNoDriftJSON(t *testing.T, raw, where string) {
 	t.Helper()
 	p := decodePlan(t, raw)
 	var changes []string
@@ -321,7 +314,7 @@ func verifyNoDriftJSON(t *testing.T, raw string) {
 		}
 	}
 	slices.Sort(changes)
-	require.Emptyf(t, changes, "drift detected:\n%s\nplan:\n%s", strings.Join(changes, "\n"), raw)
+	require.Emptyf(t, changes, "drift %s:\n%s\nplan:\n%s", where, strings.Join(changes, "\n"), raw)
 }
 
 func verifyUpdateJSON(t *testing.T, raw string) {

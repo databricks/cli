@@ -188,7 +188,7 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	if err == nil {
 		require.Falsef(t, fault.appliedNothing(), "the deploy succeeded although %s:\n%s%s", fault, stdout, stderr)
-		verifyNoDriftJSON(t, planJSON)
+		verifyNoDriftJSON(t, planJSON, "detected")
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
 		// Only an update has a state to compare: v1's deploy wrote it.

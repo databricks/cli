@@ -51,6 +51,9 @@ func ParseMarkers(config string) ([]Marker, error) {
 			}
 			continue
 		}
+		if markerTokenRe.MatchString(m[4]) {
+			return nil, fmt.Errorf("line %d: two markers on one line: %s", i+1, line)
+		}
 		markers = append(markers, Marker{Line: i + 1, Kind: m[2], Group: m[3], Value: strings.TrimRight(m[4], " "), Disabled: m[1]})
 	}
 	return markers, nil
@@ -118,8 +121,8 @@ func ApplyMarkers(config string, markers []Marker) (string, error) {
 	return strings.Join(out, "\n"), nil
 }
 
-// WriteMarkers writes markers.tsv under dir: every marker of the configs in configDir, applied or
-// disabled with its reason.
+// WriteMarkers writes markers.tsv under dir: every marker of the configs in configDir, enabled or
+// disabled with its reason. It reads the configs, not the field_ops run.
 func WriteMarkers(dir, configDir string) error {
 	paths, err := filepath.Glob(filepath.Join(configDir, "*.yml.tmpl"))
 	if err != nil {
@@ -143,7 +146,7 @@ func WriteMarkers(dir, configDir string) error {
 			if m.Group != "" {
 				name += "[" + m.Group + "]"
 			}
-			status := "applied"
+			status := "enabled"
 			if m.Disabled != "" {
 				status = "disabled"
 			}
