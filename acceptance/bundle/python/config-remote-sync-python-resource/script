@@ -1,7 +1,10 @@
 trace uv run $UV_ARGS -q $CLI bundle deploy
-# Without a sync snapshot (sync: {paths: []}), read_id.py runs bundle validate, which loads databricks-bundles.
-yaml_id="$(uv run $UV_ARGS -q read_id.py yaml_job)"
-py_id="$(uv run $UV_ARGS -q read_id.py py_job)"
+# Without a sync snapshot, reading state loads databricks-bundles; share that read for both IDs.
+state="$(uv run $UV_ARGS -q print_state.py)"
+yaml_id="$(jq -er '.state["resources.jobs.yaml_job"].__id__' <<< "$state")"
+py_id="$(jq -er '.state["resources.jobs.py_job"].__id__' <<< "$state")"
+add_repl "$yaml_id" YAML_JOB_ID
+add_repl "$py_id" PY_JOB_ID
 
 title "Edit both jobs remotely"
 edit_resource.py jobs $yaml_id <<PYEOF
