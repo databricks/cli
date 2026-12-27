@@ -42,6 +42,9 @@ type rule struct {
 	// file is the file the rule is in, without .go; index its position among all rules.
 	file  string
 	index int
+	// groups are the groups the rule is in: those of the //spec:group line above it in its file,
+	// or one named after the file.
+	groups []string
 	// targets of a default, a rewrite or a check: the rule applies to each.
 	targets []string
 	// output is the field of bundle.Bundle an output rule sets.
@@ -61,21 +64,19 @@ type rule struct {
 // sequence is the //spec:sequence directive: the groups in the order initialize runs them.
 type sequence []string
 
-// groupDecl is a //spec:group directive: the files whose rules run together as one function, in
-// that order.
-type groupDecl struct {
-	name  string
-	files []string
+// groupMarker is a //spec:group line: the rules below it, up to the next one, are in those groups.
+type groupMarker struct {
+	pos   token.Pos
+	names []string
 }
 
-func parseRules(dir string) ([]*rule, []groupDecl, sequence, error) {
+func parseRules(dir string) ([]*rule, sequence, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	fset := token.NewFileSet()
 	var rules []*rule
-	var decls []groupDecl
 	var seq sequence
 	for _, e := range entries {
 		name := e.Name()
@@ -84,8 +85,9 @@ func parseRules(dir string) ([]*rule, []groupDecl, sequence, error) {
 		}
 		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ParseComments)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, err
 		}
+		var markers []groupMarker
 		for _, cg := range f.Comments {
 			for _, c := range cg.List {
 				if rest, ok := strings.CutPrefix(c.Text, "//spec:sequence "); ok {
@@ -98,15 +100,11 @@ func parseRules(dir string) ([]*rule, []groupDecl, sequence, error) {
 				if !ok {
 					continue
 				}
-				groupName, files, ok := strings.Cut(rest, ":")
-				if !ok {
-					return nil, nil, nil, fmt.Errorf("%s: //spec:group needs a name, a colon and files", fset.Position(c.Pos()))
+				m := groupMarker{pos: c.Pos()}
+				for name := range strings.SplitSeq(rest, ",") {
+					m.names = append(m.names, strings.TrimSpace(name))
 				}
-				d := groupDecl{name: strings.TrimSpace(groupName)}
-				for file := range strings.SplitSeq(files, ",") {
-					d.files = append(d.files, strings.TrimSpace(file))
-				}
-				decls = append(decls, d)
+				markers = append(markers, m)
 			}
 		}
 		for _, decl := range f.Decls {
@@ -116,15 +114,21 @@ func parseRules(dir string) ([]*rule, []groupDecl, sequence, error) {
 			}
 			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"))
 			if err != nil {
-				return nil, nil, nil, err
+				return nil, nil, err
 			}
 			if r != nil {
 				r.index = len(rules)
+				r.groups = []string{goName(r.file)}
+				for _, m := range markers {
+					if m.pos < fn.Pos() {
+						r.groups = m.names
+					}
+				}
 				rules = append(rules, r)
 			}
 		}
 	}
-	return rules, decls, seq, nil
+	return rules, seq, nil
 }
 
 func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error) {

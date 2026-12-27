@@ -117,7 +117,7 @@ func f(readFile string) any { return readFile }
 // The //spec:sequence of the rules is the order initialize calls the groups in: the generator
 // checks reads across groups by it.
 func TestSequenceIsTheOrderOfInitialize(t *testing.T) {
-	_, _, seq, err := parseRules(filepath.Join("..", "..", "config", "rules"))
+	_, seq, err := parseRules(filepath.Join("..", "..", "config", "rules"))
 	require.NoError(t, err)
 	src, err := os.ReadFile(filepath.Join("..", "..", "phases", "initialize.go"))
 	require.NoError(t, err)

@@ -64,35 +64,28 @@ type generator struct {
 }
 
 func generate(dir string) ([]byte, error) {
-	rules, decls, seq, err := parseRules(dir)
+	rules, seq, err := parseRules(dir)
 	if err != nil {
 		return nil, err
 	}
 	g := &generator{schema: newSchema(), imports: map[string]string{}, named: map[string]*rule{}, used: map[string]bool{}}
 	var groups []*group
-	declared := map[string]bool{}
-	files := map[string]bool{}
-	for _, r := range rules {
-		files[r.file] = true
-	}
-	for _, d := range decls {
-		for _, f := range d.files {
-			if !files[f] {
-				return nil, fmt.Errorf("//spec:group %s: no rules in %s.go", d.name, f)
-			}
-			declared[f] = true
-		}
-		groups = append(groups, &group{name: d.name, files: d.files, nodes: map[string]*node{}, raw: map[string]binding{}})
-	}
-	own := map[string]bool{}
+	byName := map[string]*group{}
 	for _, r := range rules {
 		if r.kind == kindLet || r.kind == kindEffect {
 			g.named[r.fn] = r
 			continue
 		}
-		if !declared[r.file] && !own[r.file] {
-			own[r.file] = true
-			groups = append(groups, &group{name: groupFunc(r.file), files: []string{r.file}, nodes: map[string]*node{}, raw: map[string]binding{}})
+		for _, name := range r.groups {
+			gr := byName[name]
+			if gr == nil {
+				gr = &group{name: name, nodes: map[string]*node{}, raw: map[string]binding{}}
+				byName[name] = gr
+				groups = append(groups, gr)
+			}
+			if !slices.Contains(gr.files, r.file) {
+				gr.files = append(gr.files, r.file)
+			}
 		}
 	}
 	slices.SortStableFunc(groups, func(a, b *group) int { return strings.Compare(a.name, b.name) })
@@ -154,19 +147,15 @@ func generate(dir string) ([]byte, error) {
 	return format.Source(out.Bytes())
 }
 
-// orderOf is the position of rule r in the group: the order of the group's files, then the
-// order in the file. A let or an effect from another file comes after them.
+// orderOf is the position of rule r: files in the order of their names, rules in their order in
+// the file.
 func (gr *group) orderOf(r *rule) int {
-	i := slices.Index(gr.files, r.file)
-	if i < 0 {
-		i = len(gr.files)
-	}
-	return i*1_000_000 + r.index*1000
+	return r.index * 1000
 }
 
 func (g *generator) addNodes(gr *group, rules []*rule) error {
 	for _, r := range rules {
-		if !slices.Contains(gr.files, r.file) || r.kind == kindLet || r.kind == kindEffect {
+		if !slices.Contains(r.groups, gr.name) || r.kind == kindLet || r.kind == kindEffect {
 			continue
 		}
 		switch r.kind {
@@ -508,9 +497,9 @@ func checkAcrossGroups(groups []*group, seq sequence) error {
 					continue
 				}
 				for _, other := range groups {
-					// A writer from a file in both groups is one of the reader's group's own rules.
+					// A writer in both groups is one of the reader's group's own rules.
 					if other == gr || !slices.ContainsFunc(slices.Collect(maps.Values(other.nodes)), func(w *node) bool {
-						return writes(w) && overlaps(w.target.path, b.field.path) && !slices.Contains(gr.files, w.rule.file)
+						return writes(w) && overlaps(w.target.path, b.field.path) && !slices.Contains(w.rule.groups, gr.name)
 					}) {
 						continue
 					}
@@ -606,7 +595,7 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 			return err
 		}
 	}
-	line(w, "\n// %s applies the rules of %s.go, each after the values it reads.\nfunc %s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", fn, strings.Join(gr.files, ".go, "), fn)
+	line(w, "\n// %s applies its rules (in %s.go), each after the values it reads.\nfunc %s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", fn, strings.Join(gr.files, ".go, "), fn)
 	if usesRoot {
 		line(w, "r := &b.Config")
 	}
