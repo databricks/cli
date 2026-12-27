@@ -1,19 +1,69 @@
 package rules
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 )
 
 // The rules of resources that are not presets: fixups, and checks of keys and fields.
+
+// clusterOverride is the cluster that every task with compute runs on: --cluster-id, or for
+// historical reasons DATABRICKS_CLUSTER_ID in a development target. That variable is sometimes set
+// by accident, so using it is logged; outside development it turns the override off, --cluster-id
+// too (clusterOverrideWarnings). bundle.cluster_id keeps the value of the configuration.
+//
+//spec:arg clusterIdEnv env.DATABRICKS_CLUSTER_ID
+func clusterOverride(ctx context.Context, bundleClusterId, clusterIdEnv string, bundleMode config.Mode) string {
+	switch {
+	case clusterIdEnv == "":
+		return bundleClusterId
+	case bundleMode != config.Development:
+		return ""
+	}
+	cmdio.LogString(ctx, "Setting a cluster override because DATABRICKS_CLUSTER_ID is set. It is recommended to use --cluster-id instead, which works in any target mode.")
+	return clusterIdEnv
+}
+
+//spec:check
+//spec:arg clusterIdEnv env.DATABRICKS_CLUSTER_ID
+func clusterOverrideWarnings(bundleClusterId, clusterIdEnv string, bundleMode config.Mode) diag.Diagnostics {
+	if clusterIdEnv != "" && bundleMode != config.Development {
+		return warning("The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'", "")
+	}
+	if bundleMode == config.Production && bundleClusterId != "" {
+		// Overriding compute for production works, but is not recommended.
+		return warning("Setting a cluster override for a target that uses 'mode: production' is not recommended", "It is recommended to always use the same compute for production target for consistency.")
+	}
+	return nil
+}
+
+//spec:rewrite resources.jobs.*.tasks[*]
+func overrideTaskCompute(value *jobs.Task, clusterOverride string) {
+	if clusterOverride == "" {
+		return
+	}
+	task := value
+	if task.ForEachTask != nil {
+		task = &task.ForEachTask.Task
+	}
+	if task.NewCluster != nil || task.ExistingClusterId != "" || task.EnvironmentKey != "" || task.JobClusterKey != "" {
+		task.NewCluster = nil
+		task.JobClusterKey = ""
+		task.EnvironmentKey = ""
+		task.ExistingClusterId = clusterOverride
+	}
+}
 
 // Copied from
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/resource_cluster.go
