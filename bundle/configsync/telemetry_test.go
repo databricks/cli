@@ -3,6 +3,8 @@ package configsync
 import (
 	"testing"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -79,36 +81,30 @@ func TestRestoreStatsCounters(t *testing.T) {
 
 	// Pure ref whose new value matches no variable: the literal replaces it.
 	var literal RestoreStats
-	result = restoreOriginalRefs("ap-south-1", dyn.V("${var.region}"), resolved, &literal)
+	result = restoreOriginalRefs("ap-south-1", scalarView(t, "${var.region}"), resolved, &literal)
 	assert.Equal(t, "ap-south-1", result)
 	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, literal)
 
 	// Pure ref whose new value matches two other variables: ambiguous, so the literal stays.
 	var ambiguous RestoreStats
-	result = restoreOriginalRefs("x", dyn.V("${var.region}"), dyn.V(map[string]dyn.Value{
-		"variables": dyn.V(map[string]dyn.Value{
-			"region": dyn.V(map[string]dyn.Value{"value": dyn.V("us-east-1")}),
-			"a":      dyn.V(map[string]dyn.Value{"value": dyn.V("x")}),
-			"b":      dyn.V(map[string]dyn.Value{"value": dyn.V("x")}),
-		}),
-	}), &ambiguous)
+	result = restoreOriginalRefs("x", scalarView(t, "${var.region}"), variablesConfig(t, map[string]any{"region": "us-east-1", "a": "x", "b": "x"}), &ambiguous)
 	assert.Equal(t, "x", result)
 	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, ambiguous)
 
 	// A complex variable takes the remote list whole.
 	var complexVar RestoreStats
-	restoreOriginalRefs([]any{"a", "b"}, dyn.V("${var.deps}"), resolved, &complexVar)
+	restoreOriginalRefs([]any{"a", "b"}, scalarView(t, "${var.deps}"), resolved, &complexVar)
 	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, complexVar)
 
 	// And the remote map whole.
 	var complexMap RestoreStats
-	result = restoreOriginalRefs(map[string]any{"num_workers": int64(2)}, dyn.V("${var.cluster}"), resolved, &complexMap)
+	result = restoreOriginalRefs(map[string]any{"num_workers": int64(2)}, scalarView(t, "${var.cluster}"), resolved, &complexMap)
 	assert.Equal(t, map[string]any{"num_workers": int64(2)}, result)
 	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, complexMap)
 
 	// Floats are never restored, so their pure refs are replaced too.
 	var floatLiteral RestoreStats
-	result = restoreOriginalRefs(0.7, dyn.V("${var.bid}"), resolved, &floatLiteral)
+	result = restoreOriginalRefs(0.7, scalarView(t, "${var.bid}"), resolved, &floatLiteral)
 	assert.InDelta(t, 0.7, result, 1e-9)
 	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, floatLiteral)
 
@@ -127,33 +123,25 @@ func TestRestoreStatsCounters(t *testing.T) {
 }
 
 func TestRestoreStatsCountReplacedSplitElementOnce(t *testing.T) {
-	b := &bundle.Bundle{}
-	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) {
-		return dyn.V(map[string]dyn.Value{
-			"variables": dyn.V(map[string]dyn.Value{
-				"region": dyn.V(map[string]dyn.Value{"value": dyn.V("us-east-1")}),
-				"other":  dyn.V(map[string]dyn.Value{"value": dyn.V("eu-west-1")}),
-			}),
-		}), nil
-	}))
-	preResolved := dyn.V(map[string]dyn.Value{
-		"resources": dyn.V(map[string]dyn.Value{
-			"jobs": dyn.V(map[string]dyn.Value{
-				"my_job": dyn.V(map[string]dyn.Value{
-					"tasks": dyn.V([]dyn.Value{dyn.V(map[string]dyn.Value{
-						"task_key": dyn.V("main"),
-						"region":   dyn.V("${var.region}"),
-						"backup":   dyn.V("${var.region}"),
-					})}),
-				}),
-			}),
-		}),
-	})
+	b := &bundle.Bundle{Config: *loadTestConfig(t, `variables:
+  region:
+    value: us-east-1
+  other:
+    value: eu-west-1
+`)}
+	preResolved := loadTestConfig(t, `resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: main
+          description: ${var.region}
+          existing_cluster_id: ${var.region}
+`).View()
 
 	// The element is split between the top-level config and a target override, so its
 	// replacement is written to both blocks on the same merged path, sharing one value map as
 	// ResolveChanges does.
-	value := map[string]any{"task_key": "main", "region": "ap-south-1", "backup": "eu-west-1"}
+	value := map[string]any{"task_key": "main", "description": "ap-south-1", "existing_cluster_id": "eu-west-1"}
 	var fieldChanges []FieldChange
 	for _, writePath := range []string{"resources.jobs.my_job.tasks[0]", "targets.dev.resources.jobs.my_job.tasks[0]"} {
 		fieldChanges = append(fieldChanges, FieldChange{
@@ -167,10 +155,10 @@ func TestRestoreStatsCountReplacedSplitElementOnce(t *testing.T) {
 	}
 
 	var stats RestoreStats
-	require.NoError(t, RestoreVariableReferences(t.Context(), b, fieldChanges, preResolved, dyn.InvalidValue, &stats))
+	require.NoError(t, RestoreVariableReferences(t.Context(), b, fieldChanges, preResolved, structvar.View{}, &stats))
 	assert.Equal(t, RestoreStats{Retargeted: 1, ReplacedWithLiteral: 1}, stats)
 	for _, fc := range fieldChanges {
-		assert.Equal(t, map[string]any{"task_key": "main", "region": "ap-south-1", "backup": "${var.other}"}, fc.Change.Value)
+		assert.Equal(t, map[string]any{"task_key": "main", "description": "ap-south-1", "existing_cluster_id": "${var.other}"}, fc.Change.Value)
 	}
 }
 
