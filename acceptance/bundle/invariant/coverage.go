@@ -96,7 +96,8 @@ func (c *Coverage) AddPlan(source, raw string) error {
 			}
 		}
 		for path, change := range entry.Changes {
-			if reordered[path] || change.Action == deployplan.Undefined || change.Action == deployplan.Skip {
+			// A state-only change sends nothing, so it covers no operation either.
+			if reordered[path] || change.Action == deployplan.Undefined || !change.CallsBackend() {
 				continue
 			}
 			fromRef := false
@@ -124,8 +125,9 @@ func changeSource(source string, change *deployplan.ChangeDesc) string {
 func reorders(changes deployplan.Changes) map[string][]string {
 	indexed := map[string][]string{}
 	for path, change := range changes {
-		// The same changes AddPlan skips: not applied, or only the remote differs.
-		if change.Action == deployplan.Undefined || change.Action == deployplan.Skip || reflect.DeepEqual(change.Old, change.New) {
+		// The same changes AddPlan skips: not sent (a skip or a state-only change), or only the
+		// remote differs.
+		if change.Action == deployplan.Undefined || !change.CallsBackend() || reflect.DeepEqual(change.Old, change.New) {
 			continue
 		}
 		p, err := structpath.ParsePath(path)

@@ -537,3 +537,28 @@ resources:
 	require.True(t, ok)
 	assert.JSONEq(t, `{"scope_name": "my-scope", "acls": [{"permission": "READ", "principal": "11111111-2222-3333-4444-555555555555"}]}`, string(entry.State))
 }
+
+// The config's own $${...} escapes are unescaped, as a deploy does; a value copied from terraform's
+// state through a reference is kept as terraform recorded it.
+func TestBuildStateFromTFUnescapesOnlyTheConfigText(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    src:
+      name: src
+    dst:
+      name: dst-$${p}
+      description: ${resources.jobs.src.name}
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {
+				"src": json.RawMessage(`{"id": "1", "name": "a$${b}"}`),
+				"dst": json.RawMessage(`{"id": "2", "name": "dst-${p}"}`),
+			},
+		},
+		map[string]string{"resources.jobs.src": "1", "resources.jobs.dst": "2"},
+	)
+	dst := string(state["resources.jobs.dst"].State)
+	assert.Contains(t, dst, `"name": "dst-${p}"`)
+	assert.Contains(t, dst, `"description": "a$${b}"`)
+}

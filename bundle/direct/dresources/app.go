@@ -539,6 +539,13 @@ func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathN
 			change.Action = deployplan.Skip
 			change.Reason = "no active deployment"
 		}
+	case "source_code_digest":
+		// The digest is recorded only while lifecycle.started is true or a reference, so dropping
+		// started drops it too. DoUpdate sends nothing for that: it is only recorded.
+		if newDigest, _ := change.New.(string); newDigest == "" && change.Old != nil && change.Action == deployplan.Update {
+			change.StateOnly = true
+			change.Reason = deployplan.ReasonStartedOmitted
+		}
 	}
 	return nil
 }

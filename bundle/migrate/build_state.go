@@ -204,6 +204,13 @@ func BuildStateFromTF(
 			srcName = parts[2]
 		}
 
+		// As the plan does, so the state holds what a deploy sends and saves (see UnescapeRefs).
+		// Before references are resolved and id fields reconciled: only the config's own text is
+		// escaped, and a value copied from terraform's state or another resource must stay as is.
+		if err := direct.UnescapeRefs(sv.Value); err != nil {
+			return warningsSeen, fmt.Errorf("%s: %w", node, err)
+		}
+
 		// Collect all field paths that need resolution (avoid modifying map during iteration).
 		type refEntry struct {
 			fieldPathStr string
@@ -301,11 +308,6 @@ func BuildStateFromTF(
 		// for permissions/grants sub-nodes: their adapters declare no id fields.
 		if err := reconcileIDFields(ctx, adapter, srcGroup, srcName, sv.Value, tfAttrs, warnPrefix); err != nil {
 			return warningsSeen, fmt.Errorf("%s: reconciling id fields: %w", node, err)
-		}
-
-		// As the plan does, so the state holds what a deploy sends and saves (see UnescapeRefs).
-		if err := direct.UnescapeRefs(sv.Value); err != nil {
-			return warningsSeen, fmt.Errorf("%s: %w", node, err)
 		}
 
 		// The state comes from the config, which terraform may not have fully applied.

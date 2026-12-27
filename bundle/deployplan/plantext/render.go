@@ -174,14 +174,15 @@ func planLines(plan *deployplan.Plan, detail Detail) ([]line, error) {
 
 // isShown reports whether the entry is part of the text plan. An entry that
 // changes nothing in the workspace is shown only with -v: a skip that has
-// changes, and a resource that moves to a new ID with its renamed parent, whose
-// config the user did change.
+// changes, a state-only update that records changes the workspace already has
+// (or a dropped lifecycle.started), and a resource that moves to a new ID with its
+// renamed parent, whose config the user did change.
 func isShown(entry *deployplan.PlanEntry, detail Detail) bool {
 	if entry.Action == deployplan.Skip {
 		return detail == SkippedFields && len(entry.Changes) > 0
 	}
 	if entry.IsStateOnly() {
-		return detail == SkippedFields && isRekey(entry)
+		return detail == SkippedFields && (isRekey(entry) || len(entry.Changes) > 0)
 	}
 	return true
 }
@@ -229,7 +230,8 @@ func showsFields(action deployplan.ActionType) bool {
 func headerLine(resourceKey string, entry *deployplan.PlanEntry) line {
 	verb := string(entry.Action)
 	key := strings.TrimPrefix(resourceKey, "resources.")
-	if isRekey(entry) {
+	// Applying it calls nothing in the workspace: a re-key, or an update the workspace already has.
+	if entry.StateOnly {
 		return line{{verb + " " + key, styleFaint}, {" ", styleNone}, {"(state only)", styleDim}}
 	}
 	return line{{verb, verbStyle(entry.Action)}, {" ", styleNone}, {key, styleBold}}
