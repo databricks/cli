@@ -1,4 +1,13 @@
 
+>>> [CLI] bundle validate
+Name: dotted-package-names
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/dotted-package-names/default
+
+Validation OK!
+
 >>> musterr [CLI] bundle deploy
 Error: file doesn't exist ./ruamel.yaml
   at resources.jobs.test_job.environments[0].spec.dependencies[0]
