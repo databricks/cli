@@ -72,6 +72,55 @@ type rule struct {
 	exact bool
 }
 
+// candidate is a function without a kind directive: a let or an effect if a rule names it.
+type candidate struct {
+	fn   *ast.FuncDecl
+	file int
+}
+
+// inferNamed makes each candidate that a rule names as a parameter, without a //spec:arg for it,
+// a let or an effect, and adds it to its file's rules. A candidate with //spec: directives that no
+// rule names is an error.
+func inferNamed(fset *token.FileSet, perFile [][]*rule, fileNames []string, candidates map[string]candidate) error {
+	var pending []*rule
+	for _, fileRules := range perFile {
+		pending = append(pending, fileRules...)
+	}
+	for len(pending) > 0 {
+		r := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		for _, p := range r.params {
+			c, ok := candidates[p.name]
+			if !ok || r.args[p.name] != "" {
+				continue
+			}
+			delete(candidates, p.name)
+			kind := kindLet
+			if res := c.fn.Type.Results; res.NumFields() == 2 && types.ExprString(res.List[len(res.List)-1].Type) == "error" {
+				kind = kindEffect
+			}
+			nr, err := parseRule(fset, c.fn, fileNames[c.file], kind)
+			if err != nil {
+				return err
+			}
+			perFile[c.file] = append(perFile[c.file], nr)
+			pending = append(pending, nr)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(candidates)) {
+		fn := candidates[name].fn
+		if fn.Doc == nil {
+			continue
+		}
+		for _, c := range fn.Doc.List {
+			if strings.HasPrefix(c.Text, "//spec:") {
+				return fmt.Errorf("%s: %s: //spec: directives without a kind directive, and no rule names it as a parameter", fset.Position(fn.Pos()), name)
+			}
+		}
+	}
+	return nil
+}
+
 // entry is a //spec:entry directive: a function that runs only the rules that compute what it
 // names, for a command that needs those and not the rest of initialize.
 type entry struct {
@@ -90,6 +139,11 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 	fset := token.NewFileSet()
 	var rules []*rule
 	var entries []entry
+	// perFile holds the rules of each file; candidates the functions without a kind directive,
+	// which are lets or effects if a rule names them as a parameter.
+	var perFile [][]*rule
+	var fileNames []string
+	candidates := map[string]candidate{}
 	for _, e := range files {
 		name := e.Name()
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "rules_generated.go" {
@@ -140,17 +194,26 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 		}
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Doc == nil || fn.Recv != nil {
+			if !ok || fn.Recv != nil {
 				continue
 			}
-			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"))
+			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"), "")
 			if err != nil {
 				return nil, nil, err
 			}
 			if r != nil {
 				fileRules = append(fileRules, r)
+			} else {
+				candidates[fn.Name.Name] = candidate{fn: fn, file: len(perFile)}
 			}
 		}
+		perFile = append(perFile, fileRules)
+		fileNames = append(fileNames, strings.TrimSuffix(name, ".go"))
+	}
+	if err := inferNamed(fset, perFile, fileNames, candidates); err != nil {
+		return nil, nil, err
+	}
+	for _, fileRules := range perFile {
 		// The rules of a file, //spec:reject lines among them, keep their order in it.
 		slices.SortStableFunc(fileRules, func(a, b *rule) int { return a.pos.Offset - b.pos.Offset })
 		for _, r := range fileRules {
@@ -178,14 +241,20 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 	return rules, entries, nil
 }
 
-func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error) {
-	r := &rule{fn: fn.Name.Name, pos: fset.Position(fn.Pos()), file: file, args: map[string]string{}}
+// parseRule parses a function and its //spec: directives. A function without a kind directive is
+// not a rule (nil), unless inferred names its kind: a let or an effect a rule names.
+func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string) (*rule, error) {
+	r := &rule{fn: fn.Name.Name, pos: fset.Position(fn.Pos()), file: file, args: map[string]string{}, kind: inferred}
 	var src bytes.Buffer
 	if err := printer.Fprint(&src, fset, &ast.FuncLit{Type: fn.Type, Body: fn.Body}); err != nil {
 		return nil, err
 	}
 	r.source = src.String()
-	for _, c := range fn.Doc.List {
+	var doc []*ast.Comment
+	if fn.Doc != nil {
+		doc = fn.Doc.List
+	}
+	for _, c := range doc {
 		directive, ok := strings.CutPrefix(c.Text, "//spec:")
 		if !ok {
 			continue
@@ -221,7 +290,10 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error
 			r.args[name] = strings.TrimSpace(p)
 			continue
 		}
-		if !slices.Contains([]string{kindDefault, kindRewrite, kindSet, kindCheck, kindLet, kindEffect, kindOutput}, kind) {
+		if kind == kindLet || kind == kindEffect && rest == "" {
+			return nil, r.errorf("//spec:%s is inferred: a function a rule names as a parameter is an effect if it returns an error, a let otherwise", kind)
+		}
+		if !slices.Contains([]string{kindDefault, kindRewrite, kindSet, kindCheck, kindEffect, kindOutput}, kind) {
 			return nil, r.errorf("unknown directive //spec:%s", kind)
 		}
 		if r.kind != "" {
@@ -245,12 +317,11 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error
 				return nil, r.errorf("%v", err)
 			}
 			r.targets = targets
-		case kindLet, kindEffect:
-			if kind == kindEffect && rest == "sync" {
-				r.sync = true
-			} else if rest != "" {
-				return nil, r.errorf("//spec:%s takes no path: it is named by its function", kind)
+		case kindEffect:
+			if rest != "sync" {
+				return nil, r.errorf("//spec:effect takes sync only: an effect is named by its function")
 			}
+			r.sync = true
 		case kindOutput:
 			// An output may name a path after its field: it is computed for each entry there.
 			var paths string
@@ -265,9 +336,6 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error
 		}
 	}
 	if r.kind == "" {
-		if len(r.args) > 0 || len(r.disable) > 0 || r.exact {
-			return nil, r.errorf("//spec: directives without a kind directive")
-		}
 		return nil, nil
 	}
 	for _, field := range fn.Type.Params.List {

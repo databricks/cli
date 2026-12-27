@@ -204,7 +204,6 @@ func relativeToBundleRoot(root config.Root, bundleRoot, key string, values []str
 // The sync paths, relative to the bundle root. The paths the user sets are made relative to the bundle
 // root (the file they are defined in); unset ones are the default, ["."], which already is.
 //
-//spec:let
 //spec:arg defaulted sync.paths@defaulted
 //spec:arg raw sync.paths@raw
 //spec:arg root b.Config
@@ -217,7 +216,6 @@ func bundleRelativePaths(defaulted, raw []string, root config.Root, bundleRoot s
 	return out, diag.FromErr(err)
 }
 
-//spec:let
 //spec:arg raw sync.include@raw
 //spec:arg root b.Config
 //spec:arg bundleRoot b.BundleRootPath
@@ -226,7 +224,6 @@ func bundleRelativeInclude(raw []string, root config.Root, bundleRoot string) ([
 	return out, diag.FromErr(err)
 }
 
-//spec:let
 //spec:arg raw sync.exclude@raw
 //spec:arg root b.Config
 //spec:arg bundleRoot b.BundleRootPath
@@ -280,7 +277,6 @@ type syncRoot struct {
 // or an ancestor of it, but never a descendant. Every sync path must be below it. The sync paths are
 // relative to the bundle root, so every path that escapes the filesystem is reported.
 //
-//spec:let
 //spec:arg root b.Config
 //spec:arg bundleRoot b.BundleRootPath
 func syncRootOf(bundleRelativePaths []string, root config.Root, bundleRoot string) (syncRoot, diag.Diagnostics) {
@@ -501,7 +497,6 @@ type syncModeDecision struct {
 // available only in the Databricks Workspace (overwrite elsewhere), and a development deployment
 // there gets it by default. The warnings about it name the setting that asked for in-place.
 //
-//spec:let
 //spec:arg syncMode     workspace.sync_mode@raw
 //spec:arg syncRootPath b.SyncRootPath
 func syncModeChoice(ctx context.Context, syncMode config.SyncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment *bool, bundleMode config.Mode, syncRootPath string) (syncModeDecision, diag.Diagnostics) {
@@ -612,7 +607,6 @@ func withWorkspacePrefix(p string) string {
 	return "/Workspace" + p
 }
 
-//spec:let
 func immutableFolder(workspaceSyncMode config.SyncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment *bool) bool {
 	return config.EffectiveSyncMode(workspaceSyncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment) == config.SyncModeImmutable
 }
@@ -621,7 +615,6 @@ func immutableFolder(workspaceSyncMode config.SyncMode, experimentalImmutableFol
 // /Workspace prefix; each of them gets the prefix on its own. So a root of /Workspace becomes
 // /Workspace/Workspace while its files stay at /Workspace/files.
 //
-//spec:let
 //spec:arg root     workspace.root_path@defaulted
 func expandedRootPath(root, workspaceCurrentUserUserName string) (string, diag.Diagnostics) {
 	if workspaceCurrentUserUserName == "" {
@@ -643,8 +636,6 @@ func workspaceClient(ctx context.Context, b *bundle.Bundle) (*databricks.Workspa
 }
 
 // The current user is read from the workspace once per user fingerprint (b.Cache).
-//
-//spec:effect
 func currentUser(ctx context.Context, b *bundle.Bundle, workspaceClient *databricks.WorkspaceClient) (*config.User, error) {
 	me, err := cache.GetOrCompute(ctx, b.Cache, b.GetUserFingerprint(ctx), func(ctx context.Context) (*iam.User, error) {
 		// Deploy measures the identity/me shadow call against this read, but
@@ -670,7 +661,6 @@ type gitRepository struct {
 	err  error
 }
 
-//spec:effect
 func gitDetails(ctx context.Context, b *bundle.Bundle, workspaceClient *databricks.WorkspaceClient) (gitRepository, error) {
 	info, err := git.FetchRepositoryInfo(ctx, b.BundleRoot.Native(), workspaceClient)
 	return gitRepository{info: info, err: err}, nil
@@ -678,7 +668,6 @@ func gitDetails(ctx context.Context, b *bundle.Bundle, workspaceClient *databric
 
 // Outside a Git repository the worktree is the sync root.
 //
-//spec:effect
 //spec:arg syncRoot b.SyncRoot
 func worktreeRoot(gitDetails gitRepository, syncRoot vfs.Path) (vfs.Path, error) {
 	if gitDetails.info.WorktreeRoot == "" {
