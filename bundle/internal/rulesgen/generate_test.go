@@ -168,3 +168,14 @@ func f(raw string) diag.Diagnostics { return nil }
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `rawWorkspaceAzureUseMsiRef := r.ReferenceAt(structpath.NewPath(nil, "workspace", "azure_use_msi"))`)
 }
+
+// A rule on a map entry reads and writes the entry in the map, not the loop's copy of it.
+func TestRuleOnAMapEntryWritesTheMap(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "clusters.go", `//spec:rewrite resources.clusters.*
+func f(value *resources.Cluster) *resources.Cluster { return value }
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), `r.Resources.Clusters[k0] = f(r.Resources.Clusters[k0])`)
+}

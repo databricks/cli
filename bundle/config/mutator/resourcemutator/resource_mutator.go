@@ -154,16 +154,14 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Updates (typed): resources.alerts.* (loads alert configuration from .dbalert.json file)
 		mutator.LoadDBAlertFiles(),
 
-		// Reads and updates (typed): resources.jobs.*.**
-		JobClustersFixups(),
-		ClusterFixups(),
-
+		// Reads and updates (typed): resources.jobs.*.{tasks[*],job_clusters[*]}.new_cluster, resources.clusters.*
+		// Updates (typed): the same paths: instance pool fixups of the cluster specs
 		// Reads (typed): resources.model_serving_endpoints.*.config.{served_models,served_entities}
 		// Validates: Cannot use both served_models and served_entities at the same time
 		// Updates (typed): resources.model_serving_endpoints.*.config.served_entities (converts served_models to served_entities)
 		// Updates (typed): resources.model_serving_endpoints.*.config.served_entities[*].workload_size (sets default "Small" if not specified)
 		// Drops: resources.model_serving_endpoints.*.config.served_models (after conversion)
-		ModelServingEndpointFixups(),
+		bundle.RulesStep("rules.Fixups", rules.Fixups),
 	)
 }
 

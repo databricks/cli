@@ -13,4 +13,4 @@ package rules
 
 // The order initialize runs the groups in: a rule that reads a field another group writes sees
 // its final value when that group runs before, and the value before it writes when it runs after.
-//spec:sequence EntryChecks, Sync, Workspace, TargetMode, Presets, ResourceKeys, PipelineDevelopment, Select, ManagedFields, Artifacts, Permissions
+//spec:sequence EntryChecks, Sync, Workspace, TargetMode, Fixups, Presets, ResourceKeys, PipelineDevelopment, Select, ManagedFields, Artifacts, Permissions

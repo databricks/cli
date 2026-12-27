@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 )
 
@@ -156,6 +157,109 @@ func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check scriptChecks
 	diags = diags.Extend(scriptChecks(r.Scripts, b.Config))
+	return diags
+}
+
+// Fixups applies the rules of fixups.go, each after the values it reads.
+func Fixups(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// rewrite resources.jobs.*.tasks[*].new_cluster: jobTaskClusterFixups
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.NewCluster != nil {
+				e1.NewCluster = jobTaskClusterFixups(e1.NewCluster)
+			}
+		}
+	}
+
+	// rewrite resources.jobs.*.job_clusters[*].new_cluster: jobClusterFixups
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.JobClusters {
+			e1 := &e0.JobSettings.JobClusters[k1]
+			if e1.NewCluster != nil {
+				e1.NewCluster = jobClusterFixups(e1.NewCluster)
+			}
+		}
+	}
+
+	// rewrite resources.clusters.*: clusterFixups
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
+		e0 := r.Resources.Clusters[k0]
+		if e0 == nil {
+			continue
+		}
+		if r.Resources.Clusters[k0] != nil {
+			r.Resources.Clusters[k0] = clusterFixups(r.Resources.Clusters[k0])
+		}
+	}
+
+	// check resources.model_serving_endpoints.*.config.served_models: servedModelsDeprecated
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
+		e0 := r.Resources.ModelServingEndpoints[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.CreateServingEndpoint.Config != nil {
+			var argModels []serving.ServedModelInput
+			if e0.CreateServingEndpoint.Config != nil {
+				argModels = e0.CreateServingEndpoint.Config.ServedModels
+			}
+			var argEntities []serving.ServedEntityInput
+			if e0.CreateServingEndpoint.Config != nil {
+				argEntities = e0.CreateServingEndpoint.Config.ServedEntities
+			}
+			if d := servedModelsDeprecated(argModels, argEntities, r.GetLocationOf(structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config", "served_models"))); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config", "served_models"), d))
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.model_serving_endpoints.*: servedModelsAndEntities
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
+		e0 := r.Resources.ModelServingEndpoints[k0]
+		if e0 == nil {
+			continue
+		}
+		var argModels []serving.ServedModelInput
+		if e0.CreateServingEndpoint.Config != nil {
+			argModels = e0.CreateServingEndpoint.Config.ServedModels
+		}
+		var argEntities []serving.ServedEntityInput
+		if e0.CreateServingEndpoint.Config != nil {
+			argEntities = e0.CreateServingEndpoint.Config.ServedEntities
+		}
+		if d := servedModelsAndEntities(argModels, argEntities, r.GetLocationOf(structpath.NewPath(nil, "resources", "model_serving_endpoints", k0))); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// rewrite resources.model_serving_endpoints.*.config: servedModelsToEntities
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
+		e0 := r.Resources.ModelServingEndpoints[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.CreateServingEndpoint.Config != nil {
+			e0.CreateServingEndpoint.Config = servedModelsToEntities(e0.CreateServingEndpoint.Config)
+		}
+	}
 	return diags
 }
 
