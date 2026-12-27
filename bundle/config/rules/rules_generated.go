@@ -161,7 +161,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check bundle.engine: engineSetting
-	if d := engineSetting(rawBundleEngine, r.GetLocationOf(structpath.NewPath(nil, "bundle", "engine")), b.AllowTerraformEngineConfig); len(d) > 0 {
+	if d := engineSetting(rawBundleEngine, b.AllowTerraformEngineConfig); len(d) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
 	}
 	if diags.HasError() {
@@ -498,7 +498,7 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	r.Presets.PipelinesDevelopment = developmentPipelinesDevelopment(r.Presets.PipelinesDevelopment, r.Presets.PipelinesDevelopment != nil, r.Bundle.Mode)
 
 	// check presets.trigger_pause_status: validTriggerPauseStatus
-	if d := validTriggerPauseStatus(r.Presets.TriggerPauseStatus, r.GetLocationOf(structpath.NewPath(nil, "presets", "trigger_pause_status"))); len(d) > 0 {
+	if d := validTriggerPauseStatus(r.Presets.TriggerPauseStatus); len(d) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "trigger_pause_status"), d))
 	}
 	if diags.HasError() {
@@ -579,7 +579,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 			if e0.CreateServingEndpoint.Config != nil {
 				argEntities = e0.CreateServingEndpoint.Config.ServedEntities
 			}
-			if d := servedModelsDeprecated(argModels, argEntities, r.GetLocationOf(structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config", "served_models"))); len(d) > 0 {
+			if d := servedModelsDeprecated(argModels, argEntities); len(d) > 0 {
 				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config", "served_models"), d))
 			}
 		}
@@ -602,7 +602,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		if e0.CreateServingEndpoint.Config != nil {
 			argEntities = e0.CreateServingEndpoint.Config.ServedEntities
 		}
-		if d := servedModelsAndEntities(argModels, argEntities, r.GetLocationOf(structpath.NewPath(nil, "resources", "model_serving_endpoints", k0))); len(d) > 0 {
+		if d := servedModelsAndEntities(argModels, argEntities); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0), d))
 		}
 	}

@@ -92,16 +92,11 @@ func initializeNumWorkers(c *compute.ClusterSpec) {
 //spec:check resources.model_serving_endpoints.*.config.served_models
 //spec:arg models   resources.model_serving_endpoints.*.config.served_models@defaulted
 //spec:arg entities resources.model_serving_endpoints.*.config.served_entities@defaulted
-func servedModelsDeprecated(models []serving.ServedModelInput, entities []serving.ServedEntityInput, location diag.Location) diag.Diagnostics {
+func servedModelsDeprecated(models []serving.ServedModelInput, entities []serving.ServedEntityInput) diag.Diagnostics {
 	if len(models) == 0 || len(entities) > 0 {
 		return nil
 	}
-	return diag.Diagnostics{{
-		Severity:  diag.Warning,
-		Summary:   "Using served_models is deprecated",
-		Detail:    "The served_models field is deprecated. Please use served_entities instead.",
-		Locations: []diag.Location{location},
-	}}
+	return warning("Using served_models is deprecated", "The served_models field is deprecated. Please use served_entities instead.")
 }
 
 // A check that reports an error ends the run after its rule, so this one comes last in the file:
@@ -110,16 +105,11 @@ func servedModelsDeprecated(models []serving.ServedModelInput, entities []servin
 //spec:check resources.model_serving_endpoints.*
 //spec:arg models   resources.model_serving_endpoints.*.config.served_models@defaulted
 //spec:arg entities resources.model_serving_endpoints.*.config.served_entities@defaulted
-func servedModelsAndEntities(models []serving.ServedModelInput, entities []serving.ServedEntityInput, location diag.Location) diag.Diagnostics {
+func servedModelsAndEntities(models []serving.ServedModelInput, entities []serving.ServedEntityInput) diag.Diagnostics {
 	if len(models) == 0 || len(entities) == 0 {
 		return nil
 	}
-	return diag.Diagnostics{{
-		Severity:  diag.Error,
-		Summary:   "Cannot use both served_models and served_entities",
-		Detail:    "Model serving endpoint cannot specify both served_models and served_entities at the same time.",
-		Locations: []diag.Location{location},
-	}}
+	return failure("Cannot use both served_models and served_entities", "Model serving endpoint cannot specify both served_models and served_entities at the same time.")
 }
 
 // served_models is a deprecated field: its entries become served_entities, which the deployment

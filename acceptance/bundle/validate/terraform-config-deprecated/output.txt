@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle validate
-Warning: bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+Warning: terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
   at bundle.terraform
   in databricks.yml:4:5
 
@@ -13,7 +13,7 @@ Workspace:
 Found 1 warning
 
 >>> [CLI] bundle validate -t override
-Warning: bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+Warning: terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
   at bundle.terraform
   in databricks.yml:4:5
      databricks.yml:12:9

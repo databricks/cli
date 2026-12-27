@@ -184,7 +184,7 @@ func TestSyncMode(t *testing.T) {
 			},
 			initialValue:    config.SyncModeInPlace,
 			expectedValue:   config.SyncModeInPlace,
-			expectedWarning: "workspace.file_path setting will be ignored in source-linked deployment mode",
+			expectedWarning: "file_path setting will be ignored in source-linked deployment mode",
 		},
 		{
 			name: "in-place, apps is defined by user",
@@ -213,7 +213,7 @@ func TestSyncMode(t *testing.T) {
 			ctx:           dbr.MockRuntime(testContext, dbr.Environment{IsDbr: true, Version: "15.4"}),
 			initialValue:  "inplace",
 			expectedValue: "inplace",
-			expectedError: `invalid value "inplace" for workspace.sync_mode (expected one of [overwrite in-place immutable])`,
+			expectedError: `invalid value "inplace" for sync_mode (expected one of [overwrite in-place immutable])`,
 		},
 		{
 			name: "deprecated source_linked_deployment enabled, bundle in Workspace, databricks runtime",
@@ -222,7 +222,7 @@ func TestSyncMode(t *testing.T) {
 				b.Config.Presets.SourceLinkedDeployment = &enabled
 			},
 			expectedValue:   config.SyncModeInPlace,
-			expectedWarning: `presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "in-place" instead`,
+			expectedWarning: `source_linked_deployment is deprecated, please set workspace.sync_mode to "in-place" instead`,
 		},
 		{
 			name: "deprecated source_linked_deployment enabled, not databricks runtime",
@@ -231,7 +231,7 @@ func TestSyncMode(t *testing.T) {
 				b.Config.Presets.SourceLinkedDeployment = &enabled
 			},
 			expectedValue:   config.SyncModeOverwrite,
-			expectedWarning: `presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "in-place" instead`,
+			expectedWarning: `source_linked_deployment is deprecated, please set workspace.sync_mode to "in-place" instead`,
 		},
 		{
 			name: "deprecated source_linked_deployment disabled, dev mode true, bundle in Workspace, databricks runtime",
@@ -241,7 +241,7 @@ func TestSyncMode(t *testing.T) {
 				b.Config.Bundle.Mode = config.Development
 			},
 			expectedValue:   config.SyncModeOverwrite,
-			expectedWarning: `presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "overwrite" instead`,
+			expectedWarning: `source_linked_deployment is deprecated, please set workspace.sync_mode to "overwrite" instead`,
 		},
 		{
 			name: "deprecated immutable_folder",
@@ -250,7 +250,7 @@ func TestSyncMode(t *testing.T) {
 				b.Config.Experimental = &config.Experimental{ImmutableFolder: new(true)}
 			},
 			expectedValue:   config.SyncModeImmutable,
-			expectedWarning: `experimental.immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead`,
+			expectedWarning: `immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead`,
 		},
 		{
 			name: "deprecated immutable_folder, dev mode true, bundle in Workspace, databricks runtime",
@@ -260,7 +260,7 @@ func TestSyncMode(t *testing.T) {
 				b.Config.Bundle.Mode = config.Development
 			},
 			expectedValue:   config.SyncModeImmutable,
-			expectedWarning: `experimental.immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead`,
+			expectedWarning: `immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead`,
 		},
 		{
 			name: "deprecated immutable_folder, deprecated source_linked_deployment disabled",
@@ -270,7 +270,7 @@ func TestSyncMode(t *testing.T) {
 				b.Config.Presets.SourceLinkedDeployment = &disabled
 			},
 			expectedValue:   config.SyncModeImmutable,
-			expectedWarning: "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it",
+			expectedWarning: "source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it",
 		},
 		{
 			name: "deprecated immutable_folder, deprecated source_linked_deployment enabled",
@@ -280,7 +280,7 @@ func TestSyncMode(t *testing.T) {
 				b.Config.Presets.SourceLinkedDeployment = &enabled
 			},
 			expectedValue:   config.SyncModeImmutable,
-			expectedWarning: "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it",
+			expectedWarning: "source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it",
 		},
 		{
 			name: "deprecated source_linked_deployment with sync_mode",
@@ -290,7 +290,7 @@ func TestSyncMode(t *testing.T) {
 			},
 			initialValue:    config.SyncModeOverwrite,
 			expectedValue:   config.SyncModeOverwrite,
-			expectedWarning: "presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it",
+			expectedWarning: "source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it",
 		},
 		{
 			name: "deprecated immutable_folder with sync_mode",
@@ -300,7 +300,7 @@ func TestSyncMode(t *testing.T) {
 			},
 			initialValue:    config.SyncModeOverwrite,
 			expectedValue:   config.SyncModeOverwrite,
-			expectedWarning: "experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it",
+			expectedWarning: "immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it",
 		},
 	}
 

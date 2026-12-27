@@ -46,7 +46,7 @@ Warning: source-linked deployment is available only in the Databricks Workspace
 === target source_linked_enabled
 
 >>> [CLI] bundle validate -t source_linked_enabled -o json | jq '{sync_mode: .workspace.sync_mode, file_path: .workspace.file_path, artifact_path: .workspace.artifact_path, python_file: .resources.jobs.my_job.tasks[0].spark_python_task.python_file}'
-Warning: presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "in-place" instead
+Warning: source_linked_deployment is deprecated, please set workspace.sync_mode to "in-place" instead
   at presets.source_linked_deployment
   in databricks.yml:32:33
 
@@ -64,7 +64,7 @@ Warning: source-linked deployment is available only in the Databricks Workspace
 === target source_linked_disabled
 
 >>> [CLI] bundle validate -t source_linked_disabled -o json | jq '{sync_mode: .workspace.sync_mode, file_path: .workspace.file_path, artifact_path: .workspace.artifact_path, python_file: .resources.jobs.my_job.tasks[0].spark_python_task.python_file}'
-Warning: presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "overwrite" instead
+Warning: source_linked_deployment is deprecated, please set workspace.sync_mode to "overwrite" instead
   at presets.source_linked_deployment
   in databricks.yml:35:33
 
@@ -78,7 +78,7 @@ Warning: presets.source_linked_deployment is deprecated, please set workspace.sy
 === target source_linked_with_sync_mode
 
 >>> [CLI] bundle validate -t source_linked_with_sync_mode -o json | jq '{sync_mode: .workspace.sync_mode, file_path: .workspace.file_path, artifact_path: .workspace.artifact_path, python_file: .resources.jobs.my_job.tasks[0].spark_python_task.python_file}'
-Warning: presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it
+Warning: source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it
   at presets.source_linked_deployment
   in databricks.yml:38:33
 
@@ -92,7 +92,7 @@ Warning: presets.source_linked_deployment is deprecated and ignored because work
 === target invalid
 
 >>> musterr [CLI] bundle validate -t invalid
-Error: invalid value "inplace" for workspace.sync_mode (expected one of [overwrite in-place immutable])
+Error: invalid value "inplace" for sync_mode (expected one of [overwrite in-place immutable])
   at workspace.sync_mode
   in databricks.yml:43:18
 
@@ -106,7 +106,7 @@ Found 1 error
 === target variable
 
 >>> musterr [CLI] bundle validate -t variable
-Error: invalid value "${var.mode}" for workspace.sync_mode (expected one of [overwrite in-place immutable])
+Error: invalid value "${var.mode}" for sync_mode (expected one of [overwrite in-place immutable])
   at workspace.sync_mode
   in databricks.yml:46:18
 

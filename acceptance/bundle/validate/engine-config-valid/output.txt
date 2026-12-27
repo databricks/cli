@@ -10,7 +10,9 @@ Validation OK!
 
 >>> musterr [CLI] bundle validate -t terraform-target
 Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+  at bundle.engine
   in databricks.yml:10:15
+     databricks.yml:3:11
 
 Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
 See https://docs.databricks.com/dev-tools/bundles/direct for details
@@ -22,7 +24,9 @@ Found 1 error
 
 >>> DATABRICKS_BUNDLE_ENGINE=terraform musterr [CLI] bundle validate -t terraform-target
 Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+  at bundle.engine
   in databricks.yml:10:15
+     databricks.yml:3:11
 
 Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
 See https://docs.databricks.com/dev-tools/bundles/direct for details
