@@ -335,6 +335,42 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			path:     "dir;python_version/x.whl",
 			expected: true,
 		},
+		{
+			path:     "dir;x/pkg-*",
+			expected: true,
+		},
+		{
+			path:     "dir;python_version/*",
+			expected: true,
+		},
+		{
+			path:     "dir;cpu-*",
+			expected: true,
+		},
+		{
+			path:     "pkg-1.0.tar.gz[extra]",
+			expected: true,
+		},
+		{
+			path:     "pkg-1.0-py3-none-any.whl[train]",
+			expected: true,
+		},
+		{
+			path:     "zope.z[a,b]==1.0",
+			expected: false,
+		},
+		{
+			path:     "zope.z[a]==1.0",
+			expected: false,
+		},
+		{
+			path:     "pkg===1.0:local",
+			expected: false,
+		},
+		{
+			path:     "pkg; os.name == 'posix/x'",
+			expected: false,
+		},
 
 		// Anything else is classified as IsLibraryLocal does.
 		{
