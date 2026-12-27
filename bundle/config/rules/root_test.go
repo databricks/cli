@@ -2,6 +2,7 @@ package rules
 
 import (
 	"context"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -418,4 +419,84 @@ func TestRootPathIsNameTargetScoped(t *testing.T) {
 	} {
 		assert.Equal(t, scoped, rootPathIsNameTargetScoped(root), root)
 	}
+}
+
+// The sync patterns are relative to the bundle root, from the file each one is defined in.
+// Acceptance tests cover the sync paths and the patterns of the bundle root only.
+func TestSyncPatternsAreRelativeToTheFileTheyAreDefinedIn(t *testing.T) {
+	// The locations are set on values the configuration has.
+	b := &bundle.Bundle{Config: config.Root{Sync: config.Sync{
+		Include: []string{"foo", "bar"},
+		Exclude: []string{"baz", "qux"},
+	}}}
+	bundletest.SetLocation(b, "sync.include[0]", []diag.Location{{File: "./file.yml"}})
+	bundletest.SetLocation(b, "sync.include[1]", []diag.Location{{File: "./a/file.yml"}})
+	bundletest.SetLocation(b, "sync.exclude[0]", []diag.Location{{File: "./a/b/file.yml"}})
+	bundletest.SetLocation(b, "sync.exclude[1]", []diag.Location{{File: "./a/b/c/file.yml"}})
+
+	include, diags := bundleRelativeInclude([]string{"foo", "bar"}, b.Config, ".")
+	require.Empty(t, diags)
+	assert.Equal(t, []string{"foo", "a/bar"}, include)
+
+	exclude, diags := bundleRelativeExclude([]string{"baz", "qux"}, b.Config, ".")
+	require.Empty(t, diags)
+	assert.Equal(t, []string{"a/b/baz", "a/b/c/qux"}, exclude)
+}
+
+// The sync root is the innermost common ancestor of all sync paths, so a higher one of several
+// escaping paths wins. Acceptance tests have a single escaping path.
+func TestSyncRootIsTheInnermostCommonAncestorOfAllSyncPaths(t *testing.T) {
+	paths := []string{"foo", "../common", "bar", "../../baz"}
+	root, diags := syncRootOf(paths, config.Root{}, "/tmp/some/bundle/root")
+	require.Empty(t, diags)
+	assert.Equal(t, filepath.FromSlash("/tmp/some"), root.path)
+
+	relative := pathsRelativeToSyncRoot(paths, root)
+	assert.Equal(t, []string{
+		filepath.FromSlash("bundle/root/foo"),
+		filepath.FromSlash("bundle/common"),
+		filepath.FromSlash("bundle/root/bar"),
+		filepath.FromSlash("baz"),
+	}, relative)
+}
+
+func TestSyncRootEdgeCases(t *testing.T) {
+	tcases := []struct {
+		name string
+		root string
+		path string
+		out  string
+	}{
+		{name: "cleaned", root: "/tmp/some/../dir", path: "sub", out: "/tmp/dir"},
+		// Climbing past the top of the filesystem stops at its root.
+		{name: "filesystem root", root: "/tmp", path: "../common", out: "/"},
+		{name: "relative bundle root", root: "foo/bar", path: "../common", out: "foo"},
+	}
+	for _, tcase := range tcases {
+		t.Run(tcase.name, func(t *testing.T) {
+			root, diags := syncRootOf([]string{tcase.path}, config.Root{}, tcase.root)
+			require.Empty(t, diags)
+			assert.Equal(t, filepath.FromSlash(tcase.out), filepath.FromSlash(root.path))
+		})
+	}
+}
+
+// A sync path that climbs above the filesystem root is an error at the path's location.
+func TestSyncPathOutsideTheFilesystemIsAnError(t *testing.T) {
+	b := &bundle.Bundle{Config: config.Root{Sync: config.Sync{
+		Paths: []string{"../../../../error", "../../../thisworks", "../../../../../error"},
+	}}}
+	file := "/tmp/some/dir/databricks.yml"
+	bundletest.SetLocation(b, "sync.paths[0]", []diag.Location{{File: file}})
+	bundletest.SetLocation(b, "sync.paths[1]", []diag.Location{{File: file}})
+	bundletest.SetLocation(b, "sync.paths[2]", []diag.Location{{File: file}})
+
+	_, diags := syncRootOf([]string{"../../../../error", "../../../thisworks", "../../../../../error"}, b.Config, "/tmp/some/dir")
+	require.Len(t, diags, 2)
+	assert.Equal(t, `invalid sync path "../../../../error"`, diags[0].Summary)
+	assert.Equal(t, "/tmp/some/dir/databricks.yml:0:0", diags[0].Locations[0].String())
+	assert.Equal(t, "sync.paths[0]", diags[0].Paths[0].String())
+	assert.Equal(t, `invalid sync path "../../../../../error"`, diags[1].Summary)
+	assert.Equal(t, "/tmp/some/dir/databricks.yml:0:0", diags[1].Locations[0].String())
+	assert.Equal(t, "sync.paths[2]", diags[1].Paths[0].String())
 }
