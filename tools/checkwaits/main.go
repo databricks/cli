@@ -18,8 +18,9 @@
 // failed write landed, so they count as the write; a wait in recovery still counts as a wait.
 // The end is found on each path through the last statements: one that skips an if without an
 // else, a switch without a default, or every case of a select, and one past a helper that writes
-// on some paths only. A path that leaves through an earlier return is not followed, so a wait just
-// before it is not found.
+// on some paths only. A function literal counts where it runs, not where it is written. Not found:
+// a wait just before an earlier return, whose path is not followed; a wait in a loop's condition;
+// and a wait that ends a recovery helper (recover*), which counts as the write it recovers.
 //
 // Usage, from the repository root: go run -modfile=tools/go.mod ./tools/checkwaits [package]
 package main
@@ -134,6 +135,8 @@ type checker struct {
 	// closures maps a variable to the function literal assigned to it, so a call through the
 	// variable counts as the literal's body.
 	closures map[*types.Var]*ast.FuncLit
+	// visitingLit guards against a closure that calls itself.
+	visitingLit map[*ast.FuncLit]bool
 }
 
 // lastResult is what a function ends with: its last operations, and whether every path makes one.
@@ -167,6 +170,8 @@ func check(dir, pattern string, allow map[string]string) ([]string, error) {
 		seqMemo:  map[*ast.FuncDecl][]op{},
 		visiting: map[*ast.FuncDecl]bool{},
 		closures: map[*types.Var]*ast.FuncLit{},
+
+		visitingLit: map[*ast.FuncLit]bool{},
 	}
 	for name, dst := range map[string]**types.Func{"Progress": &c.progress, "Pending": &c.pending} {
 		fn, ok := pkg.Types.Scope().Lookup(name).(*types.Func)
@@ -430,10 +435,10 @@ func (c *checker) callLast(call *ast.CallExpr) ([]op, bool) {
 		return []op{{kind: k, name: name}}, true
 	}
 	if lit, ok := call.Fun.(*ast.FuncLit); ok {
-		return c.lastOps(lit.Body.List)
+		return c.litLast(lit)
 	}
 	if lit := c.closure(call); lit != nil {
-		return c.lastOps(lit.Body.List)
+		return c.litLast(lit)
 	}
 	if decl := c.localDecl(call); decl != nil {
 		if ops, all := c.declLast(decl); len(ops) > 0 {
@@ -445,7 +450,7 @@ func (c *checker) callLast(call *ast.CallExpr) ([]op, bool) {
 	for _, arg := range slices.Backward(call.Args) {
 		switch arg := arg.(type) {
 		case *ast.FuncLit:
-			return c.lastOps(arg.Body.List)
+			return c.litLast(arg)
 		default:
 			if decl := c.funcValueDecl(arg); decl != nil {
 				return c.declLast(decl)
@@ -456,6 +461,16 @@ func (c *checker) callLast(call *ast.CallExpr) ([]op, bool) {
 		}
 	}
 	return nil, false
+}
+
+// litLast is lastOps for a function literal's body, guarded against a closure that calls itself.
+func (c *checker) litLast(lit *ast.FuncLit) ([]op, bool) {
+	if c.visitingLit[lit] {
+		return nil, false
+	}
+	c.visitingLit[lit] = true
+	defer delete(c.visitingLit, lit)
+	return c.lastOps(lit.Body.List)
 }
 
 func (c *checker) declLast(decl *ast.FuncDecl) ([]op, bool) {
@@ -504,8 +519,8 @@ func (c *checker) closure(call *ast.CallExpr) *ast.FuncLit {
 	return c.closures[v]
 }
 
-// seq returns the operations fn makes, in source order, with the calls to the package's functions
-// expanded, each at fn's own call.
+// seq returns the operations fn makes, in the order they run, with the calls to the package's
+// functions expanded, each at fn's own call.
 func (c *checker) seq(decl *ast.FuncDecl) []op {
 	if ops, ok := c.seqMemo[decl]; ok {
 		return ops
@@ -514,8 +529,18 @@ func (c *checker) seq(decl *ast.FuncDecl) []op {
 		return nil
 	}
 	c.visiting[decl] = true
+	ops := c.bodySeq(decl.Body)
+	delete(c.visiting, decl)
+	c.seqMemo[decl] = ops
+	return ops
+}
+
+// bodySeq returns the operations body makes, in the order they run. A function literal counts
+// where it runs: called directly, through a variable that holds it, or passed to a call (a
+// callback, a poll, a recovery's fields), not where it is written.
+func (c *checker) bodySeq(body *ast.BlockStmt) []op {
 	var ops []op
-	for _, call := range callsInOrder(decl.Body, true) {
+	for _, call := range callsInOrder(body, false) {
 		k, name := c.classify(call)
 		if k != none {
 			if k == wait && strings.HasSuffix(name, "AndWait") {
@@ -525,11 +550,18 @@ func (c *checker) seq(decl *ast.FuncDecl) []op {
 			ops = append(ops, op{kind: k, name: name, at: call})
 			// Create recovery counts as the write it recovers, but it can wait for what it finds
 			// (a branch still initializing), and that wait must come after a Progress call too.
+			var inner []op
 			if d := c.localDecl(call); d != nil {
-				for _, o := range at(c.seq(d), call) {
-					if o.kind == wait || o.kind == progress {
-						ops = append(ops, o)
-					}
+				inner = c.seq(d)
+			}
+			for _, arg := range call.Args {
+				for _, lit := range funcLitsIn(arg) {
+					inner = append(inner, c.litSeq(lit)...)
+				}
+			}
+			for _, o := range at(inner, call) {
+				if o.kind == wait || o.kind == progress {
+					ops = append(ops, o)
 				}
 			}
 			continue
@@ -537,7 +569,13 @@ func (c *checker) seq(decl *ast.FuncDecl) []op {
 		if d := c.localDecl(call); d != nil {
 			ops = append(ops, at(c.seq(d), call)...)
 		}
-		// The function values a call is passed run during it, as with retry.With, WaitCapped and the
+		if lit, ok := call.Fun.(*ast.FuncLit); ok {
+			ops = append(ops, at(c.litSeq(lit), call)...)
+		}
+		if lit := c.closure(call); lit != nil {
+			ops = append(ops, at(c.litSeq(lit), call)...)
+		}
+		// The functions a call is passed run during it, as with retry.With, WaitCapped and the
 		// package's own helpers.
 		for _, arg := range call.Args {
 			if d := c.funcValueDecl(arg); d != nil {
@@ -545,11 +583,40 @@ func (c *checker) seq(decl *ast.FuncDecl) []op {
 			} else if k, name := c.classifyFunc(c.funcValue(arg), nil); k != none {
 				ops = append(ops, op{kind: k, name: name, at: call})
 			}
+			for _, lit := range funcLitsIn(arg) {
+				ops = append(ops, at(c.litSeq(lit), call)...)
+			}
 		}
 	}
-	delete(c.visiting, decl)
-	c.seqMemo[decl] = ops
 	return ops
+}
+
+// litSeq is bodySeq for a function literal's body, guarded against a closure that calls itself.
+func (c *checker) litSeq(lit *ast.FuncLit) []op {
+	if c.visitingLit[lit] {
+		return nil
+	}
+	c.visitingLit[lit] = true
+	defer delete(c.visitingLit, lit)
+	return c.bodySeq(lit.Body)
+}
+
+// funcLitsIn returns the function literals that a call passed e runs: e itself, or one inside e,
+// such as a field of a struct literal, but not one passed to another call inside e, which runs
+// with that call.
+func funcLitsIn(e ast.Expr) []*ast.FuncLit {
+	var out []*ast.FuncLit
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			out = append(out, n)
+			return false
+		case *ast.CallExpr:
+			return false
+		}
+		return true
+	})
+	return out
 }
 
 func at(ops []op, node ast.Node) []op {

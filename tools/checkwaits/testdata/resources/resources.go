@@ -303,3 +303,63 @@ func (r *HelperWriteInPoll) create() { databricks.Create(r.w) }
 func pendingOutsideAResource(ctx context.Context) {
 	Pending(ctx)
 }
+
+// VarClosure calls a closure declared with var, which waits.
+type VarClosure struct{ w *databricks.WorkspaceClient }
+
+func (r *VarClosure) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	var wait = func() { databricks.WaitReady() }
+	databricks.Create(r.w)
+	Progress(ctx, "id", config, "waiting")
+	wait()
+	return "id", nil, nil
+}
+
+// DoUpdate waits in a switch's tag, which every case comes after.
+func (r *VarClosure) DoUpdate(ctx context.Context, id string, config *State) (*State, error) {
+	databricks.Create(r.w)
+	switch databricks.WaitReadyErr() {
+	case nil:
+	}
+	return nil, nil
+}
+
+// TypeSwitchHeader waits in a type switch's init statement.
+type TypeSwitchHeader struct{ w *databricks.WorkspaceClient }
+
+func (r *TypeSwitchHeader) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	databricks.Create(r.w)
+	Progress(ctx, "id", config, "waiting")
+	switch err := databricks.WaitReadyErr(); err.(type) {
+	case nil:
+	}
+	return "id", nil, nil
+}
+
+// RecursiveClosure calls a closure that calls itself: the check must not loop.
+type RecursiveClosure struct{ w *databricks.WorkspaceClient }
+
+func (r *RecursiveClosure) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	var again func(n int)
+	again = func(n int) {
+		if n > 0 {
+			again(n - 1)
+		}
+	}
+	databricks.Create(r.w)
+	again(3)
+	return "id", nil, nil
+}
+
+// ClosureRunsBeforeProgress writes its waiting closure before the create and runs it after,
+// before any Progress call: it counts where it runs.
+type ClosureRunsBeforeProgress struct{ w *databricks.WorkspaceClient }
+
+func (r *ClosureRunsBeforeProgress) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	wait := func() { databricks.WaitReady() }
+	databricks.Create(r.w)
+	wait()
+	Progress(ctx, "id", config, "created")
+	databricks.Create(r.w)
+	return "id", nil, nil
+}
