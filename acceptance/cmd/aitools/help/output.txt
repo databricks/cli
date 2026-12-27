@@ -39,9 +39,10 @@ By default this installs the databricks plugin through each agent's own CLI
 (Claude Code, Codex, GitHub Copilot). Agents without a headless plugin install
 (Cursor, OpenCode, Antigravity, Pi, Gemini CLI, Goose, Kiro) get raw skill files, and so does a
 detected plugin agent whose CLI is not on PATH (for example a desktop or IDE
-install) and is not named with --agents, unless it already has the plugin,
-which is read from the agent's own plugin list or config. A named agent
-whose CLI is not on PATH fails; add --skills-only to give it skill files.
+install) or cannot run its plugin command, and is not named with --agents,
+unless it already has the plugin, which is read from the agent's own plugin
+list or config. A named agent whose CLI is not on PATH or cannot run its
+plugin command fails; add --skills-only to give it skill files.
 
 Escape hatches:
   --skills-only          Install raw skill files instead of the plugin (cannot be used with --path).
@@ -287,9 +288,10 @@ By default this installs the databricks plugin through each agent's own CLI
 (Claude Code, Codex, GitHub Copilot). Agents without a headless plugin install
 (Cursor, OpenCode, Antigravity, Pi, Gemini CLI, Goose, Kiro) get raw skill files, and so does a
 detected plugin agent whose CLI is not on PATH (for example a desktop or IDE
-install) and is not named with --agents, unless it already has the plugin,
-which is read from the agent's own plugin list or config. A named agent
-whose CLI is not on PATH fails; add --skills-only to give it skill files.
+install) or cannot run its plugin command, and is not named with --agents,
+unless it already has the plugin, which is read from the agent's own plugin
+list or config. A named agent whose CLI is not on PATH or cannot run its
+plugin command fails; add --skills-only to give it skill files.
 
 Escape hatches:
   --skills-only          Install raw skill files instead of the plugin (cannot be used with --path).

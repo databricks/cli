@@ -1,0 +1,1 @@
+* `databricks aitools install` now installs skill files for a detected coding agent whose CLI is on PATH but cannot run its `plugin` command, such as the `copilot` launcher in the VS Code terminal when GitHub Copilot CLI is not installed, instead of failing.
