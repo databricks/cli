@@ -306,32 +306,55 @@ const (
 	tableDeprecated = "deprecated"
 	// tableUnresolved: the field is read before the variables are resolved; a ${...} in it warns.
 	tableUnresolved = "unresolved"
+	// tableNoref: a ${...} in the field warns, with the rest of the line as the message.
+	tableNoref = "noref"
 )
 
 // parseTable parses a table line: //spec:<table> <paths> [detail]. It returns nil for another
 // comment.
 func parseTable(pos token.Position, file, text string) (*rule, error) {
 	directive, rest, _ := strings.Cut(strings.TrimPrefix(text, "//spec:"), " ")
-	if !strings.HasPrefix(text, "//spec:") || !slices.Contains([]string{tableReject, tableDeprecated, tableUnresolved}, directive) {
+	if !strings.HasPrefix(text, "//spec:") || !slices.Contains([]string{tableReject, tableDeprecated, tableUnresolved, tableNoref}, directive) {
 		return nil, nil
 	}
 	r := &rule{fn: directive, kind: kindCheck, table: directive, pos: pos, file: file, args: map[string]string{}}
-	paths := strings.TrimSpace(rest)
-	if directive == tableDeprecated {
-		var ok bool
-		paths, r.detail, ok = strings.Cut(paths, " ")
-		if !ok {
-			return nil, r.errorf("//spec:deprecated needs a path and what to do instead")
+	paths, message := splitTableLine(strings.TrimSpace(rest))
+	switch directive {
+	case tableDeprecated, tableNoref:
+		if message == "" {
+			return nil, r.errorf("//spec:%s needs a path and a message", directive)
+		}
+		r.detail = message
+	default:
+		if message != "" {
+			return nil, r.errorf("//spec:%s takes paths only: its message is general", directive)
 		}
 	}
 	var err error
 	if r.targets, err = expandAlternatives(paths); err != nil {
 		return nil, r.errorf("%v", err)
 	}
-	// An unresolved field is read as written: a reference there is what it reports.
-	if directive == tableUnresolved {
+	// The field is read as written: a reference there is what the line reports.
+	if directive == tableUnresolved || directive == tableNoref {
 		r.params = []param{{name: "raw", typ: "string"}}
 		r.args["raw"] = "value@raw"
 	}
 	return r, nil
+}
+
+// splitTableLine splits the paths of a table line from the message after them, at the first space
+// outside a {...} of alternatives.
+func splitTableLine(line string) (paths, message string) {
+	depth := 0
+	for i, c := range line {
+		switch {
+		case c == '{':
+			depth++
+		case c == '}':
+			depth--
+		case c == ' ' && depth == 0:
+			return line[:i], strings.TrimSpace(line[i+1:])
+		}
+	}
+	return line, ""
 }
