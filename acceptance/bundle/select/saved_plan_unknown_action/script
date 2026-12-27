@@ -1,0 +1,15 @@
+# A saved plan whose foo entry has an action the planner cannot have made, as after an edit.
+edited_plan() {
+    $CLI bundle plan -o json | jq '.plan["resources.jobs.foo"].action = "bogus"' > plan.json
+}
+
+edited_plan
+title "An entry --select leaves out is not checked"
+trace $CLI bundle deploy --plan plan.json --select bar
+
+edited_plan
+title "The whole plan is rejected before anything is applied"
+trace musterr $CLI bundle deploy --plan plan.json
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve

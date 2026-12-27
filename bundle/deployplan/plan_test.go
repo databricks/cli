@@ -2,9 +2,6 @@ package deployplan_test
 
 import (
 	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -506,24 +503,57 @@ func TestChangesHasIDChange(t *testing.T) {
 	}
 }
 
-// A saved plan whose change has a missing or unknown action is rejected before anything is applied:
-// read as a skip, it would fail only after the resources it depends on were updated.
-func TestLoadPlanFromFileRejectsUnknownChangeActions(t *testing.T) {
+// A saved plan with an entry or change the planner cannot have made is rejected before anything is
+// applied: read as a skip, or with its change ignored, it would fail, or replace the resource, only
+// after the resources it depends on were updated.
+func TestCheckActions(t *testing.T) {
+	update := func(changes deployplan.Changes) *deployplan.PlanEntry {
+		return &deployplan.PlanEntry{Action: deployplan.Update, Changes: changes}
+	}
 	for _, tt := range []struct {
 		name    string
-		action  string
+		entry   *deployplan.PlanEntry
 		wantErr string
 	}{
-		{name: "known", action: "update"},
-		{name: "missing", action: "", wantErr: `has an unknown action ""`},
-		{name: "old", action: "update_id", wantErr: `has an unknown action "update_id"`},
+		{
+			name:  "known",
+			entry: update(deployplan.Changes{"name": {Action: deployplan.Update}}),
+		},
+		{
+			name:    "change without an action",
+			entry:   update(deployplan.Changes{"name": {}}),
+			wantErr: `change name has an unknown action ""`,
+		},
+		{
+			name:    "change with an old action",
+			entry:   update(deployplan.Changes{"name": {Action: "update_id"}}),
+			wantErr: `change name has an unknown action "update_id"`,
+		},
+		{
+			// A field is skipped, updated or recreated: a delete of one would be ignored.
+			name:    "change with a resource action",
+			entry:   update(deployplan.Changes{"name": {Action: deployplan.Delete}}),
+			wantErr: `change name has an unknown action "delete"`,
+		},
+		{
+			name:    "null change",
+			entry:   update(deployplan.Changes{"name": nil}),
+			wantErr: "change name is empty",
+		},
+		{
+			name:    "entry without an action",
+			entry:   &deployplan.PlanEntry{},
+			wantErr: `plan entry resources.jobs.foo has an unknown action ""`,
+		},
+		{
+			name:    "null entry",
+			wantErr: "plan entry resources.jobs.foo is empty",
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "plan.json")
-			plan := fmt.Sprintf(`{"plan_version": %d, "plan": {"resources.jobs.foo": {"action": "update", "changes": {"name": {"action": %q}}}}}`, deployplan.NewPlanDirect().PlanVersion, tt.action)
-			require.NoError(t, os.WriteFile(path, []byte(plan), 0o600))
-
-			_, err := deployplan.LoadPlanFromFile(path)
+			plan := deployplan.NewPlanDirect()
+			plan.Plan["resources.jobs.foo"] = tt.entry
+			err := plan.CheckActions()
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
 			} else {

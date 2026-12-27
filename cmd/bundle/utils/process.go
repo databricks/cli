@@ -580,6 +580,13 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				}
 			}
 
+			// Before anything reads the entries, and after --select, so an entry it excludes is not
+			// checked.
+			if err := plan.CheckActions(); err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
+
 			// A plan saved by an older CLI was not checked when it was made.
 			if err := plan.CheckReferencesToDeleted(); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
