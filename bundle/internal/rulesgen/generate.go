@@ -553,6 +553,9 @@ type loop struct {
 	segs int // segments of the path up to and including the wildcard of this loop
 	key  string
 	elem string
+	// container is the map or the list; container[key] is the entry itself, which a rule on the
+	// entry reads and writes.
+	container string
 }
 
 func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
@@ -740,7 +743,7 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 			if st.ptr {
 				line(&head, "if %s == nil {\ncontinue\n}", elem)
 			}
-			loops = append(loops, loop{segs: st.segs, key: key, elem: elem})
+			loops = append(loops, loop{segs: st.segs, key: key, elem: elem, container: cur})
 			cur = elem
 		}
 		if len(nils) > 0 {
@@ -899,6 +902,9 @@ func (g *generator) access(f *configField, loops []loop) (string, []string) {
 	for _, l := range loops {
 		for j, st := range f.steps {
 			if st.field == "" && st.segs == l.segs {
+				if j == len(f.steps)-1 {
+					return l.container + "[" + l.key + "]", nil
+				}
 				cur, start = l.elem, j+1
 			}
 		}
