@@ -22,6 +22,9 @@
 // a wait just before an earlier return, whose path is not followed; a wait in a loop's condition;
 // a wait that ends a recovery helper (recover*), which counts as the write it recovers; and a wait
 // in a function literal that a call returns and something else runs (a recovery's create closure).
+// For the Progress rule, a closure passed by name, stored in a field, reassigned or parenthesized is
+// not followed, so a wait in it is missed; and a helper's callbacks count where the helper is
+// called, not where it runs them, which can report a wait that in fact comes after Progress.
 //
 // Usage, from the repository root: go run -modfile=tools/go.mod ./tools/checkwaits [package]
 package main
