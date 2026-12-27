@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/printer"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -57,6 +60,11 @@ type rule struct {
 	// function, which the generator writes for each of its fields; detail is the rest of the line.
 	table  string
 	detail string
+	// source is the function's signature and body, for finding two rules that are the same.
+	source string
+	// disable lists the commands the rule does not run in (//spec:disable): those that only
+	// read or remove a deployment, for checks of what they need not deploy.
+	disable []string
 	// sync: an effect that runs on the goroutine of the rules.
 	sync bool
 	// exact: the diagnostics get the locations of their own path only, not of the nearest field
@@ -92,8 +100,20 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 			return nil, nil, err
 		}
 		var fileRules []*rule
+		// Every //spec: comment is a table or entry line, or in the doc comment of a function.
+		used := map[token.Pos]bool{}
+		for _, decl := range f.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Doc != nil {
+				for _, c := range fn.Doc.List {
+					used[c.Pos()] = true
+				}
+			}
+		}
 		for _, cg := range f.Comments {
 			for _, c := range cg.List {
+				if strings.HasPrefix(c.Text, "//spec:") && !used[c.Pos()] && !isFileDirective(c.Text) {
+					return nil, nil, fmt.Errorf("%s: %s is not in the doc comment of a function", fset.Position(c.Pos()), strings.Fields(c.Text)[0])
+				}
 				if r, err := parseTable(fset.Position(c.Pos()), strings.TrimSuffix(name, ".go"), c.Text); r != nil || err != nil {
 					if err != nil {
 						return nil, nil, err
@@ -138,11 +158,33 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 			rules = append(rules, r)
 		}
 	}
+	// Two rules of a kind that do the same are one rule with both paths.
+	same := map[string]*rule{}
+	for _, r := range rules {
+		if r.source == "" {
+			continue
+		}
+		k := r.kind + " " + strings.Join(slices.Sorted(maps.Keys(r.args)), ",") + " " + r.source
+		var kSb168 strings.Builder
+		for _, name := range slices.Sorted(maps.Keys(r.args)) {
+			kSb168.WriteString(" " + name + "=" + r.args[name])
+		}
+		k += kSb168.String()
+		if prev := same[k]; prev != nil {
+			return nil, nil, r.errorf("does the same as %s: give one rule both paths", prev.fn)
+		}
+		same[k] = r
+	}
 	return rules, entries, nil
 }
 
 func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error) {
 	r := &rule{fn: fn.Name.Name, pos: fset.Position(fn.Pos()), file: file, args: map[string]string{}}
+	var src bytes.Buffer
+	if err := printer.Fprint(&src, fset, &ast.FuncLit{Type: fn.Type, Body: fn.Body}); err != nil {
+		return nil, err
+	}
+	r.source = src.String()
 	for _, c := range fn.Doc.List {
 		directive, ok := strings.CutPrefix(c.Text, "//spec:")
 		if !ok {
@@ -155,6 +197,17 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error
 				return nil, r.errorf("//spec:locations takes exact")
 			}
 			r.exact = true
+			continue
+		}
+		if kind == "disable" {
+			for c := range strings.SplitSeq(rest, ",") {
+				if c = strings.TrimSpace(c); c != "" {
+					r.disable = append(r.disable, c)
+				}
+			}
+			if len(r.disable) == 0 {
+				return nil, r.errorf("//spec:disable needs the commands")
+			}
 			continue
 		}
 		if kind == "arg" {
@@ -199,12 +252,21 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error
 				return nil, r.errorf("//spec:%s takes no path: it is named by its function", kind)
 			}
 		case kindOutput:
-			r.output = rest
+			// An output may name a path after its field: it is computed for each entry there.
+			var paths string
+			r.output, paths, _ = strings.Cut(rest, " ")
+			if paths = strings.TrimSpace(paths); paths != "" {
+				targets, err := expandAlternatives(paths)
+				if err != nil {
+					return nil, r.errorf("%v", err)
+				}
+				r.targets = targets
+			}
 		}
 	}
 	if r.kind == "" {
-		if len(r.args) > 0 {
-			return nil, r.errorf("//spec:arg without a kind directive")
+		if len(r.args) > 0 || len(r.disable) > 0 || r.exact {
+			return nil, r.errorf("//spec: directives without a kind directive")
 		}
 		return nil, nil
 	}
@@ -357,4 +419,11 @@ func splitTableLine(line string) (paths, message string) {
 		}
 	}
 	return line, ""
+}
+
+// isFileDirective reports whether text is a directive that stands on its own line: a table line
+// or an entry.
+func isFileDirective(text string) bool {
+	directive, _, _ := strings.Cut(strings.TrimPrefix(text, "//spec:"), " ")
+	return slices.Contains([]string{tableReject, tableDeprecated, tableUnresolved, tableNoref, "entry"}, directive)
 }

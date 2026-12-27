@@ -38,7 +38,7 @@ type schema struct {
 
 func newSchema() *schema {
 	s := &schema{byPath: map[string]*configField{}, byName: map[string][]string{}}
-	s.walk(reflect.TypeFor[config.Root](), nil, nil, map[reflect.Type]bool{})
+	s.walk(reflect.TypeFor[config.Root](), nil, nil, map[reflect.Type]int{})
 	for p := range s.byPath {
 		name := goName(p)
 		s.byName[name] = append(s.byName[name], p)
@@ -47,9 +47,11 @@ func newSchema() *schema {
 }
 
 // walk records the fields of struct t.
-func (s *schema) walk(t reflect.Type, segs []string, steps []step, onStack map[reflect.Type]bool) {
-	onStack[t] = true
-	defer delete(onStack, t)
+func (s *schema) walk(t reflect.Type, segs []string, steps []step, onStack map[reflect.Type]int) {
+	// A type that holds itself (a for_each_task holds a task) is walked twice on the way down: its
+	// nested level has paths, the one below that does not.
+	onStack[t]++
+	defer func() { onStack[t]-- }()
 	for f := range t.Fields() {
 		if !f.IsExported() {
 			continue
@@ -65,7 +67,7 @@ func (s *schema) walk(t reflect.Type, segs []string, steps []step, onStack map[r
 		}
 		fieldSteps := append(append([]step{}, steps...), step{field: f.Name, ptr: f.Type.Kind() == reflect.Pointer, segs: segCount})
 		if embedded {
-			if ft := deref(f.Type); ft.Kind() == reflect.Struct && !onStack[ft] {
+			if ft := deref(f.Type); ft.Kind() == reflect.Struct && onStack[ft] < 2 {
 				s.walk(ft, segs, fieldSteps, onStack)
 			}
 			continue
@@ -77,12 +79,12 @@ func (s *schema) walk(t reflect.Type, segs []string, steps []step, onStack map[r
 	}
 }
 
-func (s *schema) add(segs []string, steps []step, t reflect.Type, onStack map[reflect.Type]bool) {
+func (s *schema) add(segs []string, steps []step, t reflect.Type, onStack map[reflect.Type]int) {
 	p := pathString(segs)
 	s.byPath[p] = &configField{path: p, segs: segs, steps: steps, typ: t}
 	ft := deref(t)
 	switch {
-	case ft.Kind() == reflect.Struct && !onStack[ft]:
+	case ft.Kind() == reflect.Struct && onStack[ft] < 2:
 		s.walk(ft, segs, steps, onStack)
 	case ft.Kind() == reflect.Map && ft.Key().Kind() == reflect.String:
 		elem := ft.Elem()
