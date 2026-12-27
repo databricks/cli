@@ -43,6 +43,13 @@ import (
 // (stepName of the request) or jobs.foo/wal-1 (the node's first WAL line). Events of no node (the
 // lock, file sync, state uploads, the WAL's creation, header and removal, the changes of
 // .databricks as local-files-N) are deploy/<event>, and the first cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
+//
+// On cloud (by hand only, INVARIANT_CLOUD_SUITES in acceptance/invariant_test.go) the same code
+// runs with three differences (crashOptions): a real workspace can't be replayed, so each cut is a
+// deploy of its own in a new bundle, which a proxy makes die at the cut (cloudBackend); only node
+// writes count as events, since file uploads get errors the CLI retries; and only each node's first
+// write and first WAL line are cut. The end has no backend there, so only the engine state is
+// compared.
 func CrashedCreate(v Variant) {
 	runCrashed(v, nil)
 }
@@ -72,45 +79,100 @@ func runCrashed(v Variant, second func(v Variant)) {
 	// One resource at a time, so every run reaches the reference deploy's events in the same order,
 	// file uploads aside (see CrashedCreate).
 	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
-	if v.Cloud() {
-		runCrashedCloud(v, second)
-		return
-	}
 
-	ws := v.RecordNewWorkspace()
-	clearBundleDir(v)
-	v.RenderConfig()
+	var backend crashBackend
+	if v.Cloud() {
+		backend = newCloudBackend(v, second)
+	} else {
+		backend = newReplayBackend(v)
+	}
+	opts := backend.options()
 	reference := newEnd(v)
 	if second != nil {
 		deployAndNote(v, reference)
 		second(v)
 	}
-	timeline := recordTimeline(v, ws)
-
+	tl := recordDeploy(v, opts, -1)
 	reference.noteIDs(v)
 	VerifyNoDrift(v)
 	reference.capture(v)
+	backend.recorded(v, tl, reference)
 
-	for _, c := range timeline.cuts() {
+	cuts := tl.cuts()
+	if opts.sampleCuts {
+		cuts = sampleCuts(cuts)
+	}
+	for _, c := range cuts {
 		t.Run(c.name, func(t *testing.T) {
 			if rule := v.ExcludedBy("SUBTEST=" + c.name); rule != "" {
 				t.Skipf("excluded by EnvMatrixExclude.%s", rule)
 			}
-			runAfterCrash(v.WithT(t), timeline.recording, c, reference)
+			runAfterCrash(v.WithT(t), backend, c, reference)
 		})
 	}
-
-	// The harness destroys the bundle at the end, in the reference workspace: give it the
-	// reference's local files back.
-	restoreLocalFiles(v, timeline.endFiles)
+	backend.finish(v)
 }
 
-func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *end) {
+// crashBackend is how the backend gets to a cut: the one step in which the crashed suites differ
+// between the fake server (replayBackend) and a real workspace (cloudBackend).
+type crashBackend interface {
+	options() crashOptions
+	// recorded is told the reference deploy's timeline and end once the end is captured.
+	recorded(v Variant, tl *timeline, reference *end)
+	// reachCut makes the backend what a process that died at c left, and returns the timeline of
+	// the deploy that died there, whose events give the WAL and the local files at the cut, and the
+	// end to note the run's ids in.
+	reachCut(v Variant, c crashCut) (*timeline, *end)
+	// finish leaves v with the workspace and the local files the harness cleans up after the suite.
+	finish(v Variant)
+}
+
+// crashOptions are what the crashed suites do differently on cloud.
+type crashOptions struct {
+	// recording is the recorded fake workspace the deploys run in: its recording orders the events.
+	// Without one (on cloud) the events are ordered as they come, only node writes and WAL changes
+	// count, and a node write sent again right after itself is a retry, not an event: the workspace
+	// answers file uploads with errors the CLI retries, so their number differs between runs.
+	recording *testserver.FakeWorkspace
+	// sampleCuts runs only the cuts after each node's first write and first WAL line (sampleCuts).
+	sampleCuts bool
+}
+
+// replayBackend rebuilds a cut on a new fake server: the reference's recording replayed up to the
+// cut, reads included. The replay is deterministic, so the reference's events give the WAL and the
+// local files.
+type replayBackend struct {
+	ws        *testserver.FakeWorkspace
+	reference *timeline
+}
+
+func newReplayBackend(v Variant) *replayBackend {
+	ws := v.RecordNewWorkspace()
+	clearBundleDir(v)
+	v.RenderConfig()
+	return &replayBackend{ws: ws}
+}
+
+func (b *replayBackend) options() crashOptions { return crashOptions{recording: b.ws} }
+
+func (b *replayBackend) recorded(_ Variant, tl *timeline, _ *end) { b.reference = tl }
+
+func (b *replayBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
+	v.UseReplayedWorkspace(b.reference.recording, b.reference.requestsAt(c))
+	return b.reference, newEnd(v)
+}
+
+// finish gives the harness, which destroys the bundle at the end in the reference workspace, the
+// reference's local files back.
+func (b *replayBackend) finish(v Variant) { restoreLocalFiles(v, b.reference.endFiles) }
+
+func runAfterCrash(v Variant, backend crashBackend, c crashCut, reference *end) {
 	t := v.T()
-	v.UseReplayedWorkspace(rec, c.requests)
-	restoreLocalFiles(v, c.files)
+	tl, got := backend.reachCut(v, c)
+	wal, files := tl.at(t, c)
+	restoreLocalFiles(v, files)
 	store := dstate.NewMemoryWALStore()
-	for path, data := range c.wal {
+	for path, data := range wal {
 		require.NoError(t, store.WriteFile(path, data))
 	}
 	v.SetWALStore(store)
@@ -118,14 +180,13 @@ func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *e
 	stdout, stderr, err := v.RunCLI("bundle", "deploy", "--force-lock", "--auto-approve")
 	AssertNoPanicOrInternalError(t, stdout+stderr, err)
 	require.NoErrorf(t, err, "the deploy after the crash failed:\n%s%s", stdout, stderr)
-	got := newEnd(v)
 	got.noteIDs(v)
 	VerifyNoDrift(v)
 	got.capture(v)
 	assertSameEnd(t, reference, got)
 }
 
-// timeline is the reference deploy's events, in order.
+// timeline is a deploy's events, in order.
 type timeline struct {
 	recording testserver.Recording
 	events    []timelineEvent
@@ -136,7 +197,8 @@ type timeline struct {
 
 type timelineEvent struct {
 	name string
-	// requests is how many requests the workspace had handled when the event happened.
+	// requests is how many requests the workspace had handled when the event happened, or with
+	// no recording (crashOptions), how many node writes.
 	requests int
 	// wal is the WAL change of a WAL event, nil for the others.
 	wal *walChange
@@ -153,24 +215,86 @@ type walChange struct {
 	remove bool
 }
 
-// crashCut is what a process that died between two events left.
+// crashCut is a point between two events where the process died, named after the event before it.
 type crashCut struct {
-	// name is the name of the event before the cut.
 	name string
-	// requests is how many of the recording's requests the backend handled.
-	requests int
-	// wal holds the WALs by path.
-	wal   map[string][]byte
-	files map[string][]byte
+	// after is the event before the cut, nil at the start.
+	after *timelineEvent
+	// crashCounts counts the events before the cut.
+	crashCounts
+}
+
+// crashCounts counts a deploy's events by kind. The counts of the events before a cut tell the cut
+// apart from every other: each event adds one.
+type crashCounts struct {
+	writes, walChanges, localChanges int
+}
+
+func (n *crashCounts) add(e timelineEvent) {
+	switch {
+	case e.localFiles:
+		n.localChanges++
+	case e.wal != nil:
+		n.walChanges++
+	default:
+		n.writes++
+	}
 }
 
 // cuts returns a cut before every event and one after the last.
 func (tl *timeline) cuts() []crashCut {
-	wal := map[string][]byte{}
-	name, files := "deploy/start", tl.startFiles
-	var cuts []crashCut
-	for _, e := range tl.events {
-		cuts = append(cuts, crashCut{name: name, requests: e.requests, wal: maps.Clone(wal), files: files})
+	cuts := []crashCut{{name: "deploy/start"}}
+	var n crashCounts
+	for i := range tl.events {
+		n.add(tl.events[i])
+		cuts = append(cuts, crashCut{name: tl.events[i].name, after: &tl.events[i], crashCounts: n})
+	}
+	return cuts
+}
+
+// sampleCuts returns the cuts right after each node's first write and first WAL line.
+func sampleCuts(cuts []crashCut) []crashCut {
+	var out []crashCut
+	seen := map[string]bool{}
+	for _, c := range cuts {
+		if c.after == nil || c.after.localFiles {
+			continue
+		}
+		node, event, _ := strings.Cut(c.name, "/")
+		kind := "write"
+		if c.after.wal != nil {
+			kind = "wal"
+		}
+		if node == "deploy" || seen[node+"/"+kind] || (kind == "wal" && !strings.HasPrefix(event, "wal-")) {
+			continue
+		}
+		seen[node+"/"+kind] = true
+		out = append(out, c)
+	}
+	return out
+}
+
+// requestsAt returns how many of the recording's requests the backend handled at c: those before
+// the event after the cut.
+func (tl *timeline) requestsAt(c crashCut) int {
+	if i := c.writes + c.walChanges + c.localChanges; i < len(tl.events) {
+		return tl.events[i].requests
+	}
+	return len(tl.recording.Requests)
+}
+
+// at returns the WALs, by path, and the local files a process that died at c left: the WAL lines
+// written so far, and the local files right after the event before the cut.
+func (tl *timeline) at(t *testing.T, c crashCut) (map[string][]byte, map[string][]byte) {
+	wal, files := map[string][]byte{}, tl.startFiles
+	var n crashCounts
+	for i, e := range tl.events {
+		if n == c.crashCounts {
+			return wal, files
+		}
+		n.add(e)
+		require.Truef(t, n.writes <= c.writes && n.walChanges <= c.walChanges && n.localChanges <= c.localChanges,
+			"event %d: the deploy got to the cut's events in another order than the reference:%s", i, tl.describe())
 		switch {
 		case e.wal == nil:
 		case e.wal.remove:
@@ -178,56 +302,84 @@ func (tl *timeline) cuts() []crashCut {
 		default:
 			wal[e.wal.path] = append(wal[e.wal.path], e.wal.data...)
 		}
-		name, files = e.name, e.files
+		files = e.files
 	}
-	return append(cuts, crashCut{name: name, requests: len(tl.recording.Requests), wal: wal, files: files})
+	require.Equalf(t, c.crashCounts, n, "the deploy stopped before the cut:%s", tl.describe())
+	return wal, files
 }
 
-// recordTimeline runs the reference deploy in ws and returns its timeline.
-func recordTimeline(v Variant, ws *testserver.FakeWorkspace) *timeline {
+func (tl *timeline) describe() string {
+	var b strings.Builder
+	for i, e := range tl.events {
+		fmt.Fprintf(&b, "\n%d %s", i, e.name)
+	}
+	return b.String()
+}
+
+// recordDeploy runs a deploy and returns its timeline. With limit >= 0 the process dies after
+// limit writes: the next write and every request after it fail, so that no state upload lets the
+// next deploy pull the finished state instead of recovering.
+func recordDeploy(v Variant, opts crashOptions, limit int) *timeline {
 	t := v.T()
-	r := &timelineRecorder{v: v, ws: ws}
+	ws := opts.recording
+	r := &timelineRecorder{v: v, ws: ws, limit: limit}
 	store := dstate.NewMemoryWALStore()
 	v.SetWALStore(&recordingWALStore{WALStore: store, recorder: r})
 	faults := v.RequestFaults()
 	faults.SetInterceptor(r)
-	start := len(ws.Recording().Requests)
+	start := 0
+	if ws != nil {
+		start = len(ws.Recording().Requests)
+	}
 	startFiles := snapshotLocalFiles(v)
-	v.MustCLI("bundle", "deploy", "--auto-approve")
+	if limit < 0 {
+		v.MustCLI("bundle", "deploy", "--auto-approve")
+	} else {
+		stdout, stderr, err := v.RunCLI("bundle", "deploy", "--auto-approve")
+		AssertNoPanicOrInternalError(t, stdout+stderr, err)
+	}
 	faults.SetInterceptor(nil)
 	v.SetWALStore(store)
 
-	tl := &timeline{recording: ws.Recording(), startFiles: startFiles, endFiles: snapshotLocalFiles(v)}
+	tl := &timeline{startFiles: startFiles, endFiles: snapshotLocalFiles(v)}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var writes []timelineEvent
-	for i, req := range tl.recording.Requests[start:] {
-		if isWrite(req) {
-			writes = append(writes, timelineEvent{requests: start + i})
+	writes := r.writes
+	if ws == nil {
+		tl.recording = testserver.Recording{Requests: r.requests}
+	} else {
+		tl.recording = ws.Recording()
+		var positions []int
+		for i, req := range tl.recording.Requests[start:] {
+			if isWrite(req) {
+				positions = append(positions, start+i)
+			}
 		}
-	}
-	require.Lenf(t, r.writeFiles, len(writes), "the workspace recorded another number of writes than the deploy sent:\n%s", formatRequests(tl.recording.Requests[start:]))
-	// Concurrent writes (file uploads) reach the interceptor in another order than the workspace
-	// handled them, so a write may get a neighbor's snapshot. The local files don't change while
-	// files upload, so the snapshots are equal.
-	for i := range writes {
-		writes[i].files = r.writeFiles[i]
+		require.Lenf(t, writes, len(positions), "the workspace recorded another number of writes than the deploy sent:\n%s", formatRequests(tl.recording.Requests[start:]))
+		// Concurrent writes (file uploads) reach the interceptor in another order than the workspace
+		// handled them, so a write may get a neighbor's snapshot. The local files don't change while
+		// files upload, so the snapshots are equal.
+		for i := range writes {
+			writes[i].requests = positions[i]
+		}
 	}
 	// A WAL change made when the workspace had handled n requests comes before the write that
 	// was the workspace's request n.
-	events := append(r.walEvents, writes...)
+	events := slices.Concat(r.walEvents, writes)
 	slices.SortStableFunc(events, func(a, b timelineEvent) int { return a.requests - b.requests })
 	// Each event's snapshot is taken just before it and the event changes no local files, so two
-	// snapshots that differ mark a change of the local files between their events.
+	// snapshots that differ mark a change of the local files between their events. Without a
+	// recording they are no events: a cut deploy must reach the reference's events in the same
+	// order, and when the local files change relative to node writes may differ between cloud runs.
 	files := startFiles
 	for _, e := range events {
-		if !sameFiles(files, e.files) {
+		if ws != nil && !sameFiles(files, e.files) {
 			tl.events = append(tl.events, timelineEvent{requests: e.requests, localFiles: true, files: e.files})
 		}
 		tl.events = append(tl.events, e)
 		files = e.files
 	}
-	if !sameFiles(files, tl.endFiles) {
+	if ws != nil && !sameFiles(files, tl.endFiles) {
 		tl.events = append(tl.events, timelineEvent{requests: len(tl.recording.Requests), localFiles: true, files: tl.endFiles})
 	}
 	tl.nameEvents(pathNormalizer(v.UniqueName()))
@@ -304,26 +456,52 @@ func isWrite(r testserver.RecordedRequest) bool {
 	return r.Method != http.MethodGet && r.Method != http.MethodHead
 }
 
-// timelineRecorder notes each event of the reference deploy with the local files just before it.
-// As the RequestInterceptor it sees each write before the backend handles it.
+// timelineRecorder notes each event of a deploy with the local files just before it. As the
+// RequestInterceptor it sees each write before the backend handles it.
 type timelineRecorder struct {
 	mu sync.Mutex
 	v  Variant
+	// ws is crashOptions.recording.
 	ws *testserver.FakeWorkspace
-	// writeFiles are the local files at each write, in the order the writes came.
-	writeFiles []map[string][]byte
-	walEvents  []timelineEvent
-	last       map[string][]byte
+	// limit is how many writes get through, or -1 for all (recordDeploy).
+	limit int
+	// writes are the counted writes, in the order they came, and requests their requests.
+	writes    []timelineEvent
+	requests  []testserver.RecordedRequest
+	walEvents []timelineEvent
+	last      map[string][]byte
+	failed    bool
 }
 
 func (r *timelineRecorder) FaultKind(req testserver.RecordedRequest) string {
+	r.mu.Lock()
+	failed := r.failed
+	r.mu.Unlock()
+	if failed {
+		return lastingFault
+	}
 	if !isWrite(req) {
 		return ""
 	}
 	files := snapshotLocalFiles(r.v)
 	r.mu.Lock()
-	r.writeFiles = append(r.writeFiles, r.dedupe(files))
-	r.mu.Unlock()
+	defer r.mu.Unlock()
+	if r.ws == nil {
+		// The SDK sends a write again after a transient error, and that is no new event. It is
+		// checked first, so a cut lets the retries of its last write through.
+		if n := len(r.requests); req.Resource != "" && n > 0 && r.requests[n-1].Key == req.Key && bytes.Equal(r.requests[n-1].Body, req.Body) {
+			return ""
+		}
+	}
+	if r.limit >= 0 && len(r.writes) >= r.limit {
+		r.failed = true
+		return lastingFault
+	}
+	if r.ws == nil && req.Resource == "" {
+		return ""
+	}
+	r.writes = append(r.writes, timelineEvent{requests: len(r.writes), files: r.dedupe(files)})
+	r.requests = append(r.requests, req)
 	return ""
 }
 
@@ -341,21 +519,22 @@ func (r *timelineRecorder) Responded(testserver.RecordedRequest) {}
 
 func (r *timelineRecorder) noteWAL(change walChange) {
 	files := snapshotLocalFiles(r.v)
-	requests := len(r.ws.Recording().Requests)
+	requests := 0
+	if r.ws != nil {
+		requests = len(r.ws.Recording().Requests)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.ws == nil {
+		requests = len(r.writes)
+	}
 	r.walEvents = append(r.walEvents, timelineEvent{requests: requests, wal: &change, files: r.dedupe(files)})
 }
 
 // recordingWALStore reports every WAL change to recorder.
 type recordingWALStore struct {
 	dstate.WALStore
-	recorder walRecorder
-}
-
-// walRecorder is told of each WAL change: timelineRecorder for the replayed cuts, cloudRun on cloud.
-type walRecorder interface {
-	noteWAL(change walChange)
+	recorder *timelineRecorder
 }
 
 func (s *recordingWALStore) Create(path string) (io.WriteCloser, error) {
@@ -381,7 +560,7 @@ func (s *recordingWALStore) WriteFile(path string, _ []byte) error {
 type recordingWALWriter struct {
 	io.WriteCloser
 	path     string
-	recorder walRecorder
+	recorder *timelineRecorder
 }
 
 func (w *recordingWALWriter) Write(p []byte) (int, error) {
