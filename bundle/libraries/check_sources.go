@@ -3,7 +3,6 @@ package libraries
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -18,9 +17,9 @@ import (
 // files, directories and files it can't open. Deploy runs it before artifacts.CleanUp,
 // which deletes the files the deployed resources still use, so a bad path fails the
 // deploy with nothing deleted. Build catches missing wheels and jars, but not a bad
-// code_source_path or a file removed after "bundle plan". [CheckSameNameUploads], which
-// runs next to it, compares the files that exist and leaves unreadable ones to the
-// upload, which only runs after the cleanup.
+// code_source_path or a file removed after "bundle plan". [CheckSameNameUploads] runs
+// right after it and compares only files that can be read; the unreadable ones are
+// reported here.
 func CheckSources(libs map[string][]LocationToUpdate) bundle.Mutator {
 	return &checkSources{libs: libs}
 }
@@ -36,14 +35,11 @@ func (c *checkSources) Name() string {
 func (c *checkSources) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	for _, source := range slices.Sorted(maps.Keys(c.libs)) {
-		summary := checkSource(source, displayLibraryPath(b, source))
-		if summary == "" {
+		ds := checkSource(source, displayLibraryPath(b, source))
+		if len(ds) == 0 {
 			continue
 		}
-		d := diag.Diagnostic{
-			Severity: diag.Error,
-			Summary:  summary,
-		}
+		d := ds[0]
 		seen := make(map[string]bool)
 		for _, l := range c.libs[source] {
 			// Glob matches and the default files entry of an artifact have no
@@ -63,22 +59,22 @@ func (c *checkSources) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	return diags
 }
 
-// checkSource returns why the upload could not read source, or "" if it can.
-func checkSource(source, display string) string {
+// checkSource reports why the upload could not read source, or nothing if it can.
+func checkSource(source, display string) diag.Diagnostics {
 	f, err := os.Open(source)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "file doesn't exist " + display
+		return diag.Errorf("file doesn't exist %s", display)
 	}
 	if err != nil {
-		return fmt.Sprintf("unable to open %s: %s", display, errors.Unwrap(err))
+		return diag.Errorf("unable to open %s: %s", display, errors.Unwrap(err))
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return fmt.Sprintf("unable to read %s: %s", display, err)
+		return diag.Errorf("unable to read %s: %s", display, err)
 	}
 	if info.IsDir() {
-		return display + " is a directory, expected a file"
+		return diag.Errorf("%s is a directory, expected a file", display)
 	}
-	return ""
+	return nil
 }
