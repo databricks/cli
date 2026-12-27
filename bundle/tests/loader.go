@@ -3,9 +3,8 @@ package config_tests
 import (
 	"testing"
 
-	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
-
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/libs/diag"
@@ -48,7 +47,7 @@ func loadTargetWithDiags(t *testing.T, path, env string) (*bundle.Bundle, diag.D
 		resourcemutator.MergeJobTasks(),
 		resourcemutator.MergePipelineClusters(),
 		resourcemutator.MergeApps(),
-		resourcemutator.ModelServingEndpointFixups(),
+		bundle.RulesStep("rules.Fixups", rules.Fixups),
 	))
 	return b, diags
 }
