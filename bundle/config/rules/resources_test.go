@@ -9,23 +9,23 @@ import (
 )
 
 // Without an instance pool, the driver pool is cleared: the driver uses a pool only with the workers.
-func TestModifyRequestOnInstancePoolWithoutPoolClearsDriverPool(t *testing.T) {
+func TestInstancePoolFixupsWithoutPoolClearsDriverPool(t *testing.T) {
 	c := &compute.ClusterSpec{DriverInstancePoolId: "driver-pool", NodeTypeId: "i3.xlarge"}
-	modifyRequestOnInstancePool(c)
+	instancePoolFixups(c)
 	assert.Empty(t, c.DriverInstancePoolId)
 	assert.Equal(t, "i3.xlarge", c.NodeTypeId)
 }
 
 // With a pool, the Azure and GCP attributes are reset to what the pool allows. Acceptance tests
 // cover the AWS attributes and the node types only.
-func TestModifyRequestOnInstancePoolResetsAzureAndGcpAttributes(t *testing.T) {
+func TestInstancePoolFixupsResetsAzureAndGcpAttributes(t *testing.T) {
 	c := &compute.ClusterSpec{
 		InstancePoolId:    "pool",
 		EnableElasticDisk: true,
 		AzureAttributes:   &compute.AzureAttributes{Availability: compute.AzureAvailabilityOnDemandAzure},
 		GcpAttributes:     &compute.GcpAttributes{GoogleServiceAccount: "sa", ZoneId: "us-central1-a"},
 	}
-	modifyRequestOnInstancePool(c)
+	instancePoolFixups(c)
 	assert.Equal(t, &compute.AzureAttributes{}, c.AzureAttributes)
 	assert.Equal(t, &compute.GcpAttributes{GoogleServiceAccount: "sa"}, c.GcpAttributes)
 	assert.False(t, c.EnableElasticDisk)
@@ -33,14 +33,16 @@ func TestModifyRequestOnInstancePoolResetsAzureAndGcpAttributes(t *testing.T) {
 
 // Only job clusters get the workers forced: a task's cluster is sent as it is written.
 func TestTaskAndJobClusterFixupsDifferInNumWorkers(t *testing.T) {
-	task := jobTaskClusterFixups(&compute.ClusterSpec{})
+	task := &compute.ClusterSpec{}
+	instancePoolFixups(task)
 	assert.NotContains(t, task.ForceSendFields, "NumWorkers")
 
-	jobCluster := jobClusterFixups(&compute.ClusterSpec{})
+	jobCluster := &compute.ClusterSpec{}
+	jobClusterFixups(jobCluster)
 	assert.Equal(t, []string{"NumWorkers"}, jobCluster.ForceSendFields)
 }
 
-func TestInitializeNumWorkers(t *testing.T) {
+func TestJobClusterNumWorkers(t *testing.T) {
 	tcases := []struct {
 		name   string
 		spec   compute.ClusterSpec
@@ -54,7 +56,7 @@ func TestInitializeNumWorkers(t *testing.T) {
 	for _, tcase := range tcases {
 		t.Run(tcase.name, func(t *testing.T) {
 			c := tcase.spec
-			initializeNumWorkers(&c)
+			jobClusterFixups(&c)
 			assert.Equal(t, tcase.expect, c.ForceSendFields)
 		})
 	}
@@ -77,7 +79,7 @@ func TestServedModelsToEntitiesLeavesBothSetUnchanged(t *testing.T) {
 		ServedModels:   []serving.ServedModelInput{{ModelName: "m"}},
 		ServedEntities: []serving.ServedEntityInput{{EntityName: "e"}},
 	}
-	out := servedModelsToEntities(value)
-	assert.Len(t, out.ServedModels, 1)
-	assert.Len(t, out.ServedEntities, 1)
+	servedModelsToEntities(value)
+	assert.Len(t, value.ServedModels, 1)
+	assert.Len(t, value.ServedEntities, 1)
 }

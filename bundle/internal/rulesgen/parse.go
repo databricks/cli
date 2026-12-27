@@ -53,9 +53,10 @@ type rule struct {
 	second string
 	// inPlace: a rewrite that returns no value changes its field through a pointer to it.
 	inPlace bool
-	// reject: a //spec:reject line, a check with no function: each of its fields is an error when
-	// set.
-	reject bool
+	// table is the directive of a table line (reject, deprecated, unresolved): a check with no
+	// function, which the generator writes for each of its fields; detail is the rest of the line.
+	table  string
+	detail string
 	// sync: an effect that runs on the goroutine of the rules.
 	sync bool
 	// exact: the diagnostics get the locations of their own path only, not of the nearest field
@@ -93,10 +94,9 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 		var fileRules []*rule
 		for _, cg := range f.Comments {
 			for _, c := range cg.List {
-				if rest, ok := strings.CutPrefix(c.Text, "//spec:reject "); ok {
-					r := &rule{fn: "reject", kind: kindCheck, reject: true, pos: fset.Position(c.Pos()), file: strings.TrimSuffix(name, ".go"), args: map[string]string{}}
-					if r.targets, err = expandAlternatives(strings.TrimSpace(rest)); err != nil {
-						return nil, nil, r.errorf("%v", err)
+				if r, err := parseTable(fset.Position(c.Pos()), strings.TrimSuffix(name, ".go"), c.Text); r != nil || err != nil {
+					if err != nil {
+						return nil, nil, err
 					}
 					fileRules = append(fileRules, r)
 					continue
@@ -296,4 +296,42 @@ func expandAlternatives(s string) ([]string, error) {
 		out = append(out, rest...)
 	}
 	return out, nil
+}
+
+// The table lines: checks that the generator writes for each field, with general messages.
+const (
+	// tableReject: the CLI sets the field; a value in the configuration is an error.
+	tableReject = "reject"
+	// tableDeprecated: the field is deprecated; a value warns, with the rest of the line as detail.
+	tableDeprecated = "deprecated"
+	// tableUnresolved: the field is read before the variables are resolved; a ${...} in it warns.
+	tableUnresolved = "unresolved"
+)
+
+// parseTable parses a table line: //spec:<table> <paths> [detail]. It returns nil for another
+// comment.
+func parseTable(pos token.Position, file, text string) (*rule, error) {
+	directive, rest, _ := strings.Cut(strings.TrimPrefix(text, "//spec:"), " ")
+	if !strings.HasPrefix(text, "//spec:") || !slices.Contains([]string{tableReject, tableDeprecated, tableUnresolved}, directive) {
+		return nil, nil
+	}
+	r := &rule{fn: directive, kind: kindCheck, table: directive, pos: pos, file: file, args: map[string]string{}}
+	paths := strings.TrimSpace(rest)
+	if directive == tableDeprecated {
+		var ok bool
+		paths, r.detail, ok = strings.Cut(paths, " ")
+		if !ok {
+			return nil, r.errorf("//spec:deprecated needs a path and what to do instead")
+		}
+	}
+	var err error
+	if r.targets, err = expandAlternatives(paths); err != nil {
+		return nil, r.errorf("%v", err)
+	}
+	// An unresolved field is read as written: a reference there is what it reports.
+	if directive == tableUnresolved {
+		r.params = []param{{name: "raw", typ: "string"}}
+		r.args["raw"] = "value@raw"
+	}
+	return r, nil
 }

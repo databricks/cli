@@ -17,73 +17,48 @@ import (
 
 // The rules of resources that are not presets: fixups, and checks of keys and fields.
 
-//spec:rewrite resources.jobs.*.tasks[*].new_cluster
-func jobTaskClusterFixups(value *compute.ClusterSpec) *compute.ClusterSpec {
-	modifyRequestOnInstancePool(value)
-	return value
-}
-
-// Copied from
-// https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb130def431b3fadd9fd533c463e8d4813b/jobs/resource_job.go#L1016
-//
-//spec:rewrite resources.jobs.*.job_clusters[*].new_cluster
-func jobClusterFixups(value *compute.ClusterSpec) *compute.ClusterSpec {
-	modifyRequestOnInstancePool(value)
-	initializeNumWorkers(value)
-	return value
-}
-
-// The fixup changes the cluster in place: the rule's entry is not written back to the map.
-//
-//spec:rewrite resources.clusters.*
-func clusterFixups(value *resources.Cluster) *resources.Cluster {
-	modifyRequestOnInstancePool(&value.ClusterSpec)
-	return value
-}
-
 // Copied from
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/resource_cluster.go
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/clusters_api.go#L440
-func modifyRequestOnInstancePool(c *compute.ClusterSpec) {
+//
+//spec:rewrite resources.jobs.*.tasks[*].new_cluster
+func instancePoolFixups(value *compute.ClusterSpec) {
 	// Instance profile id does not exist or not set
-	if c.InstancePoolId == "" {
+	if value.InstancePoolId == "" {
 		// Worker must use an instance pool if driver uses an instance pool,
 		// therefore empty the computed value for driver instance pool.
-		c.DriverInstancePoolId = ""
+		value.DriverInstancePoolId = ""
 		return
 	}
-	if c.AwsAttributes != nil {
+	if value.AwsAttributes != nil {
 		// Reset AwsAttributes
-		awsAttributes := compute.AwsAttributes{
-			InstanceProfileArn: c.AwsAttributes.InstanceProfileArn,
-		}
-		c.AwsAttributes = &awsAttributes
+		value.AwsAttributes = &compute.AwsAttributes{InstanceProfileArn: value.AwsAttributes.InstanceProfileArn}
 	}
-	if c.AzureAttributes != nil {
-		c.AzureAttributes = &compute.AzureAttributes{}
+	if value.AzureAttributes != nil {
+		value.AzureAttributes = &compute.AzureAttributes{}
 	}
-	if c.GcpAttributes != nil {
-		gcpAttributes := compute.GcpAttributes{
-			GoogleServiceAccount: c.GcpAttributes.GoogleServiceAccount,
-		}
-		c.GcpAttributes = &gcpAttributes
+	if value.GcpAttributes != nil {
+		value.GcpAttributes = &compute.GcpAttributes{GoogleServiceAccount: value.GcpAttributes.GoogleServiceAccount}
 	}
-	c.EnableElasticDisk = false
-	c.NodeTypeId = ""
-	c.DriverNodeTypeId = ""
+	value.EnableElasticDisk = false
+	value.NodeTypeId = ""
+	value.DriverNodeTypeId = ""
 }
 
-func initializeNumWorkers(c *compute.ClusterSpec) {
-	if c.Autoscale != nil {
-		return
+// A job cluster without autoscale sends num_workers, also when it is 0. Copied from
+// https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb130def431b3fadd9fd533c463e8d4813b/jobs/resource_job.go#L1016
+//
+//spec:rewrite resources.jobs.*.job_clusters[*].new_cluster
+func jobClusterFixups(value *compute.ClusterSpec) {
+	instancePoolFixups(value)
+	if value.Autoscale == nil && value.NumWorkers == 0 && !slices.Contains(value.ForceSendFields, "NumWorkers") {
+		value.ForceSendFields = append(value.ForceSendFields, "NumWorkers")
 	}
-	if c.NumWorkers != 0 {
-		return
-	}
-	if slices.Contains(c.ForceSendFields, "NumWorkers") {
-		return
-	}
-	c.ForceSendFields = append(c.ForceSendFields, "NumWorkers")
+}
+
+//spec:rewrite resources.clusters.*
+func clusterFixups(value *resources.Cluster) {
+	instancePoolFixups(&value.ClusterSpec)
 }
 
 // servedModelsDeprecated warns about served_models, unless the endpoint also sets served_entities:
@@ -116,16 +91,15 @@ func servedModelsAndEntities(models []serving.ServedModelInput, entities []servi
 // plan reads instead. An endpoint that sets both is an error, and is left as it is.
 //
 //spec:rewrite resources.model_serving_endpoints.*.config
-func servedModelsToEntities(value *serving.EndpointCoreConfigInput) *serving.EndpointCoreConfigInput {
+func servedModelsToEntities(value *serving.EndpointCoreConfigInput) {
 	if len(value.ServedModels) == 0 || len(value.ServedEntities) > 0 {
-		return value
+		return
 	}
 	value.ServedEntities = make([]serving.ServedEntityInput, len(value.ServedModels))
 	for i, model := range value.ServedModels {
 		value.ServedEntities[i] = servedModelToServedEntity(model)
 	}
 	value.ServedModels = nil
-	return value
 }
 
 func servedModelToServedEntity(model serving.ServedModelInput) serving.ServedEntityInput {
@@ -200,18 +174,14 @@ func pipelineDevelopmentDeprecated(value, written bool, presetsPipelinesDevelopm
 	if !written {
 		return nil
 	}
-	diags := diag.Diagnostics{{
-		Severity: diag.Warning,
-		Summary:  `The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.`,
-	}}
+	diags := warning(`The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.`, "")
 	// The preset overwrites YAML values with true, so a false here was set by a Python mutator
 	// after the preset ran. "bundle run" still sends development: true.
 	if config.IsExplicitlyEnabled(presetsPipelinesDevelopment) && !value {
-		diags = diags.Append(diag.Diagnostic{
-			Severity: diag.Warning,
-			Summary:  `The "development: false" set by a Python mutator is ignored when running the pipeline. "bundle run" uses development mode from "mode: development" instead.`,
-			Detail:   `To run this pipeline in production, set "presets.pipelines_development: false" on the target.`,
-		})
+		diags = diags.Extend(warning(
+			`The "development: false" set by a Python mutator is ignored when running the pipeline. "bundle run" uses development mode from "mode: development" instead.`,
+			`To run this pipeline in production, set "presets.pipelines_development: false" on the target.`,
+		))
 	}
 	return diags
 }

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/databricks/cli/libs/auth"
 )
 
 // binding is where the value of a parameter comes from.
@@ -856,10 +858,8 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 		}
 	case kindCheck:
 		w.WriteString(a.effects)
-		if r.reject {
-			key := n.target.segs[len(n.target.segs)-1]
-			line(w, "if %s != %s {\ndiags = diags.Extend(placeAt(r, %s, diag.Diagnostics{{Severity: diag.Error, Summary: %q}}))\n}",
-				target, g.zero(n.target.typ), g.pathExpr(n.target, loops), key+" must not be set in bundle configuration: the CLI sets it")
+		if r.table != "" {
+			g.emitTable(w, n, target, loops, a.exprs)
 		} else if n.target == nil {
 			line(w, "diags = diags.Extend(%s)", call)
 		} else {
@@ -883,6 +883,27 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 		line(w, "if diags.HasError() {\nreturn diags\n}")
 	}
 	return nil
+}
+
+// emitTable writes the check of a table line on its field.
+func (g *generator) emitTable(w *bytes.Buffer, n *node, target string, loops []loop, exprs []string) {
+	r := n.rule
+	key := n.target.segs[len(n.target.segs)-1]
+	cond := target + " != " + g.zero(n.target.typ)
+	severity, summary, detail := "diag.Error", key+" must not be set in bundle configuration: the CLI sets it", ""
+	switch r.table {
+	case tableDeprecated:
+		severity, summary, detail = "diag.Warning", key+" is deprecated", r.detail
+	case tableUnresolved:
+		g.imports["github.com/databricks/cli/libs/structs/structvar"] = "structvar"
+		cond = "structvar.ContainsVariableReference(" + exprs[0] + ")"
+		severity, summary = "diag.Warning", "${...} is not resolved in "+key+": it is read before the variables are"
+		if env, ok := auth.GetEnvFor(key); ok {
+			detail = "Set the " + env + " environment variable to configure it at run time."
+		}
+	}
+	line(w, "if %s {\ndiags = diags.Extend(placeAt(r, %s, diag.Diagnostics{{Severity: %s, Summary: %q, Detail: %q}}))\n}",
+		cond, g.pathExpr(n.target, loops), severity, summary, detail)
 }
 
 // callArgs are the argument expressions of a call, the statements that compute those below a

@@ -1,11 +1,14 @@
 
 >>> [CLI] bundle validate
-Error: Internal resources cannot be set in bundle configuration
-  at resources
-  in databricks.yml:5:3
+Error: internal_immutable_snapshots must not be set in bundle configuration: the CLI sets it
+  at resources.internal_immutable_snapshots
+  in databricks.yml:6:5
 
 Name: snapshot_resource_not_allowed
 Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/snapshot_resource_not_allowed/default
 
 Found 1 error
 

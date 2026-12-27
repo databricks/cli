@@ -1,12 +1,11 @@
 
 >>> musterr [CLI] bundle validate -o json
 Warn: Failed to fix host for metadata resolution: parse "https://${var.host}": invalid character "{" in host name
-Warning: Variable interpolation is not supported for fields that configure authentication
+Warning: ${...} is not resolved in host: it is read before the variables are
   at workspace.host
   in databricks.yml:10:9
 
-Interpolation is not supported for the field workspace.host. Please set
-the DATABRICKS_HOST environment variable if you wish to configure this field at runtime.
+Set the DATABRICKS_HOST environment variable to configure it at run time.
 
 Error: failed during request visitor: parse "https://${var.host}": invalid character "{" in host name
 
@@ -33,12 +32,11 @@ Error: failed during request visitor: parse "https://${var.host}": invalid chara
 
 >>> musterr [CLI] bundle validate
 Warn: Failed to fix host for metadata resolution: parse "https://${var.host}": invalid character "{" in host name
-Warning: Variable interpolation is not supported for fields that configure authentication
+Warning: ${...} is not resolved in host: it is read before the variables are
   at workspace.host
   in databricks.yml:10:9
 
-Interpolation is not supported for the field workspace.host. Please set
-the DATABRICKS_HOST environment variable if you wish to configure this field at runtime.
+Set the DATABRICKS_HOST environment variable to configure it at run time.
 
 Error: failed during request visitor: parse "https://${var.host}": invalid character "{" in host name
 
@@ -51,12 +49,11 @@ Found 1 error and 1 warning
 
 >>> musterr [CLI] bundle summary
 Warn: Failed to fix host for metadata resolution: parse "https://${var.host}": invalid character "{" in host name
-Warning: Variable interpolation is not supported for fields that configure authentication
+Warning: ${...} is not resolved in host: it is read before the variables are
   at workspace.host
   in databricks.yml:10:9
 
-Interpolation is not supported for the field workspace.host. Please set
-the DATABRICKS_HOST environment variable if you wish to configure this field at runtime.
+Set the DATABRICKS_HOST environment variable to configure it at run time.
 
 Error: failed during request visitor: parse "https://${var.host}": invalid character "{" in host name
 

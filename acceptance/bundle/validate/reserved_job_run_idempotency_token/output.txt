@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle validate
-Error: idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request
+Error: idempotency_token must not be set in bundle configuration: the CLI sets it
   at resources.job_runs.my_run.idempotency_token
   in databricks.yml:8:26
 
