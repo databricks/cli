@@ -235,6 +235,30 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			path:     "ruamel.yaml;",
 			expected: true,
 		},
+		{
+			path:     "my.lib-0.1-py3-none-any.whl; python_version >= '3.8'",
+			expected: true,
+		},
+		{
+			path:     "my.lib-0.1.tar.gz ; python_version >= '3.8'",
+			expected: true,
+		},
+		{
+			path:     "ruamel.yaml>=1 <2",
+			expected: true,
+		},
+		{
+			path:     "zope.interface @ https://example.com/zope.interface-6.0-py3-none-any.whl",
+			expected: false,
+		},
+		{
+			path:     "ruamel.yaml @ git+https://example.com/ruamel.yaml ; python_version >= '3.8'",
+			expected: false,
+		},
+		{
+			path:     "my.lib @ ./dist/my.lib-0.1-py3-none-any.whl",
+			expected: true,
+		},
 
 		// Anything else is classified as IsLibraryLocal does.
 		{

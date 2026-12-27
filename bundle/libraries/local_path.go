@@ -94,24 +94,35 @@ func IsEnvironmentDependencyLocal(dep string) bool {
 }
 
 // dottedRequirementRegex matches a requirement whose name has dots, such as ruamel.yaml or
-// zope.interface==6.0, with optional version specifiers. Brackets are left out: in a name
-// with dots they are more likely a glob class (acme-1.0.tar.g[z]) than extras.
-var dottedRequirementRegex = regexp.MustCompile(fmt.Sprintf(`^[a-zA-Z0-9][a-zA-Z0-9._\-]*\s*((==|!=|<=|>=|~=|>|<)\s*%s(\.\*)?\s*,?\s*)*$`, pep440Regex))
+// zope.interface==6.0, with optional version specifiers separated by commas. Brackets are
+// left out: in a name with dots they are more likely a glob class (acme-1.0.tar.g[z]) than
+// extras.
+var dottedRequirementRegex = sync.OnceValue(func() *regexp.Regexp {
+	specifier := fmt.Sprintf(`(==|!=|<=|>=|~=|>|<)\s*%s(\.\*)?`, pep440Regex)
+	return regexp.MustCompile(fmt.Sprintf(`^[a-zA-Z0-9][a-zA-Z0-9._\-]*\s*(%s(\s*,\s*%s)*)?$`, specifier, specifier))
+})
 
 // isDottedRequirement reports whether pip reads dep as a requirement although packageRegex
-// does not match it: a dotted name, an environment marker ("; python_version >= '3.8'")
-// or a space after a comma between version specifiers. Like pip, it reads a name ending in
-// a library or archive extension as a file.
+// does not match it: a dotted name, also in a direct reference ("name @ URL"), an
+// environment marker ("; python_version >= '3.8'") or a space after a comma between
+// version specifiers. Like pip, it reads a name ending in a library or archive extension as
+// a file.
 func isDottedRequirement(dep string) bool {
-	if hasLibraryFileExtension(dep) {
-		return false
-	}
 	spec, marker, hasMarker := strings.Cut(dep, ";")
 	if hasMarker && strings.TrimSpace(marker) == "" {
 		return false
 	}
 	spec = strings.TrimSpace(spec)
-	return packageRegex.MatchString(spec) || isUrlBasedLookup(spec) || dottedRequirementRegex.MatchString(spec)
+	// A direct reference ("ruamel.yaml @ https://host/ruamel.yaml-0.18.tar.gz") is a
+	// requirement whatever the URL ends in.
+	if name, ref, ok := strings.Cut(spec, " @ "); ok {
+		name = strings.TrimSpace(name)
+		return (packageRegex.MatchString(name) || dottedRequirementRegex().MatchString(name)) && isRemoteStorageScheme(strings.TrimSpace(ref))
+	}
+	if hasLibraryFileExtension(spec) {
+		return false
+	}
+	return packageRegex.MatchString(spec) || isUrlBasedLookup(spec) || dottedRequirementRegex().MatchString(spec)
 }
 
 // mavenCoordinateRegex matches groupId:artifactId[:packaging[:classifier]]:version,
