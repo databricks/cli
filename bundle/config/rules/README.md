@@ -11,14 +11,18 @@ configuration, on an argument it cannot bind, and on a cycle.
 func defaultRootPath(bundleName, bundleTarget string) (string, diag.Diagnostics)
 ```
 
-Rules run in groups, one generated function each. `//spec:group Workspace: current_user, git,
-workspace` (in `groups.go`) makes the rules of those files one function, `rules.Workspace(ctx, b)`,
-that keeps the order of the files where dependencies allow: an error of an earlier file's rule
-leaves the later fields as the files wrote them, as an error of an earlier step did. A file can be
-in several groups. A file that no `//spec:group` names is a group of its own, named after the file.
-Initialize calls each group where the steps it replaces ran. A rule cannot read a field that the
-rules of another group write. Lets and effects are shared: each group computes the ones its rules
-use.
+Rules run in groups, one generated function each. A `//spec:group Workspace` line puts the rules
+below it, up to the next such line, in the group `Workspace`, generated as
+`rules.Workspace(ctx, b)`; `//spec:group Workspace, Git` puts them in both. The function keeps the
+order of its rules where dependencies allow: an error of an earlier rule leaves the later fields as
+the files wrote them, as an error of an earlier step did. A rule above any `//spec:group` line is in
+a group named after its file. Initialize calls each group where the steps it replaces ran, and
+`//spec:sequence` (in `root.go`) names the groups in that order: a rule that reads a field another
+group writes sees its final value when that group runs before, and the value before it writes when
+it runs after. Lets and effects are in no group: each group computes the ones its rules use.
+
+The files follow the configuration: `root.go` for the top-level sections, `presets.go` for the
+presets, `resources.go` for the other rules of resources.
 
 ## Kinds
 
