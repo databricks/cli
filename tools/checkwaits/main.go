@@ -24,8 +24,9 @@
 // in a function literal that a call returns and something else runs (a recovery's create closure).
 // For the Progress rule, a closure passed by name, stored in a field, reassigned or parenthesized is
 // not followed, so a wait in it is missed; and a helper's callbacks count after the helper's own
-// calls, not where it runs them: a wait in a callback the helper runs after its Progress call can be
-// reported, and one it runs before can be missed.
+// calls, not where it runs them: a wait in a callback the helper runs before its own Progress call is
+// missed, and a Progress call in a callback the helper runs before its own wait counts too late, so
+// that wait can be reported.
 //
 // Usage, from the repository root: go run -modfile=tools/go.mod ./tools/checkwaits [package]
 package main
