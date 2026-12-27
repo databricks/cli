@@ -207,15 +207,19 @@ func (r *ResourceServicePrincipalPermissions) setRules(ctx context.Context, id s
 		},
 	})
 	if err != nil {
-		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusConflict {
-			latest, readErr := r.client.AccountAccessControlProxy.GetRuleSet(ctx, iam.GetRuleSetRequest{Name: id, Etag: ""})
-			if readErr == nil && reflect.DeepEqual(servicePrincipalPermissionsFromRules("", latest.GrantRules), servicePrincipalPermissionsFromRules("", rules)) {
-				return nil
-			}
+		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusConflict && r.recoverConflictingUpdate(ctx, id, rules) {
+			return nil
 		}
 		return err
 	}
 	return nil
+}
+
+// recoverConflictingUpdate reports whether a rule set update that failed on a changed etag
+// left the requested rules in place anyway, as when an earlier attempt of the same update landed.
+func (r *ResourceServicePrincipalPermissions) recoverConflictingUpdate(ctx context.Context, id string, rules []iam.GrantRule) bool {
+	latest, err := r.client.AccountAccessControlProxy.GetRuleSet(ctx, iam.GetRuleSetRequest{Name: id, Etag: ""})
+	return err == nil && reflect.DeepEqual(servicePrincipalPermissionsFromRules("", latest.GrantRules), servicePrincipalPermissionsFromRules("", rules))
 }
 
 func (r *ResourceServicePrincipalPermissions) DoCreate(ctx context.Context, state *ServicePrincipalPermissionsState) (string, *ServicePrincipalPermissionsState, error) {
