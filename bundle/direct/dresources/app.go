@@ -185,13 +185,20 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 			}
 			return nil, retries.Halt(lookedUpApp(uncertainErr, uncertainSince, existing, getErr))
 		}
-		if !isAlreadyExists(err) {
+		if !IsAlreadyExists(err) {
 			return nil, retries.Halt(err)
 		}
 		if uncertainErr == nil && httptransport.WriteMayHaveApplied(ctx) {
 			// The SDK repeated this request on its own after a failure that may come after the
 			// backend applied it, so the app that holds the name can be ours.
 			uncertainErr, uncertainSince = err, sent
+		}
+		if uncertainErr == nil {
+			// Without an uncertain create of ours, a create rejected because an app being deleted
+			// holds the name is repeated by the framework once it is gone (name_field). After one,
+			// the app that holds the name can be ours, which only this DoCreate can tell: it knows
+			// when the uncertain request was sent.
+			return nil, retries.Halt(err)
 		}
 		// Check if the app is in DELETING state - only then should we retry
 		existing, getErr := r.client.Apps.GetByName(ctx, config.Name)
@@ -207,12 +214,8 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		if isAppDeleting(existing) {
 			return nil, waitForDeletion()
 		}
-		if uncertainErr != nil {
-			// An earlier request, or this one repeated by the SDK, may have made the app.
-			return nil, retries.Halt(lookedUpApp(uncertainErr, uncertainSince, existing, nil))
-		}
-		// App exists and is not being deleted - this is a hard error
-		return nil, retries.Halt(err)
+		// An earlier request, or this one repeated by the SDK, may have made the app.
+		return nil, retries.Halt(lookedUpApp(uncertainErr, uncertainSince, existing, nil))
 	})
 	if err != nil {
 		return "", nil, err
@@ -254,8 +257,8 @@ func (r *ResourceApp) finishNewApp(ctx context.Context, name string, config *App
 
 // FindCreated finds the app a create of config makes. App names are chosen by the bundle and
 // unique in the workspace. An app that is being deleted holds the name but is not ours, so it is
-// reported as missing: the repeated create waits for the deletion, as DoCreate does for a create
-// rejected with "already exists".
+// reported as missing: the repeated create is rejected, and the framework waits for the deletion
+// (name_field).
 func (r *ResourceApp) FindCreated(ctx context.Context, config *AppState) (string, *AppRemote, Creation, error) {
 	found, err := r.client.Apps.GetByName(ctx, config.Name)
 	if err != nil {

@@ -129,7 +129,7 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 	// "Already exists" after an attempt the SDK repeated on its own (sdkRepeated), such as one whose
 	// connection was reset while waiting for the response, may be about the resource that attempt
 	// created.
-	sdkRetried := sdkRepeated && isAlreadyExists(createErr)
+	sdkRetried := sdkRepeated && IsAlreadyExists(createErr)
 	if handover == nil && !sdkRetried && !isUncertainCreateError(ctx, createErr) {
 		return "", nil, createErr
 	}
@@ -208,7 +208,7 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 			return failed(known.err), nil
 		}
 		err = UnwrapRetrySafe(err)
-		if !isUncertainCreateError(ctx, err) && !isAlreadyExists(err) {
+		if !isUncertainCreateError(ctx, err) && !IsAlreadyExists(err) {
 			return failed(err), nil
 		}
 		return nil, err
@@ -440,7 +440,7 @@ func (e *recoveryError) Unwrap() []error {
 	return []error{e.cause, e.err}
 }
 
-// isAlreadyExists reports whether a repeated create request failed because the resource exists.
+// IsAlreadyExists reports whether a repeated create request failed because the resource exists.
 // Features, dashboards, vector search endpoints, AI Gateway services (checked for model provider
 // services), Lakebase branches, apps and database instances answer with 409 ALREADY_EXISTS (apps
 // observed on AWS, Azure and GCP, 2026-12; database instances per the backend's
@@ -458,7 +458,7 @@ func (e *recoveryError) Unwrap() []error {
 // another object type, such as TABLE_ALREADY_EXISTS for a volume whose name a table holds, is
 // harmless: recovery's lookup does not find the resource, and the repeated create fails with the
 // same error, which is returned.
-func isAlreadyExists(err error) bool {
+func IsAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
 	}

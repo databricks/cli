@@ -88,8 +88,25 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	pending := false
 	// Repeats an idempotent create, and recovers from a create request whose outcome is unknown. A
 	// create that reported progress is neither: the resource exists, and an update finishes it.
-	createCtx := dresources.WithPending(dresources.WithNotWaited(dresources.WithResourceMaxWait(ctx, d.MaxWait), &notWaited), &pending)
-	newID, remoteState, err := d.Adapter.Create(d.withProgress(createCtx, db, nil, &p), newState)
+	createCtx := d.withProgress(dresources.WithPending(dresources.WithNotWaited(dresources.WithResourceMaxWait(ctx, d.MaxWait), &notWaited), &pending), db, nil, &p)
+	var newID string
+	var remoteState any
+	var err error
+	// A create rejected because a resource being deleted holds the name is repeated once it is
+	// gone, a bounded number of times: the backend can hold a name briefly after the resource is.
+	for released := 0; ; released++ {
+		newID, remoteState, err = d.Adapter.Create(createCtx, newState)
+		if err == nil || p.id != "" || released == maxNameReleases {
+			break
+		}
+		again, waitErr := d.waitNameReleased(ctx, newState, err, released)
+		if waitErr != nil {
+			err = waitErr
+		}
+		if !again {
+			break
+		}
+	}
 	if err != nil {
 		if p.id != "" {
 			return p.failed(err)
