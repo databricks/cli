@@ -44,6 +44,9 @@ func (r *scriptedResource) DoRead(ctx context.Context, id string) (*emptyIDState
 	if name == "gone" {
 		return nil, &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "gone"}
 	}
+	if name == "denied" {
+		return nil, &apierr.APIError{StatusCode: 403, ErrorCode: "PERMISSION_DENIED", Message: "denied"}
+	}
 	return &emptyIDState{Name: name}, nil
 }
 
@@ -286,6 +289,23 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 			settleTimeout: 300 * time.Millisecond,
 			wantCreates:   1,
 			wantErr:       "to be deleted",
+		},
+		{
+			// The read decides only whether to repeat the create: its error is not the result.
+			name:        "read denied",
+			reads:       []string{"denied"},
+			createErrs:  []error{taken},
+			wantCreates: 1,
+			wantReads:   1,
+			wantErr:     "taken",
+		},
+		{
+			// The backend can hold a name for a moment after a read finds the resource gone.
+			name:        "held for a moment after it is gone",
+			reads:       []string{"gone"},
+			createErrs:  []error{taken, taken},
+			wantCreates: 3,
+			wantReads:   2,
 		},
 		{
 			// The backend can hold a name briefly after the resource is gone, but not forever.

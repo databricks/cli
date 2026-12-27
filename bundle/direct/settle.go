@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -130,24 +129,30 @@ const maxNameReleases = 3
 // resource with a name_field can tell; any other err, or a resource that holds the name and is not
 // being deleted, leaves err as the create's result. A wait that fails returns its error, which
 // replaces err.
-func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err error) (bool, error) {
+//
+// released counts the repeats so far. Before each, it pauses a little longer, as the backend can
+// hold the name for a moment after a read finds the resource gone, and logs the usual retry
+// warning, whether or not it had to wait for a deletion.
+func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err error, released int) (bool, error) {
 	name := d.Adapter.Name(newState)
 	if name == "" || !dresources.IsAlreadyExists(err) {
 		return false, nil
 	}
 	remote, readErr := d.Adapter.DoRead(ctx, name)
-	if apierr.IsMissing(readErr) {
+	switch {
+	case apierr.IsMissing(readErr):
 		// Gone since the create was rejected.
-		return true, nil
-	}
-	if readErr != nil {
+	case readErr != nil:
 		return false, nil //nolint:nilerr // The create's rejection stays its result; the read only decides whether to repeat it.
+	default:
+		if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusDeleting {
+			return false, nil
+		}
+		if err := d.waitDeleted(ctx, name); err != nil {
+			return false, err
+		}
 	}
-	if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusDeleting {
-		return false, nil
-	}
-	log.Warnf(ctx, "its name %s is held by a resource being deleted: creating it again once that is gone", name)
-	if err := d.waitDeleted(ctx, name); err != nil {
+	if err := retry.PauseFor(ctx, err, retry.Interval(ctx, time.Second<<released)); err != nil {
 		return false, err
 	}
 	return true, nil

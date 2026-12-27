@@ -27,8 +27,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAppDoCreate_RetriesWhenAppIsDeleting verifies that DoCreate retries while
-// an app already exists but is in DELETING state, and warns about the wait once.
 // withoutDeployWait skips the wait for the deployment of the new app, for tests of the create
 // request alone.
 func withoutDeployWait(ctx context.Context) context.Context {
@@ -739,6 +737,44 @@ func TestAppDoCreate_UsesAppAnEarlierUncertainCreateMade(t *testing.T) {
 	name, err := s.doCreate(t)
 	require.NoError(t, err)
 	assert.Equal(t, "test-app", name)
+	assert.Equal(t, 2, s.createCount)
+}
+
+// After an uncertain create, a create rejected because the name is taken by an app that reads as
+// missing is repeated: the old app went away in between. The framework handles this without an
+// uncertain create (name_field), but only DoCreate knows when the uncertain request was sent.
+func TestAppDoCreate_RepeatsAfterAnUncertainCreateWhenTheNameIsFreed(t *testing.T) {
+	s := &appCreateScript{
+		creates: []any{appTimeout, appAlreadyExists, testApp(time.Now(), apps.ComputeStateStopped)},
+		gets: []any{
+			testApp(time.Now().Add(-time.Hour), apps.ComputeStateDeleting),
+			appNotFound,
+		},
+	}
+	name, err := s.doCreate(t)
+	require.NoError(t, err)
+	assert.Equal(t, "test-app", name)
+	assert.Equal(t, 3, s.createCount)
+	assert.Equal(t, 2, s.getCount)
+}
+
+// After an uncertain create, a read that fails other than with a 404 leaves the create's own
+// rejection as the error.
+func TestAppDoCreate_KeepsTheRejectionWhenTheLookupIsDenied(t *testing.T) {
+	denied := testserver.Response{
+		StatusCode: 403,
+		Body:       map[string]string{"error_code": "PERMISSION_DENIED", "message": "not allowed"},
+	}
+	s := &appCreateScript{
+		creates: []any{appTimeout, appAlreadyExists},
+		gets: []any{
+			testApp(time.Now().Add(-time.Hour), apps.ComputeStateDeleting),
+			denied,
+		},
+	}
+	_, err := s.doCreate(t)
+	require.Error(t, err)
+	assert.True(t, IsAlreadyExists(err), "expected the create's rejection, got %v", err)
 	assert.Equal(t, 2, s.createCount)
 }
 

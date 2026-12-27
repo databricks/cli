@@ -108,7 +108,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		if err == nil || p.id != "" || released == maxNameReleases {
 			break
 		}
-		again, waitErr := d.waitNameReleased(ctx, newState, err)
+		again, waitErr := d.waitNameReleased(ctx, newState, err, released)
 		if waitErr != nil {
 			err = waitErr
 		}
