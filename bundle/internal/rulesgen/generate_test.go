@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -124,7 +125,15 @@ func TestSequenceIsTheOrderOfInitialize(t *testing.T) {
 	for _, m := range regexp.MustCompile(`RulesStep\("rules\.(\w+)"`).FindAllStringSubmatch(string(src), -1) {
 		called = append(called, m[1])
 	}
-	assert.Equal(t, called, []string(seq))
+	// The sequence also holds the groups ProcessStaticResources calls; those initialize calls
+	// itself come in the same order.
+	var inSeq []string
+	for _, name := range seq {
+		if slices.Contains(called, name) {
+			inSeq = append(inSeq, name)
+		}
+	}
+	assert.Equal(t, called, inSeq)
 }
 
 // A default waits for its effect inside its guard: a current user that is set is not read, and
@@ -158,4 +167,15 @@ func f(raw string) diag.Diagnostics { return nil }
 	src, err := generate(dir)
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `rawWorkspaceAzureUseMsiRef := r.ReferenceAt(structpath.NewPath(nil, "workspace", "azure_use_msi"))`)
+}
+
+// A rule on a map entry reads and writes the entry in the map, not the loop's copy of it.
+func TestRuleOnAMapEntryWritesTheMap(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "clusters.go", `//spec:rewrite resources.clusters.*
+func f(value *resources.Cluster) *resources.Cluster { return value }
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), `r.Resources.Clusters[k0] = f(r.Resources.Clusters[k0])`)
 }
