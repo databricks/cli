@@ -46,7 +46,7 @@ const sdkModule = "/databricks-sdk-go"
 // so the list only shrinks.
 var allowed = map[string]string{
 	"ResourceApp.DoCreate: ends with a wait":                           "stopping an app for lifecycle.started=false waits for STOPPED; needs a lifecycle-aware Status",
-	"ResourceApp.DoUpdate: ends with a wait":                           "stopping an app for lifecycle.started=false waits for STOPPED; needs a lifecycle-aware Status",
+	"ResourceApp.DoUpdate: ends with a wait":                           "waits for the app update to finish (updateWaiter.Get) and, for lifecycle.started=false, for STOPPED; needs a Status that follows the update and the lifecycle",
 	"ResourceCluster.DoCreate: ends with a wait":                       "terminating a cluster for lifecycle.started=false waits for TERMINATED; needs a lifecycle-aware Status",
 	"ResourceCluster.DoUpdate: ends with a wait":                       "waits for RUNNING or TERMINATED; needs a lifecycle-aware Status",
 	"ResourceMaterializationSet.DoCreate: ends with a wait":            "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
