@@ -59,22 +59,27 @@ func (c *checkSources) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	return diags
 }
 
-// checkSource reports why the upload could not read source, or nothing if it can.
+// checkSource reports why the upload could not read source, or nothing if it can. It opens
+// only regular files: opening a named pipe blocks until a writer comes, and reading the
+// pipe here would leave nothing for the upload, which would then hang after the cleanup.
 func checkSource(source, display string) diag.Diagnostics {
-	f, err := os.Open(source)
+	info, err := os.Stat(source)
 	if errors.Is(err, fs.ErrNotExist) {
 		return diag.Errorf("file doesn't exist %s", display)
 	}
 	if err != nil {
-		return diag.Errorf("unable to open %s: %s", display, errors.Unwrap(err))
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return diag.Errorf("unable to read %s: %s", display, err)
+		return diag.Errorf("unable to read %s: %s", display, errors.Unwrap(err))
 	}
 	if info.IsDir() {
 		return diag.Errorf("%s is a directory, expected a file", display)
 	}
+	if !info.Mode().IsRegular() {
+		return diag.Errorf("%s is not a regular file", display)
+	}
+	f, err := os.Open(source)
+	if err != nil {
+		return diag.Errorf("unable to open %s: %s", display, errors.Unwrap(err))
+	}
+	f.Close()
 	return nil
 }
