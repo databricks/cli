@@ -191,3 +191,42 @@ func TestSettleTimeout(t *testing.T) {
 		})
 	}
 }
+
+// A state-only update of a resource the plan found settling reads it fresh: a saved plan's remote
+// state can be old, and the resource may have recovered since. Only a zero cap, which skips the
+// reads, checks the plan's remote state for a failure.
+func TestWaitSettledReadsFreshUnlessTheCapIsZero(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		zeroCap   bool
+		wantErr   string
+		wantReads int
+	}{
+		{
+			name:      "recovered since the plan",
+			wantReads: 1,
+		},
+		{
+			name:    "zero cap",
+			zeroCap: true,
+			wantErr: "it failed",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &scriptedResource{reads: []string{"ready"}}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			if tt.zeroCap {
+				d.MaxWait = 0
+			}
+			err = d.waitSettled(t.Context(), "id", &emptyIDState{Name: "failed"})
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tt.wantReads, r.count)
+		})
+	}
+}

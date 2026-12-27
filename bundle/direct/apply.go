@@ -286,10 +286,16 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 	return d.waitAfterUpdate(ctx, id, remoteState)
 }
 
-// waitSettled waits for a resource the plan found settling (see PlanEntry.Settling), starting from
-// planned, the remote state the plan read.
+// waitSettled waits for a resource the plan found settling (see PlanEntry.Settling). It reads the
+// resource fresh: the plan's remote state can be old (a saved plan), and the resource may have
+// recovered or failed since. Only with a zero cap, which skips the reads, is planned, the remote
+// state the plan read, checked for a failure already in hand.
 func (d *DeploymentUnit) waitSettled(ctx context.Context, id string, planned any) error {
-	remoteState, _, err := d.settle(ctx, id, planned, "it to settle")
+	var known any
+	if d.MaxWait == 0 {
+		known = planned
+	}
+	remoteState, _, err := d.settle(ctx, id, known, "it to settle")
 	if err != nil {
 		return fmt.Errorf("waiting for id=%s: %w", id, err)
 	}
