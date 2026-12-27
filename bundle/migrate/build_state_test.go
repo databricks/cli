@@ -551,7 +551,7 @@ resources:
       description: ${resources.jobs.src.name}
     both:
       name: both
-      description: $${resources.jobs.src.name}-${resources.jobs.src.name}
+      description: $${resources.jobs.src.name}-${resources.jobs.src.name}-$${resources.jobs.src.name}
 `,
 		migrate.TFStateAttrs{
 			"databricks_job": {
@@ -567,6 +567,7 @@ resources:
 	// The template text around a reference is unescaped too, and the value put in is kept.
 	assert.Contains(t, dst, `"name": "dst-${p}-a$${b}"`)
 	assert.Contains(t, dst, `"description": "a$${b}"`)
-	// An escaped copy of a reference stays literal text: only the unescaped one gets the value.
-	assert.Contains(t, string(state["resources.jobs.both"].State), `"description": "${resources.jobs.src.name}-a$${b}"`)
+	// An escaped copy of a reference, before or after it, stays literal text: only the unescaped one
+	// gets the value.
+	assert.Contains(t, string(state["resources.jobs.both"].State), `"description": "${resources.jobs.src.name}-a$${b}-${resources.jobs.src.name}"`)
 }
