@@ -138,7 +138,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Rejects resource keys containing "." or "[": the direct engine cannot resolve them.
 		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
 		// Runs after PythonMutator so it also sees resources defined in Python.
-		validate.NoPathSyntaxInResourceKey(),
+		bundle.RulesStep("rules.ResourceKeys", rules.ResourceKeys),
 
 		// Reads (typed): resources.{catalogs,schemas,volumes}.*.{name,catalog_name,schema_name}
 		// Warns about UC names that several bundle resources define. Runs after PythonMutator
@@ -152,7 +152,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 		// Warn when the deprecated pipeline-level development property is set by the user.
 		// Must run after PythonMutator to see development values set by Python mutators.
-		validate.PipelineDevelopmentDeprecated(),
+		bundle.RulesStep("rules.PipelineDevelopment", rules.PipelineDevelopment),
 
 		// Store job_runs on_value_change values in triggers_state. Must run after
 		// PythonMutator: triggers_state is not declared by the PyDABs JobRunLifecycle
@@ -191,13 +191,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		validate.Enum(),
 
 		// Reject the fields the CLI sets itself: dashboard and genie space etags, the deployment ids
-		// of jobs and pipelines, and job_runs.idempotency_token.
+		// of jobs and pipelines, and job_runs.idempotency_token; and "*" in resource keys.
 		bundle.RulesStep("rules.ManagedFields", rules.ManagedFields),
-
-		// Reads (dynamic): resources.*.*
-		// Rejects resource keys containing "*"; they can't be referenced and --select treats "*" as a pattern.
-		// Runs after PythonMutator so resources defined in Python are checked too.
-		validate.NoStarInResourceKey(),
 
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.

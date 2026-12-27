@@ -3,6 +3,7 @@ package rules
 import (
 	"path/filepath"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/vfs"
 )
@@ -30,32 +31,27 @@ func worktree(worktreeRoot vfs.Path) vfs.Path {
 	return worktreeRoot
 }
 
-//spec:set bundle.git.actual_branch
-func actualBranch(gitDetails gitRepository) string {
-	return gitDetails.info.CurrentBranch
-}
-
-//spec:default bundle.git.branch
-func defaultBranch(gitDetails gitRepository) string {
-	return gitDetails.info.CurrentBranch
-}
-
-//spec:default bundle.git.commit
-func defaultCommit(gitDetails gitRepository) string {
-	return gitDetails.info.LatestCommit
-}
-
-//spec:default bundle.git.origin_url
-func defaultOriginURL(gitDetails gitRepository) string {
-	return gitDetails.info.OriginURL
-}
-
-//spec:set bundle.git.bundle_root_path
+// The branch, the commit and the origin URL come from the repository unless a file wrote them;
+// the actual branch and the bundle's folder in the repository are always the repository's.
+//
+//spec:set bundle.git
 //spec:arg bundleRoot b.BundleRoot
-func bundleRootPath(worktreeRoot, bundleRoot vfs.Path) (string, diag.Diagnostics) {
+func gitConfig(value config.Git, gitDetails gitRepository, worktreeRoot, bundleRoot vfs.Path) (config.Git, diag.Diagnostics) {
+	info := gitDetails.info
+	value.ActualBranch = info.CurrentBranch
+	if value.Branch == "" {
+		value.Branch = info.CurrentBranch
+	}
+	if value.Commit == "" {
+		value.Commit = info.LatestCommit
+	}
+	if value.OriginURL == "" {
+		value.OriginURL = info.OriginURL
+	}
 	rel, err := filepath.Rel(worktreeRoot.Native(), bundleRoot.Native())
 	if err != nil {
-		return "", diag.FromErr(err)
+		return value, diag.FromErr(err)
 	}
-	return filepath.ToSlash(rel), nil
+	value.BundleRootPath = filepath.ToSlash(rel)
+	return value, nil
 }

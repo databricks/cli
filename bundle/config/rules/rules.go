@@ -29,6 +29,20 @@ func placeAt(r *config.Root, p *structpath.PathNode, diags diag.Diagnostics) dia
 	return diags
 }
 
+// placeAtExact is placeAt with the locations of the first path itself: none when no file wrote
+// it, rather than those of the nearest field above it that has some.
+func placeAtExact(r *config.Root, p *structpath.PathNode, diags diag.Diagnostics) diag.Diagnostics {
+	for i := range diags {
+		if len(diags[i].Paths) == 0 && len(diags[i].Locations) == 0 {
+			diags[i].Paths = []*structpath.PathNode{p}
+		}
+		if len(diags[i].Locations) == 0 {
+			diags[i].Locations = r.GetLocationsOfExact(diags[i].Paths[0])
+		}
+	}
+	return diags
+}
+
 // located gives the diagnostics of a rule that name a path and no location the locations of that
 // path.
 func located(r *config.Root, diags diag.Diagnostics) diag.Diagnostics {
