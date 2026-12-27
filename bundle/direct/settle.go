@@ -18,8 +18,15 @@ import (
 // `bundle run` allows a job run (bundle/run/jobs.go).
 const defaultSettleTimeout = 24 * time.Hour
 
-// settleTimeout is the resource's settle_timeout, or defaultSettleTimeout.
+// settleTimeout is how long a settle polls: the resource's settle_timeout, or defaultSettleTimeout.
+// With DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT set, its cap (WaitCapped) bounds the wait instead,
+// longer or shorter than settle_timeout, so the poll only keeps the default as a ceiling. A poll
+// limit equal to the cap would race it, and a poll that ran out first would fail the deploy where
+// the cap warns.
 func (d *DeploymentUnit) settleTimeout() time.Duration {
+	if d.MaxWait > 0 {
+		return defaultSettleTimeout
+	}
 	if t := d.Adapter.ResourceConfig().SettleTimeout; t > 0 {
 		return t
 	}

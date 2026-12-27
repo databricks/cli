@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
@@ -153,4 +154,37 @@ func TestCreateWaitsForDeletionThePlanFound(t *testing.T) {
 	require.NoError(t, d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, deployplan.Create, entry))
 	assert.Equal(t, 2, r.count)
 	assert.Equal(t, "id", db.GetResourceID(d.ResourceKey))
+}
+
+// settle_timeout bounds a settle, unless DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT is set: then the cap
+// does, also when it allows more than settle_timeout. The resource settles on its second read,
+// about a second in, after settle_timeout has run out.
+func TestSettleTimeout(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		maxWait time.Duration
+		wantErr bool
+	}{
+		{name: "settle_timeout runs out", maxWait: maxWaitUnset, wantErr: true},
+		{name: "max wait allows more", maxWait: 10 * time.Second},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := &scriptedResource{reads: []string{"pending", "ready"}}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			cfg := *adapter.ResourceConfig()
+			cfg.SettleTimeout = 500 * time.Millisecond
+			adapter, err = adapter.WithResourceConfig(&cfg)
+			require.NoError(t, err)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: tt.maxWait}
+
+			_, _, err = d.settle(t.Context(), "id", nil, "its creation")
+			if tt.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
 }
