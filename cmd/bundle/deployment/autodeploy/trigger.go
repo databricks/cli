@@ -54,9 +54,7 @@ func loadBundle(cmd *cobra.Command, initFunc func(*bundle.Bundle)) (*bundle.Bund
 		PostInitFunc: func(ctx context.Context, b *bundle.Bundle) error {
 			bundle.ApplySeqContext(ctx, b,
 				// The Git rules fall back to the sync root outside a Git repository.
-				mutator.RewriteSyncPaths(),
-				mutator.SyncDefaultPath(),
-				mutator.SyncInferRoot(),
+				bundle.RulesStep("rules.Sync", rules.Sync),
 				bundle.RulesStep("rules.Git", rules.Git),
 				mutator.SetVariables(),
 				mutator.ResolveVariableReferencesInGit(),
