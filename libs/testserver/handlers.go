@@ -3129,4 +3129,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/postgres/{name}", func(req Request) any {
 		return apiError(404, "NOT_FOUND", "resource not found")
 	})
+
+	// The stubs a test registers come first, so a conflict with them panics here.
+	server.prepare()
 }

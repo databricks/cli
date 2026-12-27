@@ -45,7 +45,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	}
 	schema.ForceSendFields = []string{"BrowseOnly"}
 	schema.CatalogType = "MANAGED_CATALOG"
-	schema.CreatedAt = nowMilli()
+	schema.CreatedAt = s.nowMilli()
 	schema.UpdatedAt = schema.CreatedAt
 	schema.CreatedBy = s.CurrentUser().UserName
 	schema.UpdatedBy = s.CurrentUser().UserName
@@ -53,7 +53,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, s.Catalogs[schema.CatalogName])
 	schema.MetastoreId = TestMetastore.MetastoreId
 	schema.Owner = s.CurrentUser().UserName
-	schema.SchemaId = nextUUID()
+	schema.SchemaId = s.nextUUID()
 	if schema.Properties == nil && schema.Name == schemaNameManagedDefaults {
 		// Mirror UC behavior: managed system defaults are populated when the user
 		// doesn't specify any properties. Required to cover backend-default drift.
@@ -165,7 +165,7 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 	existing.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(existing, s.Catalogs[existing.CatalogName])
 

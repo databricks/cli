@@ -1,8 +1,6 @@
 package testserver
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -35,16 +33,6 @@ func genieListSpaces(req Request) any {
 		summaries = append(summaries, summary)
 	}
 	return geniePage(req, "spaces", summaries)
-}
-
-// generateGenieSpaceId returns a random 32-character hex string.
-func generateGenieSpaceId() (string, error) {
-	randomBytes := make([]byte, 16)
-	_, err := rand.Read(randomBytes)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(randomBytes), nil
 }
 
 // canonicalizeGenieSerializedSpace mimics the backend's schema migration: a
@@ -96,7 +84,7 @@ func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 		createReq.ParentPath = "/Users/" + s.CurrentUser().UserName
 	}
 
-	spaceId, err := generateGenieSpaceId()
+	spaceId, err := s.randomHexID()
 	if err != nil {
 		return Response{
 			StatusCode: 500,

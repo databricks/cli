@@ -67,7 +67,7 @@ func writeIPAccessList(req Request) any {
 		list.IpAddresses = input.IpAddresses
 		list.Enabled = input.Enabled
 		if req.Method == http.MethodPost {
-			list.ListId = nextUUID()
+			list.ListId = req.Workspace.nextUUID()
 			list.Enabled = true
 			list.CreatedAt = now
 			list.CreatedBy = userID

@@ -2,7 +2,12 @@
 package migrate
 
 import (
+	"path/filepath"
+
 	"github.com/databricks/cli/acceptance/bundle/invariant"
+	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func init() {
@@ -41,8 +46,30 @@ func run(v invariant.Variant, autoMigrate bool) {
 		if v.InputConfig() == "job_with_depends_on.yml.tmpl" {
 			args = append(args, "--noplancheck")
 		}
+		checkLeftoverWALRefused(v, args)
 		v.MustCLI(args...)
+		assert.False(v.T(), dstate.WALExists(v.Context(), tempMigrationStatePath(v)))
 	}
 
 	invariant.VerifyNoDrift(v)
+}
+
+// tempMigrationStatePath is where "bundle deployment migrate" writes the converted state before it
+// renames it into place, with the slashes the CLI uses for it.
+func tempMigrationStatePath(v invariant.Variant) string {
+	return filepath.ToSlash(filepath.Join(v.TmpDir(), ".databricks", "bundle", "default", "resources.json.temp-migration"))
+}
+
+// checkLeftoverWALRefused checks that a WAL left in the CLI's store by an interrupted migration
+// stops the next one with a message naming it, then removes it.
+func checkLeftoverWALRefused(v invariant.Variant, args []string) {
+	tempStatePath := tempMigrationStatePath(v)
+	store := dstate.WALStoreFromContext(v.Context())
+	require.NoError(v.T(), store.WriteFile(tempStatePath+".wal", []byte("{}\n")))
+
+	_, stderr, err := v.RunCLI(args...)
+	require.Error(v.T(), err)
+	assert.Contains(v.T(), stderr, "temporary state file "+tempStatePath+".wal already exists")
+
+	dstate.RemoveWAL(v.Context(), tempStatePath)
 }

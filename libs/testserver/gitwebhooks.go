@@ -74,11 +74,11 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 		}
 	}
 	if webhookID == "" {
-		webhookID = nextUUID()
+		webhookID = s.nextUUID()
 	}
 	isNew := triggerID == ""
 	if isNew {
-		triggerID = nextUUID()
+		triggerID = s.nextUUID()
 	}
 
 	// The service lets only a trigger's creator or a workspace admin change it, and the fake's
@@ -103,18 +103,18 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 	// A new trigger deploys the branch's head right away. The fake has no runner, so the
 	// attempt stays queued.
 	if isNew {
-		attemptID := nextUUID()
+		attemptID := s.nextUUID()
 		attempts = []gitwebhooks.AutoDeployAttempt{{
 			Name:          trigger.Name + "/attempts/" + attemptID,
 			TriggerID:     triggerID,
 			AttemptID:     attemptID,
 			AttemptStatus: "ATTEMPT_STATUS_QUEUED",
-			CreateTime:    nextTimestamp(),
+			CreateTime:    s.nextTimestamp(),
 			RepoURL:       trigger.RepoURL,
 			GitProvider:   trigger.GitProvider,
 			TriggerConfig: &stored,
 			// The service names the runner job of every DABs attempt, from when it is queued.
-			DabsResult: &gitwebhooks.DabsAttemptResult{JobID: nextID()},
+			DabsResult: &gitwebhooks.DabsAttemptResult{JobID: s.nextID()},
 		}}
 	}
 	s.GitWebhookTriggers[triggerID] = &fakeWebhookTrigger{webhookID: webhookID, trigger: trigger, creator: creator, attempts: attempts}
@@ -254,11 +254,11 @@ func (s *FakeWorkspace) GitWebhooksPush(req Request) Response {
 			t.attempts[i].AttemptStatus = "ATTEMPT_STATUS_SUPERSEDED"
 		}
 	}
-	attempt.AttemptID = nextUUID()
+	attempt.AttemptID = s.nextUUID()
 	attempt.Name = t.trigger.Name + "/attempts/" + attempt.AttemptID
 	attempt.TriggerID = triggerID
-	attempt.CreateTime = nextTimestamp()
-	attempt.CompleteTime = nextTimestamp()
+	attempt.CreateTime = s.nextTimestamp()
+	attempt.CompleteTime = s.nextTimestamp()
 	attempt.RepoURL = t.trigger.RepoURL
 	attempt.GitProvider = t.trigger.GitProvider
 	attempt.TriggerConfig = t.trigger.TriggerConfig

@@ -113,9 +113,9 @@ func createKnowledgePage(req Request) any {
 		}
 	}
 
-	id := nextUUID()
+	id := req.Workspace.nextUUID()
 	page.Name = "pages/" + id
-	page.CreateTime = nowTime()
+	page.CreateTime = nowTime(req.Workspace)
 	page.UpdateTime = page.CreateTime
 	pages[id] = &fakeKnowledgePage{
 		page:      page,
@@ -212,8 +212,8 @@ func createAssetLink(p *fakeKnowledgePage, req Request) Response {
 			return Response{Body: existing}
 		}
 	}
-	link.Name = prefix + nextUUID()
-	link.CreateTime = nowTime()
+	link.Name = prefix + req.Workspace.nextUUID()
+	link.CreateTime = nowTime(req.Workspace)
 	p.links[link.Name] = link
 	return Response{Body: link}
 }

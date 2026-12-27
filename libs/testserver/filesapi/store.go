@@ -31,6 +31,10 @@ type Store interface {
 	// URL is the workspace's URL. It needs no lock.
 	URL() string
 
+	// Now is the workspace's clock, which presigned URLs expire by. It needs no
+	// lock.
+	Now() time.Time
+
 	// File returns the file at path. The caller holds the lock.
 	File(path string) (File, bool)
 

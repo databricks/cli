@@ -76,7 +76,7 @@ func createToken(req Request, onBehalf bool) any {
 	}
 	now := req.nowMilli()
 	token := fakeToken{
-		TokenId:           nextUUID(),
+		TokenId:           req.Workspace.nextUUID(),
 		CreationTime:      now,
 		ExpiryTime:        now + lifetime*1000,
 		CreatedById:       s.currentUserID(),
@@ -99,7 +99,7 @@ func createToken(req Request, onBehalf bool) any {
 	info := token.writeResponse(input.DisableAutoscoping, disableSet)
 
 	// Only create returns the synthetic value, so keep it out of the stored metadata.
-	value := "test-token-" + nextUUID()
+	value := "test-token-" + req.Workspace.nextUUID()
 	if onBehalf {
 		return settings.CreateOboTokenResponse{TokenInfo: &info, TokenValue: value}
 	}

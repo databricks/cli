@@ -142,7 +142,7 @@ func (s *Server) genieGenerateDownload(r genieRequest) any {
 		Statement:   a.Query.Query,
 		WaitTimeout: "0s",
 	}, r.space.WarehouseId)
-	id, signature := nextDashboardID(), nextUUID()
+	id, signature := r.Workspace.nextDashboardID(), r.Workspace.nextUUID()
 	if r.message.downloads == nil {
 		r.message.downloads = make(map[string]genieDownload)
 	}

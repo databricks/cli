@@ -42,7 +42,7 @@ func (s *FakeWorkspace) RegisteredModelsCreate(req Request) Response {
 		SchemaName:      createRequest.SchemaName,
 		StorageLocation: createRequest.StorageLocation,
 		FullName:        fullName,
-		CreatedAt:       nowMilli(),
+		CreatedAt:       s.nowMilli(),
 		CreatedBy:       s.CurrentUser().UserName,
 		UpdatedBy:       s.CurrentUser().UserName,
 		MetastoreId:     TestMetastore.MetastoreId,
@@ -102,7 +102,7 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 		existing.Name = strings.ToLower(updateRequest.NewName)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing = s.moveRegisteredModel(fullName, existing)
 	// The grants API names a model as a function. A rename through new_name or name moves
 	// them, and an update that keeps the name leaves them in place.
@@ -217,7 +217,7 @@ func (s *FakeWorkspace) RegisteredModelsCreateVersion(req Request) Response {
 	versions := s.RegisteredModelVersions[modelKey(request.Name)]
 	versions.last++
 	if versions.modelID == "" {
-		versions.modelID = nextUUID()
+		versions.modelID = s.nextUUID()
 	}
 	version := catalog.ModelVersionInfo{
 		CatalogName: model.CatalogName,
@@ -227,9 +227,9 @@ func (s *FakeWorkspace) RegisteredModelsCreateVersion(req Request) Response {
 		Source:      request.Source,
 		// A version stays pending until the MLflow client uploads its files and finalizes it, which no test does.
 		Status:      catalog.ModelVersionInfoStatusPendingRegistration,
-		Id:          nextUUID(),
+		Id:          s.nextUUID(),
 		MetastoreId: TestMetastore.MetastoreId,
-		CreatedAt:   nowMilli(),
+		CreatedAt:   s.nowMilli(),
 		CreatedBy:   s.CurrentUser().UserName,
 		UpdatedBy:   s.CurrentUser().UserName,
 	}
@@ -328,7 +328,7 @@ func (s *FakeWorkspace) ModelVersionsUpdate(req Request, fullName, version strin
 	versions.versions = slices.Clone(versions.versions)
 	updated := &versions.versions[i]
 	updated.Comment = comment
-	updated.UpdatedAt = nowMilli()
+	updated.UpdatedAt = s.nowMilli()
 	updated.UpdatedBy = s.CurrentUser().UserName
 	s.RegisteredModelVersions[modelKey(fullName)] = versions
 	return Response{Body: *updated}
@@ -422,7 +422,7 @@ func (s *FakeWorkspace) RegisteredModelsSetAlias(req Request, fullName, aliasNam
 	alias := catalog.RegisteredModelAlias{
 		AliasName:   aliasName,
 		VersionNum:  request.VersionNum,
-		Id:          nextUUID(),
+		Id:          s.nextUUID(),
 		CatalogName: model.CatalogName,
 		SchemaName:  model.SchemaName,
 		ModelName:   model.Name,

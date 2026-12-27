@@ -21,7 +21,7 @@ func (s *FakeWorkspace) ClustersCreate(req Request) any {
 
 	defer s.LockUnlock()()
 
-	clusterId := nextUUID()
+	clusterId := s.nextUUID()
 	request.ClusterId = clusterId
 	// Clusters start in PENDING state when created; ClustersGet transitions them to RUNNING.
 	request.State = compute.StatePending

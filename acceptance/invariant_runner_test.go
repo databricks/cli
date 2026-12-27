@@ -29,6 +29,7 @@ import (
 	"github.com/databricks/cli/acceptance/fixtures/oldcli"
 
 	"github.com/databricks/cli/acceptance/internal"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/cmd"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
@@ -36,7 +37,9 @@ import (
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testdiff"
+	"github.com/databricks/cli/libs/testproxy"
 	"github.com/databricks/cli/libs/testserver"
+	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,12 +96,21 @@ type invariantRunner struct {
 	dataFiles        []invariantDataFile
 	rootCfg          internal.TestConfig
 	inMemServer      *testserver.Server
+	// proxiedSuites are the suites that run on cloud through a libs/testproxy proxy, whose request
+	// faults stand in for the fake server's (see invariantCloudSuitesEnv).
+	proxiedSuites map[string]bool
+
+	// coverage collects the field ops of the variants' plans, nil without -invariantcoverage.
+	coverage *invariant.Coverage
 
 	// cliPath is the CLI binary to run, "" to run the CLI in-process (see invariantCLIPath).
 	cliPath string
 	// wheelPath is the databricks-bundles wheel the pydabs configs and the bitmap check use,
 	// "" for the package in python/ (-wheelpath).
 	wheelPath string
+
+	// lookupSuite returns the suite of a name, invariant.Lookup unless a test runs suites of its own.
+	lookupSuite func(name string) invariant.Suite
 
 	// Lazy resources so filtered runs (e.g. -run TestInvariant/no_drift) avoid unused setup.
 	getLoopbackServer func() *testserver.Server
@@ -138,6 +150,7 @@ func newInvariantRunner(
 		inMemServer: inMemServer,
 		configCache: map[string]string{},
 		pyCache:     map[string]*pydabsCacheSlot{},
+		lookupSuite: invariant.Lookup,
 	}
 
 	r.getLoopbackServer = sync.OnceValue(func() *testserver.Server {
@@ -407,6 +420,11 @@ func (r *invariantRunner) runVariant(
 	})
 }
 
+func (r *invariantRunner) newUniqueName() string {
+	id := uuid.New()
+	return ciUniqueName(r.bundleNamePrefix, strings.ToLower(strings.Trim(base32.StdEncoding.EncodeToString(id[:]), "=")))
+}
+
 // runVariantOnce runs a variant once. In fault mode it returns the request faults of the run,
 // with planned injected if not nil.
 func (r *invariantRunner) runVariantOnce(
@@ -434,9 +452,7 @@ func (r *invariantRunner) runVariantOnce(
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 
-	id := uuid.New()
-	uniqueName := strings.ToLower(strings.Trim(base32.StdEncoding.EncodeToString(id[:]), "="))
-	uniqueName = ciUniqueName(r.bundleNamePrefix, uniqueName)
+	uniqueName := r.newUniqueName()
 
 	tmpRoot := t.TempDir()
 	tmpDir := filepath.Join(tmpRoot, "bundle")
@@ -456,12 +472,28 @@ func (r *invariantRunner) runVariantOnce(
 	}
 
 	var server *testserver.Server
+	var proxy *testproxy.ProxyServer
 	var token string
 	var user iam.User
 	if r.isCloud {
 		outputDir := t.TempDir()
 		sdkCfg, cloudUser, _, _ := internal.PrepareServerAndClient(t, cfg, LogRequests, outputDir, testEnv, nil)
 		user = cloudUser
+		if r.proxiedSuites[suiteName] {
+			// An empty config resolves the real workspace from the environment, as for a cloud test
+			// that records requests. The proxy authenticates upstream, so the CLI's token is unused.
+			proxy = internal.StartWorkspaceProxy(t, LogRequests)
+			sdkCfg = &sdkconfig.Config{Host: proxy.URL, Token: "dapi-testproxy", ConfigFile: sdkCfg.ConfigFile}
+			// The workspace's own credentials in the environment would be a second auth method.
+			// Settings such as DATABRICKS_RATE_LIMIT stay.
+			for _, attr := range sdkconfig.ConfigAttributes {
+				if attr.Auth != "" || attr.Name == "host" || attr.Name == "profile" || attr.Name == "workspace_id" {
+					for _, name := range attr.EnvVars {
+						delete(variantEnv, name)
+					}
+				}
+			}
+		}
 		maps.Copy(variantEnv, auth.Env(sdkCfg))
 		if sdkCfg.ConfigFile != "" {
 			variantEnv["DATABRICKS_CONFIG_FILE"] = sdkCfg.ConfigFile
@@ -512,6 +544,11 @@ func (r *invariantRunner) runVariantOnce(
 	if server != nil && r.cliPath == "" {
 		ctx = httptransport.WithTransport(ctx, server.RoundTripper())
 	}
+	// The in-process CLI keeps the WAL in memory, one store per variant so a WAL a command leaves
+	// behind reaches the next one. A CLI binary, the one under test or v0.293.0, writes the file.
+	if r.cliPath == "" && suiteName != "continue_293" {
+		ctx = dstate.WithWALStore(ctx, dstate.NewMemoryWALStore())
+	}
 
 	inputConfig := variantEnv["INPUT_CONFIG"]
 	require.NotEmpty(t, inputConfig, "INPUT_CONFIG must be set in %s", dir)
@@ -526,6 +563,7 @@ func (r *invariantRunner) runVariantOnce(
 		inputConfig:   inputConfig,
 		readPlan:      variantEnv["READPLAN"] != "",
 		server:        server,
+		proxy:         proxy,
 		host:          variantEnv["DATABRICKS_HOST"],
 		token:         token,
 		variantEnv:    variantEnv,
@@ -541,7 +579,7 @@ func (r *invariantRunner) runVariantOnce(
 		vr.installPydabsStub()
 	}
 
-	run := invariant.Lookup(suiteName)
+	run := r.lookupSuite(suiteName)
 	if run == nil {
 		t.Fatalf("unknown invariant suite %q", suiteName)
 	}
@@ -559,9 +597,11 @@ type variantRun struct {
 	inputConfig string
 	readPlan    bool
 	server      *testserver.Server
-	host        string
-	token       string
-	variantEnv  map[string]string
+	// proxy is the proxy in front of the workspace on cloud, for the suites in proxiedSuites.
+	proxy      *testproxy.ProxyServer
+	host       string
+	token      string
+	variantEnv map[string]string
 	// faultRun is the run's request faults in fault mode, nil otherwise.
 	faultRun *internal.FaultRun
 	// inHook is set while a config hook runs (see runCLI).
@@ -647,6 +687,31 @@ func (s *syncBuffer) String() string {
 // runCLI executes a CLI command in-process, or the -clipath binary in the bundle dir,
 // returning stdout, stderr, and error.
 func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, error) {
+	// In fault mode an extra plan could take the fault meant for the command.
+	if vr.runner.coverage == nil || vr.inHook || vr.faultRun != nil {
+		return vr.runCLIOnce(stdin, args...)
+	}
+	// Plan each deploy that doesn't apply a saved plan, whose plan was recorded when it was written.
+	// Not over a WAL: the plan recovers it, so the deploy under test would not see the crash.
+	if len(args) >= 2 && args[0] == "bundle" && args[1] == "deploy" && !slices.Contains(args, "--plan") && !vr.walExists() {
+		_, _, _ = vr.runCLI(nil, "bundle", "plan", "-o", "json")
+	}
+	stdout, stderr, err := vr.runCLIOnce(stdin, args...)
+	if err == nil && slices.Equal(args, []string{"bundle", "plan", "-o", "json"}) {
+		source := vr.suiteName + ":" + strings.TrimSuffix(vr.inputConfig, ".yml.tmpl")
+		assert.NoError(vr.t, vr.runner.coverage.AddPlan(source, stdout))
+	}
+	return stdout, stderr, err
+}
+
+// walExists reports whether the bundle's deployment state has a WAL, in the WAL store on the
+// variant's context or in its state file for a CLI binary.
+func (vr *variantRun) walExists() bool {
+	// The CLI keys the in-memory WAL by a slash path (StateFilenameDirect).
+	return dstate.WALExists(vr.ctx, filepath.ToSlash(filepath.Join(vr.tmpDir, ".databricks", "bundle", "default", "resources.json")))
+}
+
+func (vr *variantRun) runCLIOnce(stdin io.Reader, args ...string) (string, string, error) {
 	ctx := vr.ctx
 	if vr.inHook && vr.faultRun != nil {
 		// In fault mode a config hook's commands run in-process, also with -clipath, with requests
@@ -673,14 +738,22 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 // same environment from vr.ctx, which SetEnv keeps in step with vr.variantEnv.
 func (vr *variantRun) execCLI(stdin io.Reader, args ...string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(vr.ctx, vr.runner.cliPath, args...)
-	cmd.Dir = vr.tmpDir
-	cmd.Env = mapToEnvSlice(vr.variantEnv)
+	cmd := vr.CLICommand(args...)
 	cmd.Stdin = stdin
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	return stdout.String(), stderr.String(), err
+}
+
+func (vr *variantRun) CLICommand(args ...string) *exec.Cmd {
+	if vr.runner.cliPath == "" {
+		return nil
+	}
+	cmd := exec.CommandContext(vr.ctx, vr.runner.cliPath, args...)
+	cmd.Dir = vr.tmpDir
+	cmd.Env = mapToEnvSlice(vr.variantEnv)
+	return cmd
 }
 
 // checkOutput fails the test if a command panicked or reported an internal error. In fault mode
@@ -824,24 +897,32 @@ func (vr *variantRun) RunSQLStatements(statements []string, waitTimeout string) 
 	}
 }
 
-// RequestFaults returns the request faults of the variant's workspace, or nil on cloud.
+// RequestFaults returns the request faults of the variant's workspace, or of its proxy on cloud.
 func (vr *variantRun) RequestFaults() *testserver.RequestFaults {
+	if vr.proxy != nil {
+		return vr.proxy.RequestFaults()
+	}
 	if vr.server == nil {
 		return nil
 	}
 	token := vr.token
-	faults := vr.server.RequestFaults(token)
+	server := vr.server
+	faults := server.RequestFaults(token)
 	if !vr.faultTokens[token] {
 		vr.faultTokens[token] = true
 		// The server outlives the variant and the faults keep every request key.
-		vr.t.Cleanup(func() { vr.server.RemoveRequestFaults(token) })
+		vr.t.Cleanup(func() { server.RemoveRequestFaults(token) })
 	}
 	return faults
 }
 
+func (vr *variantRun) Cloud() bool { return vr.runner.isCloud }
+
 func (vr *variantRun) WorkspaceSnapshot() []byte {
 	vr.t.Helper()
-	require.NotNil(vr.t, vr.server, "a workspace snapshot needs the fake server")
+	if vr.runner.isCloud {
+		return nil
+	}
 	snapshot, err := vr.server.WorkspaceSnapshot(vr.token)
 	require.NoError(vr.t, err)
 	return snapshot
@@ -849,7 +930,98 @@ func (vr *variantRun) WorkspaceSnapshot() []byte {
 
 func (vr *variantRun) UseNewWorkspace() {
 	vr.t.Helper()
-	require.NotNil(vr.t, vr.server, "a new workspace needs the fake server")
+	if vr.runner.isCloud {
+		// The workspace is shared, so new names keep the bundle's resources apart.
+		vr.uniqueName = vr.runner.newUniqueName()
+		vr.SetEnv("UNIQUE_NAME", vr.uniqueName)
+		return
+	}
 	vr.token = testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
 	vr.SetEnv("DATABRICKS_TOKEN", vr.token)
+}
+
+func (vr *variantRun) InProcess() bool {
+	return vr.server != nil && vr.runner.cliPath == ""
+}
+
+func (vr *variantRun) RecordNewWorkspace() *testserver.FakeWorkspace {
+	vr.t.Helper()
+	server := vr.newPrivateServer()
+	token := testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
+	// Replaying nothing creates the workspace, recorded, on the empty server.
+	ws, err := server.Replay(vr.ctx, testserver.Recording{Token: token, Seed: time.Now().UnixNano()}, 0)
+	require.NoError(vr.t, err)
+	vr.useServer(server, token)
+	return ws
+}
+
+func (vr *variantRun) UseReplayedWorkspace(rec testserver.Recording, k int) {
+	vr.t.Helper()
+	server := vr.newPrivateServer()
+	_, err := server.Replay(vr.ctx, rec, k)
+	require.NoError(vr.t, err)
+	vr.useServer(server, rec.Token)
+}
+
+func (vr *variantRun) SetWALStore(store dstate.WALStore) {
+	require.Empty(vr.t, vr.runner.cliPath, "the WAL store is only used by the in-process CLI")
+	vr.ctx = dstate.WithWALStore(vr.ctx, store)
+}
+
+// newPrivateServer returns an in-memory fake server set up like the shared one, so a replay on it
+// answers as the recording server did.
+func (vr *variantRun) newPrivateServer() *testserver.Server {
+	vr.t.Helper()
+	require.NotNil(vr.t, vr.server, "a private server needs the fake server")
+	require.Empty(vr.t, vr.runner.cliPath, "a private in-memory server is only reachable by the in-process CLI")
+	return internal.NewDefaultInMemoryServer(vr.t, vr.runner.rootCfg.Server, LogRequests)
+}
+
+func (vr *variantRun) useServer(server *testserver.Server, token string) {
+	vr.server = server
+	vr.ctx = httptransport.WithTransport(vr.ctx, server.RoundTripper())
+	vr.token = token
+	vr.SetEnv("DATABRICKS_TOKEN", token)
+}
+
+// TestRunCLIPlansBeforeDeploy checks that runCLI plans before a deploy that applies no saved plan,
+// but not over a WAL, which that plan would recover before the deploy under test.
+func TestRunCLIPlansBeforeDeploy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake CLI is a shell script")
+	}
+	for _, tc := range []struct {
+		name      string
+		wal       bool
+		wantCalls string
+	}{
+		{name: "no WAL", wantCalls: "bundle plan -o json\nbundle deploy --auto-approve\n"},
+		{name: "WAL", wal: true, wantCalls: "bundle deploy --auto-approve\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			// A CLI binary that records its arguments in tmpDir and prints an empty plan.
+			cli := filepath.Join(t.TempDir(), "databricks")
+			script := "#!/bin/sh\necho \"$*\" >> calls.txt\necho '{\"plan\":{}}'\n"
+			require.NoError(t, os.WriteFile(cli, []byte(script), 0o755))
+
+			store := dstate.NewMemoryWALStore()
+			if tc.wal {
+				require.NoError(t, store.WriteFile(filepath.ToSlash(filepath.Join(tmpDir, ".databricks", "bundle", "default", "resources.json.wal")), []byte("x")))
+			}
+			vr := &variantRun{
+				t:           t,
+				runner:      &invariantRunner{cliPath: cli, coverage: invariant.NewCoverage()},
+				ctx:         dstate.WithWALStore(t.Context(), store),
+				tmpDir:      tmpDir,
+				inputConfig: "test.yml.tmpl",
+				suiteName:   "test",
+			}
+			_, _, err := vr.runCLI(nil, "bundle", "deploy", "--auto-approve")
+			require.NoError(t, err)
+			calls, err := os.ReadFile(filepath.Join(tmpDir, "calls.txt"))
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantCalls, string(calls))
+		})
+	}
 }

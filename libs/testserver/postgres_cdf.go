@@ -14,7 +14,7 @@ func createPostgresCdfConfig(req Request) any {
 
 	parent := strings.TrimSuffix(postgresName(req), "/cdf-configs")
 	if _, ok := s.PostgresDatabases[parent]; !ok {
-		return postgresNotFoundResponse("database")
+		return postgresNotFoundResponse(req.Workspace, "database")
 	}
 
 	var config postgres.CdfConfig
@@ -33,7 +33,7 @@ func createPostgresCdfConfig(req Request) any {
 				"CDF config with this ID or Postgres schema already exists")
 		}
 	}
-	config.CreateTime = nowTime()
+	config.CreateTime = nowTime(req.Workspace)
 	s.PostgresCdfConfigs[config.Name] = config
 	return s.createTypedOperationLocked(parent, "CdfConfig", config)
 }
@@ -44,7 +44,7 @@ func listPostgresCdfConfigs(req Request) any {
 
 	parent := strings.TrimSuffix(postgresName(req), "/cdf-configs")
 	if _, ok := s.PostgresDatabases[parent]; !ok {
-		return postgresNotFoundResponse("database")
+		return postgresNotFoundResponse(req.Workspace, "database")
 	}
 	items := listChildren(s.PostgresCdfConfigs, parent+"/cdf-configs/")
 	page, token, invalid := pageByOffset(req, items, "page_size")
@@ -91,11 +91,11 @@ func getPostgresCdfStatus(req Request) any {
 	parent, table, _ := strings.Cut(postgresName(req), "/cdf-statuses/")
 	config, ok := s.PostgresCdfConfigs[parent]
 	if !ok {
-		return postgresNotFoundResponse("CDF config")
+		return postgresNotFoundResponse(req.Workspace, "CDF config")
 	}
 	status, ok := s.postgresCdfStatusesLocked(config)[table]
 	if !ok {
-		return postgresNotFoundResponse("CDF status")
+		return postgresNotFoundResponse(req.Workspace, "CDF status")
 	}
 	return status
 }
@@ -107,7 +107,7 @@ func listPostgresCdfStatuses(req Request) any {
 	parent := strings.TrimSuffix(postgresName(req), "/cdf-statuses")
 	config, ok := s.PostgresCdfConfigs[parent]
 	if !ok {
-		return postgresNotFoundResponse("CDF config")
+		return postgresNotFoundResponse(req.Workspace, "CDF config")
 	}
 	items := listChildren(s.postgresCdfStatusesLocked(config), "")
 	page, token, invalid := pageByOffset(req, items, "page_size")

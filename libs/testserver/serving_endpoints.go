@@ -37,7 +37,7 @@ func servedEntitiesInputToOutput(input []serving.ServedEntityInput) []serving.Se
 }
 
 // applyTelemetryConfig consumes table_names and discards configs that identify no profile.
-func applyTelemetryConfig(previous, config *serving.TelemetryConfig) *serving.TelemetryConfig {
+func applyTelemetryConfig(s *FakeWorkspace, previous, config *serving.TelemetryConfig) *serving.TelemetryConfig {
 	if config == nil {
 		return nil
 	}
@@ -48,7 +48,7 @@ func applyTelemetryConfig(previous, config *serving.TelemetryConfig) *serving.Te
 	applied := serving.TelemetryConfig{TelemetryProfileId: config.TelemetryProfileId}
 	if applied.TelemetryProfileId == "" {
 		// Do not reuse previous: table_names provisions a new profile.
-		applied.TelemetryProfileId = nextUUID()
+		applied.TelemetryProfileId = s.nextUUID()
 	}
 	if config.InferenceTableConfig != nil {
 		inferenceTable := *config.InferenceTableConfig
@@ -249,7 +249,7 @@ func (s *FakeWorkspace) ServingEndpointCreate(req Request) Response {
 		defaultTrafficConfig(config)
 	}
 
-	now := nowMilli()
+	now := s.nowMilli()
 	endpoint := serving.ServingEndpointDetailed{
 		AiGateway:            createReq.AiGateway,
 		BudgetPolicyId:       createReq.BudgetPolicyId,
@@ -258,13 +258,13 @@ func (s *FakeWorkspace) ServingEndpointCreate(req Request) Response {
 		Creator:              s.CurrentUser().UserName,
 		Description:          createReq.Description,
 		EmailNotifications:   createReq.EmailNotifications,
-		Id:                   nextUUID(),
+		Id:                   s.nextUUID(),
 		LastUpdatedTimestamp: now,
 		Name:                 createReq.Name,
 		PermissionLevel:      serving.ServingEndpointDetailedPermissionLevelCanManage,
 		RouteOptimized:       createReq.RouteOptimized,
 		Tags:                 createReq.Tags,
-		TelemetryConfig:      applyTelemetryConfig(nil, createReq.TelemetryConfig),
+		TelemetryConfig:      applyTelemetryConfig(s, nil, createReq.TelemetryConfig),
 		State: &serving.EndpointState{
 			ConfigUpdate: serving.EndpointStateConfigUpdateNotUpdating,
 			Ready:        serving.EndpointStateReadyNotReady,
@@ -364,7 +364,7 @@ func (s *FakeWorkspace) ServingEndpointUpdate(req Request, name string) Response
 	}
 
 	endpoint.Config = config
-	endpoint.LastUpdatedTimestamp = nowMilli()
+	endpoint.LastUpdatedTimestamp = s.nowMilli()
 	// Keep the update in progress until GET observes it.
 	endpoint.State = &serving.EndpointState{
 		ConfigUpdate: serving.EndpointStateConfigUpdateInProgress,
@@ -471,8 +471,8 @@ func (s *FakeWorkspace) ServingEndpointPatchTelemetryConfig(req Request, name st
 	}
 
 	// An omitted telemetry_config removes the configuration from the endpoint.
-	endpoint.TelemetryConfig = applyTelemetryConfig(endpoint.TelemetryConfig, patchReq.TelemetryConfig)
-	endpoint.LastUpdatedTimestamp = nowMilli()
+	endpoint.TelemetryConfig = applyTelemetryConfig(s, endpoint.TelemetryConfig, patchReq.TelemetryConfig)
+	endpoint.LastUpdatedTimestamp = s.nowMilli()
 	s.ServingEndpoints[name] = endpoint
 
 	return Response{

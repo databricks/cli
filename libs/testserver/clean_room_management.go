@@ -51,7 +51,7 @@ func (s *FakeWorkspace) CleanRoomCreate(req Request) Response {
 		return apiError(http.StatusConflict, "ALREADY_EXISTS",
 			"Clean room "+room.Name+" already exists")
 	}
-	info.CentralCleanRoomId = nextUUID()
+	info.CentralCleanRoomId = s.nextUUID()
 	room.LocalCollaboratorAlias = info.Creator.CollaboratorAlias
 	room.Owner = s.CurrentUser().UserName
 	room.CreatedAt = req.nowMilli()

@@ -20,7 +20,7 @@ func (s *FakeWorkspace) FailoverGroupsCreate(req Request, accountID string) Resp
 	// as its effective primary region.
 	group.EffectivePrimaryRegion = group.InitialPrimaryRegion
 	group.InitialPrimaryRegion = ""
-	group.CreateTime = nowTime()
+	group.CreateTime = nowTime(s)
 
 	defer s.LockUnlock()()
 
@@ -31,7 +31,7 @@ func (s *FakeWorkspace) FailoverGroupsCreate(req Request, accountID string) Resp
 		return Response{Body: group}
 	}
 	group.State = disasterrecovery.FailoverGroupStateCreating
-	group.Etag = nextUUID()
+	group.Etag = s.nextUUID()
 	// Creation completes before the next request, but create returns CREATING.
 	created := group
 	group.State = disasterrecovery.FailoverGroupStateActive
@@ -57,8 +57,8 @@ func (s *FakeWorkspace) RefreshAssetReplicationConfig(req Request) Response {
 	if !refresh.ValidateOnly {
 		// The API doesn't expose the set of default asset types. Model the
 		// completed refresh through the group's version and modification time.
-		group.Etag = nextUUID()
-		group.UpdateTime = nowTime()
+		group.Etag = s.nextUUID()
+		group.UpdateTime = nowTime(s)
 		s.FailoverGroups[name] = group
 	}
 	return Response{Body: disasterrecovery.RefreshAssetReplicationConfigResponse{

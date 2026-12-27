@@ -32,7 +32,7 @@ func createPrincipalSecret(req Request) any {
 	}
 	now := time.UnixMilli(req.nowMilli()).UTC()
 	info := oauth2.SecretInfo{
-		Id:         nextUUID(),
+		Id:         req.Workspace.nextUUID(),
 		Scopes:     body.Scopes,
 		CreateTime: now.Format(time.RFC3339),
 		UpdateTime: now.Format(time.RFC3339),
@@ -48,7 +48,7 @@ func createPrincipalSecret(req Request) any {
 		ExpireTime: info.ExpireTime,
 		Scopes:     info.Scopes,
 		Status:     info.Status,
-		Secret:     "fake-" + nextUUID(),
+		Secret:     "fake-" + req.Workspace.nextUUID(),
 	}
 }
 

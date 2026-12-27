@@ -20,13 +20,13 @@ func (s *FakeWorkspace) MetastoresCreate(req Request) Response {
 	}
 
 	metastore := catalog.MetastoreInfo{
-		MetastoreId:           nextUUID(),
+		MetastoreId:           s.nextUUID(),
 		Name:                  createRequest.Name,
 		Region:                createRequest.Region,
 		StorageRoot:           createRequest.StorageRoot,
 		ExternalAccessEnabled: createRequest.ExternalAccessEnabled,
 		Owner:                 s.CurrentUser().UserName,
-		CreatedAt:             nowMilli(),
+		CreatedAt:             s.nowMilli(),
 		CreatedBy:             s.CurrentUser().UserName,
 		UpdatedBy:             s.CurrentUser().UserName,
 	}
@@ -64,7 +64,7 @@ func (s *FakeWorkspace) MetastoresUpdate(req Request, id string) Response {
 	if updateRequest.NewName != "" {
 		metastore.Name = updateRequest.NewName
 	}
-	metastore.UpdatedAt = nowMilli()
+	metastore.UpdatedAt = s.nowMilli()
 	metastore.UpdatedBy = s.CurrentUser().UserName
 
 	s.Metastores[id] = metastore

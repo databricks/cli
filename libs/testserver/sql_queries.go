@@ -56,9 +56,9 @@ func createQuery(req Request) any {
 	if conflict != nil {
 		return *conflict
 	}
-	now := nextTimestamp()
+	now := req.Workspace.nextTimestamp()
 	query := sql.Query{
-		Id:                   nextUUID(),
+		Id:                   req.Workspace.nextUUID(),
 		CreateTime:           now,
 		UpdateTime:           now,
 		OwnerUserName:        s.CurrentUser().UserName,
@@ -96,7 +96,7 @@ func queryByID(req Request) any {
 	}
 	if req.Method == http.MethodDelete {
 		q.LifecycleState = sql.LifecycleStateTrashed
-		q.UpdateTime = nextTimestamp()
+		q.UpdateTime = req.Workspace.nextTimestamp()
 		s.sqlQueries[id] = q
 		return Response{}
 	}
@@ -118,9 +118,9 @@ func createVisualization(req Request) any {
 	if s.sqlQueries[v.QueryId].LifecycleState != sql.LifecycleStateActive {
 		return queryNotFound(v.QueryId)
 	}
-	now := nextTimestamp()
+	now := req.Workspace.nextTimestamp()
 	vis := sql.Visualization{
-		Id:                  nextUUID(),
+		Id:                  req.Workspace.nextUUID(),
 		CreateTime:          now,
 		UpdateTime:          now,
 		DisplayName:         v.DisplayName,
@@ -175,11 +175,11 @@ func createSQLAlert(req Request) any {
 	if conflict != nil {
 		return *conflict
 	}
-	now := nextTimestamp()
+	now := req.Workspace.nextTimestamp()
 	// The API defaults notify_on_ok to true. ForceSendFields records an explicit false.
 	notifyOnOK := a.NotifyOnOk || !slices.Contains(a.ForceSendFields, "NotifyOnOk")
 	alert := sql.Alert{
-		Id:                 nextUUID(),
+		Id:                 req.Workspace.nextUUID(),
 		DisplayName:        name,
 		QueryId:            a.QueryId,
 		Condition:          a.Condition,
@@ -210,7 +210,7 @@ func sqlAlertByID(req Request) any {
 	}
 	if req.Method == http.MethodDelete {
 		alert.LifecycleState = sql.LifecycleStateTrashed
-		alert.UpdateTime = nextTimestamp()
+		alert.UpdateTime = req.Workspace.nextTimestamp()
 		s.sqlAlerts[id] = alert
 		return Response{}
 	}

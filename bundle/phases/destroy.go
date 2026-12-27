@@ -363,7 +363,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 		}
 
 		// History follows the opened state, not configuration.
-		if err := b.DeploymentBundle.StateDB.UpgradeToWrite(); err != nil {
+		if err := b.DeploymentBundle.StateDB.UpgradeToWrite(ctx); err != nil {
 			logdiag.LogError(ctx, err)
 			return
 		}

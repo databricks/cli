@@ -35,7 +35,7 @@ func createAppSpace(req Request) any {
 		UserApiScopes: input.UserApiScopes,
 		UsagePolicyId: input.UsagePolicyId,
 		Creator:       s.CurrentUser().UserName,
-		Id:            nextUUID(),
+		Id:            req.Workspace.nextUUID(),
 		SpaceType:     apps.SpaceTypeSpaceTypeStandard,
 		Status:        &apps.SpaceStatus{State: apps.SpaceStatusSpaceStateSpaceActive},
 	}

@@ -1,0 +1,14 @@
+
+>>> musterr [CLI] functions get
+Error: expected to have The fully-qualified name of the function (of the form __catalog_name__.__schema_name__.__function_name__)
+
+>>> musterr [CLI] functions delete
+Error: expected to have The fully-qualified name of the function (of the form __catalog_name__.__schema_name__.__function_name__)
+
+>>> musterr [CLI] functions update
+Error: expected to have The fully-qualified name of the function (of the form __catalog_name__.__schema_name__.__function_name__)
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/functions \
+    &> out.requests.[SDK].txt
