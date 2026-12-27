@@ -555,10 +555,6 @@ type loop struct {
 	elem string
 }
 
-func groupFunc(name string) string {
-	return goName(strings.ReplaceAll(name, "-", "_"))
-}
-
 func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 	fn := gr.name
 	var body bytes.Buffer
