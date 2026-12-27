@@ -158,25 +158,21 @@ func servedModelToServedEntity(model serving.ServedModelInput) serving.ServedEnt
 	}
 }
 
-// Runs after the Python mutators, to see the development values they set. Only a value a file or
-// Python wrote has a location; the one "mode: development" sets has none.
+//spec:deprecated resources.pipelines.*.development Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+
+// The preset overwrites YAML values with true, so a false here was set by a Python mutator after
+// the preset ran. "bundle run" still sends development: true.
 //
 //spec:check resources.pipelines.*.development
-//spec:locations exact
-func pipelineDevelopmentDeprecated(value, written bool, presetsPipelinesDevelopment *bool) diag.Diagnostics {
-	if !written {
+func pythonDevelopmentFalseIgnored(
+	development bool, // resources.pipelines.*.development
+	preset *bool, // presets.pipelines_development
+) diag.Diagnostics {
+	if development || preset == nil || !*preset {
 		return nil
 	}
-	diags := warning(`The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.`, "")
-	// The preset overwrites YAML values with true, so a false here was set by a Python mutator
-	// after the preset ran. "bundle run" still sends development: true.
-	if config.IsExplicitlyEnabled(presetsPipelinesDevelopment) && !value {
-		diags = diags.Extend(warning(
-			`The "development: false" set by a Python mutator is ignored when running the pipeline. "bundle run" uses development mode from "mode: development" instead.`,
-			`To run this pipeline in production, set "presets.pipelines_development: false" on the target.`,
-		))
-	}
-	return diags
+	return warning(`The "development: false" set by a Python mutator is ignored when running the pipeline. "bundle run" uses development mode from "mode: development" instead.`,
+		`To run this pipeline in production, set "presets.pipelines_development: false" on the target.`)
 }
 
 // The CLI sets these fields itself: a value in the configuration is an error. The deployment
