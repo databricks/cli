@@ -301,9 +301,9 @@ const tableGrantsHint = "ask the table owner to grant the service principal USE 
 // https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/purego/zerobus/unary.go
 // https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/purego/internal/stream/supervisor.go
 // A rejected secret or grant fails the same way on every try, so it is final,
-// even when its body could not be read and Err is set. So is a host that does
-// not exist or a certificate that is not valid. A throttled, failing or
-// unreachable token endpoint may recover.
+// even when its body could not be read and Err is set. So is a workspace or
+// proxy host that does not exist, or a certificate that is not valid. A
+// throttled, failing or unreachable token endpoint may recover.
 func (e *TokenError) IsRetryable() bool {
 	return e.exitCode() == ExitUnavailable
 }
@@ -390,6 +390,13 @@ func (e *TokenError) classify() tokenFailure {
 	case e.StatusCode == http.StatusForbidden:
 		return e.notAuthorized(statusNote)
 	case isHostNotFound(e.Err):
+		// net/http marks a failed connection to the HTTPS_PROXY host with
+		// "proxyconnect"; the DNS error then names the proxy, not the workspace.
+		if op, ok := errors.AsType[*net.OpError](e.Err); ok && op.Op == "proxyconnect" {
+			if dns, ok := errors.AsType[*net.DNSError](op.Err); ok && dns.IsNotFound {
+				return tokenFailure{code: ExitConfig, summary: "the proxy host " + dns.Name + " was not found", fix: "check the proxy in the HTTPS_PROXY environment variable", note: debugErrorNote}
+			}
+		}
 		// The host in the profile is wrong: the same request fails again.
 		return tokenFailure{code: ExitConfig, summary: "the workspace host " + e.Host + " was not found", fix: network, note: debugErrorNote}
 	case isTLSVerificationError(e.Err):

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/databricks-sdk-go/useragent"
@@ -286,6 +287,12 @@ func TestTokenErrorNetworkErrors(t *testing.T) {
 			want:     "the workspace host https://h.test was not found. Check the host in profile P and your network connection. Run the command with --debug to see the error",
 		},
 		{
+			name:     "a proxy host that doesn't exist is a config error",
+			err:      &url.Error{Op: "Post", URL: "https://h.test/oidc/v1/token", Err: &net.OpError{Op: "proxyconnect", Net: "tcp", Err: &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "proxy.invalid", IsNotFound: true}}}},
+			exitCode: ExitConfig,
+			want:     "the proxy host proxy.invalid was not found. Check the proxy in the HTTPS_PROXY environment variable. Run the command with --debug to see the error",
+		},
+		{
 			name:     "a certificate that is not valid is a config error",
 			err:      &url.Error{Op: "Post", URL: "https://h.test/oidc/v1/token", Err: &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}},
 			exitCode: ExitConfig,
@@ -294,6 +301,13 @@ func TestTokenErrorNetworkErrors(t *testing.T) {
 		{
 			name:      "a temporary DNS failure is retried",
 			err:       &net.DNSError{Err: "server misbehaving", Name: "h.test", IsTemporary: true},
+			exitCode:  ExitUnavailable,
+			retryable: true,
+			want:      "the Zerobus token request to the workspace host https://h.test failed. Check the host in profile P and your network connection. Run the command with --debug to see the error",
+		},
+		{
+			name:      "a temporary proxy DNS failure is retried",
+			err:       &net.OpError{Op: "proxyconnect", Err: &net.OpError{Op: "dial", Err: &net.DNSError{Err: "server misbehaving", Name: "proxy.invalid", IsTemporary: true}}},
 			exitCode:  ExitUnavailable,
 			retryable: true,
 			want:      "the Zerobus token request to the workspace host https://h.test failed. Check the host in profile P and your network connection. Run the command with --debug to see the error",
@@ -327,6 +341,27 @@ func TestTokenErrorNetworkErrors(t *testing.T) {
 			assert.EqualError(t, e, tc.want)
 		})
 	}
+}
+
+func TestTokenSourceProxyHostNotFound(t *testing.T) {
+	proxyURL, err := url.Parse("http://proxy.invalid:3128")
+	require.NoError(t, err)
+	transport := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+	t.Cleanup(transport.CloseIdleConnections)
+	s := &TokenSource{Host: "https://h.test", WorkspaceID: "1", Table: "c.s.t", HTTPClient: &http.Client{
+		Transport: transport,
+		Timeout:   10 * time.Second,
+	}}
+
+	_, err = s.Token(t.Context())
+	tokenErr, ok := errors.AsType[*TokenError](err)
+	require.True(t, ok, "%v", err)
+	opErr, ok := errors.AsType[*net.OpError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, "proxyconnect", opErr.Op)
+	assert.Equal(t, ExitConfig, tokenErr.exitCode())
+	assert.False(t, tokenErr.IsRetryable())
+	assert.EqualError(t, err, "the proxy host proxy.invalid was not found. Check the proxy in the HTTPS_PROXY environment variable. Run the command with --debug to see the error")
 }
 
 func TestTokenSourceTransportErrorIsRetried(t *testing.T) {
