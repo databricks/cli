@@ -1,7 +1,6 @@
 package direct
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -518,52 +517,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		var action deployplan.ActionType
-		var remoteDiff []structdiff.Change
 		var remoteStateComparable any
-
-		if remoteState != nil {
-			remoteStateComparable, err = adapter.RemapState(remoteState)
-			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: interpreting remote state id=%q: %w", errorPrefix, cmp.Or(entry.ID, dbentry.ID), err))
-				return false
-			}
-
-			// Compact the remapped remote on the same fields, so a hashed_fields field
-			// is a hash on all three sides of the diff (saved, local, remote)
-			remoteStateComparable, err = dresources.CompactState(adapter.ResourceConfig(), remoteStateComparable)
-			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: compacting remote state id=%q: %w", errorPrefix, cmp.Or(entry.ID, dbentry.ID), err))
-				return false
-			}
-
-			remoteDiff, err = structdiff.GetStructDiff(remoteStateComparable, localState, adapter.KeyedSlices())
-			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: diffing remote state: %w", errorPrefix, err))
-				return false
-			}
-		}
-
-		if entry.Import {
-			// There is no previously managed config; compare the first desired state
-			// against the remote assignments, including principals to revoke.
-			compactedSavedState = remoteStateComparable
-		}
-
-		localDiff, err := structdiff.GetStructDiff(compactedSavedState, localState, adapter.KeyedSlices())
-		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: diffing local state: %w", errorPrefix, err))
-			return false
-		}
-
-		entry.Changes, err = prepareChanges(ctx, adapter, localDiff, remoteDiff, compactedSavedState, remoteStateComparable)
+		entry.Changes, remoteStateComparable, err = classifyChanges(ctx, adapter, policies.forResource(entry, sv.Value, adapter.ResourceConfig()), entry.Import, compactedSavedState, remoteState, localState, sv.Value, parentRenames)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
-			return false
-		}
-
-		err = addPerFieldActions(ctx, adapter, policies.forResource(entry, sv.Value, adapter.ResourceConfig()), entry.Changes, sv.Value, remoteState, parentRenames)
-		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
 		}
 		if b.HistoryAutoEnrolled {
@@ -806,6 +763,61 @@ func getMaxAction(m map[string]*deployplan.ChangeDesc) deployplan.ActionType {
 		result = deployplan.GetHigherAction(result, ch.Action)
 	}
 	return result
+}
+
+// classifyChanges compares the local state with the saved and remote ones and classifies each
+// difference, as CalculatePlan does; DeploymentUnit.bind uses it too, for a resource a failed create
+// request created. With adopting, the remote state stands in for the saved state, so the changes are
+// what the first deploy of the resource sends. It returns the changes and the compacted remote state
+// they were computed against, nil without a remote state.
+//
+// localState is the compacted local state and localValue the local state itself, which the
+// per-field checks read. policies is needed only for a remote addition gated by a cluster policy
+// (see RemoteAdditionRule); a resource type without one may pass nil.
+func classifyChanges(ctx context.Context, adapter *dresources.Adapter, policies *clusterPolicies, adopting bool, savedState, remoteState, localState, localValue any, parentRenames map[string]*deployplan.ChangeDesc) (deployplan.Changes, any, error) {
+	var remoteStateComparable any
+	var remoteDiff []structdiff.Change
+	if remoteState != nil {
+		var err error
+		remoteStateComparable, err = adapter.RemapState(remoteState)
+		if err != nil {
+			return nil, nil, fmt.Errorf("interpreting remote state: %w", err)
+		}
+
+		// Compact the remapped remote on the same fields, so a hashed_fields field
+		// is a hash on all three sides of the diff (saved, local, remote)
+		remoteStateComparable, err = dresources.CompactState(adapter.ResourceConfig(), remoteStateComparable)
+		if err != nil {
+			return nil, nil, fmt.Errorf("compacting remote state: %w", err)
+		}
+
+		remoteDiff, err = structdiff.GetStructDiff(remoteStateComparable, localState, adapter.KeyedSlices())
+		if err != nil {
+			return nil, nil, fmt.Errorf("diffing remote state: %w", err)
+		}
+	}
+
+	if adopting {
+		// There is no previously managed config; compare the first desired state
+		// against the remote assignments, including principals to revoke.
+		savedState = remoteStateComparable
+	}
+
+	localDiff, err := structdiff.GetStructDiff(savedState, localState, adapter.KeyedSlices())
+	if err != nil {
+		return nil, nil, fmt.Errorf("diffing local state: %w", err)
+	}
+
+	changes, err := prepareChanges(ctx, adapter, localDiff, remoteDiff, savedState, remoteStateComparable)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	err = addPerFieldActions(ctx, adapter, policies, changes, localValue, remoteState, parentRenames)
+	if err != nil {
+		return nil, nil, fmt.Errorf("classifying changes: %w", err)
+	}
+	return changes, remoteStateComparable, nil
 }
 
 func prepareChanges(ctx context.Context, adapter *dresources.Adapter, localDiff, remoteDiff []structdiff.Change, oldState, remoteState any) (deployplan.Changes, error) {

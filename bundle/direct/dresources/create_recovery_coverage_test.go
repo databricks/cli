@@ -35,7 +35,9 @@ import (
 //     which looks the resource up by name and uses it if it was created after the first request;
 //   - the create request marks the resource as this deploy's (jobs and pipelines carry the
 //     deployment history version), so DoCreate calls recoverStampedCreate, which looks it up by name
-//     and that mark.
+//     and that mark;
+//   - its config has a create_time_field, so DoCreate returns the error and the framework looks it
+//     up by name and binds it (see DeploymentUnit.Create in bundle/direct/apply.go).
 //
 // None works for an unstamped resource whose id the backend assigns, unless the create request
 // takes an idempotency token, or for one whose read response has no create time: a resource found
@@ -245,6 +247,12 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 					require.NotNil(t, transport.injected, "DoCreate sent fewer mutating requests than on success")
 					require.Equal(t, createReq.withoutIDs(), transport.injected.withoutIDs(), "DoCreate sent other requests than on success")
 
+					if adapter.ResourceConfig().CreateTimeField != "" {
+						apiErr, isAPIErr := errors.AsType[*apierr.APIError](err)
+						require.True(t, isAPIErr && apiErr.StatusCode == http.StatusGatewayTimeout,
+							"%s is recovered by the framework, which needs DoCreate to return the failed %s %s (got %v)", resourceType, createReq.method, createReq.path, err)
+						return
+					}
 					if reason, ok := createRecoveryOptOut[resourceType]; ok {
 						apiErr, isAPIErr := errors.AsType[*apierr.APIError](err)
 						require.True(t, isAPIErr && apiErr.StatusCode == http.StatusGatewayTimeout,

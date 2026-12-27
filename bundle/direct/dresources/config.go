@@ -158,8 +158,21 @@ type ResourceLifecycleConfig struct {
 	// NameField: the state field holding the resource's ID, a name the bundle chooses and the API
 	// keeps unique (an app's name). When a create is rejected because the name is taken, the
 	// framework reads the resource there, and if its Status says it is being deleted, waits for it
-	// to be gone and creates it again. Requires Status.
+	// to be gone and creates it again. A create that fails uncertainly is recovered by reading the
+	// resource there too (see CreateTimeField).
 	NameField string `yaml:"name_field,omitempty"`
+
+	// CreateTimeField: the remote field holding when the resource was created, an int64 in Unix
+	// milliseconds, an *sdktime.Time or an RFC 3339 string. Requires NameField. A create that fails
+	// uncertainly may have created the resource: the framework reads it by name and binds it, then
+	// updates it to the config, if this deployment created it, that is, no earlier than the first
+	// create request (see Adapter.CheckCreated). Otherwise the create's error is returned.
+	CreateTimeField string `yaml:"create_time_field,omitempty"`
+
+	// CreatorField: the remote field holding the user name or application id that created the
+	// resource, a string. Requires CreateTimeField. Recovery also requires it to be the deploying
+	// identity.
+	CreatorField string `yaml:"creator_field,omitempty"`
 
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.
 	RecreateOnChanges []FieldRule `yaml:"recreate_on_changes,omitempty"`
@@ -271,6 +284,8 @@ var empty = ResourceLifecycleConfig{
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",
 	NameField:             "",
+	CreateTimeField:       "",
+	CreatorField:          "",
 	RecreateOnChanges:     nil,
 	ProvidedIDFields:      nil,
 	UpdatableIDFields:     nil,

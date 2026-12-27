@@ -1,0 +1,260 @@
+package direct
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// recoverBoundState is the config of recoverBoundResource. Its name is its ID, Size is updated in
+// place and Kind is immutable.
+type recoverBoundState struct {
+	Name string `json:"name"`
+	Size int    `json:"size,omitempty"`
+	Kind string `json:"kind,omitempty"`
+}
+
+// recoverBoundRemote is the resource as the fake backend holds it.
+type recoverBoundRemote struct {
+	Name      string `json:"name"`
+	Size      int    `json:"size,omitempty"`
+	Kind      string `json:"kind,omitempty"`
+	CreatedAt int64  `json:"created_at,omitempty"`
+	CreatedBy string `json:"created_by,omitempty"`
+	// State is "deleting" for a resource being deleted, which holds its name.
+	State string `json:"state,omitempty"`
+}
+
+// recoverCreateStep is what the backend does with one create request, in turn: err is what the
+// request fails with, and applied is the resource the backend holds afterwards, if any. A request
+// that succeeds creates the resource from its config.
+type recoverCreateStep struct {
+	err     error
+	applied *recoverBoundRemote
+}
+
+// recoverBoundResource is a fake resource that creates by name. Its create requests follow steps,
+// and then succeed.
+type recoverBoundResource struct {
+	backend map[string]*recoverBoundRemote
+	steps   []recoverCreateStep
+	creates int
+	updates int
+}
+
+func (r *recoverBoundResource) New(client *databricks.WorkspaceClient) any {
+	return r
+}
+
+func (*recoverBoundResource) PrepareState(input *recoverBoundState) *recoverBoundState {
+	return input
+}
+
+func (r *recoverBoundResource) DoRead(ctx context.Context, id string) (*recoverBoundRemote, error) {
+	remote, ok := r.backend[id]
+	if !ok {
+		return nil, &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"}
+	}
+	read := *remote
+	return &read, nil
+}
+
+func (r *recoverBoundResource) DoCreate(ctx context.Context, config *recoverBoundState) (string, *recoverBoundRemote, error) {
+	r.creates++
+	var step recoverCreateStep
+	if r.creates <= len(r.steps) {
+		step = r.steps[r.creates-1]
+	}
+	if step.err == nil {
+		r.backend[config.Name] = &recoverBoundRemote{Name: config.Name, Size: config.Size, Kind: config.Kind, CreatedAt: time.Now().UnixMilli(), CreatedBy: "me"}
+	} else if step.applied != nil {
+		r.backend[config.Name] = step.applied
+	}
+	if step.err != nil {
+		return "", nil, step.err
+	}
+	return config.Name, r.backend[config.Name], nil
+}
+
+func (r *recoverBoundResource) DoUpdate(ctx context.Context, id string, config *recoverBoundState, _ *dresources.PlanEntry) (*recoverBoundRemote, error) {
+	r.updates++
+	remote := r.backend[id]
+	remote.Size = config.Size
+	return remote, nil
+}
+
+func (*recoverBoundResource) RemapState(remote *recoverBoundRemote) *recoverBoundState {
+	return &recoverBoundState{Name: remote.Name, Size: remote.Size, Kind: remote.Kind}
+}
+
+func (*recoverBoundResource) Status(_ context.Context, remote *recoverBoundRemote) (dresources.ResourceStatus, error) {
+	if remote.State == "deleting" {
+		return dresources.StatusDeleting, nil
+	}
+	return dresources.StatusReady, nil
+}
+
+// TestCreateRecoversByBinding checks the framework's recovery of a create that failed uncertainly:
+// the resource found by name is bound when this deployment created it, and then updated to the config.
+func TestCreateRecoversByBinding(t *testing.T) {
+	gatewayTimeout := &apierr.APIError{StatusCode: 504, ErrorCode: "DEADLINE_EXCEEDED", Message: "gateway timeout"}
+	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	now := time.Now().UnixMilli()
+	for _, tt := range []struct {
+		name string
+		// stored is the resource the backend holds before the deploy.
+		stored *recoverBoundRemote
+		steps  []recoverCreateStep
+		size   int
+		kind   string
+		// settleTimeout bounds the wait for a resource being deleted, as settle_timeout does.
+		settleTimeout time.Duration
+
+		wantErr     string
+		wantCreates int
+		wantUpdates int
+		// wantSize is the size recorded in the state, 0 when no state is recorded.
+		wantSize int
+	}{
+		{
+			name:        "binds a resource created in the window, and updates it to the config",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			wantCreates: 1,
+			wantUpdates: 1,
+			wantSize:    2,
+		},
+		{
+			name:        "binds without an update when the resource matches the config",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 2, CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			wantCreates: 1,
+			wantSize:    2,
+		},
+		{
+			name:        "keeps the create's error for a resource created before the deploy",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now - int64(time.Hour/time.Millisecond), CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			wantErr:     "foo exists but was not created by this deployment",
+			wantCreates: 1,
+		},
+		{
+			name:        "keeps the create's error for a resource created by another identity",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "other"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			wantErr:     "foo exists but was created by other, not by the deploying identity me",
+			wantCreates: 1,
+		},
+		{
+			name:        "keeps the create's error when the update needs a recreate",
+			stored:      &recoverBoundRemote{Name: "foo", Kind: "a", CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			kind:        "b",
+			wantErr:     "foo exists, but its kind differs from the config in a way that needs a recreate, so it is not taken as created by this deployment: gateway timeout",
+			wantCreates: 1,
+		},
+		{
+			name:        "repeats the create while the resource is missing",
+			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: gatewayTimeout}},
+			size:        2,
+			wantCreates: 3,
+			wantSize:    2,
+		},
+		{
+			name:  "looks again after a repeat that finds the resource taken, and binds it",
+			steps: []recoverCreateStep{{err: gatewayTimeout}, {err: taken, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"}}},
+			size:  2,
+			// The first repeat finds the resource, and the update takes it to the config.
+			wantCreates: 2,
+			wantUpdates: 1,
+			wantSize:    2,
+		},
+		{
+			// Without an uncertain write, a first create the name is taken for is not looked up.
+			name:        "keeps the error of a first create rejected as taken, without a lookup",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: taken}},
+			size:        2,
+			wantErr:     "taken",
+			wantCreates: 1,
+		},
+		{
+			name:          "waits for a resource being deleted that holds the name, and gives up after settle_timeout",
+			stored:        &recoverBoundRemote{Name: "foo", State: "deleting", CreatedAt: now, CreatedBy: "me"},
+			steps:         []recoverCreateStep{{err: gatewayTimeout}},
+			size:          2,
+			settleTimeout: 300 * time.Millisecond,
+			wantErr:       "to be deleted",
+			wantCreates:   1,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			ctx = dresources.WithCurrentUser(ctx, "me")
+			r := &recoverBoundResource{backend: map[string]*recoverBoundRemote{}, steps: tt.steps}
+			if tt.stored != nil {
+				r.backend["foo"] = tt.stored
+			}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			cfg := *adapter.ResourceConfig()
+			cfg.NameField = "name"
+			cfg.CreateTimeField = "created_at"
+			cfg.CreatorField = "created_by"
+			cfg.SettleTimeout = tt.settleTimeout
+			cfg.RecreateOnChanges = []dresources.FieldRule{{Field: mustParsePattern(t, "kind"), Reason: "immutable"}}
+			adapter, err = adapter.WithResourceConfig(&cfg)
+			require.NoError(t, err)
+			path := filepath.Join(t.TempDir(), "resources.json")
+			db := &dstate.DeploymentState{}
+			require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+			err = d.Create(ctx, db, &recoverBoundState{Name: "foo", Size: tt.size, Kind: tt.kind})
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.wantCreates, r.creates, "creates")
+			assert.Equal(t, tt.wantUpdates, r.updates, "updates")
+
+			finalizeEmptyIDState(t, db)
+			saved := &dstate.DeploymentState{}
+			require.NoError(t, saved.Open(t.Context(), path, dstate.ReadingFile, dstate.WithRecovery(false), dstate.OpenDmsArgs{}))
+			entry, ok := saved.GetResourceEntry(d.ResourceKey)
+			if tt.wantSize == 0 {
+				assert.False(t, ok, "no state is recorded")
+				return
+			}
+			require.True(t, ok)
+			assert.Equal(t, "foo", entry.ID)
+			var recorded recoverBoundState
+			require.NoError(t, json.Unmarshal(entry.State, &recorded))
+			assert.Equal(t, tt.wantSize, recorded.Size)
+		})
+	}
+}
+
+func mustParsePattern(t *testing.T, s string) *structpath.PatternNode {
+	t.Helper()
+	p, err := structpath.ParsePattern(s)
+	require.NoError(t, err)
+	return p
+}
