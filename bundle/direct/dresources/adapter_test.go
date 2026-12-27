@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/calladapt"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -127,6 +128,12 @@ func TestWithResourceConfig(t *testing.T) {
 	cfg.ImportOnPlan = true
 	_, err = jobs.WithResourceConfig(&cfg)
 	assert.EqualError(t, err, "import_on_plan requires IDFromState")
+
+	// Jobs have no Status, so there is nothing for a settle_timeout to bound.
+	cfg = *jobs.ResourceConfig()
+	cfg.SettleTimeout = time.Minute
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "settle_timeout requires Status")
 
 	volumes, err := NewAdapter(SupportedResources["volumes"], "volumes", nil)
 	require.NoError(t, err)

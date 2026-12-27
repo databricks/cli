@@ -2,7 +2,7 @@ package dresources
 
 import (
 	"context"
-	"time"
+	"fmt"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -85,6 +85,7 @@ func (r *ResourceVectorSearchEndpoint) DoCreate(ctx context.Context, config *vec
 	if err != nil {
 		return "", nil, err
 	}
+	Pending(ctx)
 	return config.Name, newVectorSearchEndpointRemote(waiter.Response), nil
 }
 
@@ -100,12 +101,21 @@ func (*ResourceVectorSearchEndpoint) Creation(remote *VectorSearchEndpointRemote
 	return Creation{Time: unixMilliTime(remote.CreationTimestamp), HasCreator: false, By: "", ThisDeploy: false}
 }
 
-func (r *ResourceVectorSearchEndpoint) WaitAfterCreate(ctx context.Context, id string, config *vectorsearch.CreateEndpoint) (*VectorSearchEndpointRemote, error) {
-	info, err := r.client.VectorSearchEndpoints.WaitGetEndpointVectorSearchEndpointOnline(ctx, config.Name, 60*time.Minute, nil)
-	if err != nil {
-		return nil, err
+// Status reports an endpoint that is provisioning, starting or stopping as pending, and an offline,
+// unhealthy (RED_STATE) or deleted one as failed. A stopped endpoint is settled: it was stopped on
+// purpose (vector-search-endpoints stop-endpoint).
+func (*ResourceVectorSearchEndpoint) Status(_ context.Context, remote *VectorSearchEndpointRemote) (ResourceStatus, error) {
+	if remote.EndpointStatus == nil {
+		return StatusPending, nil
 	}
-	return newVectorSearchEndpointRemote(info), nil
+	switch remote.EndpointStatus.State {
+	case vectorsearch.EndpointStatusStateProvisioning, vectorsearch.EndpointStatusStateStarting, vectorsearch.EndpointStatusStateStopping:
+		return StatusPending, nil
+	case vectorsearch.EndpointStatusStateOffline, vectorsearch.EndpointStatusStateRedState, vectorsearch.EndpointStatusStateDeleted:
+		return StatusFailed, fmt.Errorf("vector search endpoint %s is %s: %s", remote.Name, remote.EndpointStatus.State, remote.EndpointStatus.Message)
+	default:
+		return StatusReady, nil
+	}
 }
 
 func (r *ResourceVectorSearchEndpoint) DoUpdate(ctx context.Context, id string, config *vectorsearch.CreateEndpoint, entry *PlanEntry) (*VectorSearchEndpointRemote, error) {

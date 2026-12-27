@@ -174,6 +174,11 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 			if err != nil {
 				return failed(&recoveryError{msg: err.Error(), err: createErr, cause: err})
 			}
+			// A found resource may still be settling, as one the create request made can be; the
+			// framework reads its Status before it counts as created.
+			if a.HasStatus() {
+				Pending(ctx)
+			}
 			// Info, not Warn: the deploy got the resource it asked for, so there is nothing to act on.
 			log.Infof(ctx, "using %s, created despite the failed create request: %s", nameOr(name, id), strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
 			return &outcome{id: id, remote: remote, err: nil}

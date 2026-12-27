@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,12 @@ import (
 
 // TestAppDoCreate_RetriesWhenAppIsDeleting verifies that DoCreate retries while
 // an app already exists but is in DELETING state, and warns about the wait once.
+// withoutDeployWait skips the wait for the deployment of the new app, for tests of the create
+// request alone.
+func withoutDeployWait(ctx context.Context) context.Context {
+	return WithResourceMaxWait(ctx, 0)
+}
+
 func TestAppDoCreate_RetriesWhenAppIsDeleting(t *testing.T) {
 	server := testserver.New(t)
 
@@ -58,10 +65,15 @@ func TestAppDoCreate_RetriesWhenAppIsDeleting(t *testing.T) {
 
 	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
 		getCallCount++
+		// The old app is deleting until the create that succeeds replaces it.
+		state := apps.ComputeStateDeleting
+		if createCallCount > 2 {
+			state = apps.ComputeStateActive
+		}
 		return apps.App{
 			Name: req.Vars["name"],
 			ComputeStatus: &apps.ComputeStatus{
-				State: apps.ComputeStateDeleting,
+				State: state,
 			},
 		}
 	})
@@ -82,7 +94,7 @@ func TestAppDoCreate_RetriesWhenAppIsDeleting(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "test-app", name)
 	assert.Equal(t, 3, createCallCount, "expected Create to be called three times (2 retries)")
-	assert.Equal(t, 2, getCallCount, "expected Get to be called after each rejected create")
+	assert.Equal(t, 3, getCallCount, "expected Get to be called after each rejected create, and once to wait for the new app")
 	assert.Equal(t, 1, strings.Count(logs.String(), appDeletingRetryMessage("test-app")), logs.String())
 }
 
@@ -270,8 +282,7 @@ func TestAppDoCreate_RetriesWhenGetReturnsNotFound(t *testing.T) {
 	require.NoError(t, err)
 
 	r := (&ResourceApp{}).New(client)
-	ctx := t.Context()
-	name, _, err := r.DoCreate(ctx, &AppState{Name: "test-app"})
+	name, _, err := r.DoCreate(withoutDeployWait(t.Context()), &AppState{Name: "test-app"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "test-app", name)
@@ -338,7 +349,7 @@ func TestAppDoCreate_RecoversWhileAppIsDeleting(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	ctx := env.Set(withoutDeployWait(t.Context()), retry.IntervalMsVariable, "1")
 	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
 	name, _, err := createLikeDeploy[AppRemote](t, ctx, "apps", client, &AppState{Name: "test-app"})
 
@@ -911,7 +922,7 @@ func (s *appCreateScript) doCreate(t *testing.T) (string, error) {
 	}
 	client, err := databricks.NewWorkspaceClient(cfg)
 	require.NoError(t, err)
-	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	ctx := env.Set(withoutDeployWait(t.Context()), retry.IntervalMsVariable, "1")
 	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
 	name, _, err := createLikeDeploy[AppRemote](t, ctx, "apps", client, &AppState{Name: "test-app", Thumbnail: s.thumbnail})
 	return name, err

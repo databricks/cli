@@ -1,4 +1,5 @@
-# Recording, replay and the in-memory WAL need the fake server and the in-process CLI.
+# Recording and replay need the fake server, so CI cloud runs skip the suite; run it on cloud by hand,
+# with a deploy per cut, through a proxy with INVARIANT_CLOUD_SUITES (acceptance/invariant_test.go).
 Cloud = false
 # A fault would fail the reference deploy.
 FaultInjection = false
@@ -23,6 +24,10 @@ EnvMatrixExclude.bug_stale_etag_after_update_dashboards = [
 EnvMatrixExclude.bug_stale_state_after_update_apps = [
   "INPUT_CONFIG=app.yml.tmpl",
   "SUBTEST=apps.*/write-apps-update",
+]
+EnvMatrixExclude.bug_stale_state_after_update_cluster_policies = [
+  "INPUT_CONFIG=cluster_policy.yml.tmpl",
+  "SUBTEST=cluster_policies.*/write-policies-clusters-edit",
 ]
 EnvMatrixExclude.bug_stale_state_after_update_genie_spaces = [
   "INPUT_CONFIG=genie_space.yml.tmpl",

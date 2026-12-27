@@ -18,6 +18,7 @@ import (
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/ml"
+	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -271,4 +272,27 @@ func TestIsAlreadyExistsCodeSuffix(t *testing.T) {
 	}
 	// A code that is not about an existing name is not recognized.
 	assert.False(t, isAlreadyExists(&apierr.APIError{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE"}))
+}
+
+// A resource found after a timed-out create may still be settling, so recovery leaves it pending:
+// the framework reads its Status before it counts as created, as for one the request made.
+func TestCreateRecoveryLeavesFoundResourcePending(t *testing.T) {
+	server := testserver.New(t)
+	server.Handle("POST", "/api/2.0/serving-endpoints", func(req testserver.Request) any {
+		return featureTimeout
+	})
+	server.Handle("GET", "/api/2.0/serving-endpoints/{name}", func(req testserver.Request) any {
+		return serving.ServingEndpointDetailed{Name: req.Vars["name"], CreationTimestamp: time.Now().UnixMilli()}
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	pending := false
+	ctx := WithPending(env.Set(t.Context(), retry.IntervalMsVariable, "1"), &pending)
+	id, _, err := createLikeDeploy[ModelServingEndpointRemote](t, ctx, "model_serving_endpoints", client, &serving.CreateServingEndpoint{Name: "ep"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "ep", id)
+	assert.True(t, pending)
 }

@@ -1,3 +1,5 @@
+settle_timeout: 20m
+
 provided_id_fields:
   - field: name
     reason: id_field
