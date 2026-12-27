@@ -153,6 +153,11 @@ func TestGenerateErrors(t *testing.T) {
 			err:  "f: parameter valuePresent is not used",
 		},
 		{
+			name: "a comment and an arg for one parameter",
+			src:  "//spec:check bundle.name\n//spec:arg p bundle.target\nfunc f(\n\tp string, // bundle.target\n) diag.Diagnostics {\n\treturn diag.Errorf(p)\n}\n",
+			err:  "p has both a //spec:arg and a comment",
+		},
+		{
 			name: "a let directive",
 			src:  "//spec:let\nfunc f() string { return \"\" }\n",
 			err:  "//spec:let is inferred",
@@ -304,6 +309,14 @@ func TestRewriteRunsUnsetAndPresentAlone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, src, "r.Bundle.Name = f(r.Bundle.Name, r.Bundle.Target != \"\")")
 	assert.NotContains(t, src, "if r.Bundle.Name != \"\"")
+}
+
+// A parameter on a line of its own reads what the comment there names, as a //spec:arg would;
+// the rule's own path is its value.
+func TestParameterCommentBindsIt(t *testing.T) {
+	src, err := generateSource(t, "//spec:check bundle.name\nfunc f(\n\tname string, // bundle.name\n\ttarget string, // bundle.target: the selected target\n) diag.Diagnostics {\n\treturn diag.Errorf(name + target)\n}\n")
+	require.NoError(t, err)
+	assert.Contains(t, src, "f(r.Bundle.Name, r.Bundle.Target)")
 }
 
 // @raw of a field that is not a string, read into a string, is the reference written there.

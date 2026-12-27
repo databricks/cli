@@ -454,7 +454,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check bundle.terraform: deprecated
-	if r.Bundle.Terraform != nil {
+	if len(r.GetLocationsOfExact(structpath.NewPath(nil, "bundle", "terraform"))) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "terraform"), diag.Diagnostics{{Severity: diag.Warning, Summary: "terraform is deprecated", Detail: "The Terraform deployment engine was removed in Databricks CLI v1.20.0: the setting has no effect. Remove it."}}))
 	}
 	if diags.HasError() {
@@ -1268,14 +1268,28 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
 
-	// check resources.pipelines.*.development: pipelineDevelopmentDeprecated
+	// check resources.pipelines.*.development: deprecated
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		if d := pipelineDevelopmentDeprecated(e0.CreatePipeline.Development, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "pipelines", k0, "development"))) > 0, r.Presets.PipelinesDevelopment); len(d) > 0 {
-			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "pipelines", k0, "development"), d))
+		if len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "pipelines", k0, "development"))) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "development"), diag.Diagnostics{{Severity: diag.Warning, Summary: "development is deprecated", Detail: "Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes."}}))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.pipelines.*.development: pythonDevelopmentFalseIgnored
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := pythonDevelopmentFalseIgnored(e0.CreatePipeline.Development, r.Presets.PipelinesDevelopment); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "development"), d))
 		}
 	}
 	if diags.HasError() {
