@@ -35,7 +35,8 @@ func CommandBundleDestroy(cmd *cobra.Command, args []string, autoApprove, forceD
 			// If `--auto-approve`` is specified, we skip confirmation checks
 			b.AutoApprove = autoApprove
 
-			b.AllowStarInResourceKey = true
+			// apps delete and pipelines destroy the bundle too.
+			b.Command = "destroy"
 
 			// Destroy uploads nothing, so it must work from a checkout where local
 			// files (sources, prebuilt artifacts) were deleted or never built.

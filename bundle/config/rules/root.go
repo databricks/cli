@@ -18,7 +18,6 @@ import (
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -36,8 +35,12 @@ import (
 // stands in for the repository root outside a Git repository.
 //spec:entry Git bundle.git, InGitRepo, WorktreeRoot, gitWarning
 
+// The check of DATABRICKS_BUNDLE_ENGINE, which fails a command before initialize: the commands
+// with JSON output report that error in it.
+//spec:entry EngineEnv engineFromEnv
+
 // The check of bundle.engine alone, for the commands that skip initialize.
-//spec:entry Engine engineSetting
+//spec:entry Engine validEngine, terraformEngineRemoved, engineFromEnv
 
 // The sync settings alone, for the tests that load a bundle without initializing it.
 //spec:entry Sync sync.paths, sync.include, sync.exclude, SyncRoot, SyncRootPath
@@ -45,30 +48,17 @@ import (
 // The checks of what the user wrote read it as written (@raw), before variables are resolved and
 // defaults are set.
 
-// A resource declared without a body is nil, which a check on its type never sees (checks skip nil
-// entries), so this one looks at every resource. Its diagnostics keep the paths and locations it sets.
+// A resource declared without a body is nil. It is reported as written, before the resources are
+// read.
 //
-//spec:check
-//spec:arg resourceSet resources@raw
-//spec:arg root b.Config
-func allResourcesHaveValues(resourceSet config.Resources, root config.Root) diag.Diagnostics {
-	var diags diag.Diagnostics
-	resourceSet.IterateAllResources(func(typ, rName string, res config.ConfigResource) bool {
-		if res != nil {
-			return true
-		}
-		// Type of the resource, stripped of the trailing 's' to make it singular.
-		rType := strings.TrimSuffix(typ, "s")
-		p := structpath.NewPath(nil, "resources", typ, rName)
-		diags = append(diags, diag.Diagnostic{
-			Severity:  diag.Error,
-			Summary:   fmt.Sprintf("%s %s is not defined", rType, rName),
-			Locations: root.GetLocationsOfExact(p),
-			Paths:     []*structpath.PathNode{p},
-		})
-		return true
-	})
-	return diags
+//spec:check resources.*.*
+//spec:locations exact
+//spec:arg raw value@raw
+func resourceDefined(raw any, rawPresent bool, key string, path *structpath.PathNode) diag.Diagnostics {
+	if rawPresent {
+		return nil
+	}
+	return failure(fmt.Sprintf("%s %s is not defined", strings.TrimSuffix(path.KeyAt(1), "s"), key), "")
 }
 
 // The SDK reads the fields that configure authentication before the variables are resolved, and
@@ -82,21 +72,44 @@ func allResourcesHaveValues(resourceSet config.Resources, root config.Root) diag
 
 //spec:check bundle.engine
 //spec:arg raw value@raw
-//spec:arg allowTerraform b.AllowTerraformEngineConfig
-func engineSetting(raw engine.EngineType, allowTerraform bool) diag.Diagnostics {
-	if raw == engine.EngineNotSet {
+func validEngine(raw engine.EngineType) diag.Diagnostics {
+	if _, ok := engine.Parse(string(raw)); ok || raw == engine.EngineNotSet {
 		return nil
 	}
-	parsed, ok := engine.Parse(string(raw))
-	switch {
-	case !ok:
-		return failure(fmt.Sprintf("invalid value %q for engine (expected %q)", raw, engine.EngineDirect), "")
-	case parsed != engine.EngineTerraform:
+	return failure(fmt.Sprintf("invalid value %q for engine (expected %q)", raw, engine.EngineDirect), "")
+}
+
+// The Terraform engine was removed. The commands that only read a deployment (summary) or run
+// what it deployed (run) still load a bundle that pins it.
+//
+//spec:check bundle.engine
+//spec:arg raw value@raw
+//spec:disable summary, run
+func terraformEngineRemoved(raw engine.EngineType) diag.Diagnostics {
+	if parsed, _ := engine.Parse(string(raw)); parsed != engine.EngineTerraform {
 		return nil
-	case allowTerraform:
-		return warning(engine.TerraformRemovedSummary, engine.TerraformRemovedConfigDetail)
 	}
 	return failure(engine.TerraformRemovedSummary, engine.TerraformRemovedConfigDetail)
+}
+
+// DATABRICKS_BUNDLE_ENGINE picks the engine when the configuration does not.
+//
+//spec:check
+//spec:arg raw bundle.engine@raw
+//spec:arg engineEnv env.DATABRICKS_BUNDLE_ENGINE
+//spec:disable summary, run
+func engineFromEnv(raw engine.EngineType, engineEnv string) diag.Diagnostics {
+	if raw != engine.EngineNotSet {
+		return nil
+	}
+	parsed, ok := engine.Parse(engineEnv)
+	switch {
+	case !ok:
+		return diag.Errorf("unexpected setting for %s=%#v (expected 'direct')", engine.EnvVar, engineEnv)
+	case parsed == engine.EngineTerraform:
+		return failure(engine.TerraformRemovedSummary, engine.TerraformRemovedEnvDetail)
+	}
+	return nil
 }
 
 // warning and failure are the diagnostic of a check: the generator gives it the check's path and
@@ -537,8 +550,9 @@ func filePathIgnored(raw string, syncModeChoice syncModeDecision, experimentalIm
 // path without modifying any databricks.yml files.
 //
 //spec:set workspace.sync_mode
-func syncMode(ctx context.Context, syncModeChoice syncModeDecision) config.SyncMode {
-	if env.Get(ctx, "__TEST_DATABRICKS_IMMUTABLE_FOLDER") != "" {
+//spec:arg testImmutableFolder env.__TEST_DATABRICKS_IMMUTABLE_FOLDER
+func syncMode(syncModeChoice syncModeDecision, testImmutableFolder string) config.SyncMode {
+	if testImmutableFolder != "" {
 		return config.SyncModeImmutable
 	}
 	return syncModeChoice.mode
@@ -574,30 +588,16 @@ func rootPathIsNameTargetScoped(root string) bool {
 	return root == "" || strings.HasSuffix(strings.TrimSuffix(root, "/"), "${bundle.name}/${bundle.target}")
 }
 
-//spec:default workspace.file_path
-func defaultFilePath(expandedRootPath string, immutableFolder bool) string {
-	if immutableFolder {
-		return resources.SnapshotFullPathRef + "/files"
+// The workspace paths are folders below the root. Those that the immutable folder mode moves are
+// in the snapshot of the deployment.
+//
+//spec:default workspace.{file_path, artifact_path, resource_path, state_path}
+func defaultWorkspacePath(key, expandedRootPath string, immutableFolder bool) string {
+	dir := map[string]string{"file_path": "files", "artifact_path": "artifacts", "resource_path": "resources", "state_path": "state"}[key]
+	if immutableFolder && (key == "file_path" || key == "artifact_path") {
+		return resources.SnapshotFullPathRef + "/" + dir
 	}
-	return path.Join(expandedRootPath, "files")
-}
-
-//spec:default workspace.artifact_path
-func defaultArtifactPath(expandedRootPath string, immutableFolder bool) string {
-	if immutableFolder {
-		return resources.SnapshotFullPathRef + "/artifacts"
-	}
-	return path.Join(expandedRootPath, "artifacts")
-}
-
-//spec:default workspace.resource_path
-func defaultResourcePath(expandedRootPath string) string {
-	return path.Join(expandedRootPath, "resources")
-}
-
-//spec:default workspace.state_path
-func defaultStatePath(expandedRootPath string) string {
-	return path.Join(expandedRootPath, "state")
+	return path.Join(expandedRootPath, dir)
 }
 
 //spec:rewrite workspace.{file_path, artifact_path, resource_path, state_path}

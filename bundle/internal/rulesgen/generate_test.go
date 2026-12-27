@@ -80,14 +80,14 @@ func aCheckOfTheWrittenText(raw string) diag.Diagnostics { return nil }
 func aCheckOfTheResolvedValue(value string) diag.Diagnostics { return nil }
 
 //spec:rewrite resources.jobs.*.description
-func aFixupOfAResource(value string) string { return value }
+func aFixupOfAResource(value string) string { return value + "." }
 
 //spec:rewrite resources.jobs.*.name
 //spec:arg prefix presets.name_prefix
 func aPresetOfAResource(value, prefix string) string { return prefix + value }
 
 //spec:check resources.jobs.*.name
-func aCheckOfAResource(value string) diag.Diagnostics { return nil }
+func aCheckOfAResource(value string) diag.Diagnostics { return diag.Errorf("%s", value) }
 `)
 	src, err := generate(dir)
 	require.NoError(t, err)
@@ -116,7 +116,7 @@ func root() string { return "" }
 func state(workspaceRootPath string) string { return workspaceRootPath }
 
 //spec:default workspace.file_path
-func files(workspaceRootPath string) string { return workspaceRootPath }
+func files(workspaceRootPath string) string { return workspaceRootPath + "/files" }
 `)
 	src, err := generate(dir)
 	require.NoError(t, err)
@@ -164,9 +164,30 @@ func TestGenerateErrors(t *testing.T) {
 		},
 		{
 			name: "raw below a map",
-			src: "//spec:check resources.jobs.*.name\n//spec:arg raw value@raw\nfunc f(raw string) diag.Diagnostics { return nil }\n\n" +
-				"//spec:rewrite resources.jobs.*.name\nfunc g(value string) string { return value }\n",
-			err: "@raw of resources.jobs.*.name: not supported below a map or a list for a field a rule writes",
+			src: "//spec:check artifacts.*.path\n//spec:arg raw value@raw\nfunc f(raw string) diag.Diagnostics { return nil }\n\n" +
+				"//spec:default artifacts.*.path\nfunc g() string { return \".\" }\n",
+			err: "@raw of artifacts.*.path: not supported below a map or a list for a field a rule writes",
+		},
+		{
+			name: "two rules that do the same",
+			src: "//spec:rewrite resources.jobs.*.name\nfunc f(value string) string { return \"x\" + value }\n\n" +
+				"//spec:rewrite resources.pipelines.*.name\nfunc g(value string) string { return \"x\" + value }\n",
+			err: "g: does the same as f: give one rule both paths",
+		},
+		{
+			name: "a directive outside a doc comment",
+			src:  "//spec:arg p bundle.name\n\nvar x = 1\n",
+			err:  "//spec:arg is not in the doc comment of a function",
+		},
+		{
+			name: "directives without a kind",
+			src:  "//spec:disable destroy\nfunc f() string { return \"\" }\n",
+			err:  "//spec: directives without a kind directive",
+		},
+		{
+			name: "an unknown directive",
+			src:  "//spec:chek bundle.name\nfunc f(value string) diag.Diagnostics { return nil }\n",
+			err:  "unknown directive //spec:chek",
 		},
 		{
 			name: "cycle",
@@ -295,6 +316,19 @@ func g(value *sql.CronSchedule) {}
 	assert.Contains(t, string(src), "g(&e0.AlertV2.Schedule)")
 }
 
+// A rewrite in place may take a struct that the field's type embeds: one rule for the cluster spec
+// of a task and of a cluster.
+func TestRewriteInPlaceOfAnEmbeddedStruct(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "rules.go", `//spec:rewrite resources.{jobs.*.tasks[*].new_cluster, clusters.*}
+func f(value *compute.ClusterSpec) {}
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), "f(e1.NewCluster)")
+	assert.Contains(t, string(src), "f(&r.Resources.Clusters[k0].ClusterSpec)")
+}
+
 // A //spec:reject line is a check without a function: each of its fields is an error when set.
 func TestRejectTable(t *testing.T) {
 	dir := t.TempDir()
@@ -304,4 +338,18 @@ func TestRejectTable(t *testing.T) {
 	assert.Contains(t, string(src), `if e0.DashboardConfig.Etag != "" {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it", Detail: ""}}))`)
 	assert.Contains(t, string(src), `"idempotency_token must not be set in bundle configuration: the CLI sets it"`)
+}
+
+// //spec:arg <param> env.NAME reads an environment variable through the run's context.
+func TestEnvArg(t *testing.T) {
+	src, err := generateSource(t, "//spec:default workspace.file_path\n//spec:arg dir env.MY_DIR\nfunc f(dir string) string { return dir }\n")
+	require.NoError(t, err)
+	assert.Contains(t, src, `r.Workspace.FilePath = f(env.Get(ctx, "MY_DIR"))`)
+}
+
+func generateSource(t *testing.T, src string) (string, error) {
+	dir := t.TempDir()
+	writeRules(t, dir, "rules.go", src)
+	out, err := generate(dir)
+	return string(out), err
 }

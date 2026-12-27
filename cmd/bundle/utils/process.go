@@ -226,12 +226,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		cmd.SetContext(ctx)
 	}
 
-	// Reject an invalid or removed DATABRICKS_BUNDLE_ENGINE before initialization, so
-	// the removal error comes before any initialize-time validation (such as
-	// validate.TFOnlyReferences). bundle.engine is checked by the rules of initialize, with
-	// its location.
-	if err := ValidateEngineEnv(ctx, b); err != nil {
-		return b, nil, err
+	// An invalid or removed DATABRICKS_BUNDLE_ENGINE fails the command before initialization, as
+	// the error of the command: the commands with JSON output report it there.
+	if diags := rules.EngineEnv(ctx, b); diags.HasError() {
+		d := diags[0]
+		if d.Detail != "" {
+			return b, nil, errors.New(d.Summary + "\n\n" + d.Detail)
+		}
+		return b, nil, errors.New(d.Summary)
 	}
 
 	// Initialization resolves variable references, so note them before it runs.
@@ -273,8 +275,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
-	// A command that skips initialization (bundle run -- <cmd>) checks bundle.engine with
-	// the rule initialize runs.
+	// A command that skips initialization (bundle run -- <cmd>) checks the engine with the
+	// rules initialize runs.
 	if opts.SkipInitialize {
 		bundle.ApplyContext(ctx, b, bundle.RulesStep("rules.Engine", rules.Engine))
 		if logdiag.HasError(ctx) {
@@ -752,23 +754,6 @@ func migrateTerraformToDirect(ctx context.Context, b *bundle.Bundle, stateDesc *
 	}
 	stateDesc.Engine = engine.EngineDirect
 	b.Metrics.StateEngine = engine.EngineDirect
-	return nil
-}
-
-// ValidateEngineEnv rejects an invalid or removed DATABRICKS_BUNDLE_ENGINE. bundle.engine takes
-// priority over it, so it is not checked when the configuration sets the engine; the rules
-// check that setting.
-func ValidateEngineEnv(ctx context.Context, b *bundle.Bundle) error {
-	if b.Config.Bundle.Engine != engine.EngineNotSet || b.AllowTerraformEngineConfig {
-		return nil
-	}
-	envEngine, err := engine.FromEnv(ctx)
-	if err != nil {
-		return err
-	}
-	if envEngine == engine.EngineTerraform {
-		return errors.New(engine.TerraformRemovedEnvMessage)
-	}
 	return nil
 }
 

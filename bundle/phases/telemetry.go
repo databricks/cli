@@ -500,7 +500,7 @@ func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
 	// Record whether the removed terraform engine was still requested (the command
 	// then fails with the removal error), separately per source. Only emitted when
 	// true; absence means "not requested via this source". An invalid env value has
-	// already failed the command upstream via ValidateEngineEnv, so treating the
+	// already failed the command in initialize (the engine rules), so treating the
 	// FromEnv error as "not terraform" here cannot mask a real terraform request.
 	if b.Config.Bundle.Engine == engine.EngineTerraform {
 		b.Telemetry.EngineTerraformConfig = true

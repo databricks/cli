@@ -12,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/structs/structtag"
+
 	"github.com/databricks/cli/libs/auth"
 )
 
@@ -38,6 +41,15 @@ type binding struct {
 	live bool
 	// addr: the address of the field, for a rewrite in place of a field that is not a pointer.
 	addr bool
+	// embed: the struct embedded in the field's type that a rewrite in place takes instead.
+	embed string
+	// keyName: key on a path without a map or a list, the name of the field.
+	keyName string
+	// envVar: the environment variable the parameter reads.
+	envVar string
+	// reference: the ${...} written in place of the rule's field, which a field that is not a
+	// string keeps apart.
+	reference bool
 }
 
 type node struct {
@@ -67,8 +79,9 @@ type generator struct {
 	// those its rules use.
 	named map[string]*rule
 	used  map[string]bool
-	// all holds every rule on a field or an output, of every stage.
-	all *group
+	// all holds every rule on a field or an output, of every stage, and stageOf the stage of each.
+	all     *group
+	stageOf map[string]int
 }
 
 func generate(dir string) ([]byte, error) {
@@ -91,6 +104,7 @@ func generate(dir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	g.stageOf = stageOf
 	var groups []*group
 	for s, st := range stages {
 		gr := newGroup(st.name)
@@ -189,7 +203,7 @@ func (g *generator) addNodes(gr *group, rules []*rule) error {
 				}
 				continue
 			}
-			for j, t := range r.targets {
+			for j, t := range expandResourceTypes(r.targets) {
 				f, ok := g.schema.byPath[t]
 				if !ok {
 					return r.errorf("no field %s in the configuration", t)
@@ -211,12 +225,58 @@ func (g *generator) addNodes(gr *group, rules []*rule) error {
 			if !hasBundleField(r.output) {
 				return r.errorf("bundle.Bundle has no field %s", r.output)
 			}
+			// An output on a path is computed for each entry there; the last that sets it wins.
+			for j, t := range expandResourceTypes(r.targets) {
+				f, ok := g.schema.byPath[t]
+				if !ok {
+					return r.errorf("no field %s in the configuration", t)
+				}
+				if err := gr.addNode(r, "output "+r.output+" "+t, f, gr.orderOf(r)+j); err != nil {
+					return err
+				}
+			}
+			if len(r.targets) > 0 {
+				continue
+			}
 			if err := gr.addNode(r, "output "+r.output, nil, gr.orderOf(r)); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// expandResourceTypes turns resources.*.<rest> into resources.<type>.<rest> for each resource type,
+// in the order of their names: resources is a struct with a map per type, which a path has no
+// wildcard for.
+func expandResourceTypes(targets []string) []string {
+	var out []string
+	for _, t := range targets {
+		rest, ok := strings.CutPrefix(t, "resources.*.")
+		if !ok {
+			out = append(out, t)
+			continue
+		}
+		for _, typ := range resourceTypes() {
+			out = append(out, "resources."+typ+"."+rest)
+		}
+	}
+	return out
+}
+
+// resourceTypes are the keys of the resource types users configure; internal ones are rejected
+// on their own.
+func resourceTypes() []string {
+	var out []string
+	for f := range reflect.TypeFor[config.Resources]().Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if f.Type.Kind() != reflect.Map || name == "" || name == "-" || structtag.BundleTag(f.Tag.Get("bundle")).Internal() {
+			continue
+		}
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // mapValueAbove reports whether a map above f holds struct values: an assignment through them
@@ -295,8 +355,10 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 		if b.stage == stageRaw && hasWildcard(b.field) {
 			// Below a map there is no snapshot: a field no rule writes is still as written where the
 			// rule reads it, before the variables are resolved.
+			// Before the variables are resolved, a field that only the rules of later stages write is
+			// still as written.
 			if b.refText || slices.ContainsFunc(slices.Collect(maps.Values(g.all.nodes)), func(w *node) bool {
-				return writes(w) && overlaps(w.target.path, b.field.path)
+				return writes(w) && overlaps(w.target.path, b.field.path) && g.stageOf[w.id] == runAsWritten
 			}) {
 				return nil, r.errorf("@raw of %s: not supported below a map or a list for a field a rule writes", b.field.path)
 			}
@@ -378,8 +440,12 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 		}
 		return binding{bundle: true}, nil
 	case p.name == "key":
-		if n.target == nil || !hasWildcard(n.target) {
-			return binding{}, errors.New("key is only defined below a map or a list")
+		if n.target == nil {
+			return binding{}, errors.New("key is only defined for a rule on a field")
+		}
+		// On a path without a map or a list, key is the field's own name.
+		if !hasWildcard(n.target) {
+			return binding{keyName: n.target.segs[len(n.target.segs)-1]}, nil
 		}
 		return binding{key: true}, nil
 	case p.name == "written":
@@ -387,6 +453,11 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 			return binding{}, errors.New("written is only defined for a rule on a field")
 		}
 		return binding{written: true}, nil
+	case p.name == "reference":
+		if n.target == nil {
+			return binding{}, errors.New("reference is only defined for a rule on a field")
+		}
+		return binding{reference: true}, nil
 	case p.name == "path" || p.name == "location":
 		if n.target == nil {
 			return binding{}, fmt.Errorf("%s is only defined for a rule on a field", p.name)
@@ -410,6 +481,20 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 			}
 			b.addr = true
 		}
+		// A rewrite in place may take a struct the field's type embeds: the cluster spec of a cluster.
+		if r.inPlace {
+			t := n.target.typ
+			if t.Kind() == reflect.Pointer {
+				t = t.Elem()
+			}
+			if t.Kind() == reflect.Struct && "*"+typeName(t) != p.typ {
+				for f := range t.Fields() {
+					if f.Anonymous && "*"+typeName(f.Type) == p.typ {
+						b.embed, b.addr = f.Name, true
+					}
+				}
+			}
+		}
 		return b, nil
 	case g.named[p.name] != nil && g.named[p.name].kind == kindLet:
 		return binding{let: p.name}, nil
@@ -419,6 +504,13 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 		target, stage, _ := strings.Cut(r.args[p.name], "@")
 		if field, ok := strings.CutPrefix(target, "b."); ok {
 			return binding{bundleField: field}, nil
+		}
+		if name, ok := strings.CutPrefix(target, "env."); ok {
+			if p.typ != "string" {
+				return binding{}, fmt.Errorf("%s reads the environment variable %s: it is a string", p.name, name)
+			}
+			g.imports["github.com/databricks/cli/libs/env"] = "env"
+			return binding{envVar: name}, nil
 		}
 		if rest, ok := strings.CutPrefix(target, "value"); ok && (rest == "" || rest[0] == '.' || rest[0] == '[') {
 			if n.target == nil {
@@ -633,8 +725,19 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 		// An error of a check ends the run after the last of its fields, as an error of a
 		// mutator ends the run after all it reports. After the last rule the run ends anyway.
 		lastOfRule := i < len(order)-1 && order[i+1].rule != n.rule
+		if len(n.rule.disable) > 0 {
+			g.imports["slices"] = "slices"
+			quoted := make([]string, len(n.rule.disable))
+			for j, c := range n.rule.disable {
+				quoted[j] = strconv.Quote(c)
+			}
+			line(&body, "if !slices.Contains([]string{%s}, b.Command) {", strings.Join(quoted, ", "))
+		}
 		if err := g.emitNode(&body, n, lastOfRule); err != nil {
 			return err
+		}
+		if len(n.rule.disable) > 0 {
+			line(&body, "}")
 		}
 	}
 	doc := gr.doc
@@ -779,10 +882,12 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 			}
 			k := len(loops)
 			key, elem := "k"+strconv.Itoa(k), "e"+strconv.Itoa(k)
+			// A rule that asks whether its entry is set also runs on a nil entry.
+			wantsNil := j == len(steps)-1 && slices.ContainsFunc(n.args, func(b binding) bool { return b.present && b.field == n.target })
 			// A rule on the entry itself reads it in the container; only a pointer needs its nil test.
 			bind := fmt.Sprintf("\n%s := %s[%s]", elem, cur, key)
 			switch {
-			case j == len(steps)-1 && !st.ptr:
+			case j == len(steps)-1 && (!st.ptr || wantsNil):
 				bind = ""
 			case st.list && !st.ptr:
 				bind = fmt.Sprintf("\n%s := &%s[%s]", elem, cur, key)
@@ -795,7 +900,7 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 				line(&head, "for _, %s := range slices.Sorted(maps.Keys(%s)) {%s", key, cur, bind)
 			}
 			closing++
-			if st.ptr {
+			if st.ptr && !wantsNil {
 				line(&head, "if %s == nil {\ncontinue\n}", elem)
 			}
 			loops = append(loops, loop{segs: st.segs, key: key, elem: elem, container: cur})
@@ -937,6 +1042,12 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			out[i] = "b"
 		case b.bundleField != "":
 			out[i] = "b." + b.bundleField
+		case b.keyName != "":
+			out[i] = strconv.Quote(b.keyName)
+		case b.reference:
+			out[i] = "r.ReferenceAt(" + g.pathExpr(n.target, loops) + ")"
+		case b.envVar != "":
+			out[i] = "env.Get(ctx, " + strconv.Quote(b.envVar) + ")"
 		case b.key:
 			out[i] = loops[len(loops)-1].key
 		case b.path:
@@ -986,6 +1097,9 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			if len(nils) > 0 {
 				line(&prelude, "var %s %s\nif %s {\n%s = %s\n}", temp, g.typeSrc(b.field.typ), strings.Join(nils, " && "), temp, expr)
 				expr = temp
+			}
+			if b.embed != "" {
+				expr += "." + b.embed
 			}
 			if b.addr {
 				expr = "&" + expr
@@ -1082,6 +1196,11 @@ func (g *generator) zero(t reflect.Type) string {
 	default:
 		return "0"
 	}
+}
+
+// typeName is how the source names a named type, without importing its package.
+func typeName(t reflect.Type) string {
+	return path.Base(t.PkgPath()) + "." + t.Name()
 }
 
 func (g *generator) typeSrc(t reflect.Type) string {
