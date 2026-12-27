@@ -650,6 +650,7 @@ func (a *Adapter) WithResourceConfig(cfg *ResourceLifecycleConfig) (*Adapter, er
 	adapter := *a
 	adapter.resourceConfig = cfg
 	adapter.internalIDPath = nil
+	adapter.namePath = nil
 	for _, c := range adapter.callers() {
 		*c = nil
 	}

@@ -89,19 +89,33 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	notWaited := false
 	// Set when DoCreate left the resource pending (see dresources.Pending).
 	pending := false
-	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper, and a create rejected
-	// because a resource being deleted holds the name is repeated once it is gone. A create that
-	// reported progress is not repeated: the resource exists, and an update finishes it.
-	_, err := retry.With(ctx, func(ctx context.Context, err error) bool {
-		return p.id == "" && (dresources.IsRetrySafe(ctx, err) || d.waitNameReleased(ctx, newState, err))
-	}, func(context.Context) (struct{}, error) {
-		var e error
-		// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK
-		// repeated on its own (see httptransport.WriteMayHaveApplied).
-		newID, remoteState, e = d.Adapter.DoCreate(d.withProgress(httptransport.WithWriteTracking(dresources.WithPending(dresources.WithNotWaited(dresources.WithResourceMaxWait(ctx, d.MaxWait), &notWaited), &pending)), db, nil, &p), newState)
-		return struct{}{}, e
-	})
-	err = dresources.UnwrapRetrySafe(err)
+	var err error
+	// A create rejected because a resource being deleted holds the name is repeated once it is
+	// gone, a bounded number of times: the backend can hold a name briefly after the resource is.
+	for released := 0; ; released++ {
+		// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper. A create that
+		// reported progress is not repeated: the resource exists, and an update finishes it.
+		_, err = retry.With(ctx, func(ctx context.Context, err error) bool {
+			return p.id == "" && dresources.IsRetrySafe(ctx, err)
+		}, func(context.Context) (struct{}, error) {
+			var e error
+			// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK
+			// repeated on its own (see httptransport.WriteMayHaveApplied).
+			newID, remoteState, e = d.Adapter.DoCreate(d.withProgress(httptransport.WithWriteTracking(dresources.WithPending(dresources.WithNotWaited(dresources.WithResourceMaxWait(ctx, d.MaxWait), &notWaited), &pending)), db, nil, &p), newState)
+			return struct{}{}, e
+		})
+		err = dresources.UnwrapRetrySafe(err)
+		if err == nil || p.id != "" || released == maxNameReleases {
+			break
+		}
+		again, waitErr := d.waitNameReleased(ctx, newState, err)
+		if waitErr != nil {
+			err = waitErr
+		}
+		if !again {
+			break
+		}
+	}
 	if err != nil {
 		if p.id != "" {
 			return p.failed(err)

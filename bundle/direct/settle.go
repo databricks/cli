@@ -121,26 +121,34 @@ func (d *DeploymentUnit) waitDeleted(ctx context.Context, id string) error {
 	return nil
 }
 
+// maxNameReleases bounds how often a create is repeated after waiting for a resource being deleted
+// that held the name: the backend can hold a name briefly after the resource is gone.
+const maxNameReleases = 3
+
 // waitNameReleased reports whether err rejected a create because the name is taken by a resource
 // being deleted, after waiting for that resource to be gone, so the create can be repeated. Only a
 // resource with a name_field can tell; any other err, or a resource that holds the name and is not
-// being deleted, leaves err as the create's result.
-func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err error) bool {
+// being deleted, leaves err as the create's result. A wait that fails returns its error, which
+// replaces err.
+func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err error) (bool, error) {
 	name := d.Adapter.Name(newState)
 	if name == "" || !dresources.IsAlreadyExists(err) {
-		return false
+		return false, nil
 	}
 	remote, readErr := d.Adapter.DoRead(ctx, name)
 	if apierr.IsMissing(readErr) {
 		// Gone since the create was rejected.
-		return true
+		return true, nil
 	}
 	if readErr != nil {
-		return false
+		return false, nil //nolint:nilerr // The create's rejection stays its result; the read only decides whether to repeat it.
 	}
 	if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusDeleting {
-		return false
+		return false, nil
 	}
 	log.Warnf(ctx, "its name %s is held by a resource being deleted: creating it again once that is gone", name)
-	return d.waitDeleted(ctx, name) == nil
+	if err := d.waitDeleted(ctx, name); err != nil {
+		return false, err
+	}
+	return true, nil
 }

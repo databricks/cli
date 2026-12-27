@@ -1,7 +1,7 @@
 # An app can stay DELETING for up to ~20 minutes.
 settle_timeout: 20m
 
-# A create rejected because a app being deleted holds the name waits for it to be gone.
+# A create rejected because an app being deleted holds the name waits for it to be gone.
 name_field: name
 
 provided_id_fields:

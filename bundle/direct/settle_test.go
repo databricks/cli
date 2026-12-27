@@ -36,8 +36,11 @@ func (*scriptedResource) PrepareState(input *emptyIDState) *emptyIDState {
 
 func (r *scriptedResource) DoRead(ctx context.Context, id string) (*emptyIDState, error) {
 	r.count++
+	// The last read repeats, for a resource that stays in that state.
 	name := r.reads[0]
-	r.reads = r.reads[1:]
+	if len(r.reads) > 1 {
+		r.reads = r.reads[1:]
+	}
 	if name == "gone" {
 		return nil, &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "gone"}
 	}
@@ -245,23 +248,64 @@ func TestWaitSettledReadsFreshUnlessTheCapIsZero(t *testing.T) {
 func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
 	for _, tt := range []struct {
-		name        string
-		reads       []string
-		wantCreates int
-		wantErr     bool
+		name          string
+		reads         []string
+		createErrs    []error
+		settleTimeout time.Duration
+		wantCreates   int
+		wantReads     int
+		wantErr       string
 	}{
-		{name: "held while deleting", reads: []string{"deleting", "deleting", "gone"}, wantCreates: 2},
-		{name: "gone by the read", reads: []string{"gone"}, wantCreates: 2},
-		{name: "held by a resource that stays", reads: []string{"ready"}, wantCreates: 1, wantErr: true},
+		{
+			name:        "held while deleting",
+			reads:       []string{"deleting", "deleting", "gone"},
+			createErrs:  []error{taken},
+			wantCreates: 2,
+			wantReads:   3,
+		},
+		{
+			name:        "gone by the read",
+			reads:       []string{"gone"},
+			createErrs:  []error{taken},
+			wantCreates: 2,
+			wantReads:   1,
+		},
+		{
+			name:        "held by a resource that stays",
+			reads:       []string{"ready"},
+			createErrs:  []error{taken},
+			wantCreates: 1,
+			wantReads:   1,
+			wantErr:     "taken",
+		},
+		{
+			// The wait's error says why the create failed, not the rejection.
+			name:          "deletion outlasts settle_timeout",
+			reads:         []string{"deleting"},
+			createErrs:    []error{taken},
+			settleTimeout: 300 * time.Millisecond,
+			wantCreates:   1,
+			wantErr:       "to be deleted",
+		},
+		{
+			// The backend can hold a name briefly after the resource is gone, but not forever.
+			name:        "repeats are bounded",
+			reads:       []string{"gone"},
+			createErrs:  []error{taken, taken, taken, taken, taken},
+			wantCreates: 1 + maxNameReleases,
+			wantReads:   maxNameReleases,
+			wantErr:     "taken",
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-			r := &scriptedResource{reads: tt.reads, createErrs: []error{taken}}
+			r := &scriptedResource{reads: tt.reads, createErrs: tt.createErrs}
 			adapter, err := dresources.NewAdapter(r, "fake", nil)
 			require.NoError(t, err)
 			cfg := *adapter.ResourceConfig()
 			cfg.NameField = "name"
+			cfg.SettleTimeout = tt.settleTimeout
 			adapter, err = adapter.WithResourceConfig(&cfg)
 			require.NoError(t, err)
 			db := newEmptyIDDeploymentState(t)
@@ -269,13 +313,15 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
 
 			err = d.Create(ctx, db, &emptyIDState{Name: "foo"})
-			if tt.wantErr {
-				assert.ErrorIs(t, err, taken)
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
 			} else {
 				require.NoError(t, err)
 			}
 			assert.Equal(t, tt.wantCreates, r.creates)
-			assert.Equal(t, len(tt.reads), r.count)
+			if tt.wantReads > 0 {
+				assert.Equal(t, tt.wantReads, r.count)
+			}
 		})
 	}
 }

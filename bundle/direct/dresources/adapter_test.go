@@ -151,6 +151,16 @@ func TestWithResourceConfig(t *testing.T) {
 	assert.False(t, changed.IsInternalIDField(volumeID))
 	assert.True(t, volumes.IsInternalIDField(volumeID))
 
+	// Clearing name_field turns off the framework's repeat of a create whose name is taken.
+	appsAdapter, err := NewAdapter(SupportedResources["apps"], "apps", nil)
+	require.NoError(t, err)
+	require.Equal(t, "my-app", appsAdapter.Name(&AppState{Name: "my-app"}))
+	cfg = *appsAdapter.ResourceConfig()
+	cfg.NameField = ""
+	changed, err = appsAdapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	assert.Empty(t, changed.Name(&AppState{Name: "my-app"}))
+
 	// Volumes have no DoReadEtag, which require_etag makes required.
 	cfg = *volumes.ResourceConfig()
 	cfg.RequireEtag = true
