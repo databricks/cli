@@ -136,9 +136,9 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check bundle.name: noInterpolationInBundleName
-	if d := noInterpolationInBundleName(rawBundleName); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "name"), d))
+	// check bundle.name: noref
+	if structvar.ContainsVariableReference(rawBundleName) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "name"), diag.Diagnostics{{Severity: diag.Warning, Summary: "Do not use ${...} in the bundle name: it is part of the path of the bundle's state, and a name that changes at run time can deploy the bundle twice or leave resources behind on destroy.", Detail: ""}}))
 	}
 	if diags.HasError() {
 		return diags
@@ -1201,6 +1201,20 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			return diags
 		}
 		r.Bundle.Git = v
+	}
+	return diags
+}
+
+// Engine runs only the rules that compute what //spec:entry Engine names, and those they need. Each
+// rule runs after the values it reads.
+func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+	rawBundleEngine := r.Bundle.Engine
+
+	// check bundle.engine: engineSetting
+	if d := engineSetting(rawBundleEngine, b.AllowTerraformEngineConfig); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
 	}
 	return diags
 }

@@ -22,7 +22,7 @@ func loadStateForGenerate(ctx context.Context, b *bundle.Bundle) context.Context
 		return ctx
 	}
 
-	if err := utils.ValidateEngineSetting(ctx, b); err != nil {
+	if err := utils.ValidateEngineEnv(ctx, b); err != nil {
 		logdiag.LogError(ctx, err)
 		return ctx
 	}
