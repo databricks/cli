@@ -327,17 +327,14 @@ func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check resources: noStarInResourceKey
-	if d := noStarInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
-		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
-	}
-	if diags.HasError() {
-		return diags
-	}
-
 	// output Telemetry.ResourceKeyHasStar
 	if v, ok := resourceKeyHasStar(r.Resources); ok {
 		b.Telemetry.ResourceKeyHasStar = v
+	}
+
+	// check resources: noStarInResourceKey
+	if d := noStarInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
+		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
 	}
 	return diags
 }

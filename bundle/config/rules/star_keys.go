@@ -7,17 +7,8 @@ import (
 	"github.com/databricks/cli/libs/diag"
 )
 
-// A resource key with "*" is unusable already: a reference to it (${resources.jobs.foo*bar.id})
-// does not parse, so nothing can point at it, and it cannot have permissions or grants. "*" is
-// also how --select spells a pattern. The commands that only read a deployment warn instead.
+// The telemetry is recorded before the check below reports, as an error of the check ends the run.
 //
-//spec:check resources
-//spec:locations exact
-//spec:arg allowStar b.AllowStarInResourceKey
-func noStarInResourceKey(value config.Resources, allowStar bool) diag.Diagnostics {
-	return resourceKeyDiagnostics(value, allowStar, "*", `resource key %q contains "*", which is not allowed`)
-}
-
 //spec:output Telemetry.ResourceKeyHasStar
 func resourceKeyHasStar(resources config.Resources) (bool, bool) {
 	for _, group := range resources.AllResources() {
@@ -28,4 +19,15 @@ func resourceKeyHasStar(resources config.Resources) (bool, bool) {
 		}
 	}
 	return false, false
+}
+
+// A resource key with "*" is unusable already: a reference to it (${resources.jobs.foo*bar.id})
+// does not parse, so nothing can point at it, and it cannot have permissions or grants. "*" is
+// also how --select spells a pattern. The commands that only read a deployment warn instead.
+//
+//spec:check resources
+//spec:locations exact
+//spec:arg allowStar b.AllowStarInResourceKey
+func noStarInResourceKey(value config.Resources, allowStar bool) diag.Diagnostics {
+	return resourceKeyDiagnostics(value, allowStar, "*", `resource key %q contains "*", which is not allowed`)
 }
