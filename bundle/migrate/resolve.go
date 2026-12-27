@@ -24,11 +24,12 @@ func evaluateTemplate(state TFStateAttrs, template string) (result string, hasNu
 	}
 
 	var missingErr error
-	// The template's own text is unescaped, as a deploy does, before the values are put in: an
-	// escaped reference is not one of its references, and a value copied from terraform's state is
-	// kept as recorded.
-	result = dynvar.Unescape(template)
-	for _, pathString := range ref.References() {
+	// Built span by span: each value goes where its reference matched, and only the template's own
+	// text around them is unescaped, as a deploy does. A value copied from terraform's state is kept
+	// as recorded, and an escaped copy of a reference stays literal text.
+	var out strings.Builder
+	prev := 0
+	for i, pathString := range ref.References() {
 		path, err := structpath.ParsePath(pathString)
 		if err != nil {
 			return "", false, fmt.Errorf("cannot parse reference path %q: %w", pathString, err)
@@ -62,12 +63,16 @@ func evaluateTemplate(state TFStateAttrs, template string) (result string, hasNu
 			hasNull = true
 		}
 
-		result = strings.ReplaceAll(result, "${"+pathString+"}", fmt.Sprintf("%v", value))
+		span := ref.Spans[i]
+		out.WriteString(dynvar.Unescape(template[prev:span[0]]))
+		fmt.Fprintf(&out, "%v", value)
+		prev = span[1]
 	}
 	if missingErr != nil {
 		return "", false, missingErr
 	}
-	return result, hasNull, nil
+	out.WriteString(dynvar.Unescape(template[prev:]))
+	return out.String(), hasNull, nil
 }
 
 // ErrFieldNotDeployed is returned by ResolveFieldRef when the source field is in a list element that

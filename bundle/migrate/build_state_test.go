@@ -549,17 +549,24 @@ resources:
     dst:
       name: dst-$${p}-${resources.jobs.src.name}
       description: ${resources.jobs.src.name}
+    both:
+      name: both
+      description: $${resources.jobs.src.name}-${resources.jobs.src.name}
 `,
 		migrate.TFStateAttrs{
 			"databricks_job": {
 				"src": json.RawMessage(`{"id": "1", "name": "a$${b}"}`),
 				"dst": json.RawMessage(`{"id": "2", "name": "dst-${p}-a$${b}"}`),
+				// No description, so the template alone gives the value.
+				"both": json.RawMessage(`{"id": "3", "name": "both"}`),
 			},
 		},
-		map[string]string{"resources.jobs.src": "1", "resources.jobs.dst": "2"},
+		map[string]string{"resources.jobs.src": "1", "resources.jobs.dst": "2", "resources.jobs.both": "3"},
 	)
 	dst := string(state["resources.jobs.dst"].State)
 	// The template text around a reference is unescaped too, and the value put in is kept.
 	assert.Contains(t, dst, `"name": "dst-${p}-a$${b}"`)
 	assert.Contains(t, dst, `"description": "a$${b}"`)
+	// An escaped copy of a reference stays literal text: only the unescaped one gets the value.
+	assert.Contains(t, string(state["resources.jobs.both"].State), `"description": "${resources.jobs.src.name}-a$${b}"`)
 }
