@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
@@ -105,7 +106,14 @@ func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, config *catalog.
 		partial := *config
 		partial.Aliases = nil
 		Progress(ctx, response.FullName, &partial, "setting its aliases")
-		err = r.syncAliases(ctx, response.FullName, config.Aliases, nil)
+		// Capped like a wait: with DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 the aliases are left to the
+		// next deploy, as when they were set after the create, since a version an alias points at
+		// may not exist yet. Setting an alias is safe to repeat, so a transient error repeats it.
+		_, _, err = WaitCapped(ctx, "its aliases", func(ctx context.Context) (struct{}, error) {
+			return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+				return struct{}{}, r.syncAliases(ctx, response.FullName, config.Aliases, nil)
+			})
+		})
 		if err != nil {
 			return "", nil, err
 		}

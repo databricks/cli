@@ -71,7 +71,7 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 			if err != nil || !planEntry.Settling {
 				return err
 			}
-			return d.waitSettled(ctx, oldID)
+			return d.waitSettled(ctx, oldID, planEntry.RemoteState)
 		default:
 			return d.Update(ctx, db, oldID, newState, planEntry)
 		}
@@ -286,9 +286,10 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 	return d.waitAfterUpdate(ctx, id, remoteState)
 }
 
-// waitSettled waits for a resource the plan found settling (see PlanEntry.Settling).
-func (d *DeploymentUnit) waitSettled(ctx context.Context, id string) error {
-	remoteState, _, err := d.settle(ctx, id, nil, "it to settle")
+// waitSettled waits for a resource the plan found settling (see PlanEntry.Settling), starting from
+// planned, the remote state the plan read.
+func (d *DeploymentUnit) waitSettled(ctx context.Context, id string, planned any) error {
+	remoteState, _, err := d.settle(ctx, id, planned, "it to settle")
 	if err != nil {
 		return fmt.Errorf("waiting for id=%s: %w", id, err)
 	}

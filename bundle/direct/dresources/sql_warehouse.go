@@ -134,19 +134,21 @@ func (r *ResourceSqlWarehouse) DoCreate(ctx context.Context, config *SqlWarehous
 	}
 
 	Progress(ctx, waiter.Id, config, "waiting for it to start")
+	// Stopping is safe to repeat, so a transient error repeats the steps, as it did when they ran
+	// after the create.
 	_, _, err = WaitCapped(ctx, "its creation", func(ctx context.Context) (struct{}, error) {
-		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*sql.GetWarehouseResponse, error) {
-			return r.client.Warehouses.WaitGetWarehouseRunning(ctx, waiter.Id, sqlWarehouseWaitTimeout, nil)
+		return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+			if _, err := r.client.Warehouses.WaitGetWarehouseRunning(ctx, waiter.Id, sqlWarehouseWaitTimeout, nil); err != nil || *config.Lifecycle.Started {
+				return struct{}{}, err
+			}
+			Progress(ctx, waiter.Id, config, "stopping it")
+			stopWaiter, err := r.client.Warehouses.Stop(ctx, sql.StopRequest{Id: waiter.Id})
+			if err != nil {
+				return struct{}{}, err
+			}
+			_, err = stopWaiter.GetWithTimeout(sqlWarehouseWaitTimeout)
+			return struct{}{}, err
 		})
-		if err != nil || *config.Lifecycle.Started {
-			return struct{}{}, err
-		}
-		stopWaiter, err := r.client.Warehouses.Stop(ctx, sql.StopRequest{Id: waiter.Id})
-		if err != nil {
-			return struct{}{}, err
-		}
-		_, err = stopWaiter.GetWithTimeout(sqlWarehouseWaitTimeout)
-		return struct{}{}, err
 	})
 	return waiter.Id, nil, err
 }

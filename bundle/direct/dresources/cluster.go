@@ -238,34 +238,43 @@ func (r *ResourceCluster) DoCreate(ctx context.Context, config *ClusterState) (s
 	// Recorded with the libraries: DoRead reads them back, so libraries a failed or killed deploy
 	// did not install show as remote drift, which the next deploy installs.
 	Progress(ctx, id, config, "waiting for it to start")
+	// Each step is safe to repeat (installing the same libraries, terminating), so a transient
+	// error repeats them all, as it did when they ran after the create.
 	_, _, err = WaitCapped(ctx, "its creation", func(ctx context.Context) (struct{}, error) {
-		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
-			return r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
+		return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, r.finishCreate(ctx, id, config)
 		})
-		if err != nil {
-			return struct{}{}, err
-		}
-		if len(config.Libraries) > 0 {
-			err = r.client.Libraries.Install(ctx, compute.InstallLibraries{ClusterId: id, Libraries: config.Libraries})
-			if err != nil {
-				return struct{}{}, err
-			}
-			if err := r.waitForInstall(ctx, id, config.Libraries); err != nil {
-				return struct{}{}, err
-			}
-		}
-		if config.Lifecycle == nil || config.Lifecycle.Started == nil || *config.Lifecycle.Started {
-			return struct{}{}, nil
-		}
-		// Delete terminates the cluster; permanent removal is a separate API (permanent-delete).
-		deleteWaiter, err := r.client.Clusters.Delete(ctx, compute.DeleteCluster{ClusterId: id})
-		if err != nil {
-			return struct{}{}, err
-		}
-		_, err = deleteWaiter.GetWithTimeout(clusterWaitTimeout)
-		return struct{}{}, err
 	})
 	return id, nil, err
+}
+
+// finishCreate waits for a new cluster to start, installs its libraries, and terminates it for
+// lifecycle.started=false, reporting each step so a failure names it.
+func (r *ResourceCluster) finishCreate(ctx context.Context, id string, config *ClusterState) error {
+	if _, err := r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil); err != nil {
+		return err
+	}
+	if len(config.Libraries) > 0 {
+		Progress(ctx, id, config, "installing its libraries")
+		err := r.client.Libraries.Install(ctx, compute.InstallLibraries{ClusterId: id, Libraries: config.Libraries})
+		if err != nil {
+			return err
+		}
+		if err := r.waitForInstall(ctx, id, config.Libraries); err != nil {
+			return err
+		}
+	}
+	if config.Lifecycle == nil || config.Lifecycle.Started == nil || *config.Lifecycle.Started {
+		return nil
+	}
+	Progress(ctx, id, config, "terminating it")
+	// Delete terminates the cluster; permanent removal is a separate API (permanent-delete).
+	deleteWaiter, err := r.client.Clusters.Delete(ctx, compute.DeleteCluster{ClusterId: id})
+	if err != nil {
+		return err
+	}
+	_, err = deleteWaiter.GetWithTimeout(clusterWaitTimeout)
+	return err
 }
 
 // changedTopLevelFields returns the top-level fields that entry changes.

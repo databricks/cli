@@ -72,6 +72,8 @@ func TestSettle(t *testing.T) {
 		{name: "failed halts", reads: []string{"pending", "failed"}, wantReads: 2, wantErr: "it failed"},
 		{name: "deleting halts", reads: []string{"deleting"}, wantReads: 1, wantErr: "it is being deleted"},
 		{name: "zero cap skips", reads: []string{"pending"}, zeroCap: true},
+		// A failure already in hand is reported, though the zero cap skips the reads.
+		{name: "known failure with a zero cap", known: "failed", zeroCap: true, wantErr: "it failed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			// The poll waits between reads, so the cases run side by side.

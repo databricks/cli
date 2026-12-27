@@ -46,6 +46,18 @@ func (d *DeploymentUnit) settle(ctx context.Context, id string, known any, descr
 	if !d.Adapter.HasStatus() {
 		return nil, false, errors.New("internal error: the resource reported it is pending, but has no Status")
 	}
+	// A failure already in hand, from the create's response or the plan's read, is reported even
+	// when MaxWait skips the wait: otherwise a failed resource would be reported as created, and
+	// then as unchanged.
+	if known != nil {
+		switch status, statusErr := d.Adapter.Status(ctx, known); status {
+		case dresources.StatusFailed:
+			return nil, false, statusErr
+		case dresources.StatusDeleting:
+			return nil, false, errors.New("it is being deleted")
+		case dresources.StatusReady, dresources.StatusPending:
+		}
+	}
 	remoteState, waited, err = dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), description, func(ctx context.Context) (any, error) {
 		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			var last any
