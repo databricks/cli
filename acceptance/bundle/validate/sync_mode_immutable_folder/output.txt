@@ -2,7 +2,7 @@
 === target default
 
 >>> [CLI] bundle validate -t default -o json | jq '{sync_mode: .workspace.sync_mode, file_path: .workspace.file_path, artifact_path: .workspace.artifact_path, python_file: .resources.jobs.my_job.tasks[0].spark_python_task.python_file}'
-Warning: experimental.immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead
+Warning: immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead
   at experimental.immutable_folder
   in databricks.yml:5:21
 
@@ -16,11 +16,11 @@ Warning: experimental.immutable_folder is deprecated, please set workspace.sync_
 === target source_linked_disabled
 
 >>> [CLI] bundle validate -t source_linked_disabled -o json | jq '{sync_mode: .workspace.sync_mode, file_path: .workspace.file_path, artifact_path: .workspace.artifact_path, python_file: .resources.jobs.my_job.tasks[0].spark_python_task.python_file}'
-Warning: experimental.immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead
+Warning: immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead
   at experimental.immutable_folder
   in databricks.yml:5:21
 
-Warning: presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it
+Warning: source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it
   at presets.source_linked_deployment
   in databricks.yml:22:33
 
@@ -34,11 +34,11 @@ Warning: presets.source_linked_deployment is deprecated and ignored because expe
 === target source_linked_enabled
 
 >>> [CLI] bundle validate -t source_linked_enabled -o json | jq '{sync_mode: .workspace.sync_mode, file_path: .workspace.file_path, artifact_path: .workspace.artifact_path, python_file: .resources.jobs.my_job.tasks[0].spark_python_task.python_file}'
-Warning: experimental.immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead
+Warning: immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead
   at experimental.immutable_folder
   in databricks.yml:5:21
 
-Warning: presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it
+Warning: source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it
   at presets.source_linked_deployment
   in databricks.yml:25:33
 
@@ -52,7 +52,7 @@ Warning: presets.source_linked_deployment is deprecated and ignored because expe
 === target with_sync_mode
 
 >>> [CLI] bundle validate -t with_sync_mode -o json | jq '{sync_mode: .workspace.sync_mode, file_path: .workspace.file_path, artifact_path: .workspace.artifact_path, python_file: .resources.jobs.my_job.tasks[0].spark_python_task.python_file}'
-Warning: experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it
+Warning: immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it
   at experimental.immutable_folder
   in databricks.yml:5:21
 

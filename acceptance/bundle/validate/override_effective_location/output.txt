@@ -2,8 +2,10 @@
 === engine overridden in target
 
 >>> musterr [CLI] bundle validate -t bad_engine
-Error: invalid value "invalid_value" for bundle.engine (expected "direct")
+Error: invalid value "invalid_value" for engine (expected "direct")
+  at bundle.engine
   in databricks.yml:12:15
+     databricks.yml:3:11
 
 Name: test-bundle
 Target: bad_engine

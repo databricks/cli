@@ -121,39 +121,26 @@ func terraformDeprecated(raw *config.Terraform) diag.Diagnostics {
 	if raw == nil {
 		return nil
 	}
-	return warning("bundle.terraform is deprecated and has no effect: "+engine.TerraformRemovedSummary, "")
+	return warning("terraform is deprecated and has no effect: "+engine.TerraformRemovedSummary, "")
 }
 
-// The check sets its locations itself and keeps no path: its diagnostic points at bundle.engine.
-//
 //spec:check bundle.engine
 //spec:arg raw value@raw
 //spec:arg allowTerraform b.AllowTerraformEngineConfig
-func engineSetting(raw engine.EngineType, location diag.Location, allowTerraform bool) diag.Diagnostics {
+func engineSetting(raw engine.EngineType, allowTerraform bool) diag.Diagnostics {
 	if raw == engine.EngineNotSet {
 		return nil
 	}
 	parsed, ok := engine.Parse(string(raw))
-	if !ok {
-		return diag.Diagnostics{{
-			Severity:  diag.Error,
-			Summary:   fmt.Sprintf("invalid value %q for bundle.engine (expected %q)", raw, engine.EngineDirect),
-			Locations: []diag.Location{location},
-		}}
+	switch {
+	case !ok:
+		return failure(fmt.Sprintf("invalid value %q for engine (expected %q)", raw, engine.EngineDirect), "")
+	case parsed != engine.EngineTerraform:
+		return nil
+	case allowTerraform:
+		return warning(engine.TerraformRemovedSummary, engine.TerraformRemovedConfigDetail)
 	}
-	if parsed == engine.EngineTerraform {
-		severity := diag.Error
-		if allowTerraform {
-			severity = diag.Warning
-		}
-		return diag.Diagnostics{{
-			Severity:  severity,
-			Summary:   engine.TerraformRemovedSummary,
-			Detail:    engine.TerraformRemovedConfigDetail,
-			Locations: []diag.Location{location},
-		}}
-	}
-	return nil
+	return failure(engine.TerraformRemovedSummary, engine.TerraformRemovedConfigDetail)
 }
 
 // warning and failure are the diagnostic of a check: the generator gives it the check's path and
@@ -188,7 +175,7 @@ func scriptChecks(raw config.Script, key string, path *structpath.PathNode) diag
 	if ref, ok := structvar.NewRef(raw.Content); ok {
 		diags = append(diags, diag.Diagnostic{
 			Severity: diag.Error,
-			Summary:  fmt.Sprintf("Found %s in script %s.content. Interpolation syntax ${...} is not supported in script content", ref.Matches[0][0], key),
+			Summary:  fmt.Sprintf("Found %s in content. Interpolation syntax ${...} is not supported in script content", ref.Matches[0][0]),
 			Detail: `The ${...} syntax is not allowed in script content. To use a bundle value,
 declare an environment variable in the script's "env:" section and reference it
 from "content" with $NAME:
@@ -210,7 +197,7 @@ from "content" with $NAME:
 			if prefix, _, _ := strings.Cut(refPath, "."); !slices.Contains(allowedEnvRefPrefixes, prefix) {
 				diags = append(diags, diag.Diagnostic{
 					Severity: diag.Error,
-					Summary:  fmt.Sprintf("${%s} cannot be used in scripts.%s.env.%s; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute", refPath, key, name),
+					Summary:  fmt.Sprintf("${%s} cannot be used in %s; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute", refPath, name),
 					Paths:    []*structpath.PathNode{structpath.NewPath(path, "env", name)},
 				})
 			}
@@ -495,7 +482,7 @@ func immutableFolderDeprecated(value *bool, syncMode config.SyncMode, presetsSou
 	if !config.IsExplicitlyEnabled(value) {
 		return nil
 	}
-	return deprecatedSyncModeWarning("experimental.immutable_folder", syncModeOverride(syncMode, nil), config.EffectiveSyncMode(syncMode, value, presetsSourceLinkedDeployment))
+	return deprecatedSyncModeWarning("immutable_folder", syncModeOverride(syncMode, nil), config.EffectiveSyncMode(syncMode, value, presetsSourceLinkedDeployment))
 }
 
 //spec:check presets.source_linked_deployment
@@ -504,7 +491,7 @@ func sourceLinkedDeploymentDeprecated(value *bool, syncMode config.SyncMode, exp
 	if value == nil {
 		return nil
 	}
-	return deprecatedSyncModeWarning("presets.source_linked_deployment", syncModeOverride(syncMode, experimentalImmutableFolder), config.EffectiveSyncMode(syncMode, experimentalImmutableFolder, value))
+	return deprecatedSyncModeWarning("source_linked_deployment", syncModeOverride(syncMode, experimentalImmutableFolder), config.EffectiveSyncMode(syncMode, experimentalImmutableFolder, value))
 }
 
 // syncModeOverride is the setting that wins over a deprecated one, if any is set.
@@ -531,7 +518,7 @@ func validSyncMode(raw config.SyncMode) diag.Diagnostics {
 	if raw == "" || slices.Contains(raw.Values(), raw) {
 		return nil
 	}
-	return failure(fmt.Sprintf("invalid value %q for workspace.sync_mode (expected one of %v)", raw, raw.Values()), "")
+	return failure(fmt.Sprintf("invalid value %q for sync_mode (expected one of %v)", raw, raw.Values()), "")
 }
 
 // syncModeDecision is the sync mode a deployment gets, and the telemetry of a source-linked one
@@ -586,7 +573,7 @@ func filePathIgnored(raw string, syncModeChoice syncModeDecision, experimentalIm
 	if raw == "" || config.EffectiveSyncMode(syncModeChoice.mode, experimentalImmutableFolder, presetsSourceLinkedDeployment) != config.SyncModeInPlace {
 		return nil
 	}
-	return warning("workspace.file_path setting will be ignored in source-linked deployment mode",
+	return warning("file_path setting will be ignored in source-linked deployment mode",
 		"In source-linked deployment files are not copied to the destination and resources use source files instead")
 }
 

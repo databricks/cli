@@ -30,6 +30,7 @@ Found 1 error
 
 >>> musterr [CLI] bundle validate -t trigger_pause_status
 Error: Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED
+  at presets.trigger_pause_status
   in databricks.yml:16:29
 
 Name: no_resources_checks

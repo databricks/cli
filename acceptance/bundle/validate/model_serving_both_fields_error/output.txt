@@ -1,4 +1,5 @@
 Error: Cannot use both served_models and served_entities
+  at resources.model_serving_endpoints.endpoint1
   in databricks.yml:7:7
 
 Model serving endpoint cannot specify both served_models and served_entities at the same time.
