@@ -94,11 +94,8 @@ type LibraryPattern struct {
 	IsLocal func(string) bool
 }
 
-// LibraryFieldPatterns are the config paths of the library fields, with the check that
-// classifies each value as a local library. The build points the local ones at these
-// fields to the uploaded location. The AI Runtime task's code_source_path is also
-// uploaded (see LibraryUploadPatterns) but is not among these fields, because it is
-// not checked for same-name duplicates.
+// LibraryFieldPatterns are the config paths of library fields, with checks that
+// classify local values. LibraryUploadPatterns also includes AI Runtime code archives.
 var LibraryFieldPatterns = []LibraryPattern{
 	{TaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
 	{TaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
