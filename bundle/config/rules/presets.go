@@ -34,7 +34,7 @@ func developmentLockEnabled(ctx context.Context, value *bool, valuePresent bool,
 	if bundleMode != config.Development || config.IsExplicitlyEnabled(value) {
 		return value
 	}
-	log.Infof(ctx, "Development bundleMode: disabling deployment lock since bundle.deployment.lock.enabled is not set to true")
+	log.Infof(ctx, "Development mode: disabling deployment lock since bundle.deployment.lock.enabled is not set to true")
 	return new(false)
 }
 
@@ -118,15 +118,11 @@ func presetsNamePrefixIsSet(presetsNamePrefix string) *bool {
 }
 
 //spec:check presets.trigger_pause_status
-func validTriggerPauseStatus(value string, location diag.Location) diag.Diagnostics {
+func validTriggerPauseStatus(value string) diag.Diagnostics {
 	if value == "" || value == config.Paused || value == config.Unpaused {
 		return nil
 	}
-	return diag.Diagnostics{{
-		Summary:   "Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED",
-		Severity:  diag.Error,
-		Locations: []diag.Location{location},
-	}}
+	return failure("Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED", "")
 }
 
 // The prefix goes in front of every name, including an empty one, as the presets always did.
@@ -188,19 +184,27 @@ func mergeTags(value map[string]string, valuePresent bool, presetTags []presetTa
 //
 //spec:rewrite resources.models.*.tags
 func modelTags(value []ml.ModelTag, valuePresent bool, presetTags []presetTag) []ml.ModelTag {
-	return addMissingTags(value, presetTags, func(t ml.ModelTag) string { return t.Key }, func(k, v string) ml.ModelTag { return ml.ModelTag{Key: k, Value: v} })
+	return addMissingTags(value, presetTags)
 }
 
 //spec:rewrite resources.experiments.*.tags
 func experimentTags(value []ml.ExperimentTag, valuePresent bool, presetTags []presetTag) []ml.ExperimentTag {
-	return addMissingTags(value, presetTags, func(t ml.ExperimentTag) string { return t.Key }, func(k, v string) ml.ExperimentTag { return ml.ExperimentTag{Key: k, Value: v} })
+	return addMissingTags(value, presetTags)
+}
+
+// listTag is the type the tag types of the SDK share (ml.ModelTag, ml.ExperimentTag,
+// sql.EndpointTagPair), struct tags included, so that one function adds tags to all of them.
+type listTag = struct {
+	Key             string   `json:"key,omitempty"`
+	Value           string   `json:"value,omitempty"`
+	ForceSendFields []string `json:"-" url:"-"`
 }
 
 // addMissingTags appends each preset tag whose key no tag of the list has.
-func addMissingTags[T any](list []T, presetTags []presetTag, key func(T) string, tag func(k, v string) T) []T {
+func addMissingTags[T ~listTag](list []T, presetTags []presetTag) []T {
 	for _, p := range presetTags {
-		if !slices.ContainsFunc(list, func(t T) bool { return key(t) == p.key }) {
-			list = append(list, tag(p.key, p.value))
+		if !slices.ContainsFunc(list, func(t T) bool { return listTag(t).Key == p.key }) {
+			list = append(list, T(listTag{Key: p.key, Value: p.value}))
 		}
 	}
 	return list
@@ -239,7 +243,7 @@ func warehouseTags(value *sql.EndpointTags, valuePresent bool, presetTags []pres
 	for i, tag := range presetTags {
 		normalized[i] = presetTag{key: tagging.NormalizeKey(tag.key), value: tagging.NormalizeValue(tag.value)}
 	}
-	value.CustomTags = addMissingTags(value.CustomTags, normalized, func(p sql.EndpointTagPair) string { return p.Key }, func(k, v string) sql.EndpointTagPair { return sql.EndpointTagPair{Key: k, Value: v} })
+	value.CustomTags = addMissingTags(value.CustomTags, normalized)
 	return value
 }
 
