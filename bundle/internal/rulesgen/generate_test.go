@@ -302,6 +302,6 @@ func TestRejectTable(t *testing.T) {
 	src, err := generate(dir)
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `if e0.DashboardConfig.Etag != "" {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it"}}))`)
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it", Detail: ""}}))`)
 	assert.Contains(t, string(src), `"idempotency_token must not be set in bundle configuration: the CLI sets it"`)
 }

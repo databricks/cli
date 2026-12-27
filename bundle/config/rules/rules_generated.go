@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -25,7 +26,6 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	defer effs.wait()
 	rawBundleEngine := r.Bundle.Engine
 	rawBundleName := r.Bundle.Name
-	rawBundleTerraform := r.Bundle.Terraform
 	rawResources := r.Resources
 	rawSyncExclude := r.Sync.Exclude
 	rawSyncInclude := r.Sync.Include
@@ -68,69 +68,69 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check workspace.host: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceHost, structpath.NewPath(nil, "workspace", "host")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "host"), d))
+	// check workspace.host: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceHost) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "host"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in host: it is read before the variables are", Detail: "Set the DATABRICKS_HOST environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.profile: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceProfile, structpath.NewPath(nil, "workspace", "profile")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "profile"), d))
+	// check workspace.profile: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceProfile) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "profile"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in profile: it is read before the variables are", Detail: "Set the DATABRICKS_CONFIG_PROFILE environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.auth_type: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAuthType, structpath.NewPath(nil, "workspace", "auth_type")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "auth_type"), d))
+	// check workspace.auth_type: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceAuthType) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "auth_type"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in auth_type: it is read before the variables are", Detail: "Set the DATABRICKS_AUTH_TYPE environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.metadata_service_url: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceMetadataServiceUrl, structpath.NewPath(nil, "workspace", "metadata_service_url")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "metadata_service_url"), d))
+	// check workspace.metadata_service_url: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceMetadataServiceUrl) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "metadata_service_url"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in metadata_service_url: it is read before the variables are", Detail: "Set the DATABRICKS_METADATA_SERVICE_URL environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.client_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceClientId, structpath.NewPath(nil, "workspace", "client_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "client_id"), d))
+	// check workspace.client_id: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceClientId) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "client_id"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in client_id: it is read before the variables are", Detail: "Set the DATABRICKS_CLIENT_ID environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.google_service_account: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceGoogleServiceAccount, structpath.NewPath(nil, "workspace", "google_service_account")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "google_service_account"), d))
+	// check workspace.google_service_account: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceGoogleServiceAccount) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "google_service_account"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in google_service_account: it is read before the variables are", Detail: "Set the DATABRICKS_GOOGLE_SERVICE_ACCOUNT environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.azure_use_msi: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureUseMsiRef, structpath.NewPath(nil, "workspace", "azure_use_msi")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_use_msi"), d))
+	// check workspace.azure_use_msi: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceAzureUseMsiRef) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_use_msi"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in azure_use_msi: it is read before the variables are", Detail: "Set the ARM_USE_MSI environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.azure_client_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureClientId, structpath.NewPath(nil, "workspace", "azure_client_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_client_id"), d))
+	// check workspace.azure_client_id: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceAzureClientId) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_client_id"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in azure_client_id: it is read before the variables are", Detail: "Set the ARM_CLIENT_ID environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.azure_tenant_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureTenantId, structpath.NewPath(nil, "workspace", "azure_tenant_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_tenant_id"), d))
+	// check workspace.azure_tenant_id: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceAzureTenantId) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_tenant_id"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in azure_tenant_id: it is read before the variables are", Detail: "Set the ARM_TENANT_ID environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.azure_environment: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureEnvironment, structpath.NewPath(nil, "workspace", "azure_environment")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_environment"), d))
+	// check workspace.azure_environment: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceAzureEnvironment) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_environment"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in azure_environment: it is read before the variables are", Detail: "Set the ARM_ENVIRONMENT environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.azure_login_app_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureLoginAppId, structpath.NewPath(nil, "workspace", "azure_login_app_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_login_app_id"), d))
+	// check workspace.azure_login_app_id: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceAzureLoginAppId) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_login_app_id"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in azure_login_app_id: it is read before the variables are", Detail: "Set the DATABRICKS_AZURE_LOGIN_APP_ID environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.account_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAccountId, structpath.NewPath(nil, "workspace", "account_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "account_id"), d))
+	// check workspace.account_id: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceAccountId) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "account_id"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in account_id: it is read before the variables are", Detail: "Set the DATABRICKS_ACCOUNT_ID environment variable to configure it at run time."}}))
 	}
 
-	// check workspace.workspace_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceWorkspaceId, structpath.NewPath(nil, "workspace", "workspace_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "workspace_id"), d))
+	// check workspace.workspace_id: unresolved
+	if structvar.ContainsVariableReference(rawWorkspaceWorkspaceId) {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "workspace_id"), diag.Diagnostics{{Severity: diag.Warning, Summary: "${...} is not resolved in workspace_id: it is read before the variables are", Detail: "Set the DATABRICKS_WORKSPACE_ID environment variable to configure it at run time."}}))
 	}
 	if diags.HasError() {
 		return diags
@@ -144,9 +144,9 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check bundle.terraform: terraformDeprecated
-	if d := terraformDeprecated(rawBundleTerraform); len(d) > 0 {
-		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "bundle", "terraform"), d))
+	// check bundle.terraform: deprecated
+	if r.Bundle.Terraform != nil {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "terraform"), diag.Diagnostics{{Severity: diag.Warning, Summary: "terraform is deprecated", Detail: "The Terraform deployment engine was removed in Databricks CLI v1.20.0: the setting has no effect. Remove it."}}))
 	}
 	if diags.HasError() {
 		return diags
@@ -517,7 +517,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 	var diags diag.Diagnostics
 	r := &b.Config
 
-	// rewrite resources.jobs.*.tasks[*].new_cluster: jobTaskClusterFixups
+	// rewrite resources.jobs.*.tasks[*].new_cluster: instancePoolFixups
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
@@ -526,7 +526,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		for k1 := range e0.JobSettings.Tasks {
 			e1 := &e0.JobSettings.Tasks[k1]
 			if e1.NewCluster != nil {
-				e1.NewCluster = jobTaskClusterFixups(e1.NewCluster)
+				instancePoolFixups(e1.NewCluster)
 			}
 		}
 	}
@@ -540,7 +540,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		for k1 := range e0.JobSettings.JobClusters {
 			e1 := &e0.JobSettings.JobClusters[k1]
 			if e1.NewCluster != nil {
-				e1.NewCluster = jobClusterFixups(e1.NewCluster)
+				jobClusterFixups(e1.NewCluster)
 			}
 		}
 	}
@@ -552,7 +552,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 			continue
 		}
 		if r.Resources.Clusters[k0] != nil {
-			r.Resources.Clusters[k0] = clusterFixups(r.Resources.Clusters[k0])
+			clusterFixups(r.Resources.Clusters[k0])
 		}
 	}
 
@@ -609,7 +609,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 			continue
 		}
 		if e0.CreateServingEndpoint.Config != nil {
-			e0.CreateServingEndpoint.Config = servedModelsToEntities(e0.CreateServingEndpoint.Config)
+			servedModelsToEntities(e0.CreateServingEndpoint.Config)
 		}
 	}
 	return diags
@@ -1002,7 +1002,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			continue
 		}
 		if e0.DashboardConfig.Etag != "" {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it"}}))
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it", Detail: ""}}))
 		}
 	}
 
@@ -1013,7 +1013,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			continue
 		}
 		if e0.GenieSpaceConfig.Etag != "" {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it"}}))
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it", Detail: ""}}))
 		}
 	}
 
@@ -1025,7 +1025,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 		if e0.JobSettings.Deployment != nil {
 			if e0.JobSettings.Deployment.DeploymentId != "" {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment", "deployment_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "deployment_id must not be set in bundle configuration: the CLI sets it"}}))
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment", "deployment_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "deployment_id must not be set in bundle configuration: the CLI sets it", Detail: ""}}))
 			}
 		}
 	}
@@ -1038,7 +1038,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 		if e0.JobSettings.Deployment != nil {
 			if e0.JobSettings.Deployment.VersionId != "" {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment", "version_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "version_id must not be set in bundle configuration: the CLI sets it"}}))
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment", "version_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "version_id must not be set in bundle configuration: the CLI sets it", Detail: ""}}))
 			}
 		}
 	}
@@ -1051,7 +1051,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 		if e0.CreatePipeline.Deployment != nil {
 			if e0.CreatePipeline.Deployment.DeploymentId != "" {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment", "deployment_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "deployment_id must not be set in bundle configuration: the CLI sets it"}}))
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment", "deployment_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "deployment_id must not be set in bundle configuration: the CLI sets it", Detail: ""}}))
 			}
 		}
 	}
@@ -1064,7 +1064,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 		if e0.CreatePipeline.Deployment != nil {
 			if e0.CreatePipeline.Deployment.VersionId != "" {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment", "version_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "version_id must not be set in bundle configuration: the CLI sets it"}}))
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment", "version_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "version_id must not be set in bundle configuration: the CLI sets it", Detail: ""}}))
 			}
 		}
 	}
@@ -1076,13 +1076,13 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			continue
 		}
 		if e0.RunNow.IdempotencyToken != "" {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), diag.Diagnostics{{Severity: diag.Error, Summary: "idempotency_token must not be set in bundle configuration: the CLI sets it"}}))
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), diag.Diagnostics{{Severity: diag.Error, Summary: "idempotency_token must not be set in bundle configuration: the CLI sets it", Detail: ""}}))
 		}
 	}
 
 	// check resources.internal_immutable_snapshots: reject
 	if r.Resources.Snapshots != nil {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "internal_immutable_snapshots"), diag.Diagnostics{{Severity: diag.Error, Summary: "internal_immutable_snapshots must not be set in bundle configuration: the CLI sets it"}}))
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "internal_immutable_snapshots"), diag.Diagnostics{{Severity: diag.Error, Summary: "internal_immutable_snapshots must not be set in bundle configuration: the CLI sets it", Detail: ""}}))
 	}
 	if diags.HasError() {
 		return diags

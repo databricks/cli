@@ -33,9 +33,14 @@ only: two stages that used it would do its I/O twice. Within a stage, rules keep
 files (by name) and of the rules in them where dependencies allow, and its effects are declared
 just before the first rule that needs one, so a check that fails before runs no I/O.
 
-`//spec:reject <path>` (a line, not a function) makes each of its fields an error when set: the
-fields the CLI sets itself. The message is general and names the field by its last key; the
-diagnostic's path gives the rest.
+Table lines are checks without a function; the generator writes one per field, with a general
+message that names the field by its last key (the diagnostic's path gives the rest):
+
+- `//spec:reject <path>`: an error when the field is set; the CLI sets these fields itself.
+- `//spec:deprecated <path> <what to do instead>`: a warning when the field is set.
+- `//spec:unresolved <path>`: a warning when the field holds a `${...}` as written: it is read
+  before the variables are resolved. For a field the SDK reads from an environment variable,
+  the message names the variable.
 
 `//spec:entry <Name> <target>, ...` (in `root.go`) generates `rules.<Name>(ctx, b)`, which runs only
 the rules that compute its targets, and the rules that write what those read: for a command that
