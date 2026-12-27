@@ -11,15 +11,32 @@ configuration, on an argument it cannot bind, and on a cycle.
 func defaultRootPath(bundleName, bundleTarget string) (string, diag.Diagnostics)
 ```
 
-Rules run in groups, one generated function each. A `//spec:group Workspace` line puts the rules
-below it, up to the next such line, in the group `Workspace`, generated as
-`rules.Workspace(ctx, b)`; `//spec:group Workspace, Git` puts them in both. The function keeps the
-order of its rules where dependencies allow: an error of an earlier rule leaves the later fields as
-the files wrote them, as an error of an earlier step did. A rule above any `//spec:group` line is in
-a group named after its file. Initialize calls each group where the steps it replaces ran, and
-`//spec:sequence` (in `root.go`) names the groups in that order: a rule that reads a field another
-group writes sees its final value when that group runs before, and the value before it writes when
-it runs after. Lets and effects are in no group: each group computes the ones its rules use.
+## Stages
+
+The generator also puts every rule in a stage of initialize, one generated function each, from
+the rule's kind, what it writes and what it reads. No rule names its stage, and initialize calls
+the five functions around the steps that are not rules:
+
+| stage | runs | its rules |
+|---|---|---|
+| `AsWritten` | before the variables are resolved | the defaults outside resources; the rules that write `bundle.*` and `workspace.*`, which `${...}` references can point to; the rules that read `@raw`, and the checks and outputs that read only effects and lets |
+| `Resolved` | after the variables outside resources are resolved | the other rules on fields outside resources |
+| `NormalizeResources` | on resources each time some are added or changed, from YAML or Python | the rules on resources that read nothing outside the resource they write |
+| `InitializeResources` | on resources once, when they are added | the other rules on resources: those that apply settings of the bundle, such as the presets |
+| `Final` | after all resources are loaded, those of Python included | the checks and outputs that read resources |
+
+A rule runs in the earliest stage its kind allows that comes after the stages of the rules that
+write what it reads. A rule that would have to run after the latest stage allowed for it (a
+default that reads what a rewrite of `Resolved` writes) is an error. A check that reads a field
+`@defaulted` runs in the stage of the field's rewrite, before it. An effect runs in one stage
+only: two stages that used it would do its I/O twice. Within a stage, rules keep the order of the
+files (by name) and of the rules in them where dependencies allow, and its effects are declared
+just before the first rule that needs one, so a check that fails before runs no I/O.
+
+`//spec:entry <Name> <target>, ...` (in `root.go`) generates `rules.<Name>(ctx, b)`, which runs only
+the rules that compute its targets, and the rules that write what those read: for a command that
+needs some of initialize and not the rest. A target is a configuration path, a field of
+`bundle.Bundle` or a check by its function name.
 
 The files follow the configuration: `root.go` for the top-level sections, `presets.go` for the
 presets, `resources.go` for the other rules of resources.
@@ -66,8 +83,9 @@ yet. A path read as an argument is its final value: after its default and its re
 asks for another stage:
 
 - `<path>@defaulted`: after the default, before the rewrite.
-- `<path>@raw`: as it was when the rules of the file started, before any of them wrote it. Read
-  into a `string`, a field of another type gives the reference written there (`${var.x}`).
+- `<path>@raw`: as the user wrote it, before any rule wrote it and before the variables are
+  resolved; the rule runs in `AsWritten`. Read into a `string`, a field of another type gives the
+  reference written there (`${var.x}`).
 
 A field is "set" when it is not the zero value of its type.
 

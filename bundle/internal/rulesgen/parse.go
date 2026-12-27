@@ -42,9 +42,6 @@ type rule struct {
 	// file is the file the rule is in, without .go; index its position among all rules.
 	file  string
 	index int
-	// groups are the groups the rule is in: those of the //spec:group line above it in its file,
-	// or one named after the file.
-	groups []string
 	// targets of a default, a rewrite or a check: the rule applies to each.
 	targets []string
 	// output is the field of bundle.Bundle an output rule sets.
@@ -61,24 +58,25 @@ type rule struct {
 	exact bool
 }
 
-// sequence is the //spec:sequence directive: the groups in the order initialize runs them.
-type sequence []string
-
-// groupMarker is a //spec:group line: the rules below it, up to the next one, are in those groups.
-type groupMarker struct {
-	pos   token.Pos
-	names []string
+// entry is a //spec:entry directive: a function that runs only the rules that compute what it
+// names, for a command that needs those and not the rest of initialize.
+type entry struct {
+	name string
+	pos  token.Position
+	// targets are configuration paths, fields of bundle.Bundle (capitalized) and checks (by
+	// function name).
+	targets []string
 }
 
-func parseRules(dir string) ([]*rule, sequence, error) {
-	entries, err := os.ReadDir(dir)
+func parseRules(dir string) ([]*rule, []entry, error) {
+	files, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, nil, err
 	}
 	fset := token.NewFileSet()
 	var rules []*rule
-	var seq sequence
-	for _, e := range entries {
+	var entries []entry
+	for _, e := range files {
 		name := e.Name()
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "rules_generated.go" {
 			continue
@@ -87,24 +85,23 @@ func parseRules(dir string) ([]*rule, sequence, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		var markers []groupMarker
 		for _, cg := range f.Comments {
 			for _, c := range cg.List {
-				if rest, ok := strings.CutPrefix(c.Text, "//spec:sequence "); ok {
-					for name := range strings.SplitSeq(rest, ",") {
-						seq = append(seq, strings.TrimSpace(name))
-					}
-					continue
-				}
-				rest, ok := strings.CutPrefix(c.Text, "//spec:group ")
+				rest, ok := strings.CutPrefix(c.Text, "//spec:entry ")
 				if !ok {
 					continue
 				}
-				m := groupMarker{pos: c.Pos()}
-				for name := range strings.SplitSeq(rest, ",") {
-					m.names = append(m.names, strings.TrimSpace(name))
+				en := entry{pos: fset.Position(c.Pos())}
+				en.name, rest, _ = strings.Cut(strings.TrimSpace(rest), " ")
+				for t := range strings.SplitSeq(rest, ",") {
+					if t = strings.TrimSpace(t); t != "" {
+						en.targets = append(en.targets, t)
+					}
 				}
-				markers = append(markers, m)
+				if len(en.targets) == 0 {
+					return nil, nil, fmt.Errorf("%s: //spec:entry needs a name and what it computes", en.pos)
+				}
+				entries = append(entries, en)
 			}
 		}
 		for _, decl := range f.Decls {
@@ -118,17 +115,11 @@ func parseRules(dir string) ([]*rule, sequence, error) {
 			}
 			if r != nil {
 				r.index = len(rules)
-				r.groups = []string{goName(r.file)}
-				for _, m := range markers {
-					if m.pos < fn.Pos() {
-						r.groups = m.names
-					}
-				}
 				rules = append(rules, r)
 			}
 		}
 	}
-	return rules, seq, nil
+	return rules, entries, nil
 }
 
 func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file string) (*rule, error) {

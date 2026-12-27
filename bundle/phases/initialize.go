@@ -27,26 +27,17 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 	log.Info(ctx, "Phase: initialize")
 
 	bundle.ApplySeqContext(ctx, b,
-		// The checks of the entry of initialize, on the configuration as the user wrote it: internal
-		// resources, nil resources, the ${...} references in the fields that configure authentication
-		// and in the bundle name, the deprecated and invalid bundle.engine, and the scripts.
-		bundle.RulesStep("rules.EntryChecks", rules.EntryChecks),
-		mutator.ValidateSecretValueIsVariable(),
-
-		// The sync paths and their root: the rules of bundle/config/rules/sync.go, which make the sync
-		// paths relative to the bundle root and then the sync root, and set b.SyncRoot and b.SyncRootPath.
-		bundle.RulesStep("rules.Sync", rules.Sync),
-
 		// Updates (typed): b.Cache (initializes cache for API responses)
 		// Initialize cache before any mutator that might need it
 		mutator.InitializeCache(),
 
-		// The rules of bundle/config/rules, group Workspace: the current user (read from the
-		// workspace unless set) and b.Tagging; bundle.git.* from the Git repository, b.InGitRepo and
-		// b.WorktreeRoot; the sync mode; the workspace root and the paths below it, with "~" expanded
-		// and the /Workspace prefix. They run before variable interpolation: references in the paths
-		// are resolved later.
-		bundle.RulesStep("rules.Workspace", rules.Workspace),
+		mutator.ValidateSecretValueIsVariable(),
+
+		// The rules of bundle/config/rules that run on the configuration as written, before variables
+		// are resolved: the checks of what the user wrote, the sync paths and root, the current user,
+		// the Git details, the sync mode, the workspace paths and the defaults of development mode.
+		// The generator puts each rule in its stage; see bundle/config/rules/README.md.
+		bundle.RulesStep("rules.AsWritten", rules.AsWritten),
 
 		// Reads (dynamic): * (strings) (searches for strings with workspace path variables prefixed with "/Workspace")
 		// Updates (dynamic): * (strings) (removes "/Workspace" prefix from workspace path variables)
@@ -85,14 +76,12 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// and variables prefixes
 		mutator.ResolveVariableReferencesWithoutResources(),
 
+		// The rules of bundle/config/rules that read the resolved values of the fields outside
+		// resources.
+		bundle.RulesStep("rules.Resolved", rules.Resolved),
+
 		// Check for invalid use of /Volumes in workspace paths
 		validate.ValidateVolumePath(),
-
-		// The rules of bundle/config/rules/target_mode.go: the defaults of the 'presets' section and
-		// of the deployment lock in development mode.
-		//
-		// It must run before ProcessStaticResources and PythonMutator, whose resources get the presets.
-		bundle.RulesStep("rules.TargetMode", rules.TargetMode),
 
 		// Reads (typed): b.SyncRoot (checks if bundle root is in /Workspace/)
 		// Updates (typed): b.SyncRoot (replaces with extension-aware path when running on Databricks Runtime)
@@ -114,11 +103,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// PythonMutator so it also sees secret scopes defined in Python.
 		resourcemutator.WarnIgnoredBundlePermissions(),
 
-		// Reads (dynamic): resources.*.*
-		// Rejects resource keys containing "." or "[": the direct engine cannot resolve them.
-		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
-		// Runs after PythonMutator so it also sees resources defined in Python.
-		bundle.RulesStep("rules.ResourceKeys", rules.ResourceKeys),
+		// The rules of bundle/config/rules that read all resources, those of Python included: the
+		// checks of resource keys and of the fields the CLI sets itself.
+		bundle.RulesStep("rules.Final", rules.Final),
 
 		// Reads (typed): resources.{catalogs,schemas,volumes}.*.{name,catalog_name,schema_name}
 		// Warns about UC names that several bundle resources define. Runs after PythonMutator
@@ -129,10 +116,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Updates (typed): resources.pipelines.*.lifecycle.depends_on (adds the grants and permissions of the resources a pipeline depends on)
 		// Runs after all Python mutators so that it sees the final config, including pipelines and grants added from Python.
 		resourcemutator.CapturePipelineDependencies(),
-
-		// Warn when the deprecated pipeline-level development property is set by the user.
-		// Must run after PythonMutator to see development values set by Python mutators.
-		bundle.RulesStep("rules.PipelineDevelopment", rules.PipelineDevelopment),
 
 		// Store job_runs on_value_change values in triggers_state. Must run after
 		// PythonMutator: triggers_state is not declared by the PyDABs JobRunLifecycle
@@ -157,22 +140,12 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// required fields (no omitempty) still error if empty.
 		mutator.DropEmptyStrings(),
 
-		// The rules of bundle/config/rules/select.go: record in telemetry whether --select was used.
-		// Selectors are validated once state is open (process.go) and resolved against the computed
-		// plan (Plan.FilterToSelected), so resources removed from config and planned for deletion
-		// are selectable too.
-		bundle.RulesStep("rules.Select", rules.Select),
-
 		// Validate all required fields are set. This is run after variable interpolation and PyDABs mutators
 		// since they can also set and modify resources.
 		validate.Required(),
 
 		// Validate that all fields with enum values specified are set to a valid value.
 		validate.Enum(),
-
-		// Reject the fields the CLI sets itself: dashboard and genie space etags, the deployment ids
-		// of jobs and pipelines, and job_runs.idempotency_token; and "*" in resource keys.
-		bundle.RulesStep("rules.ManagedFields", rules.ManagedFields),
 
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
@@ -214,10 +187,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Provides warnings when Python wheel tasks are used with DBR < 13.3 or when wheel wrapper is incompatible with source-linked deployment
 		trampoline.WrapperWarning(),
 
-		// The rules of bundle/config/rules/artifacts.go: the artifacts_dynamic_version preset turns on
-		// dynamic_version for the whl artifacts.
-		bundle.RulesStep("rules.Artifacts", rules.Artifacts),
-
 		// Reads (typed): b.Config.Artifacts, b.BundleRootPath (checks artifact configurations and bundle path)
 		// Updates (typed): b.Config.Artifacts (auto-creates Python wheel artifact if none defined but setup.py exists)
 		// Updates (dynamic): artifacts.*.{path,build_command,files.*.source} (sets default paths, build commands, and makes relative paths absolute)
@@ -229,9 +198,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		apps.Validate(),
 
 		resourcemutator.ValidateTargetMode(),
-		// The rules of bundle/config/rules/permissions.go: warn when the bundle root is in
-		// /Workspace/Shared and the top-level permissions do not give CAN_MANAGE to the users group.
-		bundle.RulesStep("rules.Permissions", rules.Permissions),
 
 		// Annotate resources with "deployment" metadata.
 		//

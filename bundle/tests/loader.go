@@ -50,7 +50,7 @@ func loadTargetWithDiags(t *testing.T, path, env string) (*bundle.Bundle, diag.D
 		resourcemutator.MergeJobTasks(),
 		resourcemutator.MergePipelineClusters(),
 		resourcemutator.MergeApps(),
-		bundle.RulesStep("rules.Fixups", rules.Fixups),
+		bundle.RulesStep("rules.NormalizeResources", rules.NormalizeResources),
 	))
 	return b, diags
 }

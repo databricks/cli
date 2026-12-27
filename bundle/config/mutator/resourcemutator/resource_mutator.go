@@ -36,12 +36,9 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Overrides job compute settings with a specified cluster ID for development or testing
 		OverrideCompute(),
 
-		// The rules of bundle/config/rules/presets.go apply the presets before the defaults below, so
-		// they run first, and see only the resources of this selection. The last two steps are plain
-		// Go, for the reasons given in that file.
-		bundle.RulesStep("rules.Presets", rules.Presets),
-		bundle.RulesStep("rules.PresetTitles", rules.PresetTitles),
-		bundle.RulesStep("rules.TriggerPauseStatus", rules.TriggerPauseStatus),
+		// The rules that apply the settings of the bundle, such as the presets, to the resources of
+		// this selection, before the defaults below.
+		bundle.RulesStep("rules.InitializeResources", rules.InitializeResources),
 	)
 
 	if logdiag.HasError(ctx) {
@@ -159,14 +156,9 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Updates (typed): resources.alerts.* (loads alert configuration from .dbalert.json file)
 		mutator.LoadDBAlertFiles(),
 
-		// Reads and updates (typed): resources.jobs.*.{tasks[*],job_clusters[*]}.new_cluster, resources.clusters.*
-		// Updates (typed): the same paths: instance pool fixups of the cluster specs
-		// Reads (typed): resources.model_serving_endpoints.*.config.{served_models,served_entities}
-		// Validates: Cannot use both served_models and served_entities at the same time
-		// Updates (typed): resources.model_serving_endpoints.*.config.served_entities (converts served_models to served_entities)
-		// Updates (typed): resources.model_serving_endpoints.*.config.served_entities[*].workload_size (sets default "Small" if not specified)
-		// Drops: resources.model_serving_endpoints.*.config.served_models (after conversion)
-		bundle.RulesStep("rules.Fixups", rules.Fixups),
+		// The rules that read nothing outside the resource they write, such as the fixups of cluster
+		// specs and of served models.
+		bundle.RulesStep("rules.NormalizeResources", rules.NormalizeResources),
 	)
 }
 

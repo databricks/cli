@@ -17,8 +17,6 @@ import (
 
 // The rules of resources that are not presets: fixups, and checks of keys and fields.
 
-//spec:group Fixups
-
 //spec:rewrite resources.jobs.*.tasks[*].new_cluster
 func jobTaskClusterFixups(value *compute.ClusterSpec) *compute.ClusterSpec {
 	modifyRequestOnInstancePool(value)
@@ -162,8 +160,6 @@ func servedModelToServedEntity(model serving.ServedModelInput) serving.ServedEnt
 	}
 }
 
-//spec:group ResourceKeys
-
 // renameResourceKeyDetail tells the user how to rename a resource key that is not allowed.
 const renameResourceKeyDetail = "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."
 
@@ -205,8 +201,6 @@ func resourceKeyDiagnostics(resources config.Resources, allowStar bool, chars, s
 	return diags
 }
 
-//spec:group PipelineDevelopment
-
 // Runs after the Python mutators, to see the development values they set. Only a value a file or
 // Python wrote has a location; the one "mode: development" sets has none.
 //
@@ -231,8 +225,6 @@ func pipelineDevelopmentDeprecated(value, written bool, presetsPipelinesDevelopm
 	}
 	return diags
 }
-
-//spec:group ManagedFields
 
 // Etags are internal state of the deployment.
 //
@@ -286,8 +278,6 @@ func noIdempotencyToken(value string) diag.Diagnostics {
 		Summary:  "idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request",
 	}}
 }
-
-//spec:group ManagedFields
 
 // The telemetry is recorded before the check below reports, as an error of the check ends the run.
 //

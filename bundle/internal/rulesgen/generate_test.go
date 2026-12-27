@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -33,12 +32,98 @@ func generateFrom(t *testing.T, src string) error {
 	return err
 }
 
-func TestReadingAFieldOfAnotherGroup(t *testing.T) {
+// A rule of an earlier stage cannot read what a later one writes: before the variables are
+// resolved, a default sees no rewrite that runs after.
+func TestReadingAValueALaterStageWrites(t *testing.T) {
+	err := generateFrom(t, `//spec:rewrite presets.tags
+func f(value map[string]string) map[string]string { return value }
+
+//spec:default workspace.file_path
+//spec:arg tags presets.tags
+func g(tags map[string]string) string { return "" }
+`)
+	assert.ErrorContains(t, err, "g: runs AsWritten, but g reads presets.tags, which f writes later, Resolved")
+}
+
+// stageOf returns the generated function each rule's comment is in.
+func stageOf(src string) map[string]string {
+	out := map[string]string{}
+	fn := ""
+	for l := range strings.SplitSeq(src, "\n") {
+		if name, ok := strings.CutPrefix(l, "func "); ok {
+			fn, _, _ = strings.Cut(name, "(")
+		}
+		if _, rule, ok := strings.Cut(l, ": "); ok && strings.HasPrefix(l, "\t// ") {
+			out[rule] = fn
+		}
+	}
+	return out
+}
+
+// The generator puts each rule in a stage from its kind, what it writes and what it reads.
+func TestStageOfARule(t *testing.T) {
 	dir := t.TempDir()
-	writeRules(t, dir, "a.go", "//spec:default workspace.file_path\nfunc f() string { return \"\" }\n")
-	writeRules(t, dir, "b.go", "//spec:check bundle.name\nfunc g(workspaceFilePath string) diag.Diagnostics { return nil }\n")
-	_, err := generate(dir)
-	assert.ErrorContains(t, err, "reads workspace.file_path, which the rules of a.go write; name both groups in //spec:sequence")
+	writeRules(t, dir, "rules.go", `//spec:default workspace.file_path
+func aDefault() string { return "" }
+
+//spec:rewrite presets.tags
+func aRewrite(value map[string]string) map[string]string { return value }
+
+//spec:rewrite workspace.state_path
+func aRewriteOfAReferenceableField(value string) string { return value }
+
+//spec:check bundle.name
+//spec:arg raw value@raw
+func aCheckOfTheWrittenText(raw string) diag.Diagnostics { return nil }
+
+//spec:check bundle.name
+func aCheckOfTheResolvedValue(value string) diag.Diagnostics { return nil }
+
+//spec:rewrite resources.jobs.*.description
+func aFixupOfAResource(value string) string { return value }
+
+//spec:rewrite resources.jobs.*.name
+//spec:arg prefix presets.name_prefix
+func aPresetOfAResource(value, prefix string) string { return prefix + value }
+
+//spec:check resources.jobs.*.name
+func aCheckOfAResource(value string) diag.Diagnostics { return nil }
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"aDefault":                      "AsWritten",
+		"aRewrite":                      "Resolved",
+		"aRewriteOfAReferenceableField": "AsWritten",
+		"aCheckOfTheWrittenText":        "AsWritten",
+		"aCheckOfTheResolvedValue":      "Resolved",
+		"aFixupOfAResource":             "NormalizeResources",
+		"aPresetOfAResource":            "InitializeResources",
+		"aCheckOfAResource":             "Final",
+	}, stageOf(string(src)))
+}
+
+// An entry runs what computes its targets and the rules that write what those read, from every
+// stage, and nothing else.
+func TestEntryRunsWhatItsTargetsNeed(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "rules.go", `//spec:entry Paths workspace.state_path
+
+//spec:default workspace.root_path
+func root() string { return "" }
+
+//spec:default workspace.state_path
+func state(workspaceRootPath string) string { return workspaceRootPath }
+
+//spec:default workspace.file_path
+func files(workspaceRootPath string) string { return workspaceRootPath }
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	_, paths, _ := strings.Cut(string(src), "func Paths(")
+	assert.Contains(t, paths, "// default workspace.root_path: root")
+	assert.Contains(t, paths, "// default workspace.state_path: state")
+	assert.NotContains(t, paths, "files")
 }
 
 func TestGenerateErrors(t *testing.T) {
@@ -114,26 +199,26 @@ func f(readFile string) any { return readFile }
 			effReadFile.start()`)
 }
 
-// The //spec:sequence of the rules is the order initialize calls the groups in: the generator
-// checks reads across groups by it.
-func TestSequenceIsTheOrderOfInitialize(t *testing.T) {
-	_, seq, err := parseRules(filepath.Join("..", "..", "config", "rules"))
-	require.NoError(t, err)
+// Initialize calls the stages around the steps that make them stages: the resolution of the
+// variables and the Python code.
+func TestInitializeCallsTheStagesInOrder(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "..", "phases", "initialize.go"))
 	require.NoError(t, err)
-	var called []string
-	for _, m := range regexp.MustCompile(`RulesStep\("rules\.(\w+)"`).FindAllStringSubmatch(string(src), -1) {
-		called = append(called, m[1])
+	var positions []int
+	for _, step := range []string{
+		`RulesStep("rules.AsWritten"`,
+		"mutator.SetVariables()",
+		"mutator.ResolveVariableReferencesWithoutResources()",
+		`RulesStep("rules.Resolved"`,
+		"resourcemutator.ProcessStaticResources()",
+		"pythonmutator.PythonMutatorPhaseApplyMutators",
+		`RulesStep("rules.Final"`,
+	} {
+		i := strings.Index(string(src), step)
+		require.GreaterOrEqual(t, i, 0, step)
+		positions = append(positions, i)
 	}
-	// The sequence also holds the groups ProcessStaticResources calls; those initialize calls
-	// itself come in the same order.
-	var inSeq []string
-	for _, name := range seq {
-		if slices.Contains(called, name) {
-			inSeq = append(inSeq, name)
-		}
-	}
-	assert.Equal(t, called, inSeq)
+	assert.True(t, slices.IsSorted(positions), "the steps of initialize.go are out of order: %v", positions)
 }
 
 // A default waits for its effect inside its guard: a current user that is set is not read, and
