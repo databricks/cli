@@ -15,7 +15,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sql"
 )
 
-// Artifacts applies the rules of artifacts.go, each after the values it reads.
+// Artifacts applies its rules (in root.go), each after the values it reads.
 func Artifacts(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -31,7 +31,7 @@ func Artifacts(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// EntryChecks applies the rules of entry_checks.go, each after the values it reads.
+// EntryChecks applies its rules (in root.go), each after the values it reads.
 func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -160,7 +160,7 @@ func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// Fixups applies the rules of fixups.go, each after the values it reads.
+// Fixups applies its rules (in resources.go), each after the values it reads.
 func Fixups(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -263,7 +263,7 @@ func Fixups(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// Git applies the rules of git.go, each after the values it reads.
+// Git applies its rules (in root.go), each after the values it reads.
 func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -343,7 +343,7 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// ManagedFields applies the rules of managed_fields.go, star_keys.go, each after the values it reads.
+// ManagedFields applies its rules (in resources.go), each after the values it reads.
 func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -443,7 +443,7 @@ func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// Permissions applies the rules of permissions.go, each after the values it reads.
+// Permissions applies its rules (in root.go), each after the values it reads.
 func Permissions(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -454,7 +454,7 @@ func Permissions(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// PipelineDevelopment applies the rules of pipeline_development.go, each after the values it reads.
+// PipelineDevelopment applies its rules (in resources.go), each after the values it reads.
 func PipelineDevelopment(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -472,7 +472,7 @@ func PipelineDevelopment(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	return diags
 }
 
-// Presets applies the rules of presets.go, each after the values it reads.
+// Presets applies its rules (in presets.go), each after the values it reads.
 func Presets(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -813,7 +813,7 @@ func Presets(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// ResourceKeys applies the rules of resource_keys.go, each after the values it reads.
+// ResourceKeys applies its rules (in resources.go), each after the values it reads.
 func ResourceKeys(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -825,7 +825,7 @@ func ResourceKeys(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// Select applies the rules of select.go, each after the values it reads.
+// Select applies its rules (in root.go), each after the values it reads.
 func Select(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -836,7 +836,7 @@ func Select(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// Sync applies the rules of sync.go, each after the values it reads.
+// Sync applies its rules (in root.go), each after the values it reads.
 func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -901,7 +901,7 @@ func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// TargetMode applies the rules of target_mode.go, each after the values it reads.
+// TargetMode applies its rules (in presets.go), each after the values it reads.
 func TargetMode(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -933,7 +933,7 @@ func TargetMode(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// Workspace applies the rules of current_user.go, git.go, sync_mode.go, workspace.go, each after the values it reads.
+// Workspace applies its rules (in root.go), each after the values it reads.
 func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
