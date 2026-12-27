@@ -256,9 +256,12 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 		reads         []string
 		createErrs    []error
 		settleTimeout time.Duration
-		wantCreates   int
-		wantReads     int
-		wantErr       string
+		// zeroCap sets DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0, which does not cap this wait: a create
+		// that skipped it would only fail.
+		zeroCap     bool
+		wantCreates int
+		wantReads   int
+		wantErr     string
 	}{
 		{
 			name:        "held while deleting",
@@ -290,6 +293,14 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 			settleTimeout: 300 * time.Millisecond,
 			wantCreates:   1,
 			wantErr:       "to be deleted",
+		},
+		{
+			name:        "held while deleting, with a zero cap",
+			reads:       []string{"deleting", "deleting", "gone"},
+			createErrs:  []error{taken},
+			zeroCap:     true,
+			wantCreates: 2,
+			wantReads:   3,
 		},
 		{
 			// The read decides only whether to repeat the create: its error is not the result.
@@ -332,6 +343,9 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 			db := newEmptyIDDeploymentState(t)
 			defer finalizeEmptyIDState(t, db)
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			if tt.zeroCap {
+				d.MaxWait = 0
+			}
 
 			err = d.Create(ctx, db, &emptyIDState{Name: "foo"})
 			if tt.wantErr != "" {
