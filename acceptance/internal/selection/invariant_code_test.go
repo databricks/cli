@@ -82,7 +82,10 @@ func TestFromDiffInvariantCodeUsers(t *testing.T) {
 		"bundle/invariant/c/suite.go":  "package c\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc Run() { invariant.OnlyC() }\n",
 		"bundle/invariant/d/test.toml": "",
 		"bundle/invariant/d/suite.go":  "package d\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant/c\"\n\nfunc run() { c.Run() }\n",
-		"runner_test.go":               "package acceptance\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { invariant.Harness() }\n",
+		"runner_test.go":               "package acceptance\n\nimport \"testing\"\n\nfunc TestInvariant(t *testing.T) { run() }\n",
+		"helper_test.go":               "package acceptance\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { invariant.Harness() }\n",
+		// Another test in the harness dir runs no suite, so what it names isn't used by all.
+		"other_test.go": "package acceptance\n\nimport (\n\t\"testing\"\n\n\t\"github.com/databricks/cli/acceptance/bundle/invariant\"\n)\n\nfunc TestOther(t *testing.T) { invariant.OnlyB() }\n",
 	}
 	for path, contents := range files {
 		path = filepath.Join(root, filepath.FromSlash(path))
@@ -162,6 +165,7 @@ func TestFromDiffInvariantDotImport(t *testing.T) {
 	files := map[string]string{
 		"bundle/invariant/shared.go":   "package invariant\n\nfunc Shared() {}\n",
 		"bundle/invariant/other.go":    "package invariant\n\nfunc Other() {}\n",
+		"runner_test.go":               "package acceptance\n\nimport \"testing\"\n\nfunc TestInvariant(t *testing.T) {}\n",
 		"bundle/invariant/a/test.toml": "",
 		"bundle/invariant/a/suite.go":  "package a\n\nimport . \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { Shared() }\n",
 		"bundle/invariant/b/test.toml": "",

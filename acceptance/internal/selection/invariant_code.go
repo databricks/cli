@@ -26,8 +26,8 @@ const invariantImportPath = "github.com/databricks/cli/acceptance/bundle/invaria
 //     type's methods in other files. Other names the file declares itself, locals included,
 //     don't count.
 //   - A suite starts from the invariant.X names in its own Go files, plus what runs for every
-//     suite: the X named by Go code anywhere else under root (the TestInvariant harness, the
-//     config hooks in configs/), the names of the suite packages it imports, and the files of
+//     suite: the X named by the harness files TestInvariant reaches (by the same rules) and by
+//     Go code in other dirs under root (the config hooks in configs/), the names of the suite packages it imports, and the files of
 //     package invariant with an init function or a var _ = initializer.
 //
 // A named package-level var initializer is assumed to do nothing at init that a suite which
@@ -47,73 +47,14 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 	}
 
 	fset := token.NewFileSet()
-	declaredIn := map[string][]string{}
-	uses := map[string][]string{}
-	var always []string
+	pkg := newFileGraph()
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		// Without SkipObjectResolution the parser resolves the names a file declares itself,
-		// locals included, and leaves the rest in Unresolved: the top-level names of the
-		// package's other files, imports and builtins.
-		file, err := parser.ParseFile(fset, filepath.Join(pkgDir, name), nil, 0)
-		if err != nil {
+		if err := pkg.add(fset, filepath.Join(pkgDir, name)); err != nil {
 			return nil, err
-		}
-		for _, decl := range file.Decls {
-			switch decl := decl.(type) {
-			case *ast.FuncDecl:
-				switch {
-				case decl.Recv != nil:
-					declaredIn[receiverTypeName(decl.Recv)] = append(declaredIn[receiverTypeName(decl.Recv)], name)
-				case decl.Name.Name == "init":
-					always = append(always, name)
-				default:
-					declaredIn[decl.Name.Name] = append(declaredIn[decl.Name.Name], name)
-				}
-			case *ast.GenDecl:
-				for _, spec := range decl.Specs {
-					switch spec := spec.(type) {
-					case *ast.TypeSpec:
-						declaredIn[spec.Name.Name] = append(declaredIn[spec.Name.Name], name)
-					case *ast.ValueSpec:
-						for _, ident := range spec.Names {
-							// var _ = f() exists for what f does at init.
-							if ident.Name == "_" && len(spec.Values) > 0 {
-								always = append(always, name)
-							}
-							declaredIn[ident.Name] = append(declaredIn[ident.Name], name)
-						}
-					}
-				}
-			}
-		}
-		uses[name] = []string{}
-		for _, ident := range file.Unresolved {
-			uses[name] = append(uses[name], ident.Name)
-		}
-		// The resolver leaves out a composite literal's bare keys, which may be field names
-		// (go.dev/issue/45160); a key that names another file's constant is a use.
-		ast.Inspect(file, func(node ast.Node) bool {
-			if kv, ok := node.(*ast.KeyValueExpr); ok {
-				if ident, ok := kv.Key.(*ast.Ident); ok && ident.Obj == nil {
-					uses[name] = append(uses[name], ident.Name)
-				}
-			}
-			return true
-		})
-		// A type this file declares resolves here, so its methods in other files are reached
-		// through it.
-		for _, decl := range file.Decls {
-			if gen, ok := decl.(*ast.GenDecl); ok {
-				for _, spec := range gen.Specs {
-					if ts, ok := spec.(*ast.TypeSpec); ok {
-						uses[name] = append(uses[name], ts.Name.Name)
-					}
-				}
-			}
 		}
 	}
 
@@ -125,6 +66,12 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 		suiteOfImport[invariantImportPath+"/"+strings.TrimPrefix(suite, invariantDirPrefix)] = dir
 	}
 	var common []string
+	// The files of the harness, the Go files directly in root, and the invariant.X names each
+	// uses. Other tests there (TestInvariantRealCrash) run no suite, so only the files
+	// TestInvariant reaches count.
+	harness := newFileGraph()
+	harnessNames := map[string][]string{}
+	var harnessEntry []string
 	suiteNames := map[string][]string{}
 	// A suite that imports another suite's package runs that package's code too.
 	suiteImports := map[string][]string{}
@@ -143,6 +90,19 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
+		if filepath.Dir(path) == filepath.Clean(root) {
+			// The harness: which of its files TestInvariant runs is told below.
+			if err := harness.add(fset, path); err != nil {
+				return err
+			}
+			harnessNames[filepath.Base(path)] = names
+			for _, decl := range file.Decls {
+				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == invariantTestName {
+					harnessEntry = append(harnessEntry, filepath.Base(path))
+				}
+			}
+			return nil
+		}
 		if dir := filepath.Dir(path); isSuiteDir[dir] && !strings.HasSuffix(path, "_test.go") {
 			suiteNames[dir] = append(suiteNames[dir], names...)
 			for _, spec := range file.Imports {
@@ -158,9 +118,15 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 	if err != nil {
 		return nil, err
 	}
+	if len(harnessEntry) == 0 {
+		return nil, fmt.Errorf("no func %s in %s", invariantTestName, root)
+	}
+	for file := range reachedFiles(harness.declaredIn, harness.uses, append(harnessEntry, harness.always...), nil) {
+		common = append(common, harnessNames[file]...)
+	}
 
 	users := map[string][]string{}
-	for name := range uses {
+	for name := range pkg.uses {
 		users[name] = nil
 	}
 	for _, suite := range suites {
@@ -177,11 +143,86 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 			names = append(names, suiteNames[dir]...)
 			queue = append(queue, suiteImports[dir]...)
 		}
-		for file := range reachedFiles(declaredIn, uses, always, names) {
+		for file := range reachedFiles(pkg.declaredIn, pkg.uses, pkg.always, names) {
 			users[file] = append(users[file], suite)
 		}
 	}
 	return users, nil
+}
+
+// invariantTestName is the test that runs the invariant suites.
+const invariantTestName = "TestInvariant"
+
+// fileGraph is what the files of one package declare and use, by top-level name; see
+// invariantCodeUsers for the rules.
+type fileGraph struct {
+	declaredIn map[string][]string
+	uses       map[string][]string
+	// always are the files with an init or a var _ = initializer.
+	always []string
+}
+
+func newFileGraph() *fileGraph {
+	return &fileGraph{declaredIn: map[string][]string{}, uses: map[string][]string{}}
+}
+
+// add parses the file at path into g, under its base name.
+func (g *fileGraph) add(fset *token.FileSet, path string) error {
+	name := filepath.Base(path)
+	// Without SkipObjectResolution the parser resolves the names a file declares itself,
+	// locals included, and leaves the rest in Unresolved: the top-level names of the
+	// package's other files, imports and builtins.
+	file, err := parser.ParseFile(fset, path, nil, 0)
+	if err != nil {
+		return err
+	}
+	declare := func(ident string) { g.declaredIn[ident] = append(g.declaredIn[ident], name) }
+	g.uses[name] = []string{}
+	for _, decl := range file.Decls {
+		switch decl := decl.(type) {
+		case *ast.FuncDecl:
+			switch {
+			case decl.Recv != nil:
+				declare(receiverTypeName(decl.Recv))
+			case decl.Name.Name == "init":
+				g.always = append(g.always, name)
+			default:
+				declare(decl.Name.Name)
+			}
+		case *ast.GenDecl:
+			for _, spec := range decl.Specs {
+				switch spec := spec.(type) {
+				case *ast.TypeSpec:
+					declare(spec.Name.Name)
+					// A type resolves in the file that declares it, so its methods in other
+					// files are reached through this use.
+					g.uses[name] = append(g.uses[name], spec.Name.Name)
+				case *ast.ValueSpec:
+					for _, ident := range spec.Names {
+						// var _ = f() exists for what f does at init.
+						if ident.Name == "_" && len(spec.Values) > 0 {
+							g.always = append(g.always, name)
+						}
+						declare(ident.Name)
+					}
+				}
+			}
+		}
+	}
+	for _, ident := range file.Unresolved {
+		g.uses[name] = append(g.uses[name], ident.Name)
+	}
+	// The resolver leaves out a composite literal's bare keys, which may be field names
+	// (go.dev/issue/45160); a key that names another file's constant is a use.
+	ast.Inspect(file, func(node ast.Node) bool {
+		if kv, ok := node.(*ast.KeyValueExpr); ok {
+			if ident, ok := kv.Key.(*ast.Ident); ok && ident.Obj == nil {
+				g.uses[name] = append(g.uses[name], ident.Name)
+			}
+		}
+		return true
+	})
+	return nil
 }
 
 // reachedFiles returns the files of package invariant that names lead to, with seed: the
