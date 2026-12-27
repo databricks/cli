@@ -30,6 +30,7 @@ EnvMatrixExclude.bug_stale_state_after_update_cluster_policies = [
 ]
 EnvMatrixExclude.bug_stale_state_after_update_genie_spaces = [
   "INPUT_CONFIG=genie_space.yml.tmpl",
+  "INPUT_CONFIG=genie_space_v2.yml.tmpl",
   "SUBTEST=genie_spaces.*/write-genie-spaces",
 ]
 EnvMatrixExclude.bug_stale_state_after_update_jobs = [
