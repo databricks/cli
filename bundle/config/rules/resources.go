@@ -1,13 +1,11 @@
 package rules
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
@@ -21,7 +19,7 @@ import (
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/resource_cluster.go
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/clusters_api.go#L440
 //
-//spec:rewrite resources.jobs.*.tasks[*].new_cluster
+//spec:rewrite resources.{jobs.*.tasks[*].new_cluster, clusters.*}
 func instancePoolFixups(value *compute.ClusterSpec) {
 	// Instance profile id does not exist or not set
 	if value.InstancePoolId == "" {
@@ -56,35 +54,21 @@ func jobClusterFixups(value *compute.ClusterSpec) {
 	}
 }
 
-//spec:rewrite resources.clusters.*
-func clusterFixups(value *resources.Cluster) {
-	instancePoolFixups(&value.ClusterSpec)
-}
-
-// servedModelsDeprecated warns about served_models, unless the endpoint also sets served_entities:
-// that is an error, reported by servedModelsAndEntities.
+// served_models is deprecated, and an endpoint must not set it with served_entities. The check
+// reads the block as written, before servedModelsToEntities converts it.
 //
-//spec:check resources.model_serving_endpoints.*.config.served_models
-//spec:arg models   resources.model_serving_endpoints.*.config.served_models@defaulted
-//spec:arg entities resources.model_serving_endpoints.*.config.served_entities@defaulted
-func servedModelsDeprecated(models []serving.ServedModelInput, entities []serving.ServedEntityInput) diag.Diagnostics {
-	if len(models) == 0 || len(entities) > 0 {
+//spec:check resources.model_serving_endpoints.*.config
+//spec:arg config value@defaulted
+func servedModels(config *serving.EndpointCoreConfigInput, path *structpath.PathNode) diag.Diagnostics {
+	switch {
+	case config == nil || len(config.ServedModels) == 0:
 		return nil
+	case len(config.ServedEntities) > 0:
+		return failure("Cannot use both served_models and served_entities", "Model serving endpoint cannot specify both served_models and served_entities at the same time.")
 	}
-	return warning("Using served_models is deprecated", "The served_models field is deprecated. Please use served_entities instead.")
-}
-
-// A check that reports an error ends the run after its rule, so this one comes last in the file:
-// the warnings of the other endpoints are reported before it.
-//
-//spec:check resources.model_serving_endpoints.*
-//spec:arg models   resources.model_serving_endpoints.*.config.served_models@defaulted
-//spec:arg entities resources.model_serving_endpoints.*.config.served_entities@defaulted
-func servedModelsAndEntities(models []serving.ServedModelInput, entities []serving.ServedEntityInput) diag.Diagnostics {
-	if len(models) == 0 || len(entities) == 0 {
-		return nil
-	}
-	return failure("Cannot use both served_models and served_entities", "Model serving endpoint cannot specify both served_models and served_entities at the same time.")
+	d := warning("Using served_models is deprecated", "The served_models field is deprecated. Please use served_entities instead.")
+	d[0].Paths = []*structpath.PathNode{structpath.NewPath(path, "served_models")}
+	return d
 }
 
 // served_models is a deprecated field: its entries become served_entities, which the deployment
@@ -124,47 +108,6 @@ func servedModelToServedEntity(model serving.ServedModelInput) serving.ServedEnt
 	}
 }
 
-// renameResourceKeyDetail tells the user how to rename a resource key that is not allowed.
-const renameResourceKeyDetail = "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."
-
-// The direct engine cannot resolve a resource key with "." or "[". The commands that only read a
-// deployment (destroy, summary, unbind) warn instead, so that such a deployment can be removed.
-// Runs after the Python mutators so resources defined in Python are checked too.
-//
-//spec:check resources
-//spec:locations exact
-//spec:arg allowStar b.AllowStarInResourceKey
-func noPathSyntaxInResourceKey(value config.Resources, allowStar bool) diag.Diagnostics {
-	return resourceKeyDiagnostics(value, allowStar, ".[", `resource key %q must not contain "." or "["`)
-}
-
-// resourceKeyDiagnostics reports each resource key that holds one of chars, in the order of the
-// keys' paths (a key is unique across the resource types).
-func resourceKeyDiagnostics(resources config.Resources, allowStar bool, chars, summary string) diag.Diagnostics {
-	severity := diag.Error
-	if allowStar {
-		severity = diag.Warning
-	}
-	var diags diag.Diagnostics
-	for _, group := range resources.AllResources() {
-		for key := range group.Resources {
-			if !strings.ContainsAny(key, chars) {
-				continue
-			}
-			diags = append(diags, diag.Diagnostic{
-				Severity: severity,
-				Summary:  fmt.Sprintf(summary, key),
-				Detail:   renameResourceKeyDetail,
-				Paths:    []*structpath.PathNode{structpath.NewPath(nil, "resources", group.Description.PluralName, key)},
-			})
-		}
-	}
-	slices.SortFunc(diags, func(a, b diag.Diagnostic) int {
-		return cmp.Compare(a.Paths[0].String(), b.Paths[0].String())
-	})
-	return diags
-}
-
 // Runs after the Python mutators, to see the development values they set. Only a value a file or
 // Python wrote has a location; the one "mode: development" sets has none.
 //
@@ -192,25 +135,41 @@ func pipelineDevelopmentDeprecated(value, written bool, presetsPipelinesDevelopm
 
 // The telemetry is recorded before the check below reports, as an error of the check ends the run.
 //
-//spec:output Telemetry.ResourceKeyHasStar
-func resourceKeyHasStar(resources config.Resources) (bool, bool) {
-	for _, group := range resources.AllResources() {
-		for key := range group.Resources {
-			if strings.Contains(key, "*") {
-				return true, true
-			}
-		}
-	}
-	return false, false
+//spec:output Telemetry.ResourceKeyHasStar resources.*.*
+func resourceKeyHasStar(key string) (bool, bool) {
+	return true, strings.Contains(key, "*")
 }
 
-// A resource key with "*" is unusable already: a reference to it (${resources.jobs.foo*bar.id})
-// does not parse, so nothing can point at it, and it cannot have permissions or grants. "*" is
-// also how --select spells a pattern. The commands that only read a deployment warn instead.
+// A resource key must not hold "." or "[": the direct engine cannot resolve such a key. Nor "*",
+// which is how --select spells a pattern, and with which a reference to the key does not parse.
+// The commands that only remove or read a deployment do not check, so that one with such a key
+// can still be destroyed, unbound and bound again under a new key.
 //
-//spec:check resources
+//spec:check resources.*.*
 //spec:locations exact
-//spec:arg allowStar b.AllowStarInResourceKey
-func noStarInResourceKey(value config.Resources, allowStar bool) diag.Diagnostics {
-	return resourceKeyDiagnostics(value, allowStar, "*", `resource key %q contains "*", which is not allowed`)
+//spec:disable destroy, unbind, summary
+func resourceKey(key string) diag.Diagnostics {
+	const rename = "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."
+	switch {
+	case strings.ContainsAny(key, ".["):
+		return failure(fmt.Sprintf(`resource key %q must not contain "." or "["`, key), rename)
+	case strings.Contains(key, "*"):
+		return failure(fmt.Sprintf(`resource key %q contains "*", which is not allowed`, key), rename)
+	}
+	return nil
+}
+
+// A library entry sets one of the library types; a typo such as "wheel" for "whl" sets none. The
+// API rejects such an entry, and plan matches cluster libraries by their type. An entry written
+// whole as a reference is checked where the referenced value is defined. Egg is a library type
+// too, though deprecated and not suggested.
+//
+//spec:check resources.{cluster_policies.*.libraries[*], clusters.*.libraries[*], jobs.*.tasks[*].libraries[*], jobs.*.tasks[*].for_each_task.task.libraries[*]}
+//spec:disable destroy, unbind, summary
+func libraryType(value compute.Library, reference string) diag.Diagnostics {
+	if reference != "" || value.Whl != "" || value.Jar != "" || value.Pypi != nil || value.Maven != nil || value.Cran != nil ||
+		value.Requirements != "" || value.Egg != "" { //nolint:staticcheck // a deprecated type still sets the library type
+		return nil
+	}
+	return failure("library type is required", "Set one of whl, jar, pypi, maven, cran or requirements")
 }

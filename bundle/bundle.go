@@ -249,15 +249,9 @@ type Bundle struct {
 	// leave the terraform state untouched.
 	MigratingToDirect bool
 
-	// AllowTerraformEngineConfig reports a terraform bundle.engine as a warning instead
-	// of an error and skips the DATABRICKS_BUNDLE_ENGINE check. Set by read-only commands
-	// (bundle summary) so users can still inspect a bundle that pins the removed engine.
-	AllowTerraformEngineConfig bool
-
-	// AllowStarInResourceKey reports a resource key containing "*", "." or "[", and a library
-	// entry that sets no library type, as a warning instead of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
-	// a bundle that already has such a resource can still be removed, unbound or inspected.
-	AllowStarInResourceKey bool
+	// Command is the name of the command that runs ("destroy" for every command that destroys a
+	// bundle): the rules a command does not need are disabled for it (//spec:disable).
+	Command string
 
 	// Quiet is the output verbosity reduction requested via -q/--quiet, which is
 	// repeatable: QuietSummary drops the per-resource lines, QuietAll additionally

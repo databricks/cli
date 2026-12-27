@@ -8,13 +8,6 @@
 >>> update_file.py databricks.yml "{name: test-bundle}" "{name: test-bundle, engine: terraform}"
 
 >>> [CLI] bundle summary
-Warning: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
-  at bundle.engine
-  in databricks.yml:1:37
-
-Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
-See https://docs.databricks.com/dev-tools/bundles/direct for details
-
 Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Name: test-bundle
 Target: default
@@ -28,13 +21,6 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[TEST_JOB_ID]?w=[WORKSPACE_ID]
 
 >>> [CLI] bundle summary -o json | jq '{engine: .bundle.engine, id: .resources.jobs.test_job.id, url: .resources.jobs.test_job.url}'
-Warning: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
-  at bundle.engine
-  in databricks.yml:1:37
-
-Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
-See https://docs.databricks.com/dev-tools/bundles/direct for details
-
 Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 {
   "engine": "terraform",

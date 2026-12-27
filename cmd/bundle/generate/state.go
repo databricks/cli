@@ -22,11 +22,6 @@ func loadStateForGenerate(ctx context.Context, b *bundle.Bundle) context.Context
 		return ctx
 	}
 
-	if err := utils.ValidateEngineEnv(ctx, b); err != nil {
-		logdiag.LogError(ctx, err)
-		return ctx
-	}
-
 	stateDesc := statemgmt.PullResourcesState(ctx, b, statemgmt.AlwaysPull(true))
 	if logdiag.HasError(ctx) {
 		return ctx

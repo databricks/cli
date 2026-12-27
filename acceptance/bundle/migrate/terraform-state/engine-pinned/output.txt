@@ -11,6 +11,7 @@ Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.
 Unset the DATABRICKS_BUNDLE_ENGINE environment variable (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
 See https://docs.databricks.com/dev-tools/bundles/direct for details
 
+
 >>> print_request_paths
 1 POST /telemetry-ext
 
@@ -31,13 +32,6 @@ See https://docs.databricks.com/dev-tools/bundles/direct for details
 === summary with bundle.engine: terraform
 
 >>> [CLI] bundle summary > LOG.summary
-Warning: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
-  at bundle.engine
-  in databricks.yml:3:11
-
-Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
-See https://docs.databricks.com/dev-tools/bundles/direct for details
-
 Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 
 >>> print_request_paths

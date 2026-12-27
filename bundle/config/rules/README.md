@@ -62,7 +62,16 @@ presets, `resources.go` for the other rules of resources.
 | `//spec:check <path>` | for the field, set or not; without a path, once, and its diagnostics stay as they are | `diag.Diagnostics` |
 | `//spec:let` | once; its value is named by the function | `T`, or `T, diag.Diagnostics` |
 | `//spec:effect` | only if a rule that runs needs it; see Effects | `T, error` |
-| `//spec:output <Bundle field>` | once; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
+| `//spec:output <Bundle field> [<path>]` | once, or for each entry of the path; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
+
+`//spec:disable <command>, ...` skips the rule in those commands (`b.Command`, the name of the
+command; "destroy" for each one that destroys a bundle): the checks of what a command that only
+reads or removes a deployment need not deploy.
+
+The generator is strict: a `//spec:` comment outside the doc comment of a function (other than a
+table line or an entry), a doc comment with directives but no kind, an unknown directive and two
+rules that do the same are errors. A rule function without directives is a plain function, which
+the linter reports when nothing calls it.
 
 A rule on a field runs where the field's parents exist: below a map, once for every entry, in the
 order of the keys. A diagnostic of a check without a path is at the rule's field; one without
@@ -70,7 +79,8 @@ locations gets those of its first path. An error ends the run after the rule tha
 an error of a mutator does.
 
 `<path>` is a configuration path (`workspace.root_path`, `resources.jobs.*.deployment`,
-`resources.jobs.*.triggers[*].pause_status`). `{a, b}`
+`resources.jobs.*.triggers[*].pause_status`). `resources.*.*` is every resource of every type, in
+the order of the types' names and then of the keys. `{a, b}`
 stands for each of its alternatives: `workspace.{file_path, state_path}` gives the rule to both
 fields.
 
@@ -80,12 +90,13 @@ fields.
 |---|---|
 | `value` | the rule's own field: after its default for a rewrite, final for a check |
 | `valuePresent`, `<arg>Present` | whether that value is set |
-| `key` | the key of the innermost map entry or list index the rule runs on |
+| `key` | the key of the innermost map entry or list index the rule runs on; on a path without either, the name of the field |
 | `path`, `location` | the `*structpath.PathNode` of the rule's field, and its `diag.Location` |
+| `reference` | the `${...}` written in place of the rule's field, if any: a field that is not a string keeps it apart |
 | `b` | the `*bundle.Bundle`, for an effect only |
 | the name of a let | the let's value |
 | `ctx` | the `context.Context` of the run |
-| named by `//spec:arg <param> <path>` | the value at that path; `value.x` is field `x` below the rule's own; `b.X` is field `X` of the bundle |
+| named by `//spec:arg <param> <path>` | the value at that path; `value.x` is field `x` below the rule's own; `b.X` is field `X` of the bundle; `env.NAME` is the environment variable `NAME`, a `string` |
 | the name of an effect | its value, waited for; with a `func() (T, error)` parameter, a getter the rule calls if it needs it |
 | any other name | the path whose Go field names it spells: `bundleName` is `bundle.name` |
 

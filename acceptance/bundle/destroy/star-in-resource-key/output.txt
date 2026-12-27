@@ -24,34 +24,10 @@ Rename the key. Renaming a deployed resource deletes it and creates it again und
 
 
 === Summary only warns, so it can show the ID to bind again with
-Warning: resource key "bar*job" contains "*", which is not allowed
-  at resources.jobs.bar*job
-  in databricks.yml:9:7
-
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
-
-Warning: resource key "foo*job" contains "*", which is not allowed
-  at resources.jobs.foo*job
-  in databricks.yml:7:7
-
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
-
 
 === Keep foo*job: unbind it, rename both keys, bind it again under the new key
 
 >>> [CLI] bundle deployment unbind 'foo*job'
-Warning: resource key "bar*job" contains "*", which is not allowed
-  at resources.jobs.bar*job
-  in databricks.yml:9:7
-
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
-
-Warning: resource key "foo*job" contains "*", which is not allowed
-  at resources.jobs.foo*job
-  in databricks.yml:7:7
-
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
-
 
 >>> [CLI] bundle deployment bind foo_job "[FOO_JOB_ID]" --auto-approve
 Successfully bound job with an id '[FOO_JOB_ID]'
