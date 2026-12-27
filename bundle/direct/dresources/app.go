@@ -525,6 +525,9 @@ func hasAppChanges(entry *PlanEntry) bool {
 	return entry.Changes.HasChangeExcept("source_code_path", "config", "git_source", "lifecycle", "lifecycle.started", "thumbnail", "source_code_digest")
 }
 
+// reasonDigestNotRecorded marks a source_code_digest that the config no longer records.
+const reasonDigestNotRecorded = "digest_not_recorded"
+
 // OverrideChangeDesc skips drift on the deploy-only fields (source_code_path, config,
 // git_source) while the app has no active deployment. DoRead reads them only from the
 // active deployment, so before the first deploy (or once a stop clears it) the remote
@@ -540,11 +543,12 @@ func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathN
 			change.Reason = "no active deployment"
 		}
 	case "source_code_digest":
-		// The digest is recorded only while lifecycle.started is true or a reference, so dropping
-		// started drops it too. DoUpdate sends nothing for that: it is only recorded.
+		// The digest is recorded only while lifecycle.started is true or a reference, with
+		// source_code_path. Once the config no longer records it (started dropped or false, or
+		// git_source instead), DoUpdate sends nothing for it: it is only recorded.
 		if newDigest, _ := change.New.(string); newDigest == "" && change.Old != nil && change.Action == deployplan.Update {
 			change.StateOnly = true
-			change.Reason = deployplan.ReasonStartedOmitted
+			change.Reason = reasonDigestNotRecorded
 		}
 	}
 	return nil

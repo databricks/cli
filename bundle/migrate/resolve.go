@@ -24,7 +24,10 @@ func evaluateTemplate(state TFStateAttrs, template string) (result string, hasNu
 	}
 
 	var missingErr error
-	result = template
+	// The template's own text is unescaped, as a deploy does, before the values are put in: an
+	// escaped reference is not one of its references, and a value copied from terraform's state is
+	// kept as recorded.
+	result = dynvar.Unescape(template)
 	for _, pathString := range ref.References() {
 		path, err := structpath.ParsePath(pathString)
 		if err != nil {
