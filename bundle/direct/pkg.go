@@ -15,7 +15,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-// How many parallel operations (API calls) are allowed
+// How many resources are planned and applied at once, unless DATABRICKS_BUNDLE_ENGINE_PARALLELISM is set (see Parallelism)
 const defaultParallelism = 10
 
 // DeploymentUnit holds state + adapter (implementation) for a single resource

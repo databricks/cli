@@ -71,8 +71,8 @@ When onboarding another compatible resource:
    changes observed before planning; it must never remove this API precondition.
    A missing planned token is an error, not an unconditional update.
 5. Account for both SDK retries and the engine retrying the entire `DoUpdate`.
-   When a step after a successful write fails, return `updatedPartially` with the
-   written token, so the engine records it instead of repeating the write.
+   Before a step after a successful write, call `Progress` with the written token,
+   so the engine records it and does not repeat the write.
    Never fetch a new token merely to retry a rejected write over someone else's
    edit. Ambiguous-write recovery must prove that the complete intended write is
    already present; if equality cannot be established, fail closed and ask the
@@ -126,22 +126,32 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 `TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. Resources that repeat their create with a token are listed in `createRepeatsWithToken`. A resource that can do none of these, e.g. because the backend assigns its ID and the request takes no token, is listed in `createRecoveryOptOut` with the reason.
 
-## Partial failures: createdPartially and updatedPartially
+## Partial progress: Progress
 
-When DoCreate or DoUpdate makes more than one call and a later one fails, or a DoCreate's inline wait fails, the resource is already changed. Return the error wrapped with `createdPartially(id, state, step, err)` from DoCreate, or `updatedPartially(state, step, err)` from DoUpdate, where `state` is the desired state without what failed to apply and `step` names what failed, such as `"setting isolation_mode"`. The framework records it and reports `created <resource>, but <step> failed: <err>` (or `updated ...`), so the next plan applies only what is missing instead of creating the resource again or comparing it against the state from before the update. Examples: a dashboard whose publish fails is recorded with `published: false`; an app whose thumbnail upload fails is recorded without the thumbnail; a Postgres resource whose create operation cannot be waited for is recorded as requested. `DoUpdateWithID` does not support it.
+When DoCreate or DoUpdate makes more than one call, or waits for an operation, the resource is changed before the call ends. Report each step that may fail or take long with a direct call, before the step:
 
-A partial create is recorded without the remote state, so the next plan's state-only update records any `internal_id_field`. It skips `WaitAfterCreate`, and the framework applies `StateBeforeWait` to it, so what only `WaitAfterCreate` makes true is left out. Prefer `WaitAfterCreate` with `StateBeforeWait` for a follow-up call that may be skipped under `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0`; use `createdPartially` for a call that is part of the create. A follow-up call after an update could also go in `WaitAfterUpdate`, which runs after the framework saved the state, but that hook must return the same remote state as DoUpdate (TestAll), so a call that changes what the read reports, such as a dashboard publish, uses `updatedPartially`. The framework does not retry an update that returns a partial state, since a repeated attempt that fails earlier would lose it, so retry transient failures of the later call inside DoUpdate.
+```go
+partial := *config
+partial.IsolationMode = ""
+dresources.Progress(ctx, created.Name, &partial, "setting isolation_mode")
+```
 
-**Once a new resource is recorded, its create is never repeated, so an update planned for it must finish it.** A failed create request is still retried or recovered (see above). But once the resource exists and the framework recorded it (a partial create, or the state recorded before `WaitAfterCreate`), the next deploy plans from the recorded state, and only a recreate, which deletes the resource first, calls DoCreate again. That plan may find nothing left to apply, or a change that forces a recreate (a job run that finished FAILED); when it plans an update, DoUpdate must:
+`id` is the resource's id, `state` the desired state without what this step and the later ones apply, and `step` names the step. The framework records `state` right away, so a deploy that fails or is killed during the step leaves the resource tracked with what was applied. When the call returns, the framework records the final state; when it fails, the deploy reports `created <resource>, but <step> failed: <err>` (or `updated ...`). Return the step's error as it is. The recorded state is what makes the next deploy finish the step: the plan diffs it against the config and schedules an update for what it lacks, and DoUpdate applies it (see below). Examples: a catalog recorded without `isolation_mode`, a dashboard recorded unpublished.
+
+`./task checks` runs `tools/checkprogress`, which checks that each call is in a method of the resource and passes the resource's state type. A create or update that reported progress is not repeated in the same deploy: the next deploy plans an update from a fresh read, and that update finishes it. So retry a transient failure of a later step inside the method itself, as the dashboard publish does.
+
+A create that fails after `Progress` skips `WaitAfterCreate`, so leave out of `state` what only that wait makes true (call `StateBeforeWait`, as the app thumbnail upload does). `DoUpdateWithID` does not support `Progress`.
+
+**Once a new resource is recorded, its create is never repeated, so an update planned for it must finish it.** A failed create request is still retried or recovered (see above). But once the resource exists and the framework recorded it (a `Progress` call, or the state recorded before `WaitAfterCreate`), the next deploy plans from the recorded state, and only a recreate, which deletes the resource first, calls DoCreate again. That plan may find nothing left to apply, or a change that forces a recreate (a job run that finished FAILED); when it plans an update, DoUpdate must:
 
 - be idempotent: running it again with the same config, after it was applied in full or in part, changes nothing that is already right;
-- continue from every state a create can leave, not only from a state an earlier DoUpdate wrote: what DoCreate records with `createdPartially`, e.g. a catalog without `isolation_mode` or a dashboard unpublished, and what a failed or skipped `WaitAfterCreate` leaves (see `StateBeforeWait`), e.g. an app without `source_code_digest`.
+- continue from every state a create can leave, not only from a state an earlier DoUpdate wrote: what DoCreate records with `Progress`, e.g. a catalog without `isolation_mode` or a dashboard unpublished, and what a failed or skipped `WaitAfterCreate` leaves (see `StateBeforeWait`), e.g. an app without `source_code_digest`.
 
 A test that fails a create after the resource exists and then deploys again shows both: the second deploy plans an update and converges (example: `acceptance/bundle/resources/catalogs/isolation_mode_update_fails`).
 
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
-For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
+For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing. A wait inside DoCreate or DoUpdate must come after a `Progress` call (see above): without one, a deploy killed during the wait leaves a new resource untracked, and the next deploy fails to create it again.
 
 If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
 

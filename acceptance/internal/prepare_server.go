@@ -762,6 +762,23 @@ func startProxyServer(t *testing.T,
 	outputDir string,
 	faultRun *FaultRun,
 ) string {
+	return newProxyServer(t, upstream, recordRequests, logRequests, includeHeaders, outputDir, faultRun).URL
+}
+
+// StartWorkspaceProxy starts a proxy in front of the workspace the environment names, which logs
+// its requests if logRequests is set.
+func StartWorkspaceProxy(t *testing.T, logRequests bool) *testproxy.ProxyServer {
+	return newProxyServer(t, &sdkconfig.Config{}, false, logRequests, nil, "", nil)
+}
+
+func newProxyServer(t *testing.T,
+	upstream *sdkconfig.Config,
+	recordRequests bool,
+	logRequests bool,
+	includeHeaders []string,
+	outputDir string,
+	faultRun *FaultRun,
+) *testproxy.ProxyServer {
 	s := testproxy.New(t, upstream)
 
 	var responseCallbacks []func(request *testserver.Request, response *testserver.EncodedResponse)
@@ -799,7 +816,7 @@ func startProxyServer(t *testing.T,
 		}
 	}
 
-	return s.URL
+	return s
 }
 
 type LoggedRequest struct {

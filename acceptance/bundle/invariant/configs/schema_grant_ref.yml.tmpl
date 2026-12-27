@@ -11,7 +11,7 @@ resources:
         - principal: $CURRENT_USER_NAME
           privileges:
             - USE_SCHEMA
-            - CREATE_TABLE
+            - CREATE_TABLE # ADD: - MODIFY
         - principal: account users
           privileges:
             # make sure privileges are not sorted, to better detect drift
