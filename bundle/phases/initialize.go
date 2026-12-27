@@ -27,35 +27,15 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 	log.Info(ctx, "Phase: initialize")
 
 	bundle.ApplySeqContext(ctx, b,
-		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
-		// Fails if the user's configuration sets an internal resource type.
-		mutator.RejectInternalResources(),
-
-		// Reads (dynamic): resource.*.*
-		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
-		validate.AllResourcesHaveValues(),
-		// No ${...} in the fields that configure authentication and in the bundle name.
-		bundle.RulesStep("rules.Interpolation", rules.Interpolation),
-		validate.ValidateEngine(),
-		validate.Scripts(),
+		// The checks of the entry of initialize, on the configuration as the user wrote it: internal
+		// resources, nil resources, the ${...} references in the fields that configure authentication
+		// and in the bundle name, the deprecated and invalid bundle.engine, and the scripts.
+		bundle.RulesStep("rules.EntryChecks", rules.EntryChecks),
 		mutator.ValidateSecretValueIsVariable(),
 
-		// Updates (dynamic): sync.{paths,include,exclude} (makes them relative to bundle root rather than to definition file)
-		// Rewrites sync paths to be relative to the bundle root instead of the file they were defined in.
-		mutator.RewriteSyncPaths(),
-
-		// Reads (dynamic): sync.paths (checks that it is absent)
-		// Updates (typed): b.Config.Sync.Paths (default set to ["."])
-		// Configure the default sync path to equal the bundle root if not explicitly configured.
-		// By default, this means all files in the bundle root directory are synchronized.
-		mutator.SyncDefaultPath(),
-
-		// Figure out if the sync root path is identical or an ancestor of the bundle root path.
-		// If it is an ancestor, this updates all paths to be relative to the sync root path.
-		// Reads (typed): b.Config.Sync.Paths (calculates longest common parent together with bundle root).
-		// Updates (typed) b.{SyncRoot,SyncRootPath}  (set to calculated sync root, which is either bundle root or some parent of bundle root)
-		// Updates (typed) b.Config.{Sync,Include,Exclude} they set to be relative to SyncRootPath instead of bundle root
-		mutator.SyncInferRoot(),
+		// The sync paths and their root: the rules of bundle/config/rules/sync.go, which make the sync
+		// paths relative to the bundle root and then the sync root, and set b.SyncRoot and b.SyncRootPath.
+		bundle.RulesStep("rules.Sync", rules.Sync),
 
 		// Updates (typed): b.Cache (initializes cache for API responses)
 		// Initialize cache before any mutator that might need it

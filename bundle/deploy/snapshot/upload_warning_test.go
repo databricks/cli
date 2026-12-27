@@ -53,7 +53,7 @@ func makeBundle(t *testing.T, nFiles int) *bundle.Bundle {
 		WorktreeRoot:   root,
 		Config: config.Root{
 			Bundle: config.Bundle{Target: "default"},
-			// The SyncDefaultPath mutator sets this to ["."] during initialize;
+			// The sync rules set this to ["."] during initialize;
 			// set it here since these tests bypass the mutator pipeline. Empty
 			// sync paths select no files.
 			Sync: config.Sync{Paths: []string{"."}},

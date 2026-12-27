@@ -21,7 +21,7 @@ func TestApplyPresetsSkipsNilQualityMonitors(t *testing.T) {
 			Resources: config.Resources{
 				QualityMonitors: map[string]*resources.QualityMonitor{
 					// Python-generated configs can contain null resource entries that
-					// bypass AllResourcesHaveValues, so ApplyPresets must skip them.
+					// bypass the nil check of rules.EntryChecks, so ApplyPresets must skip them.
 					"nil_monitor": nil,
 					"monitor": {
 						TableName: "monitor",
