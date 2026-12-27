@@ -286,19 +286,12 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      outside parentheses against one level of the test name, so
      `TestAccept/(a/b|c/d)` matches `(a/b|c/d)` against `a` alone, and that
      or a misspelled dir selects nothing and still exits 0.
-     Before trusting the run, find each changed test's own subtest:
-     `--- PASS: TestAccept/<dir> (`, and for an EnvMatrix dir a `--- PASS`
-     line for each variant that a name on the `Selected` line or a printed
-     pattern covers. A pattern is a prefix that ends at the dir or at the
-     variable the change names, but the `KEY=value` that ends a `Selected`
-     name matches that variable at any level, so
-     `bundle/invariant/no_drift/INPUT_CONFIG=job.yml.tmpl` covers
-     `bundle/invariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN=`.
-     The dir's own line passes even when all of its variants were skipped.
-     The tool ignores `EnvMatrixExclude` rules that combine variables, and
-     the harness never creates a variant they exclude, so check the rules in
-     the dir's and its parents' `test.toml` before calling a variant unrun.
-     A `--- SKIP` line is not a run. A bare
+     Before trusting the run, check each changed dir's own lines: a
+     `--- PASS: TestAccept/<dir> (` line, and for an EnvMatrix dir at least
+     one variant `--- PASS` line. The harness makes a variant only where the
+     selection covers it and no `EnvMatrixExclude` drops it, and it skips a
+     selected dir with none, so a missing line is a miss. A `--- FAIL` under
+     the dir fails it. A `--- SKIP` line is not a run. A bare
      `--- PASS: TestAccept` is printed even when every directory was filtered
      out, and the `Summary (dirs)` line counts skips as runs, so neither
      proves that a change ran.
