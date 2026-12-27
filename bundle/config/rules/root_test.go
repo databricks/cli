@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go"
@@ -375,17 +376,29 @@ func TestSyncModeDeprecatedSourceLinkedDeploymentLocations(t *testing.T) {
 	assert.Equal(t, []diag.Location{{File: "databricks.yml", Line: 5}}, diags[1].Locations)
 }
 
-// decide applies the sync mode rules to b as the generated code does: the decision on the values
-// as written, the mode written back, and the locations of the paths the diagnostics name.
+// decide applies the sync mode rules to b in the order of the generated code: the checks of the
+// deprecated settings and of the value, the decision, then the check of file_path, each check's
+// diagnostics at its field.
 func decide(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var immutableFolder *bool
 	if b.Config.Experimental != nil {
 		immutableFolder = b.Config.Experimental.ImmutableFolder
 	}
-	w := b.Config.Workspace
-	d, diags := syncModeChoice(ctx, w.SyncMode, immutableFolder, b.Config.Presets.SourceLinkedDeployment, b.Config.Bundle.Mode, b.SyncRootPath, w.FilePath)
+	r, w, sourceLinked := &b.Config, b.Config.Workspace, b.Config.Presets.SourceLinkedDeployment
+	at := func(path string, d diag.Diagnostics) diag.Diagnostics {
+		return placeAt(r, structpath.MustParsePath(path), d)
+	}
+	diags := at("experimental.immutable_folder", immutableFolderDeprecated(immutableFolder, w.SyncMode, sourceLinked))
+	diags = diags.Extend(at("presets.source_linked_deployment", sourceLinkedDeploymentDeprecated(sourceLinked, w.SyncMode, immutableFolder)))
+	diags = diags.Extend(at("workspace.sync_mode", validSyncMode(w.SyncMode)))
+	if diags.HasError() {
+		return diags
+	}
+	d, choiceDiags := syncModeChoice(ctx, w.SyncMode, immutableFolder, sourceLinked, b.Config.Bundle.Mode, b.SyncRootPath)
+	diags = diags.Extend(located(r, choiceDiags))
+	diags = diags.Extend(at("workspace.file_path", filePathIgnored(w.FilePath, d, immutableFolder, sourceLinked)))
 	b.Config.Workspace.SyncMode = d.mode
-	return located(&b.Config, diags)
+	return diags
 }
 
 func TestWithWorkspacePrefix(t *testing.T) {

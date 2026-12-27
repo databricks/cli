@@ -164,8 +164,9 @@ func TestGenerateErrors(t *testing.T) {
 		},
 		{
 			name: "raw below a map",
-			src:  "//spec:check resources.jobs.*.name\n//spec:arg raw value@raw\nfunc f(raw string) diag.Diagnostics { return nil }\n",
-			err:  "@raw of resources.jobs.*.name: not supported below a map or a list yet",
+			src: "//spec:check resources.jobs.*.name\n//spec:arg raw value@raw\nfunc f(raw string) diag.Diagnostics { return nil }\n\n" +
+				"//spec:rewrite resources.jobs.*.name\nfunc g(value string) string { return value }\n",
+			err: "@raw of resources.jobs.*.name: not supported below a map or a list for a field a rule writes",
 		},
 		{
 			name: "cycle",
@@ -263,4 +264,17 @@ func f(value *resources.Cluster) *resources.Cluster { return value }
 	src, err := generate(dir)
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `r.Resources.Clusters[k0] = f(r.Resources.Clusters[k0])`)
+}
+
+// Below a map, @raw of a field no rule writes is read in place: before the variables are resolved
+// it is still as written.
+func TestRawBelowAMapIsReadInPlace(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "scripts.go", `//spec:check scripts.*.content
+//spec:arg raw value@raw
+func f(raw string) diag.Diagnostics { return nil }
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), `if d := f(e0.Content); len(d) > 0 {`)
 }
