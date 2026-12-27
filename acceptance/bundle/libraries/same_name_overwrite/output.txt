@@ -1,31 +1,29 @@
 
->>> [CLI] bundle deploy
-Bundle "same_name_overwrite" path: /Workspace/Users/[USERNAME]/.bundle/same_name_overwrite/default
-Uploading a/code.tgz...
-Uploading a/pkg-1.0-py3-none-any.whl...
-Uploading b/code.tgz...
-Uploading b/pkg-1.0-py3-none-any.whl...
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/same_name_overwrite/default/files...
-Created jobs.job
-Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+>>> musterr [CLI] bundle deploy
+Building extra...
+Error: Duplicate local library names: code.tgz
+  at resources.jobs.job.tasks[0].ai_runtime_task.code_source_path
+     resources.jobs.job.tasks[1].ai_runtime_task.code_source_path
+     artifacts.extra.files[0].source
+  in databricks.yml:37:31
+     databricks.yml:47:31
+     databricks.yml:17:9
 
-=== Both archives and both wheels are uploaded to one remote file each
+Local library names must be unique but found libraries with the same name: a/code.tgz, b/code.tgz, c/code.tgz
 
->>> print_requests.py --keep //api/2.2/jobs/create | jq '{code_source_paths: [.body.tasks[].ai_runtime_task.code_source_path], dependencies: .body.environments[0].spec.dependencies}'
-{
-  "code_source_paths": [
-    "/Workspace/foo/bar/artifacts/.internal/code.tgz",
-    "/Workspace/foo/bar/artifacts/.internal/code.tgz"
-  ],
-  "dependencies": [
-    "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl[train]",
-    "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl[test]"
-  ]
-}
+Error: Duplicate local library names: pkg-1.0-py3-none-any.whl
+  at resources.jobs.job.environments[0].spec.dependencies[0]
+     resources.jobs.job.environments[0].spec.dependencies[1]
+  in databricks.yml:29:17
+     databricks.yml:30:17
 
->>> print_requests.py --summary --sort //import-file/Workspace/foo/bar/artifacts
-POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz overwrite=true
-POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz overwrite=true
-POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl overwrite=true
-POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl overwrite=true
+Local library names must be unique but found libraries with the same name: a/pkg-1.0-py3-none-any.whl, b/pkg-1.0-py3-none-any.whl
+
+
+=== Nothing is uploaded and no job is created
+
+>>> print_requests.py --keep //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+
+=== The artifacts directory is not cleaned up
+
+>>> print_requests.py //api/2.0/workspace/delete | jq 'select(.body.path | contains("/foo/bar/artifacts"))'

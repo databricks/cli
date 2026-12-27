@@ -1,6 +1,3 @@
-# The engine's default, to cover parallel apply (the parent sets 1).
-Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "10"
-
 EnvMatrix.READPLAN = ["", "1"]
 
 # Secrets have sensitive fields (json:"-") that are stripped when a plan is serialized to JSON,

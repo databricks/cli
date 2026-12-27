@@ -26,6 +26,13 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 		}
 	}
 
+	// UC checks the name before the storage location (per the UC backend's create handler; not
+	// observed on a workspace, which would need a storage credential).
+	if _, exists := s.ExternalLocations[createRequest.Name]; exists {
+		return apiError(http.StatusBadRequest, "EXTERNAL_LOCATION_ALREADY_EXISTS",
+			fmt.Sprintf("External Location '%s' already exists", createRequest.Name))
+	}
+
 	locationInfo := catalog.ExternalLocationInfo{
 		Name:              createRequest.Name,
 		Url:               createRequest.Url,

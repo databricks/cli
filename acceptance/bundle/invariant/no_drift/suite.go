@@ -37,21 +37,9 @@ func run(v invariant.Variant) {
 	rawConfig, err := os.ReadFile(configPath)
 	require.NoError(v.T(), err)
 	if !v.ReadPlan() && strings.Contains(string(rawConfig), "# CAN_REMOVE") {
-		stripped := stripCanRemoveLines(string(rawConfig))
-		require.NoError(v.T(), os.WriteFile(configPath, []byte(stripped), 0o600))
+		invariant.StripCanRemoveFields(v)
 		invariant.VerifyUpdate(v)
 		v.MustCLI("bundle", "deploy")
 		invariant.VerifyNoDrift(v)
 	}
-}
-
-func stripCanRemoveLines(s string) string {
-	var out strings.Builder
-	for line := range strings.SplitAfterSeq(s, "\n") {
-		if strings.Contains(line, "# CAN_REMOVE") {
-			continue
-		}
-		out.WriteString(line)
-	}
-	return out.String()
 }

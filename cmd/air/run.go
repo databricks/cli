@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -105,8 +106,57 @@ type workspaceClientError struct {
 func (e *workspaceClientError) Error() string { return e.err.Error() }
 func (e *workspaceClientError) Unwrap() error { return e.err }
 
+// renderBundleDiagnosticsError renders the bundle diagnostics that
+// root.MustWorkspaceClient printed before returning root.ErrAlreadyPrinted. In
+// -o json mode it is an INVALID_ARGS envelope, so JSON consumers get an error
+// on stdout. Its message comes from bundleDiagnosticsMessage.
+// It reads cmd.Context() because MustWorkspaceClient puts the diagnostics there.
+// PERMANENT fits config errors, which a retry can't fix. The one step of loading
+// the bundle that can fail transiently is the user's experimental.scripts.preinit
+// script (bundle/config/mutator/mutator.go). Its failure is reported the same
+// way, because the diagnostics don't say which step failed; its message says a
+// script failed. The diagnostics also include a failure to resolve the bundle's auth
+// configuration (an unknown profile, several matching profiles). Its one network
+// call, the host metadata fetch, does not fail the command on error, so those are
+// also permanent config errors, as an unknown --profile is in
+// renderWorkspaceClientError.
+// Other errors and text mode return err unchanged.
+func renderBundleDiagnosticsError(cmd *cobra.Command, err error) error {
+	if !errors.Is(err, root.ErrAlreadyPrinted) || root.OutputType(cmd) != flags.OutputJSON {
+		return err
+	}
+	ctx := cmd.Context()
+	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New(bundleDiagnosticsMessage(logdiag.Copy(ctx))))
+}
+
+// bundleDiagnosticsMessage is the first error's summary and first location,
+// and how many more errors there were. The text diagnostics on stderr show all
+// of that too. The details stay out: they can be long, and the text output has
+// them.
+func bundleDiagnosticsMessage(data logdiag.LogDiagData) string {
+	msg := data.FirstErrorSummary
+	if data.FirstErrorLocation.File != "" {
+		msg += " (in " + data.FirstErrorLocation.String() + ")"
+	}
+	switch more := data.Errors - 1; {
+	case more == 1:
+		msg += "; 1 more error"
+	case more > 1:
+		msg += fmt.Sprintf("; %d more errors", more)
+	}
+	return msg
+}
+
+// mustWorkspaceClient is root.MustWorkspaceClient with bundle diagnostics
+// rendered as in renderBundleDiagnosticsError; other errors pass through
+// unchanged.
+func mustWorkspaceClient(cmd *cobra.Command, args []string) error {
+	return renderBundleDiagnosticsError(cmd, root.MustWorkspaceClient(cmd, args))
+}
+
 // renderWorkspaceClientError renders a failure to build the workspace client.
-// Bundle diagnostics that were already printed pass through, as in air get. A
+// Bundle diagnostics that were already printed go through
+// renderBundleDiagnosticsError, as in air get. A
 // missing profile, rejected credentials, or a failure that may pass on retry
 // (network, timeout, 429, 5xx) go through authError, and an expired login is
 // UNAUTHENTICATED. Any other setup failure (an unknown or account-only profile,
@@ -117,7 +167,9 @@ func renderWorkspaceClientError(ctx context.Context, cmd *cobra.Command, err err
 	_, transient := classifyValidationFailure(err)
 	_, expiredLogin := errors.AsType[*u2m.InvalidRefreshTokenError](err)
 	switch {
-	case errors.Is(err, root.ErrAlreadyPrinted), root.OutputType(cmd) != flags.OutputJSON:
+	case errors.Is(err, root.ErrAlreadyPrinted):
+		return renderBundleDiagnosticsError(cmd, err)
+	case root.OutputType(cmd) != flags.OutputJSON:
 		return err
 	case expiredLogin:
 		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false, err)
