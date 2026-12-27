@@ -135,6 +135,11 @@ func TestWithResourceConfig(t *testing.T) {
 	_, err = jobs.WithResourceConfig(&cfg)
 	assert.EqualError(t, err, "settle_timeout requires Status")
 
+	cfg = *jobs.ResourceConfig()
+	cfg.NameField = "name"
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "name_field requires Status")
+
 	volumes, err := NewAdapter(SupportedResources["volumes"], "volumes", nil)
 	require.NoError(t, err)
 	volumeID := structpath.MustParsePath("volume_id")

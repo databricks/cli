@@ -1,5 +1,8 @@
 settle_timeout: 15m
 
+# A create rejected because a quality monitor being deleted holds the name waits for it to be gone.
+name_field: table_name
+
 provided_id_fields:
   - field: table_name
     reason: id_field

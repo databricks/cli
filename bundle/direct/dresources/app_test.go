@@ -1,12 +1,10 @@
 package dresources
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os"
 	"reflect"
@@ -19,7 +17,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
-	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -38,74 +35,13 @@ func withoutDeployWait(ctx context.Context) context.Context {
 	return WithResourceMaxWait(ctx, 0)
 }
 
-func TestAppDoCreate_RetriesWhenAppIsDeleting(t *testing.T) {
+// A create rejected because the name is taken comes back as is, without a read: when no create of
+// ours was uncertain, the framework reads the app at its name and, if it is being deleted, waits
+// for it to be gone and creates it again (name_field).
+func TestAppDoCreate_LeavesATakenNameToTheFramework(t *testing.T) {
 	server := testserver.New(t)
-
 	createCallCount := 0
 	getCallCount := 0
-
-	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
-		createCallCount++
-		if createCallCount <= 2 {
-			return testserver.Response{
-				StatusCode: 409,
-				Body: map[string]string{
-					"error_code": "ALREADY_EXISTS",
-					"message":    "Failed to create app test-app. An app with the same name already exists.",
-				},
-			}
-		}
-		return apps.App{
-			Name: "test-app",
-			ComputeStatus: &apps.ComputeStatus{
-				State: apps.ComputeStateActive,
-			},
-		}
-	})
-
-	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
-		getCallCount++
-		// The old app is deleting until the create that succeeds replaces it.
-		state := apps.ComputeStateDeleting
-		if createCallCount > 2 {
-			state = apps.ComputeStateActive
-		}
-		return apps.App{
-			Name: req.Vars["name"],
-			ComputeStatus: &apps.ComputeStatus{
-				State: state,
-			},
-		}
-	})
-
-	testserver.AddDefaultHandlers(server)
-
-	client, err := databricks.NewWorkspaceClient(&databricks.Config{
-		Host:  server.URL,
-		Token: "testtoken",
-	})
-	require.NoError(t, err)
-
-	r := (&ResourceApp{}).New(client)
-	var logs bytes.Buffer
-	ctx := log.NewContext(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)))
-	name, _, err := r.DoCreate(ctx, &AppState{Name: "test-app"})
-
-	require.NoError(t, err)
-	assert.Equal(t, "test-app", name)
-	assert.Equal(t, 3, createCallCount, "expected Create to be called three times (2 retries)")
-	assert.Equal(t, 3, getCallCount, "expected Get to be called after each rejected create, and once to wait for the new app")
-	assert.Equal(t, 1, strings.Count(logs.String(), appDeletingRetryMessage("test-app")), logs.String())
-}
-
-// TestAppDoCreate_StopsWhenAppCannotBeRead verifies that DoCreate returns the create's error,
-// without retrying, when the read of the existing app fails with something other than not found.
-func TestAppDoCreate_StopsWhenAppCannotBeRead(t *testing.T) {
-	server := testserver.New(t)
-
-	createCallCount := 0
-	getCallCount := 0
-
 	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
 		createCallCount++
 		return testserver.Response{
@@ -116,18 +52,10 @@ func TestAppDoCreate_StopsWhenAppCannotBeRead(t *testing.T) {
 			},
 		}
 	})
-
 	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
 		getCallCount++
-		return testserver.Response{
-			StatusCode: 403,
-			Body: map[string]string{
-				"error_code": "PERMISSION_DENIED",
-				"message":    "User does not have permission to read the app.",
-			},
-		}
+		return apps.App{Name: req.Vars["name"]}
 	})
-
 	testserver.AddDefaultHandlers(server)
 
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{
@@ -138,156 +66,10 @@ func TestAppDoCreate_StopsWhenAppCannotBeRead(t *testing.T) {
 
 	r := (&ResourceApp{}).New(client)
 	_, _, err = r.DoCreate(t.Context(), &AppState{Name: "test-app"})
-
-	require.ErrorIs(t, err, apierr.ErrAlreadyExists)
-	assert.Equal(t, 1, createCallCount, "expected Create to be called once")
-	assert.Equal(t, 1, getCallCount, "expected Get to be called once to check app state")
-}
-
-// TestAppDoCreate_StopsWhenNameStaysTakenButAppIsNotFound verifies that DoCreate gives up with
-// the create's error when the name stays taken while reads keep finding no app.
-func TestAppDoCreate_StopsWhenNameStaysTakenButAppIsNotFound(t *testing.T) {
-	server := testserver.New(t)
-
-	createCallCount := 0
-	getCallCount := 0
-
-	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
-		createCallCount++
-		return testserver.Response{
-			StatusCode: 409,
-			Body: map[string]string{
-				"error_code": "ALREADY_EXISTS",
-				"message":    "Failed to create app test-app. An app with the same name already exists.",
-			},
-		}
-	})
-
-	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
-		getCallCount++
-		return testserver.Response{
-			StatusCode: 404,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    "App not found.",
-			},
-		}
-	})
-
-	testserver.AddDefaultHandlers(server)
-
-	client, err := databricks.NewWorkspaceClient(&databricks.Config{
-		Host:  server.URL,
-		Token: "testtoken",
-	})
-	require.NoError(t, err)
-
-	r := (&ResourceApp{}).New(client)
-	_, _, err = r.DoCreate(t.Context(), &AppState{Name: "test-app"})
-
-	require.ErrorIs(t, err, apierr.ErrAlreadyExists)
-	assert.Equal(t, 1+maxAppCreateRetriesAfterNotFound, createCallCount)
-	assert.Equal(t, 1+maxAppCreateRetriesAfterNotFound, getCallCount)
-}
-
-// TestAppDoCreate_StopsWhenAppIsActive verifies that DoCreate does not retry when an app
-// with the same name exists and is not being deleted.
-func TestAppDoCreate_StopsWhenAppIsActive(t *testing.T) {
-	server := testserver.New(t)
-
-	createCallCount := 0
-	getCallCount := 0
-
-	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
-		createCallCount++
-		return testserver.Response{
-			StatusCode: 409,
-			Body: map[string]string{
-				"error_code": "ALREADY_EXISTS",
-				"message":    "Failed to create app test-app. An app with the same name already exists.",
-			},
-		}
-	})
-
-	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
-		getCallCount++
-		return apps.App{
-			Name: req.Vars["name"],
-			ComputeStatus: &apps.ComputeStatus{
-				State: apps.ComputeStateActive,
-			},
-		}
-	})
-
-	testserver.AddDefaultHandlers(server)
-
-	client, err := databricks.NewWorkspaceClient(&databricks.Config{
-		Host:  server.URL,
-		Token: "testtoken",
-	})
-	require.NoError(t, err)
-
-	r := (&ResourceApp{}).New(client)
-	_, _, err = r.DoCreate(t.Context(), &AppState{Name: "test-app"})
-
-	require.ErrorIs(t, err, apierr.ErrAlreadyExists)
-	assert.Equal(t, 1, createCallCount, "expected Create to be called once")
-	assert.Equal(t, 1, getCallCount, "expected Get to be called once to check app state")
-}
-
-// TestAppDoCreate_RetriesWhenGetReturnsNotFound verifies that DoCreate retries
-// when the app was just deleted between the create call and the get call.
-func TestAppDoCreate_RetriesWhenGetReturnsNotFound(t *testing.T) {
-	server := testserver.New(t)
-
-	createCallCount := 0
-	getCallCount := 0
-
-	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
-		createCallCount++
-		if createCallCount == 1 {
-			return testserver.Response{
-				StatusCode: 409,
-				Body: map[string]string{
-					"error_code": "ALREADY_EXISTS",
-					"message":    "Failed to create app test-app. An app with the same name already exists.",
-				},
-			}
-		}
-		return apps.App{
-			Name: "test-app",
-			ComputeStatus: &apps.ComputeStatus{
-				State: apps.ComputeStateActive,
-			},
-		}
-	})
-
-	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
-		getCallCount++
-		return testserver.Response{
-			StatusCode: 404,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    "App not found.",
-			},
-		}
-	})
-
-	testserver.AddDefaultHandlers(server)
-
-	client, err := databricks.NewWorkspaceClient(&databricks.Config{
-		Host:  server.URL,
-		Token: "testtoken",
-	})
-	require.NoError(t, err)
-
-	r := (&ResourceApp{}).New(client)
-	name, _, err := r.DoCreate(withoutDeployWait(t.Context()), &AppState{Name: "test-app"})
-
-	require.NoError(t, err)
-	assert.Equal(t, "test-app", name)
-	assert.Equal(t, 2, createCallCount, "expected Create to be called twice")
-	assert.Equal(t, 1, getCallCount, "expected Get to be called once to check app state")
+	require.Error(t, err)
+	assert.True(t, IsAlreadyExists(err))
+	assert.Equal(t, 1, createCallCount)
+	assert.Equal(t, 0, getCallCount)
 }
 
 // TestAppDoCreate_RecoversWhileAppIsDeleting verifies that a create request that times out while
@@ -1027,27 +809,4 @@ func TestAppDoCreate_RejectsTakenNameAfterSDKRetriedReset(t *testing.T) {
 	_, err := s.doCreate(t)
 	require.ErrorContains(t, err, "app test-app exists but was not created by this deployment")
 	requireStatus(t, err, 409)
-}
-
-var appCanceled = testserver.Response{
-	StatusCode: 499,
-	Body:       map[string]string{"error_code": "CANCELLED", "message": ""},
-}
-
-func TestAppDoCreate_UsesAppALandedCanceledCreateMadeAfterDeletionWait(t *testing.T) {
-	// The first create is rejected while the old app is DELETING. The next one lands but its
-	// response is 499, so the app holding the name is ours.
-	created := time.Now().Add(time.Second)
-	s := &appCreateScript{
-		creates: []any{appAlreadyExists, appCanceled},
-		gets: []any{
-			testApp(time.Now().Add(-time.Hour), apps.ComputeStateDeleting),
-			testApp(created, apps.ComputeStateStopped),
-		},
-	}
-	name, err := s.doCreate(t)
-	require.NoError(t, err)
-	assert.Equal(t, "test-app", name)
-	assert.Equal(t, 2, s.createCount)
-	assert.Equal(t, 2, s.getCount)
 }

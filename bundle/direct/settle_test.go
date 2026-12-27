@@ -8,6 +8,8 @@ import (
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +21,9 @@ import (
 type scriptedResource struct {
 	reads []string
 	count int
+	// createErrs are what the creates return, in turn; a create past them succeeds.
+	createErrs []error
+	creates    int
 }
 
 func (r *scriptedResource) New(client *databricks.WorkspaceClient) any {
@@ -39,7 +44,11 @@ func (r *scriptedResource) DoRead(ctx context.Context, id string) (*emptyIDState
 	return &emptyIDState{Name: name}, nil
 }
 
-func (*scriptedResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+func (r *scriptedResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+	r.creates++
+	if r.creates <= len(r.createErrs) {
+		return "", nil, r.createErrs[r.creates-1]
+	}
 	return "id", nil, nil
 }
 
@@ -227,6 +236,46 @@ func TestWaitSettledReadsFreshUnlessTheCapIsZero(t *testing.T) {
 				assert.NoError(t, err)
 			}
 			assert.Equal(t, tt.wantReads, r.count)
+		})
+	}
+}
+
+// A create rejected because the name is taken is repeated once a resource being deleted that holds
+// the name is gone; a resource that holds it otherwise leaves the rejection as the result.
+func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
+	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	for _, tt := range []struct {
+		name        string
+		reads       []string
+		wantCreates int
+		wantErr     bool
+	}{
+		{name: "held while deleting", reads: []string{"deleting", "deleting", "gone"}, wantCreates: 2},
+		{name: "gone by the read", reads: []string{"gone"}, wantCreates: 2},
+		{name: "held by a resource that stays", reads: []string{"ready"}, wantCreates: 1, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			r := &scriptedResource{reads: tt.reads, createErrs: []error{taken}}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			cfg := *adapter.ResourceConfig()
+			cfg.NameField = "name"
+			adapter, err = adapter.WithResourceConfig(&cfg)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+			err = d.Create(ctx, db, &emptyIDState{Name: "foo"})
+			if tt.wantErr {
+				assert.ErrorIs(t, err, taken)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.wantCreates, r.creates)
+			assert.Equal(t, len(tt.reads), r.count)
 		})
 	}
 }

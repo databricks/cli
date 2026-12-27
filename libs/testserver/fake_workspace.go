@@ -287,6 +287,9 @@ type FakeWorkspace struct {
 	// appCreateRejectedWhileDeleting names the DELETING apps that have rejected a create
 	// (see AppsUpsert).
 	appCreateRejectedWhileDeleting map[string]bool
+	// appReadWhileDeleting names the DELETING apps that a read found so after they rejected a
+	// create: the next read finds them gone.
+	appReadWhileDeleting map[string]bool
 
 	Domains   map[string]domains.Domain
 	lakewatch lakewatchState
@@ -948,6 +951,7 @@ func newFakeWorkspace(url, token string, ids idSource) *FakeWorkspace {
 		searchIndexes:     make(map[string]*fakeSearchIndex),
 
 		appCreateRejectedWhileDeleting: map[string]bool{},
+		appReadWhileDeleting:           map[string]bool{},
 
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},

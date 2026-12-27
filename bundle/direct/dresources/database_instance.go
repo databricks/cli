@@ -46,7 +46,7 @@ func (d *ResourceDatabaseInstance) DoCreate(ctx context.Context, config *databas
 				return d.client.Database.GetDatabaseInstanceByName(ctx, config.Name)
 			},
 			createTime:    func(found *database.DatabaseInstance) (time.Time, bool) { return rfc3339Time(found.CreationTime) },
-			alreadyExists: isAlreadyExists,
+			alreadyExists: IsAlreadyExists,
 			createdBy:     func(found *database.DatabaseInstance) string { return found.Creator },
 			use:           useFound[database.DatabaseInstance],
 			create:        repeatCreate(create),

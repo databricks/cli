@@ -243,14 +243,17 @@ func (c *appCreate) attempt(ctx context.Context) (*apps.App, error) {
 		app, err = c.recoverFound(ctx, existingApp, getErr)
 		recovered = true
 	}
-	if err != nil && isAlreadyExists(err) && c.uncertainErr == nil && httptransport.WriteMayHaveApplied(ctx) {
+	if err != nil && IsAlreadyExists(err) && c.uncertainErr == nil && httptransport.WriteMayHaveApplied(ctx) {
 		// The SDK repeated this attempt's request on its own after a failure that may come after
 		// the backend applied it, so the app that holds the name can be ours.
 		c.uncertainErr, c.uncertainSince = err, sent
 	}
 	if err != nil {
-		if isAlreadyExists(err) {
-			// Check if the app is in DELETING state - only then should we retry
+		// Without an uncertain create of ours, a create rejected because an app being deleted holds
+		// the name is repeated by the framework once it is gone (name_field). After one, the app
+		// that holds the name can be ours, which only this DoCreate can tell: it knows when the
+		// uncertain request was sent.
+		if IsAlreadyExists(err) && c.uncertainErr != nil {
 			existingApp, getErr := c.getByName(ctx)
 			if getErr != nil {
 				// If we can't get the app (e.g., it was just deleted), retry the create
@@ -265,7 +268,7 @@ func (c *appCreate) attempt(ctx context.Context) (*apps.App, error) {
 			}
 			// An earlier attempt's request may have landed after the deletion it waited for,
 			// so the app that holds the name can be ours.
-			if c.uncertainErr != nil && !recovered {
+			if !recovered {
 				app, err = c.recoverFound(ctx, existingApp, nil)
 				if err != nil {
 					return nil, retries.Halt(err)
@@ -317,7 +320,7 @@ func (c *appCreate) recoverFound(ctx context.Context, found *apps.App, foundErr 
 		start:         c.uncertainSince,
 		get:           c.recoveryGet,
 		createTime:    appCreateTime,
-		alreadyExists: isAlreadyExists,
+		alreadyExists: IsAlreadyExists,
 		createdBy:     appCreatedBy,
 		use:           useFound[apps.App],
 		create:        repeatCreate(c.send),

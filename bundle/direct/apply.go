@@ -89,10 +89,11 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	notWaited := false
 	// Set when DoCreate left the resource pending (see dresources.Pending).
 	pending := false
-	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper. A create that reported
-	// progress is not repeated: the resource exists, and an update finishes it.
+	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper, and a create rejected
+	// because a resource being deleted holds the name is repeated once it is gone. A create that
+	// reported progress is not repeated: the resource exists, and an update finishes it.
 	_, err := retry.With(ctx, func(ctx context.Context, err error) bool {
-		return p.id == "" && dresources.IsRetrySafe(ctx, err)
+		return p.id == "" && (dresources.IsRetrySafe(ctx, err) || d.waitNameReleased(ctx, newState, err))
 	}, func(context.Context) (struct{}, error) {
 		var e error
 		// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK

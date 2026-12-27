@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -118,4 +119,28 @@ func (d *DeploymentUnit) waitDeleted(ctx context.Context, id string) error {
 		return fmt.Errorf("waiting for id=%s to be deleted: %w", id, err)
 	}
 	return nil
+}
+
+// waitNameReleased reports whether err rejected a create because the name is taken by a resource
+// being deleted, after waiting for that resource to be gone, so the create can be repeated. Only a
+// resource with a name_field can tell; any other err, or a resource that holds the name and is not
+// being deleted, leaves err as the create's result.
+func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err error) bool {
+	name := d.Adapter.Name(newState)
+	if name == "" || !dresources.IsAlreadyExists(err) {
+		return false
+	}
+	remote, readErr := d.Adapter.DoRead(ctx, name)
+	if apierr.IsMissing(readErr) {
+		// Gone since the create was rejected.
+		return true
+	}
+	if readErr != nil {
+		return false
+	}
+	if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusDeleting {
+		return false
+	}
+	log.Warnf(ctx, "its name %s is held by a resource being deleted: creating it again once that is gone", name)
+	return d.waitDeleted(ctx, name) == nil
 }
