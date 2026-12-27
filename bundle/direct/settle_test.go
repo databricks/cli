@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
@@ -344,4 +345,27 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The repeats after a name release back off: the backend can hold a name for a moment after a read
+// finds the resource gone. Two repeats pause 1s and then 2s.
+func TestCreateBacksOffAfterANameRelease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+		r := &scriptedResource{reads: []string{"gone"}, createErrs: []error{taken, taken}}
+		adapter, err := dresources.NewAdapter(r, "fake", nil)
+		require.NoError(t, err)
+		cfg := *adapter.ResourceConfig()
+		cfg.NameField = "name"
+		adapter, err = adapter.WithResourceConfig(&cfg)
+		require.NoError(t, err)
+		db := newEmptyIDDeploymentState(t)
+		defer finalizeEmptyIDState(t, db)
+		d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+		start := time.Now()
+		require.NoError(t, d.Create(t.Context(), db, &emptyIDState{Name: "foo"}))
+		assert.Equal(t, 3*time.Second, time.Since(start))
+		assert.Equal(t, 3, r.creates)
+	})
 }
