@@ -9,3 +9,6 @@ func Create(w *WorkspaceClient) {}
 
 // WaitReady stands in for a wait: its name starts with Wait.
 func WaitReady() {}
+
+// WaitReadyErr stands in for a wait that returns an error.
+func WaitReadyErr() error { return nil }

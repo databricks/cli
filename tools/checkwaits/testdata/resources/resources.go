@@ -169,3 +169,137 @@ func (r *AndWaitFirst) DoCreate(ctx context.Context, config *State) (string, *St
 	_, _ = r.c.Create()
 	return "id", nil, nil
 }
+
+// Shapes is a resource whose methods each end with one shape of wait, or of no wait.
+type Shapes struct {
+	w *databricks.WorkspaceClient
+	c *compute.ClustersAPI
+}
+
+func (r *Shapes) DoRead(ctx context.Context, id string) (*State, error) { return nil, nil }
+
+// DoCreate waits in its create recovery before any Progress call.
+func (r *Shapes) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	if _, err := r.c.Create(); err != nil {
+		r.recoverAfterSleep()
+	}
+	Progress(ctx, "id", config, "created")
+	return "id", nil, nil
+}
+
+func (r *Shapes) recoverAfterSleep() {
+	time.Sleep(time.Second)
+	_ = r.c.Get()
+}
+
+// DoUpdate polls by hand: it reads, then sleeps until the next read.
+func (r *Shapes) DoUpdate(ctx context.Context, id string, config *State) (*State, error) {
+	databricks.Create(r.w)
+	for range 3 {
+		_ = r.c.Get()
+		time.Sleep(time.Second)
+	}
+	return nil, nil
+}
+
+// DoUpdateWithID calls a closure that waits, through the variable that holds it.
+func (r *Shapes) DoUpdateWithID(ctx context.Context, id string, config *State) (string, *State, error) {
+	wait := func() { databricks.WaitReady() }
+	databricks.Create(r.w)
+	wait()
+	return id, nil, nil
+}
+
+// SelectWait ends with a select that waits for a timer.
+type SelectWait struct{ w *databricks.WorkspaceClient }
+
+func (r *SelectWait) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	databricks.Create(r.w)
+	Progress(ctx, "id", config, "waiting")
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Second):
+	}
+	return "id", nil, nil
+}
+
+// SwitchHeader waits in a switch's init statement, which every case comes after.
+type SwitchHeader struct{ w *databricks.WorkspaceClient }
+
+func (r *SwitchHeader) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	databricks.Create(r.w)
+	Progress(ctx, "id", config, "waiting")
+	switch err := databricks.WaitReadyErr(); err {
+	case nil:
+	}
+	return "id", nil, nil
+}
+
+// SwitchNoDefault waits, then writes in a case: the path that takes no case ends with the wait.
+func (r *SwitchHeader) DoUpdate(ctx context.Context, id string, config *State) (*State, error) {
+	databricks.WaitReady()
+	switch config.Name {
+	case "x":
+		databricks.Create(r.w)
+	}
+	return nil, nil
+}
+
+// IfCondition waits in an if condition: the path that skips the body ends with it.
+type IfCondition struct{ w *databricks.WorkspaceClient }
+
+func (r *IfCondition) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	databricks.Create(r.w)
+	Progress(ctx, "id", config, "waiting")
+	if databricks.WaitReadyErr() != nil {
+		databricks.Create(r.w)
+	}
+	return "id", nil, nil
+}
+
+// DoUpdate waits, then calls a helper that writes on some paths only.
+func (r *IfCondition) DoUpdate(ctx context.Context, id string, config *State) (*State, error) {
+	databricks.WaitReady()
+	r.maybeCreate(config)
+	return nil, nil
+}
+
+func (r *IfCondition) maybeCreate(config *State) {
+	if config.Name != "" {
+		databricks.Create(r.w)
+	}
+}
+
+// LoopEnding ends with a loop whose body waits.
+type LoopEnding struct{ w *databricks.WorkspaceClient }
+
+func (r *LoopEnding) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	databricks.Create(r.w)
+	Progress(ctx, "id", config, "waiting")
+	for range 3 {
+		databricks.WaitReady()
+	}
+	return "id", nil, nil
+}
+
+// HelperWriteInPoll ends with a poll that writes through a helper: a retried write, not a wait.
+type HelperWriteInPoll struct {
+	w *databricks.WorkspaceClient
+	c *compute.ClustersAPI
+}
+
+func (r *HelperWriteInPoll) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	_, err := retries.Poll[State](ctx, time.Minute, func() (*State, *retries.Err) {
+		_ = r.c.Get()
+		r.create()
+		return nil, retries.Continues("retrying")
+	})
+	return "id", nil, err
+}
+
+func (r *HelperWriteInPoll) create() { databricks.Create(r.w) }
+
+// pendingOutsideAResource reports pending from a function that is no resource's method.
+func pendingOutsideAResource(ctx context.Context) {
+	Pending(ctx)
+}

@@ -10,12 +10,16 @@
 //   - Only a resource with a Status method may call Pending.
 //
 // Waits are SDK waiters (WaitGet*, *AndWait, a waiter's Get and GetWithTimeout), retries.Poll and
-// Retrier.Run with a poll that continues without writing, and functions named Wait*. Reads are SDK
-// Get*, List*, Read* and ClusterStatus* calls and DoRead. A call to a function of the package counts
-// as what that function and the functions passed to it do, and the reads in create and etag recovery
-// (recover*) decide whether a failed write landed, so they count as the write. The end is found on
-// each path through the last statements, including one that skips an if without an else; a path
-// that leaves through an earlier return is not followed, so a wait just before it is not found.
+// Retrier.Run with a poll that continues without writing, functions named Wait*, and sleeps
+// (time.Sleep, time.After), which a hand-written poll makes between its reads. Reads are SDK Get*,
+// List*, Read* and ClusterStatus* calls and DoRead. A call to a function of the package counts as
+// what that function and the functions passed to it do, and so does a call through a variable that
+// holds a function literal. The reads in create and etag recovery (recover*) decide whether a
+// failed write landed, so they count as the write; a wait in recovery still counts as a wait.
+// The end is found on each path through the last statements: one that skips an if without an
+// else, a switch without a default, or every case of a select, and one past a helper that writes
+// on some paths only. A path that leaves through an earlier return is not followed, so a wait just
+// before it is not found.
 //
 // Usage, from the repository root: go run -modfile=tools/go.mod ./tools/checkwaits [package]
 package main
@@ -25,6 +29,7 @@ import (
 	"go/ast"
 	"go/types"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -55,8 +60,13 @@ var allowed = map[string]string{
 	"ResourcePostgresDataApi.DoUpdate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresDatabase.DoCreate: ends with a wait":              "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresDatabase.DoUpdate: ends with a wait":              "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
-	"ResourcePostgresEndpoint.DoCreate: ends with a read":              "a wait, not a read: polls GetEndpoint until its pending state clears; moving it to Pending needs a Status that follows the pending state",
-	"ResourcePostgresEndpoint.DoUpdate: ends with a read":              "a wait, not a read: polls GetEndpoint until its pending state clears; moving it to Pending needs a Status that follows the pending state",
+	"ResourcePostgresBranch.DoCreate: waits before Progress":           "create recovery waits for a found branch to leave INIT before any Progress call; a deploy killed then leaves it untracked",
+	"ResourcePostgresEndpoint.DoCreate: ends with a read":              "the same poll returns after the GetEndpoint that finds the pending state clear",
+	"ResourcePostgresEndpoint.DoCreate: ends with a wait":              "polls GetEndpoint until its pending state clears; moving it to Pending needs a Status that follows the pending state",
+	"ResourcePostgresEndpoint.DoCreate: waits before Progress":         "create recovery polls a found endpoint until its pending state clears before any Progress call; a deploy killed then leaves it untracked",
+	"ResourcePostgresEndpoint.DoUpdate: ends with a read":              "the same poll returns after the GetEndpoint that finds the pending state clear",
+	"ResourcePostgresEndpoint.DoUpdate: ends with a wait":              "polls GetEndpoint until its pending state clears; moving it to Pending needs a Status that follows the pending state",
+	"ResourcePostgresProject.DoCreate: waits before Progress":          "create recovery waits for a found project to become ready before any Progress call; a deploy killed then leaves it untracked",
 	"ResourcePostgresProject.DoCreate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresProject.DoUpdate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresRole.DoCreate: ends with a wait":                  "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
@@ -118,9 +128,18 @@ type checker struct {
 	decls    map[*types.Func]*ast.FuncDecl
 	progress *types.Func
 	pending  *types.Func
-	lastMemo map[*ast.FuncDecl][]op
+	lastMemo map[*ast.FuncDecl]lastResult
 	seqMemo  map[*ast.FuncDecl][]op
 	visiting map[*ast.FuncDecl]bool
+	// closures maps a variable to the function literal assigned to it, so a call through the
+	// variable counts as the literal's body.
+	closures map[*types.Var]*ast.FuncLit
+}
+
+// lastResult is what a function ends with: its last operations, and whether every path makes one.
+type lastResult struct {
+	ops []op
+	all bool
 }
 
 // check loads the package pattern names, relative to dir, and returns one line per finding that
@@ -144,9 +163,10 @@ func check(dir, pattern string, allow map[string]string) ([]string, error) {
 	c := &checker{
 		pkg:      pkg,
 		decls:    map[*types.Func]*ast.FuncDecl{},
-		lastMemo: map[*ast.FuncDecl][]op{},
+		lastMemo: map[*ast.FuncDecl]lastResult{},
 		seqMemo:  map[*ast.FuncDecl][]op{},
 		visiting: map[*ast.FuncDecl]bool{},
+		closures: map[*types.Var]*ast.FuncLit{},
 	}
 	for name, dst := range map[string]**types.Func{"Progress": &c.progress, "Pending": &c.pending} {
 		fn, ok := pkg.Types.Scope().Lookup(name).(*types.Func)
@@ -163,6 +183,19 @@ func check(dir, pattern string, allow map[string]string) ([]string, error) {
 				}
 			}
 		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if assign, ok := n.(*ast.AssignStmt); ok && len(assign.Lhs) == len(assign.Rhs) {
+				for i, lhs := range assign.Lhs {
+					c.recordClosure(lhs, assign.Rhs[i])
+				}
+			}
+			if spec, ok := n.(*ast.ValueSpec); ok && len(spec.Names) == len(spec.Values) {
+				for i, name := range spec.Names {
+					c.recordClosure(name, spec.Values[i])
+				}
+			}
+			return true
+		})
 	}
 
 	var problems []string
@@ -280,18 +313,8 @@ func (c *checker) stmtLast(s ast.Stmt) ([]op, bool) {
 		} else {
 			all = false
 		}
-		if all {
-			return ops, true
-		}
 		// A path whose branch makes none ends with the condition, or what comes before it.
-		if cond := c.exprLast(s.Cond); len(cond) > 0 {
-			return append(ops, cond...), true
-		}
-		if s.Init != nil {
-			init, initAll := c.stmtLast(s.Init)
-			return append(ops, init...), initAll
-		}
-		return ops, false
+		return c.headLast(ops, all, s.Cond, s.Init)
 	case *ast.ForStmt:
 		ops := c.bodyLast(s.Body)
 		return ops, len(ops) > 0
@@ -299,17 +322,46 @@ func (c *checker) stmtLast(s ast.Stmt) ([]op, bool) {
 		ops := c.bodyLast(s.Body)
 		return ops, len(ops) > 0
 	case *ast.SwitchStmt:
-		return c.clausesLast(s.Body)
+		ops, all := c.clausesLast(s.Body)
+		return c.headLast(ops, all, s.Tag, s.Init)
 	case *ast.TypeSwitchStmt:
-		return c.clausesLast(s.Body)
+		ops, all := c.clausesLast(s.Body)
+		return c.headLast(ops, all, s.Assign, s.Init)
+	case *ast.SelectStmt:
+		return c.commClausesLast(s.Body)
 	case *ast.LabeledStmt:
 		return c.stmtLast(s.Stmt)
-	case *ast.DeferStmt, *ast.GoStmt, *ast.SelectStmt:
+	case *ast.DeferStmt, *ast.GoStmt:
 		return nil, false
 	default:
-		ops := c.exprLast(s)
-		return ops, len(ops) > 0
+		return c.exprLast(s)
 	}
+}
+
+// headLast adds to the operations a statement's branches end with those of its header, the
+// condition or tag and then the init statement, for the paths that end before a branch makes one.
+func (c *checker) headLast(ops []op, all bool, cond ast.Node, init ast.Stmt) ([]op, bool) {
+	if all {
+		return ops, true
+	}
+	if cond != nil && !isNilNode(cond) {
+		condOps, condAll := c.exprLast(cond)
+		ops = append(ops, condOps...)
+		if condAll {
+			return ops, true
+		}
+	}
+	if init != nil && !isNilNode(init) {
+		initOps, initAll := c.stmtLast(init)
+		return append(ops, initOps...), initAll
+	}
+	return ops, false
+}
+
+// isNilNode reports whether n holds a nil pointer, as an absent ast.Expr or ast.Stmt field does.
+func isNilNode(n ast.Node) bool {
+	v := reflect.ValueOf(n)
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
 func (c *checker) bodyLast(body *ast.BlockStmt) []op {
@@ -331,32 +383,61 @@ func (c *checker) clausesLast(body *ast.BlockStmt) ([]op, bool) {
 	return ops, all && hasDefault
 }
 
-// exprLast returns the last operation the calls in n make, in the order they run.
-func (c *checker) exprLast(n ast.Node) []op {
-	calls := callsInOrder(n, false)
-	for _, call := range slices.Backward(calls) {
-		if ops := c.callLast(call); len(ops) > 0 {
-			for j := range ops {
-				ops[j].at = call
-			}
-			return ops
+// commClausesLast is clausesLast for a select, which always runs one case: a case without an
+// operation of its own ends with its communication, such as <-time.After(d).
+func (c *checker) commClausesLast(body *ast.BlockStmt) ([]op, bool) {
+	var ops []op
+	all := true
+	for _, clause := range body.List {
+		cc, ok := clause.(*ast.CommClause)
+		if !ok {
+			continue
 		}
+		clauseOps, clauseAll := c.lastOps(cc.Body)
+		if !clauseAll && cc.Comm != nil {
+			commOps, commAll := c.stmtLast(cc.Comm)
+			clauseOps = append(clauseOps, commOps...)
+			clauseAll = commAll
+		}
+		ops = append(ops, clauseOps...)
+		all = all && clauseAll
 	}
-	return nil
+	return ops, all
 }
 
-// callLast returns what call does last.
-func (c *checker) callLast(call *ast.CallExpr) []op {
+// exprLast returns the operations the calls in n end with, in the order they run: those of the
+// last call that makes one, and of the calls before it while that call makes one only on some
+// paths (a helper with a conditional write). It also reports whether every path makes one.
+func (c *checker) exprLast(n ast.Node) ([]op, bool) {
+	var ops []op
+	for _, call := range slices.Backward(callsInOrder(n, false)) {
+		callOps, all := c.callLast(call)
+		for j := range callOps {
+			callOps[j].at = call
+		}
+		ops = append(ops, callOps...)
+		if all {
+			return ops, true
+		}
+	}
+	return ops, false
+}
+
+// callLast returns what call ends with, and whether it makes an operation on every path.
+func (c *checker) callLast(call *ast.CallExpr) ([]op, bool) {
 	k, name := c.classify(call)
 	if k != none {
-		return []op{{kind: k, name: name}}
+		return []op{{kind: k, name: name}}, true
 	}
 	if lit, ok := call.Fun.(*ast.FuncLit); ok {
-		return c.bodyLast(lit.Body)
+		return c.lastOps(lit.Body.List)
+	}
+	if lit := c.closure(call); lit != nil {
+		return c.lastOps(lit.Body.List)
 	}
 	if decl := c.localDecl(call); decl != nil {
-		if ops := c.declLast(decl); len(ops) > 0 {
-			return ops
+		if ops, all := c.declLast(decl); len(ops) > 0 {
+			return ops, all
 		}
 	}
 	// A call that runs the functions it is passed, as retry.With and WaitCapped do, ends with what
@@ -364,31 +445,63 @@ func (c *checker) callLast(call *ast.CallExpr) []op {
 	for _, arg := range slices.Backward(call.Args) {
 		switch arg := arg.(type) {
 		case *ast.FuncLit:
-			return c.bodyLast(arg.Body)
+			return c.lastOps(arg.Body.List)
 		default:
 			if decl := c.funcValueDecl(arg); decl != nil {
 				return c.declLast(decl)
 			}
 			if k, name := c.classifyFunc(c.funcValue(arg), nil); k != none {
-				return []op{{kind: k, name: name}}
+				return []op{{kind: k, name: name}}, true
 			}
 		}
 	}
-	return nil
+	return nil, false
 }
 
-func (c *checker) declLast(decl *ast.FuncDecl) []op {
-	if ops, ok := c.lastMemo[decl]; ok {
-		return slices.Clone(ops)
+func (c *checker) declLast(decl *ast.FuncDecl) ([]op, bool) {
+	if r, ok := c.lastMemo[decl]; ok {
+		return slices.Clone(r.ops), r.all
 	}
 	if c.visiting[decl] {
-		return nil
+		return nil, false
 	}
 	c.visiting[decl] = true
-	ops := c.bodyLast(decl.Body)
+	ops, all := c.lastOps(decl.Body.List)
 	delete(c.visiting, decl)
-	c.lastMemo[decl] = ops
-	return slices.Clone(ops)
+	c.lastMemo[decl] = lastResult{ops: ops, all: all}
+	return slices.Clone(ops), all
+}
+
+// recordClosure records lhs as a variable that holds the function literal rhs.
+func (c *checker) recordClosure(lhs, rhs ast.Expr) {
+	lit, ok := rhs.(*ast.FuncLit)
+	if !ok {
+		return
+	}
+	id, ok := lhs.(*ast.Ident)
+	if !ok {
+		return
+	}
+	obj := c.pkg.TypesInfo.Defs[id]
+	if obj == nil {
+		obj = c.pkg.TypesInfo.Uses[id]
+	}
+	if v, ok := obj.(*types.Var); ok {
+		c.closures[v] = lit
+	}
+}
+
+// closure returns the function literal a call through a variable runs, or nil.
+func (c *checker) closure(call *ast.CallExpr) *ast.FuncLit {
+	id, ok := call.Fun.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	v, ok := c.pkg.TypesInfo.Uses[id].(*types.Var)
+	if !ok {
+		return nil
+	}
+	return c.closures[v]
 }
 
 // seq returns the operations fn makes, in source order, with the calls to the package's functions
@@ -410,6 +523,15 @@ func (c *checker) seq(decl *ast.FuncDecl) []op {
 				ops = append(ops, op{kind: write, name: name, at: call})
 			}
 			ops = append(ops, op{kind: k, name: name, at: call})
+			// Create recovery counts as the write it recovers, but it can wait for what it finds
+			// (a branch still initializing), and that wait must come after a Progress call too.
+			if d := c.localDecl(call); d != nil {
+				for _, o := range at(c.seq(d), call) {
+					if o.kind == wait || o.kind == progress {
+						ops = append(ops, o)
+					}
+				}
+			}
 			continue
 		}
 		if d := c.localDecl(call); d != nil {
@@ -464,6 +586,14 @@ func (c *checker) classifyFunc(fn *types.Func, call *ast.CallExpr) (kind, string
 	}
 	path := fn.Pkg().Path()
 	recv := recvName(fn)
+	if path == "time" && recv == "" {
+		switch fn.Name() {
+		case "Sleep", "After", "Tick", "NewTimer", "NewTicker":
+			// A hand-written poll: it reads, then sleeps until the next read.
+			return wait, name
+		}
+		return none, ""
+	}
 	switch {
 	case strings.HasSuffix(path, sdkModule+"/retries") && (fn.Name() == "Poll" || fn.Name() == "Run"):
 		if call == nil {
