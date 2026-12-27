@@ -796,7 +796,7 @@ func validateInputFormat(path, format string, formatSet bool) error {
 	case ".json", ".jsonl", ".ndjson":
 		return nil
 	default:
-		return fmt.Errorf("cannot infer the format of %q. Set --format to json", filepath.ToSlash(path))
+		return fmt.Errorf("the --path file %q has no .json, .jsonl or .ndjson extension. Rename it, or set --format json", filepath.ToSlash(path))
 	}
 }
 

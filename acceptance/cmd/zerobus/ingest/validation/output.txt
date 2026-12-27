@@ -392,7 +392,7 @@ Exit code: 1
 === unknown file extension
 
 >>> musterr [CLI] zerobus ingest main.default.events --path rows.csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
-Error: cannot infer the format of "rows.csv". Set --format to json
+Error: the --path file "rows.csv" has no .json, .jsonl or .ndjson extension. Rename it, or set --format json
 
 Exit code: 15
 

@@ -856,11 +856,11 @@ func TestValidateInputFormat(t *testing.T) {
 		},
 		"unknown extension": {
 			path:      "rows.csv",
-			wantError: "Set --format to json",
+			wantError: "has no .json, .jsonl or .ndjson extension. Rename it, or set --format json",
 		},
 		"missing extension": {
 			path:      "rows",
-			wantError: "Set --format to json",
+			wantError: "has no .json, .jsonl or .ndjson extension. Rename it, or set --format json",
 		},
 		"explicit json overrides extension": {
 			path:      "rows.csv",
