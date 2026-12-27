@@ -351,6 +351,19 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string) (*r
 			return nil, r.errorf("//spec:arg names %q, which is not a parameter", name)
 		}
 	}
+	// A parameter the body does not read is a leftover, or a switch the generator would have to know.
+	used := map[string]bool{}
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			used[id.Name] = true
+		}
+		return true
+	})
+	for _, p := range r.params {
+		if !used[p.name] {
+			return nil, r.errorf("parameter %s is not used", p.name)
+		}
+	}
 	return r, r.parseResults(fn.Type.Results)
 }
 

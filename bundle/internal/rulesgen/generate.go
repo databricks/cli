@@ -527,6 +527,10 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 		}
 		b := binding{field: f, stage: stage}
 		b.refText = stage == stageRaw && p.typ == "string" && f.typ.Kind() != reflect.String
+		// A <x>Present parameter without an x is whether the path is set.
+		if base, ok := strings.CutSuffix(p.name, "Present"); ok && p.typ == "bool" && !r.has(base) {
+			b.present, b.refText = true, false
+		}
 		return b, nil
 	case g.named[p.name] != nil && g.named[p.name].kind == kindLet:
 		return binding{let: p.name}, nil
@@ -845,7 +849,7 @@ func (g *generator) sureToRun(c *node, effect string) (string, bool) {
 		switch {
 		case c.rule.kind == kindDefault:
 			conds = append(conds, expr+" == "+g.zero(c.target.typ))
-		case c.rule.kind == kindRewrite && !c.rule.has("valuePresent"):
+		case c.rule.kind == kindRewrite && c.rule.inPlace:
 			return "", false
 		case c.rule.kind == kindCheck, c.rule.kind == kindSet, c.rule.kind == kindRewrite:
 		}
@@ -916,9 +920,9 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 		}
 	}
 	a := g.args(n, loops)
-	unguardedDiags := (r.kind == kindSet || r.kind == kindRewrite && r.has("valuePresent")) && r.second == "diag.Diagnostics"
+	unguardedDiags := (r.kind == kindSet || r.kind == kindRewrite && !r.inPlace) && r.second == "diag.Diagnostics"
 	// A default and a guarded rewrite wait for their effects inside their own if.
-	effectsInIf := r.kind == kindDefault || r.kind == kindRewrite && !r.has("valuePresent")
+	effectsInIf := r.kind == kindDefault || r.kind == kindRewrite && r.inPlace
 	if closing == 0 && (a.prelude != "" || a.effects != "" && !effectsInIf || unguardedDiags) {
 		line(w, "{")
 		closing++
@@ -956,14 +960,11 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 			if guarded {
 				line(w, "}")
 			}
-		} else if r.has("valuePresent") {
-			w.WriteString(a.effects)
-			g.assign(w, target, call, r.second, n.target.typ)
 		} else {
-			line(w, "if %s != %s {", target, g.zero(n.target.typ))
+			// A rewrite that returns its value runs whether the field is set or not: value is then
+			// the zero value.
 			w.WriteString(a.effects)
 			g.assign(w, target, call, r.second, n.target.typ)
-			line(w, "}")
 		}
 	case kindCheck:
 		w.WriteString(a.effects)
