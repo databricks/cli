@@ -40,7 +40,7 @@ func f(value map[string]string) map[string]string { return value }
 
 //spec:default workspace.file_path
 //spec:arg tags presets.tags
-func g(tags map[string]string) string { return "" }
+func g(tags map[string]string) string { return tags["x"] }
 `)
 	assert.ErrorContains(t, err, "g: runs AsWritten, but g reads presets.tags, which f writes later, Resolved")
 }
@@ -74,10 +74,10 @@ func aRewriteOfAReferenceableField(value string) string { return value }
 
 //spec:check bundle.name
 //spec:arg raw value@raw
-func aCheckOfTheWrittenText(raw string) diag.Diagnostics { return nil }
+func aCheckOfTheWrittenText(raw string) diag.Diagnostics { return diag.Errorf("%s", raw) }
 
 //spec:check bundle.name
-func aCheckOfTheResolvedValue(value string) diag.Diagnostics { return nil }
+func aCheckOfTheResolvedValue(value string) diag.Diagnostics { return diag.Warningf("%s", value) }
 
 //spec:rewrite resources.jobs.*.description
 func aFixupOfAResource(value string) string { return value + "." }
@@ -139,13 +139,18 @@ func TestGenerateErrors(t *testing.T) {
 		},
 		{
 			name: "parameter that names no field",
-			src:  "//spec:default workspace.root_path\nfunc f(noSuchField string) string { return \"\" }\n",
+			src:  "//spec:default workspace.root_path\nfunc f(noSuchField string) string { return noSuchField }\n",
 			err:  "parameter noSuchField names no single configuration field",
 		},
 		{
 			name: "own field read by path",
-			src:  "//spec:rewrite workspace.root_path\nfunc f(workspaceRootPath string) string { return \"\" }\n",
+			src:  "//spec:rewrite workspace.root_path\nfunc f(workspaceRootPath string) string { return workspaceRootPath }\n",
 			err:  "reads its own field workspace.root_path; use value",
+		},
+		{
+			name: "an unused parameter",
+			src:  "//spec:rewrite bundle.name\nfunc f(value string, valuePresent bool) string { return value }\n",
+			err:  "f: parameter valuePresent is not used",
 		},
 		{
 			name: "a let directive",
@@ -170,12 +175,12 @@ func TestGenerateErrors(t *testing.T) {
 		},
 		{
 			name: "another map entry",
-			src:  "//spec:check resources.jobs.*\n//spec:arg n resources.pipelines.*.name\nfunc f(n string) diag.Diagnostics { return nil }\n",
+			src:  "//spec:check resources.jobs.*\n//spec:arg n resources.pipelines.*.name\nfunc f(n string) diag.Diagnostics { return diag.Errorf(n) }\n",
 			err:  "n reads resources.pipelines.*.name of another element: not supported yet",
 		},
 		{
 			name: "raw below a map",
-			src: "//spec:check artifacts.*.path\n//spec:arg raw value@raw\nfunc f(raw string) diag.Diagnostics { return nil }\n\n" +
+			src: "//spec:check artifacts.*.path\n//spec:arg raw value@raw\nfunc f(raw string) diag.Diagnostics { return diag.Errorf(raw) }\n\n" +
 				"//spec:default artifacts.*.path\nfunc g() string { return \".\" }\n",
 			err: "@raw of artifacts.*.path: not supported below a map or a list for a field a rule writes",
 		},
@@ -197,13 +202,13 @@ func TestGenerateErrors(t *testing.T) {
 		},
 		{
 			name: "an unknown directive",
-			src:  "//spec:chek bundle.name\nfunc f(value string) diag.Diagnostics { return nil }\n",
+			src:  "//spec:chek bundle.name\nfunc f(value string) diag.Diagnostics { return diag.Errorf(value) }\n",
 			err:  "unknown directive //spec:chek",
 		},
 		{
 			name: "cycle",
-			src: "//spec:default workspace.file_path\nfunc f(workspaceStatePath string) string { return \"\" }\n\n" +
-				"//spec:default workspace.state_path\nfunc g(workspaceFilePath string) string { return \"\" }\n",
+			src: "//spec:default workspace.file_path\nfunc f(workspaceStatePath string) string { return workspaceStatePath }\n\n" +
+				"//spec:default workspace.state_path\nfunc g(workspaceFilePath string) string { return workspaceFilePath }\n",
 			err: "the rules form a cycle among: default workspace.file_path, default workspace.state_path",
 		},
 	}
@@ -219,7 +224,7 @@ func TestGenerateErrors(t *testing.T) {
 func TestPerEntryEffectIsCreatedInsideTheGuard(t *testing.T) {
 	dir := t.TempDir()
 	writeRules(t, dir, "dashboards.go", `//spec:arg filePath resources.dashboards.*.file_path
-func readFile(filePath string) (string, error) { return "", nil }
+func readFile(filePath string) (string, error) { return filePath, nil }
 
 //spec:default resources.dashboards.*.serialized_dashboard
 func f(readFile string) any { return readFile }
@@ -257,7 +262,7 @@ func TestInitializeCallsTheStagesInOrder(t *testing.T) {
 // the effect starts early only when it is not set.
 func TestEffectOfADefaultStartsOnlyWhenTheFieldIsNotSet(t *testing.T) {
 	dir := t.TempDir()
-	writeRules(t, dir, "user.go", `func readUser(ctx context.Context) (*config.User, error) { return nil, nil }
+	writeRules(t, dir, "user.go", `func readUser(ctx context.Context) (*config.User, error) { return nil, ctx.Err() }
 
 //spec:default workspace.current_user
 func f(readUser *config.User) *config.User { return readUser }
@@ -291,12 +296,22 @@ func f(prefix, target string) string { return prefix + target }
 	assert.NotContains(t, string(src), "target()")
 }
 
+// A rewrite that returns its value runs on an unset field too, and a <x>Present parameter without
+// an x is whether its path is set.
+func TestRewriteRunsUnsetAndPresentAlone(t *testing.T) {
+	src, err := generateSource(t, "//spec:rewrite bundle.name\n//spec:arg targetPresent bundle.target\n"+
+		"func f(value string, targetPresent bool) string { if targetPresent { return value }; return \"x\" }\n")
+	require.NoError(t, err)
+	assert.Contains(t, src, "r.Bundle.Name = f(r.Bundle.Name, r.Bundle.Target != \"\")")
+	assert.NotContains(t, src, "if r.Bundle.Name != \"\"")
+}
+
 // @raw of a field that is not a string, read into a string, is the reference written there.
 func TestRawOfABoolFieldIsItsReference(t *testing.T) {
 	dir := t.TempDir()
 	writeRules(t, dir, "auth.go", `//spec:check workspace.azure_use_msi
 //spec:arg raw value@raw
-func f(raw string) diag.Diagnostics { return nil }
+func f(raw string) diag.Diagnostics { return diag.Errorf("%s", raw) }
 `)
 	src, err := generate(dir)
 	require.NoError(t, err)
@@ -320,7 +335,7 @@ func TestRawBelowAMapIsReadInPlace(t *testing.T) {
 	dir := t.TempDir()
 	writeRules(t, dir, "scripts.go", `//spec:check scripts.*.content
 //spec:arg raw value@raw
-func f(raw string) diag.Diagnostics { return nil }
+func f(raw string) diag.Diagnostics { return diag.Errorf("%s", raw) }
 `)
 	src, err := generate(dir)
 	require.NoError(t, err)
@@ -332,10 +347,10 @@ func f(raw string) diag.Diagnostics { return nil }
 func TestRewriteInPlace(t *testing.T) {
 	dir := t.TempDir()
 	writeRules(t, dir, "rules.go", `//spec:rewrite resources.jobs.*.tasks[*].new_cluster
-func f(value *compute.ClusterSpec) {}
+func f(value *compute.ClusterSpec) { value.NodeTypeId = "" }
 
 //spec:rewrite resources.alerts.*.schedule
-func g(value *sql.CronSchedule) {}
+func g(value *sql.CronSchedule) { value.TimezoneId = "" }
 `)
 	src, err := generate(dir)
 	require.NoError(t, err)
@@ -348,7 +363,7 @@ func g(value *sql.CronSchedule) {}
 func TestRewriteInPlaceOfAnEmbeddedStruct(t *testing.T) {
 	dir := t.TempDir()
 	writeRules(t, dir, "rules.go", `//spec:rewrite resources.{jobs.*.tasks[*].new_cluster, clusters.*}
-func f(value *compute.ClusterSpec) {}
+func f(value *compute.ClusterSpec) { value.NodeTypeId = "" }
 `)
 	src, err := generate(dir)
 	require.NoError(t, err)

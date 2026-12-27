@@ -57,7 +57,7 @@ presets, `resources.go` for the other rules of resources.
 | directive | called | returns |
 |---|---|---|
 | `//spec:default <path>` | when the field is not set | `T`, or `T, diag.Diagnostics` |
-| `//spec:rewrite <path>` | when the field is set (always, with a `valuePresent` parameter) | `T`, or `T, bool` (false: not set), or `T, diag.Diagnostics` |
+| `//spec:rewrite <path>` | always: `value` is the zero value when the field is not set; one that edits its field in place (no result) only when the field is set | `T`, or `T, bool` (false: not set), or `T, diag.Diagnostics` |
 | `//spec:set <path>` | always: the field is the CLI's | as for a rewrite |
 | `//spec:check <path>` | for the field, set or not; without a path, once, and its diagnostics stay as they are | `diag.Diagnostics` |
 | `//spec:output <Bundle field> [<path>]` | once, or for each entry of the path; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
@@ -76,7 +76,7 @@ reads or removes a deployment need not deploy.
 The generator is strict: a `//spec:` comment outside the doc comment of a function (other than a
 table line or an entry), a doc comment with directives on a function that is neither a rule nor
 named by one, an unknown directive and two
-rules that do the same are errors. A rule function without directives is a plain function, which
+rules that do the same are errors, and so is a parameter the function does not use. A rule function without directives is a plain function, which
 the linter reports when nothing calls it.
 
 A rule on a field runs where the field's parents exist: below a map, once for every entry, in the
@@ -95,7 +95,7 @@ fields.
 | parameter | value |
 |---|---|
 | `value` | the rule's own field: after its default for a rewrite, final for a check |
-| `valuePresent`, `<arg>Present` | whether that value is set |
+| `valuePresent`, `<arg>Present` | whether that value is set; a `<x>Present` without an `x` parameter, with its own `//spec:arg`, is whether that path is set |
 | `key` | the key of the innermost map entry or list index the rule runs on; on a path without either, the name of the field |
 | `path`, `location` | the `*structpath.PathNode` of the rule's field, and its `diag.Location` |
 | `reference` | the `${...}` written in place of the rule's field, if any: a field that is not a string keeps it apart |

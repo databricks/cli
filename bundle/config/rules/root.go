@@ -53,8 +53,8 @@ import (
 //
 //spec:check resources.*.*
 //spec:locations exact
-//spec:arg raw value@raw
-func resourceDefined(raw any, rawPresent bool, key string, path *structpath.PathNode) diag.Diagnostics {
+//spec:arg rawPresent value@raw
+func resourceDefined(rawPresent bool, key string, path *structpath.PathNode) diag.Diagnostics {
 	if rawPresent {
 		return nil
 	}
@@ -351,6 +351,9 @@ func excludeRelativeToSyncRoot(bundleRelativeExclude []string, syncRootOf syncRo
 }
 
 func patternsRelativeToSyncRoot(patterns []string, syncRootOf syncRoot) []string {
+	if patterns == nil {
+		return nil
+	}
 	out := make([]string, len(patterns))
 	for i, p := range patterns {
 		out[i] = filepath.ToSlash(filepath.Join(syncRootOf.rel, p))
@@ -690,7 +693,7 @@ func selectUsed(selectors []string) (bool, bool) {
 //
 //spec:rewrite artifacts.*.dynamic_version
 //spec:arg artifactType artifacts.*.type
-func artifactDynamicVersion(value *bool, valuePresent bool, artifactType config.ArtifactType, presetsArtifactsDynamicVersion bool) *bool {
+func artifactDynamicVersion(value *bool, artifactType config.ArtifactType, presetsArtifactsDynamicVersion bool) *bool {
 	if !presetsArtifactsDynamicVersion || artifactType != "whl" {
 		return value
 	}
