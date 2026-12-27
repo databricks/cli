@@ -118,6 +118,11 @@ func (a *Adapter) CanRecoverCreate() bool {
 // Errors that leave no doubt about the outcome, a done context, and a resource type that cannot
 // recover (CanRecoverCreate) return createErr as is.
 func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Time, sdkRepeated bool, reported *bool, createErr error) (string, any, error) {
+	// A DoCreate that followed its failed request with a lookup hands it over (see lookedUp).
+	handover, _ := errors.AsType[*lookedUpError](createErr)
+	if handover != nil {
+		createErr, start = handover.err, handover.sent
+	}
 	if ctx.Err() != nil || !a.CanRecoverCreate() {
 		return "", nil, createErr
 	}
@@ -125,7 +130,7 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 	// connection was reset while waiting for the response, may be about the resource that attempt
 	// created.
 	sdkRetried := sdkRepeated && isAlreadyExists(createErr)
-	if !sdkRetried && !isUncertainCreateError(ctx, createErr) {
+	if handover == nil && !sdkRetried && !isUncertainCreateError(ctx, createErr) {
 		return "", nil, createErr
 	}
 
@@ -146,7 +151,14 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 	failed := func(err error) *outcome { return &outcome{id: "", remote: nil, err: err} }
 	// look returns the outcome to return, or nil when the resource is missing.
 	look := func() *outcome {
-		found, err := a.lookUpCreated(ctx, newState)
+		var found foundResource
+		var err error
+		if handover != nil {
+			found, err = handover.found, handover.lookupErr
+			handover = nil
+		} else {
+			found, err = a.lookUpCreated(ctx, newState)
+		}
 		id, remote := found.id, found.remote
 		if errors.Is(err, errNoCreatedID) {
 			return failed(createErr)
@@ -181,6 +193,11 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 		}
 		if *reported {
 			return failed(UnwrapRetrySafe(err)), nil
+		}
+		if h, ok := errors.AsType[*lookedUpError](err); ok {
+			// The next look starts from DoCreate's lookup; the window keeps the earlier start.
+			handover = h
+			err = h.err
 		}
 		if known, ok := errors.AsType[*knownOutcomeError](err); ok {
 			return failed(known.err), nil
@@ -463,4 +480,26 @@ func observeProgress(ctx context.Context, reported *bool) context.Context {
 			next(id, state, step)
 		}
 	})
+}
+
+// lookedUpError is a failed create request that DoCreate followed with the lookup FindCreated does;
+// see lookedUp.
+type lookedUpError struct {
+	err       error
+	sent      time.Time
+	found     foundResource
+	lookupErr error
+}
+
+func (e *lookedUpError) Error() string { return e.err.Error() }
+func (e *lookedUpError) Unwrap() error { return e.err }
+
+// lookedUp wraps err, the failure of a create request that may have applied and was sent at sent,
+// with the lookup DoCreate made after it: what FindCreated would return for it, or lookupErr. For a
+// DoCreate whose own retries span more than one create request, such as an app's wait for a
+// deleting app of the same name. Recovery then starts from that lookup instead of reading the
+// resource again, so a failed second read cannot leave a found resource untracked, and accepts
+// only a resource created since sent rather than since the first request.
+func lookedUp(err error, sent time.Time, id string, remote any, creation Creation, lookupErr error) error {
+	return &lookedUpError{err: err, sent: sent, found: foundResource{id: id, remote: remote, creation: creation}, lookupErr: lookupErr}
 }

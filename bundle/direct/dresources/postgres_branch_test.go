@@ -303,3 +303,23 @@ func TestPostgresBranchCreateReturnsOperationWaitErrorOfRepeatedCreate(t *testin
 	assert.Equal(t, 2, s.createCount)
 	assert.Equal(t, 1, s.getCount)
 }
+
+// A branch found after a timed-out create is recorded before recovery waits for it to become ready,
+// so a deploy killed during the wait leaves it tracked.
+func TestPostgresBranchCreateRecoveryReportsProgressBeforeWaiting(t *testing.T) {
+	s := &branchCreateScript{
+		t:       t,
+		creates: []any{branchTimeout},
+		gets:    []any{testBranch(postgres.BranchStatusStateInit, time.Now()), testBranch(postgres.BranchStatusStateReady, time.Now())},
+	}
+	var reports []string
+	ctx := WithProgress(t.Context(), func(id string, state any, step string) {
+		reports = append(reports, id+": "+step)
+	})
+
+	id, _, err := createTestBranch(t, s, ctx, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, testBranchName, id)
+	assert.Equal(t, []string{testBranchName + ": waiting for it to become ready"}, reports)
+}

@@ -948,8 +948,6 @@ func TestAppDoCreate_UsesAppAnEarlierUncertainCreateMade(t *testing.T) {
 		creates: []any{appTimeout, appAlreadyExists},
 		gets: []any{
 			testApp(time.Now().Add(-time.Hour), apps.ComputeStateDeleting),
-			// DoCreate's check for a DELETING app after the 409, then recovery's lookup.
-			testApp(time.Now(), apps.ComputeStateStopped),
 			testApp(time.Now(), apps.ComputeStateStopped),
 		},
 	}
@@ -965,7 +963,6 @@ func TestAppDoCreate_RejectsAppThatPredatesTheUncertainCreate(t *testing.T) {
 		creates: []any{appTimeout, appAlreadyExists},
 		gets: []any{
 			testApp(time.Now().Add(-2*time.Hour), apps.ComputeStateDeleting),
-			testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped),
 			testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped),
 		},
 	}
@@ -1007,21 +1004,21 @@ func TestAppDoCreate_UsesAppAfterSDKRetriedReset(t *testing.T) {
 	// rejected because our own app holds the name.
 	s := &appCreateScript{
 		creates:   []any{testApp(time.Now(), apps.ComputeStateStopped), appAlreadyExists},
-		gets:      []any{testApp(time.Now(), apps.ComputeStateStopped), testApp(time.Now(), apps.ComputeStateStopped)},
+		gets:      []any{testApp(time.Now(), apps.ComputeStateStopped)},
 		transport: &resetFirstCreate{},
 	}
 	name, err := s.doCreate(t)
 	require.NoError(t, err)
 	assert.Equal(t, "test-app", name)
 	assert.Equal(t, 2, s.createCount, "the SDK repeats the reset create")
-	assert.Equal(t, 2, s.getCount, "DoCreate's check for a DELETING app, then recovery's lookup")
+	assert.Equal(t, 1, s.getCount)
 }
 
 func TestAppDoCreate_RejectsTakenNameAfterSDKRetriedReset(t *testing.T) {
 	// As above, but the app that holds the name was created before the first create was sent.
 	s := &appCreateScript{
 		creates:   []any{appAlreadyExists, appAlreadyExists},
-		gets:      []any{testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped), testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped)},
+		gets:      []any{testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped)},
 		transport: &resetFirstCreate{},
 	}
 	_, err := s.doCreate(t)
@@ -1065,4 +1062,47 @@ func TestAppDoCreate_UploadsThumbnailOfRecoveredApp(t *testing.T) {
 	assert.Equal(t, "test-app", name)
 	assert.Equal(t, 1, s.createCount)
 	assert.Equal(t, []string{"aW1hZ2U="}, s.thumbnails)
+}
+
+func TestAppDoCreate_WaitsOutDeletionAcrossTimeouts(t *testing.T) {
+	// Every create times out while the old app is DELETING: each waits for the deletion, as a
+	// create rejected with "already exists" does, instead of spending recovery's repeats.
+	old := testApp(time.Now().Add(-time.Hour), apps.ComputeStateDeleting)
+	s := &appCreateScript{
+		creates: []any{appTimeout, appTimeout, appTimeout, testApp(time.Now(), apps.ComputeStateStopped)},
+		gets:    []any{old, old, old},
+	}
+	name, err := s.doCreate(t)
+	require.NoError(t, err)
+	assert.Equal(t, "test-app", name)
+	assert.Equal(t, 4, s.createCount)
+}
+
+func TestAppDoCreate_StopsAfterNotFoundLimitAfterSDKRetriedReset(t *testing.T) {
+	// The SDK repeats a reset create, and every create is rejected while the app cannot be read:
+	// DoCreate repeats the create maxAppCreateRetriesAfterNotFound times, and recovery does not
+	// repeat it again, since its lookup cannot read the app either.
+	creates := slices.Repeat([]any{appAlreadyExists}, 2+maxAppCreateRetriesAfterNotFound)
+	s := &appCreateScript{
+		creates:   creates,
+		gets:      slices.Repeat([]any{appNotFound}, 1+maxAppCreateRetriesAfterNotFound),
+		transport: &resetFirstCreate{},
+	}
+	_, err := s.doCreate(t)
+	requireStatus(t, err, 409)
+	assert.Equal(t, 2+maxAppCreateRetriesAfterNotFound, s.createCount)
+}
+
+func TestAppDoCreate_UsesTheAppTheConflictCheckFound(t *testing.T) {
+	// The SDK repeats a reset create that landed, and the repeat is rejected. DoCreate's read
+	// finds our app and hands it to recovery, so a failing second read cannot leave it untracked.
+	s := &appCreateScript{
+		creates:   []any{testApp(time.Now(), apps.ComputeStateStopped), appAlreadyExists},
+		gets:      []any{testApp(time.Now(), apps.ComputeStateStopped)},
+		transport: &resetFirstCreate{},
+	}
+	name, err := s.doCreate(t)
+	require.NoError(t, err)
+	assert.Equal(t, "test-app", name)
+	assert.Equal(t, 1, s.getCount, "recovery does not read the app again")
 }

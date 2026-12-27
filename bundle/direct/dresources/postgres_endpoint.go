@@ -214,7 +214,9 @@ func (*ResourcePostgresEndpoint) Creation(remote *PostgresEndpointRemote) Creati
 // UseFound waits for an endpoint found after a failed create request to reconcile, as DoCreate does
 // after the create operation. The endpoint is ours either way, so a wait that ends early only warns:
 // state still records the endpoint, and the next deploy does not fail with "already exists".
-func (r *ResourcePostgresEndpoint) UseFound(ctx context.Context, id string, _ *PostgresEndpointState, _ *PostgresEndpointRemote) (*PostgresEndpointRemote, error) {
+func (r *ResourcePostgresEndpoint) UseFound(ctx context.Context, id string, config *PostgresEndpointState, _ *PostgresEndpointRemote) (*PostgresEndpointRemote, error) {
+	// Recorded before the wait, so a deploy that fails or is killed during it leaves the endpoint tracked.
+	Progress(ctx, id, config, "waiting for it to reconcile")
 	remote, err := r.waitForReconciliation(ctx, id)
 	if err != nil {
 		if ctx.Err() != nil {

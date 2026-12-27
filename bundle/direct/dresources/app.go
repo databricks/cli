@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/appdeploy"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -150,34 +151,68 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 	// An app can stay DELETING for up to ~20 minutes (see IsGone).
 	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
 	warned := false
+	waitForDeletion := func() *retries.Err {
+		if !warned {
+			warned = true
+			log.Warnf(ctx, "%s", appDeletingRetryMessage(config.Name))
+		}
+		return retries.Continues("app is deleting, retrying create")
+	}
 	notFoundReads := 0
+	// uncertainErr is the first create error that left it unknown whether the app was created, and
+	// uncertainSince is when that request was sent. Any request from then on may land late, so a
+	// later "already exists" can be for our own app, and only an app created since then can be ours.
+	var uncertainErr error
+	var uncertainSince time.Time
 	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
+		sent := time.Now()
 		waiter, err := r.client.Apps.Create(ctx, request)
-		if err != nil {
-			if isAlreadyExists(err) {
-				// Check if the app is in DELETING state - only then should we retry
-				existingApp, getErr := r.client.Apps.GetByName(ctx, config.Name)
-				if getErr != nil {
-					// If we can't get the app (e.g., it was just deleted), retry the create
-					if apierr.IsMissing(getErr) && notFoundReads < maxAppCreateRetriesAfterNotFound {
-						notFoundReads++
-						return nil, retries.Continues("app was deleted, retrying create")
-					}
-					return nil, retries.Halt(err)
-				}
-				if isAppDeleting(existingApp) {
-					if !warned {
-						warned = true
-						log.Warnf(ctx, "%s", appDeletingRetryMessage(config.Name))
-					}
-					return nil, retries.Continues("app is deleting, retrying create")
-				}
-				// App exists and is not being deleted - this is a hard error
-				return nil, retries.Halt(err)
+		if err == nil {
+			return waiter.Response, nil
+		}
+		if isUncertainCreateError(ctx, err) {
+			if uncertainErr == nil {
+				uncertainErr, uncertainSince = err, sent
 			}
+			// An app that is DELETING holds the name but is not ours: wait for the deletion here, as
+			// for a create rejected with "already exists", rather than in recovery, whose repeats are
+			// few. The lookup is retried as recovery's own is, and handed over to it.
+			existing, getErr := retry.With(ctx, isUncertainCreateError, func(ctx context.Context) (*apps.App, error) {
+				return r.client.Apps.GetByName(ctx, config.Name)
+			})
+			if getErr == nil && isAppDeleting(existing) {
+				return nil, waitForDeletion()
+			}
+			return nil, retries.Halt(lookedUpApp(uncertainErr, uncertainSince, existing, getErr))
+		}
+		if !isAlreadyExists(err) {
 			return nil, retries.Halt(err)
 		}
-		return waiter.Response, nil
+		if uncertainErr == nil && httptransport.WriteMayHaveApplied(ctx) {
+			// The SDK repeated this request on its own after a failure that may come after the
+			// backend applied it, so the app that holds the name can be ours.
+			uncertainErr, uncertainSince = err, sent
+		}
+		// Check if the app is in DELETING state - only then should we retry
+		existing, getErr := r.client.Apps.GetByName(ctx, config.Name)
+		if getErr != nil {
+			// If we can't get the app (e.g., it was just deleted), retry the create
+			if apierr.IsMissing(getErr) && notFoundReads < maxAppCreateRetriesAfterNotFound {
+				notFoundReads++
+				return nil, retries.Continues("app was deleted, retrying create")
+			}
+			// Recovery's lookup could not read the app either, so it is not started.
+			return nil, retries.Halt(knownOutcome(err))
+		}
+		if isAppDeleting(existing) {
+			return nil, waitForDeletion()
+		}
+		if uncertainErr != nil {
+			// An earlier request, or this one repeated by the SDK, may have made the app.
+			return nil, retries.Halt(lookedUpApp(uncertainErr, uncertainSince, existing, nil))
+		}
+		// App exists and is not being deleted - this is a hard error
+		return nil, retries.Halt(err)
 	})
 	if err != nil {
 		return "", nil, err
@@ -219,7 +254,19 @@ func (r *ResourceApp) FindCreated(ctx context.Context, config *AppState) (string
 	if isAppDeleting(found) {
 		return "", nil, unknownCreation, fmt.Errorf("app %s is being deleted: %w", config.Name, apierr.ErrNotFound)
 	}
-	return found.Name, nil, Creation{Time: rfc3339Time(found.CreateTime), HasCreator: true, By: found.Creator, ThisDeploy: false}, nil
+	return found.Name, nil, appCreation(found), nil
+}
+
+func appCreation(found *apps.App) Creation {
+	return Creation{Time: rfc3339Time(found.CreateTime), HasCreator: true, By: found.Creator, ThisDeploy: false}
+}
+
+// lookedUpApp hands DoCreate's lookup of a non-deleting app, or its failure, to recovery.
+func lookedUpApp(createErr error, sent time.Time, found *apps.App, getErr error) error {
+	if getErr != nil {
+		return lookedUp(createErr, sent, "", nil, unknownCreation, getErr)
+	}
+	return lookedUp(createErr, sent, found.Name, nil, appCreation(found), nil)
 }
 
 // RecoveryName names the app in recovery messages.

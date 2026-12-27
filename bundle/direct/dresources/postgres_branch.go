@@ -191,7 +191,9 @@ func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name st
 //
 // Once the branch is known to be ours, it is returned even when the wait ends early, so that state
 // records it and the next deploy does not fail with ALREADY_EXISTS.
-func (r *ResourcePostgresBranch) UseFound(ctx context.Context, id string, _ *PostgresBranchState, remote *PostgresBranchRemote) (*PostgresBranchRemote, error) {
+func (r *ResourcePostgresBranch) UseFound(ctx context.Context, id string, config *PostgresBranchState, remote *PostgresBranchRemote) (*PostgresBranchRemote, error) {
+	// Recorded before the wait, so a deploy that fails or is killed during it leaves the branch tracked.
+	Progress(ctx, id, config, "waiting for it to become ready")
 	branch, err := waitBranchReady(ctx, r.client, &postgres.Branch{
 		Name:   id,
 		Status: remote.Status,

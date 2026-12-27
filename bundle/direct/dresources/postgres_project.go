@@ -188,10 +188,12 @@ func (*ResourcePostgresProject) Creation(remote *PostgresProjectRemote) Creation
 // wait for it to leave INIT. The project is ours either way, so a wait that ends early, or a
 // default branch that cannot be read, only warns: state still records the project, and the next
 // deploy does not fail with "already exists".
-func (r *ResourcePostgresProject) UseFound(ctx context.Context, _ string, _ *PostgresProjectState, remote *PostgresProjectRemote) (*PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) UseFound(ctx context.Context, id string, config *PostgresProjectState, remote *PostgresProjectRemote) (*PostgresProjectRemote, error) {
 	if remote.Status == nil || remote.Status.DefaultBranch == "" {
 		return nil, nil
 	}
+	// Recorded before the wait, so a deploy that fails or is killed during it leaves the project tracked.
+	Progress(ctx, id, config, "waiting for its default branch to become ready")
 	name := remote.Status.DefaultBranch
 	branch, err := readBranch(ctx, r.client, name)
 	if err != nil {
