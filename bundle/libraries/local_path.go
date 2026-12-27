@@ -81,48 +81,93 @@ func IsLibraryLocal(dep string) bool {
 
 // IsEnvironmentDependencyLocal returns true if an environment spec dependency
 // should be interpreted as a local file rather than a package requirement or remote URI.
-// It differs from IsLibraryLocal only for values pip reads as a requirement, which are
-// not local files: a package spec with surrounding whitespace, a dotted name, an
-// environment marker or a space after a comma, and a Maven coordinate.
+// It differs from IsLibraryLocal for values pip reads as a requirement, which are not
+// local files (see [isRequirement]), and for a Maven coordinate.
 func IsEnvironmentDependencyLocal(dep string) bool {
 	if !IsLibraryLocal(dep) {
 		return false
 	}
 
 	dep = strings.TrimSpace(dep)
-	return !isPackage(dep) && !isMavenCoordinate(dep) && !isDottedRequirement(dep)
+	return !isPackage(dep) && !isMavenCoordinate(dep) && !isRequirement(dep)
 }
 
-// dottedRequirementRegex matches a requirement whose name has dots, such as ruamel.yaml or
-// zope.interface==6.0, with optional version specifiers separated by commas. Brackets are
-// left out: in a name with dots they are more likely a glob class (acme-1.0.tar.g[z]) than
-// extras.
-var dottedRequirementRegex = sync.OnceValue(func() *regexp.Regexp {
-	specifier := fmt.Sprintf(`(==|!=|<=|>=|~=|>|<)\s*%s(\.\*)?`, pep440Regex)
-	return regexp.MustCompile(fmt.Sprintf(`^[a-zA-Z0-9][a-zA-Z0-9._\-]*\s*(%s(\s*,\s*%s)*)?$`, specifier, specifier))
+// requirementNamePattern is a PEP 508 distribution name, such as ruamel.yaml.
+const requirementNamePattern = `[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?`
+
+// requirementExtrasPattern is a PEP 508 extras list, such as [security, socks].
+const requirementExtrasPattern = `\[\s*(?:` + requirementNamePattern + `(?:\s*,\s*` + requirementNamePattern + `)*)?\s*\]`
+
+// requirementRegex matches a PEP 508 requirement without a marker or URL: a name, optional
+// extras and optional version specifiers separated by commas, such as
+// zope.interface[test] >= 6.0, < 7 or pkg===2.0. A trailing comma is accepted, as
+// packageRegex does.
+var requirementRegex = sync.OnceValue(func() *regexp.Regexp {
+	specifier := `(?:===|==|!=|<=|>=|~=|<|>)\s*[A-Za-z0-9_.*+!-]+`
+	specifiers := specifier + `(?:\s*,\s*` + specifier + `)*\s*,?`
+	return regexp.MustCompile(`^(` + requirementNamePattern + `)\s*(` + requirementExtrasPattern + `)?\s*(?:` + specifiers + `|\(\s*` + specifiers + `\s*\))?$`)
 })
 
-// isDottedRequirement reports whether pip reads dep as a requirement although packageRegex
-// does not match it: a dotted name, also in a direct reference ("name @ URL"), an
-// environment marker ("; python_version >= '3.8'") or a space after a comma between
-// version specifiers. Like pip, it reads a name ending in a library or archive extension as
-// a file.
-func isDottedRequirement(dep string) bool {
+// directReferenceRegex matches a PEP 508 direct reference, name[extras] @ scheme:/...,
+// such as ruamel.yaml @ https://host/ruamel.yaml-0.18.tar.gz, pkg@file:///opt/pkg.whl or
+// pkg @ dbfs:/Volumes/pkg.whl.
+var directReferenceRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^` + requirementNamePattern + `\s*(?:` + requirementExtrasPattern + `)?\s*@\s*[A-Za-z][A-Za-z0-9+.-]*:/\S*$`)
+})
+
+// markerRegex matches the start of a PEP 508 environment marker: a marker variable, a
+// quoted string or a parenthesis, such as python_version >= '3.8' or 'linux' == sys_platform.
+var markerRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^\s*(?:[('"]|(?:python_version|python_full_version|os_name|sys_platform|platform_release|platform_system|platform_version|platform_machine|platform_python_implementation|implementation_name|implementation_version|extra)\b)`)
+})
+
+// isRequirement reports whether pip reads dep as a requirement rather than a local file.
+// Like pip, a direct reference ("name @ URL") is a requirement wherever the URL points; a
+// value with a path separator or a leading "." is a path, and so is a value that names a
+// library or archive file, whole or before an environment marker
+// ("; python_version >= '3.8'"). Anything else is a requirement if it parses as one. A
+// ";" that isn't followed by a marker is part of a path (dir;x/my.whl).
+func isRequirement(dep string) bool {
 	spec, marker, hasMarker := strings.Cut(dep, ";")
 	if hasMarker && strings.TrimSpace(marker) == "" {
 		return false
 	}
 	spec = strings.TrimSpace(spec)
-	// A direct reference ("ruamel.yaml @ https://host/ruamel.yaml-0.18.tar.gz") is a
-	// requirement whatever the URL ends in.
-	if name, ref, ok := strings.Cut(spec, " @ "); ok {
-		name = strings.TrimSpace(name)
-		return (packageRegex.MatchString(name) || dottedRequirementRegex().MatchString(name)) && isRemoteStorageScheme(strings.TrimSpace(ref))
+	if directReferenceRegex().MatchString(spec) {
+		return true
 	}
-	if hasLibraryFileExtension(spec) {
+	path := dep
+	if hasMarker && markerRegex().MatchString(marker) {
+		path = spec
+	}
+	if strings.ContainsAny(path, `/\`) || strings.HasPrefix(path, ".") {
 		return false
 	}
-	return packageRegex.MatchString(spec) || dottedRequirementRegex().MatchString(spec)
+	for _, v := range []string{spec, dep} {
+		if name, _ := patchwheel.SplitWheelExtras(v); hasLibraryFileExtension(name) {
+			return false
+		}
+	}
+	m := requirementRegex().FindStringSubmatch(spec)
+	if m == nil {
+		return false
+	}
+	return m[2] == "" || !endsInPartialLibraryExtension(m[1])
+}
+
+// endsInPartialLibraryExtension reports whether name ends in the start of a library or
+// archive extension, as a glob such as dist.tar.g[z] or my_lib.wh[l] does; its brackets
+// are a glob class, not extras.
+func endsInPartialLibraryExtension(name string) bool {
+	lower := strings.ToLower(name)
+	for _, ext := range libraryFileExtensions {
+		for i := 2; i < len(ext); i++ {
+			if strings.HasSuffix(lower, ext[:i]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mavenCoordinateRegex matches groupId:artifactId[:packaging[:classifier]]:version,

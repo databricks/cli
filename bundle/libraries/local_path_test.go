@@ -259,6 +259,82 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			path:     "my.lib @ ./dist/my.lib-0.1-py3-none-any.whl",
 			expected: true,
 		},
+		{
+			path:     "dir;x/my.lib-0.1-py3-none-any.whl",
+			expected: true,
+		},
+		{
+			path:     "dir;x/*.whl",
+			expected: true,
+		},
+		{
+			path:     "a;b-0.1.tar.gz",
+			expected: true,
+		},
+		{
+			path:     "pkg[a] >= 1, < 2",
+			expected: false,
+		},
+		{
+			path:     "zope.interface[test]",
+			expected: false,
+		},
+		{
+			path:     "zope.interface[test]==6.0",
+			expected: false,
+		},
+		{
+			path:     "ruamel.yaml===0.17.21",
+			expected: false,
+		},
+		{
+			path:     "pkg (>=1.0, <2.0)",
+			expected: false,
+		},
+		{
+			path:     "ruamel.yaml@https://example.com/ruamel.yaml-0.18.tar.gz",
+			expected: false,
+		},
+		{
+			path:     "ruamel.yaml @ HTTPS://example.com/ruamel.yaml-0.18.tar.gz",
+			expected: false,
+		},
+		{
+			path:     "pkg @ file:///opt/wheels/pkg-1.0-py3-none-any.whl",
+			expected: false,
+		},
+		{
+			path:     "my.lib @ dbfs:/Volumes/main/default/wheels/my.lib-1.0-py3-none-any.whl",
+			expected: false,
+		},
+		{
+			path:     "dist.tar.g[z]",
+			expected: true,
+		},
+		{
+			path:     "my_lib.wh[l]",
+			expected: true,
+		},
+		{
+			path:     "acme.x-3d[full]",
+			expected: false,
+		},
+		{
+			path:     "acme.x-3d[a] >= 1, < 2",
+			expected: false,
+		},
+		{
+			path:     "ruamel.yaml>=1.0,",
+			expected: false,
+		},
+		{
+			path:     "requests>=2; platform_version == '10.0/abc'",
+			expected: false,
+		},
+		{
+			path:     "dir;python_version/x.whl",
+			expected: true,
+		},
 
 		// Anything else is classified as IsLibraryLocal does.
 		{
