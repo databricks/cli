@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -36,7 +37,7 @@ func TestReadingAFieldOfAnotherGroup(t *testing.T) {
 	writeRules(t, dir, "a.go", "//spec:default workspace.file_path\nfunc f() string { return \"\" }\n")
 	writeRules(t, dir, "b.go", "//spec:check bundle.name\nfunc g(workspaceFilePath string) diag.Diagnostics { return nil }\n")
 	_, err := generate(dir)
-	assert.ErrorContains(t, err, "reads workspace.file_path, which the rules of a.go write")
+	assert.ErrorContains(t, err, "reads workspace.file_path, which the rules of a.go write; name both groups in //spec:sequence")
 }
 
 func TestGenerateErrors(t *testing.T) {
@@ -110,4 +111,51 @@ func f(readFile string) any { return readFile }
 	assert.Contains(t, string(src), `		if e0.DashboardConfig.SerializedDashboard == nil {
 			effReadFile := effect1(&effs, false, readFile, val(e0.FilePath))
 			effReadFile.start()`)
+}
+
+// The //spec:sequence of the rules is the order initialize calls the groups in: the generator
+// checks reads across groups by it.
+func TestSequenceIsTheOrderOfInitialize(t *testing.T) {
+	_, _, seq, err := parseRules(filepath.Join("..", "..", "config", "rules"))
+	require.NoError(t, err)
+	src, err := os.ReadFile(filepath.Join("..", "..", "phases", "initialize.go"))
+	require.NoError(t, err)
+	var called []string
+	for _, m := range regexp.MustCompile(`RulesStep\("rules\.(\w+)"`).FindAllStringSubmatch(string(src), -1) {
+		called = append(called, m[1])
+	}
+	assert.Equal(t, called, []string(seq))
+}
+
+// A default waits for its effect inside its guard: a current user that is set is not read, and
+// the effect starts early only when it is not set.
+func TestEffectOfADefaultStartsOnlyWhenTheFieldIsNotSet(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "user.go", `//spec:effect
+func readUser(ctx context.Context) (*config.User, error) { return nil, nil }
+
+//spec:default workspace.current_user
+func f(readUser *config.User) *config.User { return readUser }
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), `	effReadUser := effect1(&effs, false, readUser, val(ctx))
+	if r.Workspace.CurrentUser == nil {
+		effReadUser.start()
+	}`)
+	assert.Contains(t, string(src), `	if r.Workspace.CurrentUser == nil {
+		effReadUser.start()
+		argReadUser, err := effReadUser.get()`)
+}
+
+// @raw of a field that is not a string, read into a string, is the reference written there.
+func TestRawOfABoolFieldIsItsReference(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "auth.go", `//spec:check workspace.azure_use_msi
+//spec:arg raw value@raw
+func f(raw string) diag.Diagnostics { return nil }
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), `rawWorkspaceAzureUseMsiRef := r.ReferenceAt(structpath.NewPath(nil, "workspace", "azure_use_msi"))`)
 }

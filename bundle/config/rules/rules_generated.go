@@ -84,64 +84,26 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		b.WorktreeRoot = worktree(argWorktreeRoot)
 	}
 
-	// set bundle.git.actual_branch: actualBranch
+	// set bundle.git: gitConfig
 	{
 		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.ActualBranch = actualBranch(argGitDetails)
-	}
-
-	// default bundle.git.branch: defaultBranch
-	if r.Bundle.Git.Branch == "" {
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.Branch = defaultBranch(argGitDetails)
-	}
-
-	// default bundle.git.commit: defaultCommit
-	if r.Bundle.Git.Commit == "" {
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.Commit = defaultCommit(argGitDetails)
-	}
-
-	// default bundle.git.origin_url: defaultOriginURL
-	if r.Bundle.Git.OriginURL == "" {
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.OriginURL = defaultOriginURL(argGitDetails)
-	}
-
-	// set bundle.git.bundle_root_path: bundleRootPath
-	{
 		effWorktreeRoot.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
 		argWorktreeRoot, err := effWorktreeRoot.get()
 		if err != nil {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		v, d := bundleRootPath(argWorktreeRoot, b.BundleRoot)
+		v, d := gitConfig(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
 		diags = diags.Extend(located(r, d))
 		if d.HasError() {
 			return diags
 		}
-		r.Bundle.Git.BundleRootPath = v
+		r.Bundle.Git = v
 	}
 	return diags
 }
@@ -239,7 +201,7 @@ func Interpolation(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// ManagedFields applies the rules of managed_fields.go, each after the values it reads.
+// ManagedFields applies the rules of managed_fields.go, star_keys.go, each after the values it reads.
 func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -323,6 +285,22 @@ func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), d))
 		}
 	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources: noStarInResourceKey
+	if d := noStarInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
+		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// output Telemetry.ResourceKeyHasStar
+	if v, ok := resourceKeyHasStar(r.Resources); ok {
+		b.Telemetry.ResourceKeyHasStar = v
+	}
 	return diags
 }
 
@@ -334,6 +312,36 @@ func Permissions(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check sharedRootPermissions
 	diags = diags.Extend(sharedRootPermissions(rawWorkspaceRootPath, r.Permissions))
+	return diags
+}
+
+// PipelineDevelopment applies the rules of pipeline_development.go, each after the values it reads.
+func PipelineDevelopment(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// check resources.pipelines.*.development: pipelineDevelopmentDeprecated
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := pipelineDevelopmentDeprecated(e0.CreatePipeline.Development, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "pipelines", k0, "development"))) > 0, r.Presets.PipelinesDevelopment); len(d) > 0 {
+			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "pipelines", k0, "development"), d))
+		}
+	}
+	return diags
+}
+
+// ResourceKeys applies the rules of resource_keys.go, each after the values it reads.
+func ResourceKeys(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// check resources: noPathSyntaxInResourceKey
+	if d := noPathSyntaxInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
+		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
+	}
 	return diags
 }
 
@@ -430,64 +438,26 @@ func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		b.WorktreeRoot = worktree(argWorktreeRoot)
 	}
 
-	// set bundle.git.actual_branch: actualBranch
+	// set bundle.git: gitConfig
 	{
 		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.ActualBranch = actualBranch(argGitDetails)
-	}
-
-	// default bundle.git.branch: defaultBranch
-	if r.Bundle.Git.Branch == "" {
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.Branch = defaultBranch(argGitDetails)
-	}
-
-	// default bundle.git.commit: defaultCommit
-	if r.Bundle.Git.Commit == "" {
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.Commit = defaultCommit(argGitDetails)
-	}
-
-	// default bundle.git.origin_url: defaultOriginURL
-	if r.Bundle.Git.OriginURL == "" {
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.OriginURL = defaultOriginURL(argGitDetails)
-	}
-
-	// set bundle.git.bundle_root_path: bundleRootPath
-	{
 		effWorktreeRoot.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
 		argWorktreeRoot, err := effWorktreeRoot.get()
 		if err != nil {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		v, d := bundleRootPath(argWorktreeRoot, b.BundleRoot)
+		v, d := gitConfig(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
 		diags = diags.Extend(located(r, d))
 		if d.HasError() {
 			return diags
 		}
-		r.Bundle.Git.BundleRootPath = v
+		r.Bundle.Git = v
 	}
 
 	// let syncModeChoice
