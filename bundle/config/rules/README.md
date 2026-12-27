@@ -60,16 +60,22 @@ presets, `resources.go` for the other rules of resources.
 | `//spec:rewrite <path>` | when the field is set (always, with a `valuePresent` parameter) | `T`, or `T, bool` (false: not set), or `T, diag.Diagnostics` |
 | `//spec:set <path>` | always: the field is the CLI's | as for a rewrite |
 | `//spec:check <path>` | for the field, set or not; without a path, once, and its diagnostics stay as they are | `diag.Diagnostics` |
-| `//spec:let` | once; its value is named by the function | `T`, or `T, diag.Diagnostics` |
-| `//spec:effect` | only if a rule that runs needs it; see Effects | `T, error` |
 | `//spec:output <Bundle field> [<path>]` | once, or for each entry of the path; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
+
+A function without a kind directive that a rule names as a parameter is a let or an effect, named
+by the function and computed once for the rules that need it. One that returns `T, error` is an
+effect (see Effects); one that returns `T` or `T, diag.Diagnostics` is a let. Its own parameters
+are bound like a rule's, and `//spec:arg` lines go in its doc comment. A `//spec:arg` for a
+parameter reads the field even if a function has that name, and a function named like a field
+(`presets`) is an error: rename it.
 
 `//spec:disable <command>, ...` skips the rule in those commands (`b.Command`, the name of the
 command; "destroy" for each one that destroys a bundle): the checks of what a command that only
 reads or removes a deployment need not deploy.
 
 The generator is strict: a `//spec:` comment outside the doc comment of a function (other than a
-table line or an entry), a doc comment with directives but no kind, an unknown directive and two
+table line or an entry), a doc comment with directives on a function that is neither a rule nor
+named by one, an unknown directive and two
 rules that do the same are errors. A rule function without directives is a plain function, which
 the linter reports when nothing calls it.
 
@@ -125,5 +131,5 @@ at the rule that waited for it. The function waits for every effect it started b
 
 An effect whose arguments are fields below a map or a list is created for each entry, inside the
 guard of the rule that needs it (a file read per dashboard). An effect runs in the background, so
-it must not read configuration that the rules write: it takes what it reads as arguments. `//spec:effect sync` runs it on the goroutine of the rules
-instead, where it first starts (the workspace client, which reads the whole workspace section).
+it must not read configuration that the rules write: it takes what it reads as arguments.
+`//spec:effect sync` runs it on the goroutine of the rules instead, where it first starts (the workspace client, which reads the whole workspace section).

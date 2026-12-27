@@ -148,9 +148,20 @@ func TestGenerateErrors(t *testing.T) {
 			err:  "reads its own field workspace.root_path; use value",
 		},
 		{
-			name: "let with a path",
-			src:  "//spec:let workspace.root_path\nfunc f() string { return \"\" }\n",
-			err:  "//spec:let takes no path",
+			name: "a let directive",
+			src:  "//spec:let\nfunc f() string { return \"\" }\n",
+			err:  "//spec:let is inferred",
+		},
+		{
+			name: "an effect with a path",
+			src:  "//spec:effect workspace.root_path\nfunc f() (string, error) { return \"\", nil }\n",
+			err:  "//spec:effect takes sync only",
+		},
+		{
+			name: "a function and a field of one name",
+			src: "func presets() string { return \"\" }\n\n" +
+				"//spec:default workspace.file_path\nfunc f(presets string) string { return presets }\n",
+			err: "a parameter presets names both this function and presets: rename the function",
 		},
 		{
 			name: "two args for one parameter",
@@ -182,7 +193,7 @@ func TestGenerateErrors(t *testing.T) {
 		{
 			name: "directives without a kind",
 			src:  "//spec:disable destroy\nfunc f() string { return \"\" }\n",
-			err:  "//spec: directives without a kind directive",
+			err:  "//spec: directives without a kind directive, and no rule names it as a parameter",
 		},
 		{
 			name: "an unknown directive",
@@ -207,8 +218,7 @@ func TestGenerateErrors(t *testing.T) {
 // rule that needs it: a dashboard whose serialized_dashboard is written reads no file.
 func TestPerEntryEffectIsCreatedInsideTheGuard(t *testing.T) {
 	dir := t.TempDir()
-	writeRules(t, dir, "dashboards.go", `//spec:effect
-//spec:arg filePath resources.dashboards.*.file_path
+	writeRules(t, dir, "dashboards.go", `//spec:arg filePath resources.dashboards.*.file_path
 func readFile(filePath string) (string, error) { return "", nil }
 
 //spec:default resources.dashboards.*.serialized_dashboard
@@ -247,8 +257,7 @@ func TestInitializeCallsTheStagesInOrder(t *testing.T) {
 // the effect starts early only when it is not set.
 func TestEffectOfADefaultStartsOnlyWhenTheFieldIsNotSet(t *testing.T) {
 	dir := t.TempDir()
-	writeRules(t, dir, "user.go", `//spec:effect
-func readUser(ctx context.Context) (*config.User, error) { return nil, nil }
+	writeRules(t, dir, "user.go", `func readUser(ctx context.Context) (*config.User, error) { return nil, nil }
 
 //spec:default workspace.current_user
 func f(readUser *config.User) *config.User { return readUser }
@@ -262,6 +271,24 @@ func f(readUser *config.User) *config.User { return readUser }
 	assert.Contains(t, string(src), `	if r.Workspace.CurrentUser == nil {
 		effReadUser.start()
 		argReadUser, err := effReadUser.get()`)
+}
+
+// A function a rule names is a let if it returns no error: it is computed once, before the rule.
+// A //spec:arg for the parameter reads the field, not the function.
+func TestFunctionNamedByAParameterIsALet(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "paths.go", `func prefix(bundleName string) string { return bundleName }
+
+func target() string { return "" }
+
+//spec:default workspace.file_path
+//spec:arg target bundle.target
+func f(prefix, target string) string { return prefix + target }
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), "prefix(")
+	assert.NotContains(t, string(src), "target()")
 }
 
 // @raw of a field that is not a string, read into a string, is the reference written there.
