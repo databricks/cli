@@ -28,6 +28,135 @@ func Artifacts(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
+// EntryChecks applies the rules of entry_checks.go, each after the values it reads.
+func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+	rawWorkspaceAccountId := r.Workspace.AccountID
+	rawWorkspaceAuthType := r.Workspace.AuthType
+	rawWorkspaceAzureClientId := r.Workspace.AzureClientID
+	rawWorkspaceAzureEnvironment := r.Workspace.AzureEnvironment
+	rawWorkspaceAzureLoginAppId := r.Workspace.AzureLoginAppID
+	rawWorkspaceAzureTenantId := r.Workspace.AzureTenantID
+	rawWorkspaceAzureUseMsiRef := r.ReferenceAt(structpath.NewPath(nil, "workspace", "azure_use_msi"))
+	rawWorkspaceClientId := r.Workspace.ClientID
+	rawWorkspaceGoogleServiceAccount := r.Workspace.GoogleServiceAccount
+	rawWorkspaceHost := r.Workspace.Host
+	rawWorkspaceMetadataServiceUrl := r.Workspace.MetadataServiceURL
+	rawWorkspaceProfile := r.Workspace.Profile
+	rawWorkspaceWorkspaceId := r.Workspace.WorkspaceID
+
+	// check resources: rejectInternalResources
+	if d := rejectInternalResources(r.Resources); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check allResourcesHaveValues
+	diags = diags.Extend(allResourcesHaveValues(r.Resources, b.Config))
+	if diags.HasError() {
+		return diags
+	}
+
+	// check workspace.host: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceHost, structpath.NewPath(nil, "workspace", "host")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "host"), d))
+	}
+
+	// check workspace.profile: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceProfile, structpath.NewPath(nil, "workspace", "profile")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "profile"), d))
+	}
+
+	// check workspace.auth_type: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceAuthType, structpath.NewPath(nil, "workspace", "auth_type")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "auth_type"), d))
+	}
+
+	// check workspace.metadata_service_url: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceMetadataServiceUrl, structpath.NewPath(nil, "workspace", "metadata_service_url")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "metadata_service_url"), d))
+	}
+
+	// check workspace.client_id: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceClientId, structpath.NewPath(nil, "workspace", "client_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "client_id"), d))
+	}
+
+	// check workspace.google_service_account: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceGoogleServiceAccount, structpath.NewPath(nil, "workspace", "google_service_account")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "google_service_account"), d))
+	}
+
+	// check workspace.azure_use_msi: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceAzureUseMsiRef, structpath.NewPath(nil, "workspace", "azure_use_msi")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_use_msi"), d))
+	}
+
+	// check workspace.azure_client_id: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceAzureClientId, structpath.NewPath(nil, "workspace", "azure_client_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_client_id"), d))
+	}
+
+	// check workspace.azure_tenant_id: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceAzureTenantId, structpath.NewPath(nil, "workspace", "azure_tenant_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_tenant_id"), d))
+	}
+
+	// check workspace.azure_environment: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceAzureEnvironment, structpath.NewPath(nil, "workspace", "azure_environment")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_environment"), d))
+	}
+
+	// check workspace.azure_login_app_id: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceAzureLoginAppId, structpath.NewPath(nil, "workspace", "azure_login_app_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_login_app_id"), d))
+	}
+
+	// check workspace.account_id: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceAccountId, structpath.NewPath(nil, "workspace", "account_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "account_id"), d))
+	}
+
+	// check workspace.workspace_id: noInterpolationInAuthField
+	if d := noInterpolationInAuthField(rawWorkspaceWorkspaceId, structpath.NewPath(nil, "workspace", "workspace_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "workspace_id"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check bundle.name: noInterpolationInBundleName
+	if d := noInterpolationInBundleName(r.Bundle.Name); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "name"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check bundle.terraform: terraformDeprecated
+	if d := terraformDeprecated(r.Bundle.Terraform, b.Config); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "terraform"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check bundle.engine: engineSetting
+	if d := engineSetting(r.Bundle.Engine, r.GetLocationOf(structpath.NewPath(nil, "bundle", "engine")), b.AllowTerraformEngineConfig); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check scriptChecks
+	diags = diags.Extend(scriptChecks(r.Scripts, b.Config))
+	return diags
+}
+
 // Git applies the rules of git.go, each after the values it reads.
 func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
@@ -104,99 +233,6 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			return diags
 		}
 		r.Bundle.Git = v
-	}
-	return diags
-}
-
-// Interpolation applies the rules of interpolation.go, each after the values it reads.
-func Interpolation(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-	rawWorkspaceAccountId := r.Workspace.AccountID
-	rawWorkspaceAuthType := r.Workspace.AuthType
-	rawWorkspaceAzureClientId := r.Workspace.AzureClientID
-	rawWorkspaceAzureEnvironment := r.Workspace.AzureEnvironment
-	rawWorkspaceAzureLoginAppId := r.Workspace.AzureLoginAppID
-	rawWorkspaceAzureTenantId := r.Workspace.AzureTenantID
-	rawWorkspaceAzureUseMsiRef := r.ReferenceAt(structpath.NewPath(nil, "workspace", "azure_use_msi"))
-	rawWorkspaceClientId := r.Workspace.ClientID
-	rawWorkspaceGoogleServiceAccount := r.Workspace.GoogleServiceAccount
-	rawWorkspaceHost := r.Workspace.Host
-	rawWorkspaceMetadataServiceUrl := r.Workspace.MetadataServiceURL
-	rawWorkspaceProfile := r.Workspace.Profile
-	rawWorkspaceWorkspaceId := r.Workspace.WorkspaceID
-
-	// check workspace.host: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceHost, structpath.NewPath(nil, "workspace", "host")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "host"), d))
-	}
-
-	// check workspace.profile: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceProfile, structpath.NewPath(nil, "workspace", "profile")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "profile"), d))
-	}
-
-	// check workspace.auth_type: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAuthType, structpath.NewPath(nil, "workspace", "auth_type")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "auth_type"), d))
-	}
-
-	// check workspace.metadata_service_url: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceMetadataServiceUrl, structpath.NewPath(nil, "workspace", "metadata_service_url")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "metadata_service_url"), d))
-	}
-
-	// check workspace.client_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceClientId, structpath.NewPath(nil, "workspace", "client_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "client_id"), d))
-	}
-
-	// check workspace.google_service_account: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceGoogleServiceAccount, structpath.NewPath(nil, "workspace", "google_service_account")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "google_service_account"), d))
-	}
-
-	// check workspace.azure_use_msi: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureUseMsiRef, structpath.NewPath(nil, "workspace", "azure_use_msi")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_use_msi"), d))
-	}
-
-	// check workspace.azure_client_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureClientId, structpath.NewPath(nil, "workspace", "azure_client_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_client_id"), d))
-	}
-
-	// check workspace.azure_tenant_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureTenantId, structpath.NewPath(nil, "workspace", "azure_tenant_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_tenant_id"), d))
-	}
-
-	// check workspace.azure_environment: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureEnvironment, structpath.NewPath(nil, "workspace", "azure_environment")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_environment"), d))
-	}
-
-	// check workspace.azure_login_app_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAzureLoginAppId, structpath.NewPath(nil, "workspace", "azure_login_app_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_login_app_id"), d))
-	}
-
-	// check workspace.account_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceAccountId, structpath.NewPath(nil, "workspace", "account_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "account_id"), d))
-	}
-
-	// check workspace.workspace_id: noInterpolationInAuthField
-	if d := noInterpolationInAuthField(rawWorkspaceWorkspaceId, structpath.NewPath(nil, "workspace", "workspace_id")); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "workspace_id"), d))
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check bundle.name: noInterpolationInBundleName
-	if d := noInterpolationInBundleName(r.Bundle.Name); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "name"), d))
 	}
 	return diags
 }
@@ -353,6 +389,71 @@ func Select(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	if v, ok := selectUsed(b.Select); ok {
 		b.Telemetry.SelectUsed = v
 	}
+	return diags
+}
+
+// Sync applies the rules of sync.go, each after the values it reads.
+func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+	rawSyncExclude := r.Sync.Exclude
+	rawSyncInclude := r.Sync.Include
+	rawSyncPaths := r.Sync.Paths
+	rawSyncPathsRef := r.ReferenceAt(structpath.NewPath(nil, "sync", "paths"))
+
+	// let bundleRelativeInclude
+	letBundleRelativeInclude, d := bundleRelativeInclude(rawSyncInclude, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// let bundleRelativeExclude
+	letBundleRelativeExclude, d := bundleRelativeExclude(rawSyncExclude, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// default sync.paths: defaultSyncPaths
+	if r.Sync.Paths == nil {
+		r.Sync.Paths = defaultSyncPaths(rawSyncPathsRef)
+	}
+
+	// let bundleRelativePaths
+	letBundleRelativePaths, d := bundleRelativePaths(r.Sync.Paths, rawSyncPaths, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// let syncRootOf
+	letSyncRootOf, d := syncRootOf(letBundleRelativePaths, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// rewrite sync.paths: pathsRelativeToSyncRoot
+	if r.Sync.Paths != nil {
+		r.Sync.Paths = pathsRelativeToSyncRoot(letBundleRelativePaths, letSyncRootOf)
+	}
+
+	// rewrite sync.include: includeRelativeToSyncRoot
+	if r.Sync.Include != nil {
+		r.Sync.Include = includeRelativeToSyncRoot(letBundleRelativeInclude, letSyncRootOf)
+	}
+
+	// rewrite sync.exclude: excludeRelativeToSyncRoot
+	if r.Sync.Exclude != nil {
+		r.Sync.Exclude = excludeRelativeToSyncRoot(letBundleRelativeExclude, letSyncRootOf)
+	}
+
+	// output SyncRoot
+	b.SyncRoot = syncRootFS(letSyncRootOf)
+
+	// output SyncRootPath
+	b.SyncRootPath = syncRootPathOf(letSyncRootOf)
 	return diags
 }
 
