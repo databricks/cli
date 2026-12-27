@@ -738,9 +738,10 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 }
 
 // pendingResource is a fake resource whose create reports it pending when pending is set, and
-// whose reads count and report it ready.
+// whose reads count and report it ready, or failed when failed is set.
 type pendingResource struct {
 	pending bool
+	failed  bool
 	reads   int
 }
 
@@ -768,7 +769,10 @@ func (*pendingResource) DoUpdate(ctx context.Context, id string, newState *empty
 	return nil, nil
 }
 
-func (*pendingResource) Status(ctx context.Context, remote *emptyIDState) (dresources.ResourceStatus, error) {
+func (r *pendingResource) Status(ctx context.Context, remote *emptyIDState) (dresources.ResourceStatus, error) {
+	if r.failed {
+		return dresources.StatusFailed, errors.New("it failed")
+	}
 	return dresources.StatusReady, nil
 }
 
@@ -788,6 +792,29 @@ func TestCreateReadsOnlyWhenPending(t *testing.T) {
 				want = 1
 			}
 			assert.Equal(t, want, r.reads)
+		})
+	}
+}
+
+// An update of a resource the plan found settling waits for it, even when DoUpdate did not report
+// it pending, so a failed resource fails its entry and its dependents.
+func TestUpdateWaitsWhenSettling(t *testing.T) {
+	for _, settling := range []bool{false, true} {
+		t.Run(fmt.Sprintf("settling=%v", settling), func(t *testing.T) {
+			r := &pendingResource{failed: true}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+			entry := &deployplan.PlanEntry{Action: deployplan.Update, Settling: settling}
+			err = d.Update(t.Context(), db, "id", &emptyIDState{Name: "foo"}, entry)
+			if settling {
+				assert.ErrorContains(t, err, "it failed")
+			} else {
+				assert.NoError(t, err)
+			}
 		})
 	}
 }

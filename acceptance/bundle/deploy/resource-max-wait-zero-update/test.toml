@@ -1,0 +1,7 @@
+# The cap is read by the direct engine only.
+
+RecordRequests = true
+
+# The fake server stops a cluster or a warehouse at once, so the wait after a stop shows up only as
+# the GET that polls it: that GET is what proves whether the update waited.
+Ignore = [".databricks", "databricks.yml"]

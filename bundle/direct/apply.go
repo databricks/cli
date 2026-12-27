@@ -272,7 +272,9 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return p.err
 	}
 
-	if !pending {
+	// Also when the plan found the resource settling: a failed one then fails this entry and its
+	// dependents, though the update itself did not leave it pending.
+	if !pending && !planEntry.Settling {
 		return nil
 	}
 	return d.waitAfterUpdate(ctx, id, remoteState)
@@ -336,7 +338,8 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
 	}
 
-	if !pending {
+	// See Update.
+	if !pending && !planEntry.Settling {
 		return nil
 	}
 	return d.waitAfterUpdate(ctx, newID, remoteState)

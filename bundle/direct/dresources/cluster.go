@@ -401,11 +401,14 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 	}
 	// The update is applied: a failed wait must not send it again.
 	Progress(ctx, id, config, "waiting for it to reach its lifecycle state")
-	_, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
-		if desiredStarted {
-			return r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
-		}
-		return r.client.Clusters.WaitGetClusterTerminated(ctx, id, clusterWaitTimeout, nil)
+	_, _, err = WaitCapped(ctx, "update of resources."+ResourceKey(ctx), func(ctx context.Context) (struct{}, error) {
+		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
+			if desiredStarted {
+				return r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
+			}
+			return r.client.Clusters.WaitGetClusterTerminated(ctx, id, clusterWaitTimeout, nil)
+		})
+		return struct{}{}, err
 	})
 	return nil, err
 }
