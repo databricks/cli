@@ -42,7 +42,7 @@ func (m *capturePipelineDependencies) Apply(ctx context.Context, b *bundle.Bundl
 			continue
 		}
 		node := "resources.pipelines." + key
-		// validate.NoPathSyntaxInResourceKey reports a key that does not parse, such as "p[x]".
+		// The resource key rules (bundle/config/rules/resource_keys.go) report a key that does not parse, such as "p[x]".
 		if _, err := structpath.ParsePath(node); err != nil {
 			continue
 		}
@@ -118,7 +118,7 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 				if err != nil {
 					continue
 				}
-				// validate.NoPathSyntaxInResourceKey reports a key that does not parse, such as "p[x]".
+				// The resource key rules (bundle/config/rules/resource_keys.go) report a key that does not parse, such as "p[x]".
 				if _, err := structpath.ParsePath(target); err != nil {
 					continue
 				}

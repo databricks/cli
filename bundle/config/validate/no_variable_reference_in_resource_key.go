@@ -13,6 +13,9 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
+// RenameResourceKeyDetail tells the user how to rename a resource key that is not allowed.
+const RenameResourceKeyDetail = "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."
+
 type noVariableReferenceInResourceKey struct{}
 
 // NoVariableReferenceInResourceKey validates that no resource key contains a variable reference.

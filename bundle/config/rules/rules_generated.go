@@ -84,64 +84,26 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		b.WorktreeRoot = worktree(argWorktreeRoot)
 	}
 
-	// set bundle.git.actual_branch: actualBranch
+	// set bundle.git: gitConfig
 	{
 		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.ActualBranch = actualBranch(argGitDetails)
-	}
-
-	// default bundle.git.branch: defaultBranch
-	if r.Bundle.Git.Branch == "" {
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.Branch = defaultBranch(argGitDetails)
-	}
-
-	// default bundle.git.commit: defaultCommit
-	if r.Bundle.Git.Commit == "" {
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.Commit = defaultCommit(argGitDetails)
-	}
-
-	// default bundle.git.origin_url: defaultOriginURL
-	if r.Bundle.Git.OriginURL == "" {
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		r.Bundle.Git.OriginURL = defaultOriginURL(argGitDetails)
-	}
-
-	// set bundle.git.bundle_root_path: bundleRootPath
-	{
 		effWorktreeRoot.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
 		argWorktreeRoot, err := effWorktreeRoot.get()
 		if err != nil {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		v, d := bundleRootPath(argWorktreeRoot, b.BundleRoot)
-		diags = diags.Extend(d)
+		v, d := gitConfig(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
+		diags = diags.Extend(located(r, d))
 		if d.HasError() {
 			return diags
 		}
-		r.Bundle.Git.BundleRootPath = v
+		r.Bundle.Git = v
 	}
 	return diags
 }
@@ -239,7 +201,7 @@ func Interpolation(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// ManagedFields applies the rules of managed_fields.go, each after the values it reads.
+// ManagedFields applies the rules of managed_fields.go, star_keys.go, each after the values it reads.
 func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -323,6 +285,22 @@ func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), d))
 		}
 	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources: noStarInResourceKey
+	if d := noStarInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
+		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// output Telemetry.ResourceKeyHasStar
+	if v, ok := resourceKeyHasStar(r.Resources); ok {
+		b.Telemetry.ResourceKeyHasStar = v
+	}
 	return diags
 }
 
@@ -337,6 +315,36 @@ func Permissions(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
+// PipelineDevelopment applies the rules of pipeline_development.go, each after the values it reads.
+func PipelineDevelopment(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// check resources.pipelines.*.development: pipelineDevelopmentDeprecated
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := pipelineDevelopmentDeprecated(e0.CreatePipeline.Development, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "pipelines", k0, "development"))) > 0, r.Presets.PipelinesDevelopment); len(d) > 0 {
+			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "pipelines", k0, "development"), d))
+		}
+	}
+	return diags
+}
+
+// ResourceKeys applies the rules of resource_keys.go, each after the values it reads.
+func ResourceKeys(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// check resources: noPathSyntaxInResourceKey
+	if d := noPathSyntaxInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
+		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
+	}
+	return diags
+}
+
 // Select applies the rules of select.go, each after the values it reads.
 func Select(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
@@ -348,14 +356,16 @@ func Select(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// Workspace applies the rules of workspace.go, each after the values it reads.
+// Workspace applies the rules of current_user.go, git.go, sync_mode.go, workspace.go, each after the values it reads.
 func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
 	var effs effects
 	defer effs.wait()
 	rawWorkspaceCurrentUser := r.Workspace.CurrentUser
+	rawWorkspaceFilePath := r.Workspace.FilePath
 	rawWorkspaceRootPath := r.Workspace.RootPath
+	rawWorkspaceSyncMode := r.Workspace.SyncMode
 
 	// effect workspaceClient
 	effWorkspaceClient := effect2(&effs, true, workspaceClient, val(ctx), val(b))
@@ -366,19 +376,13 @@ func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		effCurrentUser.start()
 	}
 
-	// rewrite workspace.sync_mode: syncModeForTests
-	if v, ok := syncModeForTests(ctx, r.Workspace.SyncMode, r.Workspace.SyncMode != ""); ok {
-		r.Workspace.SyncMode = v
-	} else {
-		r.Workspace.SyncMode = ""
-	}
+	// effect gitDetails
+	effGitDetails := effect3(&effs, false, gitDetails, val(ctx), val(b), effWorkspaceClient)
+	effGitDetails.start()
 
-	// let immutableFolder
-	var immutableFolderExperimentalImmutableFolder *bool
-	if r.Experimental != nil {
-		immutableFolderExperimentalImmutableFolder = r.Experimental.ImmutableFolder
-	}
-	letImmutableFolder := immutableFolder(r.Workspace.SyncMode, immutableFolderExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment)
+	// effect worktreeRoot
+	effWorktreeRoot := effect2(&effs, false, worktreeRoot, effGitDetails, val(b.SyncRoot))
+	effWorktreeRoot.start()
 
 	// default workspace.current_user: defaultCurrentUser
 	if r.Workspace.CurrentUser == nil {
@@ -396,10 +400,89 @@ func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		b.Tagging = v
 	}
 
+	// check gitWarning
+	{
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		diags = diags.Extend(gitWarning(argGitDetails))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// output InGitRepo
+	{
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		if v, ok := inGitRepo(argGitDetails); ok {
+			b.InGitRepo = v
+		}
+	}
+
+	// output WorktreeRoot
+	{
+		effWorktreeRoot.start()
+		argWorktreeRoot, err := effWorktreeRoot.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		b.WorktreeRoot = worktree(argWorktreeRoot)
+	}
+
+	// set bundle.git: gitConfig
+	{
+		effGitDetails.start()
+		effWorktreeRoot.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		argWorktreeRoot, err := effWorktreeRoot.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		v, d := gitConfig(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
+		diags = diags.Extend(located(r, d))
+		if d.HasError() {
+			return diags
+		}
+		r.Bundle.Git = v
+	}
+
+	// let syncModeChoice
+	var syncModeChoiceExperimentalImmutableFolder *bool
+	if r.Experimental != nil {
+		syncModeChoiceExperimentalImmutableFolder = r.Experimental.ImmutableFolder
+	}
+	letSyncModeChoice, d := syncModeChoice(ctx, rawWorkspaceSyncMode, syncModeChoiceExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment, r.Bundle.Mode, b.SyncRootPath, rawWorkspaceFilePath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// set workspace.sync_mode: syncMode
+	r.Workspace.SyncMode = syncMode(ctx, letSyncModeChoice)
+
+	// output Telemetry.SourceLinkedSetForNonDevelopment
+	if v, ok := sourceLinkedTelemetry(letSyncModeChoice); ok {
+		b.Telemetry.SourceLinkedSetForNonDevelopment = v
+	}
+
 	// default workspace.root_path: defaultRootPath
 	if r.Workspace.RootPath == "" {
 		v, d := defaultRootPath(r.Bundle.Name, r.Bundle.Target)
-		diags = diags.Extend(d)
+		diags = diags.Extend(located(r, d))
 		if d.HasError() {
 			return diags
 		}
@@ -412,7 +495,7 @@ func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		expandedRootPathUserName = r.Workspace.CurrentUser.User.UserName
 	}
 	letExpandedRootPath, d := expandedRootPath(r.Workspace.RootPath, expandedRootPathUserName)
-	diags = diags.Extend(d)
+	diags = diags.Extend(located(r, d))
 	if d.HasError() {
 		return diags
 	}
@@ -424,6 +507,13 @@ func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// output RootPathIsNameTargetScoped
 	b.RootPathIsNameTargetScoped = rootPathIsNameTargetScoped(rawWorkspaceRootPath)
+
+	// let immutableFolder
+	var immutableFolderExperimentalImmutableFolder *bool
+	if r.Experimental != nil {
+		immutableFolderExperimentalImmutableFolder = r.Experimental.ImmutableFolder
+	}
+	letImmutableFolder := immutableFolder(r.Workspace.SyncMode, immutableFolderExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment)
 
 	// default workspace.file_path: defaultFilePath
 	if r.Workspace.FilePath == "" {

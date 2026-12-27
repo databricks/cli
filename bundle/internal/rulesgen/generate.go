@@ -16,6 +16,8 @@ import (
 // binding is where the value of a parameter comes from.
 type binding struct {
 	ctx, key, path, location bool
+	// written: the rule's field has a location of its own, so a file (or Python) wrote it.
+	written bool
 	// bundle is the *bundle.Bundle itself, for an effect; bundleField a field of it.
 	bundle      bool
 	bundleField string
@@ -62,7 +64,7 @@ type generator struct {
 }
 
 func generate(dir string) ([]byte, error) {
-	rules, decls, err := parseRules(dir)
+	rules, decls, seq, err := parseRules(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +117,12 @@ func generate(dir string) ([]byte, error) {
 			return nil, g.named[name].errorf("no rule uses it")
 		}
 	}
-	if err := checkAcrossGroups(groups); err != nil {
+	for _, name := range seq {
+		if !slices.ContainsFunc(groups, func(gr *group) bool { return gr.name == name }) {
+			return nil, fmt.Errorf("//spec:sequence names %s, which is no group", name)
+		}
+	}
+	if err := checkAcrossGroups(groups, seq); err != nil {
 		return nil, err
 	}
 	var body bytes.Buffer
@@ -357,6 +364,11 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 			return binding{}, errors.New("key is only defined below a map or a list")
 		}
 		return binding{key: true}, nil
+	case p.name == "written":
+		if n.target == nil {
+			return binding{}, errors.New("written is only defined for a rule on a field")
+		}
+		return binding{written: true}, nil
 	case p.name == "path" || p.name == "location":
 		if n.target == nil {
 			return binding{}, fmt.Errorf("%s is only defined for a rule on a field", p.name)
@@ -364,11 +376,11 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 		g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
 		return binding{path: p.name == "path", location: p.name == "location"}, nil
 	case p.name == "value" || p.name == "valuePresent":
-		if r.kind != kindRewrite && r.kind != kindCheck {
-			return binding{}, fmt.Errorf("%s is only defined for a rewrite and a check", p.name)
+		if r.kind != kindRewrite && r.kind != kindSet && r.kind != kindCheck {
+			return binding{}, fmt.Errorf("%s is only defined for a rewrite, a set and a check", p.name)
 		}
 		b := binding{field: n.target, present: p.name == "valuePresent"}
-		if r.kind == kindRewrite {
+		if r.kind != kindCheck {
 			b.stage = stageDefaulted
 		}
 		return b, nil
@@ -484,20 +496,27 @@ func (gr *group) wait(n *node, id string) {
 	}
 }
 
-// checkAcrossGroups rejects a rule that reads a field a rule of another group writes: the
-// order of the groups is the order of initialize, which the generator does not know.
-func checkAcrossGroups(groups []*group) error {
+// checkAcrossGroups checks a rule that reads a field a rule of another group writes. With both
+// groups in //spec:sequence (the order of initialize) a read after the writer sees its final
+// value, and a read before it the value before that group writes it. A group outside the
+// sequence has no known order, and such a read is an error.
+func checkAcrossGroups(groups []*group, seq sequence) error {
 	for _, gr := range groups {
 		for _, n := range gr.nodes {
 			for _, b := range n.args {
-				if b.field == nil || b.stage == stageRaw {
+				if b.field == nil {
 					continue
 				}
 				for _, other := range groups {
-					for _, w := range other.nodes {
-						if other != gr && writes(w) && overlaps(w.target.path, b.field.path) {
-							return n.rule.errorf("reads %s, which the rules of %s.go write", b.field.path, strings.Join(other.files, ".go, "))
-						}
+					// A writer from a file in both groups is one of the reader's group's own rules.
+					if other == gr || !slices.ContainsFunc(slices.Collect(maps.Values(other.nodes)), func(w *node) bool {
+						return writes(w) && overlaps(w.target.path, b.field.path) && !slices.Contains(gr.files, w.rule.file)
+					}) {
+						continue
+					}
+					reader, writer := slices.Index(seq, gr.name), slices.Index(seq, other.name)
+					if reader < 0 || writer < 0 {
+						return n.rule.errorf("reads %s, which the rules of %s.go write; name both groups in //spec:sequence", b.field.path, strings.Join(other.files, ".go, "))
 					}
 				}
 			}
@@ -784,7 +803,11 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 			line(w, "diags = diags.Extend(%s)", call)
 		} else {
 			g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
-			line(w, "if d := %s; len(d) > 0 {\ndiags = diags.Extend(placeAt(r, %s, d))\n}", call, g.pathExpr(n.target, loops))
+			place := "placeAt"
+			if r.exact {
+				place = "placeAtExact"
+			}
+			line(w, "if d := %s; len(d) > 0 {\ndiags = diags.Extend(%s(r, %s, d))\n}", call, place, g.pathExpr(n.target, loops))
 		}
 	case kindOutput:
 		w.WriteString(a.effects)
@@ -834,6 +857,8 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			out[i] = g.pathExpr(n.target, loops)
 		case b.location:
 			out[i] = "r.GetLocationOf(" + g.pathExpr(n.target, loops) + ")"
+		case b.written:
+			out[i] = "len(r.GetLocationsOfExact(" + g.pathExpr(n.target, loops) + ")) > 0"
 		case b.let != "":
 			out[i] = namedVar(g.named[b.let])
 		case b.inline != nil:

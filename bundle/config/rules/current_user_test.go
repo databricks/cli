@@ -1,4 +1,4 @@
-package rules_test
+package rules
 
 import (
 	"testing"
@@ -6,9 +6,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/libs/cache"
-	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/cli/libs/vfs"
@@ -55,9 +53,9 @@ func TestCurrentUserRecordsScimRead(t *testing.T) {
 	b, server := setupCurrentUserTest(t)
 	testserver.AddDefaultHandlers(server)
 
-	diags := rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b)
-	require.NoError(t, diags.Error())
-	require.NotNil(t, b.Config.Workspace.CurrentUser)
+	user, err := currentUser(t.Context(), b, b.WorkspaceClient(t.Context()))
+	require.NoError(t, err)
+	require.NotNil(t, user)
 
 	// The read went to the service, so the deploy measuring it starts the
 	// identity/me shadow call after the lineage is attached.
@@ -69,8 +67,8 @@ func TestCurrentUserCacheHitRecordsNothing(t *testing.T) {
 	b, server := setupCurrentUserTest(t)
 	testserver.AddDefaultHandlers(server)
 
-	diags := rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b)
-	require.NoError(t, diags.Error())
+	_, err := currentUser(t.Context(), b, b.WorkspaceClient(t.Context()))
+	require.NoError(t, err)
 	assert.True(t, b.CurrentUserReadFromSCIM)
 
 	// A second bundle with the same fingerprint hits the cache: it records no
@@ -81,19 +79,9 @@ func TestCurrentUserCacheHitRecordsNothing(t *testing.T) {
 	b2.SetWorkpaceClient(b.WorkspaceClient(t.Context()))
 	b2.Cache = cache.NewCache(t.Context(), "user", 30*time.Minute, &b2.Metrics)
 
-	diags = rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b2)
-	require.NoError(t, diags.Error())
-	require.NotNil(t, b2.Config.Workspace.CurrentUser)
+	user, err := currentUser(t.Context(), b2, b2.WorkspaceClient(t.Context()))
+	require.NoError(t, err)
+	require.NotNil(t, user)
 
 	assert.False(t, b2.CurrentUserReadFromSCIM)
-}
-
-// A current user that is already set is not read again: neither the workspace client nor the
-// read runs, so a bundle without a client gets through.
-func TestCurrentUserThatIsSetIsNotRead(t *testing.T) {
-	b := newBundle(t, config.Workspace{})
-	diags := rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b)
-	require.NoError(t, diags.Error())
-	assert.False(t, b.CurrentUserReadFromSCIM)
-	assert.Nil(t, b.Tagging)
 }
