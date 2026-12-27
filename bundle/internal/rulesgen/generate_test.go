@@ -278,3 +278,30 @@ func f(raw string) diag.Diagnostics { return nil }
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `if d := f(e0.Content); len(d) > 0 {`)
 }
+
+// A rewrite without a value edits its field in place: the generator passes the pointer a field
+// holds, or the address of a field that is not a pointer.
+func TestRewriteInPlace(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "rules.go", `//spec:rewrite resources.jobs.*.tasks[*].new_cluster
+func f(value *compute.ClusterSpec) {}
+
+//spec:rewrite resources.alerts.*.schedule
+func g(value *sql.CronSchedule) {}
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), "f(e1.NewCluster)")
+	assert.Contains(t, string(src), "g(&e0.AlertV2.Schedule)")
+}
+
+// A //spec:reject line is a check without a function: each of its fields is an error when set.
+func TestRejectTable(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "rules.go", "//spec:reject resources.{dashboards.*.etag, job_runs.*.idempotency_token}\n")
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), `if e0.DashboardConfig.Etag != "" {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it"}}))`)
+	assert.Contains(t, string(src), `"idempotency_token must not be set in bundle configuration: the CLI sets it"`)
+}

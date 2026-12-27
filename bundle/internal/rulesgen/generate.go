@@ -34,6 +34,8 @@ type binding struct {
 	refText bool
 	// live: @raw of a field below a map that no rule writes, read where the rule runs.
 	live bool
+	// addr: the address of the field, for a rewrite in place of a field that is not a pointer.
+	addr bool
 }
 
 type node struct {
@@ -396,6 +398,15 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 		b := binding{field: n.target, present: p.name == "valuePresent"}
 		if r.kind != kindCheck {
 			b.stage = stageDefaulted
+		}
+		if r.inPlace && n.target.typ.Kind() != reflect.Pointer {
+			if !strings.HasPrefix(p.typ, "*") {
+				return binding{}, errors.New("a rewrite in place takes a pointer to its field")
+			}
+			if steps := n.target.steps; steps[len(steps)-1].field == "" && !steps[len(steps)-1].list {
+				return binding{}, errors.New("a rewrite in place of a map entry needs pointers in the map")
+			}
+			b.addr = true
 		}
 		return b, nil
 	case g.named[p.name] != nil && g.named[p.name].kind == kindLet:
@@ -818,7 +829,23 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 		w.WriteString(a.effects)
 		g.assign(w, target, call, r.second, n.target.typ)
 	case kindRewrite:
-		if r.has("valuePresent") {
+		if r.inPlace {
+			// A struct held by value is always there (and need not be comparable): the rule runs on it
+			// as it is.
+			guarded := n.target.typ.Kind() != reflect.Struct
+			if guarded {
+				line(w, "if %s != %s {", target, g.zero(n.target.typ))
+			}
+			w.WriteString(a.effects)
+			if r.second == "diag.Diagnostics" {
+				line(w, "d := %s\ndiags = diags.Extend(located(r, d))\nif d.HasError() {\nreturn diags\n}", call)
+			} else {
+				line(w, "%s", call)
+			}
+			if guarded {
+				line(w, "}")
+			}
+		} else if r.has("valuePresent") {
 			w.WriteString(a.effects)
 			g.assign(w, target, call, r.second, n.target.typ)
 		} else {
@@ -829,7 +856,11 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 		}
 	case kindCheck:
 		w.WriteString(a.effects)
-		if n.target == nil {
+		if r.reject {
+			key := n.target.segs[len(n.target.segs)-1]
+			line(w, "if %s != %s {\ndiags = diags.Extend(placeAt(r, %s, diag.Diagnostics{{Severity: diag.Error, Summary: %q}}))\n}",
+				target, g.zero(n.target.typ), g.pathExpr(n.target, loops), key+" must not be set in bundle configuration: the CLI sets it")
+		} else if n.target == nil {
 			line(w, "diags = diags.Extend(%s)", call)
 		} else {
 			g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
@@ -923,9 +954,16 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			out[i] = rawName(b)
 		default:
 			expr, nils := g.access(b.field, loops)
+			// The guard of a rule on its field already tests the pointers on the way to it.
+			if b.addr {
+				nils = nil
+			}
 			if len(nils) > 0 {
 				line(&prelude, "var %s %s\nif %s {\n%s = %s\n}", temp, g.typeSrc(b.field.typ), strings.Join(nils, " && "), temp, expr)
 				expr = temp
+			}
+			if b.addr {
+				expr = "&" + expr
 			}
 			out[i] = expr
 		}
