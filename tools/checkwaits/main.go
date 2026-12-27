@@ -20,7 +20,8 @@
 // else, a switch without a default, or every case of a select, and one past a helper that writes
 // on some paths only. A function literal counts where it runs, not where it is written. Not found:
 // a wait just before an earlier return, whose path is not followed; a wait in a loop's condition;
-// and a wait that ends a recovery helper (recover*), which counts as the write it recovers.
+// a wait that ends a recovery helper (recover*), which counts as the write it recovers; and a wait
+// in a function literal that a call returns and something else runs (a recovery's create closure).
 //
 // Usage, from the repository root: go run -modfile=tools/go.mod ./tools/checkwaits [package]
 package main
