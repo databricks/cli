@@ -108,6 +108,6 @@ func TestOverrideTaskCompute(t *testing.T) {
 	assert.Equal(t, jobs.Task{PipelineTask: &jobs.PipelineTask{}}, tasks[4])
 	assert.Equal(t, jobs.Task{ExistingClusterId: "new"}, tasks[5].ForEachTask.Task)
 
-	assert.Equal(t, "", clusterOverride(t.Context(), "new", "from-env", config.Production))
+	assert.Empty(t, clusterOverride(t.Context(), "new", "from-env", config.Production))
 	assert.Equal(t, "from-env", clusterOverride(cmdio.MockDiscard(t.Context()), "new", "from-env", config.Development))
 }

@@ -30,7 +30,7 @@ const developmentConcurrentRuns = 4
 // Development mode disables the deployment lock unless the configuration enables it.
 //
 //spec:rewrite bundle.deployment.lock.enabled
-func developmentLockEnabled(ctx context.Context, value *bool, valuePresent bool, bundleMode config.Mode) *bool {
+func developmentLockEnabled(ctx context.Context, value *bool, bundleMode config.Mode) *bool {
 	if bundleMode != config.Development || config.IsExplicitlyEnabled(value) {
 		return value
 	}
@@ -53,7 +53,7 @@ func developmentNamePrefix(bundleMode config.Mode, workspaceCurrentUser *config.
 //
 //spec:rewrite presets.tags
 //spec:arg tagging b.Tagging
-func developmentTags(value map[string]string, valuePresent bool, bundleMode config.Mode, workspaceCurrentUser *config.User, tagging tags.Cloud) map[string]string {
+func developmentTags(value map[string]string, bundleMode config.Mode, workspaceCurrentUser *config.User, tagging tags.Cloud) map[string]string {
 	if bundleMode != config.Development {
 		return value
 	}
@@ -83,7 +83,7 @@ func developmentTriggerPauseStatus(bundleMode config.Mode) string {
 }
 
 //spec:rewrite presets.pipelines_development
-func developmentPipelinesDevelopment(value *bool, valuePresent bool, bundleMode config.Mode) *bool {
+func developmentPipelinesDevelopment(value *bool, bundleMode config.Mode) *bool {
 	if bundleMode != config.Development || config.IsExplicitlyDisabled(value) {
 		return value
 	}
@@ -127,14 +127,14 @@ func validTriggerPauseStatus(value string) diag.Diagnostics {
 // The prefix goes in front of every name, including an empty one, as the presets always did.
 //
 //spec:rewrite resources.{jobs.*.name, pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
-func prefixedName(value string, valuePresent bool, presetsNamePrefix string) string {
+func prefixedName(value, presetsNamePrefix string) string {
 	return presetsNamePrefix + value
 }
 
 // Experiments keep their folder: the prefix goes in front of the last element of the name.
 //
 //spec:rewrite resources.experiments.*.name
-func prefixedExperimentName(value string, valuePresent bool, presetsNamePrefix string) string {
+func prefixedExperimentName(value, presetsNamePrefix string) string {
 	dir := path.Dir(value)
 	base := path.Base(value)
 	if dir == "." {
@@ -147,14 +147,14 @@ func prefixedExperimentName(value string, valuePresent bool, presetsNamePrefix s
 // as their names are used in URLs and three-level names.
 //
 //spec:rewrite resources.{model_serving_endpoints.*.name, registered_models.*.name}
-func normalizedPrefixName(value string, valuePresent bool, presetsNamePrefix string) string {
+func normalizedPrefixName(value, presetsNamePrefix string) string {
 	return normalizePrefix(presetsNamePrefix) + value
 }
 
 // The schema prefix can be turned off with an experimental setting.
 //
 //spec:rewrite resources.schemas.*.name
-func normalizedSchemaName(value string, valuePresent bool, presetsNamePrefix string, experimentalSkipNamePrefixForSchema *bool) string {
+func normalizedSchemaName(value, presetsNamePrefix string, experimentalSkipNamePrefixForSchema *bool) string {
 	if config.IsExplicitlyEnabled(experimentalSkipNamePrefixForSchema) {
 		return value
 	}
@@ -164,7 +164,7 @@ func normalizedSchemaName(value string, valuePresent bool, presetsNamePrefix str
 // A tag the resource sets itself wins over the preset.
 //
 //spec:rewrite resources.{jobs.*.tags, pipelines.*.tags}
-func mergeTags(value map[string]string, valuePresent bool, presetTags []presetTag) map[string]string {
+func mergeTags(value map[string]string, presetTags []presetTag) map[string]string {
 	if len(presetTags) == 0 {
 		return value
 	}
@@ -182,12 +182,12 @@ func mergeTags(value map[string]string, valuePresent bool, presetTags []presetTa
 // Models and experiments have tags as lists, and add a preset tag only when no tag has its key.
 //
 //spec:rewrite resources.models.*.tags
-func modelTags(value []ml.ModelTag, valuePresent bool, presetTags []presetTag) []ml.ModelTag {
+func modelTags(value []ml.ModelTag, presetTags []presetTag) []ml.ModelTag {
 	return addMissingTags(value, presetTags)
 }
 
 //spec:rewrite resources.experiments.*.tags
-func experimentTags(value []ml.ExperimentTag, valuePresent bool, presetTags []presetTag) []ml.ExperimentTag {
+func experimentTags(value []ml.ExperimentTag, presetTags []presetTag) []ml.ExperimentTag {
 	return addMissingTags(value, presetTags)
 }
 
@@ -213,7 +213,7 @@ func addMissingTags[T ~listTag](list []T, presetTags []presetTag) []T {
 //
 //spec:rewrite resources.{clusters.*.custom_tags, instance_pools.*.custom_tags}
 //spec:arg tagging b.Tagging
-func mergeCustomTags(value map[string]string, valuePresent bool, presetTags []presetTag, tagging tags.Cloud) map[string]string {
+func mergeCustomTags(value map[string]string, presetTags []presetTag, tagging tags.Cloud) map[string]string {
 	if len(presetTags) == 0 {
 		return value
 	}
@@ -231,7 +231,7 @@ func mergeCustomTags(value map[string]string, valuePresent bool, presetTags []pr
 
 //spec:rewrite resources.sql_warehouses.*.tags
 //spec:arg tagging b.Tagging
-func warehouseTags(value *sql.EndpointTags, valuePresent bool, presetTags []presetTag, tagging tags.Cloud) *sql.EndpointTags {
+func warehouseTags(value *sql.EndpointTags, presetTags []presetTag, tagging tags.Cloud) *sql.EndpointTags {
 	if len(presetTags) == 0 {
 		return value
 	}
@@ -273,7 +273,7 @@ func jobMaxConcurrentRuns(presetsJobsMaxConcurrentRuns int) int {
 // fields, but the bundle still accepts them, so presets set them.
 //
 //spec:rewrite resources.pipelines.*.continuous
-func pausedPipelineContinuous(value, valuePresent bool, presetsTriggerPauseStatus string) bool {
+func pausedPipelineContinuous(value bool, presetsTriggerPauseStatus string) bool {
 	if presetsTriggerPauseStatus == config.Paused {
 		return false
 	}
@@ -281,7 +281,7 @@ func pausedPipelineContinuous(value, valuePresent bool, presetsTriggerPauseStatu
 }
 
 //spec:rewrite resources.pipelines.*.development
-func pipelineDevelopment(value, valuePresent bool, presetsPipelinesDevelopment *bool) bool {
+func pipelineDevelopment(value bool, presetsPipelinesDevelopment *bool) bool {
 	return value || config.IsExplicitlyEnabled(presetsPipelinesDevelopment)
 }
 
@@ -293,7 +293,7 @@ func zeroOpsPauseStatus(presetsTriggerPauseStatus string) zeroops.ZeroOpsAgentPa
 // Alerts take the pause status of the schedule from the presets, as alerts loaded from files do.
 //
 //spec:rewrite resources.alerts.*.schedule
-func alertSchedule(value sql.CronSchedule, valuePresent bool, presetsTriggerPauseStatus string) sql.CronSchedule {
+func alertSchedule(value sql.CronSchedule, presetsTriggerPauseStatus string) sql.CronSchedule {
 	a := sql.AlertV2{Schedule: value}
 	mutator.ApplyAlertTriggerPauseStatus(&a, presetsTriggerPauseStatus)
 	return a.Schedule
@@ -305,7 +305,7 @@ func alertSchedule(value sql.CronSchedule, valuePresent bool, presetsTriggerPaus
 //
 //spec:rewrite resources.quality_monitors.*.schedule
 func pausedQualityMonitorSchedule(value *catalog.MonitorCronSchedule, presetsTriggerPauseStatus string) *catalog.MonitorCronSchedule {
-	if presetsTriggerPauseStatus == config.Paused && value.PauseStatus != catalog.MonitorCronSchedulePauseStatusUnpaused {
+	if value != nil && presetsTriggerPauseStatus == config.Paused && value.PauseStatus != catalog.MonitorCronSchedulePauseStatusUnpaused {
 		return nil
 	}
 	return value
@@ -316,7 +316,7 @@ func pausedQualityMonitorSchedule(value *catalog.MonitorCronSchedule, presetsTri
 //
 //spec:rewrite resources.data_quality_monitors.*.data_profiling_config.schedule
 func pausedDataQualitySchedule(value *dataquality.CronSchedule, presetsTriggerPauseStatus string) *dataquality.CronSchedule {
-	if presetsTriggerPauseStatus == config.Paused && value.PauseStatus != dataquality.CronSchedulePauseStatusCronSchedulePauseStatusUnpaused {
+	if value != nil && presetsTriggerPauseStatus == config.Paused && value.PauseStatus != dataquality.CronSchedulePauseStatusCronSchedulePauseStatusUnpaused {
 		return nil
 	}
 	return value
