@@ -666,6 +666,22 @@ func MapGet[T any](w *FakeWorkspace, collection map[string]T, key string) Respon
 	}
 }
 
+// MapGetSettled is MapGet for a resource the fake creates in a transitional state, as a real
+// workspace does: the read returns it as stored, and the stored copy becomes settle's result, so
+// the next read finds it settled. A deploy then polls once before it sees the resource ready.
+func MapGetSettled[T any](w *FakeWorkspace, collection map[string]T, key string, settle func(T) T) Response {
+	defer w.LockUnlock()()
+
+	value, ok := collection[key]
+	if !ok {
+		return resourceNotFound[T](key)
+	}
+	collection[key] = settle(value)
+	return Response{
+		Body: value,
+	}
+}
+
 // resourceNotFound is the 404 that MapGet returns for a missing key of a map of T.
 func resourceNotFound[T any](key string) Response {
 	var value T

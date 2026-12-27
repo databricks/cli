@@ -18,8 +18,7 @@
   "name": "main.default.docs",
   "primary_key": "id",
   "status": {
-    "indexed_row_count": 3,
-    "ready": true
+    "indexed_row_count": 3
   }
 }
 

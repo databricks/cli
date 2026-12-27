@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -151,8 +152,9 @@ func TestCreateFailsOnProgressWithoutID(t *testing.T) {
 	assert.Equal(t, "new-id", db.GetResourceID(d.ResourceKey))
 }
 
-// slowWaitResource is a fake resource whose WaitAfterCreate completes at once without a
-// deadline and otherwise outlasts it, standing in for a wait longer than the max wait.
+// slowWaitResource is a fake resource whose DoCreate waits under WaitCapped: the wait completes at
+// once without a deadline and otherwise outlasts it, standing in for a wait longer than the max
+// wait. It reports progress first, so a wait the max wait stopped leaves the state it recorded.
 type slowWaitResource struct{}
 
 func (*slowWaitResource) New(client *databricks.WorkspaceClient) any {
@@ -168,19 +170,18 @@ func (*slowWaitResource) DoRead(ctx context.Context, id string) (*emptyIDState, 
 }
 
 func (*slowWaitResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
-	return "new-id", nil, nil
+	dresources.Progress(ctx, "new-id", &emptyIDState{Name: "partial"}, "waiting for it")
+	_, _, err := dresources.WaitCapped(ctx, "creation of fake", func(ctx context.Context) (struct{}, error) {
+		if _, ok := ctx.Deadline(); !ok {
+			return struct{}{}, nil
+		}
+		return waitForCtx(ctx)
+	})
+	return "new-id", nil, err
 }
 
 func (*slowWaitResource) DoUpdate(ctx context.Context, id string, newState *emptyIDState, entry *dresources.PlanEntry) (*emptyIDState, error) {
 	return nil, nil
-}
-
-func (*slowWaitResource) WaitAfterCreate(ctx context.Context, id string, newState *emptyIDState) (*emptyIDState, error) {
-	if _, ok := ctx.Deadline(); !ok {
-		return nil, nil
-	}
-	_, err := waitForCtx(ctx)
-	return nil, err
 }
 
 func TestCreateRecordsWhetherItWaited(t *testing.T) {
@@ -188,20 +189,24 @@ func TestCreateRecordsWhetherItWaited(t *testing.T) {
 		name          string
 		maxWait       time.Duration
 		wantNotWaited bool
+		wantState     string
 	}{
 		{
-			name:    "no max wait",
-			maxWait: maxWaitUnset,
+			name:      "no max wait",
+			maxWait:   maxWaitUnset,
+			wantState: `{"name":"foo"}`,
 		},
 		{
 			name:          "max wait skips the wait",
 			maxWait:       0,
 			wantNotWaited: true,
+			wantState:     `{"name":"partial"}`,
 		},
 		{
 			name:          "max wait cuts the wait short",
 			maxWait:       time.Millisecond,
 			wantNotWaited: true,
+			wantState:     `{"name":"partial"}`,
 		},
 	}
 
@@ -209,12 +214,20 @@ func TestCreateRecordsWhetherItWaited(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter, err := dresources.NewAdapter((*slowWaitResource)(nil), "fake", nil)
 			require.NoError(t, err)
-			db := newEmptyIDDeploymentState(t)
-			defer finalizeEmptyIDState(t, db)
+			path := filepath.Join(t.TempDir(), "resources.json")
+			db := &dstate.DeploymentState{}
+			require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: tc.maxWait}
 
 			require.NoError(t, d.Create(t.Context(), db, &emptyIDState{Name: "foo"}))
 			assert.Equal(t, tc.wantNotWaited, d.createNotWaited)
+			finalizeEmptyIDState(t, db)
+
+			saved := &dstate.DeploymentState{}
+			require.NoError(t, saved.Open(t.Context(), path, dstate.ReadingFile, dstate.WithRecovery(false), dstate.OpenDmsArgs{}))
+			entry, ok := saved.GetResourceEntry(d.ResourceKey)
+			require.True(t, ok)
+			assert.JSONEq(t, tc.wantState, string(entry.State))
 		})
 	}
 }
@@ -273,8 +286,11 @@ func (r *goneAfterDeleteResource) DoDelete(ctx context.Context, id string, _ *em
 	return err
 }
 
-func (r *goneAfterDeleteResource) IsGone(remote *emptyIDState) bool {
-	return r.gone
+func (r *goneAfterDeleteResource) Status(_ context.Context, _ *emptyIDState) (dresources.ResourceStatus, error) {
+	if r.gone {
+		return dresources.StatusDeleting, nil
+	}
+	return dresources.StatusReady, nil
 }
 
 func (r *goneAfterDeleteResource) WaitAfterDelete(ctx context.Context, id string) error {
@@ -717,6 +733,88 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 			assert.Equal(t, len(test.deleteErrors), resource.deleteCalls)
 			assert.Equal(t, test.wantWaitCalls, resource.waitCalls)
 			assert.Equal(t, test.wantID, db.GetResourceID(d.ResourceKey))
+		})
+	}
+}
+
+// pendingResource is a fake resource whose create reports it pending when pending is set, and
+// whose reads count and report it ready, or failed when failed is set.
+type pendingResource struct {
+	pending bool
+	failed  bool
+	reads   int
+}
+
+func (r *pendingResource) New(client *databricks.WorkspaceClient) any {
+	return r
+}
+
+func (*pendingResource) PrepareState(input *emptyIDState) *emptyIDState {
+	return input
+}
+
+func (r *pendingResource) DoRead(ctx context.Context, id string) (*emptyIDState, error) {
+	r.reads++
+	return &emptyIDState{}, nil
+}
+
+func (r *pendingResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+	if r.pending {
+		dresources.Pending(ctx)
+	}
+	return "new-id", nil, nil
+}
+
+func (*pendingResource) DoUpdate(ctx context.Context, id string, newState *emptyIDState, entry *dresources.PlanEntry) (*emptyIDState, error) {
+	return nil, nil
+}
+
+func (r *pendingResource) Status(ctx context.Context, remote *emptyIDState) (dresources.ResourceStatus, error) {
+	if r.failed {
+		return dresources.StatusFailed, errors.New("it failed")
+	}
+	return dresources.StatusReady, nil
+}
+
+func TestCreateReadsOnlyWhenPending(t *testing.T) {
+	for _, pending := range []bool{false, true} {
+		t.Run(fmt.Sprintf("pending=%v", pending), func(t *testing.T) {
+			r := &pendingResource{pending: pending}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+			require.NoError(t, d.Create(t.Context(), db, &emptyIDState{Name: "foo"}))
+			want := 0
+			if pending {
+				want = 1
+			}
+			assert.Equal(t, want, r.reads)
+		})
+	}
+}
+
+// An update of a resource the plan found settling waits for it, even when DoUpdate did not report
+// it pending, so a failed resource fails its entry and its dependents.
+func TestUpdateWaitsWhenSettling(t *testing.T) {
+	for _, settling := range []bool{false, true} {
+		t.Run(fmt.Sprintf("settling=%v", settling), func(t *testing.T) {
+			r := &pendingResource{failed: true}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+			entry := &deployplan.PlanEntry{Action: deployplan.Update, Settling: settling}
+			err = d.Update(t.Context(), db, "id", &emptyIDState{Name: "foo"}, entry)
+			if settling {
+				assert.ErrorContains(t, err, "it failed")
+			} else {
+				assert.NoError(t, err)
+			}
 		})
 	}
 }
