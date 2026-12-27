@@ -15,26 +15,23 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sql"
 )
 
-// Artifacts applies its rules (in root.go), each after the values it reads.
-func Artifacts(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+// AsWritten runs before variables are resolved: the defaults, the rules that write bundle.* and
+// workspace.*, which references can point to, and the rules that read a field as written (@raw).
+// Each rule runs after the values it reads.
+func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
-
-	// rewrite artifacts.*.dynamic_version: artifactDynamicVersion
-	for _, k0 := range slices.Sorted(maps.Keys(r.Artifacts)) {
-		e0 := r.Artifacts[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.DynamicVersion = artifactDynamicVersion(e0.DynamicVersion, e0.DynamicVersion != nil, e0.Type, r.Presets.ArtifactsDynamicVersion)
-	}
-	return diags
-}
-
-// EntryChecks applies its rules (in root.go), each after the values it reads.
-func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
+	var effs effects
+	defer effs.wait()
+	rawBundleEngine := r.Bundle.Engine
+	rawBundleName := r.Bundle.Name
+	rawBundleTerraform := r.Bundle.Terraform
+	rawResources := r.Resources
+	rawScripts := r.Scripts
+	rawSyncExclude := r.Sync.Exclude
+	rawSyncInclude := r.Sync.Include
+	rawSyncPaths := r.Sync.Paths
+	rawSyncPathsRef := r.ReferenceAt(structpath.NewPath(nil, "sync", "paths"))
 	rawWorkspaceAccountId := r.Workspace.AccountID
 	rawWorkspaceAuthType := r.Workspace.AuthType
 	rawWorkspaceAzureClientId := r.Workspace.AzureClientID
@@ -43,14 +40,31 @@ func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	rawWorkspaceAzureTenantId := r.Workspace.AzureTenantID
 	rawWorkspaceAzureUseMsiRef := r.ReferenceAt(structpath.NewPath(nil, "workspace", "azure_use_msi"))
 	rawWorkspaceClientId := r.Workspace.ClientID
+	rawWorkspaceCurrentUser := r.Workspace.CurrentUser
+	rawWorkspaceFilePath := r.Workspace.FilePath
 	rawWorkspaceGoogleServiceAccount := r.Workspace.GoogleServiceAccount
 	rawWorkspaceHost := r.Workspace.Host
 	rawWorkspaceMetadataServiceUrl := r.Workspace.MetadataServiceURL
 	rawWorkspaceProfile := r.Workspace.Profile
+	rawWorkspaceRootPath := r.Workspace.RootPath
+	rawWorkspaceSyncMode := r.Workspace.SyncMode
 	rawWorkspaceWorkspaceId := r.Workspace.WorkspaceID
 
+	// rewrite bundle.deployment.lock.enabled: developmentLockEnabled
+	r.Bundle.Deployment.Lock.Enabled = developmentLockEnabled(ctx, r.Bundle.Deployment.Lock.Enabled, r.Bundle.Deployment.Lock.Enabled != nil, r.Bundle.Mode)
+
+	// default presets.jobs_max_concurrent_runs: developmentJobsMaxConcurrentRuns
+	if r.Presets.JobsMaxConcurrentRuns == 0 {
+		r.Presets.JobsMaxConcurrentRuns = developmentJobsMaxConcurrentRuns(r.Bundle.Mode)
+	}
+
+	// default presets.trigger_pause_status: developmentTriggerPauseStatus
+	if r.Presets.TriggerPauseStatus == "" {
+		r.Presets.TriggerPauseStatus = developmentTriggerPauseStatus(r.Bundle.Mode)
+	}
+
 	// check resources: rejectInternalResources
-	if d := rejectInternalResources(r.Resources); len(d) > 0 {
+	if d := rejectInternalResources(rawResources); len(d) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources"), d))
 	}
 	if diags.HasError() {
@@ -58,7 +72,7 @@ func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check allResourcesHaveValues
-	diags = diags.Extend(allResourcesHaveValues(r.Resources, b.Config))
+	diags = diags.Extend(allResourcesHaveValues(rawResources, b.Config))
 	if diags.HasError() {
 		return diags
 	}
@@ -132,7 +146,7 @@ func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check bundle.name: noInterpolationInBundleName
-	if d := noInterpolationInBundleName(r.Bundle.Name); len(d) > 0 {
+	if d := noInterpolationInBundleName(rawBundleName); len(d) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "name"), d))
 	}
 	if diags.HasError() {
@@ -140,7 +154,7 @@ func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check bundle.terraform: terraformDeprecated
-	if d := terraformDeprecated(r.Bundle.Terraform, b.Config); len(d) > 0 {
+	if d := terraformDeprecated(rawBundleTerraform, b.Config); len(d) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "terraform"), d))
 	}
 	if diags.HasError() {
@@ -148,7 +162,7 @@ func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check bundle.engine: engineSetting
-	if d := engineSetting(r.Bundle.Engine, r.GetLocationOf(structpath.NewPath(nil, "bundle", "engine")), b.AllowTerraformEngineConfig); len(d) > 0 {
+	if d := engineSetting(rawBundleEngine, r.GetLocationOf(structpath.NewPath(nil, "bundle", "engine")), b.AllowTerraformEngineConfig); len(d) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
 	}
 	if diags.HasError() {
@@ -156,694 +170,10 @@ func EntryChecks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check scriptChecks
-	diags = diags.Extend(scriptChecks(r.Scripts, b.Config))
-	return diags
-}
-
-// Fixups applies its rules (in resources.go), each after the values it reads.
-func Fixups(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-
-	// rewrite resources.jobs.*.tasks[*].new_cluster: jobTaskClusterFixups
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		for k1 := range e0.JobSettings.Tasks {
-			e1 := &e0.JobSettings.Tasks[k1]
-			if e1.NewCluster != nil {
-				e1.NewCluster = jobTaskClusterFixups(e1.NewCluster)
-			}
-		}
-	}
-
-	// rewrite resources.jobs.*.job_clusters[*].new_cluster: jobClusterFixups
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		for k1 := range e0.JobSettings.JobClusters {
-			e1 := &e0.JobSettings.JobClusters[k1]
-			if e1.NewCluster != nil {
-				e1.NewCluster = jobClusterFixups(e1.NewCluster)
-			}
-		}
-	}
-
-	// rewrite resources.clusters.*: clusterFixups
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
-		e0 := r.Resources.Clusters[k0]
-		if e0 == nil {
-			continue
-		}
-		if r.Resources.Clusters[k0] != nil {
-			r.Resources.Clusters[k0] = clusterFixups(r.Resources.Clusters[k0])
-		}
-	}
-
-	// check resources.model_serving_endpoints.*.config.served_models: servedModelsDeprecated
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
-		e0 := r.Resources.ModelServingEndpoints[k0]
-		if e0 == nil {
-			continue
-		}
-		if e0.CreateServingEndpoint.Config != nil {
-			var argModels []serving.ServedModelInput
-			if e0.CreateServingEndpoint.Config != nil {
-				argModels = e0.CreateServingEndpoint.Config.ServedModels
-			}
-			var argEntities []serving.ServedEntityInput
-			if e0.CreateServingEndpoint.Config != nil {
-				argEntities = e0.CreateServingEndpoint.Config.ServedEntities
-			}
-			if d := servedModelsDeprecated(argModels, argEntities, r.GetLocationOf(structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config", "served_models"))); len(d) > 0 {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config", "served_models"), d))
-			}
-		}
-	}
+	diags = diags.Extend(scriptChecks(rawScripts, b.Config))
 	if diags.HasError() {
 		return diags
 	}
-
-	// check resources.model_serving_endpoints.*: servedModelsAndEntities
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
-		e0 := r.Resources.ModelServingEndpoints[k0]
-		if e0 == nil {
-			continue
-		}
-		var argModels []serving.ServedModelInput
-		if e0.CreateServingEndpoint.Config != nil {
-			argModels = e0.CreateServingEndpoint.Config.ServedModels
-		}
-		var argEntities []serving.ServedEntityInput
-		if e0.CreateServingEndpoint.Config != nil {
-			argEntities = e0.CreateServingEndpoint.Config.ServedEntities
-		}
-		if d := servedModelsAndEntities(argModels, argEntities, r.GetLocationOf(structpath.NewPath(nil, "resources", "model_serving_endpoints", k0))); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// rewrite resources.model_serving_endpoints.*.config: servedModelsToEntities
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
-		e0 := r.Resources.ModelServingEndpoints[k0]
-		if e0 == nil {
-			continue
-		}
-		if e0.CreateServingEndpoint.Config != nil {
-			e0.CreateServingEndpoint.Config = servedModelsToEntities(e0.CreateServingEndpoint.Config)
-		}
-	}
-	return diags
-}
-
-// Git applies its rules (in root.go), each after the values it reads.
-func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-	var effs effects
-	defer effs.wait()
-
-	// effect workspaceClient
-	effWorkspaceClient := effect2(&effs, true, workspaceClient, val(ctx), val(b))
-
-	// effect gitDetails
-	effGitDetails := effect3(&effs, false, gitDetails, val(ctx), val(b), effWorkspaceClient)
-	effGitDetails.start()
-
-	// effect worktreeRoot
-	effWorktreeRoot := effect2(&effs, false, worktreeRoot, effGitDetails, val(b.SyncRoot))
-	effWorktreeRoot.start()
-
-	// check gitWarning
-	{
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		diags = diags.Extend(gitWarning(argGitDetails))
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// output InGitRepo
-	{
-		effGitDetails.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		if v, ok := inGitRepo(argGitDetails); ok {
-			b.InGitRepo = v
-		}
-	}
-
-	// output WorktreeRoot
-	{
-		effWorktreeRoot.start()
-		argWorktreeRoot, err := effWorktreeRoot.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		b.WorktreeRoot = worktree(argWorktreeRoot)
-	}
-
-	// set bundle.git: gitConfig
-	{
-		effGitDetails.start()
-		effWorktreeRoot.start()
-		argGitDetails, err := effGitDetails.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		argWorktreeRoot, err := effWorktreeRoot.get()
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
-			return diags
-		}
-		v, d := gitConfig(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
-		diags = diags.Extend(located(r, d))
-		if d.HasError() {
-			return diags
-		}
-		r.Bundle.Git = v
-	}
-	return diags
-}
-
-// ManagedFields applies its rules (in resources.go), each after the values it reads.
-func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-
-	// check resources.dashboards.*: noDashboardEtag
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
-		e0 := r.Resources.Dashboards[k0]
-		if e0 == nil {
-			continue
-		}
-		if d := noDashboardEtag(e0.DashboardConfig.Etag, e0.DashboardConfig.DisplayName); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check resources.genie_spaces.*: noGenieSpaceEtag
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
-		e0 := r.Resources.GenieSpaces[k0]
-		if e0 == nil {
-			continue
-		}
-		if d := noGenieSpaceEtag(e0.GenieSpaceConfig.Etag, e0.GenieSpaceConfig.Title); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "genie_spaces", k0), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check resources.jobs.*.deployment: noDeploymentIDs
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		var argDeploymentID string
-		if e0.JobSettings.Deployment != nil {
-			argDeploymentID = e0.JobSettings.Deployment.DeploymentId
-		}
-		var argVersionID string
-		if e0.JobSettings.Deployment != nil {
-			argVersionID = e0.JobSettings.Deployment.VersionId
-		}
-		if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), argDeploymentID, argVersionID); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), d))
-		}
-	}
-
-	// check resources.pipelines.*.deployment: noDeploymentIDs
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-		e0 := r.Resources.Pipelines[k0]
-		if e0 == nil {
-			continue
-		}
-		var argDeploymentID string
-		if e0.CreatePipeline.Deployment != nil {
-			argDeploymentID = e0.CreatePipeline.Deployment.DeploymentId
-		}
-		var argVersionID string
-		if e0.CreatePipeline.Deployment != nil {
-			argVersionID = e0.CreatePipeline.Deployment.VersionId
-		}
-		if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), argDeploymentID, argVersionID); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check resources.job_runs.*.idempotency_token: noIdempotencyToken
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.JobRuns)) {
-		e0 := r.Resources.JobRuns[k0]
-		if e0 == nil {
-			continue
-		}
-		if d := noIdempotencyToken(e0.RunNow.IdempotencyToken); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// output Telemetry.ResourceKeyHasStar
-	if v, ok := resourceKeyHasStar(r.Resources); ok {
-		b.Telemetry.ResourceKeyHasStar = v
-	}
-
-	// check resources: noStarInResourceKey
-	if d := noStarInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
-		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
-	}
-	return diags
-}
-
-// Permissions applies its rules (in root.go), each after the values it reads.
-func Permissions(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-	rawWorkspaceRootPath := r.Workspace.RootPath
-
-	// check sharedRootPermissions
-	diags = diags.Extend(sharedRootPermissions(rawWorkspaceRootPath, r.Permissions))
-	return diags
-}
-
-// PipelineDevelopment applies its rules (in resources.go), each after the values it reads.
-func PipelineDevelopment(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-
-	// check resources.pipelines.*.development: pipelineDevelopmentDeprecated
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-		e0 := r.Resources.Pipelines[k0]
-		if e0 == nil {
-			continue
-		}
-		if d := pipelineDevelopmentDeprecated(e0.CreatePipeline.Development, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "pipelines", k0, "development"))) > 0, r.Presets.PipelinesDevelopment); len(d) > 0 {
-			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "pipelines", k0, "development"), d))
-		}
-	}
-	return diags
-}
-
-// Presets applies its rules (in presets.go), each after the values it reads.
-func Presets(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-	rawPresetsJobsMaxConcurrentRuns := r.Presets.JobsMaxConcurrentRuns
-	rawPresetsNamePrefix := r.Presets.NamePrefix
-	rawPresetsPipelinesDevelopment := r.Presets.PipelinesDevelopment
-	rawPresetsTags := r.Presets.Tags
-	rawPresetsTriggerPauseStatus := r.Presets.TriggerPauseStatus
-
-	// let presetTags
-	letPresetTags := presetTags(rawPresetsTags)
-
-	// output Telemetry.PresetsNamePrefixIsSet
-	b.Telemetry.PresetsNamePrefixIsSet = presetsNamePrefixIsSet(rawPresetsNamePrefix)
-
-	// rewrite resources.jobs.*.name: prefixedName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.JobSettings.Name = prefixedName(e0.JobSettings.Name, e0.JobSettings.Name != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.pipelines.*.name: prefixedName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-		e0 := r.Resources.Pipelines[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreatePipeline.Name = prefixedName(e0.CreatePipeline.Name, e0.CreatePipeline.Name != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.cluster_policies.*.name: prefixedName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
-		e0 := r.Resources.ClusterPolicies[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreatePolicy.Name = prefixedName(e0.CreatePolicy.Name, e0.CreatePolicy.Name != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.sql_warehouses.*.name: prefixedName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
-		e0 := r.Resources.SqlWarehouses[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateWarehouseRequest.Name = prefixedName(e0.CreateWarehouseRequest.Name, e0.CreateWarehouseRequest.Name != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.models.*.name: prefixedName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
-		e0 := r.Resources.Models[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateModelRequest.Name = prefixedName(e0.CreateModelRequest.Name, e0.CreateModelRequest.Name != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.clusters.*.cluster_name: prefixedName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
-		e0 := r.Resources.Clusters[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.ClusterSpec.ClusterName = prefixedName(e0.ClusterSpec.ClusterName, e0.ClusterSpec.ClusterName != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.instance_pools.*.instance_pool_name: prefixedName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
-		e0 := r.Resources.InstancePools[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateInstancePool.InstancePoolName = prefixedName(e0.CreateInstancePool.InstancePoolName, e0.CreateInstancePool.InstancePoolName != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.alerts.*.display_name: prefixedDisplayName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
-		e0 := r.Resources.Alerts[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.AlertV2.DisplayName = prefixedDisplayName(e0.AlertV2.DisplayName, e0.AlertV2.DisplayName != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.genie_agents.*.display_name: prefixedDisplayName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieAgents)) {
-		e0 := r.Resources.GenieAgents[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.GenieAgentConfig.GenieAgent.DisplayName = prefixedDisplayName(e0.GenieAgentConfig.GenieAgent.DisplayName, e0.GenieAgentConfig.GenieAgent.DisplayName != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.zero_ops_agents.*.display_name: prefixedDisplayName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
-		e0 := r.Resources.ZeroOpsAgents[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = prefixedDisplayName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.experiments.*.name: prefixedExperimentName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
-		e0 := r.Resources.Experiments[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateExperiment.Name = prefixedExperimentName(e0.CreateExperiment.Name, e0.CreateExperiment.Name != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.model_serving_endpoints.*.name: normalizedPrefixName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
-		e0 := r.Resources.ModelServingEndpoints[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateServingEndpoint.Name = normalizedPrefixName(e0.CreateServingEndpoint.Name, e0.CreateServingEndpoint.Name != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.registered_models.*.name: normalizedPrefixName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
-		e0 := r.Resources.RegisteredModels[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateRegisteredModelRequest.Name = normalizedPrefixName(e0.CreateRegisteredModelRequest.Name, e0.CreateRegisteredModelRequest.Name != "", rawPresetsNamePrefix)
-	}
-
-	// rewrite resources.schemas.*.name: normalizedSchemaName
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
-		e0 := r.Resources.Schemas[k0]
-		if e0 == nil {
-			continue
-		}
-		var argSkipNamePrefix *bool
-		if r.Experimental != nil {
-			argSkipNamePrefix = r.Experimental.SkipNamePrefixForSchema
-		}
-		e0.CreateSchema.Name = normalizedSchemaName(e0.CreateSchema.Name, e0.CreateSchema.Name != "", rawPresetsNamePrefix, argSkipNamePrefix)
-	}
-
-	// rewrite resources.jobs.*.tags: mergeTags
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.JobSettings.Tags = mergeTags(e0.JobSettings.Tags, e0.JobSettings.Tags != nil, letPresetTags)
-	}
-
-	// rewrite resources.pipelines.*.tags: mergeTags
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-		e0 := r.Resources.Pipelines[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreatePipeline.Tags = mergeTags(e0.CreatePipeline.Tags, e0.CreatePipeline.Tags != nil, letPresetTags)
-	}
-
-	// rewrite resources.models.*.tags: modelTags
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
-		e0 := r.Resources.Models[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateModelRequest.Tags = modelTags(e0.CreateModelRequest.Tags, e0.CreateModelRequest.Tags != nil, letPresetTags)
-	}
-
-	// rewrite resources.experiments.*.tags: experimentTags
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
-		e0 := r.Resources.Experiments[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateExperiment.Tags = experimentTags(e0.CreateExperiment.Tags, e0.CreateExperiment.Tags != nil, letPresetTags)
-	}
-
-	// rewrite resources.clusters.*.custom_tags: mergeCustomTags
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
-		e0 := r.Resources.Clusters[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.ClusterSpec.CustomTags = mergeCustomTags(e0.ClusterSpec.CustomTags, e0.ClusterSpec.CustomTags != nil, letPresetTags, b.Tagging)
-	}
-
-	// rewrite resources.instance_pools.*.custom_tags: mergeCustomTags
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
-		e0 := r.Resources.InstancePools[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateInstancePool.CustomTags = mergeCustomTags(e0.CreateInstancePool.CustomTags, e0.CreateInstancePool.CustomTags != nil, letPresetTags, b.Tagging)
-	}
-
-	// rewrite resources.sql_warehouses.*.tags: warehouseTags
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
-		e0 := r.Resources.SqlWarehouses[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreateWarehouseRequest.Tags = warehouseTags(e0.CreateWarehouseRequest.Tags, e0.CreateWarehouseRequest.Tags != nil, letPresetTags, b.Tagging)
-	}
-
-	// default resources.jobs.*.schedule.pause_status: jobPauseStatus
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		if e0.JobSettings.Schedule != nil {
-			if e0.JobSettings.Schedule.PauseStatus == "" {
-				e0.JobSettings.Schedule.PauseStatus = jobPauseStatus(rawPresetsTriggerPauseStatus)
-			}
-		}
-	}
-
-	// default resources.jobs.*.continuous.pause_status: jobPauseStatus
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		if e0.JobSettings.Continuous != nil {
-			if e0.JobSettings.Continuous.PauseStatus == "" {
-				e0.JobSettings.Continuous.PauseStatus = jobPauseStatus(rawPresetsTriggerPauseStatus)
-			}
-		}
-	}
-
-	// default resources.jobs.*.trigger.pause_status: jobPauseStatus
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		if e0.JobSettings.Trigger != nil {
-			if e0.JobSettings.Trigger.PauseStatus == "" {
-				e0.JobSettings.Trigger.PauseStatus = jobPauseStatus(rawPresetsTriggerPauseStatus)
-			}
-		}
-	}
-
-	// default resources.jobs.*.triggers[*].pause_status: jobPauseStatus
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		for k1 := range e0.JobSettings.Triggers {
-			e1 := &e0.JobSettings.Triggers[k1]
-			if e1.PauseStatus == "" {
-				e1.PauseStatus = jobPauseStatus(rawPresetsTriggerPauseStatus)
-			}
-		}
-	}
-
-	// default resources.jobs.*.max_concurrent_runs: jobMaxConcurrentRuns
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		e0 := r.Resources.Jobs[k0]
-		if e0 == nil {
-			continue
-		}
-		if e0.JobSettings.MaxConcurrentRuns == 0 {
-			e0.JobSettings.MaxConcurrentRuns = jobMaxConcurrentRuns(rawPresetsJobsMaxConcurrentRuns)
-		}
-	}
-
-	// rewrite resources.pipelines.*.continuous: pausedPipelineContinuous
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-		e0 := r.Resources.Pipelines[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreatePipeline.Continuous = pausedPipelineContinuous(e0.CreatePipeline.Continuous, e0.CreatePipeline.Continuous != false, rawPresetsTriggerPauseStatus)
-	}
-
-	// rewrite resources.pipelines.*.development: pipelineDevelopment
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-		e0 := r.Resources.Pipelines[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.CreatePipeline.Development = pipelineDevelopment(e0.CreatePipeline.Development, e0.CreatePipeline.Development != false, rawPresetsPipelinesDevelopment)
-	}
-
-	// default resources.zero_ops_agents.*.pause_status: zeroOpsPauseStatus
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
-		e0 := r.Resources.ZeroOpsAgents[k0]
-		if e0 == nil {
-			continue
-		}
-		if e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus == "" {
-			e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus = zeroOpsPauseStatus(rawPresetsTriggerPauseStatus)
-		}
-	}
-
-	// rewrite resources.alerts.*.schedule: alertSchedule
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
-		e0 := r.Resources.Alerts[k0]
-		if e0 == nil {
-			continue
-		}
-		e0.AlertV2.Schedule = alertSchedule(e0.AlertV2.Schedule, e0.AlertV2.Schedule != sql.CronSchedule{}, rawPresetsTriggerPauseStatus)
-	}
-
-	// rewrite resources.quality_monitors.*.schedule: pausedQualityMonitorSchedule
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.QualityMonitors)) {
-		e0 := r.Resources.QualityMonitors[k0]
-		if e0 == nil {
-			continue
-		}
-		if e0.CreateMonitor.Schedule != nil {
-			e0.CreateMonitor.Schedule = pausedQualityMonitorSchedule(e0.CreateMonitor.Schedule, rawPresetsTriggerPauseStatus)
-		}
-	}
-
-	// rewrite resources.data_quality_monitors.*.data_profiling_config.schedule: pausedDataQualitySchedule
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DataQualityMonitors)) {
-		e0 := r.Resources.DataQualityMonitors[k0]
-		if e0 == nil {
-			continue
-		}
-		if e0.Monitor.DataProfilingConfig != nil {
-			var argValue *dataquality.CronSchedule
-			if e0.Monitor.DataProfilingConfig != nil {
-				argValue = e0.Monitor.DataProfilingConfig.Schedule
-			}
-			if e0.Monitor.DataProfilingConfig.Schedule != nil {
-				e0.Monitor.DataProfilingConfig.Schedule = pausedDataQualitySchedule(argValue, rawPresetsTriggerPauseStatus)
-			}
-		}
-	}
-	return diags
-}
-
-// ResourceKeys applies its rules (in resources.go), each after the values it reads.
-func ResourceKeys(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-
-	// check resources: noPathSyntaxInResourceKey
-	if d := noPathSyntaxInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
-		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
-	}
-	return diags
-}
-
-// Select applies its rules (in root.go), each after the values it reads.
-func Select(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	// output Telemetry.SelectUsed
-	if v, ok := selectUsed(b.Select); ok {
-		b.Telemetry.SelectUsed = v
-	}
-	return diags
-}
-
-// Sync applies its rules (in root.go), each after the values it reads.
-func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-	rawSyncExclude := r.Sync.Exclude
-	rawSyncInclude := r.Sync.Include
-	rawSyncPaths := r.Sync.Paths
-	rawSyncPathsRef := r.ReferenceAt(structpath.NewPath(nil, "sync", "paths"))
 
 	// let bundleRelativeInclude
 	letBundleRelativeInclude, d := bundleRelativeInclude(rawSyncInclude, b.Config, b.BundleRootPath)
@@ -898,51 +228,6 @@ func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// output SyncRootPath
 	b.SyncRootPath = syncRootPathOf(letSyncRootOf)
-	return diags
-}
-
-// TargetMode applies its rules (in presets.go), each after the values it reads.
-func TargetMode(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-	rawWorkspaceCurrentUser := r.Workspace.CurrentUser
-
-	// rewrite bundle.deployment.lock.enabled: developmentLockEnabled
-	r.Bundle.Deployment.Lock.Enabled = developmentLockEnabled(ctx, r.Bundle.Deployment.Lock.Enabled, r.Bundle.Deployment.Lock.Enabled != nil, r.Bundle.Mode)
-
-	// default presets.name_prefix: developmentNamePrefix
-	if r.Presets.NamePrefix == "" {
-		r.Presets.NamePrefix = developmentNamePrefix(r.Bundle.Mode, rawWorkspaceCurrentUser)
-	}
-
-	// rewrite presets.tags: developmentTags
-	r.Presets.Tags = developmentTags(r.Presets.Tags, r.Presets.Tags != nil, r.Bundle.Mode, rawWorkspaceCurrentUser, b.Tagging)
-
-	// default presets.jobs_max_concurrent_runs: developmentJobsMaxConcurrentRuns
-	if r.Presets.JobsMaxConcurrentRuns == 0 {
-		r.Presets.JobsMaxConcurrentRuns = developmentJobsMaxConcurrentRuns(r.Bundle.Mode)
-	}
-
-	// default presets.trigger_pause_status: developmentTriggerPauseStatus
-	if r.Presets.TriggerPauseStatus == "" {
-		r.Presets.TriggerPauseStatus = developmentTriggerPauseStatus(r.Bundle.Mode)
-	}
-
-	// rewrite presets.pipelines_development: developmentPipelinesDevelopment
-	r.Presets.PipelinesDevelopment = developmentPipelinesDevelopment(r.Presets.PipelinesDevelopment, r.Presets.PipelinesDevelopment != nil, r.Bundle.Mode)
-	return diags
-}
-
-// Workspace applies its rules (in root.go), each after the values it reads.
-func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	r := &b.Config
-	var effs effects
-	defer effs.wait()
-	rawWorkspaceCurrentUser := r.Workspace.CurrentUser
-	rawWorkspaceFilePath := r.Workspace.FilePath
-	rawWorkspaceRootPath := r.Workspace.RootPath
-	rawWorkspaceSyncMode := r.Workspace.SyncMode
 
 	// effect workspaceClient
 	effWorkspaceClient := effect2(&effs, true, workspaceClient, val(ctx), val(b))
@@ -971,6 +256,14 @@ func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 		r.Workspace.CurrentUser = defaultCurrentUser(argCurrentUser)
 	}
+
+	// default presets.name_prefix: developmentNamePrefix
+	if r.Presets.NamePrefix == "" {
+		r.Presets.NamePrefix = developmentNamePrefix(r.Bundle.Mode, r.Workspace.CurrentUser)
+	}
+
+	// output Telemetry.PresetsNamePrefixIsSet
+	b.Telemetry.PresetsNamePrefixIsSet = presetsNamePrefixIsSet(r.Presets.NamePrefix)
 
 	// output Tagging
 	if v, ok := tagging(rawWorkspaceCurrentUser, effWorkspaceClient.get); ok {
@@ -1131,5 +424,794 @@ func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	if r.Workspace.StatePath != "" {
 		r.Workspace.StatePath = workspacePath(r.Workspace.StatePath)
 	}
+
+	// output Telemetry.SelectUsed
+	if v, ok := selectUsed(b.Select); ok {
+		b.Telemetry.SelectUsed = v
+	}
+	return diags
+}
+
+// Resolved runs after the variables outside resources are resolved: the other rules on fields
+// outside resources. Each rule runs after the values it reads.
+func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// rewrite presets.tags: developmentTags
+	r.Presets.Tags = developmentTags(r.Presets.Tags, r.Presets.Tags != nil, r.Bundle.Mode, r.Workspace.CurrentUser, b.Tagging)
+
+	// rewrite presets.pipelines_development: developmentPipelinesDevelopment
+	r.Presets.PipelinesDevelopment = developmentPipelinesDevelopment(r.Presets.PipelinesDevelopment, r.Presets.PipelinesDevelopment != nil, r.Bundle.Mode)
+
+	// check presets.trigger_pause_status: validTriggerPauseStatus
+	if d := validTriggerPauseStatus(r.Presets.TriggerPauseStatus, r.GetLocationOf(structpath.NewPath(nil, "presets", "trigger_pause_status"))); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "trigger_pause_status"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// rewrite artifacts.*.dynamic_version: artifactDynamicVersion
+	for _, k0 := range slices.Sorted(maps.Keys(r.Artifacts)) {
+		e0 := r.Artifacts[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.DynamicVersion = artifactDynamicVersion(e0.DynamicVersion, e0.DynamicVersion != nil, e0.Type, r.Presets.ArtifactsDynamicVersion)
+	}
+
+	// check sharedRootPermissions
+	diags = diags.Extend(sharedRootPermissions(r.Workspace.RootPath, r.Permissions))
+	return diags
+}
+
+// NormalizeResources runs on the resources each time some are added or changed: the rules that read
+// nothing outside the resource they write. Each rule runs after the values it reads.
+func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// rewrite resources.jobs.*.tasks[*].new_cluster: jobTaskClusterFixups
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.NewCluster != nil {
+				e1.NewCluster = jobTaskClusterFixups(e1.NewCluster)
+			}
+		}
+	}
+
+	// rewrite resources.jobs.*.job_clusters[*].new_cluster: jobClusterFixups
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.JobClusters {
+			e1 := &e0.JobSettings.JobClusters[k1]
+			if e1.NewCluster != nil {
+				e1.NewCluster = jobClusterFixups(e1.NewCluster)
+			}
+		}
+	}
+
+	// rewrite resources.clusters.*: clusterFixups
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
+		e0 := r.Resources.Clusters[k0]
+		if e0 == nil {
+			continue
+		}
+		if r.Resources.Clusters[k0] != nil {
+			r.Resources.Clusters[k0] = clusterFixups(r.Resources.Clusters[k0])
+		}
+	}
+
+	// check resources.model_serving_endpoints.*.config.served_models: servedModelsDeprecated
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
+		e0 := r.Resources.ModelServingEndpoints[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.CreateServingEndpoint.Config != nil {
+			var argModels []serving.ServedModelInput
+			if e0.CreateServingEndpoint.Config != nil {
+				argModels = e0.CreateServingEndpoint.Config.ServedModels
+			}
+			var argEntities []serving.ServedEntityInput
+			if e0.CreateServingEndpoint.Config != nil {
+				argEntities = e0.CreateServingEndpoint.Config.ServedEntities
+			}
+			if d := servedModelsDeprecated(argModels, argEntities, r.GetLocationOf(structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config", "served_models"))); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config", "served_models"), d))
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.model_serving_endpoints.*: servedModelsAndEntities
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
+		e0 := r.Resources.ModelServingEndpoints[k0]
+		if e0 == nil {
+			continue
+		}
+		var argModels []serving.ServedModelInput
+		if e0.CreateServingEndpoint.Config != nil {
+			argModels = e0.CreateServingEndpoint.Config.ServedModels
+		}
+		var argEntities []serving.ServedEntityInput
+		if e0.CreateServingEndpoint.Config != nil {
+			argEntities = e0.CreateServingEndpoint.Config.ServedEntities
+		}
+		if d := servedModelsAndEntities(argModels, argEntities, r.GetLocationOf(structpath.NewPath(nil, "resources", "model_serving_endpoints", k0))); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// rewrite resources.model_serving_endpoints.*.config: servedModelsToEntities
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
+		e0 := r.Resources.ModelServingEndpoints[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.CreateServingEndpoint.Config != nil {
+			e0.CreateServingEndpoint.Config = servedModelsToEntities(e0.CreateServingEndpoint.Config)
+		}
+	}
+	return diags
+}
+
+// InitializeResources runs on resources once, when they are added: the rules that apply settings of
+// the bundle, such as the presets, to them. Each rule runs after the values it reads.
+func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// let presetTags
+	letPresetTags := presetTags(r.Presets.Tags)
+
+	// rewrite resources.jobs.*.name: prefixedName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.JobSettings.Name = prefixedName(e0.JobSettings.Name, e0.JobSettings.Name != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.pipelines.*.name: prefixedName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreatePipeline.Name = prefixedName(e0.CreatePipeline.Name, e0.CreatePipeline.Name != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.cluster_policies.*.name: prefixedName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
+		e0 := r.Resources.ClusterPolicies[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreatePolicy.Name = prefixedName(e0.CreatePolicy.Name, e0.CreatePolicy.Name != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.sql_warehouses.*.name: prefixedName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
+		e0 := r.Resources.SqlWarehouses[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateWarehouseRequest.Name = prefixedName(e0.CreateWarehouseRequest.Name, e0.CreateWarehouseRequest.Name != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.models.*.name: prefixedName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
+		e0 := r.Resources.Models[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateModelRequest.Name = prefixedName(e0.CreateModelRequest.Name, e0.CreateModelRequest.Name != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.clusters.*.cluster_name: prefixedName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
+		e0 := r.Resources.Clusters[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.ClusterSpec.ClusterName = prefixedName(e0.ClusterSpec.ClusterName, e0.ClusterSpec.ClusterName != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.instance_pools.*.instance_pool_name: prefixedName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
+		e0 := r.Resources.InstancePools[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateInstancePool.InstancePoolName = prefixedName(e0.CreateInstancePool.InstancePoolName, e0.CreateInstancePool.InstancePoolName != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.alerts.*.display_name: prefixedDisplayName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
+		e0 := r.Resources.Alerts[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.AlertV2.DisplayName = prefixedDisplayName(e0.AlertV2.DisplayName, e0.AlertV2.DisplayName != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.genie_agents.*.display_name: prefixedDisplayName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieAgents)) {
+		e0 := r.Resources.GenieAgents[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.GenieAgentConfig.GenieAgent.DisplayName = prefixedDisplayName(e0.GenieAgentConfig.GenieAgent.DisplayName, e0.GenieAgentConfig.GenieAgent.DisplayName != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.zero_ops_agents.*.display_name: prefixedDisplayName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
+		e0 := r.Resources.ZeroOpsAgents[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = prefixedDisplayName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.dashboards.*.display_name: prefixedTitle
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
+		e0 := r.Resources.Dashboards[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.DashboardConfig.DisplayName = prefixedTitle(e0.DashboardConfig.DisplayName, e0.DashboardConfig.DisplayName != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.genie_spaces.*.title: prefixedTitle
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
+		e0 := r.Resources.GenieSpaces[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.GenieSpaceConfig.Title = prefixedTitle(e0.GenieSpaceConfig.Title, e0.GenieSpaceConfig.Title != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.experiments.*.name: prefixedExperimentName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
+		e0 := r.Resources.Experiments[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateExperiment.Name = prefixedExperimentName(e0.CreateExperiment.Name, e0.CreateExperiment.Name != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.model_serving_endpoints.*.name: normalizedPrefixName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
+		e0 := r.Resources.ModelServingEndpoints[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateServingEndpoint.Name = normalizedPrefixName(e0.CreateServingEndpoint.Name, e0.CreateServingEndpoint.Name != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.registered_models.*.name: normalizedPrefixName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
+		e0 := r.Resources.RegisteredModels[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateRegisteredModelRequest.Name = normalizedPrefixName(e0.CreateRegisteredModelRequest.Name, e0.CreateRegisteredModelRequest.Name != "", r.Presets.NamePrefix)
+	}
+
+	// rewrite resources.schemas.*.name: normalizedSchemaName
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
+		e0 := r.Resources.Schemas[k0]
+		if e0 == nil {
+			continue
+		}
+		var argSkipNamePrefix *bool
+		if r.Experimental != nil {
+			argSkipNamePrefix = r.Experimental.SkipNamePrefixForSchema
+		}
+		e0.CreateSchema.Name = normalizedSchemaName(e0.CreateSchema.Name, e0.CreateSchema.Name != "", r.Presets.NamePrefix, argSkipNamePrefix)
+	}
+
+	// rewrite resources.jobs.*.tags: mergeTags
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.JobSettings.Tags = mergeTags(e0.JobSettings.Tags, e0.JobSettings.Tags != nil, letPresetTags)
+	}
+
+	// rewrite resources.pipelines.*.tags: mergeTags
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreatePipeline.Tags = mergeTags(e0.CreatePipeline.Tags, e0.CreatePipeline.Tags != nil, letPresetTags)
+	}
+
+	// rewrite resources.models.*.tags: modelTags
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
+		e0 := r.Resources.Models[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateModelRequest.Tags = modelTags(e0.CreateModelRequest.Tags, e0.CreateModelRequest.Tags != nil, letPresetTags)
+	}
+
+	// rewrite resources.experiments.*.tags: experimentTags
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
+		e0 := r.Resources.Experiments[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateExperiment.Tags = experimentTags(e0.CreateExperiment.Tags, e0.CreateExperiment.Tags != nil, letPresetTags)
+	}
+
+	// rewrite resources.clusters.*.custom_tags: mergeCustomTags
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
+		e0 := r.Resources.Clusters[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.ClusterSpec.CustomTags = mergeCustomTags(e0.ClusterSpec.CustomTags, e0.ClusterSpec.CustomTags != nil, letPresetTags, b.Tagging)
+	}
+
+	// rewrite resources.instance_pools.*.custom_tags: mergeCustomTags
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
+		e0 := r.Resources.InstancePools[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateInstancePool.CustomTags = mergeCustomTags(e0.CreateInstancePool.CustomTags, e0.CreateInstancePool.CustomTags != nil, letPresetTags, b.Tagging)
+	}
+
+	// rewrite resources.sql_warehouses.*.tags: warehouseTags
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
+		e0 := r.Resources.SqlWarehouses[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreateWarehouseRequest.Tags = warehouseTags(e0.CreateWarehouseRequest.Tags, e0.CreateWarehouseRequest.Tags != nil, letPresetTags, b.Tagging)
+	}
+
+	// default resources.jobs.*.schedule.pause_status: jobPauseStatus
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.JobSettings.Schedule != nil {
+			if e0.JobSettings.Schedule.PauseStatus == "" {
+				e0.JobSettings.Schedule.PauseStatus = jobPauseStatus(r.Presets.TriggerPauseStatus)
+			}
+		}
+	}
+
+	// default resources.jobs.*.continuous.pause_status: jobPauseStatus
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.JobSettings.Continuous != nil {
+			if e0.JobSettings.Continuous.PauseStatus == "" {
+				e0.JobSettings.Continuous.PauseStatus = jobPauseStatus(r.Presets.TriggerPauseStatus)
+			}
+		}
+	}
+
+	// default resources.jobs.*.trigger.pause_status: jobPauseStatus
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.JobSettings.Trigger != nil {
+			if e0.JobSettings.Trigger.PauseStatus == "" {
+				e0.JobSettings.Trigger.PauseStatus = jobPauseStatus(r.Presets.TriggerPauseStatus)
+			}
+		}
+	}
+
+	// default resources.jobs.*.triggers[*].pause_status: jobPauseStatus
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Triggers {
+			e1 := &e0.JobSettings.Triggers[k1]
+			if e1.PauseStatus == "" {
+				e1.PauseStatus = jobPauseStatus(r.Presets.TriggerPauseStatus)
+			}
+		}
+	}
+
+	// default resources.jobs.*.max_concurrent_runs: jobMaxConcurrentRuns
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.JobSettings.MaxConcurrentRuns == 0 {
+			e0.JobSettings.MaxConcurrentRuns = jobMaxConcurrentRuns(r.Presets.JobsMaxConcurrentRuns)
+		}
+	}
+
+	// rewrite resources.pipelines.*.continuous: pausedPipelineContinuous
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreatePipeline.Continuous = pausedPipelineContinuous(e0.CreatePipeline.Continuous, e0.CreatePipeline.Continuous != false, r.Presets.TriggerPauseStatus)
+	}
+
+	// rewrite resources.pipelines.*.development: pipelineDevelopment
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreatePipeline.Development = pipelineDevelopment(e0.CreatePipeline.Development, e0.CreatePipeline.Development != false, r.Presets.PipelinesDevelopment)
+	}
+
+	// default resources.zero_ops_agents.*.pause_status: zeroOpsPauseStatus
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
+		e0 := r.Resources.ZeroOpsAgents[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus == "" {
+			e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus = zeroOpsPauseStatus(r.Presets.TriggerPauseStatus)
+		}
+	}
+
+	// rewrite resources.alerts.*.schedule: alertSchedule
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
+		e0 := r.Resources.Alerts[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.AlertV2.Schedule = alertSchedule(e0.AlertV2.Schedule, e0.AlertV2.Schedule != sql.CronSchedule{}, r.Presets.TriggerPauseStatus)
+	}
+
+	// rewrite resources.quality_monitors.*.schedule: pausedQualityMonitorSchedule
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.QualityMonitors)) {
+		e0 := r.Resources.QualityMonitors[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.CreateMonitor.Schedule != nil {
+			e0.CreateMonitor.Schedule = pausedQualityMonitorSchedule(e0.CreateMonitor.Schedule, r.Presets.TriggerPauseStatus)
+		}
+	}
+
+	// rewrite resources.data_quality_monitors.*.data_profiling_config.schedule: pausedDataQualitySchedule
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DataQualityMonitors)) {
+		e0 := r.Resources.DataQualityMonitors[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.Monitor.DataProfilingConfig != nil {
+			var argValue *dataquality.CronSchedule
+			if e0.Monitor.DataProfilingConfig != nil {
+				argValue = e0.Monitor.DataProfilingConfig.Schedule
+			}
+			if e0.Monitor.DataProfilingConfig.Schedule != nil {
+				e0.Monitor.DataProfilingConfig.Schedule = pausedDataQualitySchedule(argValue, r.Presets.TriggerPauseStatus)
+			}
+		}
+	}
+	return diags
+}
+
+// Final runs after all resources are loaded, those of Python included: the checks and outputs that
+// read resources. Each rule runs after the values it reads.
+func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// check resources: noPathSyntaxInResourceKey
+	if d := noPathSyntaxInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
+		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.pipelines.*.development: pipelineDevelopmentDeprecated
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := pipelineDevelopmentDeprecated(e0.CreatePipeline.Development, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "pipelines", k0, "development"))) > 0, r.Presets.PipelinesDevelopment); len(d) > 0 {
+			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "pipelines", k0, "development"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.dashboards.*: noDashboardEtag
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
+		e0 := r.Resources.Dashboards[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := noDashboardEtag(e0.DashboardConfig.Etag, e0.DashboardConfig.DisplayName); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.genie_spaces.*: noGenieSpaceEtag
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
+		e0 := r.Resources.GenieSpaces[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := noGenieSpaceEtag(e0.GenieSpaceConfig.Etag, e0.GenieSpaceConfig.Title); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "genie_spaces", k0), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.jobs.*.deployment: noDeploymentIDs
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		var argDeploymentID string
+		if e0.JobSettings.Deployment != nil {
+			argDeploymentID = e0.JobSettings.Deployment.DeploymentId
+		}
+		var argVersionID string
+		if e0.JobSettings.Deployment != nil {
+			argVersionID = e0.JobSettings.Deployment.VersionId
+		}
+		if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), argDeploymentID, argVersionID); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), d))
+		}
+	}
+
+	// check resources.pipelines.*.deployment: noDeploymentIDs
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		var argDeploymentID string
+		if e0.CreatePipeline.Deployment != nil {
+			argDeploymentID = e0.CreatePipeline.Deployment.DeploymentId
+		}
+		var argVersionID string
+		if e0.CreatePipeline.Deployment != nil {
+			argVersionID = e0.CreatePipeline.Deployment.VersionId
+		}
+		if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), argDeploymentID, argVersionID); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.job_runs.*.idempotency_token: noIdempotencyToken
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.JobRuns)) {
+		e0 := r.Resources.JobRuns[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := noIdempotencyToken(e0.RunNow.IdempotencyToken); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// output Telemetry.ResourceKeyHasStar
+	if v, ok := resourceKeyHasStar(r.Resources); ok {
+		b.Telemetry.ResourceKeyHasStar = v
+	}
+
+	// check resources: noStarInResourceKey
+	if d := noStarInResourceKey(r.Resources, b.AllowStarInResourceKey); len(d) > 0 {
+		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources"), d))
+	}
+	return diags
+}
+
+// Git runs only the rules that compute what //spec:entry Git names, and those they need. Each rule
+// runs after the values it reads.
+func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+	var effs effects
+	defer effs.wait()
+	rawSyncPaths := r.Sync.Paths
+	rawSyncPathsRef := r.ReferenceAt(structpath.NewPath(nil, "sync", "paths"))
+
+	// default sync.paths: defaultSyncPaths
+	if r.Sync.Paths == nil {
+		r.Sync.Paths = defaultSyncPaths(rawSyncPathsRef)
+	}
+
+	// let bundleRelativePaths
+	letBundleRelativePaths, d := bundleRelativePaths(r.Sync.Paths, rawSyncPaths, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// let syncRootOf
+	letSyncRootOf, d := syncRootOf(letBundleRelativePaths, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// output SyncRoot
+	b.SyncRoot = syncRootFS(letSyncRootOf)
+
+	// effect workspaceClient
+	effWorkspaceClient := effect2(&effs, true, workspaceClient, val(ctx), val(b))
+
+	// effect gitDetails
+	effGitDetails := effect3(&effs, false, gitDetails, val(ctx), val(b), effWorkspaceClient)
+	effGitDetails.start()
+
+	// effect worktreeRoot
+	effWorktreeRoot := effect2(&effs, false, worktreeRoot, effGitDetails, val(b.SyncRoot))
+	effWorktreeRoot.start()
+
+	// check gitWarning
+	{
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		diags = diags.Extend(gitWarning(argGitDetails))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// output InGitRepo
+	{
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		if v, ok := inGitRepo(argGitDetails); ok {
+			b.InGitRepo = v
+		}
+	}
+
+	// output WorktreeRoot
+	{
+		effWorktreeRoot.start()
+		argWorktreeRoot, err := effWorktreeRoot.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		b.WorktreeRoot = worktree(argWorktreeRoot)
+	}
+
+	// set bundle.git: gitConfig
+	{
+		effGitDetails.start()
+		effWorktreeRoot.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		argWorktreeRoot, err := effWorktreeRoot.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		v, d := gitConfig(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
+		diags = diags.Extend(located(r, d))
+		if d.HasError() {
+			return diags
+		}
+		r.Bundle.Git = v
+	}
+	return diags
+}
+
+// Sync runs only the rules that compute what //spec:entry Sync names, and those they need. Each
+// rule runs after the values it reads.
+func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+	rawSyncExclude := r.Sync.Exclude
+	rawSyncInclude := r.Sync.Include
+	rawSyncPaths := r.Sync.Paths
+	rawSyncPathsRef := r.ReferenceAt(structpath.NewPath(nil, "sync", "paths"))
+
+	// let bundleRelativeInclude
+	letBundleRelativeInclude, d := bundleRelativeInclude(rawSyncInclude, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// let bundleRelativeExclude
+	letBundleRelativeExclude, d := bundleRelativeExclude(rawSyncExclude, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// default sync.paths: defaultSyncPaths
+	if r.Sync.Paths == nil {
+		r.Sync.Paths = defaultSyncPaths(rawSyncPathsRef)
+	}
+
+	// let bundleRelativePaths
+	letBundleRelativePaths, d := bundleRelativePaths(r.Sync.Paths, rawSyncPaths, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// let syncRootOf
+	letSyncRootOf, d := syncRootOf(letBundleRelativePaths, b.Config, b.BundleRootPath)
+	diags = diags.Extend(located(r, d))
+	if d.HasError() {
+		return diags
+	}
+
+	// rewrite sync.paths: pathsRelativeToSyncRoot
+	if r.Sync.Paths != nil {
+		r.Sync.Paths = pathsRelativeToSyncRoot(letBundleRelativePaths, letSyncRootOf)
+	}
+
+	// rewrite sync.include: includeRelativeToSyncRoot
+	if r.Sync.Include != nil {
+		r.Sync.Include = includeRelativeToSyncRoot(letBundleRelativeInclude, letSyncRootOf)
+	}
+
+	// rewrite sync.exclude: excludeRelativeToSyncRoot
+	if r.Sync.Exclude != nil {
+		r.Sync.Exclude = excludeRelativeToSyncRoot(letBundleRelativeExclude, letSyncRootOf)
+	}
+
+	// output SyncRoot
+	b.SyncRoot = syncRootFS(letSyncRootOf)
+
+	// output SyncRootPath
+	b.SyncRootPath = syncRootPathOf(letSyncRootOf)
 	return diags
 }

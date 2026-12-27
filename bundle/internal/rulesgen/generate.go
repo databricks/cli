@@ -43,11 +43,11 @@ type node struct {
 	args   []binding
 }
 
-// group is the rules of its files, and the lets and effects they use; it is one generated
-// function. A file that no //spec:group names is a group of its own.
+// group is the rules of a stage or an entry, and the lets and effects they use; it is one
+// generated function.
 type group struct {
 	name  string
-	files []string
+	doc   string
 	nodes map[string]*node
 	raw   map[string]binding
 	// usesEffects is set when a rule of the group creates an effect per entry.
@@ -64,35 +64,44 @@ type generator struct {
 }
 
 func generate(dir string) ([]byte, error) {
-	rules, seq, err := parseRules(dir)
+	rules, entries, err := parseRules(dir)
 	if err != nil {
 		return nil, err
 	}
 	g := &generator{schema: newSchema(), imports: map[string]string{}, named: map[string]*rule{}, used: map[string]bool{}}
-	var groups []*group
-	byName := map[string]*group{}
 	for _, r := range rules {
 		if r.kind == kindLet || r.kind == kindEffect {
 			g.named[r.fn] = r
-			continue
-		}
-		for _, name := range r.groups {
-			gr := byName[name]
-			if gr == nil {
-				gr = &group{name: name, nodes: map[string]*node{}, raw: map[string]binding{}}
-				byName[name] = gr
-				groups = append(groups, gr)
-			}
-			if !slices.Contains(gr.files, r.file) {
-				gr.files = append(gr.files, r.file)
-			}
 		}
 	}
-	slices.SortStableFunc(groups, func(a, b *group) int { return strings.Compare(a.name, b.name) })
-	for _, gr := range groups {
-		if err := g.addNodes(gr, rules); err != nil {
+	all := newGroup("")
+	if err := g.addNodes(all, rules); err != nil {
+		return nil, err
+	}
+	stageOf, err := g.assignStages(all)
+	if err != nil {
+		return nil, err
+	}
+	var groups []*group
+	for s, st := range stages {
+		gr := newGroup(st.name)
+		gr.doc = st.doc
+		for id, n := range all.nodes {
+			if stageOf[id] == s {
+				gr.nodes[id] = &node{id: id, rule: n.rule, target: n.target, order: n.order, deps: map[string]bool{}}
+			}
+		}
+		groups = append(groups, gr)
+	}
+	stageGroups := len(groups)
+	for _, en := range entries {
+		gr, err := g.entryGroup(all, en)
+		if err != nil {
 			return nil, err
 		}
+		groups = append(groups, gr)
+	}
+	for _, gr := range groups {
 		// Binding a parameter to a let or an effect adds it to the group, to be bound in turn.
 		pending := slices.Collect(maps.Values(gr.nodes))
 		for len(pending) > 0 {
@@ -104,19 +113,24 @@ func generate(dir string) ([]byte, error) {
 			}
 			pending = append(pending, added...)
 		}
+		gr.declareEffects()
 	}
 	for _, name := range slices.Sorted(maps.Keys(g.named)) {
 		if !g.used[name] {
 			return nil, g.named[name].errorf("no rule uses it")
 		}
-	}
-	for _, name := range seq {
-		if !slices.ContainsFunc(groups, func(gr *group) bool { return gr.name == name }) {
-			return nil, fmt.Errorf("//spec:sequence names %s, which is no group", name)
+		// An effect is I/O: two stages that use it would do it twice.
+		if r := g.named[name]; r.kind == kindEffect {
+			var in []string
+			for _, gr := range groups[:stageGroups] {
+				if gr.nodes[namedID(r)] != nil {
+					in = append(in, gr.name)
+				}
+			}
+			if len(in) > 1 {
+				return nil, r.errorf("used by the rules of %s: an effect runs in one stage", strings.Join(in, " and "))
+			}
 		}
-	}
-	if err := checkAcrossGroups(groups, seq); err != nil {
-		return nil, err
 	}
 	var body bytes.Buffer
 	for _, gr := range groups {
@@ -155,7 +169,7 @@ func (gr *group) orderOf(r *rule) int {
 
 func (g *generator) addNodes(gr *group, rules []*rule) error {
 	for _, r := range rules {
-		if !slices.Contains(r.groups, gr.name) || r.kind == kindLet || r.kind == kindEffect {
+		if r.kind == kindLet || r.kind == kindEffect {
 			continue
 		}
 		switch r.kind {
@@ -254,15 +268,14 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 				}
 				added = append(added, gr.nodes[id])
 			}
-			// An effect is declared as early as its arguments allow, so that it can start early; a let
-			// just before the first rule that reads it.
-			if nr.kind == kindEffect {
-				gr.nodes[id].order = -1
-			} else {
-				gr.nodes[id].order = min(gr.nodes[id].order, n.order-1)
-			}
+			// A let is computed just before the first rule that reads it; declareEffects places the
+			// effects.
+			gr.nodes[id].order = min(gr.nodes[id].order, n.order-1)
 			g.used[name] = true
 			gr.wait(n, id)
+		}
+		if b.bundleField != "" {
+			gr.waitOutput(n, b.bundleField)
 		}
 		if b.field == nil {
 			continue
@@ -320,9 +333,10 @@ func (g *generator) bindInline(gr *group, n *node, er *rule) (*node, []*node, er
 				}
 				added = append(added, gr.nodes[id])
 			}
-			gr.nodes[id].order = -1
 			g.used[b.effect] = true
 			gr.wait(n, id)
+		case b.bundleField != "":
+			gr.waitOutput(n, b.bundleField)
 		case b.field != nil:
 			if hasWildcard(b.field) && !sameElement(b.field, n.target) {
 				return nil, nil, er.errorf("%s reads %s of another element than %s's", p.name, b.field.path, n.rule.fn)
@@ -446,8 +460,13 @@ func (gr *group) order(n *node, f *configField, stage string) error {
 	switch stage {
 	case stageDefaulted:
 		gr.wait(n, "default "+f.path)
-		if rw := gr.nodes["rewrite "+f.path]; rw != nil && rw != n {
-			rw.deps[n.id] = true
+		// The rewrites of the field wait for the read; for a read of another rule than a writer of
+		// the field itself, so do those of a block above it or a field below it.
+		own := writes(n) && n.target == f
+		for _, w := range gr.nodes {
+			if w != n && w.rule.kind == kindRewrite && (w.target == f || !own && overlaps(w.target.path, f.path)) {
+				w.deps[n.id] = true
+			}
 		}
 	case stageFinal:
 		for _, id := range []string{"rewrite " + f.path, "default " + f.path, "set " + f.path} {
@@ -485,33 +504,36 @@ func (gr *group) wait(n *node, id string) {
 	}
 }
 
-// checkAcrossGroups checks a rule that reads a field a rule of another group writes. With both
-// groups in //spec:sequence (the order of initialize) a read after the writer sees its final
-// value, and a read before it the value before that group writes it. A group outside the
-// sequence has no known order, and such a read is an error.
-func checkAcrossGroups(groups []*group, seq sequence) error {
-	for _, gr := range groups {
-		for _, n := range gr.nodes {
-			for _, b := range n.args {
-				if b.field == nil {
-					continue
-				}
-				for _, other := range groups {
-					// A writer in both groups is one of the reader's group's own rules.
-					if other == gr || !slices.ContainsFunc(slices.Collect(maps.Values(other.nodes)), func(w *node) bool {
-						return writes(w) && overlaps(w.target.path, b.field.path) && !slices.Contains(w.rule.groups, gr.name)
-					}) {
-						continue
-					}
-					reader, writer := slices.Index(seq, gr.name), slices.Index(seq, other.name)
-					if reader < 0 || writer < 0 {
-						return n.rule.errorf("reads %s, which the rules of %s.go write; name both groups in //spec:sequence", b.field.path, strings.Join(other.files, ".go, "))
-					}
-				}
+// waitOutput makes n wait for the rule that sets field of bundle.Bundle.
+func (gr *group) waitOutput(n *node, field string) {
+	for id, w := range gr.nodes {
+		if w.rule.kind == kindOutput && w.rule.output == field {
+			gr.wait(n, id)
+		}
+	}
+}
+
+// declareEffects places the effects of the group just before the first rule that waits for any
+// of them, so that they start together and overlap, after the rules that need none (a failed
+// check then runs no I/O).
+func (gr *group) declareEffects() {
+	first := 0
+	found := false
+	for _, n := range gr.nodes {
+		if n.rule.kind == kindEffect {
+			continue
+		}
+		for dep := range n.deps {
+			if gr.nodes[dep].rule.kind == kindEffect && (!found || n.order < first) {
+				first, found = n.order, true
 			}
 		}
 	}
-	return nil
+	for _, n := range gr.nodes {
+		if n.rule.kind == kindEffect {
+			n.order = first - 1
+		}
+	}
 }
 
 // sort orders the nodes so that each runs after what it waits for; ties keep source order.
@@ -591,7 +613,11 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 			return err
 		}
 	}
-	line(w, "\n// %s applies its rules (in %s.go), each after the values it reads.\nfunc %s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", fn, strings.Join(gr.files, ".go, "), fn)
+	doc := gr.doc
+	if doc == "" {
+		doc = "runs only the rules that compute what //spec:entry " + fn + " names, and those they need."
+	}
+	line(w, "\n%s\nfunc %s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", wrapComment(fn+" "+doc+" Each rule runs after the values it reads."), fn)
 	if usesRoot {
 		line(w, "r := &b.Config")
 	}
@@ -944,6 +970,20 @@ func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ ref
 	case "diag.Diagnostics":
 		line(w, "v, d := %s\ndiags = diags.Extend(located(r, d))\nif d.HasError() {\nreturn diags\n}\n%s = v", call, target)
 	}
+}
+
+// wrapComment makes text a // comment of lines up to 100 characters.
+func wrapComment(text string) string {
+	var lines []string
+	cur := "//"
+	for word := range strings.FieldsSeq(text) {
+		if len(cur)+1+len(word) > 100 {
+			lines = append(lines, cur)
+			cur = "//"
+		}
+		cur += " " + word
+	}
+	return strings.Join(append(lines, cur), "\n")
 }
 
 func line(w *bytes.Buffer, format string, a ...any) {

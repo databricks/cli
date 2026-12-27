@@ -3,9 +3,7 @@ package rules
 import (
 	"testing"
 
-	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/tags"
 	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -13,7 +11,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // Development mode disables the deployment lock unless the configuration enables it.
@@ -103,23 +100,4 @@ func TestModelAndExperimentTagsKeepTheirOwnKey(t *testing.T) {
 func TestPausedPipelineIsNotContinuous(t *testing.T) {
 	assert.False(t, pausedPipelineContinuous(true, true, config.Paused))
 	assert.True(t, pausedPipelineContinuous(true, true, config.Unpaused))
-}
-
-// Dashboards and genie spaces take the name prefix in their titles, and a nil entry is skipped.
-func TestPresetTitlesPrefixesDashboardsAndGenieSpaces(t *testing.T) {
-	b := &bundle.Bundle{Config: config.Root{
-		Presets: config.Presets{NamePrefix: "[dev x] "},
-		Resources: config.Resources{
-			Dashboards: map[string]*resources.Dashboard{
-				"d":   {DashboardConfig: resources.DashboardConfig{DisplayName: "dashboard"}},
-				"nil": nil,
-			},
-			GenieSpaces: map[string]*resources.GenieSpace{
-				"g": {GenieSpaceConfig: resources.GenieSpaceConfig{Title: "space"}},
-			},
-		},
-	}}
-	require.Empty(t, PresetTitles(t.Context(), b))
-	assert.Equal(t, "[dev x] dashboard", b.Config.Resources.Dashboards["d"].DisplayName)
-	assert.Equal(t, "[dev x] space", b.Config.Resources.GenieSpaces["g"].Title)
 }

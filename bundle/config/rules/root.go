@@ -30,24 +30,25 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
-// The rules of the top-level sections of the configuration. A //spec:group line puts the rules
-// below it in a group: one generated function, which initialize calls where the steps it replaces
-// ran.
+// The rules of the top-level sections of the configuration. The generator puts each rule in a
+// stage of initialize (README.md); an error of a check ends the run after the check.
 
-// The order initialize runs the groups in: a rule that reads a field another group writes sees
-// its final value when that group runs before, and the value before it writes when it runs after.
-//spec:sequence EntryChecks, Sync, Workspace, TargetMode, Fixups, Presets, ResourceKeys, PipelineDevelopment, Select, ManagedFields, Artifacts, Permissions
+// Auto-deploy reads the Git details of the bundle and nothing else of initialize: the sync root
+// stands in for the repository root outside a Git repository.
+//spec:entry Git bundle.git, InGitRepo, WorktreeRoot, gitWarning
 
-//spec:group EntryChecks
+// The sync settings alone, for the tests that load a bundle without initializing it.
+//spec:entry Sync sync.paths, sync.include, sync.exclude, SyncRoot, SyncRootPath
 
-// The checks of the entry of initialize run on the configuration as the user wrote it, before
-// variables are resolved and defaults are set. An error ends the run after the check that reports it.
+// The checks of what the user wrote read it as written (@raw), before variables are resolved and
+// defaults are set.
 
 // Fails if the user's configuration sets an internal resource type.
 //
 //spec:check resources
-func rejectInternalResources(value config.Resources) diag.Diagnostics {
-	if !value.HasInternalResources() {
+//spec:arg raw value@raw
+func rejectInternalResources(raw config.Resources) diag.Diagnostics {
+	if !raw.HasInternalResources() {
 		return nil
 	}
 	return diag.Diagnostics{{
@@ -60,7 +61,7 @@ func rejectInternalResources(value config.Resources) diag.Diagnostics {
 // entries), so this one looks at every resource. Its diagnostics keep the paths and locations it sets.
 //
 //spec:check
-//spec:arg resourceSet resources
+//spec:arg resourceSet resources@raw
 //spec:arg root b.Config
 func allResourcesHaveValues(resourceSet config.Resources, root config.Root) diag.Diagnostics {
 	var diags diag.Diagnostics
@@ -105,8 +106,9 @@ the %s environment variable if you wish to configure this field at runtime.`, pa
 }
 
 //spec:check bundle.name
-func noInterpolationInBundleName(value string) diag.Diagnostics {
-	if !structvar.ContainsVariableReference(value) {
+//spec:arg raw value@raw
+func noInterpolationInBundleName(raw string) diag.Diagnostics {
+	if !structvar.ContainsVariableReference(raw) {
 		return nil
 	}
 	return diag.Diagnostics{{
@@ -121,10 +123,11 @@ cleaned up during bundle destroy.`,
 // bundle.terraform is deprecated: the Terraform engine was removed, so the setting has no effect.
 //
 //spec:check bundle.terraform
+//spec:arg raw value@raw
 //spec:arg root b.Config
-func terraformDeprecated(value *config.Terraform, root config.Root) diag.Diagnostics {
+func terraformDeprecated(raw *config.Terraform, root config.Root) diag.Diagnostics {
 	// A reference to a variable also allocates the section.
-	if value == nil {
+	if raw == nil {
 		return nil
 	}
 	p := structpath.NewPath(nil, "bundle", "terraform")
@@ -139,16 +142,17 @@ func terraformDeprecated(value *config.Terraform, root config.Root) diag.Diagnos
 // The check sets its locations itself and keeps no path: its diagnostic points at bundle.engine.
 //
 //spec:check bundle.engine
+//spec:arg raw value@raw
 //spec:arg allowTerraform b.AllowTerraformEngineConfig
-func engineSetting(value engine.EngineType, location diag.Location, allowTerraform bool) diag.Diagnostics {
-	if value == engine.EngineNotSet {
+func engineSetting(raw engine.EngineType, location diag.Location, allowTerraform bool) diag.Diagnostics {
+	if raw == engine.EngineNotSet {
 		return nil
 	}
-	parsed, ok := engine.Parse(string(value))
+	parsed, ok := engine.Parse(string(raw))
 	if !ok {
 		return diag.Diagnostics{{
 			Severity:  diag.Error,
-			Summary:   fmt.Sprintf("invalid value %q for bundle.engine (expected %q)", value, engine.EngineDirect),
+			Summary:   fmt.Sprintf("invalid value %q for bundle.engine (expected %q)", raw, engine.EngineDirect),
 			Locations: []diag.Location{location},
 		}}
 	}
@@ -177,7 +181,7 @@ var allowedEnvRefPrefixes = []string{"bundle", "workspace", "var", "variables"}
 // without content is reported with its path and no locations.
 //
 //spec:check
-//spec:arg scriptMap scripts
+//spec:arg scriptMap scripts@raw
 //spec:arg root b.Config
 func scriptChecks(scriptMap map[string]config.Script, root config.Root) diag.Diagnostics {
 	var diags diag.Diagnostics
@@ -257,8 +261,6 @@ func validateScriptEnv(root config.Root, key string, env map[string]string) diag
 	return diags
 }
 
-//spec:group Sync
-
 // relativeToBundleRoot makes the values of the sync key (paths, include or exclude) relative to the
 // bundle root: each is joined with the directory of the file it was defined in. toSlash gives
 // Unix-style slashes, which the file matching of include and exclude needs.
@@ -335,7 +337,7 @@ func defaultSyncPaths(reference string) []string {
 // root path until it finds the innermost path. If the path does not exist, it returns an empty
 // string.
 //
-// See "sync_test.go" for examples.
+// See root_test.go for examples.
 func computeSyncRoot(path, root string) string {
 	for !filepath.IsLocal(path) {
 		// Break if we have reached the root of the filesystem.
@@ -456,8 +458,6 @@ func syncRootPathOf(syncRootOf syncRoot) string {
 	return syncRootOf.path
 }
 
-//spec:group Workspace
-
 //spec:default workspace.current_user
 func defaultCurrentUser(currentUser *config.User) *config.User {
 	return currentUser
@@ -478,8 +478,6 @@ func tagging(user *config.User, workspaceClient func() (*databricks.WorkspaceCli
 	}
 	return tags.ForCloud(w.Config), true
 }
-
-//spec:group Workspace, Git
 
 //spec:check
 func gitWarning(gitDetails gitRepository) diag.Diagnostics {
@@ -528,8 +526,6 @@ func gitConfig(value config.Git, gitDetails gitRepository, worktreeRoot, bundleR
 	value.BundleRootPath = filepath.ToSlash(rel)
 	return value, nil
 }
-
-//spec:group Workspace
 
 var (
 	syncModePath               = structpath.MustParsePath("workspace.sync_mode")
@@ -650,8 +646,6 @@ func syncMode(ctx context.Context, syncModeChoice syncModeDecision) config.SyncM
 func sourceLinkedTelemetry(syncModeChoice syncModeDecision) (*bool, bool) {
 	return syncModeChoice.sourceLinkedNonDevelopment, syncModeChoice.sourceLinkedNonDevelopment != nil
 }
-
-//spec:group Workspace
 
 //spec:default workspace.root_path
 func defaultRootPath(bundleName, bundleTarget string) (string, diag.Diagnostics) {
@@ -792,8 +786,6 @@ func worktreeRoot(gitDetails gitRepository, syncRoot vfs.Path) (vfs.Path, error)
 	return vfs.MustNew(gitDetails.info.WorktreeRoot), nil
 }
 
-//spec:group Select
-
 // selectUsed records in telemetry that --select was used. It runs during initialize so that the
 // metric is set even for a deploy that loads a prebuilt plan and so skips the plan run.
 //
@@ -802,8 +794,6 @@ func worktreeRoot(gitDetails gitRepository, syncRoot vfs.Path) (vfs.Path, error)
 func selectUsed(selectors []string) (bool, bool) {
 	return true, len(selectors) > 0
 }
-
-//spec:group Artifacts
 
 // The artifacts_dynamic_version preset gives every whl artifact a dynamic version. The other
 // artifacts keep their setting, and so does every artifact when the preset is off.
@@ -818,14 +808,11 @@ func artifactDynamicVersion(value *bool, valuePresent bool, artifactType config.
 	return new(true)
 }
 
-//spec:group Permissions
-
 // A bundle root in /Workspace/Shared is readable and writable by all workspace users, unless the
-// top-level permissions give CAN_MANAGE to the users group. The root path is read as the rules of
-// workspace.go left it, not as they found it.
+// top-level permissions give CAN_MANAGE to the users group.
 //
 //spec:check
-//spec:arg rootPath workspace.root_path@raw
+//spec:arg rootPath workspace.root_path
 //spec:arg bundlePermissions permissions
 func sharedRootPermissions(rootPath string, bundlePermissions []resources.Permission) diag.Diagnostics {
 	if !libraries.IsWorkspaceSharedPath(rootPath) {

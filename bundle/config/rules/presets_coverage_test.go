@@ -17,13 +17,12 @@ import (
 // These run the presets over a bundle with every resource type, so that a new resource type
 // gets a decision about the name prefix: no acceptance test covers all types.
 
-// applyPresets runs the development defaults and the presets, in the order the initialize phase
-// runs them.
+// applyPresets applies the name prefix that development mode defaults to, as initialize does to
+// the resources it adds.
 func applyPresets(t *testing.T, b *bundle.Bundle) {
 	t.Helper()
-	require.NoError(t, rules.TargetMode(t.Context(), b).Error())
-	require.NoError(t, rules.Presets(t.Context(), b).Error())
-	require.NoError(t, rules.PresetTitles(t.Context(), b).Error())
+	b.Config.Presets.NamePrefix = "[dev lennart] "
+	require.NoError(t, rules.InitializeResources(t.Context(), b).Error())
 }
 
 func TestAllResourcesMocked(t *testing.T) {
