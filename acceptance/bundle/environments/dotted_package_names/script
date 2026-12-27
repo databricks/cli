@@ -1,0 +1,2 @@
+trace $CLI bundle validate
+trace musterr $CLI bundle deploy

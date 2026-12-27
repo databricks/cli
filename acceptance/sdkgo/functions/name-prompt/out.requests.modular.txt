@@ -1,0 +1,12 @@
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/functions"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/functions"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/functions"
+}
