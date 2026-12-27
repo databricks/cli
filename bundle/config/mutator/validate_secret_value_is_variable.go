@@ -55,25 +55,27 @@ Use bundle variables to pass secret values at deployment time.`, key),
 			continue
 		}
 
-		// The value is a variable reference. If it is a pure ${var.<name>} reference,
-		// check that the referenced variable does not have a default value set. A default
-		// value would be stored in plain text in the config file, defeating the purpose
-		// of using a variable reference.
+		// The value is a variable reference. If it reads a variable's value, check that
+		// the variable does not have a default value set. A default value would be stored
+		// in plain text in the config file, defeating the purpose of using a variable reference.
 		diags = append(diags, v.checkVariableDefault(b, key, valueStr, p, locs)...)
 	}
 
 	return diags
 }
 
-// checkVariableDefault emits an error if valueStr is a pure ${var.<name>} reference
-// and the referenced variable has a default value set.
+// checkVariableDefault emits an error if valueStr is a pure reference to the value of
+// a variable that has a default value set.
 func (v *validateSecretValueIsVariable) checkVariableDefault(b *bundle.Bundle, secretKey, valueStr string, p *structpath.PathNode, valueLocs []diag.Location) diag.Diagnostics {
 	refPath, ok := structpath.PureReferenceToPath(valueStr)
-	if !ok || refPath.Len() < 2 || refPath.KeyAt(0) != "var" {
+	if !ok {
+		return nil
+	}
+	varName, ok := referencedVariableName(refPath)
+	if !ok {
 		return nil
 	}
 
-	varName := refPath.KeyAt(1)
 	variable, exists := b.Config.Variables[varName]
 	if !exists || variable == nil || !variable.HasDefault() {
 		return nil
@@ -87,8 +89,8 @@ func (v *validateSecretValueIsVariable) checkVariableDefault(b *bundle.Bundle, s
 A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
 Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_%s environment variable, or a variable overrides file.`, varName, secretKey, varName)
 	// A value passed that way never reaches ${variables.<name>.default}.
-	if refPath[0].Key() == "variables" && refPath[2].Key() == "default" {
-		valueRef := dyn.NewPath(dyn.Key("var"), refPath[1]).Append(refPath[3:]...)
+	if refPath.KeyAt(0) == "variables" && refPath.KeyAt(2) == "default" {
+		valueRef := structpath.Join(structpath.NewPath(nil, "var", varName), refPath.SkipPrefix(3).AsSlice()...)
 		detail += fmt.Sprintf("\nReference the value as ${%s}: ${%s} reads only the default.", valueRef, refPath)
 	}
 
@@ -104,12 +106,12 @@ Remove the default value and pass the secret value at deployment time using "--v
 // referencedVariableName returns the variable that refPath reads: ${var.<name>} or
 // ${variables.<name>.value} (its value), or ${variables.<name>.default} (its default), each
 // optionally followed by a field of a complex variable.
-func referencedVariableName(refPath dyn.Path) (string, bool) {
+func referencedVariableName(refPath *structpath.PathNode) (string, bool) {
 	switch {
-	case len(refPath) >= 2 && refPath[0].Key() == "var":
-		return refPath[1].Key(), true
-	case len(refPath) >= 3 && refPath[0].Key() == "variables" && (refPath[2].Key() == "value" || refPath[2].Key() == "default"):
-		return refPath[1].Key(), true
+	case refPath.Len() >= 2 && refPath.KeyAt(0) == "var":
+		return refPath.KeyAt(1), true
+	case refPath.Len() >= 3 && refPath.KeyAt(0) == "variables" && (refPath.KeyAt(2) == "value" || refPath.KeyAt(2) == "default"):
+		return refPath.KeyAt(1), true
 	}
 	return "", false
 }
