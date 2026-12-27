@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/require"
 )
@@ -35,7 +36,7 @@ func TestValidateProductionPipelines(t *testing.T) {
 }
 
 func TestProcessTargetModeProduction(t *testing.T) {
-	b := mockBundle(config.Production)
+	b := bundletest.PresetsBundle(config.Production)
 
 	diags := validateProductionMode(b, false)
 	require.ErrorContains(t, diags.Error(), "A common practice is to use a username or principal name in this path, i.e. use\n\n  root_path: /Workspace/Users/lennart@company.com/.bundle/${bundle.name}/${bundle.target}")
@@ -111,7 +112,7 @@ func TestProcessTargetModeProduction(t *testing.T) {
 }
 
 func TestProcessTargetModeProductionOkForPrincipal(t *testing.T) {
-	b := mockBundle(config.Production)
+	b := bundletest.PresetsBundle(config.Production)
 
 	// Our target has all kinds of problems when not using service principals ...
 	diags := validateProductionMode(b, false)
@@ -123,7 +124,7 @@ func TestProcessTargetModeProductionOkForPrincipal(t *testing.T) {
 }
 
 func TestProcessTargetModeProductionOkWithRootPath(t *testing.T) {
-	b := mockBundle(config.Production)
+	b := bundletest.PresetsBundle(config.Production)
 
 	// Our target has all kinds of problems when not using service principals ...
 	diags := validateProductionMode(b, false)
@@ -140,7 +141,7 @@ func TestProcessTargetModeProductionOkWithRootPath(t *testing.T) {
 }
 
 func TestTriggerPauseStatusWhenUnpaused(t *testing.T) {
-	b := mockBundle(config.Development)
+	b := bundletest.PresetsBundle(config.Development)
 	b.Config.Presets.TriggerPauseStatus = config.Unpaused
 
 	diags := bundle.ApplySeq(t.Context(), b, ValidateTargetMode())
@@ -149,12 +150,12 @@ func TestTriggerPauseStatusWhenUnpaused(t *testing.T) {
 
 func TestValidateDevelopmentMode(t *testing.T) {
 	// Test with a valid development mode bundle
-	b := mockBundle(config.Development)
+	b := bundletest.PresetsBundle(config.Development)
 	diags := validateDevelopmentMode(b)
 	require.NoError(t, diags.Error())
 
 	// Test with /Volumes path
-	b = mockBundle(config.Development)
+	b = bundletest.PresetsBundle(config.Development)
 	b.Config.Workspace.ArtifactPath = "/Volumes/catalog/schema/lennart/libs"
 	diags = validateDevelopmentMode(b)
 	require.NoError(t, diags.Error())
@@ -163,26 +164,26 @@ func TestValidateDevelopmentMode(t *testing.T) {
 	require.ErrorContains(t, diags.Error(), "artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'")
 
 	// Test with a bundle that has a non-user path
-	b = mockBundle(config.Development)
+	b = bundletest.PresetsBundle(config.Development)
 	b.Config.Workspace.RootPath = "/Shared/.bundle/x/y/state"
 	diags = validateDevelopmentMode(b)
 	require.ErrorContains(t, diags.Error(), "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'")
 
 	// Test with immutable folder snapshot paths
-	b = mockBundle(config.Development)
+	b = bundletest.PresetsBundle(config.Development)
 	b.Config.Workspace.FilePath = resources.SnapshotFullPathRef + "/files"
 	b.Config.Workspace.ArtifactPath = resources.SnapshotFullPathRef + "/artifacts"
 	diags = validateDevelopmentMode(b)
 	require.NoError(t, diags.Error())
 
 	// Test with a bundle that has an unpaused trigger pause status
-	b = mockBundle(config.Development)
+	b = bundletest.PresetsBundle(config.Development)
 	b.Config.Presets.TriggerPauseStatus = config.Unpaused
 	diags = validateDevelopmentMode(b)
 	require.ErrorContains(t, diags.Error(), "UNPAUSED")
 
 	// Test with a bundle that has a prefix not containing the username or short name
-	b = mockBundle(config.Development)
+	b = bundletest.PresetsBundle(config.Development)
 	b.Config.Presets.NamePrefix = "[prod]"
 	diags = validateDevelopmentMode(b)
 	require.Len(t, diags, 1)
@@ -190,7 +191,7 @@ func TestValidateDevelopmentMode(t *testing.T) {
 	assert.Contains(t, diags[0].Summary, "")
 
 	// Test with a bundle that has valid user paths
-	b = mockBundle(config.Development)
+	b = bundletest.PresetsBundle(config.Development)
 	b.Config.Workspace.RootPath = "/Users/lennart@company.com/.bundle/x/y/state"
 	b.Config.Workspace.StatePath = "/Users/lennart@company.com/.bundle/x/y/state"
 	b.Config.Workspace.FilePath = "/Users/lennart@company.com/.bundle/x/y/files"
@@ -200,20 +201,20 @@ func TestValidateDevelopmentMode(t *testing.T) {
 	require.NoError(t, diags.Error())
 
 	// Test with a bundle that has a prefix containing the domain_friendly_name
-	b = mockBundle(config.Development)
+	b = bundletest.PresetsBundle(config.Development)
 	b.Config.Workspace.CurrentUser.DomainFriendlyName = "lennartfriendly"
 	b.Config.Presets.NamePrefix = "[dev-lennartfriendly]"
 	diags = validateDevelopmentMode(b)
 	require.NoError(t, diags.Error())
 
 	// Test with a bundle that has a prefix containing the short_name
-	b = mockBundle(config.Development)
+	b = bundletest.PresetsBundle(config.Development)
 	b.Config.Presets.NamePrefix = "[dev-lennart]"
 	diags = validateDevelopmentMode(b)
 	require.NoError(t, diags.Error())
 
 	// Test with a bundle that has a prefix containing the username
-	b = mockBundle(config.Development)
+	b = bundletest.PresetsBundle(config.Development)
 	b.Config.Presets.NamePrefix = "[dev-lennart@company.com]"
 	diags = validateDevelopmentMode(b)
 	require.NoError(t, diags.Error())
