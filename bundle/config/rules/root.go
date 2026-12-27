@@ -15,7 +15,6 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
-	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
@@ -69,24 +68,9 @@ func allResourcesHaveValues(resourceSet config.Resources, root config.Root) diag
 	return diags
 }
 
-// The SDK reads these fields to authenticate before the bundle's variables are resolved. A field
-// that is not a string (azure_use_msi) keeps a reference written there apart; @raw reads it.
-//
-//spec:check workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}
-//spec:arg raw value@raw
-func noInterpolationInAuthField(raw string, path *structpath.PathNode) diag.Diagnostics {
-	if !structvar.ContainsVariableReference(raw) {
-		return nil
-	}
-	name, _ := path.StringKey()
-	envVar, ok := auth.GetEnvFor(name)
-	if !ok {
-		return nil
-	}
-	return warning("Variable interpolation is not supported for fields that configure authentication",
-		fmt.Sprintf(`Interpolation is not supported for the field %s. Please set
-the %s environment variable if you wish to configure this field at runtime.`, path.String(), envVar))
-}
+// The SDK reads the fields that configure authentication before the variables are resolved, and
+// does not read them again.
+//spec:unresolved workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}
 
 //spec:check bundle.name
 //spec:arg raw value@raw
@@ -100,18 +84,7 @@ runtime can have unexpected consequences like duplicate deployments or resources
 cleaned up during bundle destroy.`, "")
 }
 
-// bundle.terraform is deprecated: the Terraform engine was removed, so the setting has no effect.
-//
-//spec:check bundle.terraform
-//spec:locations exact
-//spec:arg raw value@raw
-func terraformDeprecated(raw *config.Terraform) diag.Diagnostics {
-	// A reference to a variable also allocates the section.
-	if raw == nil {
-		return nil
-	}
-	return warning("terraform is deprecated and has no effect: "+engine.TerraformRemovedSummary, "")
-}
+//spec:deprecated bundle.terraform The Terraform deployment engine was removed in Databricks CLI v1.20.0: the setting has no effect. Remove it.
 
 //spec:check bundle.engine
 //spec:arg raw value@raw

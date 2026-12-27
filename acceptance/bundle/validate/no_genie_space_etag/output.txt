@@ -1,8 +1,8 @@
 
 >>> musterr [CLI] bundle validate
-Error: genie space "foobar" has an etag set. Etags must not be set in bundle configuration
-  at resources.genie_spaces.foobar
-  in databricks.yml:7:7
+Error: etag must not be set in bundle configuration: the CLI sets it
+  at resources.genie_spaces.foobar.etag
+  in databricks.yml:8:13
 
 Name: test-bundle
 Target: default
