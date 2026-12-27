@@ -19,6 +19,12 @@ create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 
+=== A null entry is rejected even when --select leaves it out
+
+>>> musterr [CLI] bundle deploy --plan plan.json --select bar
+Error: plan entry resources.jobs.foo is empty; run bundle plan again
+
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.bar

@@ -205,6 +205,24 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 		return nil, fmt.Errorf("plan version mismatch: plan has version %d (generated with CLI %q), but current version is %d", plan.PlanVersion, plan.CLIVersion, currentPlanVersion)
 	}
 
+	// Before anything reads the entries: --select filtering reads every one.
+	var empty []string
+	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
+		entry := plan.Plan[key]
+		if entry == nil {
+			empty = append(empty, "plan entry "+key+" is empty")
+			continue
+		}
+		for _, path := range slices.Sorted(maps.Keys(entry.Changes)) {
+			if entry.Changes[path] == nil {
+				empty = append(empty, fmt.Sprintf("plan entry %s: change %s is empty", key, path))
+			}
+		}
+	}
+	if len(empty) > 0 {
+		return nil, fmt.Errorf("%s; run bundle plan again", strings.Join(empty, "; "))
+	}
+
 	// Initialize internal fields that are not serialized
 	plan.lockmap = newLockmap()
 	if plan.Plan == nil {
@@ -746,14 +764,8 @@ func ReferenceToDeletedError(node string, dep DependsOnEntry) error {
 	return fmt.Errorf("cannot plan %s: %s refers to %s, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove %s too, or add %s back to the configuration", node, dep.Label, dep.Node, node, dep.Node)
 }
 
-// CheckReferencesToDeleted reports every reference from a resource that is not being
-// deleted to one that is, in one error. Applying such a plan would delete the target, and
-// then a changed referrer fails to resolve the reference, while an unchanged ("skip") one is
-// never resolved, so the deploy reports success and the referrer keeps pointing at the deleted
-// resource. Run it after FilterToSelected, so that a reference outside the selection does not
-// block it.
-// CheckActions rejects a saved plan with an entry or a change that the planner cannot have made:
-// a null one, or one with a missing or unknown action, such as an edited plan. A change can only be
+// CheckActions rejects a saved plan with an entry or a change whose action the planner cannot have
+// made, such as an edited plan; LoadPlanFromFile already rejected a null one. A change can only be
 // skipped, updated or recreated. Without this, such an entry would be read as a skip, or its change
 // ignored, and the deploy would fail on it, or replace the resource, only after updating what it
 // depends on. Run it after --select narrows the plan, so an entry it excludes is not checked.
@@ -761,20 +773,12 @@ func (p *Plan) CheckActions() error {
 	var errs []string
 	for _, key := range slices.Sorted(maps.Keys(p.Plan)) {
 		entry := p.Plan[key]
-		if entry == nil {
-			errs = append(errs, fmt.Sprintf("plan entry %s is empty", key))
-			continue
-		}
 		if _, known := actionOrder[entry.Action]; !known || entry.Action == Undefined {
 			errs = append(errs, fmt.Sprintf("plan entry %s has an unknown action %q", key, entry.Action))
 		}
 		for _, path := range slices.Sorted(maps.Keys(entry.Changes)) {
-			change := entry.Changes[path]
-			switch {
-			case change == nil:
-				errs = append(errs, fmt.Sprintf("plan entry %s: change %s is empty", key, path))
-			case change.Action != Skip && change.Action != Update && change.Action != Recreate:
-				errs = append(errs, fmt.Sprintf("plan entry %s: change %s has an unknown action %q", key, path, change.Action))
+			if a := entry.Changes[path].Action; a != Skip && a != Update && a != Recreate {
+				errs = append(errs, fmt.Sprintf("plan entry %s: change %s has an unknown action %q", key, path, a))
 			}
 		}
 	}
@@ -784,6 +788,12 @@ func (p *Plan) CheckActions() error {
 	return nil
 }
 
+// CheckReferencesToDeleted reports every reference from a resource that is not being
+// deleted to one that is, in one error. Applying such a plan would delete the target, and
+// then a changed referrer fails to resolve the reference, while an unchanged ("skip") one is
+// never resolved, so the deploy reports success and the referrer keeps pointing at the deleted
+// resource. Run it after FilterToSelected, so that a reference outside the selection does not
+// block it.
 func (p *Plan) CheckReferencesToDeleted() error {
 	var errs []string
 	for node, entry := range p.Plan {

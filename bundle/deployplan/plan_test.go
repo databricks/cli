@@ -2,6 +2,8 @@ package deployplan_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -536,18 +538,9 @@ func TestCheckActions(t *testing.T) {
 			wantErr: `change name has an unknown action "delete"`,
 		},
 		{
-			name:    "null change",
-			entry:   update(deployplan.Changes{"name": nil}),
-			wantErr: "change name is empty",
-		},
-		{
 			name:    "entry without an action",
 			entry:   &deployplan.PlanEntry{},
 			wantErr: `plan entry resources.jobs.foo has an unknown action ""`,
-		},
-		{
-			name:    "null entry",
-			wantErr: "plan entry resources.jobs.foo is empty",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -556,6 +549,41 @@ func TestCheckActions(t *testing.T) {
 			err := plan.CheckActions()
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
+// A null entry or change is rejected on load, before --select filtering reads every entry.
+func TestLoadPlanFromFileRejectsNullEntriesAndChanges(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		plan    string
+		wantErr string
+	}{
+		{
+			name: "valid",
+			plan: `{"resources.jobs.foo": {"action": "update", "changes": {"name": {"action": "update"}}}}`,
+		},
+		{
+			name:    "null entry",
+			plan:    `{"resources.jobs.foo": null}`,
+			wantErr: "plan entry resources.jobs.foo is empty; run bundle plan again",
+		},
+		{
+			name:    "null change",
+			plan:    `{"resources.jobs.foo": {"action": "update", "changes": {"name": null}}}`,
+			wantErr: "plan entry resources.jobs.foo: change name is empty; run bundle plan again",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "plan.json")
+			require.NoError(t, os.WriteFile(path, []byte(`{"plan_version": 3, "plan": `+tt.plan+`}`), 0o644))
+			_, err := deployplan.LoadPlanFromFile(path)
+			if tt.wantErr != "" {
+				assert.EqualError(t, err, tt.wantErr)
 			} else {
 				assert.NoError(t, err)
 			}

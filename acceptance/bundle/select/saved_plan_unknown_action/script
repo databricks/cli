@@ -12,4 +12,8 @@ title "The whole plan is rejected before anything is applied"
 trace musterr $CLI bundle deploy --plan plan.json
 trace $CLI bundle plan
 
+$CLI bundle plan -o json | jq '.plan["resources.jobs.foo"] = null' > plan.json
+title "A null entry is rejected even when --select leaves it out"
+trace musterr $CLI bundle deploy --plan plan.json --select bar
+
 trace $CLI bundle destroy --auto-approve
