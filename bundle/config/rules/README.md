@@ -85,7 +85,8 @@ asks for another stage:
 - `<path>@defaulted`: after the default, before the rewrite.
 - `<path>@raw`: as the user wrote it, before any rule wrote it and before the variables are
   resolved; the rule runs in `AsWritten`. Read into a `string`, a field of another type gives the
-  reference written there (`${var.x}`).
+  reference written there (`${var.x}`). Below a map or a list, `@raw` is only for a field no rule writes,
+  which is read where the rule runs.
 
 A field is "set" when it is not the zero value of its type.
 

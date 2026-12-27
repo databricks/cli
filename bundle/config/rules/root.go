@@ -51,10 +51,7 @@ func rejectInternalResources(raw config.Resources) diag.Diagnostics {
 	if !raw.HasInternalResources() {
 		return nil
 	}
-	return diag.Diagnostics{{
-		Severity: diag.Error,
-		Summary:  "Internal resources cannot be set in bundle configuration",
-	}}
+	return failure("Internal resources cannot be set in bundle configuration", "")
 }
 
 // A resource declared without a body is nil, which a check on its type never sees (checks skip nil
@@ -97,12 +94,9 @@ func noInterpolationInAuthField(raw string, path *structpath.PathNode) diag.Diag
 	if !ok {
 		return nil
 	}
-	return diag.Diagnostics{{
-		Severity: diag.Warning,
-		Summary:  "Variable interpolation is not supported for fields that configure authentication",
-		Detail: fmt.Sprintf(`Interpolation is not supported for the field %s. Please set
-the %s environment variable if you wish to configure this field at runtime.`, path.String(), envVar),
-	}}
+	return warning("Variable interpolation is not supported for fields that configure authentication",
+		fmt.Sprintf(`Interpolation is not supported for the field %s. Please set
+the %s environment variable if you wish to configure this field at runtime.`, path.String(), envVar))
 }
 
 //spec:check bundle.name
@@ -111,32 +105,23 @@ func noInterpolationInBundleName(raw string) diag.Diagnostics {
 	if !structvar.ContainsVariableReference(raw) {
 		return nil
 	}
-	return diag.Diagnostics{{
-		Severity: diag.Warning,
-		Summary: `Please do not use variable interpolation in the name of your bundle. The name of your bundle
+	return warning(`Please do not use variable interpolation in the name of your bundle. The name of your bundle
 is a part of the path at which your bundle state is stored at by default. Parameterizing it at
 runtime can have unexpected consequences like duplicate deployments or resources not being
-cleaned up during bundle destroy.`,
-	}}
+cleaned up during bundle destroy.`, "")
 }
 
 // bundle.terraform is deprecated: the Terraform engine was removed, so the setting has no effect.
 //
 //spec:check bundle.terraform
+//spec:locations exact
 //spec:arg raw value@raw
-//spec:arg root b.Config
-func terraformDeprecated(raw *config.Terraform, root config.Root) diag.Diagnostics {
+func terraformDeprecated(raw *config.Terraform) diag.Diagnostics {
 	// A reference to a variable also allocates the section.
 	if raw == nil {
 		return nil
 	}
-	p := structpath.NewPath(nil, "bundle", "terraform")
-	return diag.Diagnostics{{
-		Severity:  diag.Warning,
-		Summary:   "bundle.terraform is deprecated and has no effect: " + engine.TerraformRemovedSummary,
-		Locations: root.GetLocationsOfExact(p),
-		Paths:     []*structpath.PathNode{p},
-	}}
+	return warning("bundle.terraform is deprecated and has no effect: "+engine.TerraformRemovedSummary, "")
 }
 
 // The check sets its locations itself and keeps no path: its diagnostic points at bundle.engine.
@@ -171,55 +156,40 @@ func engineSetting(raw engine.EngineType, location diag.Location, allowTerraform
 	return nil
 }
 
+// warning and failure are the diagnostic of a check: the generator gives it the check's path and
+// the locations of that path.
+func warning(summary, detail string) diag.Diagnostics {
+	return diag.Diagnostics{{Severity: diag.Warning, Summary: summary, Detail: detail}}
+}
+
+func failure(summary, detail string) diag.Diagnostics {
+	return diag.Diagnostics{{Severity: diag.Error, Summary: summary, Detail: detail}}
+}
+
 // allowedEnvRefPrefixes are the variable prefixes that may appear in a
 // script's "env:" section. These match the prefixes resolved before scripts
 // execute (defaultPrefixes in resolve_variable_references.go); "var" is the
 // shorthand for "variables".
 var allowedEnvRefPrefixes = []string{"bundle", "workspace", "var", "variables"}
 
-// The scripts are checked in the order of their keys. This check takes all of them, since a script
-// without content is reported with its path and no locations.
+// A script needs content, without ${...} in it: the content goes to the shell as it is, where
+// ${...} would be ambiguous with a bundle reference. The env section passes bundle values in, and
+// takes only the references that are resolved before scripts run.
 //
-//spec:check
-//spec:arg scriptMap scripts@raw
-//spec:arg root b.Config
-func scriptChecks(scriptMap map[string]config.Script, root config.Root) diag.Diagnostics {
+//spec:check scripts.*
+//spec:locations exact
+//spec:arg raw value@raw
+func scriptChecks(raw config.Script, key string, path *structpath.PathNode) diag.Diagnostics {
+	contentPath := structpath.NewPath(path, "content")
+	if raw.Content == "" {
+		return diag.Diagnostics{{Severity: diag.Error, Summary: fmt.Sprintf("Script %s has no content", key), Paths: []*structpath.PathNode{contentPath}}}
+	}
 	var diags diag.Diagnostics
-
-	for _, k := range slices.Sorted(maps.Keys(scriptMap)) {
-		script := scriptMap[k]
-		contentPath := structpath.NewPath(nil, "scripts", k, "content")
-
-		if script.Content == "" {
-			diags = append(diags, diag.Diagnostic{
-				Severity: diag.Error,
-				Summary:  fmt.Sprintf("Script %s has no content", k),
-				Paths:    []*structpath.PathNode{contentPath},
-			})
-			continue
-		}
-
-		diags = diags.Extend(validateScriptContent(root, k, script.Content, contentPath))
-		diags = diags.Extend(validateScriptEnv(root, k, script.Env))
-	}
-
-	return diags
-}
-
-// validateScriptContent rejects any ${...} reference in a script's content.
-// Content is passed to the shell as-is, so ${...} would be ambiguous with a
-// bundle reference; reference a declared env entry with $NAME instead.
-func validateScriptContent(root config.Root, key, content string, p *structpath.PathNode) diag.Diagnostics {
-	ref, ok := structvar.NewRef(content)
-	if !ok {
-		return nil
-	}
-
-	first := ref.Matches[0][0]
-	return diag.Diagnostics{{
-		Severity: diag.Error,
-		Summary:  fmt.Sprintf("Found %s in script %s.content. Interpolation syntax ${...} is not supported in script content", first, key),
-		Detail: `The ${...} syntax is not allowed in script content. To use a bundle value,
+	if ref, ok := structvar.NewRef(raw.Content); ok {
+		diags = append(diags, diag.Diagnostic{
+			Severity: diag.Error,
+			Summary:  fmt.Sprintf("Found %s in script %s.content. Interpolation syntax ${...} is not supported in script content", ref.Matches[0][0], key),
+			Detail: `The ${...} syntax is not allowed in script content. To use a bundle value,
 declare an environment variable in the script's "env:" section and reference it
 from "content" with $NAME:
 
@@ -228,36 +198,24 @@ from "content" with $NAME:
       env:
         MY_VAR: ${var.foo}
       content: echo "$MY_VAR"`,
-		Locations: root.GetLocationsOfExact(p),
-		Paths:     []*structpath.PathNode{p},
-	}}
-}
-
-func validateScriptEnv(root config.Root, key string, env map[string]string) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	for _, name := range slices.Sorted(maps.Keys(env)) {
-		ref, ok := structvar.NewRef(env[name])
+			Paths: []*structpath.PathNode{contentPath},
+		})
+	}
+	for _, name := range slices.Sorted(maps.Keys(raw.Env)) {
+		ref, ok := structvar.NewRef(raw.Env[name])
 		if !ok {
 			continue
 		}
-
-		envValuePath := structpath.NewPath(nil, "scripts", key, "env", name)
-
 		for _, refPath := range ref.References() {
-			prefix, _, _ := strings.Cut(refPath, ".")
-			if slices.Contains(allowedEnvRefPrefixes, prefix) {
-				continue
+			if prefix, _, _ := strings.Cut(refPath, "."); !slices.Contains(allowedEnvRefPrefixes, prefix) {
+				diags = append(diags, diag.Diagnostic{
+					Severity: diag.Error,
+					Summary:  fmt.Sprintf("${%s} cannot be used in scripts.%s.env.%s; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute", refPath, key, name),
+					Paths:    []*structpath.PathNode{structpath.NewPath(path, "env", name)},
+				})
 			}
-			diags = append(diags, diag.Diagnostic{
-				Severity:  diag.Error,
-				Summary:   fmt.Sprintf("${%s} cannot be used in scripts.%s.env.%s; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute", refPath, key, name),
-				Locations: root.GetLocationsOfExact(envValuePath),
-				Paths:     []*structpath.PathNode{envValuePath},
-			})
 		}
 	}
-
 	return diags
 }
 
@@ -527,12 +485,54 @@ func gitConfig(value config.Git, gitDetails gitRepository, worktreeRoot, bundleR
 	return value, nil
 }
 
-var (
-	syncModePath               = structpath.MustParsePath("workspace.sync_mode")
-	sourceLinkedDeploymentPath = structpath.MustParsePath("presets.source_linked_deployment")
-	immutableFolderPath        = structpath.MustParsePath("experimental.immutable_folder")
-	filePathPath               = structpath.MustParsePath("workspace.file_path")
-)
+// The deprecated settings of the sync mode warn where they are set: ignored when a newer one is set
+// (workspace.sync_mode, then experimental.immutable_folder), and otherwise with the sync mode to
+// set instead.
+//
+//spec:check experimental.immutable_folder
+//spec:arg syncMode workspace.sync_mode@raw
+func immutableFolderDeprecated(value *bool, syncMode config.SyncMode, presetsSourceLinkedDeployment *bool) diag.Diagnostics {
+	if !config.IsExplicitlyEnabled(value) {
+		return nil
+	}
+	return deprecatedSyncModeWarning("experimental.immutable_folder", syncModeOverride(syncMode, nil), config.EffectiveSyncMode(syncMode, value, presetsSourceLinkedDeployment))
+}
+
+//spec:check presets.source_linked_deployment
+//spec:arg syncMode workspace.sync_mode@raw
+func sourceLinkedDeploymentDeprecated(value *bool, syncMode config.SyncMode, experimentalImmutableFolder *bool) diag.Diagnostics {
+	if value == nil {
+		return nil
+	}
+	return deprecatedSyncModeWarning("presets.source_linked_deployment", syncModeOverride(syncMode, experimentalImmutableFolder), config.EffectiveSyncMode(syncMode, experimentalImmutableFolder, value))
+}
+
+// syncModeOverride is the setting that wins over a deprecated one, if any is set.
+func syncModeOverride(syncMode config.SyncMode, immutableFolder *bool) string {
+	switch {
+	case syncMode != "":
+		return "workspace.sync_mode"
+	case config.IsExplicitlyEnabled(immutableFolder):
+		return "experimental.immutable_folder"
+	}
+	return ""
+}
+
+func deprecatedSyncModeWarning(name, override string, effective config.SyncMode) diag.Diagnostics {
+	if override != "" {
+		return warning(fmt.Sprintf("%s is deprecated and ignored because %s is set, please remove it", name, override), "")
+	}
+	return warning(fmt.Sprintf("%s is deprecated, please set workspace.sync_mode to %q instead", name, effective), "")
+}
+
+//spec:check workspace.sync_mode
+//spec:arg raw value@raw
+func validSyncMode(raw config.SyncMode) diag.Diagnostics {
+	if raw == "" || slices.Contains(raw.Values(), raw) {
+		return nil
+	}
+	return failure(fmt.Sprintf("invalid value %q for workspace.sync_mode (expected one of %v)", raw, raw.Values()), "")
+}
 
 // syncModeDecision is the sync mode a deployment gets, and the telemetry of a source-linked one
 // (nil when it is not).
@@ -543,39 +543,27 @@ type syncModeDecision struct {
 
 // The sync mode: workspace.sync_mode, or the one the deprecated settings select. In-place is
 // available only in the Databricks Workspace (overwrite elsewhere), and a development deployment
-// there gets it by default.
+// there gets it by default. The warnings about it name the setting that asked for in-place.
 //
 //spec:let
 //spec:arg syncMode     workspace.sync_mode@raw
-//spec:arg filePath     workspace.file_path@raw
 //spec:arg syncRootPath b.SyncRootPath
-func syncModeChoice(ctx context.Context, syncMode config.SyncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment *bool, bundleMode config.Mode, syncRootPath, filePath string) (syncModeDecision, diag.Diagnostics) {
-	diags := deprecatedSyncModeWarnings(syncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment)
+func syncModeChoice(ctx context.Context, syncMode config.SyncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment *bool, bundleMode config.Mode, syncRootPath string) (syncModeDecision, diag.Diagnostics) {
 	d := syncModeDecision{mode: syncMode}
-	if syncMode != "" && !slices.Contains(syncMode.Values(), syncMode) {
-		return d, diags.Append(diag.Diagnostic{
-			Severity: diag.Error,
-			Summary:  fmt.Sprintf("invalid value %q for workspace.sync_mode (expected one of %v)", syncMode, syncMode.Values()),
-			Paths:    []*structpath.PathNode{syncModePath},
-		})
-	}
 	mode := config.EffectiveSyncMode(syncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment)
 	if mode != "" && mode != config.SyncModeInPlace {
-		return d, diags
+		return d, nil
 	}
+	var diags diag.Diagnostics
 	isDatabricksWorkspace := dbr.RunsOnRuntime(ctx) && strings.HasPrefix(syncRootPath, "/Workspace/")
 	if mode == config.SyncModeInPlace {
-		path := syncModePath
+		path := structpath.MustParsePath("workspace.sync_mode")
 		if syncMode == "" {
-			path = sourceLinkedDeploymentPath
+			path = structpath.MustParsePath("presets.source_linked_deployment")
 		}
 		if !isDatabricksWorkspace {
 			d.mode = config.SyncModeOverwrite
-			return d, diags.Append(diag.Diagnostic{
-				Severity: diag.Warning,
-				Summary:  "source-linked deployment is available only in the Databricks Workspace",
-				Paths:    []*structpath.PathNode{path},
-			})
+			return d, diag.Diagnostics{{Severity: diag.Warning, Summary: "source-linked deployment is available only in the Databricks Workspace", Paths: []*structpath.PathNode{path}}}
 		}
 		d.sourceLinkedNonDevelopment = new(bundleMode != config.Development)
 		if bundleMode != config.Development {
@@ -589,46 +577,17 @@ func syncModeChoice(ctx context.Context, syncMode config.SyncMode, experimentalI
 	if isDatabricksWorkspace && bundleMode == config.Development {
 		d.mode = config.SyncModeInPlace
 	}
-	if filePath != "" && config.EffectiveSyncMode(d.mode, experimentalImmutableFolder, presetsSourceLinkedDeployment) == config.SyncModeInPlace {
-		diags = diags.Append(diag.Diagnostic{
-			Severity: diag.Warning,
-			Summary:  "workspace.file_path setting will be ignored in source-linked deployment mode",
-			Detail:   "In source-linked deployment files are not copied to the destination and resources use source files instead",
-			Paths:    []*structpath.PathNode{filePathPath},
-		})
-	}
 	return d, diags
 }
 
-func deprecatedSyncModeWarnings(syncMode config.SyncMode, immutableFolder, sourceLinkedDeployment *bool) diag.Diagnostics {
-	var diags diag.Diagnostics
-	var override *structpath.PathNode
-	if syncMode != "" {
-		override = syncModePath
+//spec:check workspace.file_path
+//spec:arg raw value@raw
+func filePathIgnored(raw string, syncModeChoice syncModeDecision, experimentalImmutableFolder, presetsSourceLinkedDeployment *bool) diag.Diagnostics {
+	if raw == "" || config.EffectiveSyncMode(syncModeChoice.mode, experimentalImmutableFolder, presetsSourceLinkedDeployment) != config.SyncModeInPlace {
+		return nil
 	}
-	effective := config.EffectiveSyncMode(syncMode, immutableFolder, sourceLinkedDeployment)
-	if config.IsExplicitlyEnabled(immutableFolder) {
-		diags = diags.Append(deprecatedSyncModeWarning(immutableFolderPath, override, effective))
-		if override == nil {
-			override = immutableFolderPath
-		}
-	}
-	if sourceLinkedDeployment != nil {
-		diags = diags.Append(deprecatedSyncModeWarning(sourceLinkedDeploymentPath, override, effective))
-	}
-	return diags
-}
-
-func deprecatedSyncModeWarning(path, override *structpath.PathNode, effective config.SyncMode) diag.Diagnostic {
-	summary := fmt.Sprintf("%s is deprecated, please set workspace.sync_mode to %q instead", path, effective)
-	if override != nil {
-		summary = fmt.Sprintf("%s is deprecated and ignored because %s is set, please remove it", path, override)
-	}
-	return diag.Diagnostic{
-		Severity: diag.Warning,
-		Summary:  summary,
-		Paths:    []*structpath.PathNode{path},
-	}
+	return warning("workspace.file_path setting will be ignored in source-linked deployment mode",
+		"In source-linked deployment files are not copied to the destination and resources use source files instead")
 }
 
 // __TEST_DATABRICKS_IMMUTABLE_FOLDER lets the full test suite run on the immutable folder code
@@ -721,13 +680,12 @@ func immutableFolder(workspaceSyncMode config.SyncMode, experimentalImmutableFol
 //
 //spec:let
 //spec:arg root     workspace.root_path@defaulted
-//spec:arg userName workspace.current_user.userName
-func expandedRootPath(root, userName string) (string, diag.Diagnostics) {
-	if userName == "" {
+func expandedRootPath(root, workspaceCurrentUserUserName string) (string, diag.Diagnostics) {
+	if workspaceCurrentUserUserName == "" {
 		return "", diag.Errorf("unable to expand workspace root: current user not set")
 	}
 	if strings.HasPrefix(root, "~/") {
-		return path.Join("/Workspace/Users/"+userName, root[2:]), nil
+		return path.Join("/Workspace/Users/"+workspaceCurrentUserUserName, root[2:]), nil
 	}
 	return root, nil
 }
@@ -800,9 +758,8 @@ func selectUsed(selectors []string) (bool, bool) {
 //
 //spec:rewrite artifacts.*.dynamic_version
 //spec:arg artifactType artifacts.*.type
-//spec:arg presetEnabled presets.artifacts_dynamic_version
-func artifactDynamicVersion(value *bool, valuePresent bool, artifactType config.ArtifactType, presetEnabled bool) *bool {
-	if !presetEnabled || artifactType != "whl" {
+func artifactDynamicVersion(value *bool, valuePresent bool, artifactType config.ArtifactType, presetsArtifactsDynamicVersion bool) *bool {
+	if !presetsArtifactsDynamicVersion || artifactType != "whl" {
 		return value
 	}
 	return new(true)
@@ -812,10 +769,9 @@ func artifactDynamicVersion(value *bool, valuePresent bool, artifactType config.
 // top-level permissions give CAN_MANAGE to the users group.
 //
 //spec:check
-//spec:arg rootPath workspace.root_path
 //spec:arg bundlePermissions permissions
-func sharedRootPermissions(rootPath string, bundlePermissions []resources.Permission) diag.Diagnostics {
-	if !libraries.IsWorkspaceSharedPath(rootPath) {
+func sharedRootPermissions(workspaceRootPath string, bundlePermissions []resources.Permission) diag.Diagnostics {
+	if !libraries.IsWorkspaceSharedPath(workspaceRootPath) {
 		return nil
 	}
 	for _, p := range bundlePermissions {
@@ -823,9 +779,6 @@ func sharedRootPermissions(rootPath string, bundlePermissions []resources.Permis
 			return nil
 		}
 	}
-	return diag.Diagnostics{{
-		Severity: diag.Warning,
-		Summary:  fmt.Sprintf("the bundle root path %s is writable by all workspace users", rootPath),
-		Detail:   "The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared",
-	}}
+	return warning(fmt.Sprintf("the bundle root path %s is writable by all workspace users", workspaceRootPath),
+		"The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared")
 }

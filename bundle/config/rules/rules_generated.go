@@ -27,7 +27,6 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	rawBundleName := r.Bundle.Name
 	rawBundleTerraform := r.Bundle.Terraform
 	rawResources := r.Resources
-	rawScripts := r.Scripts
 	rawSyncExclude := r.Sync.Exclude
 	rawSyncInclude := r.Sync.Include
 	rawSyncPaths := r.Sync.Paths
@@ -154,8 +153,8 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check bundle.terraform: terraformDeprecated
-	if d := terraformDeprecated(rawBundleTerraform, b.Config); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "terraform"), d))
+	if d := terraformDeprecated(rawBundleTerraform); len(d) > 0 {
+		diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "bundle", "terraform"), d))
 	}
 	if diags.HasError() {
 		return diags
@@ -169,8 +168,12 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check scriptChecks
-	diags = diags.Extend(scriptChecks(rawScripts, b.Config))
+	// check scripts.*: scriptChecks
+	for _, k0 := range slices.Sorted(maps.Keys(r.Scripts)) {
+		if d := scriptChecks(r.Scripts[k0], k0, structpath.NewPath(nil, "scripts", k0)); len(d) > 0 {
+			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "scripts", k0), d))
+		}
+	}
 	if diags.HasError() {
 		return diags
 	}
@@ -330,14 +333,64 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		r.Bundle.Git = v
 	}
 
+	// check experimental.immutable_folder: immutableFolderDeprecated
+	if r.Experimental != nil {
+		var argValue *bool
+		if r.Experimental != nil {
+			argValue = r.Experimental.ImmutableFolder
+		}
+		if d := immutableFolderDeprecated(argValue, rawWorkspaceSyncMode, r.Presets.SourceLinkedDeployment); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "experimental", "immutable_folder"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check presets.source_linked_deployment: sourceLinkedDeploymentDeprecated
+	{
+		var argExperimentalImmutableFolder *bool
+		if r.Experimental != nil {
+			argExperimentalImmutableFolder = r.Experimental.ImmutableFolder
+		}
+		if d := sourceLinkedDeploymentDeprecated(r.Presets.SourceLinkedDeployment, rawWorkspaceSyncMode, argExperimentalImmutableFolder); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "source_linked_deployment"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check workspace.sync_mode: validSyncMode
+	if d := validSyncMode(rawWorkspaceSyncMode); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "sync_mode"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
 	// let syncModeChoice
 	var syncModeChoiceExperimentalImmutableFolder *bool
 	if r.Experimental != nil {
 		syncModeChoiceExperimentalImmutableFolder = r.Experimental.ImmutableFolder
 	}
-	letSyncModeChoice, d := syncModeChoice(ctx, rawWorkspaceSyncMode, syncModeChoiceExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment, r.Bundle.Mode, b.SyncRootPath, rawWorkspaceFilePath)
+	letSyncModeChoice, d := syncModeChoice(ctx, rawWorkspaceSyncMode, syncModeChoiceExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment, r.Bundle.Mode, b.SyncRootPath)
 	diags = diags.Extend(located(r, d))
 	if d.HasError() {
+		return diags
+	}
+
+	// check workspace.file_path: filePathIgnored
+	{
+		var argExperimentalImmutableFolder *bool
+		if r.Experimental != nil {
+			argExperimentalImmutableFolder = r.Experimental.ImmutableFolder
+		}
+		if d := filePathIgnored(rawWorkspaceFilePath, letSyncModeChoice, argExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "file_path"), d))
+		}
+	}
+	if diags.HasError() {
 		return diags
 	}
 
@@ -360,11 +413,11 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// let expandedRootPath
-	var expandedRootPathUserName string
+	var expandedRootPathWorkspaceCurrentUserUserName string
 	if r.Workspace.CurrentUser != nil && r.Workspace.CurrentUser.User != nil {
-		expandedRootPathUserName = r.Workspace.CurrentUser.User.UserName
+		expandedRootPathWorkspaceCurrentUserUserName = r.Workspace.CurrentUser.User.UserName
 	}
-	letExpandedRootPath, d := expandedRootPath(r.Workspace.RootPath, expandedRootPathUserName)
+	letExpandedRootPath, d := expandedRootPath(r.Workspace.RootPath, expandedRootPathWorkspaceCurrentUserUserName)
 	diags = diags.Extend(located(r, d))
 	if d.HasError() {
 		return diags
@@ -642,49 +695,49 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		e0.CreateInstancePool.InstancePoolName = prefixedName(e0.CreateInstancePool.InstancePoolName, e0.CreateInstancePool.InstancePoolName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.alerts.*.display_name: prefixedDisplayName
+	// rewrite resources.alerts.*.display_name: prefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
 		e0 := r.Resources.Alerts[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.AlertV2.DisplayName = prefixedDisplayName(e0.AlertV2.DisplayName, e0.AlertV2.DisplayName != "", r.Presets.NamePrefix)
+		e0.AlertV2.DisplayName = prefixedName(e0.AlertV2.DisplayName, e0.AlertV2.DisplayName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.genie_agents.*.display_name: prefixedDisplayName
+	// rewrite resources.genie_agents.*.display_name: prefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieAgents)) {
 		e0 := r.Resources.GenieAgents[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.GenieAgentConfig.GenieAgent.DisplayName = prefixedDisplayName(e0.GenieAgentConfig.GenieAgent.DisplayName, e0.GenieAgentConfig.GenieAgent.DisplayName != "", r.Presets.NamePrefix)
+		e0.GenieAgentConfig.GenieAgent.DisplayName = prefixedName(e0.GenieAgentConfig.GenieAgent.DisplayName, e0.GenieAgentConfig.GenieAgent.DisplayName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.zero_ops_agents.*.display_name: prefixedDisplayName
+	// rewrite resources.zero_ops_agents.*.display_name: prefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
 		e0 := r.Resources.ZeroOpsAgents[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = prefixedDisplayName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName != "", r.Presets.NamePrefix)
+		e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = prefixedName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.dashboards.*.display_name: prefixedTitle
+	// rewrite resources.dashboards.*.display_name: prefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
 		e0 := r.Resources.Dashboards[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.DashboardConfig.DisplayName = prefixedTitle(e0.DashboardConfig.DisplayName, e0.DashboardConfig.DisplayName != "", r.Presets.NamePrefix)
+		e0.DashboardConfig.DisplayName = prefixedName(e0.DashboardConfig.DisplayName, e0.DashboardConfig.DisplayName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.genie_spaces.*.title: prefixedTitle
+	// rewrite resources.genie_spaces.*.title: prefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
 		e0 := r.Resources.GenieSpaces[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.GenieSpaceConfig.Title = prefixedTitle(e0.GenieSpaceConfig.Title, e0.GenieSpaceConfig.Title != "", r.Presets.NamePrefix)
+		e0.GenieSpaceConfig.Title = prefixedName(e0.GenieSpaceConfig.Title, e0.GenieSpaceConfig.Title != "", r.Presets.NamePrefix)
 	}
 
 	// rewrite resources.experiments.*.name: prefixedExperimentName
@@ -720,11 +773,11 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		if e0 == nil {
 			continue
 		}
-		var argSkipNamePrefix *bool
+		var argExperimentalSkipNamePrefixForSchema *bool
 		if r.Experimental != nil {
-			argSkipNamePrefix = r.Experimental.SkipNamePrefixForSchema
+			argExperimentalSkipNamePrefixForSchema = r.Experimental.SkipNamePrefixForSchema
 		}
-		e0.CreateSchema.Name = normalizedSchemaName(e0.CreateSchema.Name, e0.CreateSchema.Name != "", r.Presets.NamePrefix, argSkipNamePrefix)
+		e0.CreateSchema.Name = normalizedSchemaName(e0.CreateSchema.Name, e0.CreateSchema.Name != "", r.Presets.NamePrefix, argExperimentalSkipNamePrefixForSchema)
 	}
 
 	// rewrite resources.jobs.*.tags: mergeTags

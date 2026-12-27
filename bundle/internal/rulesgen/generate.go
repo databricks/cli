@@ -32,6 +32,8 @@ type binding struct {
 	present bool
 	// refText: @raw of a field that is not a string, read as text: the reference written there.
 	refText bool
+	// live: @raw of a field below a map that no rule writes, read where the rule runs.
+	live bool
 }
 
 type node struct {
@@ -61,6 +63,8 @@ type generator struct {
 	// those its rules use.
 	named map[string]*rule
 	used  map[string]bool
+	// all holds every rule on a field or an output, of every stage.
+	all *group
 }
 
 func generate(dir string) ([]byte, error) {
@@ -75,6 +79,7 @@ func generate(dir string) ([]byte, error) {
 		}
 	}
 	all := newGroup("")
+	g.all = all
 	if err := g.addNodes(all, rules); err != nil {
 		return nil, err
 	}
@@ -283,10 +288,16 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 		if hasWildcard(b.field) && !sameElement(b.field, n.target) {
 			return nil, r.errorf("%s reads %s of another element: not supported yet", p.name, b.field.path)
 		}
-		if b.stage == stageRaw {
-			if hasWildcard(b.field) {
-				return nil, r.errorf("@raw of %s: not supported below a map or a list yet", b.field.path)
+		if b.stage == stageRaw && hasWildcard(b.field) {
+			// Below a map there is no snapshot: a field no rule writes is still as written where the
+			// rule reads it, before the variables are resolved.
+			if b.refText || slices.ContainsFunc(slices.Collect(maps.Values(g.all.nodes)), func(w *node) bool {
+				return writes(w) && overlaps(w.target.path, b.field.path)
+			}) {
+				return nil, r.errorf("@raw of %s: not supported below a map or a list for a field a rule writes", b.field.path)
 			}
+			n.args[len(n.args)-1].live = true
+		} else if b.stage == stageRaw {
 			gr.raw[rawName(b)] = b
 		}
 		if err := gr.order(n, b.field, b.stage); err != nil {
@@ -755,15 +766,20 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 			}
 			k := len(loops)
 			key, elem := "k"+strconv.Itoa(k), "e"+strconv.Itoa(k)
+			// A rule on the entry itself reads it in the container; only a pointer needs its nil test.
+			bind := fmt.Sprintf("\n%s := %s[%s]", elem, cur, key)
 			switch {
-			case st.list && st.ptr:
-				line(&head, "for %s := range %s {\n%s := %s[%s]", key, cur, elem, cur, key)
-			case st.list:
-				line(&head, "for %s := range %s {\n%s := &%s[%s]", key, cur, elem, cur, key)
-			default:
+			case j == len(steps)-1 && !st.ptr:
+				bind = ""
+			case st.list && !st.ptr:
+				bind = fmt.Sprintf("\n%s := &%s[%s]", elem, cur, key)
+			}
+			if st.list {
+				line(&head, "for %s := range %s {%s", key, cur, bind)
+			} else {
 				g.imports["slices"] = "slices"
 				g.imports["maps"] = "maps"
-				line(&head, "for _, %s := range slices.Sorted(maps.Keys(%s)) {\n%s := %s[%s]", key, cur, elem, cur, key)
+				line(&head, "for _, %s := range slices.Sorted(maps.Keys(%s)) {%s", key, cur, bind)
 			}
 			closing++
 			if st.ptr {
@@ -903,7 +919,7 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			line(&starts, "%s.start()", eff)
 			line(&gets, "%s, err := %s.get()\nif err != nil {\ndiags = diags.Extend(diag.FromErr(err))\nreturn diags\n}", temp, eff)
 			out[i] = temp
-		case b.stage == stageRaw:
+		case b.stage == stageRaw && !b.live:
 			out[i] = rawName(b)
 		default:
 			expr, nils := g.access(b.field, loops)
