@@ -360,8 +360,11 @@ const (
 	ReasonBackendDefault   = "backend_default"
 	ReasonAlias            = "alias"
 	ReasonRemoteAlreadySet = "remote_already_set"
-	ReasonEmpty            = "empty"
-	ReasonCustom           = "custom"
+	// ReasonStartedOmitted: the config no longer sets lifecycle.started, which leaves the resource
+	// as it is, so applying only records that in the state.
+	ReasonStartedOmitted = "started_omitted"
+	ReasonEmpty          = "empty"
+	ReasonCustom         = "custom"
 	// ReasonMissingInRemote: field is not present in RemoteType (write-only / input-only).
 	// Remote always appears nil, so treat the absence as a no-op when there is no local change.
 	ReasonMissingInRemote = "missing_in_remote"

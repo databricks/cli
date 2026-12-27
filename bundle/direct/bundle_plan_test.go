@@ -1511,3 +1511,26 @@ func TestShouldSkipNormalized(t *testing.T) {
 		})
 	}
 }
+
+func TestDropsStarted(t *testing.T) {
+	started, stopped := true, false
+	for _, tt := range []struct {
+		name string
+		path string
+		ch   deployplan.ChangeDesc
+		want bool
+	}{
+		{"started omitted", "lifecycle.started", deployplan.ChangeDesc{Old: false}, true},
+		{"started set to false", "lifecycle.started", deployplan.ChangeDesc{Old: true, New: false}, false},
+		{"started newly set", "lifecycle.started", deployplan.ChangeDesc{New: true}, false},
+		{"lifecycle omitted", "lifecycle", deployplan.ChangeDesc{Old: dresources.StateLifecycle{Started: &stopped}}, true},
+		{"lifecycle emptied", "lifecycle", deployplan.ChangeDesc{Old: &dresources.StateLifecycle{Started: &started}, New: &dresources.StateLifecycle{}}, true},
+		{"lifecycle set to stopped", "lifecycle", deployplan.ChangeDesc{Old: dresources.StateLifecycle{Started: &started}, New: dresources.StateLifecycle{Started: &stopped}}, false},
+		{"another lifecycle type", "lifecycle", deployplan.ChangeDesc{Old: &dresources.JobRunLifecycleState{}}, false},
+		{"another field", "description", deployplan.ChangeDesc{Old: "x"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, dropsStarted(tt.path, &tt.ch))
+		})
+	}
+}

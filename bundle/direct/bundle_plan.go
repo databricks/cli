@@ -922,6 +922,13 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 			ch.StateOnly = true
 		}
 
+		// Omitting lifecycle.started leaves the resource as it is: no request starts, stops or
+		// updates it for that, so dropping a saved value is only recorded.
+		if ch.Action == deployplan.Update && dropsStarted(pathString, ch) {
+			ch.StateOnly = true
+			ch.Reason = deployplan.ReasonStartedOmitted
+		}
+
 		if ch.Reason == deployplan.ReasonDrop {
 			toDrop = append(toDrop, pathString)
 		}
@@ -931,6 +938,31 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 		delete(changes, key)
 	}
 
+	return nil
+}
+
+// dropsStarted reports whether ch, at path, drops a saved lifecycle.started from the config: the
+// only field a StateLifecycle holds. Setting it to false is a change, not a drop.
+func dropsStarted(path string, ch *deployplan.ChangeDesc) bool {
+	switch path {
+	case "lifecycle.started":
+		return ch.New == nil && ch.Old != nil
+	case "lifecycle":
+		return startedOf(ch.New) == nil && startedOf(ch.Old) != nil
+	}
+	return false
+}
+
+// startedOf returns the started field of a StateLifecycle, or nil for any other value.
+func startedOf(v any) *bool {
+	switch v := v.(type) {
+	case dresources.StateLifecycle:
+		return v.Started
+	case *dresources.StateLifecycle:
+		if v != nil {
+			return v.Started
+		}
+	}
 	return nil
 }
 
