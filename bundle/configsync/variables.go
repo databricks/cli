@@ -285,12 +285,19 @@ func restoreOriginalRefs(value any, preResolved structvar.View, resolved resolve
 		return value
 
 	case map[string]any:
+		// A complex variable written as a pure ${var.X} takes the remote map whole.
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		for key, val := range v {
 			v[key] = restoreOriginalRefs(val, preResolved.Get(key), resolved, stats)
 		}
 		return v
 
 	case []any:
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		for i, val := range v {
 			v[i] = restoreOriginalRefs(val, preResolved.Index(i), resolved, stats)
 		}
