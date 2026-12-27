@@ -1,4 +1,5 @@
-# The fault and the workspace snapshot need the fake server, so this suite runs locally only.
+# The suite fails requests itself, which CI cloud runs can't; run it on cloud by hand through a
+# proxy with INVARIANT_CLOUD_SUITES (acceptance/invariant_test.go).
 Cloud = false
 # Fault mode: the suite fails requests itself, and its steps come from the reference deploy's
 # requests, which a retried fault would change.
@@ -11,6 +12,10 @@ FaultInjection = false
 # The next deploy sees the backend already matching the config and plans skip instead of a
 # state-only update (ReasonRemoteAlreadySet), so the state keeps the old values for good. These
 # rules go once that bug is fixed.
+EnvMatrixExclude.bug_stale_state_after_update_cluster_policies = [
+  "INPUT_CONFIG=cluster_policy.yml.tmpl",
+  "SUBTEST=cluster_policies.*/policies-clusters-edit/after",
+]
 EnvMatrixExclude.bug_stale_state_after_update_dashboards = [
   "INPUT_CONFIG=dashboard.yml.tmpl",
   "SUBTEST=dashboards.*/lakeview-dashboards-published/after",

@@ -76,7 +76,7 @@ func runCrashed(v Variant, second func(v Variant)) {
 	ws := v.RecordNewWorkspace()
 	clearBundleDir(v)
 	v.RenderConfig()
-	reference := newEnd()
+	reference := newEnd(v)
 	if second != nil {
 		deployAndNote(v, reference)
 		second(v)
@@ -114,7 +114,7 @@ func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *e
 	stdout, stderr, err := v.RunCLI("bundle", "deploy", "--force-lock", "--auto-approve")
 	AssertNoPanicOrInternalError(t, stdout+stderr, err)
 	require.NoErrorf(t, err, "the deploy after the crash failed:\n%s%s", stdout, stderr)
-	got := newEnd()
+	got := newEnd(v)
 	got.noteIDs(v)
 	VerifyNoDrift(v)
 	got.capture(v)

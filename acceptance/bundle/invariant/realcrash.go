@@ -212,7 +212,7 @@ func prepareRealCrashCase(v Variant, update bool, e *end) {
 
 func realCrashReference(v Variant, update bool) *realCrashRef {
 	t := v.T()
-	ref := &realCrashRef{end: newEnd()}
+	ref := &realCrashRef{end: newEnd(v)}
 	prepareRealCrashCase(v, update, ref.end)
 	if update {
 		VerifyUpdate(v)
@@ -239,7 +239,7 @@ func realCrashReference(v Variant, update bool) *realCrashRef {
 
 	// The first deploy of a variant runs cold (the binary, Python imports), so random times are
 	// drawn from the faster of two; otherwise many land after a case's deploy finished.
-	prepareRealCrashCase(v, update, newEnd())
+	prepareRealCrashCase(v, update, newEnd(v))
 	again := startKillable(v, "bundle", "deploy", "--auto-approve")
 	again.start()
 	require.NoErrorf(t, again.err, "the second reference deploy failed:\n%s", again.output.String())
@@ -267,7 +267,7 @@ func runRealCrashCase(v Variant, opts RealCrashOptions, c crashCase, ref *realCr
 	delay := c.delay
 	for attempt := 1; ; attempt++ {
 		rec.Attempts = attempt
-		got = newEnd()
+		got = newEnd(v)
 		prepareRealCrashCase(v, opts.Update, got)
 		run, ic = crashDeploy(v, c, delay)
 		if run.timedOut() {
