@@ -617,6 +617,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				}
 				entry.Settling = true
 			}
+		} else if status == dresources.StatusDeleting {
+			// The old resource holds its name until it is gone: the create waits for that.
+			entry.Settling = true
 		}
 		if action == deployplan.Skip && entry.Settling {
 			action = deployplan.Update

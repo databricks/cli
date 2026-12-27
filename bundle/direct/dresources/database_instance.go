@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -79,7 +78,8 @@ func (*ResourceDatabaseInstance) Status(_ context.Context, remote *database.Data
 	case database.DatabaseInstanceStateStarting, database.DatabaseInstanceStateUpdating, database.DatabaseInstanceStateFailingOver:
 		return StatusPending, nil
 	case database.DatabaseInstanceStateDeleting:
-		return StatusFailed, fmt.Errorf("database instance %s is being deleted", remote.Name)
+		// It holds its name until it is gone, so the framework waits for that before a create.
+		return StatusDeleting, nil
 	default:
 		return StatusReady, nil
 	}

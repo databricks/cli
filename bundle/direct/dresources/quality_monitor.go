@@ -147,8 +147,10 @@ func (*ResourceQualityMonitor) Status(_ context.Context, info *catalog.MonitorIn
 		return StatusReady, nil
 	case catalog.MonitorInfoStatusMonitorStatusPending:
 		return StatusPending, nil
+	case catalog.MonitorInfoStatusMonitorStatusDeletePending:
+		// A create for its table fails until it is gone, so the framework waits for that first.
+		return StatusDeleting, nil
 	default:
-		// Also a monitor pending deletion: a create for its table would fail until it is gone.
 		return StatusFailed, qualityMonitorStatusError(info.TableName, info)
 	}
 }

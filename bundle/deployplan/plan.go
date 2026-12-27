@@ -268,9 +268,11 @@ type PlanEntry struct {
 	//   - an Update of an otherwise unchanged resource that is still settling (see Settling).
 	StateOnly bool `json:"state_only,omitempty"`
 	// Settling marks a resource the plan found pending or failed (see dresources.ResourceStatus),
-	// such as one whose create a killed deploy did not wait for. Applying a state-only update, which
-	// a skip of such a resource becomes, waits for it, and fails, failing its dependents, if it
-	// settled in a failed state. On a Recreate it acts only if the deploy lowers the entry to a skip.
+	// such as one whose create a killed deploy did not wait for. Applying an update, real or
+	// state-only (which a skip of such a resource becomes), waits for it, and fails, failing its
+	// dependents, if it settled in a failed state. On a Recreate it acts only if the deploy lowers
+	// the entry. On a Create it marks an old resource the plan found being deleted: the create waits
+	// until it is gone.
 	Settling    bool                     `json:"settling,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`

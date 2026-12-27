@@ -63,12 +63,11 @@ func TestQualityMonitorStatus(t *testing.T) {
 			status: catalog.MonitorInfoStatusMonitorStatusPending,
 			want:   StatusPending,
 		},
-		// A monitor deleted outside the bundle never becomes active, so the wait must not run out
-		// its timeout, and a create for its table would fail until it is gone.
+		// A monitor deleted outside the bundle never becomes active, and a create for its table
+		// fails until it is gone, which the framework waits for.
 		{
-			status:  catalog.MonitorInfoStatusMonitorStatusDeletePending,
-			want:    StatusFailed,
-			wantErr: "quality monitor main.schema.table is MONITOR_STATUS_DELETE_PENDING",
+			status: catalog.MonitorInfoStatusMonitorStatusDeletePending,
+			want:   StatusDeleting,
 		},
 		{
 			status:  catalog.MonitorInfoStatusMonitorStatusError,

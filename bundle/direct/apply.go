@@ -40,6 +40,12 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	ctx = log.WithPrefix(ctx, "deploying "+d.ResourceKey)
 	ctx = d.withResourceKey(ctx)
 	if actionType == deployplan.Create {
+		if planEntry.Settling {
+			// The plan found the old resource being deleted (see PlanEntry.Settling).
+			if err := d.waitDeleted(ctx, db.GetResourceID(d.ResourceKey)); err != nil {
+				return err
+			}
+		}
 		return d.Create(ctx, db, newState)
 	}
 
@@ -147,7 +153,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	if !pending {
 		return nil
 	}
-	waitRemoteState, waited, err := d.settle(ctx, newID, remoteState, "creation of "+d.ResourceKey)
+	waitRemoteState, waited, err := d.settle(ctx, newID, remoteState, "its creation")
 	if err != nil {
 		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
 	}
@@ -282,7 +288,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 
 // waitSettled waits for a resource the plan found settling (see PlanEntry.Settling).
 func (d *DeploymentUnit) waitSettled(ctx context.Context, id string) error {
-	remoteState, _, err := d.settle(ctx, id, nil, d.ResourceKey)
+	remoteState, _, err := d.settle(ctx, id, nil, "it to settle")
 	if err != nil {
 		return fmt.Errorf("waiting for id=%s: %w", id, err)
 	}
@@ -292,7 +298,7 @@ func (d *DeploymentUnit) waitSettled(ctx context.Context, id string) error {
 // waitAfterUpdate waits for the resource to settle after an update that left it pending, starting
 // from known, the remote state the update returned, and keeps the remote state that wait read.
 func (d *DeploymentUnit) waitAfterUpdate(ctx context.Context, id string, known any) error {
-	remoteState, _, err := d.settle(ctx, id, known, "update of "+d.ResourceKey)
+	remoteState, _, err := d.settle(ctx, id, known, "its update")
 	if err != nil {
 		return fmt.Errorf("waiting after updating id=%s: %w", id, err)
 	}
@@ -516,7 +522,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	// even when a rejected first attempt cannot be counted. First missing and known unbinding
 	// skip the wait. Unlike Recreate's general wait, this one is capped: only Recreate needs
 	// the name released for the create that follows.
-	_, _, err = dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "deletion of "+d.ResourceKey, func(ctx context.Context) (struct{}, error) {
+	_, _, err = dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "its deletion", func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.WaitAfterDelete(ctx, oldID)
 	})
 	// A NotFound means the resource is gone, which is the success the wait polls for.

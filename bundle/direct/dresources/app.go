@@ -186,7 +186,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 	}
 
 	Progress(ctx, app.Name, &partial, "deploying it")
-	remote, _, err := WaitCapped(ctx, "creation of resources."+ResourceKey(ctx), func(ctx context.Context) (*AppRemote, error) {
+	remote, _, err := WaitCapped(ctx, "its creation", func(ctx context.Context) (*AppRemote, error) {
 		return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*AppRemote, error) {
 			return r.waitAfterCreate(ctx, config)
 		})

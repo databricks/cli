@@ -534,6 +534,9 @@ func (a *Adapter) validate() error {
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
 	}
+	if a.resourceConfig.SettleTimeout > 0 && a.status == nil {
+		return errors.New("settle_timeout requires Status")
+	}
 	if a.resourceConfig.ImportOnPlan {
 		if a.idFromState == nil {
 			return errors.New("import_on_plan requires IDFromState")

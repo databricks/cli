@@ -58,7 +58,7 @@ func WaitCapped[T any](ctx context.Context, description string, wait func(contex
 	if maxWait == 0 {
 		// Skip the call rather than starting a poll that is already out of time, which would
 		// spend one request to learn what the caller has already said it does not care about.
-		log.Warnf(ctx, "Not waiting for %s (%s=0); it may still be in progress", description, bundleenv.ResourceMaxWaitVariable)
+		log.Warnf(ctx, "Not waiting for %s (%s=0)", description, bundleenv.ResourceMaxWaitVariable)
 		markNotWaited(ctx)
 		return result, false, nil
 	}
@@ -71,7 +71,7 @@ func WaitCapped[T any](ctx context.Context, description string, wait func(contex
 	// waitCtx expired but ctx did not: the cap fired rather than the whole deployment being
 	// canceled, which must keep failing so an interrupt is not swallowed.
 	if err != nil && waitCtx.Err() != nil && ctx.Err() == nil && isWaitTimeout(err) {
-		log.Warnf(ctx, "Stopped waiting for %s after %s (%s); it may still be in progress", description, maxWait, bundleenv.ResourceMaxWaitVariable)
+		log.Warnf(ctx, "Stopped waiting for %s after %s (%s)", description, maxWait, bundleenv.ResourceMaxWaitVariable)
 		markNotWaited(ctx)
 		var zero T
 		return zero, false, nil

@@ -5,13 +5,16 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// scriptedResource reports, on each read, the next status in reads; a remote's Name is its status.
+// scriptedResource reports, on each read, the next status in reads; a remote's Name is its status,
+// and "gone" reads as not found.
 type scriptedResource struct {
 	reads []string
 	count int
@@ -29,6 +32,9 @@ func (r *scriptedResource) DoRead(ctx context.Context, id string) (*emptyIDState
 	r.count++
 	name := r.reads[0]
 	r.reads = r.reads[1:]
+	if name == "gone" {
+		return nil, &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "gone"}
+	}
 	return &emptyIDState{Name: name}, nil
 }
 
@@ -100,4 +106,51 @@ func TestSettleWithoutStatus(t *testing.T) {
 	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
 	_, _, err = d.settle(t.Context(), "id", nil, "resources.fakes.foo")
 	assert.ErrorContains(t, err, "has no Status")
+}
+
+// A create of a resource whose old one is being deleted waits until it is gone, or no longer
+// deleting, so the create has the name to itself.
+func TestWaitDeleted(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		reads     []string
+		zeroCap   bool
+		wantReads int
+	}{
+		{name: "until gone", reads: []string{"deleting", "gone"}, wantReads: 2},
+		{name: "until no longer deleting", reads: []string{"deleting", "ready"}, wantReads: 2},
+		{name: "already gone", reads: []string{"gone"}, wantReads: 1},
+		{name: "zero cap skips", reads: []string{"deleting"}, zeroCap: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// The poll waits between reads, so the cases run side by side.
+			t.Parallel()
+			r := &scriptedResource{reads: tt.reads}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			if tt.zeroCap {
+				d.MaxWait = 0
+			}
+			require.NoError(t, d.waitDeleted(t.Context(), "id"))
+			assert.Equal(t, tt.wantReads, r.count)
+		})
+	}
+}
+
+// A create the plan marks settling found the old resource being deleted: the deploy waits for it
+// to be gone before it creates the new one, which needs the name.
+func TestCreateWaitsForDeletionThePlanFound(t *testing.T) {
+	r := &scriptedResource{reads: []string{"deleting", "gone"}}
+	adapter, err := dresources.NewAdapter(r, "fake", nil)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+
+	entry := &deployplan.PlanEntry{Action: deployplan.Create, Settling: true}
+	require.NoError(t, d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, deployplan.Create, entry))
+	assert.Equal(t, 2, r.count)
+	assert.Equal(t, "id", db.GetResourceID(d.ResourceKey))
 }

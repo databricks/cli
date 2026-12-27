@@ -134,7 +134,7 @@ func (r *ResourceSqlWarehouse) DoCreate(ctx context.Context, config *SqlWarehous
 	}
 
 	Progress(ctx, waiter.Id, config, "waiting for it to start")
-	_, _, err = WaitCapped(ctx, "creation of resources."+ResourceKey(ctx), func(ctx context.Context) (struct{}, error) {
+	_, _, err = WaitCapped(ctx, "its creation", func(ctx context.Context) (struct{}, error) {
 		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*sql.GetWarehouseResponse, error) {
 			return r.client.Warehouses.WaitGetWarehouseRunning(ctx, waiter.Id, sqlWarehouseWaitTimeout, nil)
 		})
@@ -218,7 +218,7 @@ func (r *ResourceSqlWarehouse) DoUpdate(ctx context.Context, id string, config *
 	// Waits even when no Start or Stop was sent: the warehouse may still be starting or stopping.
 	// The update is applied: a failed wait must not send it again.
 	Progress(ctx, id, config, "waiting for it to reach its lifecycle state")
-	_, _, err = WaitCapped(ctx, "update of resources."+ResourceKey(ctx), func(ctx context.Context) (struct{}, error) {
+	_, _, err = WaitCapped(ctx, "its update", func(ctx context.Context) (struct{}, error) {
 		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*sql.GetWarehouseResponse, error) {
 			if desiredStarted {
 				return r.client.Warehouses.WaitGetWarehouseRunning(ctx, id, sqlWarehouseWaitTimeout, nil)

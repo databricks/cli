@@ -238,7 +238,7 @@ func (r *ResourceCluster) DoCreate(ctx context.Context, config *ClusterState) (s
 	// Recorded with the libraries: DoRead reads them back, so libraries a failed or killed deploy
 	// did not install show as remote drift, which the next deploy installs.
 	Progress(ctx, id, config, "waiting for it to start")
-	_, _, err = WaitCapped(ctx, "creation of resources."+ResourceKey(ctx), func(ctx context.Context) (struct{}, error) {
+	_, _, err = WaitCapped(ctx, "its creation", func(ctx context.Context) (struct{}, error) {
 		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
 			return r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
 		})
@@ -401,7 +401,7 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 	}
 	// The update is applied: a failed wait must not send it again.
 	Progress(ctx, id, config, "waiting for it to reach its lifecycle state")
-	_, _, err = WaitCapped(ctx, "update of resources."+ResourceKey(ctx), func(ctx context.Context) (struct{}, error) {
+	_, _, err = WaitCapped(ctx, "its update", func(ctx context.Context) (struct{}, error) {
 		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
 			if desiredStarted {
 				return r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
