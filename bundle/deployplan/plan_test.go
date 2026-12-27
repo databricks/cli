@@ -2,6 +2,9 @@ package deployplan_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -499,6 +502,33 @@ func TestChangesHasIDChange(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, tt.changes.HasIDChange())
+		})
+	}
+}
+
+// A saved plan whose change has a missing or unknown action is rejected before anything is applied:
+// read as a skip, it would fail only after the resources it depends on were updated.
+func TestLoadPlanFromFileRejectsUnknownChangeActions(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		action  string
+		wantErr string
+	}{
+		{name: "known", action: "update"},
+		{name: "missing", action: "", wantErr: `has an unknown action ""`},
+		{name: "old", action: "update_id", wantErr: `has an unknown action "update_id"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "plan.json")
+			plan := fmt.Sprintf(`{"plan_version": %d, "plan": {"resources.jobs.foo": {"action": "update", "changes": {"name": {"action": %q}}}}}`, deployplan.NewPlanDirect().PlanVersion, tt.action)
+			require.NoError(t, os.WriteFile(path, []byte(plan), 0o600))
+
+			_, err := deployplan.LoadPlanFromFile(path)
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
 		})
 	}
 }

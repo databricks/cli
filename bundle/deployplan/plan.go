@@ -205,6 +205,19 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 		return nil, fmt.Errorf("plan version mismatch: plan has version %d (generated with CLI %q), but current version is %d", plan.PlanVersion, plan.CLIVersion, currentPlanVersion)
 	}
 
+	// A change with a missing or unknown action, such as one from an edited plan, would otherwise be
+	// read as a skip, and the deploy would apply that only after updating what depends on it.
+	for key, entry := range plan.Plan {
+		if entry == nil {
+			continue
+		}
+		for path, change := range entry.Changes {
+			if _, known := actionOrder[change.Action]; !known || change.Action == Undefined {
+				return nil, fmt.Errorf("plan entry %s: change %s has an unknown action %q; run bundle plan again", key, path, change.Action)
+			}
+		}
+	}
+
 	// Initialize internal fields that are not serialized
 	plan.lockmap = newLockmap()
 	if plan.Plan == nil {
