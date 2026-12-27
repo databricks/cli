@@ -206,7 +206,7 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	}
 
 	// A change with a missing or unknown action, such as one from an edited plan, would otherwise be
-	// read as a skip, and the deploy would apply that only after updating what depends on it.
+	// read as a skip, and the deploy would fail on it only after updating what it depends on.
 	for key, entry := range plan.Plan {
 		if entry == nil {
 			continue
