@@ -27,15 +27,6 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Updates (typed): range b.Config.Resources.Pipelines[].Permissions (set permission based on bundle run_as; only if Experimental.UseLegacyRunAs is set)
 		SetRunAs(),
 
-		// Reads (typed): b.Config.Bundle.{Mode,ClusterId} (checks mode and cluster ID settings)
-		// Reads (env): DATABRICKS_CLUSTER_ID (environment variable for backward compatibility)
-		// Reads (typed): b.Config.Resources.Jobs.*.Tasks.*.ForEachTask
-		// Updates (typed): b.Config.Bundle.ClusterId (sets from environment if in development mode)
-		// Updates (typed): b.Config.Resources.Jobs.*.Tasks.*.{NewCluster,ExistingClusterId,JobClusterKey,EnvironmentKey} (replaces compute settings with specified cluster ID)
-		// OR corresponding fields on ForEachTask if that is present
-		// Overrides job compute settings with a specified cluster ID for development or testing
-		OverrideCompute(),
-
 		// The rules that apply the settings of the bundle, such as the presets, to the resources of
 		// this selection, before the defaults below.
 		bundle.RulesStep("rules.InitializeResources", rules.InitializeResources),

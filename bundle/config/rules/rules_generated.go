@@ -825,6 +825,12 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
+	// check clusterOverrideWarnings
+	diags = diags.Extend(clusterOverrideWarnings(r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode))
+	if diags.HasError() {
+		return diags
+	}
+
 	// rewrite artifacts.*.dynamic_version: artifactDynamicVersion
 	for _, k0 := range slices.Sorted(maps.Keys(r.Artifacts)) {
 		e0 := r.Artifacts[k0]
@@ -1258,6 +1264,20 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 			if e0.Monitor.DataProfilingConfig.Schedule != nil {
 				e0.Monitor.DataProfilingConfig.Schedule = pausedDataQualitySchedule(argValue, r.Presets.TriggerPauseStatus)
 			}
+		}
+	}
+
+	// let clusterOverride
+	letClusterOverride := clusterOverride(ctx, r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode)
+
+	// rewrite resources.jobs.*.tasks[*]: overrideTaskCompute
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			overrideTaskCompute(&e0.JobSettings.Tasks[k1], letClusterOverride)
 		}
 	}
 	return diags

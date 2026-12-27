@@ -3,7 +3,10 @@ package rules
 import (
 	"testing"
 
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 )
@@ -82,4 +85,29 @@ func TestServedModelsToEntitiesLeavesBothSetUnchanged(t *testing.T) {
 	servedModelsToEntities(value)
 	assert.Len(t, value.ServedModels, 1)
 	assert.Len(t, value.ServedEntities, 1)
+}
+
+// A cluster override replaces the compute of the tasks that have some, the inner task of a
+// for-each task, and leaves a pipeline task (it has no compute) as it is. DATABRICKS_CLUSTER_ID
+// outside development turns the override off; in development it wins over --cluster-id.
+func TestOverrideTaskCompute(t *testing.T) {
+	tasks := []jobs.Task{
+		{NewCluster: &compute.ClusterSpec{}},
+		{ExistingClusterId: "cluster2"},
+		{EnvironmentKey: "env"},
+		{JobClusterKey: "key"},
+		{PipelineTask: &jobs.PipelineTask{}},
+		{ForEachTask: &jobs.ForEachTask{Task: jobs.Task{JobClusterKey: "key"}}},
+	}
+	for i := range tasks {
+		overrideTaskCompute(&tasks[i], "new")
+	}
+	for i := range 4 {
+		assert.Equal(t, jobs.Task{ExistingClusterId: "new"}, tasks[i])
+	}
+	assert.Equal(t, jobs.Task{PipelineTask: &jobs.PipelineTask{}}, tasks[4])
+	assert.Equal(t, jobs.Task{ExistingClusterId: "new"}, tasks[5].ForEachTask.Task)
+
+	assert.Equal(t, "", clusterOverride(t.Context(), "new", "from-env", config.Production))
+	assert.Equal(t, "from-env", clusterOverride(cmdio.MockDiscard(t.Context()), "new", "from-env", config.Development))
 }
