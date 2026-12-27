@@ -92,6 +92,10 @@ func generate(dir string) ([]byte, error) {
 	g := &generator{schema: newSchema(), imports: map[string]string{}, named: map[string]*rule{}, used: map[string]bool{}}
 	for _, r := range rules {
 		if r.kind == kindLet || r.kind == kindEffect {
+			// A parameter that names both a function and a field would read either.
+			if paths := g.schema.byName[strings.ToUpper(r.fn[:1])+r.fn[1:]]; len(paths) > 0 {
+				return nil, r.errorf("a parameter %s names both this function and %s: rename the function", r.fn, paths[0])
+			}
 			g.named[r.fn] = r
 		}
 	}
@@ -496,10 +500,6 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 			}
 		}
 		return b, nil
-	case g.named[p.name] != nil && g.named[p.name].kind == kindLet:
-		return binding{let: p.name}, nil
-	case g.named[p.name] != nil:
-		return binding{effect: p.name, lazy: strings.HasPrefix(p.typ, "func(")}, nil
 	case r.args[p.name] != "":
 		target, stage, _ := strings.Cut(r.args[p.name], "@")
 		if field, ok := strings.CutPrefix(target, "b."); ok {
@@ -528,6 +528,10 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 		b := binding{field: f, stage: stage}
 		b.refText = stage == stageRaw && p.typ == "string" && f.typ.Kind() != reflect.String
 		return b, nil
+	case g.named[p.name] != nil && g.named[p.name].kind == kindLet:
+		return binding{let: p.name}, nil
+	case g.named[p.name] != nil:
+		return binding{effect: p.name, lazy: strings.HasPrefix(p.typ, "func(")}, nil
 	case strings.HasSuffix(p.name, "Present") && r.has(strings.TrimSuffix(p.name, "Present")):
 		base := strings.TrimSuffix(p.name, "Present")
 		idx := slices.IndexFunc(r.params, func(q param) bool { return q.name == base })

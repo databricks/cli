@@ -99,7 +99,6 @@ type presetTag struct{ key, value string }
 // presetTags lists the tags of the presets in the order of their keys, so that the tags added to
 // a resource are in a stable order.
 //
-//spec:let
 //spec:arg tagsByKey presets.tags
 func presetTags(tagsByKey map[string]string) []presetTag {
 	var out []presetTag
