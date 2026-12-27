@@ -33,6 +33,10 @@ only: two stages that used it would do its I/O twice. Within a stage, rules keep
 files (by name) and of the rules in them where dependencies allow, and its effects are declared
 just before the first rule that needs one, so a check that fails before runs no I/O.
 
+`//spec:reject <path>` (a line, not a function) makes each of its fields an error when set: the
+fields the CLI sets itself. The message is general and names the field by its last key; the
+diagnostic's path gives the rest.
+
 `//spec:entry <Name> <target>, ...` (in `root.go`) generates `rules.<Name>(ctx, b)`, which runs only
 the rules that compute its targets, and the rules that write what those read: for a command that
 needs some of initialize and not the rest. A target is a configuration path, a field of

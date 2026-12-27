@@ -43,17 +43,6 @@ import (
 // The checks of what the user wrote read it as written (@raw), before variables are resolved and
 // defaults are set.
 
-// Fails if the user's configuration sets an internal resource type.
-//
-//spec:check resources
-//spec:arg raw value@raw
-func rejectInternalResources(raw config.Resources) diag.Diagnostics {
-	if !raw.HasInternalResources() {
-		return nil
-	}
-	return failure("Internal resources cannot be set in bundle configuration", "")
-}
-
 // A resource declared without a body is nil, which a check on its type never sees (checks skip nil
 // entries), so this one looks at every resource. Its diagnostics keep the paths and locations it sets.
 //

@@ -62,14 +62,6 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		r.Presets.TriggerPauseStatus = developmentTriggerPauseStatus(r.Bundle.Mode)
 	}
 
-	// check resources: rejectInternalResources
-	if d := rejectInternalResources(rawResources); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources"), d))
-	}
-	if diags.HasError() {
-		return diags
-	}
-
 	// check allResourcesHaveValues
 	diags = diags.Extend(allResourcesHaveValues(rawResources, b.Config))
 	if diags.HasError() {
@@ -1003,84 +995,94 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check resources.dashboards.*: noDashboardEtag
+	// check resources.dashboards.*.etag: reject
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
 		e0 := r.Resources.Dashboards[k0]
 		if e0 == nil {
 			continue
 		}
-		if d := noDashboardEtag(e0.DashboardConfig.Etag, e0.DashboardConfig.DisplayName); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0), d))
+		if e0.DashboardConfig.Etag != "" {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it"}}))
 		}
 	}
-	if diags.HasError() {
-		return diags
-	}
 
-	// check resources.genie_spaces.*: noGenieSpaceEtag
+	// check resources.genie_spaces.*.etag: reject
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
 		e0 := r.Resources.GenieSpaces[k0]
 		if e0 == nil {
 			continue
 		}
-		if d := noGenieSpaceEtag(e0.GenieSpaceConfig.Etag, e0.GenieSpaceConfig.Title); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "genie_spaces", k0), d))
+		if e0.GenieSpaceConfig.Etag != "" {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it"}}))
 		}
 	}
-	if diags.HasError() {
-		return diags
-	}
 
-	// check resources.jobs.*.deployment: noDeploymentIDs
+	// check resources.jobs.*.deployment.deployment_id: reject
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
 			continue
 		}
-		var argDeploymentID string
 		if e0.JobSettings.Deployment != nil {
-			argDeploymentID = e0.JobSettings.Deployment.DeploymentId
-		}
-		var argVersionID string
-		if e0.JobSettings.Deployment != nil {
-			argVersionID = e0.JobSettings.Deployment.VersionId
-		}
-		if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), argDeploymentID, argVersionID); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), d))
+			if e0.JobSettings.Deployment.DeploymentId != "" {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment", "deployment_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "deployment_id must not be set in bundle configuration: the CLI sets it"}}))
+			}
 		}
 	}
 
-	// check resources.pipelines.*.deployment: noDeploymentIDs
+	// check resources.jobs.*.deployment.version_id: reject
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.JobSettings.Deployment != nil {
+			if e0.JobSettings.Deployment.VersionId != "" {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment", "version_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "version_id must not be set in bundle configuration: the CLI sets it"}}))
+			}
+		}
+	}
+
+	// check resources.pipelines.*.deployment.deployment_id: reject
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		var argDeploymentID string
 		if e0.CreatePipeline.Deployment != nil {
-			argDeploymentID = e0.CreatePipeline.Deployment.DeploymentId
+			if e0.CreatePipeline.Deployment.DeploymentId != "" {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment", "deployment_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "deployment_id must not be set in bundle configuration: the CLI sets it"}}))
+			}
 		}
-		var argVersionID string
-		if e0.CreatePipeline.Deployment != nil {
-			argVersionID = e0.CreatePipeline.Deployment.VersionId
-		}
-		if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), argDeploymentID, argVersionID); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
 	}
 
-	// check resources.job_runs.*.idempotency_token: noIdempotencyToken
+	// check resources.pipelines.*.deployment.version_id: reject
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.CreatePipeline.Deployment != nil {
+			if e0.CreatePipeline.Deployment.VersionId != "" {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment", "version_id"), diag.Diagnostics{{Severity: diag.Error, Summary: "version_id must not be set in bundle configuration: the CLI sets it"}}))
+			}
+		}
+	}
+
+	// check resources.job_runs.*.idempotency_token: reject
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.JobRuns)) {
 		e0 := r.Resources.JobRuns[k0]
 		if e0 == nil {
 			continue
 		}
-		if d := noIdempotencyToken(e0.RunNow.IdempotencyToken); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), d))
+		if e0.RunNow.IdempotencyToken != "" {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), diag.Diagnostics{{Severity: diag.Error, Summary: "idempotency_token must not be set in bundle configuration: the CLI sets it"}}))
 		}
+	}
+
+	// check resources.internal_immutable_snapshots: reject
+	if r.Resources.Snapshots != nil {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "internal_immutable_snapshots"), diag.Diagnostics{{Severity: diag.Error, Summary: "internal_immutable_snapshots must not be set in bundle configuration: the CLI sets it"}}))
 	}
 	if diags.HasError() {
 		return diags

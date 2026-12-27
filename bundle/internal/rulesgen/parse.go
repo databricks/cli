@@ -51,6 +51,11 @@ type rule struct {
 	args map[string]string
 	// second is the type of the second result: "", "bool" or "diag.Diagnostics".
 	second string
+	// inPlace: a rewrite that returns no value changes its field through a pointer to it.
+	inPlace bool
+	// reject: a //spec:reject line, a check with no function: each of its fields is an error when
+	// set.
+	reject bool
 	// sync: an effect that runs on the goroutine of the rules.
 	sync bool
 	// exact: the diagnostics get the locations of their own path only, not of the nearest field
@@ -85,8 +90,17 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 		if err != nil {
 			return nil, nil, err
 		}
+		var fileRules []*rule
 		for _, cg := range f.Comments {
 			for _, c := range cg.List {
+				if rest, ok := strings.CutPrefix(c.Text, "//spec:reject "); ok {
+					r := &rule{fn: "reject", kind: kindCheck, reject: true, pos: fset.Position(c.Pos()), file: strings.TrimSuffix(name, ".go"), args: map[string]string{}}
+					if r.targets, err = expandAlternatives(strings.TrimSpace(rest)); err != nil {
+						return nil, nil, r.errorf("%v", err)
+					}
+					fileRules = append(fileRules, r)
+					continue
+				}
 				rest, ok := strings.CutPrefix(c.Text, "//spec:entry ")
 				if !ok {
 					continue
@@ -114,9 +128,14 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 				return nil, nil, err
 			}
 			if r != nil {
-				r.index = len(rules)
-				rules = append(rules, r)
+				fileRules = append(fileRules, r)
 			}
+		}
+		// The rules of a file, //spec:reject lines among them, keep their order in it.
+		slices.SortStableFunc(fileRules, func(a, b *rule) int { return a.pos.Offset - b.pos.Offset })
+		for _, r := range fileRules {
+			r.index = len(rules)
+			rules = append(rules, r)
 		}
 	}
 	return rules, entries, nil
@@ -210,6 +229,17 @@ func (r *rule) parseResults(results *ast.FieldList) error {
 	if r.kind == kindCheck {
 		if n != 1 || types.ExprString(results.List[0].Type) != "diag.Diagnostics" {
 			return r.errorf("a check returns diag.Diagnostics")
+		}
+		return nil
+	}
+	// A rewrite without a value edits the field in place; it may still report diagnostics.
+	if r.kind == kindRewrite && (n == 0 || n == 1 && types.ExprString(results.List[0].Type) == "diag.Diagnostics") {
+		r.inPlace = true
+		if n == 1 {
+			r.second = "diag.Diagnostics"
+		}
+		if r.has("valuePresent") {
+			return r.errorf("a rewrite in place runs on a set field only: it has no valuePresent")
 		}
 		return nil
 	}
