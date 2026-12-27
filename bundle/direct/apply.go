@@ -95,9 +95,9 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	var err error
 	// The first create request, from which a resource found by name counts as created by this deploy.
 	start := time.Now()
-	// The context of the latest DoCreate attempt, which tells whether the SDK may have applied an
-	// attempt that failed with "already exists" (see httptransport.WriteMayHaveApplied).
-	var writeCtx context.Context
+	// Set when the SDK may have applied an attempt of the latest DoCreate that then failed with
+	// "already exists" (see httptransport.WriteMayHaveApplied).
+	writeMayHaveApplied := false
 	// released counts the repeats after a create rejected because a resource being deleted holds the
 	// name. recovered counts the repeats after a lookup found the resource missing (see lookUpCreated).
 	released, recovered := 0, 0
@@ -108,9 +108,10 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 			return p.id == "" && dresources.IsRetrySafe(ctx, err)
 		}, func(context.Context) (struct{}, error) {
 			var e error
-			// Tracked per attempt, so that the SDK's own repeats are known (see writeCtx).
-			writeCtx = httptransport.WithWriteTracking(dresources.WithPending(dresources.WithNotWaited(dresources.WithResourceMaxWait(ctx, d.MaxWait), &notWaited), &pending))
+			// Tracked per attempt, so that the SDK's own repeats are known (see writeMayHaveApplied).
+			writeCtx := httptransport.WithWriteTracking(dresources.WithPending(dresources.WithNotWaited(dresources.WithResourceMaxWait(ctx, d.MaxWait), &notWaited), &pending))
 			newID, remoteState, e = d.Adapter.DoCreate(d.withProgress(writeCtx, db, nil, &p), newState)
+			writeMayHaveApplied = httptransport.WriteMayHaveApplied(writeCtx)
 			return struct{}{}, e
 		})
 		err = dresources.UnwrapRetrySafe(err)
@@ -121,7 +122,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		// repeated that the backend rejects as existing. Looking it up by name tells, when the
 		// resource names it (see name_field and create_time_field).
 		repeated := released+recovered > 0
-		if d.Adapter.ResourceConfig().CreateTimeField != "" && (httptransport.IsUncertainWrite(ctx, err) || dresources.IsAlreadyExists(err) && (repeated || httptransport.WriteMayHaveApplied(writeCtx))) {
+		if d.Adapter.ResourceConfig().CreateTimeField != "" && (httptransport.IsUncertainWrite(ctx, err) || dresources.IsAlreadyExists(err) && (repeated || writeMayHaveApplied)) {
 			remote, found, lookErr := d.lookUpCreated(ctx, newState, start, err)
 			if lookErr != nil {
 				err = lookErr
