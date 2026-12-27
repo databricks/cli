@@ -3,6 +3,7 @@ package direct
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -70,10 +71,19 @@ func (r *recoverBoundResource) DoRead(ctx context.Context, id string) (*recoverB
 		return nil, &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"}
 	}
 	read := *remote
-	if remote.State == "creating" {
+	switch remote.State {
+	case "creating":
 		// The next read finds it created.
 		read.Kind = ""
 		remote.State = ""
+	case "failing":
+		// Still being created, and the next read finds it failed.
+		read.State = "creating"
+		remote.State = "failed"
+	case "deleting-once":
+		// Being deleted, and gone by the next read.
+		read.State = "deleting"
+		delete(r.backend, id)
 	}
 	return &read, nil
 }
@@ -112,6 +122,8 @@ func (*recoverBoundResource) Status(_ context.Context, remote *recoverBoundRemot
 		return dresources.StatusDeleting, nil
 	case "creating":
 		return dresources.StatusPending, nil
+	case "failed":
+		return dresources.StatusFailed, errors.New("creating it failed")
 	}
 	return dresources.StatusReady, nil
 }
@@ -198,6 +210,26 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			kind:        "b",
 			wantErr:     "foo exists, but its kind differs from the config in a way that needs a recreate, so it is not taken as created by this deployment: gateway timeout",
 			wantCreates: 1,
+		},
+		{
+			// Untracked, it would make every later create fail, and destroy skip it.
+			name:        "records a resource still being created that fails to settle",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 2, Kind: "a", CreatedAt: now, CreatedBy: "me", State: "failing"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			kind:        "a",
+			wantErr:     "waiting for foo, which a failed create request created: creating it failed",
+			wantCreates: 1,
+			wantSize:    2,
+		},
+		{
+			// The resource that takes the freed name is someone else's, even within the window.
+			name:        "keeps the error of a repeat after a deletion freed the name, without a lookup",
+			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
+			steps:       []recoverCreateStep{{err: taken}, {err: taken, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"}}},
+			size:        2,
+			wantErr:     "taken",
+			wantCreates: 2,
 		},
 		{
 			name:        "repeats the create while the resource is missing",

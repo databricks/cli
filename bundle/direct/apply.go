@@ -121,7 +121,9 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		// A create that failed uncertainly may have created the resource, and so may one the SDK
 		// repeated that the backend rejects as existing. Looking it up by name tells, when the
 		// resource names it (see name_field and create_time_field).
-		repeated := released+recovered > 0
+		// Only a repeat after a lookup found the resource missing: one after a deletion released the
+		// name can be rejected for a resource someone else created since.
+		repeated := recovered > 0
 		if d.Adapter.ResourceConfig().CreateTimeField != "" && (httptransport.IsUncertainWrite(ctx, err) || dresources.IsAlreadyExists(err) && (repeated || writeMayHaveApplied)) {
 			remote, found, lookErr := d.lookUpCreated(ctx, newState, start, err)
 			if lookErr != nil {
@@ -251,10 +253,18 @@ func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, n
 	waited := true
 	if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusReady {
 		var err error
-		remote, waited, err = d.settle(ctx, name, remote, "its creation")
+		settled, settledWaited, err := d.settle(ctx, name, remote, "its creation")
 		if err != nil {
-			return fmt.Errorf("waiting for %s, which a failed create request may have created: %w", name, err)
+			// Ours by the lookup, so it is recorded unless the read already needs a recreate: untracked,
+			// it would make every later create fail, and destroy skip it.
+			if changes, diffErr := d.bindChanges(ctx, newState, remote); diffErr == nil && recreateFields(changes) == "" {
+				if saveErr := d.saveState(ctx, db, name, newState, d.DependsOn, remote); saveErr != nil {
+					return fmt.Errorf("saving state id=%s: %w", name, saveErr)
+				}
+			}
+			return fmt.Errorf("waiting for %s, which a failed create request created: %w", name, err)
 		}
+		remote, waited = settled, settledWaited
 	}
 	var changes deployplan.Changes
 	if waited {
@@ -287,8 +297,6 @@ func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, n
 		return nil
 	}
 	return d.Update(ctx, db, name, newState, &deployplan.PlanEntry{
-		ID:          name,
-		Import:      true,
 		Changes:     changes,
 		RemoteState: remote,
 	})
