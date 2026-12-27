@@ -35,15 +35,20 @@ func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 	t := v.T()
 	useNewBundle(v)
 	got := newEnd(v)
+	// Cleanups run last first, so the sweep runs after the destroy, even one that failed.
+	t.Cleanup(func() { sweepCloud(v, b.reference, got) })
 	t.Cleanup(func() {
-		if t.Failed() {
-			// The crashed deploy may still hold the lock.
-			_, _, _ = v.RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
-			v.Cleanup(false)
-		} else {
-			destroy(v)
+		if !t.Failed() {
+			stdout, stderr, err := v.RunCLI("bundle", "destroy", "--auto-approve")
+			if err == nil {
+				v.Cleanup(false)
+				return
+			}
+			t.Errorf("bundle destroy failed:\n%s%s", stdout, stderr)
 		}
-		sweepCloud(v, b.reference, got)
+		// The crashed deploy may still hold the lock.
+		_, _, _ = v.RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
+		v.Cleanup(false)
 	})
 	if b.second != nil {
 		deployAndNote(v, got)
