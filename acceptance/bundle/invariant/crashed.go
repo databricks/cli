@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dstate"
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,6 +44,13 @@ import (
 // (stepName of the request) or jobs.foo/wal-1 (the node's first WAL line). Events of no node (the
 // lock, file sync, state uploads, the WAL's creation, header and removal, the changes of
 // .databricks as local-files-N) are deploy/<event>, and the first cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
+//
+// <cut>/lost-<k> is the cut with the WAL's last k entry lines dropped, for k = 1, 2, 3 and all: the
+// backend kept the writes but the state lost their entries, as when a state service (DMS) loses its
+// in-flight writes. A cut that leaves what an earlier one did (the same writes, WAL and local
+// files), such as lost-1 right after an entry line, doesn't run again. A lost-<k> cut is skipped by
+// the rule of its own cut or of the cut just before a dropped line: losing the line is what that
+// cut already has. They run only locally.
 //
 // On cloud (by hand only, INVARIANT_CLOUD_SUITES in acceptance/invariant_test.go) the same code
 // runs with three differences (crashOptions): a real workspace can't be replayed, so each cut is a
@@ -106,13 +114,32 @@ func runCrashed(v Variant, second func(v Variant)) {
 	if opts.sampleCuts {
 		cuts = sampleCuts(cuts)
 	}
+	seen := map[string]bool{}
 	for _, c := range cuts {
-		t.Run(c.name, func(t *testing.T) {
-			if rule := v.ExcludedBy("SUBTEST=" + c.name); rule != "" {
-				t.Skipf("excluded by EnvMatrixExclude.%s", rule)
+		run := []crashCut{c}
+		// Each cloud cut is a deploy of its own: no lost-<k> there.
+		if !opts.sampleCuts {
+			run = append(run, c.lostTails()...)
+		}
+		for _, lc := range run {
+			key := tl.key(t, lc)
+			if seen[key] {
+				continue
 			}
-			runAfterCrash(v.WithT(t), backend, c, reference)
-		})
+			seen[key] = true
+			t.Run(lc.name, func(t *testing.T) {
+				rule := ""
+				for _, name := range append([]string{c.name, lc.name}, lc.lostCuts...) {
+					if rule == "" {
+						rule = v.ExcludedBy("SUBTEST=" + name)
+					}
+				}
+				if rule != "" {
+					t.Skipf("excluded by EnvMatrixExclude.%s", rule)
+				}
+				runAfterCrash(v.WithT(t), backend, lc, reference)
+			})
+		}
 	}
 	backend.finish(v)
 }
@@ -173,7 +200,7 @@ func (b *replayBackend) finish(v Variant) { restoreLocalFiles(v, b.reference.end
 func runAfterCrash(v Variant, backend crashBackend, c crashCut, reference *end) {
 	t := v.T()
 	tl, got := backend.reachCut(v, c)
-	wal, files := tl.at(t, c)
+	wal, files := tl.crashState(t, c)
 	restoreLocalFiles(v, files)
 	store := dstate.NewMemoryWALStore()
 	for path, data := range wal {
@@ -183,9 +210,21 @@ func runAfterCrash(v Variant, backend crashBackend, c crashCut, reference *end) 
 
 	stdout, stderr, err := v.RunCLI("bundle", "deploy", "--force-lock", "--auto-approve")
 	AssertNoPanicOrInternalError(t, stdout+stderr, err)
-	require.NoErrorf(t, err, "the deploy after the crash failed:\n%s%s", stdout, stderr)
+	// Every failure is reported, not only the first: a failed deploy may still leave an end to
+	// compare.
+	if err != nil {
+		t.Errorf("the deploy after the crash failed:\n%s%s", stdout, stderr)
+	}
+	if _, err := os.Stat(statePath(v)); err != nil {
+		t.Errorf("no direct engine state after the deploy: %v", err)
+		return
+	}
 	got.noteIDs(v)
-	VerifyNoDrift(v)
+	if planJSON, planErr, err := v.RunCLI("bundle", "plan", "-o", "json"); err != nil {
+		t.Errorf("the plan after the deploy failed:\n%s%s", planJSON, planErr)
+	} else {
+		assert.Empty(t, planChanges(planJSON), "drift after the deploy")
+	}
 	got.capture(v)
 	assertSameEnd(t, reference, got)
 }
@@ -226,6 +265,12 @@ type crashCut struct {
 	after *timelineEvent
 	// crashCounts counts the events before the cut.
 	crashCounts
+	// entryCuts names, for each entry line of the WAL at the cut, the cut just before the line.
+	entryCuts []string
+	// lost is how many of the WAL's last entry lines a lost-<k> cut dropped, and lostCuts names
+	// the cuts just before them.
+	lost     int
+	lostCuts []string
 }
 
 // crashCounts counts a deploy's events by kind. The counts of the events before a cut tell the cut
@@ -249,9 +294,24 @@ func (n *crashCounts) add(e timelineEvent) {
 func (tl *timeline) cuts() []crashCut {
 	cuts := []crashCut{{name: "deploy/start"}}
 	var n crashCounts
+	var entryCuts []string
+	walLen := map[string]int{}
 	for i := range tl.events {
-		n.add(tl.events[i])
-		cuts = append(cuts, crashCut{name: tl.events[i].name, after: &tl.events[i], crashCounts: n})
+		e := &tl.events[i]
+		switch {
+		case e.wal == nil:
+		case e.wal.remove:
+			delete(walLen, e.wal.path)
+			entryCuts = nil
+		default:
+			// Each write after the header is one entry line.
+			if walLen[e.wal.path] > 0 {
+				entryCuts = append(slices.Clip(entryCuts), cuts[len(cuts)-1].name)
+			}
+			walLen[e.wal.path] += len(e.wal.data)
+		}
+		n.add(*e)
+		cuts = append(cuts, crashCut{name: e.name, after: e, crashCounts: n, entryCuts: entryCuts})
 	}
 	return cuts
 }
@@ -310,6 +370,62 @@ func (tl *timeline) at(t *testing.T, c crashCut) (map[string][]byte, map[string]
 	}
 	require.Equalf(t, c.crashCounts, n, "the deploy stopped before the cut:%s", tl.describe())
 	return wal, files
+}
+
+// crashState is at, with the WAL's last c.lost entry lines dropped. The header line stays: a lost
+// header is a corrupted WAL, another case.
+func (tl *timeline) crashState(t *testing.T, c crashCut) (map[string][]byte, map[string][]byte) {
+	wal, files := tl.at(t, c)
+	if c.lost > 0 {
+		require.Lenf(t, wal, 1, "a lost-<k> cut needs one WAL")
+		for path, data := range wal {
+			header, entries := splitWAL(data)
+			wal[path] = slices.Concat(header, bytes.Join(entries[:len(entries)-c.lost], nil))
+		}
+	}
+	return wal, files
+}
+
+// lostTails returns the cut with the WAL's last k entry lines dropped, for k = 1, 2, 3 and all.
+func (c crashCut) lostTails() []crashCut {
+	var out []crashCut
+	n := len(c.entryCuts)
+	for _, k := range []int{1, 2, 3, n} {
+		if k == 0 || k > n || slices.ContainsFunc(out, func(lc crashCut) bool { return lc.lost == k }) {
+			continue
+		}
+		lc := c
+		lc.name, lc.lost, lc.lostCuts = fmt.Sprintf("%s/lost-%d", c.name, k), k, c.entryCuts[n-k:]
+		out = append(out, lc)
+	}
+	return out
+}
+
+// key identifies what a cut leaves: two cuts with the same backend writes, WAL and local files are
+// one case. A read replayed or not changes nothing.
+func (tl *timeline) key(t *testing.T, c crashCut) string {
+	wal, files := tl.crashState(t, c)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d\n", c.writes)
+	for _, m := range []map[string][]byte{wal, files} {
+		for _, path := range slices.Sorted(maps.Keys(m)) {
+			fmt.Fprintf(&b, "%q %q\n", path, m[path])
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// splitWAL splits a WAL into its header line and its entry lines, each with its newline.
+func splitWAL(data []byte) ([]byte, [][]byte) {
+	lines := bytes.SplitAfter(data, []byte("\n"))
+	if len(lines) > 0 && len(lines[len(lines)-1]) == 0 {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) == 0 {
+		return nil, nil
+	}
+	return lines[0], lines[1:]
 }
 
 func (tl *timeline) describe() string {
