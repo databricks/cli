@@ -88,11 +88,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Check for invalid use of /Volumes in workspace paths
 		validate.ValidateVolumePath(),
 
-		// ApplyTargetMode sets default values for 'presets' section.
+		// The rules of bundle/config/rules/target_mode.go: the defaults of the 'presets' section and
+		// of the deployment lock in development mode.
 		//
-		// It must run before ProcessStaticResources and PythonMutator using
-		// ApplyPresets through ResourceProcessor.
-		resourcemutator.ApplyTargetMode(),
+		// It must run before ProcessStaticResources and PythonMutator, whose resources get the presets.
+		bundle.RulesStep("rules.TargetMode", rules.TargetMode),
 
 		// Reads (typed): b.SyncRoot (checks if bundle root is in /Workspace/)
 		// Updates (typed): b.SyncRoot (replaces with extension-aware path when running on Databricks Runtime)
