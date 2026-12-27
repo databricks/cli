@@ -27,6 +27,11 @@ func (d *DeploymentUnit) settleTimeout() time.Duration {
 	if d.MaxWait > 0 {
 		return defaultSettleTimeout
 	}
+	return d.resourceSettleTimeout()
+}
+
+// resourceSettleTimeout is the resource's settle_timeout, or defaultSettleTimeout.
+func (d *DeploymentUnit) resourceSettleTimeout() time.Duration {
 	if t := d.Adapter.ResourceConfig().SettleTimeout; t > 0 {
 		return t
 	}
@@ -74,29 +79,28 @@ func (d *DeploymentUnit) settle(ctx context.Context, id string, known any, descr
 	return remoteState, waited, err
 }
 
-// waitDeleted reads the resource until it is gone or its Status is no longer StatusDeleting, under
-// MaxWait like any wait. A create that comes after it then has the name to itself.
+// waitDeleted reads the resource until it is gone or its Status is no longer StatusDeleting, for up
+// to its settle_timeout. A create that comes after it then has the name to itself. MaxWait does
+// not cap it: a create that skipped it would only fail.
 func (d *DeploymentUnit) waitDeleted(ctx context.Context, id string) error {
-	_, _, err := dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "its deletion", func(ctx context.Context) (struct{}, error) {
-		return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
-			_, err := retries.Poll(ctx, d.settleTimeout(), func() (*struct{}, *retries.Err) {
-				remote, err := d.Adapter.DoRead(ctx, id)
-				if apierr.IsMissing(err) {
-					return &struct{}{}, nil
-				}
-				if err != nil {
-					return nil, retries.Halt(err)
-				}
-				status, _ := d.Adapter.Status(ctx, remote)
-				switch status {
-				case dresources.StatusDeleting:
-					return nil, retries.Continues("still being deleted")
-				case dresources.StatusReady, dresources.StatusPending, dresources.StatusFailed:
-				}
+	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+		_, err := retries.Poll(ctx, d.resourceSettleTimeout(), func() (*struct{}, *retries.Err) {
+			remote, err := d.Adapter.DoRead(ctx, id)
+			if apierr.IsMissing(err) {
 				return &struct{}{}, nil
-			})
-			return struct{}{}, err
+			}
+			if err != nil {
+				return nil, retries.Halt(err)
+			}
+			status, _ := d.Adapter.Status(ctx, remote)
+			switch status {
+			case dresources.StatusDeleting:
+				return nil, retries.Continues("still being deleted")
+			case dresources.StatusReady, dresources.StatusPending, dresources.StatusFailed:
+			}
+			return &struct{}{}, nil
 		})
+		return struct{}{}, err
 	})
 	if err != nil {
 		return fmt.Errorf("waiting for id=%s to be deleted: %w", id, err)

@@ -716,7 +716,7 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 // Consulted both at plan time (bundle_plan.go) and after a failed apply-time
 // delete (apply.go deleteConfirmedGone), which covers saved-plan deploys where
 // the app enters DELETING only after the plan was computed.
-// A deploy that finds it DELETING creates it again: DoCreate waits for the deletion.
+// A deploy that finds it DELETING creates it again, after the framework waits for the deletion.
 func (*ResourceApp) Status(_ context.Context, remote *AppRemote) (ResourceStatus, error) {
 	if isAppDeleting(&remote.App) {
 		return StatusDeleting, nil

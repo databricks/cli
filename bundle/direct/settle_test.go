@@ -121,7 +121,8 @@ func TestWaitDeleted(t *testing.T) {
 		{name: "until gone", reads: []string{"deleting", "gone"}, wantReads: 2},
 		{name: "until no longer deleting", reads: []string{"deleting", "ready"}, wantReads: 2},
 		{name: "already gone", reads: []string{"gone"}, wantReads: 1},
-		{name: "zero cap skips", reads: []string{"deleting"}, zeroCap: true},
+		// The create after it would only fail without the wait, so a zero cap does not skip it.
+		{name: "zero cap still waits", reads: []string{"deleting", "gone"}, zeroCap: true, wantReads: 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			// The poll waits between reads, so the cases run side by side.
