@@ -106,9 +106,10 @@ func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, config *catalog.
 		partial := *config
 		partial.Aliases = nil
 		Progress(ctx, response.FullName, &partial, "setting its aliases")
-		// Capped like a wait: with DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 the aliases are left to the
-		// next deploy, as when they were set after the create, since a version an alias points at
-		// may not exist yet. Setting an alias is safe to repeat, so a transient error repeats it.
+		// Under WaitCapped only so that DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 leaves the aliases to the
+		// next deploy, as it did when they were set after the create: nothing waits for a version, and
+		// one that does not exist yet fails the alias at once. Setting an alias is safe to repeat, so
+		// a transient error repeats it.
 		_, _, err = WaitCapped(ctx, "its aliases", func(ctx context.Context) (struct{}, error) {
 			return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
 				return struct{}{}, r.syncAliases(ctx, response.FullName, config.Aliases, nil)
