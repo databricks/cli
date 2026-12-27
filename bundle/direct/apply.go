@@ -241,59 +241,82 @@ func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start 
 
 // bind takes the resource that a create which failed with createErr created under its name: the
 // config is recorded as the state, as a create that succeeded records it, and the resource is then
-// updated by the diff the next plan would show between the two (see classifyChanges). A change that needs a recreate is not adopted: createErr is
-// returned.
+// updated by the diff the next plan would show between the two (see classifyChanges). A diff that
+// needs a recreate is not taken: the error names the fields and wraps createErr. A resource still
+// settling is diffed once it has settled, since until then its read need not show what the create
+// requested (a serving endpoint's config is pending). When MaxWait stops that wait, the resource is
+// recorded without the diff, which the next deploy applies.
 func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, newState, remote any, createErr error) error {
 	name := d.Adapter.Name(newState)
-	err := d.SetRemoteState(remote)
-	if err != nil {
-		return err
-	}
-	localState, err := dresources.CompactState(d.Adapter.ResourceConfig(), newState)
-	if err != nil {
-		return err
-	}
-	// The diff is taken against the config, as the create would have recorded it. Against the remote
-	// state as the saved one, a field the API marks as set (ForceSendFields, such as the
-	// route_optimized it returns for an endpoint whose config omits it) would count as a change.
-	changes, _, err := classifyChanges(ctx, d.Adapter, nil, false, localState, remote, localState, newState, nil)
-	if err != nil {
-		return err
-	}
-	action := getMaxAction(changes)
-	if action == deployplan.Recreate {
-		var fields []string
-		for path, ch := range changes {
-			if ch.Action == deployplan.Recreate {
-				fields = append(fields, path)
-			}
+	waited := true
+	if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusReady {
+		var err error
+		remote, waited, err = d.settle(ctx, name, remote, "its creation")
+		if err != nil {
+			return fmt.Errorf("waiting for %s, which a failed create request may have created: %w", name, err)
 		}
-		slices.Sort(fields)
-		return dresources.NotUsedError(fmt.Sprintf("%s exists, but its %s differs from the config in a way that needs a recreate, so it is not taken as created by this deployment", name, strings.Join(fields, ", ")), createErr)
+	}
+	var changes deployplan.Changes
+	if waited {
+		var err error
+		changes, err = d.bindChanges(ctx, newState, remote)
+		if err != nil {
+			return err
+		}
+		if fields := recreateFields(changes); fields != "" {
+			return dresources.NotUsedError(fmt.Sprintf("%s exists, but its %s differs from the config in a way that needs a recreate, so it is not taken as created by this deployment", name, fields), createErr)
+		}
 	}
 
 	// Info, not Warn: the deploy got the resource it asked for, so there is nothing to act on.
 	log.Infof(ctx, "using %s, created despite the failed create request: %s", name, strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
+	err := d.SetRemoteState(remote)
+	if err != nil {
+		return err
+	}
 	// Recorded before the update, so the resource stays tracked if the update fails.
 	err = d.saveState(ctx, db, name, newState, d.DependsOn, remote)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", name, err)
 	}
-	status, _ := d.Adapter.Status(ctx, remote)
-	planEntry := &deployplan.PlanEntry{
+	if !waited {
+		d.createNotWaited = true
+		return nil
+	}
+	if getMaxAction(changes) == deployplan.Skip {
+		return nil
+	}
+	return d.Update(ctx, db, name, newState, &deployplan.PlanEntry{
 		ID:          name,
 		Import:      true,
 		Changes:     changes,
 		RemoteState: remote,
-		Settling:    status != dresources.StatusReady,
+	})
+}
+
+// bindChanges is the diff bind updates the resource by. It is taken against the config, as the
+// create would have recorded it: against the remote state as the saved one, a field the API marks
+// as set (ForceSendFields, such as the route_optimized it returns for an endpoint whose config omits
+// it) would count as a change.
+func (d *DeploymentUnit) bindChanges(ctx context.Context, newState, remote any) (deployplan.Changes, error) {
+	localState, err := dresources.CompactState(d.Adapter.ResourceConfig(), newState)
+	if err != nil {
+		return nil, err
 	}
-	if action == deployplan.Skip {
-		if !planEntry.Settling {
-			return nil
+	changes, _, err := classifyChanges(ctx, d.Adapter, nil, false, d.Adapter.Name(newState), localState, remote, localState, newState, nil)
+	return changes, err
+}
+
+// recreateFields lists, sorted and comma-separated, the fields whose change needs a recreate.
+func recreateFields(changes deployplan.Changes) string {
+	var fields []string
+	for path, ch := range changes {
+		if ch.Action == deployplan.Recreate {
+			fields = append(fields, path)
 		}
-		return d.waitSettled(ctx, name, remote)
 	}
-	return d.Update(ctx, db, name, newState, planEntry)
+	slices.Sort(fields)
+	return strings.Join(fields, ", ")
 }
 
 func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any) error {

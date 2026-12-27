@@ -33,7 +33,9 @@ type recoverBoundRemote struct {
 	Kind      string `json:"kind,omitempty"`
 	CreatedAt int64  `json:"created_at,omitempty"`
 	CreatedBy string `json:"created_by,omitempty"`
-	// State is "deleting" for a resource being deleted, which holds its name.
+	// State is "deleting" for a resource being deleted, which holds its name, and "creating" for one
+	// still being created, whose read leaves out its kind until it is done (as a serving endpoint's
+	// read leaves out a config still pending).
 	State string `json:"state,omitempty"`
 }
 
@@ -68,6 +70,11 @@ func (r *recoverBoundResource) DoRead(ctx context.Context, id string) (*recoverB
 		return nil, &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"}
 	}
 	read := *remote
+	if remote.State == "creating" {
+		// The next read finds it created.
+		read.Kind = ""
+		remote.State = ""
+	}
 	return &read, nil
 }
 
@@ -100,8 +107,11 @@ func (*recoverBoundResource) RemapState(remote *recoverBoundRemote) *recoverBoun
 }
 
 func (*recoverBoundResource) Status(_ context.Context, remote *recoverBoundRemote) (dresources.ResourceStatus, error) {
-	if remote.State == "deleting" {
+	switch remote.State {
+	case "deleting":
 		return dresources.StatusDeleting, nil
+	case "creating":
+		return dresources.StatusPending, nil
 	}
 	return dresources.StatusReady, nil
 }
@@ -164,6 +174,26 @@ func TestCreateRecoversByBinding(t *testing.T) {
 		{
 			name:        "keeps the create's error when the update needs a recreate",
 			stored:      &recoverBoundRemote{Name: "foo", Kind: "a", CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			kind:        "b",
+			wantErr:     "foo exists, but its kind differs from the config in a way that needs a recreate, so it is not taken as created by this deployment: gateway timeout",
+			wantCreates: 1,
+		},
+		{
+			// Diffed before it settles, the kind its read leaves out would need a recreate.
+			name:        "binds a resource still being created once it settles, and updates it to the config",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, Kind: "a", CreatedAt: now, CreatedBy: "me", State: "creating"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			kind:        "a",
+			wantCreates: 1,
+			wantUpdates: 1,
+			wantSize:    2,
+		},
+		{
+			// Recorded before the check, it would be taken, and the next deploy would replace it.
+			name:        "keeps the create's error when a resource still being created needs a recreate once it settles",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, Kind: "a", CreatedAt: now, CreatedBy: "me", State: "creating"},
 			steps:       []recoverCreateStep{{err: gatewayTimeout}},
 			kind:        "b",
 			wantErr:     "foo exists, but its kind differs from the config in a way that needs a recreate, so it is not taken as created by this deployment: gateway timeout",

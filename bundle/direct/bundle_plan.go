@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -518,7 +519,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		var action deployplan.ActionType
 		var remoteStateComparable any
-		entry.Changes, remoteStateComparable, err = classifyChanges(ctx, adapter, policies.forResource(entry, sv.Value, adapter.ResourceConfig()), entry.Import, compactedSavedState, remoteState, localState, sv.Value, parentRenames)
+		entry.Changes, remoteStateComparable, err = classifyChanges(ctx, adapter, policies.forResource(entry, sv.Value, adapter.ResourceConfig()), entry.Import, cmp.Or(entry.ID, dbentry.ID), compactedSavedState, remoteState, localState, sv.Value, parentRenames)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 			return false
@@ -771,24 +772,24 @@ func getMaxAction(m map[string]*deployplan.ChangeDesc) deployplan.ActionType {
 // what the first deploy of the resource sends. It returns the changes and the compacted remote state
 // they were computed against, nil without a remote state.
 //
-// localState is the compacted local state and localValue the local state itself, which the
-// per-field checks read. policies is needed only for a remote addition gated by a cluster policy
-// (see RemoteAdditionRule); a resource type without one may pass nil.
-func classifyChanges(ctx context.Context, adapter *dresources.Adapter, policies *clusterPolicies, adopting bool, savedState, remoteState, localState, localValue any, parentRenames map[string]*deployplan.ChangeDesc) (deployplan.Changes, any, error) {
+// id names the resource in errors. localState is the compacted local state and localValue the local
+// state itself, which the per-field checks read. policies is needed only for a remote addition gated
+// by a cluster policy (see RemoteAdditionRule); a resource type without one may pass nil.
+func classifyChanges(ctx context.Context, adapter *dresources.Adapter, policies *clusterPolicies, adopting bool, id string, savedState, remoteState, localState, localValue any, parentRenames map[string]*deployplan.ChangeDesc) (deployplan.Changes, any, error) {
 	var remoteStateComparable any
 	var remoteDiff []structdiff.Change
 	if remoteState != nil {
 		var err error
 		remoteStateComparable, err = adapter.RemapState(remoteState)
 		if err != nil {
-			return nil, nil, fmt.Errorf("interpreting remote state: %w", err)
+			return nil, nil, fmt.Errorf("interpreting remote state id=%q: %w", id, err)
 		}
 
 		// Compact the remapped remote on the same fields, so a hashed_fields field
 		// is a hash on all three sides of the diff (saved, local, remote)
 		remoteStateComparable, err = dresources.CompactState(adapter.ResourceConfig(), remoteStateComparable)
 		if err != nil {
-			return nil, nil, fmt.Errorf("compacting remote state: %w", err)
+			return nil, nil, fmt.Errorf("compacting remote state id=%q: %w", id, err)
 		}
 
 		remoteDiff, err = structdiff.GetStructDiff(remoteStateComparable, localState, adapter.KeyedSlices())

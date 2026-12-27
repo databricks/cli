@@ -1019,8 +1019,9 @@ func (a *Adapter) createTime(remote any) (time.Time, bool) {
 	switch v := value.(type) {
 	case int64:
 		return unixMilliTime(v)
-	case *sdktime.Time:
-		return sdkTime(v)
+	case sdktime.Time:
+		// structaccess.Get dereferences the *sdktime.Time field.
+		return sdkTime(&v)
 	case string:
 		return rfc3339Time(v)
 	}
