@@ -160,20 +160,21 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		warned:         false,
 		notFoundReads:  0,
 	}
-	// An app can stay DELETING for up to ~20 minutes (see IsGone).
+	// An app can stay DELETING for up to ~20 minutes (see Status).
 	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
 	app, err := retrier.Run(ctx, c.attempt)
 	if err != nil {
 		return "", nil, err
 	}
 
+	// Recorded without source_code_digest until the app is deployed, and without the thumbnail
+	// until it is uploaded, so a deploy that fails or is killed before either leaves the next
+	// deploy to finish it.
+	partial := *config
+	partial.SourceCodeDigest = ""
 	if config.Thumbnail != "" {
-		// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
-		// make, so a failed or killed upload leaves the next deploy to upload the thumbnail and
-		// deploy the app.
-		partial := *config
 		partial.Thumbnail = ""
-		Progress(ctx, app.Name, r.StateBeforeWait(&partial), "uploading its thumbnail")
+		Progress(ctx, app.Name, &partial, "uploading its thumbnail")
 		// DoCreate is not retried after Progress, so retry the upload here; it is idempotent.
 		_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
 			return struct{}{}, r.updateThumbnail(ctx, app.Name, config.Thumbnail)
@@ -181,9 +182,16 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		if err != nil {
 			return "", nil, err
 		}
+		partial.Thumbnail = config.Thumbnail
 	}
 
-	return app.Name, nil, nil
+	Progress(ctx, app.Name, &partial, "deploying it")
+	remote, _, err := WaitCapped(ctx, "its creation", func(ctx context.Context) (*AppRemote, error) {
+		return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*AppRemote, error) {
+			return r.waitAfterCreate(ctx, config)
+		})
+	})
+	return app.Name, remote, withMissingServicePrincipalHint(err, config.Name)
 }
 
 // appCreate is one DoCreate of an app, across the create attempts that its retrier makes.
@@ -592,7 +600,7 @@ func (r *ResourceApp) DoDelete(ctx context.Context, id string, _ *AppState) erro
 //   - "Cannot update app X as its compute is in UPDATING state. App compute needs to be ACTIVE or STOPPED to update."
 //   - "Cannot delete app X as it is not terminal with state UPDATING, and was updated less than 20 minutes ago. ..."
 //
-// The DELETING variant of the delete message is left out: IsGone and deleteConfirmedGone
+// The DELETING variant of the delete message is left out: Status and deleteConfirmedGone
 // handle a delete of a DELETING app, and waiting would not help.
 var computeUpdatingErrorMessages = []string{
 	"compute is in UPDATING state",
@@ -699,7 +707,7 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 	})
 }
 
-// IsGone treats a DELETING app as already-deleted. The Apps DELETE is
+// Status reports a DELETING app, which a delete treats as already deleted. The Apps DELETE is
 // fire-and-forget: it returns success while the app sits in
 // ComputeState=DELETING for up to ~20 minutes, and a GET during that window
 // returns the app (not 404), so callers cannot rely on IsMissing. A second
@@ -708,15 +716,12 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 // Consulted both at plan time (bundle_plan.go) and after a failed apply-time
 // delete (apply.go deleteConfirmedGone), which covers saved-plan deploys where
 // the app enters DELETING only after the plan was computed.
-// Still uncovered: a DELETING app hit during a normal deploy/update (not a
-// delete) produces a spurious update/skip because plan/apply do not special-case it there.
-func (*ResourceApp) IsGone(remote *AppRemote) bool {
-	return isAppDeleting(&remote.App)
-}
-
-func (r *ResourceApp) WaitAfterCreate(ctx context.Context, id string, config *AppState) (*AppRemote, error) {
-	remote, err := r.waitAfterCreate(ctx, config)
-	return remote, withMissingServicePrincipalHint(err, config.Name)
+// A deploy that finds it DELETING creates it again, after the framework waits for the deletion.
+func (*ResourceApp) Status(_ context.Context, remote *AppRemote) (ResourceStatus, error) {
+	if isAppDeleting(&remote.App) {
+		return StatusDeleting, nil
+	}
+	return StatusReady, nil
 }
 
 func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*AppRemote, error) {
@@ -729,18 +734,6 @@ func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*A
 		return nil, err
 	}
 	return remote, nil
-}
-
-// StateBeforeWait leaves source_code_digest out of the state recorded right after the app is
-// created: the deployment it describes is only made in WaitAfterCreate (manageLifecycle). If that
-// fails or is cut short, the next deploy with the same files deploys the app again.
-func (*ResourceApp) StateBeforeWait(state *AppState) *AppState {
-	if state.SourceCodeDigest == "" {
-		return state
-	}
-	s := *state
-	s.SourceCodeDigest = ""
-	return &s
 }
 
 // StateWithoutApply leaves the thumbnail out of the state bind and migrate record. The API can't

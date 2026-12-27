@@ -28,3 +28,4 @@ POST /api/2.0/serving-endpoints
 GET /api/2.0/serving-endpoints/test-endpoint
 POST /api/2.0/serving-endpoints
 GET /api/2.0/serving-endpoints/test-endpoint
+GET /api/2.0/serving-endpoints/test-endpoint

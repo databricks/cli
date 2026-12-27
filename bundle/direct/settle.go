@@ -1,0 +1,121 @@
+package direct
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/retries"
+)
+
+// defaultSettleTimeout bounds a settle of a resource without settle_timeout, when
+// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT doesn't. A resource the backend keeps pending leaves nothing
+// to do but wait; this only keeps a stuck one from holding the deploy forever. 24h is what
+// `bundle run` allows a job run (bundle/run/jobs.go).
+const defaultSettleTimeout = 24 * time.Hour
+
+// settleTimeout is how long a settle polls: the resource's settle_timeout, or defaultSettleTimeout.
+// With DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT set, its cap (WaitCapped) bounds the wait instead,
+// longer or shorter than settle_timeout, so the poll only keeps the default as a ceiling. A poll
+// limit equal to the cap would race it, and a poll that ran out first would fail the deploy where
+// the cap warns.
+func (d *DeploymentUnit) settleTimeout() time.Duration {
+	if d.MaxWait > 0 {
+		return defaultSettleTimeout
+	}
+	return d.resourceSettleTimeout()
+}
+
+// resourceSettleTimeout is the resource's settle_timeout, or defaultSettleTimeout.
+func (d *DeploymentUnit) resourceSettleTimeout() time.Duration {
+	if t := d.Adapter.ResourceConfig().SettleTimeout; t > 0 {
+		return t
+	}
+	return defaultSettleTimeout
+}
+
+// settle reads the resource until its Status leaves StatusPending, under MaxWait like any wait,
+// and returns the remote state of the last read (nil if the wait was skipped or cut short). It
+// starts from known, the remote state the create or update returned, when there is one. A read
+// that fails with a transient error restarts the wait, a bounded number of times.
+func (d *DeploymentUnit) settle(ctx context.Context, id string, known any, description string) (remoteState any, waited bool, err error) {
+	if !d.Adapter.HasStatus() {
+		return nil, false, errors.New("internal error: the resource reported it is pending, but has no Status")
+	}
+	// A failure already in hand, from the create's response or the plan's read, is reported even
+	// when MaxWait skips the wait: otherwise a failed resource would be reported as created, and
+	// then as unchanged.
+	if known != nil {
+		switch status, statusErr := d.Adapter.Status(ctx, known); status {
+		case dresources.StatusFailed:
+			return nil, false, statusErr
+		case dresources.StatusDeleting:
+			return nil, false, errors.New("it is being deleted")
+		case dresources.StatusReady, dresources.StatusPending:
+		}
+	}
+	remoteState, waited, err = dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), description, func(ctx context.Context) (any, error) {
+		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+			var last any
+			_, err := retries.Poll(ctx, d.settleTimeout(), func() (*struct{}, *retries.Err) {
+				remote := known
+				known = nil
+				if remote == nil {
+					var readErr error
+					remote, readErr = d.Adapter.DoRead(ctx, id)
+					if readErr != nil {
+						return nil, retries.Halt(readErr)
+					}
+				}
+				status, err := d.Adapter.Status(ctx, remote)
+				switch status {
+				case dresources.StatusReady:
+				case dresources.StatusPending:
+					return nil, retries.Continues("still " + status.String())
+				case dresources.StatusFailed:
+					return nil, retries.Halt(err)
+				case dresources.StatusDeleting:
+					return nil, retries.Halt(errors.New("it is being deleted"))
+				}
+				last = remote
+				return &struct{}{}, nil
+			})
+			return last, err
+		})
+		return remote, err
+	})
+	return remoteState, waited, err
+}
+
+// waitDeleted reads the resource until it is gone or its Status is no longer StatusDeleting, for up
+// to its settle_timeout. A create that comes after it then has the name to itself. MaxWait does
+// not cap it: a create that skipped it would only fail.
+func (d *DeploymentUnit) waitDeleted(ctx context.Context, id string) error {
+	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+		_, err := retries.Poll(ctx, d.resourceSettleTimeout(), func() (*struct{}, *retries.Err) {
+			remote, err := d.Adapter.DoRead(ctx, id)
+			if apierr.IsMissing(err) {
+				return &struct{}{}, nil
+			}
+			if err != nil {
+				return nil, retries.Halt(err)
+			}
+			status, _ := d.Adapter.Status(ctx, remote)
+			switch status {
+			case dresources.StatusDeleting:
+				return nil, retries.Continues("still being deleted")
+			case dresources.StatusReady, dresources.StatusPending, dresources.StatusFailed:
+			}
+			return &struct{}{}, nil
+		})
+		return struct{}{}, err
+	})
+	if err != nil {
+		return fmt.Errorf("waiting for id=%s to be deleted: %w", id, err)
+	}
+	return nil
+}

@@ -80,7 +80,7 @@ func InterruptedCreate(v Variant) {
 // After the interruption the plan must show (resourceFault.want):
 //   - update, if the update failed before it applied;
 //   - skip, if the state already holds v2: the failed request came after the engine saved it,
-//     such as the read after the update. A failed WaitAfterUpdate comes after too, but must still
+//     such as the read after the update. A failed wait after the update comes after too, but must still
 //     plan an update, so that the next deploy waits;
 //   - otherwise update: the backend has v2 and the state doesn't. A state-only update and a resent
 //     update both converge; a skip leaves the state stale for good.
@@ -217,12 +217,12 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	if err == nil {
 		require.Falsef(t, fault.appliedNothing(), "the deploy succeeded although %s:\n%s%s", fault, stdout, stderr)
-		verifyNoDriftJSON(t, planJSON, "detected")
+		verifyNoDriftJSON(t, planJSON, "detected", capsWait(v))
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
 		// Only an update has a state to compare: v1's deploy wrote it.
 		stateRecorded := fault.action == "update" && sameNodeState(t, reference, readState(v), got, target)
-		// The engine saves the state of an update before its wait (WaitAfterUpdate), so the state
+		// The engine saves the state of an update before its wait, so the state
 		// doesn't tell a failed wait from a failed read after it; the error does.
 		waitFailed := strings.Contains(stdout+stderr, "waiting after updating")
 		want := fault.want(stateRecorded, waitFailed)
@@ -468,7 +468,7 @@ func (f *resourceFault) String() string {
 // want returns the target's action the plan must show after the interrupted deploy: the
 // reference's, unless the deploy got further. A create that applied leaves an update; for an
 // update, see InterruptedUpdate. stateRecorded: the state already holds the target as the
-// reference's end does. waitFailed: the deploy failed in WaitAfterUpdate.
+// reference's end does. waitFailed: the deploy failed in the wait after the update.
 func (f *resourceFault) want(stateRecorded, waitFailed bool) string {
 	switch {
 	case f.action == "create" && !f.appliedNothing():
