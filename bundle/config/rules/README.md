@@ -102,7 +102,7 @@ fields.
 | `b` | the `*bundle.Bundle`, for an effect only |
 | the name of a let | the let's value |
 | `ctx` | the `context.Context` of the run |
-| named by `//spec:arg <param> <path>` | the value at that path; `value.x` is field `x` below the rule's own; `b.X` is field `X` of the bundle; `env.NAME` is the environment variable `NAME`, a `string` |
+| named by `//spec:arg <param> <path>`, or by a comment after a parameter on a line of its own (its first word; the rule's own path is its value) | the value at that path; `value.x` is field `x` below the rule's own; `b.X` is field `X` of the bundle; `env.NAME` is the environment variable `NAME`, a `string` |
 | the name of an effect | its value, waited for; with a `func() (T, error)` parameter, a getter the rule calls if it needs it |
 | any other name | the path whose Go field names it spells: `bundleName` is `bundle.name` |
 

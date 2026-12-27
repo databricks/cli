@@ -45,8 +45,10 @@ type rule struct {
 	// file is the file the rule is in, without .go; index its position among all rules.
 	file  string
 	index int
-	// targets of a default, a rewrite or a check: the rule applies to each.
-	targets []string
+	// targets of a default, a rewrite or a check: the rule applies to each; targetText is the
+	// path as the directive writes it, {a, b} alternatives and all.
+	targets    []string
+	targetText string
 	// output is the field of bundle.Bundle an output rule sets.
 	output string
 	params []param
@@ -74,8 +76,9 @@ type rule struct {
 
 // candidate is a function without a kind directive: a let or an effect if a rule names it.
 type candidate struct {
-	fn   *ast.FuncDecl
-	file int
+	fn       *ast.FuncDecl
+	file     int
+	comments map[int]string
 }
 
 // inferNamed makes each candidate that a rule names as a parameter, without a //spec:arg for it,
@@ -99,7 +102,7 @@ func inferNamed(fset *token.FileSet, perFile [][]*rule, fileNames []string, cand
 			if res := c.fn.Type.Results; res.NumFields() == 2 && types.ExprString(res.List[len(res.List)-1].Type) == "error" {
 				kind = kindEffect
 			}
-			nr, err := parseRule(fset, c.fn, fileNames[c.file], kind)
+			nr, err := parseRule(fset, c.fn, fileNames[c.file], kind, c.comments)
 			if err != nil {
 				return err
 			}
@@ -192,19 +195,28 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 				entries = append(entries, en)
 			}
 		}
+		// The line comments by line: a parameter on a line of its own names what it reads in one.
+		comments := map[int]string{}
+		for _, cg := range f.Comments {
+			for _, c := range cg.List {
+				if after, ok := strings.CutPrefix(c.Text, "//"); ok {
+					comments[fset.Position(c.Pos()).Line] = strings.TrimSpace(after)
+				}
+			}
+		}
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
 			if !ok || fn.Recv != nil {
 				continue
 			}
-			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"), "")
+			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"), "", comments)
 			if err != nil {
 				return nil, nil, err
 			}
 			if r != nil {
 				fileRules = append(fileRules, r)
 			} else {
-				candidates[fn.Name.Name] = candidate{fn: fn, file: len(perFile)}
+				candidates[fn.Name.Name] = candidate{fn: fn, file: len(perFile), comments: comments}
 			}
 		}
 		perFile = append(perFile, fileRules)
@@ -243,7 +255,7 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 
 // parseRule parses a function and its //spec: directives. A function without a kind directive is
 // not a rule (nil), unless inferred names its kind: a let or an effect a rule names.
-func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string) (*rule, error) {
+func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, comments map[int]string) (*rule, error) {
 	r := &rule{fn: fn.Name.Name, pos: fset.Position(fn.Pos()), file: file, args: map[string]string{}, kind: inferred}
 	var src bytes.Buffer
 	if err := printer.Fprint(&src, fset, &ast.FuncLit{Type: fn.Type, Body: fn.Body}); err != nil {
@@ -310,13 +322,13 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string) (*r
 			if err != nil {
 				return nil, r.errorf("%v", err)
 			}
-			r.targets = targets
+			r.targets, r.targetText = targets, rest
 		case kindDefault, kindRewrite, kindSet:
 			targets, err := expandAlternatives(rest)
 			if err != nil {
 				return nil, r.errorf("%v", err)
 			}
-			r.targets = targets
+			r.targets, r.targetText = targets, rest
 		case kindEffect:
 			if rest != "sync" {
 				return nil, r.errorf("//spec:effect takes sync only: an effect is named by its function")
@@ -344,6 +356,24 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string) (*r
 		}
 		for _, name := range field.Names {
 			r.params = append(r.params, param{name: name.Name, typ: types.ExprString(field.Type)})
+		}
+		// A parameter on a line of its own takes what it reads from the comment there, as a
+		// //spec:arg would; the rule's own path is its value. Text after the first word explains it.
+		line := fset.Position(field.End()).Line
+		comment, ok := comments[line]
+		if !ok || line == fset.Position(fn.Pos()).Line {
+			continue
+		}
+		target, _, _ := strings.Cut(comment, " ")
+		target = strings.TrimRight(target, ":,;")
+		if slices.Contains(r.targets, target) || target == r.targetText {
+			target = "value"
+		}
+		for _, name := range field.Names {
+			if _, ok := r.args[name.Name]; ok {
+				return nil, r.errorf("%s has both a //spec:arg and a comment", name.Name)
+			}
+			r.args[name.Name] = target
 		}
 	}
 	for name := range r.args {

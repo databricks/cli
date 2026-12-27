@@ -1003,6 +1003,8 @@ func (g *generator) emitTable(w *bytes.Buffer, n *node, target string, loops []l
 	severity, summary, detail := "diag.Error", key+" must not be set in bundle configuration: the CLI sets it", ""
 	switch r.table {
 	case tableDeprecated:
+		// Deprecated is what the user wrote: a value a rule sets, or a zero the user wrote, is not.
+		cond = "len(r.GetLocationsOfExact(" + g.pathExpr(n.target, loops) + ")) > 0"
 		severity, summary, detail = "diag.Warning", key+" is deprecated", r.detail
 	case tableNoref:
 		g.imports["github.com/databricks/cli/libs/structs/structvar"] = "structvar"
