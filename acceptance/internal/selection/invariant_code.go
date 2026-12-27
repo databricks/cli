@@ -97,7 +97,7 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 			}
 			harnessNames[filepath.Base(path)] = names
 			for _, decl := range file.Decls {
-				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == invariantTestName {
+				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == testInvariantName {
 					harnessEntry = append(harnessEntry, filepath.Base(path))
 				}
 			}
@@ -119,7 +119,7 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 		return nil, err
 	}
 	if len(harnessEntry) == 0 {
-		return nil, fmt.Errorf("no func %s in %s", invariantTestName, root)
+		return nil, fmt.Errorf("no func %s in %s", testInvariantName, root)
 	}
 	for file := range reachedFiles(harness.declaredIn, harness.uses, append(harnessEntry, harness.always...), nil) {
 		common = append(common, harnessNames[file]...)
@@ -149,9 +149,6 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 	}
 	return users, nil
 }
-
-// invariantTestName is the test that runs the invariant suites.
-const invariantTestName = "TestInvariant"
 
 // fileGraph is what the files of one package declare and use, by top-level name; see
 // invariantCodeUsers for the rules.
