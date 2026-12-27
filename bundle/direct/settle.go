@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -148,6 +149,9 @@ func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err
 		if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusDeleting {
 			return false, nil
 		}
+		// Said before the wait, which can be long. The "retrying after" prefix is what the test
+		// harness filters, as for the warning that follows.
+		log.Warnf(ctx, "retrying after the resource being deleted that holds its name is gone (waiting up to %s)", d.resourceSettleTimeout())
 		if err := d.waitDeleted(ctx, name); err != nil {
 			return false, err
 		}
