@@ -36,6 +36,9 @@ import (
 // stands in for the repository root outside a Git repository.
 //spec:entry Git bundle.git, InGitRepo, WorktreeRoot, gitWarning
 
+// The check of bundle.engine alone, for the commands that skip initialize.
+//spec:entry Engine engineSetting
+
 // The sync settings alone, for the tests that load a bundle without initializing it.
 //spec:entry Sync sync.paths, sync.include, sync.exclude, SyncRoot, SyncRootPath
 
@@ -72,17 +75,8 @@ func allResourcesHaveValues(resourceSet config.Resources, root config.Root) diag
 // does not read them again.
 //spec:unresolved workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}
 
-//spec:check bundle.name
-//spec:arg raw value@raw
-func noInterpolationInBundleName(raw string) diag.Diagnostics {
-	if !structvar.ContainsVariableReference(raw) {
-		return nil
-	}
-	return warning(`Please do not use variable interpolation in the name of your bundle. The name of your bundle
-is a part of the path at which your bundle state is stored at by default. Parameterizing it at
-runtime can have unexpected consequences like duplicate deployments or resources not being
-cleaned up during bundle destroy.`, "")
-}
+// The bundle name is part of the default path of the state of a deployment.
+//spec:noref bundle.name Do not use ${...} in the bundle name: it is part of the path of the bundle's state, and a name that changes at run time can deploy the bundle twice or leave resources behind on destroy.
 
 //spec:deprecated bundle.terraform The Terraform deployment engine was removed in Databricks CLI v1.20.0: the setting has no effect. Remove it.
 

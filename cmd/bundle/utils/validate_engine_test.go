@@ -10,49 +10,44 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestValidateEngineSettingConfigTakesPriority(t *testing.T) {
+func TestValidateEngineEnvConfigTakesPriority(t *testing.T) {
 	ctx := env.Set(t.Context(), engine.EnvVar, "terraform")
 	b := &bundle.Bundle{Config: config.Root{Bundle: config.Bundle{Engine: engine.EngineDirect}}}
-	assert.NoError(t, ValidateEngineSetting(ctx, b))
+	assert.NoError(t, ValidateEngineEnv(ctx, b))
 }
 
-func TestValidateEngineSettingEnvVarDirect(t *testing.T) {
+func TestValidateEngineEnvEnvVarDirect(t *testing.T) {
 	ctx := env.Set(t.Context(), engine.EnvVar, "direct")
 	b := &bundle.Bundle{Config: config.Root{}}
-	assert.NoError(t, ValidateEngineSetting(ctx, b))
+	assert.NoError(t, ValidateEngineEnv(ctx, b))
 }
 
-func TestValidateEngineSettingNothingSet(t *testing.T) {
+func TestValidateEngineEnvNothingSet(t *testing.T) {
 	b := &bundle.Bundle{Config: config.Root{}}
-	assert.NoError(t, ValidateEngineSetting(t.Context(), b))
+	assert.NoError(t, ValidateEngineEnv(t.Context(), b))
 }
 
-func TestValidateEngineSettingInvalidConfig(t *testing.T) {
-	b := &bundle.Bundle{Config: config.Root{Bundle: config.Bundle{Engine: "invalid"}}}
-	assert.EqualError(t, ValidateEngineSetting(t.Context(), b), `invalid value "invalid" for bundle.engine (expected "direct")`)
-}
-
-func TestValidateEngineSettingInvalidEnvVar(t *testing.T) {
+func TestValidateEngineEnvInvalidEnvVar(t *testing.T) {
 	ctx := env.Set(t.Context(), engine.EnvVar, "invalid")
 	b := &bundle.Bundle{Config: config.Root{}}
-	assert.Error(t, ValidateEngineSetting(ctx, b))
+	assert.Error(t, ValidateEngineEnv(ctx, b))
 }
 
-func TestValidateEngineSettingInvalidEnvVarIgnoredWhenConfigSet(t *testing.T) {
+func TestValidateEngineEnvInvalidEnvVarIgnoredWhenConfigSet(t *testing.T) {
 	ctx := env.Set(t.Context(), engine.EnvVar, "invalid")
 	b := &bundle.Bundle{Config: config.Root{Bundle: config.Bundle{Engine: engine.EngineDirect}}}
-	assert.NoError(t, ValidateEngineSetting(ctx, b))
+	assert.NoError(t, ValidateEngineEnv(ctx, b))
 }
 
-func TestValidateEngineSettingTerraformEnvVar(t *testing.T) {
+func TestValidateEngineEnvTerraformEnvVar(t *testing.T) {
 	ctx := env.Set(t.Context(), engine.EnvVar, "terraform")
 	b := &bundle.Bundle{Config: config.Root{}}
-	assert.EqualError(t, ValidateEngineSetting(ctx, b), engine.TerraformRemovedEnvMessage)
+	assert.EqualError(t, ValidateEngineEnv(ctx, b), engine.TerraformRemovedEnvMessage)
 }
 
-func TestValidateEngineSettingTerraformConfig(t *testing.T) {
-	// The config takes priority, so it is the setting to remove even if the env var also says terraform.
+// A bundle.engine is the rules' to check: the env var is not read then.
+func TestValidateEngineEnvTerraformEnvVarIgnoredWhenConfigSet(t *testing.T) {
 	ctx := env.Set(t.Context(), engine.EnvVar, "terraform")
 	b := &bundle.Bundle{Config: config.Root{Bundle: config.Bundle{Engine: engine.EngineTerraform}}}
-	assert.EqualError(t, ValidateEngineSetting(ctx, b), engine.TerraformRemovedConfigMessage)
+	assert.NoError(t, ValidateEngineEnv(ctx, b))
 }

@@ -41,6 +41,8 @@ message that names the field by its last key (the diagnostic's path gives the re
 - `//spec:unresolved <path>`: a warning when the field holds a `${...}` as written: it is read
   before the variables are resolved. For a field the SDK reads from an environment variable,
   the message names the variable.
+- `//spec:noref <path> <message>`: a warning with that message when the field holds a `${...}`
+  as written.
 
 `//spec:entry <Name> <target>, ...` (in `root.go`) generates `rules.<Name>(ctx, b)`, which runs only
 the rules that compute its targets, and the rules that write what those read: for a command that

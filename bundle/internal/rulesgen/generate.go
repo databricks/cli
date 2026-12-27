@@ -894,6 +894,10 @@ func (g *generator) emitTable(w *bytes.Buffer, n *node, target string, loops []l
 	switch r.table {
 	case tableDeprecated:
 		severity, summary, detail = "diag.Warning", key+" is deprecated", r.detail
+	case tableNoref:
+		g.imports["github.com/databricks/cli/libs/structs/structvar"] = "structvar"
+		cond = "structvar.ContainsVariableReference(" + exprs[0] + ")"
+		severity, summary = "diag.Warning", r.detail
 	case tableUnresolved:
 		g.imports["github.com/databricks/cli/libs/structs/structvar"] = "structvar"
 		cond = "structvar.ContainsVariableReference(" + exprs[0] + ")"
