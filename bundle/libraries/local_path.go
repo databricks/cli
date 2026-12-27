@@ -122,7 +122,7 @@ func isDottedRequirement(dep string) bool {
 	if hasLibraryFileExtension(spec) {
 		return false
 	}
-	return packageRegex.MatchString(spec) || isUrlBasedLookup(spec) || dottedRequirementRegex().MatchString(spec)
+	return packageRegex.MatchString(spec) || dottedRequirementRegex().MatchString(spec)
 }
 
 // mavenCoordinateRegex matches groupId:artifactId[:packaging[:classifier]]:version,
