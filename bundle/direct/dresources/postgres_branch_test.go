@@ -211,12 +211,17 @@ func TestPostgresBranchCreateFailsOnBranchThatWillNotBecomeReady(t *testing.T) {
 		creates: []any{branchTimeout},
 		gets:    []any{testBranch(postgres.BranchStatusStateDeleted, time.Now())},
 	}
+	var steps []string
+	ctx := WithProgress(t.Context(), func(id string, state any, step string) {
+		steps = append(steps, step)
+	})
 
-	_, _, err := createTestBranch(t, s, t.Context(), false)
+	_, _, err := createTestBranch(t, s, ctx, false)
 
 	require.ErrorContains(t, err, testBranchTimeoutMessage)
 	require.ErrorContains(t, err, `exists in state "DELETED"`)
 	assert.Equal(t, 1, s.getCount)
+	assert.Empty(t, steps, "a branch that will not become READY is not recorded")
 }
 
 func TestPostgresBranchCreateReturnsCreateErrorWhenReadFails(t *testing.T) {

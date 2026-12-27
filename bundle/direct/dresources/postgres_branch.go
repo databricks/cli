@@ -192,6 +192,11 @@ func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name st
 // Once the branch is known to be ours, it is returned even when the wait ends early, so that state
 // records it and the next deploy does not fail with ALREADY_EXISTS.
 func (r *ResourcePostgresBranch) UseFound(ctx context.Context, id string, config *PostgresBranchState, remote *PostgresBranchRemote) (*PostgresBranchRemote, error) {
+	// A branch in another state, such as DELETED or ARCHIVED, will not become READY; it is rejected
+	// before it is recorded, so the next deploy does not take it as created.
+	if err := checkFoundBranchState(id, remote.Status); err != nil {
+		return nil, err
+	}
 	// Recorded before the wait, so a deploy that fails or is killed during it leaves the branch tracked.
 	Progress(ctx, id, config, "waiting for it to become ready")
 	branch, err := waitBranchReady(ctx, r.client, &postgres.Branch{
@@ -210,9 +215,8 @@ func (r *ResourcePostgresBranch) UseFound(ctx context.Context, id string, config
 		return nil, err
 	}
 
-	// Other states, such as DELETED or ARCHIVED, will not become READY.
-	if state := branchState(branch); state != postgres.BranchStatusStateReady && state != postgres.BranchStatusStateInit {
-		return nil, fmt.Errorf("branch %s exists in state %q", id, state)
+	if err := checkFoundBranchState(id, branch.Status); err != nil {
+		return nil, err
 	}
 	if branch.Status == remote.Status {
 		// Not read again: the branch was not initializing.
@@ -247,6 +251,19 @@ func waitBranchReady(ctx context.Context, client *databricks.WorkspaceClient, br
 		branch = next
 	}
 	return branch, nil
+}
+
+// checkFoundBranchState rejects a found branch that is neither READY nor INIT: other states, such
+// as DELETED or ARCHIVED, will not become READY.
+func checkFoundBranchState(id string, status *postgres.BranchStatus) error {
+	var state postgres.BranchStatusState
+	if status != nil {
+		state = status.CurrentState
+	}
+	if state != postgres.BranchStatusStateReady && state != postgres.BranchStatusStateInit {
+		return fmt.Errorf("branch %s exists in state %q", id, state)
+	}
+	return nil
 }
 
 func branchState(branch *postgres.Branch) postgres.BranchStatusState {
