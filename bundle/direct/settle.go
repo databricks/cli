@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -118,4 +119,45 @@ func (d *DeploymentUnit) waitDeleted(ctx context.Context, id string) error {
 		return fmt.Errorf("waiting for id=%s to be deleted: %w", id, err)
 	}
 	return nil
+}
+
+// maxNameReleases bounds how often a create is repeated after waiting for a resource being deleted
+// that held the name: the backend can hold a name briefly after the resource is gone.
+const maxNameReleases = 3
+
+// waitNameReleased reports whether err rejected a create because the name is taken by a resource
+// being deleted, after waiting for that resource to be gone, so the create can be repeated. Only a
+// resource with a name_field can tell; any other err, or a resource that holds the name and is not
+// being deleted, leaves err as the create's result. A wait that fails returns its error, which
+// replaces err.
+//
+// released counts the repeats so far. Before each, it pauses a little longer, as the backend can
+// hold the name for a moment after a read finds the resource gone, and logs the usual retry
+// warning, whether or not it had to wait for a deletion.
+func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err error, released int) (bool, error) {
+	name := d.Adapter.Name(newState)
+	if name == "" || !dresources.IsAlreadyExists(err) {
+		return false, nil
+	}
+	remote, readErr := d.Adapter.DoRead(ctx, name)
+	switch {
+	case apierr.IsMissing(readErr):
+		// Gone since the create was rejected.
+	case readErr != nil:
+		return false, nil //nolint:nilerr // The create's rejection stays its result; the read only decides whether to repeat it.
+	default:
+		if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusDeleting {
+			return false, nil
+		}
+		// Said before the wait, which can be long. The "retrying after" prefix is what the test
+		// harness filters, as for the warning that follows.
+		log.Warnf(ctx, "retrying after the resource being deleted that holds its name is gone (waiting up to %s)", d.resourceSettleTimeout())
+		if err := d.waitDeleted(ctx, name); err != nil {
+			return false, err
+		}
+	}
+	if err := retry.PauseFor(ctx, err, retry.Interval(ctx, time.Second<<released)); err != nil {
+		return false, err
+	}
+	return true, nil
 }

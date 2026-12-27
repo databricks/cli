@@ -256,8 +256,8 @@ func TestCreateRecoveryStopsOnCanceledContext(t *testing.T) {
 
 func TestIsAlreadyExistsCodeSuffix(t *testing.T) {
 	for _, code := range []string{"CATALOG_ALREADY_EXISTS", "SCHEMA_ALREADY_EXISTS", "EXTERNAL_LOCATION_ALREADY_EXISTS", "TABLE_ALREADY_EXISTS"} {
-		assert.True(t, isAlreadyExists(&apierr.APIError{StatusCode: 400, ErrorCode: code}), code)
+		assert.True(t, IsAlreadyExists(&apierr.APIError{StatusCode: 400, ErrorCode: code}), code)
 	}
 	// A code that is not about an existing name is not recognized.
-	assert.False(t, isAlreadyExists(&apierr.APIError{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE"}))
+	assert.False(t, IsAlreadyExists(&apierr.APIError{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE"}))
 }
