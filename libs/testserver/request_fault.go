@@ -171,9 +171,10 @@ func requestFaultScope(token string) string {
 // itself (kill_after.py, fault.py, hook.py). An extra fault would shift or mask its own.
 var selfFaultEndpoints = []string{"/__testserver/kill", "/__testserver/fault", "/__testserver/hook"}
 
-// next records a request and returns the fault kind to inject into it, or "" for none, and the
-// index of its record for responded, or -1 if it is not recorded.
-func (f *RequestFaults) next(method string, u *url.URL, headers http.Header, body []byte) (string, int) {
+// Next records a request and returns the fault kind to inject into it, or "" for none, and the
+// index of its record for Responded, or -1 if it is not recorded. The fake server calls it for
+// every request, and so does a proxy in front of a real workspace (libs/testproxy).
+func (f *RequestFaults) Next(method string, u *url.URL, headers http.Header, body []byte) (string, int) {
 	if f == nil {
 		return "", -1
 	}
@@ -225,9 +226,9 @@ func (f *RequestFaults) match(key, method, path string) string {
 	return f.planned.Kind
 }
 
-// responded records the handler's response to the request next recorded at index, and tells the
+// Responded records the handler's response to the request Next recorded at index, and tells the
 // interceptor.
-func (f *RequestFaults) responded(index int, resp EncodedResponse) {
+func (f *RequestFaults) Responded(index int, resp EncodedResponse) {
 	if f == nil || index < 0 {
 		return
 	}
@@ -377,7 +378,7 @@ func FaultRunsHandler(kind string) bool {
 func (s *Server) writeRequestFault(w http.ResponseWriter, request *Request, kind string, resp EncodedResponse) {
 	switch kind {
 	case FaultInternalErrorLate, FaultBadGatewayLate, FaultUnavailableLate, FaultGatewayTimeoutLate:
-		s.writeResponse(w, request, faultStatusResponses[strings.TrimSuffix(kind, "-after")])
+		s.writeResponse(w, request, FaultStatusResponse(kind))
 	case FaultReset, FaultResetLate:
 		s.notifyResponse(request, EncodedResponse{})
 		if err := ResetConnection(w); err != nil {
@@ -394,8 +395,13 @@ func (s *Server) writeRequestFault(w http.ResponseWriter, request *Request, kind
 			s.t.Errorf("request fault: %s", err)
 		}
 	default:
-		s.writeResponse(w, request, faultStatusResponses[kind])
+		s.writeResponse(w, request, FaultStatusResponse(kind))
 	}
+}
+
+// FaultStatusResponse returns the response that a status kind, or its "-after" form, answers with.
+func FaultStatusResponse(kind string) EncodedResponse {
+	return faultStatusResponses[strings.TrimSuffix(kind, "-after")]
 }
 
 // responseHasBody reports whether an HTTP client reads a body for this response.

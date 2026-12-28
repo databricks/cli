@@ -41,12 +41,12 @@ func shouldRetry(err error) bool {
 func collectUpdatePathsWithPrefix(changes Changes, prefix string, oneofGroups map[string]string) []string {
 	var paths []string
 	for path, change := range changes {
-		if change.Action != deployplan.Update {
+		if change.Action != deployplan.Update || change.StateOnly {
 			continue
 		}
 		hasChild := false
 		for other := range changes {
-			if other == path || changes[other].Action != deployplan.Update {
+			if other == path || changes[other].Action != deployplan.Update || changes[other].StateOnly {
 				continue
 			}
 			if strings.HasPrefix(other, path+".") {

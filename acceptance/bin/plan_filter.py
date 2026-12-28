@@ -14,6 +14,7 @@ Also removes the deployment stamp, as nostamp.py does, so it replaces
 Usage:
   $CLI bundle plan -o json | plan_filter.py                  # whole plan
   $CLI bundle plan -o json | plan_filter.py resources.jobs.foo   # one entry
+  $CLI bundle plan -o json | plan_filter.py --no-skipped resources.jobs.foo   # without skipped fields
 
 A test that asserts on remote_state itself should not use this.
 """
@@ -25,13 +26,16 @@ import sys
 import nostamp
 
 
-def filter_plan(data, key=None):
+def filter_plan(data, key=None, no_skipped=False):
     entries = data.get("plan") if isinstance(data, dict) else None
     if not isinstance(entries, dict):
         raise SystemExit("plan_filter.py: input is not a plan: no 'plan' object")
     for entry in entries.values():
         if isinstance(entry, dict):
             entry.pop("remote_state", None)
+            if no_skipped and isinstance(entry.get("changes"), dict):
+                # A skipped field carries the remote's value, which differs between workspaces.
+                entry["changes"] = {path: c for path, c in entry["changes"].items() if c.get("action") != "skip"}
     if key is None:
         return data
     if key not in entries:
@@ -42,13 +46,14 @@ def filter_plan(data, key=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("key", nargs="?", help="resource key of the one entry to print, e.g. resources.jobs.foo")
+    parser.add_argument("--no-skipped", action="store_true", help="drop the changes the plan skips")
     args = parser.parse_args()
     text = sys.stdin.read()
     try:
         data = json.loads(text)
     except json.JSONDecodeError as ex:
         raise SystemExit(f"plan_filter.py: input is not JSON ({ex}): {text[:200]!r}") from None
-    data = filter_plan(data, args.key)
+    data = filter_plan(data, args.key, args.no_skipped)
     sys.stdout.write(nostamp.render(data, 2) + "\n")
 
 

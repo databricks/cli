@@ -18,7 +18,7 @@
     "last_updated_timestamp": [UNIX_TIME_MILLIS][0],
     "name": "backup",
     "state": {
-      "config_update": "NOT_UPDATING",
+      "config_update": "IN_PROGRESS",
       "ready": "NOT_READY"
     },
     "tags": [
@@ -45,7 +45,7 @@
     "last_updated_timestamp": [UNIX_TIME_MILLIS][1],
     "name": "scoring",
     "state": {
-      "config_update": "NOT_UPDATING",
+      "config_update": "IN_PROGRESS",
       "ready": "NOT_READY"
     },
     "tags": [
@@ -76,7 +76,7 @@
     "last_updated_timestamp": [UNIX_TIME_MILLIS][0],
     "name": "backup",
     "state": {
-      "config_update": "NOT_UPDATING",
+      "config_update": "IN_PROGRESS",
       "ready": "NOT_READY"
     },
     "tags": [

@@ -265,8 +265,9 @@ func (s *FakeWorkspace) ServingEndpointCreate(req Request) Response {
 		RouteOptimized:       createReq.RouteOptimized,
 		Tags:                 createReq.Tags,
 		TelemetryConfig:      applyTelemetryConfig(s, nil, createReq.TelemetryConfig),
+		// Settled by the first read after the create, as an update is (see ServingEndpointGet).
 		State: &serving.EndpointState{
-			ConfigUpdate: serving.EndpointStateConfigUpdateNotUpdating,
+			ConfigUpdate: serving.EndpointStateConfigUpdateInProgress,
 			Ready:        serving.EndpointStateReadyNotReady,
 		},
 		// Force-send Description so an empty value serializes as "", matching the

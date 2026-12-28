@@ -61,7 +61,7 @@ func (r *ResourceExternalLocation) DoCreate(ctx context.Context, config *catalog
 				return r.client.ExternalLocations.GetByName(ctx, config.Name)
 			},
 			createTime:    func(found *catalog.ExternalLocationInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
+			alreadyExists: IsAlreadyExists,
 			createdBy:     func(found *catalog.ExternalLocationInfo) string { return found.CreatedBy },
 			use:           useFound[catalog.ExternalLocationInfo],
 			create:        repeatCreate(create),

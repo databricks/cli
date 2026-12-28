@@ -34,7 +34,8 @@ func (s *FakeWorkspace) VectorSearchEndpointCreate(req Request) Response {
 		LastUpdatedUser:         s.CurrentUser().UserName,
 		Name:                    createReq.Name,
 		EndpointStatus: &vectorsearch.EndpointStatus{
-			State: vectorsearch.EndpointStatusStateOnline, // initial create is no-op, returns ONLINE immediately
+			// Online from the first read after the create (see MapGetSettled).
+			State: vectorsearch.EndpointStatusStateProvisioning,
 		},
 		ScalingInfo: &vectorsearch.EndpointScalingInfo{
 			RequestedTargetQps: createReq.TargetQps,

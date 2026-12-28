@@ -11,8 +11,8 @@ trace $CLI air serve -f serve.yaml --dry-run -o json
 title "an engine with no value is refused, not read as no engine"
 trace musterr $CLI air serve -f engine-empty.yaml --dry-run
 
-# Endpoint qwen-chat serves the version as it was registered.
-$CLI serving-endpoints create --no-wait --json @endpoint.json > LOG.create
+# Endpoint qwen-chat serves the version as it was registered, and has finished its create.
+$CLI serving-endpoints create --json @endpoint.json > LOG.create
 print_requests.py //serving-endpoints > LOG.create-request
 
 title "engine.command replaces the registered command"

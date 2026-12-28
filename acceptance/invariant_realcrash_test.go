@@ -90,8 +90,9 @@ func TestInvariantRealCrash(t *testing.T) {
 		// The crashed suite's matrix and exclusions, so a record names the rule of a known bug.
 		dir := invariantRootDir + "/crashed_" + mode
 		cfg, _ := internal.LoadConfig(t, dir)
-		// A case runs up to six commands, each a process.
-		cfg.Timeout += time.Duration(n) * time.Minute
+		// A case runs up to ten commands, each a process: the deploy to crash and the v1 deploy run
+		// again for each not-killed retry.
+		cfg.Timeout += time.Duration(n) * 2 * time.Minute
 		for _, envset := range internal.ExpandEnvMatrix(cfg.EnvMatrix, cfg.EnvMatrixExclude, nil) {
 			queue = append(queue, queuedVariant{suite: suite, dir: dir, cfg: cfg, envset: envset})
 		}

@@ -1,4 +1,5 @@
-# The fault and the workspace snapshot need the fake server, so this suite runs locally only.
+# The suite fails requests itself, which CI cloud runs can't; run it on cloud by hand through a
+# proxy with INVARIANT_CLOUD_SUITES (acceptance/invariant_test.go).
 Cloud = false
 # Fault mode: the suite fails requests itself, and its steps come from the reference deploy's
 # requests, which a retried fault would change.
@@ -408,22 +409,6 @@ EnvMatrixExclude.wait_plans_skip_clusters_3 = [
   "INPUT_CONFIG=cluster_libraries.yml.tmpl",
   "SUBTEST=clusters.foo/libraries-cluster-status/before",
 ]
-EnvMatrixExclude.wait_plans_skip_database_instances = [
-  "INPUT_CONFIG=database_catalog.yml.tmpl",
-  "INPUT_CONFIG=database_instance.yml.tmpl",
-  "INPUT_CONFIG=synced_database_table.yml.tmpl",
-  "SUBTEST=database_instances.*/database-instances-get/before",
-]
-EnvMatrixExclude.wait_plans_skip_job_runs = [
-  "INPUT_CONFIG=job_run.yml.tmpl",
-  "SUBTEST=job_runs.*/jobs-runs-get/before",
-]
-EnvMatrixExclude.wait_plans_skip_model_serving_endpoints = [
-  "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
-  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
-  "INPUT_CONFIG=model_serving_endpoint_telemetry.yml.tmpl",
-  "SUBTEST=model_serving_endpoints.*/serving-endpoints-get/before",
-]
 EnvMatrixExclude.wait_plans_skip_postgres_branches = [
   "INPUT_CONFIG=postgres_branch.yml.tmpl",
   "INPUT_CONFIG=postgres_data_api.yml.tmpl",
@@ -458,15 +443,6 @@ EnvMatrixExclude.wait_plans_skip_postgres_roles = [
 EnvMatrixExclude.wait_plans_skip_postgres_synced_tables = [
   "INPUT_CONFIG=postgres_synced_table.yml.tmpl",
   "SUBTEST=postgres_synced_tables.*/postgres-synced_tables-operations/before",
-]
-EnvMatrixExclude.wait_plans_skip_vector_search_endpoints = [
-  "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
-  "INPUT_CONFIG=vector_search_index.yml.tmpl",
-  "SUBTEST=vector_search_endpoints.*/vector-search-endpoints-get/before",
-]
-EnvMatrixExclude.wait_plans_skip_vector_search_indexes = [
-  "INPUT_CONFIG=vector_search_index.yml.tmpl",
-  "SUBTEST=vector_search_indexes.*/vector-search-indexes-get/before",
 ]
 
 # CLI gap. The create applied, and the poll of its operation failed. The state doesn't record the
