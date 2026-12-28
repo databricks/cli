@@ -1,2 +1,5 @@
 # Test that bundle generate genie-space fails when the existing ID is not found
 trace musterr $CLI bundle generate genie-space --existing-id f00dcafe
+
+# Badness: --existing-id and --resource are both accepted and --existing-id is ignored; see test.toml.
+trace musterr $CLI bundle generate genie-space --existing-id f00dcafe --resource my_genie_space
