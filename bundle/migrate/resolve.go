@@ -63,14 +63,14 @@ func evaluateTemplate(state TFStateAttrs, template string) (result string, hasNu
 		}
 
 		span := ref.Spans[i]
-		out.WriteString(dynvar.Unescape(template[prev:span[0]]))
+		out.WriteString(structvar.Unescape(template[prev:span[0]]))
 		fmt.Fprintf(&out, "%v", value)
 		prev = span[1]
 	}
 	if missingErr != nil {
 		return "", false, missingErr
 	}
-	out.WriteString(dynvar.Unescape(template[prev:]))
+	out.WriteString(structvar.Unescape(template[prev:]))
 	return out.String(), hasNull, nil
 }
 

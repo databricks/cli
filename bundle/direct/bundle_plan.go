@@ -580,7 +580,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			// Found at a new ID: the state has to follow it there (see PlanEntry.ChangesID).
 			action = deployplan.GetHigherAction(action, deployplan.Update)
 		}
-		// Below, only a Skip turns into a state-only update, and a Skip changes no ID.
+		// Below, only a Skip or an Update without an ID change turns into a state-only update.
 		// An adoption's ID is where it is adopted, not a move.
 		entry.ChangesID = action == deployplan.Update && ((entry.ID != "" && !entry.Import) || entry.Changes.HasIDChange())
 		if entry.ChangesID && adapter.HasIDFromState() && entry.Changes.HasOnlySingleReason(deployplan.ReasonParentRenamed) {
@@ -601,8 +601,8 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			if stale || entry.Import {
 				// The state was recorded without the internal ID (by an older CLI, or by a migration
 				// that could not read the resource), or with one of an object since replaced at the
-				// same ID outside the bundle, or the resource is being adopted: applying only records
-				// it, from the remote state.
+				// same ID outside the bundle, or the resource is being adopted: applying records it from
+				// the remote state without calling the backend (see RecordState).
 				action = deployplan.Update
 				entry.StateOnly = true
 			}
@@ -610,6 +610,29 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if action == deployplan.Skip && !slices.Equal(dbentry.DependsOn, entry.DependsOn) {
 			// The edges changed without a change to the resource, e.g. another resource now refers to
 			// it. Applying a state-only update records them, so a later destroy follows the current edges.
+			action = deployplan.Update
+			entry.StateOnly = true
+		}
+		if action != deployplan.Create {
+			// Also for an update or a recreate, which the deploy can lower to a skip that runs as
+			// a state-only update.
+			switch status {
+			case dresources.StatusReady, dresources.StatusDeleting:
+			case dresources.StatusPending:
+				entry.Settling = true
+			case dresources.StatusFailed:
+				// Applying the entry fails it, and its dependents with it, unless a recreate
+				// replaces it.
+				if action != deployplan.Recreate {
+					logdiag.LogDiag(ctx, diag.Warningf("%s: %s", resourceKey, statusErr)[0])
+				}
+				entry.Settling = true
+			}
+		} else if status == dresources.StatusDeleting {
+			// The old resource holds its name until it is gone: the create waits for that.
+			entry.Settling = true
+		}
+		if action == deployplan.Skip && entry.Settling {
 			action = deployplan.Update
 			entry.StateOnly = true
 		}
@@ -1909,9 +1932,11 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// which would otherwise recreate dependents that reference it as their parent.
 	// A state-only update changes nothing remotely either (unlike a state-only
 	// update that changes the ID, whose remote state predates its parent's rename).
-	canReadRemoteCache := targetAction == deployplan.Skip ||
-		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID) ||
-		(targetEntry.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath)))
+	// A settling target's outputs are still changing, even where its inputs cannot; only a stable
+	// output, such as an ID, keeps its value.
+	canReadRemoteCache := (!targetEntry.Settling && (targetAction == deployplan.Skip ||
+		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID))) ||
+		(targetEntry.KeepsID() && (adapter.FieldIsStableOutput(fieldPath) || (!targetEntry.Settling && adapter.FieldTriggersRecreate(fieldPath))))
 
 	if configValidErr != nil && remoteValidErr == nil {
 		// The field is only present in remote state schema.
