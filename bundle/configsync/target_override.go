@@ -59,13 +59,14 @@ func RouteVariablesToTargetOverride(target string, fieldChanges []FieldChange, p
 	}
 }
 
-// targetOverridePath parses path when it matches one of targetOverrideFields.
+// targetOverridePath parses path when it matches one of targetOverrideFields. It matches the
+// parsed segments, since a key with a space or a quote is written in brackets.
 func targetOverridePath(path string) (*structpath.PathNode, dyn.Path, bool) {
-	if !slices.ContainsFunc(targetOverrideFields, func(pattern string) bool { return matchPattern(pattern, path) }) {
-		return nil, nil, false
-	}
 	node, err := structpath.ParsePath(path)
-	if err != nil {
+	if err != nil || !slices.ContainsFunc(targetOverrideFields, func(field string) bool {
+		pattern, err := structpath.ParsePattern(field)
+		return err == nil && node.Len() == pattern.Len() && node.HasPatternPrefix(pattern)
+	}) {
 		return nil, nil, false
 	}
 	p, ok := dyn.FromStructPath(node)
