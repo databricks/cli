@@ -106,9 +106,10 @@ sent unchanged and the server validates them against the table schema.
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all,
 so input up to 10 MB is all-or-nothing. A batch retried after a timeout can be
-written twice. If a batch fails with code 15 or 17, the command tries the next
-batch. It stops after any other failure. For multi-batch input, it prints one
-error line per failed batch, then a summary. A rejected batch was not written.
+written twice. If a batch fails with code 15, the command tries the next batch.
+After two batches in a row fail with code 17, it stops and does not send later
+batches. It stops after any failure other than 15 or 17. For multi-batch input,
+it prints one error line per failed batch, then a summary. A rejected batch was not written.
 A service failure may or may not have been written; a token failure was not sent.
 Records are numbered from 1 in input order; this is not the line number.
 
@@ -153,8 +154,9 @@ Exit codes:
   16  at least one batch was written and at least one failed or was not sent, or
       no batch was written and failed batches had different exit codes
   17  the service or token endpoint stayed unavailable, throttled or unreachable
-      after retries; the command tries later batches, but a service failure may
-      or may not have written that batch, while a token failure was not sent
+      after retries; after two batches in a row fail with 17, the command stops
+      and does not send later batches. A service failure may or may not have
+      written that batch, while a token failure was not sent
 
 Examples:
 

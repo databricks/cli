@@ -17,8 +17,9 @@ const maxBatchBytes = 10*1024*1024 - 64*1024
 
 // IngestUnary writes rows with the SDK unary client, packed into batches as
 // large as maxBatchBytes allows and sent one after another. It tries later batches
-// after exit codes 15 and 17, and stops after any other failure. Each batch is
-// all-or-nothing, and SDK retries can result in duplicate writes. It returns the
+// after exit code 15 or one exit 17. It stops after two consecutive exit 17s
+// or any other failure. Each batch is all-or-nothing, and SDK retries can
+// result in duplicate writes. It returns the
 // number of batches written. For multi-batch input, onBatchError reports each
 // failed batch as it fails. insecureSkipVerify turns off TLS certificate checks
 // for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
@@ -50,8 +51,8 @@ type recordsWriter interface {
 }
 
 // writeBatches validates every record before sending any batch. It reports each
-// failure through onBatchError, tries later batches after exit codes 15 and 17,
-// and stops after any other failure. It returns the number of batches written.
+// failure through onBatchError. It stops after two consecutive exit 17s or a
+// failure other than exit 15 or 17. It returns the number of batches written.
 func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, onBatchError func(string)) (int, error) {
 	totalRecords := 0
 	for _, batch := range batches {
@@ -67,7 +68,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 	}
 
 	var failures []BatchFailure
-	writtenBatches, recordOffset, attemptedBatches := 0, 0, 0
+	writtenBatches, recordOffset, attemptedBatches, previousCode := 0, 0, 0, 0
 	for i, batch := range batches {
 		attemptedBatches = i + 1
 		firstRecord := recordOffset + 1
@@ -117,12 +118,15 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 				Err:      err,
 			}
 			failures = append(failures, failure)
-			onBatchError(formatBatchFailure(failure, len(batches), totalRecords, fix))
-			if stopsBatches(code) {
+			stop := stopsBatches(code, previousCode)
+			onBatchError(formatBatchFailure(failure, len(batches), totalRecords, fix, stop))
+			if stop {
 				break
 			}
+			previousCode = code
 			continue
 		}
+		previousCode = 0
 		writtenBatches++
 	}
 	if len(failures) == 0 {
@@ -147,19 +151,19 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 	return writtenBatches, WithExit(exitCode, batchErr)
 }
 
-// stopsBatches reports whether a failed batch with this exit code ends the run.
-// Exit codes 15 and 17 let the next batch try.
-func stopsBatches(code int) bool {
-	return code != ExitInvalidInput && code != ExitUnavailable
+// stopsBatches reports whether a failure ends the run. Exit 15 continues;
+// exit 17 continues only if the previous batch did not also fail with 17.
+func stopsBatches(code, previousCode int) bool {
+	return code != ExitInvalidInput && (code != ExitUnavailable || previousCode == ExitUnavailable)
 }
 
 // formatBatchFailure returns the line for a failed batch. A failure that stops the
 // run leaves the later batches unsent, so the resend step names them too.
-func formatBatchFailure(failure BatchFailure, totalBatches, totalRecords int, fix string) string {
+func formatBatchFailure(failure BatchFailure, totalBatches, totalRecords int, fix string, stop bool) string {
 	records := recordRange(failure.First, failure.Last)
 	message := fmt.Sprintf("batch %d of %d (%s) failed (exit %d): %v", failure.Batch, totalBatches, records, failure.Code, failure.Err)
 	resend, unsent := records, ""
-	if failure.Batch < totalBatches && stopsBatches(failure.Code) {
+	if failure.Batch < totalBatches && stop {
 		resend = recordRange(failure.First, totalRecords)
 		unsent = recordRange(failure.Last+1, totalRecords)
 	}

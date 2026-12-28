@@ -34,8 +34,9 @@ const (
 	// or was not sent, or failed batches had different exit codes and none was written.
 	ExitPartiallyWritten = 16
 	// ExitUnavailable is a service or token endpoint that stayed unavailable,
-	// throttled or unreachable after retries. The command tries later batches. A failed
-	// service request may or may not have been written; a token failure was not sent.
+	// throttled or unreachable after retries. After two batches in a row fail with 17,
+	// the command stops. A failed service request may or may not have been written;
+	// a token failure was not sent.
 	ExitUnavailable = 17
 )
 
