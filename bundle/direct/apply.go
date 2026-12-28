@@ -101,6 +101,10 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	// released counts the repeats after a create rejected because a resource being deleted holds the
 	// name. recovered counts the repeats after a lookup found the resource missing (see lookUpCreated).
 	released, recovered := 0, 0
+	// Set while the latest repeat followed a lookup that found the resource missing: only then is an
+	// "already exists" about the resource an earlier request created. After a deletion released the
+	// name, it can be about one someone else created since.
+	afterMissing := false
 	for {
 		// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper. A create that
 		// reported progress is not repeated: the resource exists, and an update finishes it.
@@ -121,11 +125,8 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		// A create that failed uncertainly may have created the resource, and so may one the SDK
 		// repeated that the backend rejects as existing. Looking it up by name tells, when the
 		// resource names it (see name_field and create_time_field).
-		// Only a repeat after a lookup found the resource missing: one after a deletion released the
-		// name can be rejected for a resource someone else created since.
-		repeated := recovered > 0
-		if d.Adapter.ResourceConfig().CreateTimeField != "" && (httptransport.IsUncertainWrite(ctx, err) || dresources.IsAlreadyExists(err) && (repeated || writeMayHaveApplied)) {
-			remote, found, lookErr := d.lookUpCreated(ctx, newState, start, err)
+		if d.Adapter.ResourceConfig().CreateTimeField != "" && (httptransport.IsUncertainWrite(ctx, err) || dresources.IsAlreadyExists(err) && (afterMissing || writeMayHaveApplied)) {
+			remote, found, freed, lookErr := d.lookUpCreated(ctx, newState, start, err)
 			if lookErr != nil {
 				err = lookErr
 				break
@@ -133,10 +134,20 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 			if found {
 				return d.bind(ctx, db, newState, remote, err)
 			}
+			if freed {
+				// A deletion released the name, as waitNameReleased below waits for one.
+				afterMissing = false
+				if released == maxNameReleases {
+					break
+				}
+				released++
+				continue
+			}
 			if recovered == retry.MaxRetries {
 				break
 			}
 			recovered++
+			afterMissing = true
 			if pauseErr := retry.Pause(ctx, err); pauseErr != nil {
 				err = pauseErr
 				break
@@ -153,6 +164,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		if !again {
 			break
 		}
+		afterMissing = false
 		released++
 	}
 	if err != nil {
@@ -217,28 +229,33 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 
 // lookUpCreated looks up by name the resource that a create which failed with createErr may have
 // created. It returns the resource to bind when this deployment created it. It returns found false
-// when the resource is missing, and an error when it is not this deployment's, which is returned in
-// place of createErr.
-func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start time.Time, createErr error) (remote any, found bool, err error) {
+// when the resource is missing, freed when it waited for a resource being deleted that held the
+// name to be gone, and an error when it is not this deployment's, which is returned in place of
+// createErr.
+func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start time.Time, createErr error) (remote any, found, freed bool, err error) {
 	name := d.Adapter.Name(newState)
-	remote, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+	// The read is retried as the create request is: one that fails uncertainly may still be answered.
+	remote, err = retry.With(ctx, httptransport.IsUncertainWrite, func(ctx context.Context) (any, error) {
 		return d.Adapter.DoRead(ctx, name)
 	})
 	if apierr.IsMissing(err) {
-		return nil, false, nil
+		return nil, false, false, nil
 	}
 	if err != nil {
 		log.Warnf(ctx, "checking whether %s was created: %s", name, err)
-		return nil, false, createErr
+		return nil, false, false, createErr
 	}
 	if status, _ := d.Adapter.Status(ctx, remote); status == dresources.StatusDeleting {
 		// A resource being deleted holds the name: once it is gone, the create is repeated.
-		return nil, false, d.waitDeleted(ctx, name)
+		if err := d.waitDeleted(ctx, name); err != nil {
+			return nil, false, false, err
+		}
+		return nil, false, true, nil
 	}
 	if err := d.Adapter.CheckCreated(ctx, name, remote, start, createErr); err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
-	return remote, true, nil
+	return remote, true, false, nil
 }
 
 // bind takes the resource that a create which failed with createErr created under its name: the
@@ -246,21 +263,28 @@ func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start 
 // updated by the diff the next plan would show between the two (see classifyChanges). A diff that
 // needs a recreate is not taken: the error names the fields and wraps createErr. A resource still
 // settling is diffed once it has settled, since until then its read need not show what the create
-// requested (a serving endpoint's config is pending). When MaxWait stops that wait, the resource is
-// recorded without the diff, which the next deploy applies.
+// requested (a serving endpoint's config is pending). When the wait fails or MaxWait stops it, only a
+// recreate the read already shows is a reason not to take the resource (see visibleRecreateFields):
+// it is recorded without the diff, which the next deploy applies.
 func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, newState, remote any, createErr error) error {
 	name := d.Adapter.Name(newState)
 	waited := true
 	if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusReady {
-		var err error
+		unsettled := remote
 		settled, settledWaited, err := d.settle(ctx, name, remote, "its creation")
+		if err != nil || !settledWaited {
+			changes, diffErr := d.bindChanges(ctx, newState, unsettled)
+			if diffErr != nil {
+				return diffErr
+			}
+			if fields := visibleRecreateFields(changes); fields != "" {
+				return notTaken(name, fields, createErr)
+			}
+		}
 		if err != nil {
-			// Ours by the lookup, so it is recorded unless the read already needs a recreate: untracked,
-			// it would make every later create fail, and destroy skip it.
-			if changes, diffErr := d.bindChanges(ctx, newState, remote); diffErr == nil && recreateFields(changes) == "" {
-				if saveErr := d.saveState(ctx, db, name, newState, d.DependsOn, remote); saveErr != nil {
-					return fmt.Errorf("saving state id=%s: %w", name, saveErr)
-				}
+			// Ours by the lookup: untracked, it would make every later create fail, and destroy skip it.
+			if saveErr := d.saveState(ctx, db, name, newState, d.DependsOn, unsettled); saveErr != nil {
+				return fmt.Errorf("saving state id=%s: %w", name, saveErr)
 			}
 			return fmt.Errorf("waiting for %s, which a failed create request created: %w", name, err)
 		}
@@ -274,7 +298,7 @@ func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, n
 			return err
 		}
 		if fields := recreateFields(changes); fields != "" {
-			return dresources.NotUsedError(fmt.Sprintf("%s exists, but its %s differs from the config in a way that needs a recreate, so it is not taken as created by this deployment", name, fields), createErr)
+			return notTaken(name, fields, createErr)
 		}
 	}
 
@@ -317,14 +341,30 @@ func (d *DeploymentUnit) bindChanges(ctx context.Context, newState, remote any) 
 
 // recreateFields lists, sorted and comma-separated, the fields whose change needs a recreate.
 func recreateFields(changes deployplan.Changes) string {
+	return joinFields(changes, func(ch *deployplan.ChangeDesc) bool { return ch.Action == deployplan.Recreate })
+}
+
+// visibleRecreateFields is recreateFields for the read of a resource still settling: only a field
+// the read has a value for, such as an endpoint's type. One it leaves out, such as a serving
+// endpoint's config while it is pending, may still become what the create requested.
+func visibleRecreateFields(changes deployplan.Changes) string {
+	return joinFields(changes, func(ch *deployplan.ChangeDesc) bool { return ch.Action == deployplan.Recreate && ch.Remote != nil })
+}
+
+func joinFields(changes deployplan.Changes, include func(*deployplan.ChangeDesc) bool) string {
 	var fields []string
 	for path, ch := range changes {
-		if ch.Action == deployplan.Recreate {
+		if include(ch) {
 			fields = append(fields, path)
 		}
 	}
 	slices.Sort(fields)
 	return strings.Join(fields, ", ")
+}
+
+// notTaken is the error for a resource found by name whose fields need a recreate.
+func notTaken(name, fields string, createErr error) error {
+	return dresources.NotUsedError(fmt.Sprintf("%s exists, but its %s differs from the config in a way that needs a recreate, so it is not taken as created by this deployment", name, fields), createErr)
 }
 
 func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any) error {

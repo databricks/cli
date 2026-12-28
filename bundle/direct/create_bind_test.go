@@ -67,6 +67,14 @@ func (*recoverBoundResource) PrepareState(input *recoverBoundState) *recoverBoun
 
 func (r *recoverBoundResource) DoRead(ctx context.Context, id string) (*recoverBoundRemote, error) {
 	remote, ok := r.backend[id]
+	if ok && remote.State == "forbidden" {
+		return nil, &apierr.APIError{StatusCode: 403, ErrorCode: "PERMISSION_DENIED", Message: "denied"}
+	}
+	if ok && remote.State == "canceled-once" {
+		// Answered by the next read.
+		remote.State = ""
+		return nil, &apierr.APIError{StatusCode: 499, ErrorCode: "CANCELLED", Message: "canceled"}
+	}
 	if !ok {
 		return nil, &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"}
 	}
@@ -77,8 +85,9 @@ func (r *recoverBoundResource) DoRead(ctx context.Context, id string) (*recoverB
 		read.Kind = ""
 		remote.State = ""
 	case "failing":
-		// Still being created, and the next read finds it failed.
+		// Still being created, with its kind left out, and the next read finds it failed.
 		read.State = "creating"
+		read.Kind = ""
 		remote.State = "failed"
 	case "deleting-once":
 		// Being deleted, and gone by the next read.
@@ -120,7 +129,8 @@ func (*recoverBoundResource) Status(_ context.Context, remote *recoverBoundRemot
 	switch remote.State {
 	case "deleting":
 		return dresources.StatusDeleting, nil
-	case "creating":
+	case "creating", "provisioning":
+		// provisioning stays pending, its read showing all of it.
 		return dresources.StatusPending, nil
 	case "failed":
 		return dresources.StatusFailed, errors.New("creating it failed")
@@ -143,6 +153,8 @@ func TestCreateRecoversByBinding(t *testing.T) {
 		kind   string
 		// settleTimeout bounds the wait for a resource being deleted, as settle_timeout does.
 		settleTimeout time.Duration
+		// zeroCap sets DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0: no wait for a resource to settle.
+		zeroCap bool
 
 		wantErr     string
 		wantCreates int
@@ -223,6 +235,60 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantSize:    2,
 		},
 		{
+			// Its kind is left out while it is created, as a serving endpoint's pending config is.
+			name:        "records a resource still being created when the cap stops the wait, without the diff",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, Kind: "a", CreatedAt: now, CreatedBy: "me", State: "creating"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			kind:        "a",
+			zeroCap:     true,
+			wantCreates: 1,
+			wantSize:    2,
+		},
+		{
+			// Taken, the next deploy would replace it.
+			name:        "keeps the create's error when the cap stops the wait for a resource whose read needs a recreate",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, Kind: "a", CreatedAt: now, CreatedBy: "me", State: "provisioning"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			kind:        "b",
+			zeroCap:     true,
+			wantErr:     "foo exists, but its kind differs from the config in a way that needs a recreate, so it is not taken as created by this deployment: gateway timeout",
+			wantCreates: 1,
+		},
+		{
+			// A 499 is not a transient read, but the API answers one it canceled.
+			name:        "repeats a lookup canceled with a 499, and binds what it finds",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 2, CreatedAt: now, CreatedBy: "me", State: "canceled-once"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			wantCreates: 1,
+			wantSize:    2,
+		},
+		{
+			name:        "keeps the create's error when the lookup fails",
+			stored:      &recoverBoundRemote{Name: "foo", State: "forbidden"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			wantErr:     "gateway timeout",
+			wantCreates: 1,
+		},
+		{
+			name:        "gives up after retry.MaxRetries repeats of a create whose resource stays missing",
+			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: gatewayTimeout}, {err: gatewayTimeout}, {err: gatewayTimeout}},
+			size:        2,
+			wantErr:     "gateway timeout",
+			wantCreates: retry.MaxRetries + 1,
+		},
+		{
+			// As after waitNameReleased: the resource that takes the freed name is someone else's.
+			name:        "keeps the error of a repeat after the lookup waited for a deletion, without binding",
+			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: taken, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"}}},
+			size:        2,
+			wantErr:     "taken",
+			wantCreates: 2,
+		},
+		{
 			// The resource that takes the freed name is someone else's, even within the window.
 			name:        "keeps the error of a repeat after a deletion freed the name, without a lookup",
 			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
@@ -287,6 +353,9 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			db := &dstate.DeploymentState{}
 			require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			if tt.zeroCap {
+				d.MaxWait = 0
+			}
 
 			err = d.Create(ctx, db, &recoverBoundState{Name: "foo", Size: tt.size, Kind: tt.kind})
 			if tt.wantErr != "" {
