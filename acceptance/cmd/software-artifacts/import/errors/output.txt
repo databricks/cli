@@ -24,7 +24,7 @@ Error: invalid schema "team.images": use lowercase letters and digits separated 
 >>> musterr [CLI] software-artifacts import --source registry.example.test/team/trainer:1.4 --catalog main --schema ml_images --artifact Trainer:1.4
 Error: invalid artifact name "Trainer": use lowercase letters and digits separated by one or two underscores or one or more hyphens
 
->>> musterr [CLI] software-artifacts import --source registry.example.test/team/trainer:1.4 --catalog main --schema ml_images --artifact trainer:bad tag
+>>> musterr [CLI] software-artifacts import --source registry.example.test/team/trainer:1.4 --catalog main --schema ml_images --artifact "trainer:bad tag"
 Error: invalid image tag "bad tag"
 
 >>> musterr [CLI] software-artifacts import --source registry.example.test/Team/trainer:1.4 --catalog main --schema ml_images --artifact trainer:1.4

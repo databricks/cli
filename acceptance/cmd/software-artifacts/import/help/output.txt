@@ -39,4 +39,4 @@ Global Flags:
   -p, --profile string       ~/.databrickscfg profile
   -t, --target string        bundle target to use (if applicable)
 
->>> [CLI] software-artifacts --help
+>>> [CLI] software-artifacts --help | contains.py "  import " "Import a container image into Databricks Artifact Registry." > LOG.group-help
