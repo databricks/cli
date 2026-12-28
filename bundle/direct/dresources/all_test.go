@@ -1358,7 +1358,8 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	require.Error(t, err)
 	// TODO: if errors.Is(err, databricks.ErrResourceDoesNotExist) {... }
 
-	createdID, remoteStateFromCreate, err := adapter.DoCreate(ctx, newState)
+	createPending := false
+	createdID, remoteStateFromCreate, err := adapter.DoCreate(WithPending(ctx, &createPending), newState)
 	require.NoError(t, err, "DoCreate failed state=%v", newState)
 	require.NotEmpty(t, createdID, "ID returned from DoCreate was empty")
 
@@ -1384,21 +1385,15 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			"unexpected differences between remappedState and remappedRemoteStateFromCreate")
 	}
 
-	remoteStateFromWaitCreate, err := adapter.WaitAfterCreate(ctx, createdID, newState)
-	require.NoError(t, err)
-	if remoteStateFromWaitCreate != nil {
-		// Re-read after the wait: the earlier remote can be stale for resources
-		// whose state settles while WaitAfterCreate blocks (e.g. job_runs).
-		remote, err = adapter.DoRead(ctx, createdID)
-		require.NoError(t, err)
-		require.Equal(t, remote, remoteStateFromWaitCreate)
-
+	if createPending {
+		remote = settleForTest(t, ctx, adapter, createdID)
 		remappedState, err = adapter.RemapState(remote)
 		require.NoError(t, err)
 	}
 
 	if adapter.HasDoUpdate() {
-		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{RemoteState: remote})
+		updatePending := false
+		remoteStateFromUpdate, err := adapter.DoUpdate(WithPending(ctx, &updatePending), createdID, newState, &deployplan.PlanEntry{RemoteState: remote})
 		require.NoError(t, err, "DoUpdate failed")
 		if remoteStateFromUpdate != nil {
 			remappedStateFromUpdate, err := adapter.RemapState(remoteStateFromUpdate)
@@ -1417,13 +1412,8 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			remappedState = remappedStateFromUpdate
 		}
 
-		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
-		require.NoError(t, err)
-		if remoteStateFromWaitUpdate != nil {
-			remappedStateFromWaitUpdate, err := adapter.RemapState(remoteStateFromWaitUpdate)
-			require.NoError(t, err)
-			ignoreFilter.requireEqual(t, remappedState, remappedStateFromWaitUpdate,
-				"unexpected differences between remappedState and remappedStateFromWaitUpdate")
+		if updatePending {
+			settleForTest(t, ctx, adapter, createdID)
 		}
 	}
 
@@ -1480,7 +1470,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	// sits in DELETING state for up to ~20 minutes before the record is removed.
 	// A GET on the DELETING app returns the app, not 404 -- the testserver
 	// mirrors that in libs/testserver/apps.go. DoRead therefore still succeeds
-	// here; the planner treats this transient state as gone via ResourceApp.IsGone
+	// here; the planner treats this transient state as gone via ResourceApp.Status
 	// so delete/destroy stay idempotent (acceptance/bundle/invariant/{delete,destroy}_idempotent).
 	deleteLeavesDeleting := group == "apps"
 
@@ -1489,14 +1479,17 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	case deleteIsNoop:
 		require.NoError(t, err)
 		// The resource genuinely still exists, so it must not report as gone.
-		assert.False(t, adapter.IsGone(remoteAfterDelete))
+		status, _ := adapter.Status(ctx, remoteAfterDelete)
+		assert.NotEqual(t, StatusDeleting, status)
 	case deleteLeavesDeleting:
 		require.NoError(t, err)
 		require.NotNil(t, remoteAfterDelete)
-		// IsGone lets the planner short-circuit the second delete on this
+		// StatusDeleting lets the planner short-circuit the second delete on this
 		// transient DELETING state; this is what keeps the delete/destroy
 		// invariant tests idempotent, so assert the contract directly.
-		assert.True(t, adapter.IsGone(remoteAfterDelete))
+		status, err := adapter.Status(ctx, remoteAfterDelete)
+		require.NoError(t, err)
+		assert.Equal(t, StatusDeleting, status)
 	default:
 		require.Error(t, err)
 		require.Nil(t, remoteAfterDelete)
@@ -1865,4 +1858,21 @@ func TestCreationFieldsStable(t *testing.T) {
 				"%s.%s is set by the backend at creation; declare it under stable_output_fields in configs/%s.yml", resourceType, name, resourceType)
 		}
 	}
+}
+
+// settleForTest reads the resource until its Status leaves StatusPending, as the framework's wait does.
+func settleForTest(t *testing.T, ctx context.Context, adapter *Adapter, id string) any {
+	t.Helper()
+	for range 10 {
+		remote, err := adapter.DoRead(ctx, id)
+		require.NoError(t, err)
+		status, err := adapter.Status(ctx, remote)
+		require.NoError(t, err)
+		if status != StatusPending {
+			require.Equal(t, StatusReady, status)
+			return remote
+		}
+	}
+	t.Fatalf("%s did not settle after 10 reads", id)
+	return nil
 }

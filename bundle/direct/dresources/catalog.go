@@ -80,7 +80,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 				return r.client.Catalogs.GetByName(ctx, config.Name)
 			},
 			createTime:    func(found *catalog.CatalogInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
+			alreadyExists: IsAlreadyExists,
 			createdBy:     func(found *catalog.CatalogInfo) string { return found.CreatedBy },
 			use:           useFound[catalog.CatalogInfo],
 			create:        repeatCreate(create),

@@ -12,7 +12,7 @@
   "effective_stopped": false,
   "name": "orders",
   "pg_version": "PG_VERSION_16",
-  "state": "AVAILABLE",
+  "state": "STARTING",
   "uid": "[UUID][0]"
 }
 

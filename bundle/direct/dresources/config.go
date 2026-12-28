@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -118,6 +119,11 @@ type ResourceLifecycleConfig struct {
 	// IDFromState. Requires DoUpdate and forbids DoDelete and InternalIDField.
 	ImportOnPlan bool `yaml:"import_on_plan,omitempty"`
 
+	// SettleTimeout bounds how long the framework waits for the resource to leave a pending or
+	// deleting Status, in place of the framework's default. Set from how long the backend is known
+	// to take, so a resource stuck there fails its deploy sooner.
+	SettleTimeout time.Duration `yaml:"settle_timeout,omitempty"`
+
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).
 	IgnoreRemoteChanges []FieldRule `yaml:"ignore_remote_changes,omitempty"`
 
@@ -133,6 +139,12 @@ type ResourceLifecycleConfig struct {
 	// the remote one differs (see staleInternalID).
 	// It also counts as a stable output (StableOutputFields) without being listed there.
 	InternalIDField string `yaml:"internal_id_field,omitempty"`
+
+	// NameField: the state field holding the resource's ID, a name the bundle chooses and the API
+	// keeps unique (an app's name). When a create is rejected because the name is taken, the
+	// framework reads the resource there, and if its Status says it is being deleted, waits for it
+	// to be gone and creates it again. Requires Status.
+	NameField string `yaml:"name_field,omitempty"`
 
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.
 	RecreateOnChanges []FieldRule `yaml:"recreate_on_changes,omitempty"`
@@ -239,9 +251,11 @@ const (
 var empty = ResourceLifecycleConfig{
 	RequireEtag:           false,
 	ImportOnPlan:          false,
+	SettleTimeout:         0,
 	IgnoreRemoteChanges:   nil,
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",
+	NameField:             "",
 	RecreateOnChanges:     nil,
 	ProvidedIDFields:      nil,
 	UpdatableIDFields:     nil,

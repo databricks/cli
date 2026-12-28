@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/calladapt"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -128,6 +129,17 @@ func TestWithResourceConfig(t *testing.T) {
 	_, err = jobs.WithResourceConfig(&cfg)
 	assert.EqualError(t, err, "import_on_plan requires IDFromState")
 
+	// Jobs have no Status, so there is nothing for a settle_timeout to bound.
+	cfg = *jobs.ResourceConfig()
+	cfg.SettleTimeout = time.Minute
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "settle_timeout requires Status")
+
+	cfg = *jobs.ResourceConfig()
+	cfg.NameField = "name"
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "name_field requires Status")
+
 	volumes, err := NewAdapter(SupportedResources["volumes"], "volumes", nil)
 	require.NoError(t, err)
 	volumeID := structpath.MustParsePath("volume_id")
@@ -138,6 +150,16 @@ func TestWithResourceConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, changed.IsInternalIDField(volumeID))
 	assert.True(t, volumes.IsInternalIDField(volumeID))
+
+	// Clearing name_field turns off the framework's repeat of a create whose name is taken.
+	appsAdapter, err := NewAdapter(SupportedResources["apps"], "apps", nil)
+	require.NoError(t, err)
+	require.Equal(t, "my-app", appsAdapter.Name(&AppState{Name: "my-app"}))
+	cfg = *appsAdapter.ResourceConfig()
+	cfg.NameField = ""
+	changed, err = appsAdapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	assert.Empty(t, changed.Name(&AppState{Name: "my-app"}))
 
 	// Volumes have no DoReadEtag, which require_etag makes required.
 	cfg = *volumes.ResourceConfig()
