@@ -38,7 +38,7 @@ type createRecovery[T, R any] struct {
 	// it to become ready.
 	use func(ctx context.Context, found *T) (R, error)
 	// alreadyExists reports whether a repeated create request failed because the name is taken:
-	// isAlreadyExists, or isAlreadyExistsOrBadRequest for the Lakebase resources and cluster
+	// IsAlreadyExists, or isAlreadyExistsOrBadRequest for the Lakebase resources and cluster
 	// policies, which answer with a 400.
 	alreadyExists func(err error) bool
 	// createdBy, if set, returns the user name or service principal application id that created
@@ -272,7 +272,7 @@ func (e *recoveryError) Error() string {
 
 func (e *recoveryError) Unwrap() error { return e.err }
 
-// isAlreadyExists reports whether a create request failed because the resource exists. Features,
+// IsAlreadyExists reports whether a create request failed because the resource exists. Features,
 // dashboards, vector search endpoints, AI Gateway services (checked for model provider services),
 // Lakebase branches, apps and database instances answer with 409 ALREADY_EXISTS; serving endpoints,
 // Unity Catalog volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; Unity Catalog uses a
@@ -280,7 +280,7 @@ func (e *recoveryError) Unwrap() error { return e.err }
 // in _ALREADY_EXISTS is matched. One about another object type, such as TABLE_ALREADY_EXISTS for a
 // volume whose name a table holds, is harmless: recovery's lookup does not find the resource, and
 // the repeated create fails with the same error, which is returned.
-func isAlreadyExists(err error) bool {
+func IsAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
 	}
@@ -291,13 +291,13 @@ func isAlreadyExists(err error) bool {
 	return strings.HasSuffix(apiErr.ErrorCode, "_ALREADY_EXISTS")
 }
 
-// isAlreadyExistsOrBadRequest is isAlreadyExists for APIs that also answer a create of an existing
+// isAlreadyExistsOrBadRequest is IsAlreadyExists for APIs that also answer a create of an existing
 // name with a 400 whose error code they use for other invalid requests too, so the message is
 // matched. Lakebase projects, databases and roles send 400 BAD_REQUEST, e.g. "A project with this
 // resource name already exists in the workspace."; cluster policies send 400
 // INVALID_PARAMETER_VALUE, "Cluster Policy with name `NAME` already exists".
 func isAlreadyExistsOrBadRequest(err error) bool {
-	if isAlreadyExists(err) {
+	if IsAlreadyExists(err) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)

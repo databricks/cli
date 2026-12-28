@@ -104,7 +104,7 @@ func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.Z
 				return r.getAgent(ctx, config.ZeroOpsAgentId)
 			},
 			createTime:    func(found *zeroops.ZeroOpsAgent) (time.Time, bool) { return sdkTime(found.CreateTime) },
-			alreadyExists: isAlreadyExists,
+			alreadyExists: IsAlreadyExists,
 			createdBy:     nil,
 			use:           useFound[zeroops.ZeroOpsAgent],
 			create:        repeatCreate(create),

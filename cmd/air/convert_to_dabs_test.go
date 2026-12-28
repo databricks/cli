@@ -976,7 +976,7 @@ func TestConvertToDabsSafeJobKey(t *testing.T) {
 		assert.Equal(t, name, bundleResourceKey(name), "key for %q", name)
 	}
 
-	for _, name := range []string{"12345", "true", "my-run_1"} {
+	for _, name := range []string{"12345", "true", "null", "on", "my-run_1"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			cfg := "experiment_name: \"" + name + "\"\ncommand: python t.py\n" +
@@ -1009,6 +1009,10 @@ func TestConvertToDabsSafeJobKey(t *testing.T) {
 			}
 			require.NoError(t, yaml.Unmarshal(emitted, &doc), "emitted YAML must parse:\n%s", emitted)
 			require.Contains(t, doc.Resources.Jobs, name, "job key must load as the string %q:\n%s", name, emitted)
+			if name != "my-run_1" {
+				// Quoted for every reader, not only the CLI's YAML 1.2 loader.
+				assert.Contains(t, string(emitted), "\n    \""+name+"\":\n")
+			}
 		})
 	}
 }

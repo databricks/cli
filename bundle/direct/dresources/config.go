@@ -140,6 +140,12 @@ type ResourceLifecycleConfig struct {
 	// It also counts as a stable output (StableOutputFields) without being listed there.
 	InternalIDField string `yaml:"internal_id_field,omitempty"`
 
+	// NameField: the state field holding the resource's ID, a name the bundle chooses and the API
+	// keeps unique (an app's name). When a create is rejected because the name is taken, the
+	// framework reads the resource there, and if its Status says it is being deleted, waits for it
+	// to be gone and creates it again. Requires Status.
+	NameField string `yaml:"name_field,omitempty"`
+
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.
 	RecreateOnChanges []FieldRule `yaml:"recreate_on_changes,omitempty"`
 
@@ -249,6 +255,7 @@ var empty = ResourceLifecycleConfig{
 	IgnoreRemoteChanges:   nil,
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",
+	NameField:             "",
 	RecreateOnChanges:     nil,
 	ProvidedIDFields:      nil,
 	UpdatableIDFields:     nil,
