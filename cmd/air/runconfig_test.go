@@ -114,6 +114,22 @@ func TestLoadDryRunConfigSharesHeadingForDuplicateAndUnknownKeys(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(err.Error(), "invalid config"))
 }
 
+func TestLoadDryRunConfigStopsAfterDocumentDecodeError(t *testing.T) {
+	const config = `
+experiment_name: bad.name
+command: echo smoke
+compute:
+  accelerator_type: GPU_1xH100
+  num_accelerators: invalid
+environment:
+  <<: not-a-mapping
+`
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.ErrorContains(t, err, "map merge requires map or sequence of maps as the value")
+	assert.NotContains(t, err.Error(), "num_accelerators")
+	assert.NotContains(t, err.Error(), "bad.name")
+}
+
 func TestLoadDryRunConfigReportsStrictMergeAndTypeErrors(t *testing.T) {
 	const config = `
 experiment_name: my-run
