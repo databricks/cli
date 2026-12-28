@@ -23,7 +23,6 @@ import (
 	"github.com/databricks/cli/bundle/metadata"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/auth"
-	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
@@ -272,10 +271,6 @@ type Bundle struct {
 	// Tagging is used to normalize tag keys and values.
 	// The implementation depends on the cloud being targeted.
 	Tagging tags.Cloud
-
-	// Cache is used for caching API responses (e.g., current user).
-	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
-	Cache *cache.Cache
 
 	// CurrentUserReadFromSCIM records that the current-user read went to the
 	// service rather than the cache. Deploy measures the identity/me shadow
