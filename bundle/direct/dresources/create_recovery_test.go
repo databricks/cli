@@ -309,3 +309,52 @@ func TestIsAlreadyExistsForRecoveryOnly(t *testing.T) {
 		assert.False(t, IsAlreadyExists(err), err.Message)
 	}
 }
+
+// After the SDK repeats a reset create, recovery treats as "already exists" the rejections that
+// have no error code of their own, as Lakebase projects, databases and roles, cluster policies and
+// pipelines send them (see isAlreadyExistsForRecovery). The shapes go through the feature script,
+// since the check is the same for every resource.
+func TestCreateRecoveryUsesResourceAfterSDKRetriedResetRejectedWithoutACode(t *testing.T) {
+	for name, rejection := range map[string]testserver.Response{
+		"lakebase 400":       featureError(400, "BAD_REQUEST", "A project with this resource name already exists in the workspace."),
+		"cluster policy 400": featureError(400, "INVALID_PARAMETER_VALUE", "Cluster Policy with name `feat` already exists"),
+		"pipeline 409":       featureError(409, "RESOURCE_CONFLICT", "A pipeline with name 'feat' already exists."),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &featureCreateScript{
+				t:         t,
+				creates:   []any{testFeature(time.Now()), rejection},
+				gets:      []any{testFeature(time.Now())},
+				transport: &resetFirstCreate{},
+			}
+			id, _, err := createTestFeature(t, s, t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, testFeatureName, id)
+			assert.Equal(t, 2, s.createCount, "the SDK repeats the reset create")
+			assert.Equal(t, 1, s.getCount)
+		})
+	}
+}
+
+// Recovery's repeated create counts the same rejections as "already exists": the resource the
+// timed-out request made became visible after the first lookup, and the next lookup finds it.
+func TestCreateRecoveryRepeatRejectedWithoutACodeLooksAgain(t *testing.T) {
+	for name, rejection := range map[string]testserver.Response{
+		"lakebase 400":       featureError(400, "BAD_REQUEST", "A project with this resource name already exists in the workspace."),
+		"cluster policy 400": featureError(400, "INVALID_PARAMETER_VALUE", "Cluster Policy with name `feat` already exists"),
+		"pipeline 409":       featureError(409, "RESOURCE_CONFLICT", "A pipeline with name 'feat' already exists."),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &featureCreateScript{
+				t:       t,
+				creates: []any{featureTimeout, rejection},
+				gets:    []any{featureNotFound, testFeature(time.Now())},
+			}
+			id, _, err := createTestFeature(t, s, t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, testFeatureName, id)
+			assert.Equal(t, 2, s.createCount)
+			assert.Equal(t, 2, s.getCount)
+		})
+	}
+}
