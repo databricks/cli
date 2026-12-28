@@ -155,8 +155,6 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 	candidates := map[string]candidate{}
 	var names []string
 	var parsed []*ast.File
-	// called holds the functions the package's own code calls: helpers, not rules.
-	called := map[string]bool{}
 	for _, e := range files {
 		name := e.Name()
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "rules_generated.go" || name == "rules.go" {
@@ -166,14 +164,6 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			if c, ok := n.(*ast.CallExpr); ok {
-				if id, ok := c.Fun.(*ast.Ident); ok {
-					called[id.Name] = true
-				}
-			}
-			return true
-		})
 		names, parsed = append(names, name), append(parsed, f)
 	}
 	for i, f := range parsed {
@@ -231,7 +221,7 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 			if !ok || fn.Recv != nil {
 				continue
 			}
-			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"), inferKind(fn, called), comments)
+			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"), inferKind(fn), comments)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -317,7 +307,7 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			return nil, r.errorf("//spec:%s is inferred: a function a rule names as a parameter is an effect if it returns an error, a let otherwise", kind)
 		}
 		if slices.Contains([]string{kindDefault, kindRewrite, kindSet, kindCheck}, kind) {
-			return nil, r.errorf("//spec:%s is inferred: name a default, a rewrite or a set default..., rewrite... or set..., and a check returns diag.Diagnostics; the comment of the first parameter names the field", kind)
+			return nil, r.errorf("//spec:%s is inferred: name the function default..., rewrite..., set... or check...; the comment of its first parameter names the field", kind)
 		}
 		if kind == "arg" {
 			return nil, r.errorf("//spec:arg is replaced by a comment after the parameter, on a line of its own")
@@ -326,7 +316,7 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			return nil, r.errorf("unknown directive //spec:%s", kind)
 		}
 		if r.kind != "" {
-			return nil, r.errorf("//spec:%s on a %s: its name or result already makes it one", kind, r.kind)
+			return nil, r.errorf("//spec:%s on a %s: its name already makes it one", kind, r.kind)
 		}
 		r.kind = kind
 		switch kind {
@@ -414,17 +404,12 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 	return r, r.parseResults(fn.Type.Results)
 }
 
-// inferKind is the kind a function's name or result gives it: defaultX, rewriteX and setX by name;
-// a function that returns only diag.Diagnostics and that no code of the package calls is a check.
-func inferKind(fn *ast.FuncDecl, called map[string]bool) string {
-	for _, k := range []string{kindDefault, kindRewrite, kindSet} {
+// inferKind is the kind a function's name gives it: defaultX, rewriteX, setX and checkX.
+func inferKind(fn *ast.FuncDecl) string {
+	for _, k := range []string{kindDefault, kindRewrite, kindSet, kindCheck} {
 		if rest, ok := strings.CutPrefix(fn.Name.Name, k); ok && rest != "" && unicode.IsUpper(rune(rest[0])) {
 			return k
 		}
-	}
-	res := fn.Type.Results
-	if res.NumFields() == 1 && types.ExprString(res.List[0].Type) == "diag.Diagnostics" && !called[fn.Name.Name] {
-		return kindCheck
 	}
 	return ""
 }

@@ -62,317 +62,317 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		r.Presets.TriggerPauseStatus = defaultTriggerPauseStatus("", r.Bundle.Mode)
 	}
 
-	// check resources.alerts.*: resourceDefined
+	// check resources.alerts.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
-		if d := resourceDefined(r.Resources.Alerts[k0] != nil, k0, structpath.NewPath(nil, "resources", "alerts", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Alerts[k0] != nil, k0, structpath.NewPath(nil, "resources", "alerts", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "alerts", k0), d))
 		}
 	}
 
-	// check resources.apps.*: resourceDefined
+	// check resources.apps.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Apps)) {
-		if d := resourceDefined(r.Resources.Apps[k0] != nil, k0, structpath.NewPath(nil, "resources", "apps", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Apps[k0] != nil, k0, structpath.NewPath(nil, "resources", "apps", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "apps", k0), d))
 		}
 	}
 
-	// check resources.catalogs.*: resourceDefined
+	// check resources.catalogs.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Catalogs)) {
-		if d := resourceDefined(r.Resources.Catalogs[k0] != nil, k0, structpath.NewPath(nil, "resources", "catalogs", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Catalogs[k0] != nil, k0, structpath.NewPath(nil, "resources", "catalogs", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "catalogs", k0), d))
 		}
 	}
 
-	// check resources.cluster_policies.*: resourceDefined
+	// check resources.cluster_policies.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
-		if d := resourceDefined(r.Resources.ClusterPolicies[k0] != nil, k0, structpath.NewPath(nil, "resources", "cluster_policies", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.ClusterPolicies[k0] != nil, k0, structpath.NewPath(nil, "resources", "cluster_policies", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "cluster_policies", k0), d))
 		}
 	}
 
-	// check resources.clusters.*: resourceDefined
+	// check resources.clusters.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
-		if d := resourceDefined(r.Resources.Clusters[k0] != nil, k0, structpath.NewPath(nil, "resources", "clusters", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Clusters[k0] != nil, k0, structpath.NewPath(nil, "resources", "clusters", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "clusters", k0), d))
 		}
 	}
 
-	// check resources.dashboards.*: resourceDefined
+	// check resources.dashboards.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
-		if d := resourceDefined(r.Resources.Dashboards[k0] != nil, k0, structpath.NewPath(nil, "resources", "dashboards", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Dashboards[k0] != nil, k0, structpath.NewPath(nil, "resources", "dashboards", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "dashboards", k0), d))
 		}
 	}
 
-	// check resources.data_quality_monitors.*: resourceDefined
+	// check resources.data_quality_monitors.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DataQualityMonitors)) {
-		if d := resourceDefined(r.Resources.DataQualityMonitors[k0] != nil, k0, structpath.NewPath(nil, "resources", "data_quality_monitors", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.DataQualityMonitors[k0] != nil, k0, structpath.NewPath(nil, "resources", "data_quality_monitors", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "data_quality_monitors", k0), d))
 		}
 	}
 
-	// check resources.database_catalogs.*: resourceDefined
+	// check resources.database_catalogs.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DatabaseCatalogs)) {
-		if d := resourceDefined(r.Resources.DatabaseCatalogs[k0] != nil, k0, structpath.NewPath(nil, "resources", "database_catalogs", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.DatabaseCatalogs[k0] != nil, k0, structpath.NewPath(nil, "resources", "database_catalogs", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "database_catalogs", k0), d))
 		}
 	}
 
-	// check resources.database_instances.*: resourceDefined
+	// check resources.database_instances.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DatabaseInstances)) {
-		if d := resourceDefined(r.Resources.DatabaseInstances[k0] != nil, k0, structpath.NewPath(nil, "resources", "database_instances", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.DatabaseInstances[k0] != nil, k0, structpath.NewPath(nil, "resources", "database_instances", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "database_instances", k0), d))
 		}
 	}
 
-	// check resources.experiments.*: resourceDefined
+	// check resources.experiments.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
-		if d := resourceDefined(r.Resources.Experiments[k0] != nil, k0, structpath.NewPath(nil, "resources", "experiments", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Experiments[k0] != nil, k0, structpath.NewPath(nil, "resources", "experiments", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "experiments", k0), d))
 		}
 	}
 
-	// check resources.external_locations.*: resourceDefined
+	// check resources.external_locations.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ExternalLocations)) {
-		if d := resourceDefined(r.Resources.ExternalLocations[k0] != nil, k0, structpath.NewPath(nil, "resources", "external_locations", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.ExternalLocations[k0] != nil, k0, structpath.NewPath(nil, "resources", "external_locations", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "external_locations", k0), d))
 		}
 	}
 
-	// check resources.feature_specs.*: resourceDefined
+	// check resources.feature_specs.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.FeatureSpecs)) {
-		if d := resourceDefined(r.Resources.FeatureSpecs[k0] != nil, k0, structpath.NewPath(nil, "resources", "feature_specs", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.FeatureSpecs[k0] != nil, k0, structpath.NewPath(nil, "resources", "feature_specs", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "feature_specs", k0), d))
 		}
 	}
 
-	// check resources.features.*: resourceDefined
+	// check resources.features.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Features)) {
-		if d := resourceDefined(r.Resources.Features[k0] != nil, k0, structpath.NewPath(nil, "resources", "features", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Features[k0] != nil, k0, structpath.NewPath(nil, "resources", "features", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "features", k0), d))
 		}
 	}
 
-	// check resources.genie_agents.*: resourceDefined
+	// check resources.genie_agents.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieAgents)) {
-		if d := resourceDefined(r.Resources.GenieAgents[k0] != nil, k0, structpath.NewPath(nil, "resources", "genie_agents", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.GenieAgents[k0] != nil, k0, structpath.NewPath(nil, "resources", "genie_agents", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "genie_agents", k0), d))
 		}
 	}
 
-	// check resources.genie_spaces.*: resourceDefined
+	// check resources.genie_spaces.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
-		if d := resourceDefined(r.Resources.GenieSpaces[k0] != nil, k0, structpath.NewPath(nil, "resources", "genie_spaces", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.GenieSpaces[k0] != nil, k0, structpath.NewPath(nil, "resources", "genie_spaces", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "genie_spaces", k0), d))
 		}
 	}
 
-	// check resources.instance_pools.*: resourceDefined
+	// check resources.instance_pools.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
-		if d := resourceDefined(r.Resources.InstancePools[k0] != nil, k0, structpath.NewPath(nil, "resources", "instance_pools", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.InstancePools[k0] != nil, k0, structpath.NewPath(nil, "resources", "instance_pools", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "instance_pools", k0), d))
 		}
 	}
 
-	// check resources.job_runs.*: resourceDefined
+	// check resources.job_runs.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.JobRuns)) {
-		if d := resourceDefined(r.Resources.JobRuns[k0] != nil, k0, structpath.NewPath(nil, "resources", "job_runs", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.JobRuns[k0] != nil, k0, structpath.NewPath(nil, "resources", "job_runs", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "job_runs", k0), d))
 		}
 	}
 
-	// check resources.jobs.*: resourceDefined
+	// check resources.jobs.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-		if d := resourceDefined(r.Resources.Jobs[k0] != nil, k0, structpath.NewPath(nil, "resources", "jobs", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Jobs[k0] != nil, k0, structpath.NewPath(nil, "resources", "jobs", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "jobs", k0), d))
 		}
 	}
 
-	// check resources.materialization_sets.*: resourceDefined
+	// check resources.materialization_sets.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.MaterializationSets)) {
-		if d := resourceDefined(r.Resources.MaterializationSets[k0] != nil, k0, structpath.NewPath(nil, "resources", "materialization_sets", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.MaterializationSets[k0] != nil, k0, structpath.NewPath(nil, "resources", "materialization_sets", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "materialization_sets", k0), d))
 		}
 	}
 
-	// check resources.mcp_services.*: resourceDefined
+	// check resources.mcp_services.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.McpServices)) {
-		if d := resourceDefined(r.Resources.McpServices[k0] != nil, k0, structpath.NewPath(nil, "resources", "mcp_services", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.McpServices[k0] != nil, k0, structpath.NewPath(nil, "resources", "mcp_services", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "mcp_services", k0), d))
 		}
 	}
 
-	// check resources.model_provider_services.*: resourceDefined
+	// check resources.model_provider_services.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelProviderServices)) {
-		if d := resourceDefined(r.Resources.ModelProviderServices[k0] != nil, k0, structpath.NewPath(nil, "resources", "model_provider_services", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.ModelProviderServices[k0] != nil, k0, structpath.NewPath(nil, "resources", "model_provider_services", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "model_provider_services", k0), d))
 		}
 	}
 
-	// check resources.model_services.*: resourceDefined
+	// check resources.model_services.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServices)) {
-		if d := resourceDefined(r.Resources.ModelServices[k0] != nil, k0, structpath.NewPath(nil, "resources", "model_services", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.ModelServices[k0] != nil, k0, structpath.NewPath(nil, "resources", "model_services", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "model_services", k0), d))
 		}
 	}
 
-	// check resources.model_serving_endpoints.*: resourceDefined
+	// check resources.model_serving_endpoints.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
-		if d := resourceDefined(r.Resources.ModelServingEndpoints[k0] != nil, k0, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.ModelServingEndpoints[k0] != nil, k0, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0), d))
 		}
 	}
 
-	// check resources.models.*: resourceDefined
+	// check resources.models.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
-		if d := resourceDefined(r.Resources.Models[k0] != nil, k0, structpath.NewPath(nil, "resources", "models", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Models[k0] != nil, k0, structpath.NewPath(nil, "resources", "models", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "models", k0), d))
 		}
 	}
 
-	// check resources.pipelines.*: resourceDefined
+	// check resources.pipelines.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-		if d := resourceDefined(r.Resources.Pipelines[k0] != nil, k0, structpath.NewPath(nil, "resources", "pipelines", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Pipelines[k0] != nil, k0, structpath.NewPath(nil, "resources", "pipelines", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "pipelines", k0), d))
 		}
 	}
 
-	// check resources.postgres_branches.*: resourceDefined
+	// check resources.postgres_branches.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresBranches)) {
-		if d := resourceDefined(r.Resources.PostgresBranches[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_branches", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.PostgresBranches[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_branches", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_branches", k0), d))
 		}
 	}
 
-	// check resources.postgres_catalogs.*: resourceDefined
+	// check resources.postgres_catalogs.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresCatalogs)) {
-		if d := resourceDefined(r.Resources.PostgresCatalogs[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_catalogs", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.PostgresCatalogs[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_catalogs", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_catalogs", k0), d))
 		}
 	}
 
-	// check resources.postgres_data_apis.*: resourceDefined
+	// check resources.postgres_data_apis.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresDataApis)) {
-		if d := resourceDefined(r.Resources.PostgresDataApis[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_data_apis", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.PostgresDataApis[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_data_apis", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_data_apis", k0), d))
 		}
 	}
 
-	// check resources.postgres_databases.*: resourceDefined
+	// check resources.postgres_databases.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresDatabases)) {
-		if d := resourceDefined(r.Resources.PostgresDatabases[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_databases", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.PostgresDatabases[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_databases", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_databases", k0), d))
 		}
 	}
 
-	// check resources.postgres_endpoints.*: resourceDefined
+	// check resources.postgres_endpoints.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresEndpoints)) {
-		if d := resourceDefined(r.Resources.PostgresEndpoints[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_endpoints", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.PostgresEndpoints[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_endpoints", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_endpoints", k0), d))
 		}
 	}
 
-	// check resources.postgres_projects.*: resourceDefined
+	// check resources.postgres_projects.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresProjects)) {
-		if d := resourceDefined(r.Resources.PostgresProjects[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_projects", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.PostgresProjects[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_projects", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_projects", k0), d))
 		}
 	}
 
-	// check resources.postgres_roles.*: resourceDefined
+	// check resources.postgres_roles.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresRoles)) {
-		if d := resourceDefined(r.Resources.PostgresRoles[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_roles", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.PostgresRoles[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_roles", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_roles", k0), d))
 		}
 	}
 
-	// check resources.postgres_snapshot_schedules.*: resourceDefined
+	// check resources.postgres_snapshot_schedules.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresSnapshotSchedules)) {
-		if d := resourceDefined(r.Resources.PostgresSnapshotSchedules[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_snapshot_schedules", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.PostgresSnapshotSchedules[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_snapshot_schedules", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_snapshot_schedules", k0), d))
 		}
 	}
 
-	// check resources.postgres_synced_tables.*: resourceDefined
+	// check resources.postgres_synced_tables.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresSyncedTables)) {
-		if d := resourceDefined(r.Resources.PostgresSyncedTables[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_synced_tables", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.PostgresSyncedTables[k0] != nil, k0, structpath.NewPath(nil, "resources", "postgres_synced_tables", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_synced_tables", k0), d))
 		}
 	}
 
-	// check resources.quality_monitors.*: resourceDefined
+	// check resources.quality_monitors.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.QualityMonitors)) {
-		if d := resourceDefined(r.Resources.QualityMonitors[k0] != nil, k0, structpath.NewPath(nil, "resources", "quality_monitors", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.QualityMonitors[k0] != nil, k0, structpath.NewPath(nil, "resources", "quality_monitors", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "quality_monitors", k0), d))
 		}
 	}
 
-	// check resources.registered_models.*: resourceDefined
+	// check resources.registered_models.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
-		if d := resourceDefined(r.Resources.RegisteredModels[k0] != nil, k0, structpath.NewPath(nil, "resources", "registered_models", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.RegisteredModels[k0] != nil, k0, structpath.NewPath(nil, "resources", "registered_models", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "registered_models", k0), d))
 		}
 	}
 
-	// check resources.schemas.*: resourceDefined
+	// check resources.schemas.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
-		if d := resourceDefined(r.Resources.Schemas[k0] != nil, k0, structpath.NewPath(nil, "resources", "schemas", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Schemas[k0] != nil, k0, structpath.NewPath(nil, "resources", "schemas", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "schemas", k0), d))
 		}
 	}
 
-	// check resources.secret_scopes.*: resourceDefined
+	// check resources.secret_scopes.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SecretScopes)) {
-		if d := resourceDefined(r.Resources.SecretScopes[k0] != nil, k0, structpath.NewPath(nil, "resources", "secret_scopes", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.SecretScopes[k0] != nil, k0, structpath.NewPath(nil, "resources", "secret_scopes", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "secret_scopes", k0), d))
 		}
 	}
 
-	// check resources.secrets.*: resourceDefined
+	// check resources.secrets.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
-		if d := resourceDefined(r.Resources.Secrets[k0] != nil, k0, structpath.NewPath(nil, "resources", "secrets", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Secrets[k0] != nil, k0, structpath.NewPath(nil, "resources", "secrets", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "secrets", k0), d))
 		}
 	}
 
-	// check resources.sql_warehouses.*: resourceDefined
+	// check resources.sql_warehouses.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
-		if d := resourceDefined(r.Resources.SqlWarehouses[k0] != nil, k0, structpath.NewPath(nil, "resources", "sql_warehouses", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.SqlWarehouses[k0] != nil, k0, structpath.NewPath(nil, "resources", "sql_warehouses", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0), d))
 		}
 	}
 
-	// check resources.synced_database_tables.*: resourceDefined
+	// check resources.synced_database_tables.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SyncedDatabaseTables)) {
-		if d := resourceDefined(r.Resources.SyncedDatabaseTables[k0] != nil, k0, structpath.NewPath(nil, "resources", "synced_database_tables", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.SyncedDatabaseTables[k0] != nil, k0, structpath.NewPath(nil, "resources", "synced_database_tables", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "synced_database_tables", k0), d))
 		}
 	}
 
-	// check resources.vector_search_endpoints.*: resourceDefined
+	// check resources.vector_search_endpoints.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchEndpoints)) {
-		if d := resourceDefined(r.Resources.VectorSearchEndpoints[k0] != nil, k0, structpath.NewPath(nil, "resources", "vector_search_endpoints", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.VectorSearchEndpoints[k0] != nil, k0, structpath.NewPath(nil, "resources", "vector_search_endpoints", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "vector_search_endpoints", k0), d))
 		}
 	}
 
-	// check resources.vector_search_indexes.*: resourceDefined
+	// check resources.vector_search_indexes.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchIndexes)) {
-		if d := resourceDefined(r.Resources.VectorSearchIndexes[k0] != nil, k0, structpath.NewPath(nil, "resources", "vector_search_indexes", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.VectorSearchIndexes[k0] != nil, k0, structpath.NewPath(nil, "resources", "vector_search_indexes", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "vector_search_indexes", k0), d))
 		}
 	}
 
-	// check resources.volumes.*: resourceDefined
+	// check resources.volumes.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Volumes)) {
-		if d := resourceDefined(r.Resources.Volumes[k0] != nil, k0, structpath.NewPath(nil, "resources", "volumes", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.Volumes[k0] != nil, k0, structpath.NewPath(nil, "resources", "volumes", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "volumes", k0), d))
 		}
 	}
 
-	// check resources.zero_ops_agents.*: resourceDefined
+	// check resources.zero_ops_agents.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
-		if d := resourceDefined(r.Resources.ZeroOpsAgents[k0] != nil, k0, structpath.NewPath(nil, "resources", "zero_ops_agents", k0)); len(d) > 0 {
+		if d := checkResourceDefined(r.Resources.ZeroOpsAgents[k0] != nil, k0, structpath.NewPath(nil, "resources", "zero_ops_agents", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "zero_ops_agents", k0), d))
 		}
 	}
@@ -464,9 +464,9 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check bundle.engine: validEngine
+	// check bundle.engine: checkEngine
 	if r.Bundle.Engine != "" {
-		if d := validEngine(rawBundleEngine); len(d) > 0 {
+		if d := checkEngine(rawBundleEngine); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
 		}
 	}
@@ -474,10 +474,10 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check bundle.engine: terraformEngineRemoved
+	// check bundle.engine: checkTerraformEngineRemoved
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
 		if r.Bundle.Engine != "" {
-			if d := terraformEngineRemoved(rawBundleEngine); len(d) > 0 {
+			if d := checkTerraformEngineRemoved(rawBundleEngine); len(d) > 0 {
 				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
 			}
 		}
@@ -486,17 +486,17 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 	}
 
-	// check engineFromEnv
+	// check checkEngineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		diags = diags.Extend(engineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
+		diags = diags.Extend(checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
 		if diags.HasError() {
 			return diags
 		}
 	}
 
-	// check scripts.*: scriptChecks
+	// check scripts.*: checkScript
 	for _, k0 := range slices.Sorted(maps.Keys(r.Scripts)) {
-		if d := scriptChecks(r.Scripts[k0], k0, structpath.NewPath(nil, "scripts", k0)); len(d) > 0 {
+		if d := checkScript(r.Scripts[k0], k0, structpath.NewPath(nil, "scripts", k0)); len(d) > 0 {
 			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "scripts", k0), d))
 		}
 	}
@@ -599,7 +599,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		b.Tagging = v
 	}
 
-	// check gitWarning
+	// check checkGit
 	{
 		effGitDetails.start()
 		argGitDetails, err := effGitDetails.get()
@@ -607,7 +607,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		diags = diags.Extend(gitWarning(argGitDetails))
+		diags = diags.Extend(checkGit(argGitDetails))
 	}
 	if diags.HasError() {
 		return diags
@@ -659,14 +659,14 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		r.Bundle.Git = v
 	}
 
-	// check experimental.immutable_folder: immutableFolderDeprecated
+	// check experimental.immutable_folder: checkImmutableFolderDeprecated
 	if r.Experimental != nil {
 		var argImmutable *bool
 		if r.Experimental != nil {
 			argImmutable = r.Experimental.ImmutableFolder
 		}
 		if r.Experimental.ImmutableFolder != nil {
-			if d := immutableFolderDeprecated(deref(argImmutable), rawWorkspaceSyncMode, r.Presets.SourceLinkedDeployment); len(d) > 0 {
+			if d := checkImmutableFolderDeprecated(deref(argImmutable), rawWorkspaceSyncMode, r.Presets.SourceLinkedDeployment); len(d) > 0 {
 				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "experimental", "immutable_folder"), d))
 			}
 		}
@@ -675,14 +675,14 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check presets.source_linked_deployment: sourceLinkedDeploymentDeprecated
+	// check presets.source_linked_deployment: checkSourceLinkedDeploymentDeprecated
 	{
 		var argImmutable *bool
 		if r.Experimental != nil {
 			argImmutable = r.Experimental.ImmutableFolder
 		}
 		if r.Presets.SourceLinkedDeployment != nil {
-			if d := sourceLinkedDeploymentDeprecated(r.Presets.SourceLinkedDeployment, rawWorkspaceSyncMode, argImmutable); len(d) > 0 {
+			if d := checkSourceLinkedDeploymentDeprecated(r.Presets.SourceLinkedDeployment, rawWorkspaceSyncMode, argImmutable); len(d) > 0 {
 				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "source_linked_deployment"), d))
 			}
 		}
@@ -691,9 +691,9 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check workspace.sync_mode: validSyncMode
+	// check workspace.sync_mode: checkSyncMode
 	if r.Workspace.SyncMode != "" {
-		if d := validSyncMode(rawWorkspaceSyncMode); len(d) > 0 {
+		if d := checkSyncMode(rawWorkspaceSyncMode); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "sync_mode"), d))
 		}
 	}
@@ -712,14 +712,14 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check workspace.file_path: filePathIgnored
+	// check workspace.file_path: checkFilePathIgnored
 	{
 		var argImmutable *bool
 		if r.Experimental != nil {
 			argImmutable = r.Experimental.ImmutableFolder
 		}
 		if r.Workspace.FilePath != "" {
-			if d := filePathIgnored("", letSyncModeChoice, argImmutable, r.Presets.SourceLinkedDeployment); len(d) > 0 {
+			if d := checkFilePathIgnored("", letSyncModeChoice, argImmutable, r.Presets.SourceLinkedDeployment); len(d) > 0 {
 				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "file_path"), d))
 			}
 		}
@@ -835,9 +835,9 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		r.Presets.PipelinesDevelopment = nil
 	}
 
-	// check presets.trigger_pause_status: validTriggerPauseStatus
+	// check presets.trigger_pause_status: checkTriggerPauseStatus
 	if r.Presets.TriggerPauseStatus != "" {
-		if d := validTriggerPauseStatus(r.Presets.TriggerPauseStatus); len(d) > 0 {
+		if d := checkTriggerPauseStatus(r.Presets.TriggerPauseStatus); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "trigger_pause_status"), d))
 		}
 	}
@@ -845,15 +845,15 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check clusterIDEnvIgnored
-	diags = diags.Extend(clusterIDEnvIgnored(env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode))
+	// check checkClusterIDEnvIgnored
+	diags = diags.Extend(checkClusterIDEnvIgnored(env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode))
 	if diags.HasError() {
 		return diags
 	}
 
-	// check bundle.cluster_id: productionClusterOverride
+	// check bundle.cluster_id: checkProductionClusterOverride
 	if r.Bundle.ClusterId != "" {
-		if d := productionClusterOverride("", env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode); len(d) > 0 {
+		if d := checkProductionClusterOverride("", env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "cluster_id"), d))
 		}
 	}
@@ -874,9 +874,9 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 	}
 
-	// check workspace.root_path: sharedRootPermissions
+	// check workspace.root_path: checkSharedRootPermissions
 	if r.Workspace.RootPath != "" {
-		if d := sharedRootPermissions(r.Workspace.RootPath, r.Permissions); len(d) > 0 {
+		if d := checkSharedRootPermissions(r.Workspace.RootPath, r.Permissions); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "root_path"), d))
 		}
 	}
@@ -928,14 +928,14 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 
-	// check resources.model_serving_endpoints.*.config: servedModels
+	// check resources.model_serving_endpoints.*.config: checkServedModels
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
 		e0 := r.Resources.ModelServingEndpoints[k0]
 		if e0 == nil {
 			continue
 		}
 		if e0.CreateServingEndpoint.Config != nil {
-			if d := servedModels(e0.CreateServingEndpoint.Config, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config")); len(d) > 0 {
+			if d := checkServedModels(e0.CreateServingEndpoint.Config, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config")); len(d) > 0 {
 				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config"), d))
 			}
 		}
@@ -1357,13 +1357,13 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check resources.pipelines.*.development: pythonDevelopmentFalseIgnored
+	// check resources.pipelines.*.development: checkPythonDevelopmentFalse
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		if d := pythonDevelopmentFalseIgnored(e0.CreatePipeline.Development, e0.CreatePipeline.Development != false, deref(r.Presets.PipelinesDevelopment)); len(d) > 0 {
+		if d := checkPythonDevelopmentFalse(e0.CreatePipeline.Development, e0.CreatePipeline.Development != false, deref(r.Presets.PipelinesDevelopment)); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "development"), d))
 		}
 	}
@@ -1959,406 +1959,406 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 	}
 
-	// check resources.alerts.*: resourceKey
+	// check resources.alerts.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
-			if d := resourceKey(r.Resources.Alerts[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Alerts[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "alerts", k0), d))
 			}
 		}
 	}
 
-	// check resources.apps.*: resourceKey
+	// check resources.apps.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Apps)) {
-			if d := resourceKey(r.Resources.Apps[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Apps[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "apps", k0), d))
 			}
 		}
 	}
 
-	// check resources.catalogs.*: resourceKey
+	// check resources.catalogs.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Catalogs)) {
-			if d := resourceKey(r.Resources.Catalogs[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Catalogs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "catalogs", k0), d))
 			}
 		}
 	}
 
-	// check resources.cluster_policies.*: resourceKey
+	// check resources.cluster_policies.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
-			if d := resourceKey(r.Resources.ClusterPolicies[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.ClusterPolicies[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "cluster_policies", k0), d))
 			}
 		}
 	}
 
-	// check resources.clusters.*: resourceKey
+	// check resources.clusters.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
-			if d := resourceKey(r.Resources.Clusters[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Clusters[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "clusters", k0), d))
 			}
 		}
 	}
 
-	// check resources.dashboards.*: resourceKey
+	// check resources.dashboards.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
-			if d := resourceKey(r.Resources.Dashboards[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Dashboards[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "dashboards", k0), d))
 			}
 		}
 	}
 
-	// check resources.data_quality_monitors.*: resourceKey
+	// check resources.data_quality_monitors.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DataQualityMonitors)) {
-			if d := resourceKey(r.Resources.DataQualityMonitors[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.DataQualityMonitors[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "data_quality_monitors", k0), d))
 			}
 		}
 	}
 
-	// check resources.database_catalogs.*: resourceKey
+	// check resources.database_catalogs.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DatabaseCatalogs)) {
-			if d := resourceKey(r.Resources.DatabaseCatalogs[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.DatabaseCatalogs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "database_catalogs", k0), d))
 			}
 		}
 	}
 
-	// check resources.database_instances.*: resourceKey
+	// check resources.database_instances.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DatabaseInstances)) {
-			if d := resourceKey(r.Resources.DatabaseInstances[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.DatabaseInstances[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "database_instances", k0), d))
 			}
 		}
 	}
 
-	// check resources.experiments.*: resourceKey
+	// check resources.experiments.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
-			if d := resourceKey(r.Resources.Experiments[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Experiments[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "experiments", k0), d))
 			}
 		}
 	}
 
-	// check resources.external_locations.*: resourceKey
+	// check resources.external_locations.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ExternalLocations)) {
-			if d := resourceKey(r.Resources.ExternalLocations[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.ExternalLocations[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "external_locations", k0), d))
 			}
 		}
 	}
 
-	// check resources.feature_specs.*: resourceKey
+	// check resources.feature_specs.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.FeatureSpecs)) {
-			if d := resourceKey(r.Resources.FeatureSpecs[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.FeatureSpecs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "feature_specs", k0), d))
 			}
 		}
 	}
 
-	// check resources.features.*: resourceKey
+	// check resources.features.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Features)) {
-			if d := resourceKey(r.Resources.Features[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Features[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "features", k0), d))
 			}
 		}
 	}
 
-	// check resources.genie_agents.*: resourceKey
+	// check resources.genie_agents.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieAgents)) {
-			if d := resourceKey(r.Resources.GenieAgents[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.GenieAgents[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "genie_agents", k0), d))
 			}
 		}
 	}
 
-	// check resources.genie_spaces.*: resourceKey
+	// check resources.genie_spaces.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
-			if d := resourceKey(r.Resources.GenieSpaces[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.GenieSpaces[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "genie_spaces", k0), d))
 			}
 		}
 	}
 
-	// check resources.instance_pools.*: resourceKey
+	// check resources.instance_pools.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
-			if d := resourceKey(r.Resources.InstancePools[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.InstancePools[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "instance_pools", k0), d))
 			}
 		}
 	}
 
-	// check resources.job_runs.*: resourceKey
+	// check resources.job_runs.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.JobRuns)) {
-			if d := resourceKey(r.Resources.JobRuns[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.JobRuns[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "job_runs", k0), d))
 			}
 		}
 	}
 
-	// check resources.jobs.*: resourceKey
+	// check resources.jobs.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-			if d := resourceKey(r.Resources.Jobs[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Jobs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "jobs", k0), d))
 			}
 		}
 	}
 
-	// check resources.materialization_sets.*: resourceKey
+	// check resources.materialization_sets.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.MaterializationSets)) {
-			if d := resourceKey(r.Resources.MaterializationSets[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.MaterializationSets[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "materialization_sets", k0), d))
 			}
 		}
 	}
 
-	// check resources.mcp_services.*: resourceKey
+	// check resources.mcp_services.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.McpServices)) {
-			if d := resourceKey(r.Resources.McpServices[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.McpServices[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "mcp_services", k0), d))
 			}
 		}
 	}
 
-	// check resources.model_provider_services.*: resourceKey
+	// check resources.model_provider_services.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelProviderServices)) {
-			if d := resourceKey(r.Resources.ModelProviderServices[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.ModelProviderServices[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "model_provider_services", k0), d))
 			}
 		}
 	}
 
-	// check resources.model_services.*: resourceKey
+	// check resources.model_services.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServices)) {
-			if d := resourceKey(r.Resources.ModelServices[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.ModelServices[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "model_services", k0), d))
 			}
 		}
 	}
 
-	// check resources.model_serving_endpoints.*: resourceKey
+	// check resources.model_serving_endpoints.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
-			if d := resourceKey(r.Resources.ModelServingEndpoints[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.ModelServingEndpoints[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0), d))
 			}
 		}
 	}
 
-	// check resources.models.*: resourceKey
+	// check resources.models.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
-			if d := resourceKey(r.Resources.Models[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Models[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "models", k0), d))
 			}
 		}
 	}
 
-	// check resources.pipelines.*: resourceKey
+	// check resources.pipelines.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-			if d := resourceKey(r.Resources.Pipelines[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Pipelines[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "pipelines", k0), d))
 			}
 		}
 	}
 
-	// check resources.postgres_branches.*: resourceKey
+	// check resources.postgres_branches.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresBranches)) {
-			if d := resourceKey(r.Resources.PostgresBranches[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.PostgresBranches[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_branches", k0), d))
 			}
 		}
 	}
 
-	// check resources.postgres_catalogs.*: resourceKey
+	// check resources.postgres_catalogs.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresCatalogs)) {
-			if d := resourceKey(r.Resources.PostgresCatalogs[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.PostgresCatalogs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_catalogs", k0), d))
 			}
 		}
 	}
 
-	// check resources.postgres_data_apis.*: resourceKey
+	// check resources.postgres_data_apis.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresDataApis)) {
-			if d := resourceKey(r.Resources.PostgresDataApis[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.PostgresDataApis[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_data_apis", k0), d))
 			}
 		}
 	}
 
-	// check resources.postgres_databases.*: resourceKey
+	// check resources.postgres_databases.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresDatabases)) {
-			if d := resourceKey(r.Resources.PostgresDatabases[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.PostgresDatabases[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_databases", k0), d))
 			}
 		}
 	}
 
-	// check resources.postgres_endpoints.*: resourceKey
+	// check resources.postgres_endpoints.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresEndpoints)) {
-			if d := resourceKey(r.Resources.PostgresEndpoints[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.PostgresEndpoints[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_endpoints", k0), d))
 			}
 		}
 	}
 
-	// check resources.postgres_projects.*: resourceKey
+	// check resources.postgres_projects.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresProjects)) {
-			if d := resourceKey(r.Resources.PostgresProjects[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.PostgresProjects[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_projects", k0), d))
 			}
 		}
 	}
 
-	// check resources.postgres_roles.*: resourceKey
+	// check resources.postgres_roles.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresRoles)) {
-			if d := resourceKey(r.Resources.PostgresRoles[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.PostgresRoles[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_roles", k0), d))
 			}
 		}
 	}
 
-	// check resources.postgres_snapshot_schedules.*: resourceKey
+	// check resources.postgres_snapshot_schedules.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresSnapshotSchedules)) {
-			if d := resourceKey(r.Resources.PostgresSnapshotSchedules[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.PostgresSnapshotSchedules[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_snapshot_schedules", k0), d))
 			}
 		}
 	}
 
-	// check resources.postgres_synced_tables.*: resourceKey
+	// check resources.postgres_synced_tables.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresSyncedTables)) {
-			if d := resourceKey(r.Resources.PostgresSyncedTables[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.PostgresSyncedTables[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_synced_tables", k0), d))
 			}
 		}
 	}
 
-	// check resources.quality_monitors.*: resourceKey
+	// check resources.quality_monitors.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.QualityMonitors)) {
-			if d := resourceKey(r.Resources.QualityMonitors[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.QualityMonitors[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "quality_monitors", k0), d))
 			}
 		}
 	}
 
-	// check resources.registered_models.*: resourceKey
+	// check resources.registered_models.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
-			if d := resourceKey(r.Resources.RegisteredModels[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.RegisteredModels[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "registered_models", k0), d))
 			}
 		}
 	}
 
-	// check resources.schemas.*: resourceKey
+	// check resources.schemas.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
-			if d := resourceKey(r.Resources.Schemas[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Schemas[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "schemas", k0), d))
 			}
 		}
 	}
 
-	// check resources.secret_scopes.*: resourceKey
+	// check resources.secret_scopes.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SecretScopes)) {
-			if d := resourceKey(r.Resources.SecretScopes[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.SecretScopes[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "secret_scopes", k0), d))
 			}
 		}
 	}
 
-	// check resources.secrets.*: resourceKey
+	// check resources.secrets.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
-			if d := resourceKey(r.Resources.Secrets[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Secrets[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "secrets", k0), d))
 			}
 		}
 	}
 
-	// check resources.sql_warehouses.*: resourceKey
+	// check resources.sql_warehouses.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
-			if d := resourceKey(r.Resources.SqlWarehouses[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.SqlWarehouses[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0), d))
 			}
 		}
 	}
 
-	// check resources.synced_database_tables.*: resourceKey
+	// check resources.synced_database_tables.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SyncedDatabaseTables)) {
-			if d := resourceKey(r.Resources.SyncedDatabaseTables[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.SyncedDatabaseTables[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "synced_database_tables", k0), d))
 			}
 		}
 	}
 
-	// check resources.vector_search_endpoints.*: resourceKey
+	// check resources.vector_search_endpoints.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchEndpoints)) {
-			if d := resourceKey(r.Resources.VectorSearchEndpoints[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.VectorSearchEndpoints[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "vector_search_endpoints", k0), d))
 			}
 		}
 	}
 
-	// check resources.vector_search_indexes.*: resourceKey
+	// check resources.vector_search_indexes.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchIndexes)) {
-			if d := resourceKey(r.Resources.VectorSearchIndexes[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.VectorSearchIndexes[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "vector_search_indexes", k0), d))
 			}
 		}
 	}
 
-	// check resources.volumes.*: resourceKey
+	// check resources.volumes.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Volumes)) {
-			if d := resourceKey(r.Resources.Volumes[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.Volumes[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "volumes", k0), d))
 			}
 		}
 	}
 
-	// check resources.zero_ops_agents.*: resourceKey
+	// check resources.zero_ops_agents.*: checkResourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
-			if d := resourceKey(r.Resources.ZeroOpsAgents[k0] != nil, k0); len(d) > 0 {
+			if d := checkResourceKey(r.Resources.ZeroOpsAgents[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "zero_ops_agents", k0), d))
 			}
 		}
@@ -2367,7 +2367,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 	}
 
-	// check resources.cluster_policies.*.libraries[*]: libraryType
+	// check resources.cluster_policies.*.libraries[*]: checkLibraryType
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
 			e0 := r.Resources.ClusterPolicies[k0]
@@ -2375,14 +2375,14 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 				continue
 			}
 			for k1 := range e0.CreatePolicy.Libraries {
-				if d := libraryType(e0.CreatePolicy.Libraries[k1], r.ReferenceAt(structpath.NewPath(nil, "resources", "cluster_policies", k0, "libraries", k1))); len(d) > 0 {
+				if d := checkLibraryType(e0.CreatePolicy.Libraries[k1], r.ReferenceAt(structpath.NewPath(nil, "resources", "cluster_policies", k0, "libraries", k1))); len(d) > 0 {
 					diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "cluster_policies", k0, "libraries", k1), d))
 				}
 			}
 		}
 	}
 
-	// check resources.clusters.*.libraries[*]: libraryType
+	// check resources.clusters.*.libraries[*]: checkLibraryType
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
 			e0 := r.Resources.Clusters[k0]
@@ -2390,14 +2390,14 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 				continue
 			}
 			for k1 := range e0.Libraries {
-				if d := libraryType(e0.Libraries[k1], r.ReferenceAt(structpath.NewPath(nil, "resources", "clusters", k0, "libraries", k1))); len(d) > 0 {
+				if d := checkLibraryType(e0.Libraries[k1], r.ReferenceAt(structpath.NewPath(nil, "resources", "clusters", k0, "libraries", k1))); len(d) > 0 {
 					diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "clusters", k0, "libraries", k1), d))
 				}
 			}
 		}
 	}
 
-	// check resources.jobs.*.tasks[*].libraries[*]: libraryType
+	// check resources.jobs.*.tasks[*].libraries[*]: checkLibraryType
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 			e0 := r.Resources.Jobs[k0]
@@ -2407,7 +2407,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			for k1 := range e0.JobSettings.Tasks {
 				e1 := &e0.JobSettings.Tasks[k1]
 				for k2 := range e1.Libraries {
-					if d := libraryType(e1.Libraries[k2], r.ReferenceAt(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "libraries", k2))); len(d) > 0 {
+					if d := checkLibraryType(e1.Libraries[k2], r.ReferenceAt(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "libraries", k2))); len(d) > 0 {
 						diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "libraries", k2), d))
 					}
 				}
@@ -2415,7 +2415,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 	}
 
-	// check resources.jobs.*.tasks[*].for_each_task.task.libraries[*]: libraryType
+	// check resources.jobs.*.tasks[*].for_each_task.task.libraries[*]: checkLibraryType
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 			e0 := r.Resources.Jobs[k0]
@@ -2426,7 +2426,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 				e1 := &e0.JobSettings.Tasks[k1]
 				if e1.ForEachTask != nil {
 					for k2 := range e1.ForEachTask.Task.Libraries {
-						if d := libraryType(e1.ForEachTask.Task.Libraries[k2], r.ReferenceAt(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "for_each_task", "task", "libraries", k2))); len(d) > 0 {
+						if d := checkLibraryType(e1.ForEachTask.Task.Libraries[k2], r.ReferenceAt(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "for_each_task", "task", "libraries", k2))); len(d) > 0 {
 							diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "for_each_task", "task", "libraries", k2), d))
 						}
 					}
@@ -2479,7 +2479,7 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	effWorktreeRoot := effect2(&effs, false, worktreeRoot, effGitDetails, val(b.SyncRoot))
 	effWorktreeRoot.start()
 
-	// check gitWarning
+	// check checkGit
 	{
 		effGitDetails.start()
 		argGitDetails, err := effGitDetails.get()
@@ -2487,7 +2487,7 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		diags = diags.Extend(gitWarning(argGitDetails))
+		diags = diags.Extend(checkGit(argGitDetails))
 	}
 	if diags.HasError() {
 		return diags
@@ -2548,9 +2548,9 @@ func EngineEnv(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	r := &b.Config
 	rawBundleEngine := r.Bundle.Engine
 
-	// check engineFromEnv
+	// check checkEngineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		diags = diags.Extend(engineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
+		diags = diags.Extend(checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
 	}
 	return diags
 }
@@ -2562,9 +2562,9 @@ func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	r := &b.Config
 	rawBundleEngine := r.Bundle.Engine
 
-	// check bundle.engine: validEngine
+	// check bundle.engine: checkEngine
 	if r.Bundle.Engine != "" {
-		if d := validEngine(rawBundleEngine); len(d) > 0 {
+		if d := checkEngine(rawBundleEngine); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
 		}
 	}
@@ -2572,10 +2572,10 @@ func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check bundle.engine: terraformEngineRemoved
+	// check bundle.engine: checkTerraformEngineRemoved
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
 		if r.Bundle.Engine != "" {
-			if d := terraformEngineRemoved(rawBundleEngine); len(d) > 0 {
+			if d := checkTerraformEngineRemoved(rawBundleEngine); len(d) > 0 {
 				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
 			}
 		}
@@ -2584,9 +2584,9 @@ func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 	}
 
-	// check engineFromEnv
+	// check checkEngineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		diags = diags.Extend(engineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
+		diags = diags.Extend(checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
 	}
 	return diags
 }

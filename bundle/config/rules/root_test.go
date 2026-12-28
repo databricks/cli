@@ -391,19 +391,19 @@ func decide(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// The checks run on a field that is set, as the generated code calls them.
 	var diags diag.Diagnostics
 	if immutableFolder != nil {
-		diags = at("experimental.immutable_folder", immutableFolderDeprecated(*immutableFolder, w.SyncMode, sourceLinked))
+		diags = at("experimental.immutable_folder", checkImmutableFolderDeprecated(*immutableFolder, w.SyncMode, sourceLinked))
 	}
 	if sourceLinked != nil {
-		diags = diags.Extend(at("presets.source_linked_deployment", sourceLinkedDeploymentDeprecated(sourceLinked, w.SyncMode, immutableFolder)))
+		diags = diags.Extend(at("presets.source_linked_deployment", checkSourceLinkedDeploymentDeprecated(sourceLinked, w.SyncMode, immutableFolder)))
 	}
-	diags = diags.Extend(at("workspace.sync_mode", validSyncMode(w.SyncMode)))
+	diags = diags.Extend(at("workspace.sync_mode", checkSyncMode(w.SyncMode)))
 	if diags.HasError() {
 		return diags
 	}
 	d, choiceDiags := syncModeChoice(ctx, w.SyncMode, immutableFolder, sourceLinked, b.Config.Bundle.Mode, b.SyncRootPath)
 	diags = diags.Extend(located(r, choiceDiags))
 	if w.FilePath != "" {
-		diags = diags.Extend(at("workspace.file_path", filePathIgnored(w.FilePath, d, immutableFolder, sourceLinked)))
+		diags = diags.Extend(at("workspace.file_path", checkFilePathIgnored(w.FilePath, d, immutableFolder, sourceLinked)))
 	}
 	b.Config.Workspace.SyncMode = d.mode
 	return diags

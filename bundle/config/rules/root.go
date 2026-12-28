@@ -33,14 +33,14 @@ import (
 
 // Auto-deploy reads the Git details of the bundle and nothing else of initialize: the sync root
 // stands in for the repository root outside a Git repository.
-//spec:entry Git bundle.git, InGitRepo, WorktreeRoot, gitWarning
+//spec:entry Git bundle.git, InGitRepo, WorktreeRoot, checkGit
 
 // The check of DATABRICKS_BUNDLE_ENGINE, which fails a command before initialize: the commands
 // with JSON output report that error in it.
-//spec:entry EngineEnv engineFromEnv
+//spec:entry EngineEnv checkEngineFromEnv
 
 // The check of bundle.engine alone, for the commands that skip initialize.
-//spec:entry Engine validEngine, terraformEngineRemoved, engineFromEnv
+//spec:entry Engine checkEngine, checkTerraformEngineRemoved, checkEngineFromEnv
 
 // The sync settings alone, for the tests that load a bundle without initializing it.
 //spec:entry Sync sync.paths, sync.include, sync.exclude, SyncRoot, SyncRootPath
@@ -52,7 +52,7 @@ import (
 // read.
 //
 //spec:locations exact
-func resourceDefined(
+func checkResourceDefined(
 	defined bool, // presence(resources.*.*@raw)
 	key string,
 	path *structpath.PathNode,
@@ -72,7 +72,7 @@ func resourceDefined(
 
 //spec:deprecated bundle.terraform The Terraform deployment engine was removed in Databricks CLI v1.20.0: the setting has no effect. Remove it.
 
-func validEngine(
+func checkEngine(
 	configured engine.EngineType, // bundle.engine@raw
 ) diag.Diagnostics {
 	if _, ok := engine.Parse(string(configured)); ok || configured == engine.EngineNotSet {
@@ -85,7 +85,7 @@ func validEngine(
 // what it deployed (run) still load a bundle that pins it.
 //
 //spec:disable summary, run
-func terraformEngineRemoved(
+func checkTerraformEngineRemoved(
 	configured engine.EngineType, // bundle.engine@raw
 ) diag.Diagnostics {
 	if parsed, _ := engine.Parse(string(configured)); parsed != engine.EngineTerraform {
@@ -97,7 +97,7 @@ func terraformEngineRemoved(
 // DATABRICKS_BUNDLE_ENGINE picks the engine when the configuration does not.
 //
 //spec:disable summary, run
-func engineFromEnv(
+func checkEngineFromEnv(
 	engineEnv string, // env.DATABRICKS_BUNDLE_ENGINE
 	configured engine.EngineType, // bundle.engine@raw
 ) diag.Diagnostics {
@@ -135,7 +135,7 @@ var allowedEnvRefPrefixes = []string{"bundle", "workspace", "var", "variables"}
 // takes only the references that are resolved before scripts run.
 //
 //spec:locations exact
-func scriptChecks(
+func checkScript(
 	raw config.Script, // scripts.*@raw
 	key string,
 	path *structpath.PathNode,
@@ -407,7 +407,7 @@ func tagging(
 	return tags.ForCloud(w.Config), true
 }
 
-func gitWarning(gitDetails gitRepository) diag.Diagnostics {
+func checkGit(gitDetails gitRepository) diag.Diagnostics {
 	if gitDetails.err != nil {
 		return diag.WarningFromErr(gitDetails.err)
 	}
@@ -459,7 +459,7 @@ func setGit(
 // The deprecated settings of the sync mode warn where they are set: ignored when a newer one is set
 // (workspace.sync_mode, then experimental.immutable_folder), and otherwise with the sync mode to
 // set instead.
-func immutableFolderDeprecated(
+func checkImmutableFolderDeprecated(
 	immutable bool, // experimental.immutable_folder
 	syncMode config.SyncMode, // workspace.sync_mode@raw
 	sourceLinked *bool, // presets.source_linked_deployment
@@ -470,7 +470,7 @@ func immutableFolderDeprecated(
 	return deprecatedSyncModeWarning("immutable_folder", syncModeOverride(syncMode, nil), config.EffectiveSyncMode(syncMode, &immutable, sourceLinked))
 }
 
-func sourceLinkedDeploymentDeprecated(
+func checkSourceLinkedDeploymentDeprecated(
 	sourceLinked *bool, // presets.source_linked_deployment
 	syncMode config.SyncMode, // workspace.sync_mode@raw
 	immutable *bool, // experimental.immutable_folder
@@ -496,7 +496,7 @@ func deprecatedSyncModeWarning(name, override string, effective config.SyncMode)
 	return warning(fmt.Sprintf("%s is deprecated, please set workspace.sync_mode to %q instead", name, effective), "")
 }
 
-func validSyncMode(
+func checkSyncMode(
 	raw config.SyncMode, // workspace.sync_mode@raw
 ) diag.Diagnostics {
 	if raw == "" || slices.Contains(raw.Values(), raw) {
@@ -554,7 +554,7 @@ func syncModeChoice(
 	return d, diags
 }
 
-func filePathIgnored(
+func checkFilePathIgnored(
 	_ string, // workspace.file_path@raw
 	syncModeChoice syncModeDecision,
 	immutable *bool, // experimental.immutable_folder
@@ -745,7 +745,7 @@ func rewriteArtifactDynamicVersion(
 
 // A bundle root in /Workspace/Shared is readable and writable by all workspace users, unless the
 // top-level permissions give CAN_MANAGE to the users group.
-func sharedRootPermissions(
+func checkSharedRootPermissions(
 	workspaceRootPath string, // workspace.root_path
 	bundlePermissions []resources.Permission, // permissions
 ) diag.Diagnostics {
