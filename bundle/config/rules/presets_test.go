@@ -15,14 +15,14 @@ import (
 
 // Development mode disables the deployment lock unless the configuration enables it.
 func TestDevelopmentLockEnabled(t *testing.T) {
-	enabled, set := rewriteDevelopmentLock(t.Context(), false, false, config.Development)
+	enabled, set := setDevelopmentLock(t.Context(), false, false, config.Development)
 	assert.False(t, enabled)
 	assert.True(t, set)
-	enabled, set = rewriteDevelopmentLock(t.Context(), true, true, config.Development)
+	enabled, set = setDevelopmentLock(t.Context(), true, true, config.Development)
 	assert.True(t, enabled)
 	assert.True(t, set)
 	// Outside development an unset lock stays unset.
-	_, set = rewriteDevelopmentLock(t.Context(), false, false, config.Production)
+	_, set = setDevelopmentLock(t.Context(), false, false, config.Production)
 	assert.False(t, set)
 }
 
@@ -42,7 +42,7 @@ func TestDevelopmentTagIsNormalizedPerCloud(t *testing.T) {
 	for _, tcase := range tcases {
 		t.Run(tcase.name, func(t *testing.T) {
 			cloud := tags.ForCloud(&sdkconfig.Config{Host: tcase.host})
-			out := rewriteDevelopmentTags(nil, false, config.Development, user, cloud)
+			out := setDevelopmentTags(nil, config.Development, user, cloud)
 			assert.Equal(t, tcase.expect, out["dev"])
 		})
 	}
@@ -52,7 +52,7 @@ func TestDevelopmentTagIsNormalizedPerCloud(t *testing.T) {
 func TestDevelopmentTagKeepsTheConfiguredValue(t *testing.T) {
 	user := &config.User{ShortName: "lennart"}
 	cloud := tags.ForCloud(&sdkconfig.Config{Host: "https://dbc-XXXXXXXX-YYYY.cloud.databricks.com/"})
-	out := rewriteDevelopmentTags(map[string]string{"custom": "tag", "dev": "foo"}, true, config.Development, user, cloud)
+	out := setDevelopmentTags(map[string]string{"custom": "tag", "dev": "foo"}, config.Development, user, cloud)
 	assert.Equal(t, map[string]string{"custom": "tag", "dev": "foo"}, out)
 }
 
@@ -87,9 +87,9 @@ func TestModelAndExperimentTagsKeepTheirOwnKey(t *testing.T) {
 	preset := []presetTag{{key: "dev", value: "lennart"}}
 	assert.Equal(t,
 		[]ml.ModelTag{{Key: "dev", Value: "mine"}},
-		rewriteModelTags([]ml.ModelTag{{Key: "dev", Value: "mine"}}, true, preset))
-	assert.Equal(t, []ml.ModelTag{{Key: "dev", Value: "lennart"}}, rewriteModelTags(nil, false, preset))
-	assert.Equal(t, []ml.ExperimentTag{{Key: "dev", Value: "lennart"}}, rewriteExperimentTags(nil, false, preset))
+		setModelTags([]ml.ModelTag{{Key: "dev", Value: "mine"}}, preset))
+	assert.Equal(t, []ml.ModelTag{{Key: "dev", Value: "lennart"}}, setModelTags(nil, preset))
+	assert.Equal(t, []ml.ExperimentTag{{Key: "dev", Value: "lennart"}}, setExperimentTags(nil, preset))
 }
 
 // A paused pipeline is not continuous; an unpaused one keeps the value it sets.

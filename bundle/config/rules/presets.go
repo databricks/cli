@@ -28,7 +28,7 @@ import (
 const developmentConcurrentRuns = 4
 
 // Development mode disables the deployment lock unless the configuration enables it.
-func rewriteDevelopmentLock(
+func setDevelopmentLock(
 	ctx context.Context,
 	enabled bool, // bundle.deployment.lock.enabled
 	hasEnabled bool,
@@ -55,9 +55,8 @@ func defaultNamePrefix(
 
 // The dev tag is normalized like the tags of the resources it is added to, so it is set even when
 // the configuration sets no tags at all.
-func rewriteDevelopmentTags(
+func setDevelopmentTags(
 	tags map[string]string, // presets.tags
-	_ bool, // presence
 	mode config.Mode, // bundle.mode
 	user *config.User, // workspace.current_user
 	tagging tags.Cloud, // b.Tagging
@@ -95,7 +94,7 @@ func defaultTriggerPauseStatus(
 }
 
 // Development mode develops pipelines unless the target turns it off.
-func rewritePipelinesDevelopmentPreset(
+func setPipelinesDevelopmentPreset(
 	development bool, // presets.pipelines_development
 	hasDevelopment bool,
 	mode config.Mode, // bundle.mode
@@ -144,18 +143,16 @@ func checkTriggerPauseStatus(
 }
 
 // The prefix goes in front of every name, including an empty one, as the presets always did.
-func rewritePrefixedName(
+func setPrefixedName(
 	name string, // resources.{jobs.*.name, pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
-	_ bool, // presence
 	prefix string, // presets.name_prefix
 ) string {
 	return prefix + name
 }
 
 // Experiments keep their folder: the prefix goes in front of the last element of the name.
-func rewritePrefixedExperimentName(
+func setPrefixedExperimentName(
 	name string, // resources.experiments.*.name
-	_ bool, // presence
 	prefix string, // presets.name_prefix
 ) string {
 	dir := path.Dir(name)
@@ -168,18 +165,16 @@ func rewritePrefixedExperimentName(
 
 // Model serving endpoints and registered models take the prefix normalized to an identifier,
 // as their names are used in URLs and three-level names.
-func rewriteNormalizedPrefixName(
+func setNormalizedPrefixName(
 	name string, // resources.{model_serving_endpoints.*.name, registered_models.*.name}
-	_ bool, // presence
 	prefix string, // presets.name_prefix
 ) string {
 	return normalizePrefix(prefix) + name
 }
 
 // The schema prefix can be turned off with an experimental setting.
-func rewriteSchemaName(
+func setSchemaName(
 	name string, // resources.schemas.*.name
-	_ bool, // presence
 	prefix string, // presets.name_prefix
 	skipPrefix bool, // experimental.skip_name_prefix_for_schema
 ) string {
@@ -190,9 +185,8 @@ func rewriteSchemaName(
 }
 
 // A tag the resource sets itself wins over the preset.
-func rewriteTags(
+func setTags(
 	tags map[string]string, // resources.{jobs.*.tags, pipelines.*.tags}
-	_ bool, // presence
 	presetTags []presetTag,
 ) map[string]string {
 	if len(presetTags) == 0 {
@@ -210,17 +204,15 @@ func rewriteTags(
 }
 
 // Models and experiments have tags as lists, and add a preset tag only when no tag has its key.
-func rewriteModelTags(
+func setModelTags(
 	tags []ml.ModelTag, // resources.models.*.tags
-	_ bool, // presence
 	presetTags []presetTag,
 ) []ml.ModelTag {
 	return addMissingTags(tags, presetTags)
 }
 
-func rewriteExperimentTags(
+func setExperimentTags(
 	tags []ml.ExperimentTag, // resources.experiments.*.tags
-	_ bool, // presence
 	presetTags []presetTag,
 ) []ml.ExperimentTag {
 	return addMissingTags(tags, presetTags)
@@ -245,9 +237,8 @@ func addMissingTags[T ~listTag](list []T, presetTags []presetTag) []T {
 }
 
 // Custom tags of clusters and pools are normalized the way the tags of the workspace are.
-func rewriteCustomTags(
+func setCustomTags(
 	tags map[string]string, // resources.{clusters.*.custom_tags, instance_pools.*.custom_tags}
-	_ bool, // presence
 	presetTags []presetTag,
 	tagging tags.Cloud, // b.Tagging
 ) map[string]string {
@@ -266,7 +257,7 @@ func rewriteCustomTags(
 	return tags
 }
 
-func rewriteWarehouseTags(
+func setWarehouseTags(
 	tags sql.EndpointTags, // resources.sql_warehouses.*.tags
 	hasTags bool,
 	presetTags []presetTag,
@@ -322,9 +313,8 @@ func rewritePausedPipelineContinuous(
 	return continuous
 }
 
-func rewritePipelineDevelopment(
+func setPipelineDevelopment(
 	development bool, // resources.pipelines.*.development
-	_ bool, // presence
 	preset bool, // presets.pipelines_development
 ) bool {
 	return development || preset

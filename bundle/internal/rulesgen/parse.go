@@ -475,6 +475,9 @@ func (r *rule) ownField() error {
 			delete(r.args, p.name)
 		}
 	}
+	if r.kind == kindRewrite && (present || r.ownPresence != "") {
+		return r.errorf("a rewrite runs on a present field only: name it set... to run it always")
+	}
 	switch {
 	case present:
 		r.ownPresence, r.ownStage = first, stage
@@ -505,9 +508,6 @@ func (r *rule) parseResults(results *ast.FieldList) error {
 		r.inPlace = true
 		if n == 1 {
 			r.second = "diag.Diagnostics"
-		}
-		if r.ownPresence != "" {
-			return r.errorf("a rewrite in place runs on a set field only: there is nothing to edit otherwise")
 		}
 		return nil
 	}

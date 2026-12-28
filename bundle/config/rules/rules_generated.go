@@ -45,8 +45,8 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	rawWorkspaceSyncMode := r.Workspace.SyncMode
 	rawWorkspaceWorkspaceId := r.Workspace.WorkspaceID
 
-	// rewrite bundle.deployment.lock.enabled: rewriteDevelopmentLock
-	if v, ok := rewriteDevelopmentLock(ctx, deref(r.Bundle.Deployment.Lock.Enabled), r.Bundle.Deployment.Lock.Enabled != nil, r.Bundle.Mode); ok {
+	// set bundle.deployment.lock.enabled: setDevelopmentLock
+	if v, ok := setDevelopmentLock(ctx, deref(r.Bundle.Deployment.Lock.Enabled), r.Bundle.Deployment.Lock.Enabled != nil, r.Bundle.Mode); ok {
 		r.Bundle.Deployment.Lock.Enabled = new(v)
 	} else {
 		r.Bundle.Deployment.Lock.Enabled = nil
@@ -825,11 +825,11 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
 
-	// rewrite presets.tags: rewriteDevelopmentTags
-	r.Presets.Tags = rewriteDevelopmentTags(r.Presets.Tags, r.Presets.Tags != nil, r.Bundle.Mode, r.Workspace.CurrentUser, b.Tagging)
+	// set presets.tags: setDevelopmentTags
+	r.Presets.Tags = setDevelopmentTags(r.Presets.Tags, r.Bundle.Mode, r.Workspace.CurrentUser, b.Tagging)
 
-	// rewrite presets.pipelines_development: rewritePipelinesDevelopmentPreset
-	if v, ok := rewritePipelinesDevelopmentPreset(deref(r.Presets.PipelinesDevelopment), r.Presets.PipelinesDevelopment != nil, r.Bundle.Mode); ok {
+	// set presets.pipelines_development: setPipelinesDevelopmentPreset
+	if v, ok := setPipelinesDevelopmentPreset(deref(r.Presets.PipelinesDevelopment), r.Presets.PipelinesDevelopment != nil, r.Bundle.Mode); ok {
 		r.Presets.PipelinesDevelopment = new(v)
 	} else {
 		r.Presets.PipelinesDevelopment = nil
@@ -861,13 +861,13 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// rewrite artifacts.*.dynamic_version: rewriteArtifactDynamicVersion
+	// set artifacts.*.dynamic_version: setArtifactDynamicVersion
 	for _, k0 := range slices.Sorted(maps.Keys(r.Artifacts)) {
 		e0 := r.Artifacts[k0]
 		if e0 == nil {
 			continue
 		}
-		if v, ok := rewriteArtifactDynamicVersion(deref(e0.DynamicVersion), e0.DynamicVersion != nil, e0.Type, r.Presets.ArtifactsDynamicVersion); ok {
+		if v, ok := setArtifactDynamicVersion(deref(e0.DynamicVersion), e0.DynamicVersion != nil, e0.Type, r.Presets.ArtifactsDynamicVersion); ok {
 			e0.DynamicVersion = new(v)
 		} else {
 			e0.DynamicVersion = nil
@@ -966,142 +966,142 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	// let presetTags
 	letPresetTags := presetTags(r.Presets.Tags)
 
-	// rewrite resources.jobs.*.name: rewritePrefixedName
+	// set resources.jobs.*.name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.JobSettings.Name = rewritePrefixedName(e0.JobSettings.Name, e0.JobSettings.Name != "", r.Presets.NamePrefix)
+		e0.JobSettings.Name = setPrefixedName(e0.JobSettings.Name, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.pipelines.*.name: rewritePrefixedName
+	// set resources.pipelines.*.name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreatePipeline.Name = rewritePrefixedName(e0.CreatePipeline.Name, e0.CreatePipeline.Name != "", r.Presets.NamePrefix)
+		e0.CreatePipeline.Name = setPrefixedName(e0.CreatePipeline.Name, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.cluster_policies.*.name: rewritePrefixedName
+	// set resources.cluster_policies.*.name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
 		e0 := r.Resources.ClusterPolicies[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreatePolicy.Name = rewritePrefixedName(e0.CreatePolicy.Name, e0.CreatePolicy.Name != "", r.Presets.NamePrefix)
+		e0.CreatePolicy.Name = setPrefixedName(e0.CreatePolicy.Name, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.sql_warehouses.*.name: rewritePrefixedName
+	// set resources.sql_warehouses.*.name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
 		e0 := r.Resources.SqlWarehouses[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateWarehouseRequest.Name = rewritePrefixedName(e0.CreateWarehouseRequest.Name, e0.CreateWarehouseRequest.Name != "", r.Presets.NamePrefix)
+		e0.CreateWarehouseRequest.Name = setPrefixedName(e0.CreateWarehouseRequest.Name, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.models.*.name: rewritePrefixedName
+	// set resources.models.*.name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
 		e0 := r.Resources.Models[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateModelRequest.Name = rewritePrefixedName(e0.CreateModelRequest.Name, e0.CreateModelRequest.Name != "", r.Presets.NamePrefix)
+		e0.CreateModelRequest.Name = setPrefixedName(e0.CreateModelRequest.Name, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.clusters.*.cluster_name: rewritePrefixedName
+	// set resources.clusters.*.cluster_name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
 		e0 := r.Resources.Clusters[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.ClusterSpec.ClusterName = rewritePrefixedName(e0.ClusterSpec.ClusterName, e0.ClusterSpec.ClusterName != "", r.Presets.NamePrefix)
+		e0.ClusterSpec.ClusterName = setPrefixedName(e0.ClusterSpec.ClusterName, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.instance_pools.*.instance_pool_name: rewritePrefixedName
+	// set resources.instance_pools.*.instance_pool_name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
 		e0 := r.Resources.InstancePools[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateInstancePool.InstancePoolName = rewritePrefixedName(e0.CreateInstancePool.InstancePoolName, e0.CreateInstancePool.InstancePoolName != "", r.Presets.NamePrefix)
+		e0.CreateInstancePool.InstancePoolName = setPrefixedName(e0.CreateInstancePool.InstancePoolName, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.alerts.*.display_name: rewritePrefixedName
+	// set resources.alerts.*.display_name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
 		e0 := r.Resources.Alerts[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.AlertV2.DisplayName = rewritePrefixedName(e0.AlertV2.DisplayName, e0.AlertV2.DisplayName != "", r.Presets.NamePrefix)
+		e0.AlertV2.DisplayName = setPrefixedName(e0.AlertV2.DisplayName, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.genie_agents.*.display_name: rewritePrefixedName
+	// set resources.genie_agents.*.display_name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieAgents)) {
 		e0 := r.Resources.GenieAgents[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.GenieAgentConfig.GenieAgent.DisplayName = rewritePrefixedName(e0.GenieAgentConfig.GenieAgent.DisplayName, e0.GenieAgentConfig.GenieAgent.DisplayName != "", r.Presets.NamePrefix)
+		e0.GenieAgentConfig.GenieAgent.DisplayName = setPrefixedName(e0.GenieAgentConfig.GenieAgent.DisplayName, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.zero_ops_agents.*.display_name: rewritePrefixedName
+	// set resources.zero_ops_agents.*.display_name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
 		e0 := r.Resources.ZeroOpsAgents[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = rewritePrefixedName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName != "", r.Presets.NamePrefix)
+		e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = setPrefixedName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.dashboards.*.display_name: rewritePrefixedName
+	// set resources.dashboards.*.display_name: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
 		e0 := r.Resources.Dashboards[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.DashboardConfig.DisplayName = rewritePrefixedName(e0.DashboardConfig.DisplayName, e0.DashboardConfig.DisplayName != "", r.Presets.NamePrefix)
+		e0.DashboardConfig.DisplayName = setPrefixedName(e0.DashboardConfig.DisplayName, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.genie_spaces.*.title: rewritePrefixedName
+	// set resources.genie_spaces.*.title: setPrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
 		e0 := r.Resources.GenieSpaces[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.GenieSpaceConfig.Title = rewritePrefixedName(e0.GenieSpaceConfig.Title, e0.GenieSpaceConfig.Title != "", r.Presets.NamePrefix)
+		e0.GenieSpaceConfig.Title = setPrefixedName(e0.GenieSpaceConfig.Title, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.experiments.*.name: rewritePrefixedExperimentName
+	// set resources.experiments.*.name: setPrefixedExperimentName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
 		e0 := r.Resources.Experiments[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateExperiment.Name = rewritePrefixedExperimentName(e0.CreateExperiment.Name, e0.CreateExperiment.Name != "", r.Presets.NamePrefix)
+		e0.CreateExperiment.Name = setPrefixedExperimentName(e0.CreateExperiment.Name, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.model_serving_endpoints.*.name: rewriteNormalizedPrefixName
+	// set resources.model_serving_endpoints.*.name: setNormalizedPrefixName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
 		e0 := r.Resources.ModelServingEndpoints[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateServingEndpoint.Name = rewriteNormalizedPrefixName(e0.CreateServingEndpoint.Name, e0.CreateServingEndpoint.Name != "", r.Presets.NamePrefix)
+		e0.CreateServingEndpoint.Name = setNormalizedPrefixName(e0.CreateServingEndpoint.Name, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.registered_models.*.name: rewriteNormalizedPrefixName
+	// set resources.registered_models.*.name: setNormalizedPrefixName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
 		e0 := r.Resources.RegisteredModels[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateRegisteredModelRequest.Name = rewriteNormalizedPrefixName(e0.CreateRegisteredModelRequest.Name, e0.CreateRegisteredModelRequest.Name != "", r.Presets.NamePrefix)
+		e0.CreateRegisteredModelRequest.Name = setNormalizedPrefixName(e0.CreateRegisteredModelRequest.Name, r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.schemas.*.name: rewriteSchemaName
+	// set resources.schemas.*.name: setSchemaName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
 		e0 := r.Resources.Schemas[k0]
 		if e0 == nil {
@@ -1111,70 +1111,70 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		if r.Experimental != nil {
 			argSkipPrefix = r.Experimental.SkipNamePrefixForSchema
 		}
-		e0.CreateSchema.Name = rewriteSchemaName(e0.CreateSchema.Name, e0.CreateSchema.Name != "", r.Presets.NamePrefix, deref(argSkipPrefix))
+		e0.CreateSchema.Name = setSchemaName(e0.CreateSchema.Name, r.Presets.NamePrefix, deref(argSkipPrefix))
 	}
 
-	// rewrite resources.jobs.*.tags: rewriteTags
+	// set resources.jobs.*.tags: setTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.JobSettings.Tags = rewriteTags(e0.JobSettings.Tags, e0.JobSettings.Tags != nil, letPresetTags)
+		e0.JobSettings.Tags = setTags(e0.JobSettings.Tags, letPresetTags)
 	}
 
-	// rewrite resources.pipelines.*.tags: rewriteTags
+	// set resources.pipelines.*.tags: setTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreatePipeline.Tags = rewriteTags(e0.CreatePipeline.Tags, e0.CreatePipeline.Tags != nil, letPresetTags)
+		e0.CreatePipeline.Tags = setTags(e0.CreatePipeline.Tags, letPresetTags)
 	}
 
-	// rewrite resources.models.*.tags: rewriteModelTags
+	// set resources.models.*.tags: setModelTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
 		e0 := r.Resources.Models[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateModelRequest.Tags = rewriteModelTags(e0.CreateModelRequest.Tags, e0.CreateModelRequest.Tags != nil, letPresetTags)
+		e0.CreateModelRequest.Tags = setModelTags(e0.CreateModelRequest.Tags, letPresetTags)
 	}
 
-	// rewrite resources.experiments.*.tags: rewriteExperimentTags
+	// set resources.experiments.*.tags: setExperimentTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
 		e0 := r.Resources.Experiments[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateExperiment.Tags = rewriteExperimentTags(e0.CreateExperiment.Tags, e0.CreateExperiment.Tags != nil, letPresetTags)
+		e0.CreateExperiment.Tags = setExperimentTags(e0.CreateExperiment.Tags, letPresetTags)
 	}
 
-	// rewrite resources.clusters.*.custom_tags: rewriteCustomTags
+	// set resources.clusters.*.custom_tags: setCustomTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
 		e0 := r.Resources.Clusters[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.ClusterSpec.CustomTags = rewriteCustomTags(e0.ClusterSpec.CustomTags, e0.ClusterSpec.CustomTags != nil, letPresetTags, b.Tagging)
+		e0.ClusterSpec.CustomTags = setCustomTags(e0.ClusterSpec.CustomTags, letPresetTags, b.Tagging)
 	}
 
-	// rewrite resources.instance_pools.*.custom_tags: rewriteCustomTags
+	// set resources.instance_pools.*.custom_tags: setCustomTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
 		e0 := r.Resources.InstancePools[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateInstancePool.CustomTags = rewriteCustomTags(e0.CreateInstancePool.CustomTags, e0.CreateInstancePool.CustomTags != nil, letPresetTags, b.Tagging)
+		e0.CreateInstancePool.CustomTags = setCustomTags(e0.CreateInstancePool.CustomTags, letPresetTags, b.Tagging)
 	}
 
-	// rewrite resources.sql_warehouses.*.tags: rewriteWarehouseTags
+	// set resources.sql_warehouses.*.tags: setWarehouseTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
 		e0 := r.Resources.SqlWarehouses[k0]
 		if e0 == nil {
 			continue
 		}
-		if v, ok := rewriteWarehouseTags(deref(e0.CreateWarehouseRequest.Tags), e0.CreateWarehouseRequest.Tags != nil, letPresetTags, b.Tagging); ok {
+		if v, ok := setWarehouseTags(deref(e0.CreateWarehouseRequest.Tags), e0.CreateWarehouseRequest.Tags != nil, letPresetTags, b.Tagging); ok {
 			e0.CreateWarehouseRequest.Tags = new(v)
 		} else {
 			e0.CreateWarehouseRequest.Tags = nil
@@ -1256,13 +1256,13 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		}
 	}
 
-	// rewrite resources.pipelines.*.development: rewritePipelineDevelopment
+	// set resources.pipelines.*.development: setPipelineDevelopment
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreatePipeline.Development = rewritePipelineDevelopment(e0.CreatePipeline.Development, e0.CreatePipeline.Development != false, deref(r.Presets.PipelinesDevelopment))
+		e0.CreatePipeline.Development = setPipelineDevelopment(e0.CreatePipeline.Development, deref(r.Presets.PipelinesDevelopment))
 	}
 
 	// default resources.zero_ops_agents.*.pause_status: defaultZeroOpsPauseStatus
