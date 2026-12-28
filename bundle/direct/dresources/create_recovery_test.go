@@ -296,3 +296,16 @@ func TestCreateRecoveryLeavesFoundResourcePending(t *testing.T) {
 	assert.Equal(t, "ep", id)
 	assert.True(t, pending)
 }
+
+// The answers without an error code of their own count as "already exists" for recovery only, not
+// for the framework's wait for a deleting resource that holds the name (see IsAlreadyExists).
+func TestIsAlreadyExistsForRecoveryOnly(t *testing.T) {
+	for _, err := range []*apierr.APIError{
+		{StatusCode: 400, ErrorCode: "BAD_REQUEST", Message: "A project with this resource name already exists in the workspace."},
+		{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "Cluster Policy with name `p` already exists"},
+		{StatusCode: 409, ErrorCode: "RESOURCE_CONFLICT", Message: "another pipeline has the name"},
+	} {
+		assert.True(t, isAlreadyExistsForRecovery(err), err.Message)
+		assert.False(t, IsAlreadyExists(err), err.Message)
+	}
+}

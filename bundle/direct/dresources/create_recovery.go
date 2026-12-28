@@ -129,7 +129,7 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 	// "Already exists" after an attempt the SDK repeated on its own (sdkRepeated), such as one whose
 	// connection was reset while waiting for the response, may be about the resource that attempt
 	// created.
-	sdkRetried := sdkRepeated && IsAlreadyExists(createErr)
+	sdkRetried := sdkRepeated && isAlreadyExistsForRecovery(createErr)
 	if handover == nil && !sdkRetried && !isUncertainCreateError(ctx, createErr) {
 		return "", nil, createErr
 	}
@@ -208,7 +208,7 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 			return failed(known.err), nil
 		}
 		err = UnwrapRetrySafe(err)
-		if !isUncertainCreateError(ctx, err) && !IsAlreadyExists(err) {
+		if !isUncertainCreateError(ctx, err) && !isAlreadyExistsForRecovery(err) {
 			return failed(err), nil
 		}
 		return nil, err
@@ -440,34 +440,40 @@ func (e *recoveryError) Unwrap() []error {
 	return []error{e.cause, e.err}
 }
 
-// IsAlreadyExists reports whether a repeated create request failed because the resource exists.
-// Features, dashboards, vector search endpoints, AI Gateway services (checked for model provider
-// services), Lakebase branches, apps and database instances answer with 409 ALREADY_EXISTS (apps
-// observed on AWS, Azure and GCP, 2026-12; database instances per the backend's
-// CreateDatabaseInstance handler, not observed on a workspace); serving endpoints, Unity Catalog
-// volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; Unity Catalog uses a code per
-// object type, such as CATALOG_ALREADY_EXISTS and SCHEMA_ALREADY_EXISTS, so any code ending in
-// _ALREADY_EXISTS is matched. Lakebase projects, databases and roles answer with 400 BAD_REQUEST,
-// e.g. "A project with this resource name already exists in the workspace."; cluster policies with
-// 400 INVALID_PARAMETER_VALUE, "Cluster Policy with name `NAME` already exists". The API has no
-// error code for it, so match the message. Pipelines answer with 409 RESOURCE_CONFLICT when
-// another pipeline has the name.
-//
-// A match only leads to another lookup and the create-time check, so matching too much cannot take
-// over a resource; matching too little fails a deploy that could have recovered. A code about
-// another object type, such as TABLE_ALREADY_EXISTS for a volume whose name a table holds, is
-// harmless: recovery's lookup does not find the resource, and the repeated create fails with the
-// same error, which is returned.
+// IsAlreadyExists reports whether a create request failed because the resource exists. Features,
+// dashboards, vector search endpoints, AI Gateway services (checked for model provider services),
+// Lakebase branches, apps and database instances answer with 409 ALREADY_EXISTS (apps observed on
+// AWS, Azure and GCP, 2026-12; database instances per the backend's CreateDatabaseInstance handler,
+// not observed on a workspace); serving endpoints, Unity Catalog volumes and registered models with
+// 400 RESOURCE_ALREADY_EXISTS; Unity Catalog uses a code per object type, such as
+// CATALOG_ALREADY_EXISTS and SCHEMA_ALREADY_EXISTS. Any code ending in _ALREADY_EXISTS is matched.
+// One about another object type, such as TABLE_ALREADY_EXISTS for a volume whose name a table
+// holds, is harmless: recovery's lookup does not find the resource, and the repeated create fails
+// with the same error, which is returned.
 func IsAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && strings.HasSuffix(apiErr.ErrorCode, "_ALREADY_EXISTS")
+}
+
+// isAlreadyExistsForRecovery is IsAlreadyExists, for create recovery only, also matching the
+// answers that have no error code of their own. Lakebase projects, databases and roles answer a
+// taken name with 400 BAD_REQUEST, e.g. "A project with this resource name already exists in the
+// workspace."; cluster policies with 400 INVALID_PARAMETER_VALUE, "Cluster Policy with name `NAME`
+// already exists", so the message is matched. Pipelines answer with 409 RESOURCE_CONFLICT when
+// another pipeline has the name. A match only leads to another lookup and the create-time check,
+// so matching too much cannot take over a resource; matching too little fails a deploy that could
+// have recovered. They stay out of IsAlreadyExists, which also decides whether the framework
+// waits for a deleting resource that holds the name and repeats the create.
+func isAlreadyExistsForRecovery(err error) bool {
+	if IsAlreadyExists(err) {
+		return true
+	}
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	if !ok {
 		return false
-	}
-	if strings.HasSuffix(apiErr.ErrorCode, "_ALREADY_EXISTS") {
-		return true
 	}
 	if apiErr.ErrorCode == "RESOURCE_CONFLICT" {
 		return apiErr.StatusCode == http.StatusConflict
