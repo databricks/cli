@@ -1,7 +1,7 @@
 # Configuration rules
 
-A rule is a Go function in this package. Its name or its result says what kind of rule it is,
-and the comment after each parameter says what the parameter reads. There is no rule order:
+A rule is a Go function in this package. Its name says what kind of rule it is, and the comment
+after each parameter says what the parameter reads. There is no rule order:
 `./task generate-rules` (`bundle/internal/rulesgen`) orders the calls by what each rule reads and
 writes `rules_generated.go`. The generator fails on a path that is not in the configuration, on
 a parameter it cannot bind, and on a cycle.
@@ -62,7 +62,7 @@ presets, `resources.go` for the other rules of resources.
 | `default…` | when the field is not set | `T`, or `T, diag.Diagnostics` |
 | `rewrite…` | when the field is present | `T`, or `T, bool` (false: not set), or `T, diag.Diagnostics`; none, to edit the field in place through a pointer |
 | `set…` | always: the field is the CLI's | as for a rewrite |
-| returns only `diag.Diagnostics`, and no code of the package calls it | a check: when the field is present | `diag.Diagnostics` |
+| `check…` | when the field is present | `diag.Diagnostics` |
 | `//spec:output <Bundle field> [<path>]` | once, or for each entry of the path; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
 
 The field of a default, a rewrite, a set or a check is the path in the comment of its first
@@ -80,7 +80,7 @@ A pointer says nothing about when a rule runs. A `*T` field read into a `T` para
 the zero value for nil, and a `T` result for a `*T` field is stored as a pointer: `(T, false)`
 leaves it unset. A rewrite in place takes a pointer because it edits the field.
 
-A function that no comment names a kind and that a rule names as a parameter is a let or an
+A function whose name gives it no kind and that a rule names as a parameter is a let or an
 effect, named by the function and computed once for the rules that need it. One that returns
 `T, error` is an effect (see Effects); one that returns `T` or `T, diag.Diagnostics` is a let. Its
 parameters are bound like a rule's. A function named like a field (`presets`) is an error: rename
