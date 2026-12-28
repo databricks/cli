@@ -1,0 +1,1 @@
+Badness = "bundle generate writes a resource key that YAML reads as a number (a job named 2024) without quotes, so the next bundle command fails with 'invalid key tag: !!int', and writes a description \"null\" as YAML null. Expected: both are quoted and read back as the strings they were."
