@@ -1,3 +1,6 @@
+RecordRequests = true
+Ignore = ["expired-home"]
+
 # The SDK occasionally probes host reachability with a HEAD request; stub it so
 # the test is deterministic.
 [[Server]]
@@ -16,3 +19,8 @@ Response.Body = '''
   ]
 }
 '''
+
+[[Server]]
+Pattern = "POST /oidc/v1/token"
+Response.StatusCode = 400
+Response.Body = '{"error":"invalid_grant","error_description":"Refresh token is invalid"}'

@@ -459,7 +459,20 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 
 	if !cmdctx.HasWorkspaceClient(cmd.Context()) {
 		if err := root.MustWorkspaceClient(cmd, args); err != nil {
-			cmd.PrintErrf("Warning: couldn't resolve a workspace to list accelerator types: %v\n", err)
+			const workspaceWarning = "Warning: couldn't resolve a workspace to list available accelerator types."
+			switch {
+			case u2m.NeedsLogin(err):
+				login := "databricks auth login"
+				profile := cmdctx.ConfigUsed(cmd.Context()).Profile
+				if quoted, ok := shellquote.Arg(runtime.GOOS, profile); profile != "" && ok {
+					login += " --profile " + quoted
+				}
+				cmd.PrintErrf("%s To sign in, run `%s`.\n", workspaceWarning, login)
+			case errors.Is(err, config.ErrCannotConfigureDefault):
+				cmd.PrintErrln(workspaceWarning, "Sign in with `databricks auth login` or select an authenticated profile with -p <profile>.")
+			case !errors.Is(err, root.ErrAlreadyPrinted):
+				cmd.PrintErrln(workspaceWarning, "Check your workspace profile or connection.")
+			}
 			return nil
 		}
 	}

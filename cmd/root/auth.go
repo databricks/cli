@@ -455,6 +455,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 		if w != nil {
 			cfg = w.Config
 		}
+		cmd.SetContext(cmdctx.SetConfigUsed(ctx, cfg))
 		return renderError(ctx, cfg, err)
 	}
 

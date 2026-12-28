@@ -28,6 +28,25 @@ title "leaf field"
 trace $CLI air run -h config.compute.accelerator_type
 trace $CLI air run -h config.compute.num_accelerators
 
+title "accelerator help without a workspace"
+trace env -u DATABRICKS_HOST -u DATABRICKS_TOKEN -u DATABRICKS_CONFIG_PROFILE DATABRICKS_CONFIG_FILE=offline.databrickscfg $CLI air run -h config.compute.accelerator_type > help.stdout 2> help.stderr
+cat help.stderr
+contains.py 'config.compute.accelerator_type' '!Warning:' < help.stdout
+
+title "accelerator help with an expired workspace login"
+envsubst '$DATABRICKS_HOST' < expired.databrickscfg.tmpl > expired.databrickscfg
+(
+    sethome ./expired-home
+    mkdir -p "$HOME/.databricks"
+    cp expired-token-cache.json "$HOME/.databricks/token-cache.json"
+    trace env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_AUTH_STORAGE=plaintext DATABRICKS_CONFIG_FILE=expired.databrickscfg $CLI air run -h config.compute.accelerator_type -p expired-workspace > help.stdout 2> help.stderr
+)
+cat help.stderr
+contains.py 'config.compute.accelerator_type' '!Warning:' < help.stdout
+print_requests.py --summary //oidc/v1/token | contains.py 'POST /oidc/v1/token'
+
+rm -f help.stdout help.stderr expired.databrickscfg
+
 title "code source fields"
 trace $CLI air run -h config.code_source
 

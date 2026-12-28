@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "tokens": {
+    "expired-workspace": {
+      "access_token": "synthetic-access-token",
+      "token_type": "Bearer",
+      "refresh_token": "synthetic-refresh-token",
+      "expiry": "2020-01-01T00:00:00Z"
+    }
+  }
+}
