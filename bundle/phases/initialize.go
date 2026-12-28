@@ -139,9 +139,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
 		validate.PostgresDataApiSettings(),
 
-		// Reject invalid job_runs.lifecycle.triggers (empty, false, prevent_destroy).
-		mutator.ValidateJobRunTriggers(),
-
 		// Reads (dynamic): * (strings) (searches for ${resources.*} references)
 		// Errors when a cross-resource reference points to a Terraform-only field
 		// with no DABs equivalent.
