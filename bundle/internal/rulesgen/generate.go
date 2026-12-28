@@ -21,8 +21,6 @@ import (
 // binding is where the value of a parameter comes from.
 type binding struct {
 	ctx, key, path, location bool
-	// written: the rule's field has a location of its own, so a file (or Python) wrote it.
-	written bool
 	// bundle is the *bundle.Bundle itself, for an effect; bundleField a field of it.
 	bundle      bool
 	bundleField string
@@ -50,6 +48,10 @@ type binding struct {
 	// reference: the ${...} written in place of the rule's field, which a field that is not a
 	// string keeps apart.
 	reference bool
+	// deref: a *T field read into a T, the zero value when it is nil.
+	deref bool
+	// literal: the expression passed as it is: the zero value for a default's _ parameter.
+	literal string
 }
 
 type node struct {
@@ -434,8 +436,43 @@ func (g *generator) bindInline(gr *group, n *node, er *rule) (*node, []*node, er
 }
 
 func (g *generator) bindParam(n *node, p param) (binding, error) {
+	b, err := g.bindParamOnly(n, p)
+	// A *T field read into a T is its value, the zero value when it is nil.
+	if err == nil && b.field != nil && !b.present && !b.addr && !b.refText && b.field.typ.Kind() == reflect.Pointer && !strings.HasPrefix(p.typ, "*") && p.typ != "any" {
+		b.deref = true
+	}
+	return b, err
+}
+
+func (g *generator) bindParamOnly(n *node, p param) (binding, error) {
 	r := n.rule
 	switch {
+	case p.name != r.own && p.name != r.ownPresence && r.args[p.name] == "" && (p.name == "value" || p.name == "valuePresent" || p.name == "written" || strings.HasSuffix(p.name, "Present")):
+		return binding{}, fmt.Errorf("parameter %s: name what it reads in a comment after it", p.name)
+	case p.name == "_" && r.own == "_":
+		return binding{literal: g.zero(n.target.typ)}, nil
+	case (p.name == r.own || p.name == r.ownPresence) && r.ownStage != "":
+		// A check of its field as written, or as defaulted: as a comment of value@<stage>.
+		own, presence := r.own, r.ownPresence
+		source := "value@" + r.ownStage
+		if p.name == presence {
+			source = "presence(" + source + ")"
+		}
+		p.name, r.own, r.ownPresence, r.args[ownArg] = ownArg, "", "", source
+		b, err := g.bindParamOnly(n, p)
+		r.own, r.ownPresence = own, presence
+		delete(r.args, ownArg)
+		return b, err
+	case p.name == r.own || p.name == r.ownPresence:
+		present := p.name == r.ownPresence
+		if r.kind != kindRewrite && r.kind != kindSet && r.kind != kindCheck && !present {
+			return binding{}, fmt.Errorf("%s is only defined for a rewrite, a set and a check", p.name)
+		}
+		b := binding{field: n.target, present: present}
+		if r.kind != kindCheck {
+			b.stage = stageDefaulted
+		}
+		return g.ownBinding(n, p, b)
 	case p.name == "ctx":
 		return binding{ctx: true}, nil
 	case p.name == "b":
@@ -452,11 +489,6 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 			return binding{keyName: n.target.segs[len(n.target.segs)-1]}, nil
 		}
 		return binding{key: true}, nil
-	case p.name == "written":
-		if n.target == nil {
-			return binding{}, errors.New("written is only defined for a rule on a field")
-		}
-		return binding{written: true}, nil
 	case p.name == "reference":
 		if n.target == nil {
 			return binding{}, errors.New("reference is only defined for a rule on a field")
@@ -468,40 +500,17 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 		}
 		g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
 		return binding{path: p.name == "path", location: p.name == "location"}, nil
-	case p.name == "value" || p.name == "valuePresent":
-		if r.kind != kindRewrite && r.kind != kindSet && r.kind != kindCheck {
-			return binding{}, fmt.Errorf("%s is only defined for a rewrite, a set and a check", p.name)
-		}
-		b := binding{field: n.target, present: p.name == "valuePresent"}
-		if r.kind != kindCheck {
-			b.stage = stageDefaulted
-		}
-		if r.inPlace && n.target.typ.Kind() != reflect.Pointer {
-			if !strings.HasPrefix(p.typ, "*") {
-				return binding{}, errors.New("a rewrite in place takes a pointer to its field")
-			}
-			if steps := n.target.steps; steps[len(steps)-1].field == "" && !steps[len(steps)-1].list {
-				return binding{}, errors.New("a rewrite in place of a map entry needs pointers in the map")
-			}
-			b.addr = true
-		}
-		// A rewrite in place may take a struct the field's type embeds: the cluster spec of a cluster.
-		if r.inPlace {
-			t := n.target.typ
-			if t.Kind() == reflect.Pointer {
-				t = t.Elem()
-			}
-			if t.Kind() == reflect.Struct && "*"+typeName(t) != p.typ {
-				for f := range t.Fields() {
-					if f.Anonymous && "*"+typeName(f.Type) == p.typ {
-						b.embed, b.addr = f.Name, true
-					}
-				}
-			}
-		}
-		return b, nil
+
 	case r.args[p.name] != "":
-		target, stage, _ := strings.Cut(r.args[p.name], "@")
+		source := r.args[p.name]
+		inner, present := strings.CutPrefix(source, "presence(")
+		if present {
+			if p.typ != "bool" {
+				return binding{}, fmt.Errorf("%s is a presence: it is a bool", p.name)
+			}
+			source = strings.TrimSuffix(inner, ")")
+		}
+		target, stage, _ := strings.Cut(source, "@")
 		if field, ok := strings.CutPrefix(target, "b."); ok {
 			return binding{bundleField: field}, nil
 		}
@@ -525,33 +534,48 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 		if stage != stageFinal && stage != stageDefaulted && stage != stageRaw {
 			return binding{}, fmt.Errorf("unknown stage @%s", stage)
 		}
-		b := binding{field: f, stage: stage}
-		b.refText = stage == stageRaw && p.typ == "string" && f.typ.Kind() != reflect.String
-		// A <x>Present parameter without an x is whether the path is set.
-		if base, ok := strings.CutSuffix(p.name, "Present"); ok && p.typ == "bool" && !r.has(base) {
-			b.present, b.refText = true, false
-		}
+		b := binding{field: f, stage: stage, present: present}
+		b.refText = !present && stage == stageRaw && p.typ == "string" && f.typ.Kind() != reflect.String
 		return b, nil
 	case g.named[p.name] != nil && g.named[p.name].kind == kindLet:
 		return binding{let: p.name}, nil
 	case g.named[p.name] != nil:
 		return binding{effect: p.name, lazy: strings.HasPrefix(p.typ, "func(")}, nil
-	case strings.HasSuffix(p.name, "Present") && r.has(strings.TrimSuffix(p.name, "Present")):
-		base := strings.TrimSuffix(p.name, "Present")
-		idx := slices.IndexFunc(r.params, func(q param) bool { return q.name == base })
-		if idx >= len(n.args) || n.args[idx].field == nil {
-			return binding{}, fmt.Errorf("%s must follow %s, a parameter bound to a field", p.name, base)
-		}
-		b := n.args[idx]
-		b.present = true
-		return b, nil
 	default:
-		paths := g.schema.byName[strings.ToUpper(p.name[:1])+p.name[1:]]
-		if len(paths) != 1 {
-			return binding{}, fmt.Errorf("parameter %s names no single configuration field (%d match); use //spec:arg", p.name, len(paths))
-		}
-		return binding{field: g.schema.byPath[paths[0]]}, nil
+		return binding{}, fmt.Errorf("parameter %s names nothing: add a comment after it with what it reads", p.name)
 	}
+}
+
+// ownArg is the name a check's own field is bound under when it reads a stage of it.
+const ownArg = "\x00own"
+
+// ownBinding finishes the binding of a rule's own field: a rewrite in place takes its address.
+func (g *generator) ownBinding(n *node, p param, b binding) (binding, error) {
+	r := n.rule
+	if r.inPlace && n.target.typ.Kind() != reflect.Pointer {
+		if !strings.HasPrefix(p.typ, "*") {
+			return binding{}, errors.New("a rewrite in place takes a pointer to its field")
+		}
+		if steps := n.target.steps; steps[len(steps)-1].field == "" && !steps[len(steps)-1].list {
+			return binding{}, errors.New("a rewrite in place of a map entry needs pointers in the map")
+		}
+		b.addr = true
+	}
+	// A rewrite in place may take a struct the field's type embeds: the cluster spec of a cluster.
+	if r.inPlace {
+		t := n.target.typ
+		if t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		if t.Kind() == reflect.Struct && "*"+typeName(t) != p.typ {
+			for f := range t.Fields() {
+				if f.Anonymous && "*"+typeName(f.Type) == p.typ {
+					b.embed, b.addr = f.Name, true
+				}
+			}
+		}
+	}
+	return b, nil
 }
 
 func hasWildcard(f *configField) bool {
@@ -851,6 +875,10 @@ func (g *generator) sureToRun(c *node, effect string) (string, bool) {
 			conds = append(conds, expr+" == "+g.zero(c.target.typ))
 		case c.rule.kind == kindRewrite && c.rule.inPlace:
 			return "", false
+		case (c.rule.kind == kindCheck || c.rule.kind == kindRewrite) && c.rule.ownPresence == "":
+			if gate := g.presentExpr(c.target, expr, nil); gate != "true" {
+				conds = append(conds, gate)
+			}
 		case c.rule.kind == kindCheck, c.rule.kind == kindSet, c.rule.kind == kindRewrite:
 		}
 	}
@@ -938,11 +966,11 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 	case kindDefault:
 		line(w, "if %s == %s {", target, g.zero(n.target.typ))
 		w.WriteString(a.effects)
-		g.assign(w, target, call, r.second, n.target.typ)
+		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target))
 		line(w, "}")
 	case kindSet:
 		w.WriteString(a.effects)
-		g.assign(w, target, call, r.second, n.target.typ)
+		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target))
 	case kindRewrite:
 		if r.inPlace {
 			// A struct held by value is always there (and need not be comparable): the rule runs on it
@@ -961,10 +989,19 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 				line(w, "}")
 			}
 		} else {
-			// A rewrite that returns its value runs whether the field is set or not: value is then
-			// the zero value.
+			// A rewrite runs on a present field, unless it asks for presence(<its field>).
+			gate := ""
+			if r.ownPresence == "" {
+				gate = g.presentExpr(n.target, target, loops)
+			}
+			if gate != "" && gate != "true" {
+				line(w, "if %s {", gate)
+			}
 			w.WriteString(a.effects)
-			g.assign(w, target, call, r.second, n.target.typ)
+			g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target))
+			if gate != "" && gate != "true" {
+				line(w, "}")
+			}
 		}
 	case kindCheck:
 		w.WriteString(a.effects)
@@ -978,7 +1015,18 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 			if r.exact {
 				place = "placeAtExact"
 			}
+			// A check runs on a present field, unless it asks for presence(<its field>).
+			gate := "true"
+			if r.ownPresence == "" {
+				gate = g.presentExpr(n.target, target, loops)
+			}
+			if gate != "true" {
+				line(w, "if %s {", gate)
+			}
 			line(w, "if d := %s; len(d) > 0 {\ndiags = diags.Extend(%s(r, %s, d))\n}", call, place, g.pathExpr(n.target, loops))
+			if gate != "true" {
+				line(w, "}")
+			}
 		}
 	case kindOutput:
 		w.WriteString(a.effects)
@@ -1061,8 +1109,8 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			out[i] = g.pathExpr(n.target, loops)
 		case b.location:
 			out[i] = "r.GetLocationOf(" + g.pathExpr(n.target, loops) + ")"
-		case b.written:
-			out[i] = "len(r.GetLocationsOfExact(" + g.pathExpr(n.target, loops) + ")) > 0"
+		case b.literal != "":
+			out[i] = b.literal
 		case b.let != "":
 			out[i] = namedVar(g.named[b.let])
 		case b.inline != nil:
@@ -1114,11 +1162,23 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			out[i] = expr
 		}
 		if b.present {
-			out[i] += " != " + g.zero(b.field.typ)
+			out[i] = g.presentExpr(b.field, out[i], loops)
+		}
+		if b.deref {
+			out[i] = "deref(" + out[i] + ")"
 		}
 	}
 	// All effects of the call start before the first wait, so that they run at the same time.
 	return callArgs{exprs: out, prelude: prelude.String(), effects: starts.String() + gets.String()}
+}
+
+// presentExpr is whether field f, read as expr, is present: not the zero value of its type (a
+// pointer to false is present). A struct held by value is always there.
+func (g *generator) presentExpr(f *configField, expr string, _ []loop) string {
+	if f.typ.Kind() == reflect.Struct {
+		return "true"
+	}
+	return expr + " != " + g.zero(f.typ)
 }
 
 // access is the expression of f from the innermost loop that holds it, and the pointers on the
@@ -1161,15 +1221,26 @@ func (g *generator) pathExpr(f *configField, loops []loop) string {
 	return "structpath.NewPath(nil, " + strings.Join(parts, ", ") + ")"
 }
 
-func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ reflect.Type) {
-	switch second {
-	case "":
-		line(w, "%s = %s", target, call)
-	case "bool":
-		line(w, "if v, ok := %s; ok {\n%s = v\n} else {\n%s = %s\n}", call, target, target, g.zero(typ))
-	case "diag.Diagnostics":
-		line(w, "v, d := %s\ndiags = diags.Extend(located(r, d))\nif d.HasError() {\nreturn diags\n}\n%s = v", call, target)
+func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ reflect.Type, wrap bool) {
+	v := "v"
+	if wrap {
+		v = "new(v)"
 	}
+	switch {
+	case second == "" && wrap:
+		line(w, "%s = new(%s)", target, call)
+	case second == "":
+		line(w, "%s = %s", target, call)
+	case second == "bool":
+		line(w, "if v, ok := %s; ok {\n%s = %s\n} else {\n%s = %s\n}", call, target, v, target, g.zero(typ))
+	case second == "diag.Diagnostics":
+		line(w, "v, d := %s\ndiags = diags.Extend(located(r, d))\nif d.HasError() {\nreturn diags\n}\n%s = %s", call, target, v)
+	}
+}
+
+// wraps reports whether a rule returns a T for a *T field: the field gets a pointer to it.
+func (g *generator) wraps(r *rule, f *configField) bool {
+	return f.typ.Kind() == reflect.Pointer && !strings.HasPrefix(r.result, "*") && r.result != "any"
 }
 
 // wrapComment makes text a // comment of lines up to 100 characters.

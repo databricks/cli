@@ -14,7 +14,7 @@ import (
 // Without an instance pool, the driver pool is cleared: the driver uses a pool only with the workers.
 func TestInstancePoolFixupsWithoutPoolClearsDriverPool(t *testing.T) {
 	c := &compute.ClusterSpec{DriverInstancePoolId: "driver-pool", NodeTypeId: "i3.xlarge"}
-	instancePoolFixups(c)
+	rewriteInstancePool(c)
 	assert.Empty(t, c.DriverInstancePoolId)
 	assert.Equal(t, "i3.xlarge", c.NodeTypeId)
 }
@@ -28,7 +28,7 @@ func TestInstancePoolFixupsResetsAzureAndGcpAttributes(t *testing.T) {
 		AzureAttributes:   &compute.AzureAttributes{Availability: compute.AzureAvailabilityOnDemandAzure},
 		GcpAttributes:     &compute.GcpAttributes{GoogleServiceAccount: "sa", ZoneId: "us-central1-a"},
 	}
-	instancePoolFixups(c)
+	rewriteInstancePool(c)
 	assert.Equal(t, &compute.AzureAttributes{}, c.AzureAttributes)
 	assert.Equal(t, &compute.GcpAttributes{GoogleServiceAccount: "sa"}, c.GcpAttributes)
 	assert.False(t, c.EnableElasticDisk)
@@ -37,11 +37,11 @@ func TestInstancePoolFixupsResetsAzureAndGcpAttributes(t *testing.T) {
 // Only job clusters get the workers forced: a task's cluster is sent as it is written.
 func TestTaskAndJobClusterFixupsDifferInNumWorkers(t *testing.T) {
 	task := &compute.ClusterSpec{}
-	instancePoolFixups(task)
+	rewriteInstancePool(task)
 	assert.NotContains(t, task.ForceSendFields, "NumWorkers")
 
 	jobCluster := &compute.ClusterSpec{}
-	jobClusterFixups(jobCluster)
+	rewriteJobCluster(jobCluster)
 	assert.Equal(t, []string{"NumWorkers"}, jobCluster.ForceSendFields)
 }
 
@@ -59,7 +59,7 @@ func TestJobClusterNumWorkers(t *testing.T) {
 	for _, tcase := range tcases {
 		t.Run(tcase.name, func(t *testing.T) {
 			c := tcase.spec
-			jobClusterFixups(&c)
+			rewriteJobCluster(&c)
 			assert.Equal(t, tcase.expect, c.ForceSendFields)
 		})
 	}
@@ -82,7 +82,7 @@ func TestServedModelsToEntitiesLeavesBothSetUnchanged(t *testing.T) {
 		ServedModels:   []serving.ServedModelInput{{ModelName: "m"}},
 		ServedEntities: []serving.ServedEntityInput{{EntityName: "e"}},
 	}
-	servedModelsToEntities(value)
+	rewriteServedModelsToEntities(value)
 	assert.Len(t, value.ServedModels, 1)
 	assert.Len(t, value.ServedEntities, 1)
 }
@@ -100,7 +100,7 @@ func TestOverrideTaskCompute(t *testing.T) {
 		{ForEachTask: &jobs.ForEachTask{Task: jobs.Task{JobClusterKey: "key"}}},
 	}
 	for i := range tasks {
-		overrideTaskCompute(&tasks[i], "new")
+		rewriteTaskCompute(&tasks[i], "new")
 	}
 	for i := range 4 {
 		assert.Equal(t, jobs.Task{ExistingClusterId: "new"}, tasks[i])
