@@ -8,11 +8,15 @@ a parameter it cannot bind, and on a cycle.
 
 ```go
 func defaultRootPath(
-	_ string, // workspace.root_path
 	bundleName string, // bundle.name
 	bundleTarget string, // bundle.target
-) (string, diag.Diagnostics)
+) (
+	rootPath string, // workspace.root_path
+	diags diag.Diagnostics,
+)
 ```
+
+Parameters are what a rule reads, results what it writes.
 
 ## Stages
 
@@ -65,10 +69,15 @@ presets, `resources.go` for the other rules of resources.
 | `check…` | when the field is present | `diag.Diagnostics` |
 | `//spec:output <Bundle field> [<path>]` | once, or for each entry of the path; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
 
-The field of a default, a rewrite, a set or a check is the path in the comment of its first
-parameter (after `ctx`); that parameter is the field's value. A default's is always unset, so it is
-`_`. A check whose first parameter names no path (a let, an effect, `env.X`) runs once, and its
-diagnostics stay as they are; the diagnostics of a check on a field are at that field.
+A default, a rewrite or a set names the field it writes in the comment after its result, on a line
+of its own. A parameter with the same path is the field's value before the rule: a rewrite or a set
+may read it, a default may not (its field is unset). A second `bool` result is named `present`:
+false leaves the field unset; a second `diag.Diagnostics` result is the rule's diagnostics.
+
+A check, and a rewrite that edits its field in place (no result, a pointer to the field), name the
+field in the comment of their first parameter (after `ctx`), which is the field's value. A check
+whose first parameter names no path (a let, an effect, `env.X`) runs once, and its diagnostics
+stay as they are; the diagnostics of a check on a field are at that field.
 
 A field is present when it is set: not the zero value of its type (a pointer to `false` is
 present, a `false` bool is not). A rewrite and a check run on a present field only; a set always

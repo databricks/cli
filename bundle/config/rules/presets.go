@@ -33,7 +33,10 @@ func setDevelopmentLock(
 	enabled bool, // bundle.deployment.lock.enabled
 	hasEnabled bool,
 	mode config.Mode, // bundle.mode
-) (bool, bool) {
+) (
+	lockEnabled bool, // bundle.deployment.lock.enabled
+	present bool,
+) {
 	if mode != config.Development || enabled {
 		return enabled, hasEnabled
 	}
@@ -43,10 +46,11 @@ func setDevelopmentLock(
 
 // The name prefix carries the short name of the current user, so that developers do not collide.
 func defaultNamePrefix(
-	_ string, // presets.name_prefix
 	mode config.Mode, // bundle.mode
 	user *config.User, // workspace.current_user
-) string {
+) (
+	namePrefix string, // presets.name_prefix
+) {
 	if mode != config.Development {
 		return ""
 	}
@@ -60,7 +64,9 @@ func setDevelopmentTags(
 	mode config.Mode, // bundle.mode
 	user *config.User, // workspace.current_user
 	tagging tags.Cloud, // b.Tagging
-) map[string]string {
+) (
+	developmentTags map[string]string, // presets.tags
+) {
 	if mode != config.Development {
 		return tags
 	}
@@ -74,9 +80,10 @@ func setDevelopmentTags(
 }
 
 func defaultJobsMaxConcurrentRuns(
-	_ int, // presets.jobs_max_concurrent_runs
 	mode config.Mode, // bundle.mode
-) int {
+) (
+	jobsMaxConcurrentRuns int, // presets.jobs_max_concurrent_runs
+) {
 	if mode != config.Development {
 		return 0
 	}
@@ -84,9 +91,10 @@ func defaultJobsMaxConcurrentRuns(
 }
 
 func defaultTriggerPauseStatus(
-	_ string, // presets.trigger_pause_status
 	mode config.Mode, // bundle.mode
-) string {
+) (
+	triggerPauseStatus string, // presets.trigger_pause_status
+) {
 	if mode != config.Development {
 		return ""
 	}
@@ -98,7 +106,10 @@ func setPipelinesDevelopmentPreset(
 	development bool, // presets.pipelines_development
 	hasDevelopment bool,
 	mode config.Mode, // bundle.mode
-) (bool, bool) {
+) (
+	pipelinesDevelopment bool, // presets.pipelines_development
+	present bool,
+) {
 	if mode != config.Development || hasDevelopment && !development {
 		return development, hasDevelopment
 	}
@@ -146,7 +157,9 @@ func checkTriggerPauseStatus(
 func setPrefixedName(
 	name string, // resources.{jobs.*.name, pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
 	prefix string, // presets.name_prefix
-) string {
+) (
+	prefixedName string, // resources.{jobs.*.name, pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
+) {
 	return prefix + name
 }
 
@@ -154,7 +167,9 @@ func setPrefixedName(
 func setPrefixedExperimentName(
 	name string, // resources.experiments.*.name
 	prefix string, // presets.name_prefix
-) string {
+) (
+	prefixedExperimentName string, // resources.experiments.*.name
+) {
 	dir := path.Dir(name)
 	base := path.Base(name)
 	if dir == "." {
@@ -168,7 +183,9 @@ func setPrefixedExperimentName(
 func setNormalizedPrefixName(
 	name string, // resources.{model_serving_endpoints.*.name, registered_models.*.name}
 	prefix string, // presets.name_prefix
-) string {
+) (
+	normalizedPrefixName string, // resources.{model_serving_endpoints.*.name, registered_models.*.name}
+) {
 	return normalizePrefix(prefix) + name
 }
 
@@ -177,7 +194,9 @@ func setSchemaName(
 	name string, // resources.schemas.*.name
 	prefix string, // presets.name_prefix
 	skipPrefix bool, // experimental.skip_name_prefix_for_schema
-) string {
+) (
+	schemaName string, // resources.schemas.*.name
+) {
 	if skipPrefix {
 		return name
 	}
@@ -188,7 +207,9 @@ func setSchemaName(
 func setTags(
 	tags map[string]string, // resources.{jobs.*.tags, pipelines.*.tags}
 	presetTags []presetTag,
-) map[string]string {
+) (
+	merged map[string]string, // resources.{jobs.*.tags, pipelines.*.tags}
+) {
 	if len(presetTags) == 0 {
 		return tags
 	}
@@ -207,14 +228,18 @@ func setTags(
 func setModelTags(
 	tags []ml.ModelTag, // resources.models.*.tags
 	presetTags []presetTag,
-) []ml.ModelTag {
+) (
+	modelTags []ml.ModelTag, // resources.models.*.tags
+) {
 	return addMissingTags(tags, presetTags)
 }
 
 func setExperimentTags(
 	tags []ml.ExperimentTag, // resources.experiments.*.tags
 	presetTags []presetTag,
-) []ml.ExperimentTag {
+) (
+	experimentTags []ml.ExperimentTag, // resources.experiments.*.tags
+) {
 	return addMissingTags(tags, presetTags)
 }
 
@@ -241,7 +266,9 @@ func setCustomTags(
 	tags map[string]string, // resources.{clusters.*.custom_tags, instance_pools.*.custom_tags}
 	presetTags []presetTag,
 	tagging tags.Cloud, // b.Tagging
-) map[string]string {
+) (
+	customTags map[string]string, // resources.{clusters.*.custom_tags, instance_pools.*.custom_tags}
+) {
 	if len(presetTags) == 0 {
 		return tags
 	}
@@ -262,7 +289,10 @@ func setWarehouseTags(
 	hasTags bool,
 	presetTags []presetTag,
 	tagging tags.Cloud, // b.Tagging
-) (sql.EndpointTags, bool) {
+) (
+	warehouseTags sql.EndpointTags, // resources.sql_warehouses.*.tags
+	present bool,
+) {
 	if len(presetTags) == 0 {
 		return tags, hasTags
 	}
@@ -288,16 +318,18 @@ func presetPauseStatus[T ~string](triggerPauseStatus string, paused, unpaused T)
 }
 
 func defaultJobPauseStatus(
-	_ jobs.PauseStatus, // resources.jobs.*.{schedule.pause_status, continuous.pause_status, trigger.pause_status, triggers[*].pause_status}
 	status string, // presets.trigger_pause_status
-) jobs.PauseStatus {
+) (
+	jobPauseStatus jobs.PauseStatus, // resources.jobs.*.{schedule.pause_status, continuous.pause_status, trigger.pause_status, triggers[*].pause_status}
+) {
 	return presetPauseStatus(status, jobs.PauseStatusPaused, jobs.PauseStatusUnpaused)
 }
 
 func defaultJobMaxConcurrentRuns(
-	_ int, // resources.jobs.*.max_concurrent_runs
 	maxRuns int, // presets.jobs_max_concurrent_runs
-) int {
+) (
+	jobMaxConcurrentRuns int, // resources.jobs.*.max_concurrent_runs
+) {
 	return maxRuns
 }
 
@@ -306,7 +338,9 @@ func defaultJobMaxConcurrentRuns(
 func rewritePausedPipelineContinuous(
 	continuous bool, // resources.pipelines.*.continuous
 	status string, // presets.trigger_pause_status
-) bool {
+) (
+	pausedPipelineContinuous bool, // resources.pipelines.*.continuous
+) {
 	if status == config.Paused {
 		return false
 	}
@@ -316,14 +350,17 @@ func rewritePausedPipelineContinuous(
 func setPipelineDevelopment(
 	development bool, // resources.pipelines.*.development
 	preset bool, // presets.pipelines_development
-) bool {
+) (
+	pipelineDevelopment bool, // resources.pipelines.*.development
+) {
 	return development || preset
 }
 
 func defaultZeroOpsPauseStatus(
-	_ zeroops.ZeroOpsAgentPauseStatus, // resources.zero_ops_agents.*.pause_status
 	status string, // presets.trigger_pause_status
-) zeroops.ZeroOpsAgentPauseStatus {
+) (
+	zeroOpsPauseStatus zeroops.ZeroOpsAgentPauseStatus, // resources.zero_ops_agents.*.pause_status
+) {
 	return presetPauseStatus(status, zeroops.ZeroOpsAgentPauseStatusPaused, zeroops.ZeroOpsAgentPauseStatusUnpaused)
 }
 
@@ -331,7 +368,9 @@ func defaultZeroOpsPauseStatus(
 func rewriteAlertSchedule(
 	schedule sql.CronSchedule, // resources.alerts.*.schedule
 	status string, // presets.trigger_pause_status
-) sql.CronSchedule {
+) (
+	alertSchedule sql.CronSchedule, // resources.alerts.*.schedule
+) {
 	a := sql.AlertV2{Schedule: schedule}
 	mutator.ApplyAlertTriggerPauseStatus(&a, status)
 	return a.Schedule
@@ -343,7 +382,10 @@ func rewriteAlertSchedule(
 func rewriteQualityMonitorSchedule(
 	schedule catalog.MonitorCronSchedule, // resources.quality_monitors.*.schedule
 	status string, // presets.trigger_pause_status
-) (catalog.MonitorCronSchedule, bool) {
+) (
+	qualityMonitorSchedule catalog.MonitorCronSchedule, // resources.quality_monitors.*.schedule
+	present bool,
+) {
 	return schedule, status != config.Paused || schedule.PauseStatus == catalog.MonitorCronSchedulePauseStatusUnpaused
 }
 
@@ -352,7 +394,10 @@ func rewriteQualityMonitorSchedule(
 func rewriteDataQualitySchedule(
 	schedule dataquality.CronSchedule, // resources.data_quality_monitors.*.data_profiling_config.schedule
 	status string, // presets.trigger_pause_status
-) (dataquality.CronSchedule, bool) {
+) (
+	dataQualitySchedule dataquality.CronSchedule, // resources.data_quality_monitors.*.data_profiling_config.schedule
+	present bool,
+) {
 	return schedule, status != config.Paused || schedule.PauseStatus == dataquality.CronSchedulePauseStatusCronSchedulePauseStatusUnpaused
 }
 
