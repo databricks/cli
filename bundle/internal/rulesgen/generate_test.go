@@ -372,7 +372,7 @@ func TestParameterCommentBindsIt(t *testing.T) {
 func TestCheckWithoutAField(t *testing.T) {
 	src, err := generateSource(t, check("checkEnv", "return diag.Errorf(v + name)", "v string, // env.MY_VAR", "name string, // bundle.name"))
 	require.NoError(t, err)
-	assert.Contains(t, src, `diags = diags.Extend(checkEnv(env.Get(ctx, "MY_VAR"), r.Bundle.Name))`)
+	assert.Contains(t, src, `diags = diags.Extend(located(r, checkEnv(env.Get(ctx, "MY_VAR"), r.Bundle.Name)))`)
 }
 
 // @raw of a field that is not a string, read into a string, is the reference written there.

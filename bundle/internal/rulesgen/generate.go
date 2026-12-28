@@ -990,12 +990,15 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 		if r.table != "" {
 			g.emitTable(w, n, target, loops, a.exprs)
 		} else if n.target == nil {
-			line(w, "diags = diags.Extend(%s)", call)
+			line(w, "diags = diags.Extend(located(r, %s))", call)
 		} else {
 			g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
 			place := "placeAt"
-			if r.exact {
+			switch r.locations {
+			case "exact":
 				place = "placeAtExact"
+			case "effective":
+				place = "placeAtEffective"
 			}
 			// A check runs on a present field, unless it asks for presence(<its field>).
 			gate := "true"
