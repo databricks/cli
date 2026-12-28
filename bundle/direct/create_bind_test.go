@@ -156,6 +156,8 @@ func TestCreateRecoversByBinding(t *testing.T) {
 		settleTimeout time.Duration
 		// zeroCap sets DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0: no wait for a resource to settle.
 		zeroCap bool
+		// staleID records the resource at its name before the deploy, as for one the plan found missing.
+		staleID bool
 
 		wantErr     string
 		wantCreates int
@@ -186,6 +188,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			steps:       []recoverCreateStep{{err: gatewayTimeout}},
 			size:        2,
 			wantErr:     "foo exists but was not created by this deployment",
+			staleID:     true,
 			wantCreates: 1,
 		},
 		{
@@ -194,6 +197,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			steps:       []recoverCreateStep{{err: gatewayTimeout}},
 			size:        2,
 			wantErr:     "foo exists but was created by other, not by the deploying identity me",
+			staleID:     true,
 			wantCreates: 1,
 		},
 		{
@@ -202,6 +206,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			steps:       []recoverCreateStep{{err: gatewayTimeout}},
 			kind:        "b",
 			wantErr:     "foo exists, but its kind differs from the config in a way that needs a recreate, so it is not taken as created by this deployment: gateway timeout",
+			staleID:     true,
 			wantCreates: 1,
 		},
 		{
@@ -322,6 +327,15 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: 2,
 		},
 		{
+			// The repeat after a lookup that found it missing is rejected for another identity's resource.
+			name:        "keeps the error of a repeat rejected for another identity's resource, after a 504",
+			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: taken, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "other"}}},
+			size:        2,
+			staleID:     true,
+			wantErr:     "foo exists but was created by other, not by the deploying identity me",
+			wantCreates: 2,
+		},
+		{
 			name:        "repeats the create while the resource is missing",
 			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: gatewayTimeout}},
 			size:        2,
@@ -377,6 +391,9 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			db := &dstate.DeploymentState{}
 			require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			if tt.staleID {
+				require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "foo", &recoverBoundState{Name: "foo", Size: 1}, nil))
+			}
 			if tt.zeroCap {
 				d.MaxWait = 0
 			}

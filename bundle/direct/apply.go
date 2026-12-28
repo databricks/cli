@@ -170,6 +170,9 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		if p.id != "" {
 			return p.failed(err)
 		}
+		if dropErr := d.dropStaleName(ctx, db, newState); dropErr != nil {
+			return fmt.Errorf("%w (%w)", err, dropErr)
+		}
 		if p.err != nil {
 			return fmt.Errorf("%w (%w)", err, p.err)
 		}
@@ -279,7 +282,7 @@ func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, n
 			return err
 		}
 		if fields := visibleRecreateFields(changes); fields != "" {
-			return notTaken(name, fields, createErr)
+			return d.notTaken(ctx, db, newState, fields, createErr)
 		}
 		unsettled := remote
 		settled, settledWaited, err := d.settle(ctx, name, remote, "its creation")
@@ -300,7 +303,7 @@ func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, n
 			return err
 		}
 		if fields := recreateFields(changes); fields != "" {
-			return notTaken(name, fields, createErr)
+			return d.notTaken(ctx, db, newState, fields, createErr)
 		}
 	}
 
@@ -364,9 +367,25 @@ func joinFields(changes deployplan.Changes, include func(*deployplan.ChangeDesc)
 	return strings.Join(fields, ", ")
 }
 
-// notTaken is the error for a resource found by name whose fields need a recreate.
-func notTaken(name, fields string, createErr error) error {
-	return dresources.NotUsedError(fmt.Sprintf("%s exists, but its %s differs from the config in a way that needs a recreate, so it is not taken as created by this deployment", name, fields), createErr)
+// notTaken is the error for a resource found by name whose fields need a recreate (see dropStaleName).
+func (d *DeploymentUnit) notTaken(ctx context.Context, db *dstate.DeploymentState, newState any, fields string, createErr error) error {
+	name := d.Adapter.Name(newState)
+	err := dresources.NotUsedError(fmt.Sprintf("%s exists, but its %s differs from the config in a way that needs a recreate, so it is not taken as created by this deployment", name, fields), createErr)
+	if dropErr := d.dropStaleName(ctx, db, newState); dropErr != nil {
+		return fmt.Errorf("%w (%w)", err, dropErr)
+	}
+	return err
+}
+
+// dropStaleName drops the state entry of a resource whose create failed, if it is recorded at the
+// name the create asked for (see name_field). The plan planned the create because the resource the
+// entry recorded was missing, so the entry is stale; and as the name is the ID, it would now point
+// at whatever holds the name, which the next deploy would update, or destroy delete.
+func (d *DeploymentUnit) dropStaleName(ctx context.Context, db *dstate.DeploymentState, newState any) error {
+	if d.Adapter.ResourceConfig().NameField == "" || db.GetResourceID(d.ResourceKey) != d.Adapter.Name(newState) {
+		return nil
+	}
+	return db.DeleteState(ctx, d.ResourceKey, false)
 }
 
 func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any) error {
