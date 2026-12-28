@@ -11,7 +11,7 @@ Job configuration successfully saved to resources/2024.job.yml
 >>> cat resources/2024.job.yml
 resources:
   jobs:
-    2024:
+    "2024":
       name: "2024"
       tasks:
         - task_key: t
@@ -25,9 +25,9 @@ resources:
       timeout_seconds: 0
       webhook_notifications: {}
 
->>> musterr [CLI] bundle validate -o json > /dev/null
-Error: failed to load [TEST_TMP_DIR]/resources/2024.job.yml: yaml ([TEST_TMP_DIR]/resources/2024.job.yml:3:5): invalid key tag: !!int
-
+>>> [CLI] bundle validate -o json | gron.py | grep -F -e .name -e .description
+json.bundle.name = "default_key";
+json.resources.jobs.2024.name = "2024";
 
 >>> [CLI] bundle generate job --existing-job-id [JOB_ID_4]
 Job configuration successfully saved to resources/plain.job.yml
@@ -45,17 +45,14 @@ resources:
           spark_python_task:
             python_file: dbfs:/x.py
           timeout_seconds: 0
-      description: null
+      description: "null"
       email_notifications: {}
       timeout_seconds: 0
       webhook_notifications: {}
 
 >>> [CLI] bundle validate -o json | gron.py | grep -F -e .name -e .description
-Warning: expected a string value, found null
-  at resources.jobs.plain.description
-  in resources/plain.job.yml:13:20
-
 json.bundle.name = "default_key";
+json.resources.jobs.plain.description = "null";
 json.resources.jobs.plain.name = "Plain";
 
 >>> musterr [CLI] bundle generate job --existing-job-id [JOB_ID_2]

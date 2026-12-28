@@ -1,0 +1,1 @@
+* Quote resource keys and string values that YAML reads as a number, bool or null (a job named `2024`, a description `null`) in the configuration that `bundle generate`, `apps import`, `pipelines generate` and `air convert-to-dabs` write, so the next bundle command loads it as written. ([#9564](https://github.com/databricks/cli/pull/9564))
