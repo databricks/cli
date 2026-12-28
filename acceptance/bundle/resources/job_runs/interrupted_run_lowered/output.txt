@@ -57,6 +57,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
     "result_state": {
       "action": "skip",
       "reason": "run in progress",
+      "old": "SUCCESS",
       "new": "SUCCESS"
     }
   }
@@ -78,7 +79,7 @@ Resources: 1 created, 1 changed, 0 deleted, 2 unchanged
 {"run_result":"SUCCESS"}
 
 >>> read_state.py job_runs my_run id result_state
-job_runs my_run id='[MY_RUN_ID]' result_state=None
+job_runs my_run id='[MY_RUN_ID]' result_state='SUCCESS'
 
 >>> print_requests.py //jobs/run-now
 {

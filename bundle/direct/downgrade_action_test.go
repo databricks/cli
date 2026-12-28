@@ -119,6 +119,15 @@ func TestDowngradeAction(t *testing.T) {
 			wantChangesID: true,
 		},
 		{
+			// The workspace already has the other change, so nothing is left to send.
+			name: "a state-only change remains",
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, Changes: deployplan.Changes{
+				"description": placeholderChange(deployplan.Update, "by alice"),
+				"name":        {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet, Old: "old", New: "consumer", Remote: "consumer"},
+			}},
+			want: deployplan.Skip,
+		},
+		{
 			name:  "state-only update",
 			entry: &deployplan.PlanEntry{Action: deployplan.Update, StateOnly: true, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
 			want:  deployplan.Update,

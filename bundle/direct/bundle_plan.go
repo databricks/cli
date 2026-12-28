@@ -573,12 +573,16 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			// Found at a new ID: the state has to follow it there (see PlanEntry.ChangesID).
 			action = deployplan.GetHigherAction(action, deployplan.Update)
 		}
-		// Below, only a Skip turns into a state-only update, and a Skip changes no ID.
+		// Below, only a Skip or an Update without an ID change turns into a state-only update.
 		// An adoption's ID is where it is adopted, not a move.
 		entry.ChangesID = action == deployplan.Update && ((entry.ID != "" && !entry.Import) || entry.Changes.HasIDChange())
 		if entry.ChangesID && adapter.HasIDFromState() && entry.Changes.HasOnlySingleReason(deployplan.ReasonParentRenamed) {
 			// The backend already moved the resource with its renamed parent, or the plan found it
 			// at its new ID: applying only records the state under the ID IDFromState gives it.
+			entry.StateOnly = true
+		}
+		if action == deployplan.Update && !entry.ChangesID && entry.Changes.IsStateOnly() {
+			// The backend already has every change (see ChangeDesc.StateOnly).
 			entry.StateOnly = true
 		}
 		if action == deployplan.Skip {
@@ -590,8 +594,8 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			if stale || entry.Import {
 				// The state was recorded without the internal ID (by an older CLI, or by a migration
 				// that could not read the resource), or with one of an object since replaced at the
-				// same ID outside the bundle, or the resource is being adopted: applying only records
-				// it, from the remote state.
+				// same ID outside the bundle, or the resource is being adopted: applying records it from
+				// the remote state without calling the backend (see RecordState).
 				action = deployplan.Update
 				entry.StateOnly = true
 			}
@@ -907,6 +911,24 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 			}
 		}
 
+		// The backend has the config's value; if the state does not, as after an update that applied
+		// but was not recorded, applying records it without calling the backend. After the override,
+		// which sees the skip it always saw: some act on updates only or return early on a skip
+		// (experiment's name alias, cluster's unmanaged libraries) and would otherwise turn this into
+		// a skip of their own, which records nothing. An override that keeps the skip's reason keeps
+		// the recording; one that sets its own decides.
+		if ch.Action == deployplan.Skip && ch.Reason == deployplan.ReasonRemoteAlreadySet && !structdiff.IsEqual(ch.Old, ch.New) {
+			ch.Action = deployplan.Update
+			ch.StateOnly = true
+		}
+
+		// Omitting lifecycle.started leaves the resource as it is: no request starts, stops or
+		// updates it for that, so dropping a saved value is only recorded.
+		if ch.Action == deployplan.Update && dropsStarted(pathString, ch) {
+			ch.StateOnly = true
+			ch.Reason = deployplan.ReasonStartedOmitted
+		}
+
 		if ch.Reason == deployplan.ReasonDrop {
 			toDrop = append(toDrop, pathString)
 		}
@@ -916,6 +938,31 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 		delete(changes, key)
 	}
 
+	return nil
+}
+
+// dropsStarted reports whether ch, at path, drops a saved lifecycle.started from the config: the
+// only field a StateLifecycle holds. Setting it to false is a change, not a drop.
+func dropsStarted(path string, ch *deployplan.ChangeDesc) bool {
+	switch path {
+	case "lifecycle.started":
+		return ch.New == nil && ch.Old != nil
+	case "lifecycle":
+		return startedOf(ch.New) == nil && startedOf(ch.Old) != nil
+	}
+	return false
+}
+
+// startedOf returns the started field of a StateLifecycle, or nil for any other value.
+func startedOf(v any) *bool {
+	switch v := v.(type) {
+	case dresources.StateLifecycle:
+		return v.Started
+	case *dresources.StateLifecycle:
+		if v != nil {
+			return v.Started
+		}
+	}
 	return nil
 }
 
@@ -2078,7 +2125,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// Unescaping keeps a non-empty string non-empty, so IsEmptyState below gives the same answer
 		// without it.
 		if !graphOnly {
-			if err := unescapeRefs(newStateConfig); err != nil {
+			if err := UnescapeRefs(newStateConfig); err != nil {
 				return nil, fmt.Errorf("%s: %w", prefix, err)
 			}
 		}
