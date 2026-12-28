@@ -116,7 +116,7 @@ func (r *ResourceModelService) DoCreate(ctx context.Context, config *resources.M
 				return r.client.AiGateway.GetModelService(ctx, catalog.GetModelServiceRequest{Name: modelServiceNamePrefix + id})
 			},
 			createTime:    func(found *catalog.ModelService) (time.Time, bool) { return sdkTime(found.CreateTime) },
-			alreadyExists: isAlreadyExists,
+			alreadyExists: IsAlreadyExists,
 			createdBy:     nil,
 			use:           useFound[catalog.ModelService],
 			create:        repeatCreate(create),

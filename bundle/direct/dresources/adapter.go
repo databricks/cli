@@ -166,6 +166,9 @@ type Adapter struct {
 
 	// internalIDPath is InternalIDField, parsed; nil for a resource type without one.
 	internalIDPath *structpath.PathNode
+
+	// namePath is NameField, parsed; nil for a resource type without one.
+	namePath *structpath.PathNode
 }
 
 // NewAdapter returns an adapter for resourceType backed by an implementation created with client.
@@ -298,6 +301,7 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 		idFromState:             nil,
 		keyedSlicesCall:         nil,
 		internalIDPath:          nil,
+		namePath:                nil,
 		resourceConfig:          GetResourceConfig(resourceType),
 		generatedResourceConfig: GetGeneratedResourceConfig(resourceType),
 		keyedSlices:             nil,
@@ -579,6 +583,20 @@ func (a *Adapter) validate() error {
 		a.internalIDPath = path
 	}
 
+	if a.resourceConfig != nil && a.resourceConfig.NameField != "" {
+		if a.status == nil {
+			return errors.New("name_field requires Status")
+		}
+		path, err := structpath.ParsePath(a.resourceConfig.NameField)
+		if err != nil {
+			return fmt.Errorf("name_field: %w", err)
+		}
+		if err := structaccess.ValidatePath(stateType, path); err != nil {
+			return fmt.Errorf("name_field: %w", err)
+		}
+		a.namePath = path
+	}
+
 	if a.resourceConfig != nil && len(a.resourceConfig.ParentIDFields) > 0 && a.idFromState == nil {
 		return errors.New("parent_id_fields requires IDFromState")
 	}
@@ -651,6 +669,7 @@ func (a *Adapter) WithResourceConfig(cfg *ResourceLifecycleConfig) (*Adapter, er
 	adapter := *a
 	adapter.resourceConfig = cfg
 	adapter.internalIDPath = nil
+	adapter.namePath = nil
 	for _, c := range adapter.callers() {
 		*c = nil
 	}
@@ -965,6 +984,20 @@ func (a *Adapter) InternalID(state any) (string, error) {
 	}
 	id, _ := value.(string)
 	return id, nil
+}
+
+// Name returns the ID that state names the resource by (NameField), or "" for a resource type
+// without one.
+func (a *Adapter) Name(state any) string {
+	if a.namePath == nil {
+		return ""
+	}
+	value, err := structaccess.Get(state, a.namePath)
+	if err != nil {
+		return ""
+	}
+	name, _ := value.(string)
+	return name
 }
 
 // RecordInternalID copies the internal ID from remoteState into state, which is about to be saved.

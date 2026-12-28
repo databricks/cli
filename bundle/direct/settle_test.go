@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +22,9 @@ import (
 type scriptedResource struct {
 	reads []string
 	count int
+	// createErrs are what the creates return, in turn; a create past them succeeds.
+	createErrs []error
+	creates    int
 }
 
 func (r *scriptedResource) New(client *databricks.WorkspaceClient) any {
@@ -31,15 +37,25 @@ func (*scriptedResource) PrepareState(input *emptyIDState) *emptyIDState {
 
 func (r *scriptedResource) DoRead(ctx context.Context, id string) (*emptyIDState, error) {
 	r.count++
+	// The last read repeats, for a resource that stays in that state.
 	name := r.reads[0]
-	r.reads = r.reads[1:]
+	if len(r.reads) > 1 {
+		r.reads = r.reads[1:]
+	}
 	if name == "gone" {
 		return nil, &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "gone"}
+	}
+	if name == "denied" {
+		return nil, &apierr.APIError{StatusCode: 403, ErrorCode: "PERMISSION_DENIED", Message: "denied"}
 	}
 	return &emptyIDState{Name: name}, nil
 }
 
-func (*scriptedResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+func (r *scriptedResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+	r.creates++
+	if r.creates <= len(r.createErrs) {
+		return "", nil, r.createErrs[r.creates-1]
+	}
 	return "id", nil, nil
 }
 
@@ -229,4 +245,141 @@ func TestWaitSettledReadsFreshUnlessTheCapIsZero(t *testing.T) {
 			assert.Equal(t, tt.wantReads, r.count)
 		})
 	}
+}
+
+// A create rejected because the name is taken is repeated once a resource being deleted that holds
+// the name is gone; a resource that holds it otherwise leaves the rejection as the result.
+func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
+	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	for _, tt := range []struct {
+		name          string
+		reads         []string
+		createErrs    []error
+		settleTimeout time.Duration
+		// zeroCap sets DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0, which does not cap this wait: a create
+		// that skipped it would only fail.
+		zeroCap     bool
+		wantCreates int
+		wantReads   int
+		wantErr     string
+	}{
+		{
+			name:        "held while deleting",
+			reads:       []string{"deleting", "deleting", "gone"},
+			createErrs:  []error{taken},
+			wantCreates: 2,
+			wantReads:   3,
+		},
+		{
+			name:        "gone by the read",
+			reads:       []string{"gone"},
+			createErrs:  []error{taken},
+			wantCreates: 2,
+			wantReads:   1,
+		},
+		{
+			name:        "held by a resource that stays",
+			reads:       []string{"ready"},
+			createErrs:  []error{taken},
+			wantCreates: 1,
+			wantReads:   1,
+			wantErr:     "taken",
+		},
+		{
+			// The wait's error says why the create failed, not the rejection.
+			name:          "deletion outlasts settle_timeout",
+			reads:         []string{"deleting"},
+			createErrs:    []error{taken},
+			settleTimeout: 300 * time.Millisecond,
+			wantCreates:   1,
+			wantErr:       "to be deleted",
+		},
+		{
+			name:        "held while deleting, with a zero cap",
+			reads:       []string{"deleting", "deleting", "gone"},
+			createErrs:  []error{taken},
+			zeroCap:     true,
+			wantCreates: 2,
+			wantReads:   3,
+		},
+		{
+			// The read decides only whether to repeat the create: its error is not the result.
+			name:        "read denied",
+			reads:       []string{"denied"},
+			createErrs:  []error{taken},
+			wantCreates: 1,
+			wantReads:   1,
+			wantErr:     "taken",
+		},
+		{
+			// The backend can hold a name for a moment after a read finds the resource gone.
+			name:        "held for a moment after it is gone",
+			reads:       []string{"gone"},
+			createErrs:  []error{taken, taken},
+			wantCreates: 3,
+			wantReads:   2,
+		},
+		{
+			// The backend can hold a name briefly after the resource is gone, but not forever.
+			name:        "repeats are bounded",
+			reads:       []string{"gone"},
+			createErrs:  []error{taken, taken, taken, taken, taken},
+			wantCreates: 1 + maxNameReleases,
+			wantReads:   maxNameReleases,
+			wantErr:     "taken",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			r := &scriptedResource{reads: tt.reads, createErrs: tt.createErrs}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			cfg := *adapter.ResourceConfig()
+			cfg.NameField = "name"
+			cfg.SettleTimeout = tt.settleTimeout
+			adapter, err = adapter.WithResourceConfig(&cfg)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			if tt.zeroCap {
+				d.MaxWait = 0
+			}
+
+			err = d.Create(ctx, db, &emptyIDState{Name: "foo"})
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.wantCreates, r.creates)
+			if tt.wantReads > 0 {
+				assert.Equal(t, tt.wantReads, r.count)
+			}
+		})
+	}
+}
+
+// The repeats after a name release back off: the backend can hold a name for a moment after a read
+// finds the resource gone. Two repeats pause 1s and then 2s.
+func TestCreateBacksOffAfterANameRelease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+		r := &scriptedResource{reads: []string{"gone"}, createErrs: []error{taken, taken}}
+		adapter, err := dresources.NewAdapter(r, "fake", nil)
+		require.NoError(t, err)
+		cfg := *adapter.ResourceConfig()
+		cfg.NameField = "name"
+		adapter, err = adapter.WithResourceConfig(&cfg)
+		require.NoError(t, err)
+		db := newEmptyIDDeploymentState(t)
+		defer finalizeEmptyIDState(t, db)
+		d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+		start := time.Now()
+		require.NoError(t, d.Create(t.Context(), db, &emptyIDState{Name: "foo"}))
+		assert.Equal(t, 3*time.Second, time.Since(start))
+		assert.Equal(t, 3, r.creates)
+	})
 }

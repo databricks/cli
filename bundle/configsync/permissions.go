@@ -92,7 +92,7 @@ func addDeclaredPermissionsChanges(ctx context.Context, changes Changes, b *bund
 		nodes := node.AsSlice()
 		if len(nodes) == 0 {
 			// The remote ACL has no direct entries left, so the change covers the whole list.
-			if changeDesc.Action != deployplan.Skip {
+			if changeDesc.CallsBackend() {
 				for key, selectors := range declared {
 					if len(selectors) > 1 {
 						if !deployed || !structdiff.IsEqual(changeDesc.Old, changeDesc.Remote) {

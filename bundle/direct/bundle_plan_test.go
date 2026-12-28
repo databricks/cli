@@ -343,11 +343,11 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 		},
 		{
 			// Control: a real remote value that matches config is correctly skipped.
-			name:           "genuine remote_already_set is skipped",
+			name:           "genuine remote_already_set is a state-only update",
 			resource:       "jobs",
 			field:          "max_concurrent_runs",
 			ch:             &deployplan.ChangeDesc{Old: 1, New: 2, Remote: 2},
-			expectedAction: deployplan.Skip,
+			expectedAction: deployplan.Update,
 			expectedReason: deployplan.ReasonRemoteAlreadySet,
 		},
 	}
@@ -360,6 +360,7 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 			err := addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
+			assert.Equal(t, tt.expectedReason == deployplan.ReasonRemoteAlreadySet, tt.ch.StateOnly)
 			if tt.expectedReason != "" {
 				assert.Equal(t, tt.expectedReason, tt.ch.Reason)
 			} else {
@@ -1605,6 +1606,29 @@ func TestShouldSkipNormalized(t *testing.T) {
 			reason, ok := shouldSkipNormalized(cfg, path, &deployplan.ChangeDesc{New: tt.newVal, Remote: tt.remoteVal})
 			assert.Equal(t, tt.wantSkip, ok)
 			assert.Equal(t, tt.wantReason, reason)
+		})
+	}
+}
+
+func TestDropsStarted(t *testing.T) {
+	started, stopped := true, false
+	for _, tt := range []struct {
+		name string
+		path string
+		ch   deployplan.ChangeDesc
+		want bool
+	}{
+		{"started omitted", "lifecycle.started", deployplan.ChangeDesc{Old: false}, true},
+		{"started set to false", "lifecycle.started", deployplan.ChangeDesc{Old: true, New: false}, false},
+		{"started newly set", "lifecycle.started", deployplan.ChangeDesc{New: true}, false},
+		{"lifecycle omitted", "lifecycle", deployplan.ChangeDesc{Old: dresources.StateLifecycle{Started: &stopped}}, true},
+		{"lifecycle emptied", "lifecycle", deployplan.ChangeDesc{Old: &dresources.StateLifecycle{Started: &started}, New: &dresources.StateLifecycle{}}, true},
+		{"lifecycle set to stopped", "lifecycle", deployplan.ChangeDesc{Old: dresources.StateLifecycle{Started: &started}, New: dresources.StateLifecycle{Started: &stopped}}, false},
+		{"another lifecycle type", "lifecycle", deployplan.ChangeDesc{Old: &dresources.JobRunLifecycleState{}}, false},
+		{"another field", "description", deployplan.ChangeDesc{Old: "x"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, dropsStarted(tt.path, &tt.ch))
 		})
 	}
 }

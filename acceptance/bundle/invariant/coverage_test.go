@@ -237,6 +237,20 @@ func TestCoverageAddPlanSkippedReorder(t *testing.T) {
 	assert.Empty(t, c.hits)
 }
 
+// A state-only update, which the workspace already has, sends nothing, so it covers no operation:
+// neither the reorder nor the change.
+func TestCoverageAddPlanStateOnly(t *testing.T) {
+	c := NewCoverage()
+	require.NoError(t, c.AddPlan("no_drift:job", `{"plan": {
+		"resources.jobs.foo": {"action": "update", "state_only": true, "changes": {
+			"environments[environment_key='test_env'].spec.dependencies[0]": {"action": "update", "state_only": true, "reason": "remote_already_set", "old": "a", "new": "b", "remote": "b"},
+			"environments[environment_key='test_env'].spec.dependencies[1]": {"action": "update", "state_only": true, "reason": "remote_already_set", "old": "b", "new": "a", "remote": "a"},
+			"description": {"action": "update", "state_only": true, "reason": "remote_already_set", "old": "x", "new": "y", "remote": "y"}
+		}}
+	}}`))
+	assert.Empty(t, c.hits)
+}
+
 func TestCoverageAddPlanRemoteOnly(t *testing.T) {
 	c := NewCoverage()
 	require.NoError(t, c.AddPlan("no_drift:job", `{"plan": {

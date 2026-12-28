@@ -1,3 +1,5 @@
 # The interruption is staged by injecting a fault into the testserver, so this
 # stays off cloud.
 Ignore = ["tmp.plan.json"]
+
+Badness = "Updating jobs.other plans a recreate of job_runs.my_run, that is a new run, although the update leaves run_as unchanged: ${resources.jobs.other.run_as_user_name} is unknown at plan time while other is updated. The deploy lowers it and triggers no new run. Since the update does not touch run_as, the plan should show only the state-only wait for the still running my_run that ../interrupted_run records (action update with state_only), and no recreate. The test stages this plan to reach the lowered deploy; once the plan is fixed, it should reach that path through a reference that is still unknown at plan time and resolves to the deployed value at deploy, as lowering applies only then (a real change of the value is a real recreate)."
