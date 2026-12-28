@@ -71,6 +71,7 @@ type getData struct {
 	AcceleratorType *string `json:"accelerator_type"`
 	NumAccelerators *int    `json:"num_accelerators"`
 	// UnityCatalogImage is the image reference configured on the selected task.
+	// It is omitted when unset.
 	UnityCatalogImage string `json:"unity_catalog_image,omitempty"`
 	// PriorityClass is omitted rather than null when unset; only GPU Pool runs carry one.
 	PriorityClass *string `json:"priority_class,omitempty"`
