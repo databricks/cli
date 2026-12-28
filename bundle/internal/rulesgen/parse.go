@@ -53,8 +53,11 @@ type rule struct {
 	// own is the parameter that is the rule's field (ownStage: the stage it reads, for a check);
 	// ownPresence the one that is whether the field is set, which runs the rule when it is not.
 	own, ownStage, ownPresence string
-	// result is the type of the first result.
-	result string
+	// result is the type of the first result; resultSource what the comment after it names, the
+	// field a default, a rewrite or a set writes. returnsValue: the first result is not
+	// diag.Diagnostics.
+	result, resultSource string
+	returnsValue         bool
 	// output is the field of bundle.Bundle an output rule sets.
 	output string
 	params []param
@@ -391,6 +394,9 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			r.args[p.name] = "presence(" + source + ")"
 		}
 	}
+	if err := r.parseResultComments(fset, fn, comments); err != nil {
+		return nil, err
+	}
 	if err := r.ownField(); err != nil {
 		return nil, err
 	}
@@ -415,6 +421,31 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 	return r, r.parseResults(fn.Type.Results)
 }
 
+// parseResultComments reads the comment after the first result, on a line of its own, and checks
+// that a second bool result is named present: whether the field is set.
+func (r *rule) parseResultComments(fset *token.FileSet, fn *ast.FuncDecl, comments map[int]string) error {
+	res := fn.Type.Results
+	if res.NumFields() == 0 {
+		return nil
+	}
+	r.returnsValue = types.ExprString(res.List[0].Type) != "diag.Diagnostics"
+	if res.Opening.IsValid() && fset.Position(res.List[0].End()).Line > fset.Position(res.Opening).Line {
+		if c, ok := comments[fset.Position(res.List[0].End()).Line]; ok {
+			r.resultSource, _ = splitTableLine(c)
+		}
+	}
+	if r.kind == kindOutput || len(res.List) < 2 && res.NumFields() < 2 {
+		return nil
+	}
+	last := res.List[len(res.List)-1]
+	if types.ExprString(last.Type) == "bool" && r.kind != kindCheck {
+		if len(last.Names) == 0 || last.Names[len(last.Names)-1].Name != "present" {
+			return r.errorf("the second result, a bool, says whether the field is set: name it present")
+		}
+	}
+	return nil
+}
+
 // inferKind is the kind a function's name gives it: defaultX, rewriteX, setX and checkX.
 func inferKind(fn *ast.FuncDecl) string {
 	for _, k := range []string{kindDefault, kindRewrite, kindSet, kindCheck} {
@@ -433,7 +464,40 @@ func (r *rule) ownField() error {
 	if r.table != "" || len(r.targets) > 0 || !slices.Contains([]string{kindDefault, kindRewrite, kindSet, kindCheck}, r.kind) {
 		return nil
 	}
-	// ctx comes first, as Go has it; the field is the parameter after it.
+	// A rule that returns a value names the field it writes in the comment of that result; a
+	// parameter with the same path is the field's value before the rule, and its presence one
+	// with presence or hasX.
+	if r.kind != kindCheck && r.returnsValue {
+		path := r.resultSource
+		if !isConfigPath(path) {
+			return r.errorf("a %s names the field it writes in a comment after its result, on a line of its own", r.kind)
+		}
+		if err := r.setTargets(path); err != nil {
+			return err
+		}
+		for _, p := range r.params {
+			switch r.args[p.name] {
+			case "presence", "presence(" + path + ")":
+				r.ownPresence = p.name
+				delete(r.args, p.name)
+			case path:
+				r.own = p.name
+				delete(r.args, p.name)
+			}
+		}
+		switch {
+		case r.kind == kindDefault && (r.own != "" || r.ownPresence != ""):
+			return r.errorf("a default runs on an unset field: it does not read it")
+		case r.kind == kindRewrite && r.ownPresence != "":
+			return r.errorf("a rewrite runs on a present field only: name it set... to run it always")
+		}
+		return nil
+	}
+	if r.resultSource != "" {
+		return r.errorf("only a default, a rewrite or a set names a field on its result")
+	}
+	// A check, and a rewrite in place, name their field in the comment of their first parameter,
+	// after ctx as Go has it.
 	params := r.params
 	if len(params) > 0 && params[0].name == "ctx" {
 		params = params[1:]
@@ -442,7 +506,7 @@ func (r *rule) ownField() error {
 		if r.kind == kindCheck {
 			return nil
 		}
-		return r.errorf("a %s names its field in the comment of its first parameter", r.kind)
+		return r.errorf("a rewrite in place names its field in the comment of its first parameter")
 	}
 	first := params[0].name
 	source := r.args[first]
@@ -451,20 +515,16 @@ func (r *rule) ownField() error {
 		path = strings.TrimSuffix(path, ")")
 	}
 	path, stage, _ := strings.Cut(path, "@")
-	if path == "" || strings.HasPrefix(path, "b.") || strings.HasPrefix(path, "env.") || !strings.Contains(path, ".") && !slices.Contains(topLevelFields, path) {
+	if !isConfigPath(path) {
 		if r.kind == kindCheck {
 			return nil
 		}
-		return r.errorf("a %s names its field in the comment of its first parameter", r.kind)
+		return r.errorf("a rewrite in place names its field in the comment of its first parameter")
 	}
-	targets, err := expandAlternatives(path)
-	if err != nil {
-		return r.errorf("%v", err)
+	if err := r.setTargets(path); err != nil {
+		return err
 	}
-	r.targets, r.targetText = targets, path
 	delete(r.args, first)
-	// Another parameter may be the field's presence (a bare presence comment), or its value when
-	// the first one is its presence.
 	for _, p := range params[1:] {
 		switch r.args[p.name] {
 		case "presence", "presence(" + source + ")":
@@ -478,15 +538,27 @@ func (r *rule) ownField() error {
 	if r.kind == kindRewrite && (present || r.ownPresence != "") {
 		return r.errorf("a rewrite runs on a present field only: name it set... to run it always")
 	}
-	switch {
-	case present:
+	if present {
 		r.ownPresence, r.ownStage = first, stage
-	case r.kind == kindDefault && first != "_":
-		return r.errorf("a default runs on an unset field: name its first parameter _")
-	default:
+	} else {
 		r.own, r.ownStage = first, stage
 	}
 	return nil
+}
+
+func (r *rule) setTargets(path string) error {
+	targets, err := expandAlternatives(path)
+	if err != nil {
+		return r.errorf("%v", err)
+	}
+	r.targets, r.targetText = targets, path
+	return nil
+}
+
+// isConfigPath reports whether a comment's source is a path of the configuration.
+func isConfigPath(path string) bool {
+	return path != "" && !strings.HasPrefix(path, "b.") && !strings.HasPrefix(path, "env.") && !strings.HasPrefix(path, "presence") &&
+		(strings.Contains(path, ".") || slices.Contains(topLevelFields, path))
 }
 
 // topLevelFields are the sections of the configuration that are paths of one word.

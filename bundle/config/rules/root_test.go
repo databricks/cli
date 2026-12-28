@@ -472,7 +472,7 @@ func TestSyncRootIsTheInnermostCommonAncestorOfAllSyncPaths(t *testing.T) {
 	require.Empty(t, diags)
 	assert.Equal(t, filepath.FromSlash("/tmp/some"), root.path)
 
-	relative := rewriteSyncPaths(nil, paths, root)
+	relative := rewriteSyncPaths(paths, root)
 	assert.Equal(t, []string{
 		filepath.FromSlash("bundle/root/foo"),
 		filepath.FromSlash("bundle/common"),
