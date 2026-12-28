@@ -435,6 +435,8 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 	}
 	// The ID stays, so the update must not re-key it.
 	entry.ChangesID = false
+	// A change with a missing or unknown action ranks below Skip, so lowered == Skip covers it too,
+	// as it did before; HasChangeExcept would count it as something to send.
 	lowered := getMaxAction(remaining)
 	if remaining.IsStateOnly() || lowered == deployplan.Skip {
 		// Nothing left to send. A state-only update, not a skip: it writes the saved state again,
