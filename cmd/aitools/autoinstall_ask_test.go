@@ -42,7 +42,7 @@ const cursorCard = "\n" +
 	"\n" +
 	"  Install Databricks AI tools for Cursor.\n" +
 	"\n" +
-	"  Skills update automatically. To update plugins, run: databricks aitools update\n" +
+	"  They update automatically.\n" +
 	"  To turn off automatic installs and updates: databricks aitools auto-install disable\n" +
 	"\n"
 

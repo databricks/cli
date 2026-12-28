@@ -54,17 +54,19 @@ type GlobalPlan struct {
 // An existing global installation is updated as `databricks aitools update
 // --scope=global` does instead, which keeps its downgrade guard, also keeps an
 // installed release newer than a pinned one, keeps the skills whose files the
-// user modified at their version, does not migrate skills to plugins and does
-// not update the recorded plugins (see Updater.SkillsOnly). A first global
-// install that did not finish (see Installer) is planned again as a first
-// install, even when it saved install state, as long as nothing else rewrote
-// that state since (see consent.State.InstallStateDigest): update reinstalls
-// only the skills whose version changed, so it would never give the skills to
-// an agent that did not get them. A later run finishes it without plugins, as
-// every run does. The agents that the install planned to give their plugin
-// are left out (see consent.State.PluginAgents): they keep that choice, and
-// get no skill files in place of the plugin. Planning reads only local state;
-// prior is the auto-install state.
+// user modified at their version, does not migrate skills to plugins (see
+// Updater.SkillsOnly) and updates only the recorded plugins of a marketplace
+// this CLI owns, where agent CLIs can be stopped (see updatePlugins). A first
+// global install that did not finish (see Installer) is planned again as a
+// first install, even when it saved install state, as long as nothing else
+// rewrote that state since (see consent.State.InstallStateDigest): update
+// reinstalls only the skills whose version changed, so it would never give the
+// skills to an agent that did not get them. A later run finishes it without
+// plugins, as the auto-updater makes every first install. The agents that the
+// install planned to give their plugin are left out (see
+// consent.State.PluginAgents): they keep that choice, and get no skill files
+// in place of the plugin. Planning reads only local state; prior is the
+// auto-install state.
 func PlanGlobal(ctx context.Context, deps Deps, prior consent.State, plugins bool) (GlobalPlan, error) {
 	deps = deps.withDefaults()
 	global, err := findGlobalTools(ctx, prior)

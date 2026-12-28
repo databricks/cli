@@ -1,0 +1,15 @@
+#!/bin/sh
+# Stands in for the CLI of a coding agent: logs each call to FAKE_AGENT_LOG and
+# succeeds. The agent that FAKE_PLUGIN_FAIL names fails each call, and the one
+# that FAKE_PLUGIN_SLOW names takes 3 s for each, longer than the 2 s after
+# which the update after a command says what it does.
+agent=${0##*/}
+echo "$agent $*" >> "$FAKE_AGENT_LOG"
+if [ "$FAKE_PLUGIN_SLOW" = "$agent" ]; then
+    sleep 3
+fi
+if [ "$FAKE_PLUGIN_FAIL" = "$agent" ]; then
+    echo "network unreachable" >&2
+    exit 1
+fi
+exit 0

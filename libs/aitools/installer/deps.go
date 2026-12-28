@@ -21,7 +21,10 @@ type Deps struct {
 	HasManagedRawSkills func(ctx context.Context, agent *agents.Agent, scope string) (bool, error)
 	UpdateSkills        func(ctx context.Context, src ManifestSource, targetAgents []*agents.Agent, opts UpdateOptions) (*UpdateResult, error)
 	UpdatePlugins       func(ctx context.Context, scope, ref string) ([]PluginUpdate, error)
-	ResolveRelease      func(ctx context.Context, scopes ...string) (Release, error)
+	// UpdatePlugin updates one agent's plugin for the auto-updater. Its agent
+	// CLIs catch no signal: the caller stops them by canceling ctx.
+	UpdatePlugin   func(ctx context.Context, agent *agents.Agent, rec PluginRecord) (refreshErr, err error)
+	ResolveRelease func(ctx context.Context, scopes ...string) (Release, error)
 }
 
 // withDefaults returns d with each nil operation replaced by the real one.
@@ -51,6 +54,9 @@ func (d Deps) withDefaults() Deps {
 	}
 	if d.UpdatePlugins == nil {
 		d.UpdatePlugins = UpdateInstalledPlugins
+	}
+	if d.UpdatePlugin == nil {
+		d.UpdatePlugin = autoUpdatePlugin
 	}
 	if d.ResolveRelease == nil {
 		d.ResolveRelease = ResolveInstalledRelease

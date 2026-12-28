@@ -1,0 +1,99 @@
+# Codex CLI and GitHub Copilot install the Databricks plugin from the
+# Databricks marketplace, and the update after a command updates it through the
+# agent's own CLI once its record is older than the latest skills release.
+# Claude Code installs its plugin from Anthropic's marketplace, which decides
+# the version, and updates it itself, so its CLI never runs. The release here
+# is test-ref, which DATABRICKS_SKILLS_REF pins for these tests, so an updated
+# record names it.
+#
+# The stand-ins of the agent CLIs in fakebin log each call to agent-calls.log.
+# The agent that FAKE_PLUGIN_FAIL names fails, and the one that FAKE_PLUGIN_SLOW
+# names takes 3 s for each call.
+
+# use_home drops the PATH entries below, so resolve these first.
+jq_bin=$(command -v jq)
+mv_bin=$(command -v mv)
+
+# agent_cli_calls prints the calls of agent CLIs since it last ran.
+agent_cli_calls() {
+    if [ -f agent-calls.log ]; then
+        cat agent-calls.log
+        "$rm_bin" agent-calls.log
+    else
+        echo "(no agent CLI ran)"
+    fi
+}
+
+# plugin_versions prints the plugin versions that the global install state records.
+plugin_versions() {
+    "$jq_bin" -c '.plugins | map_values(.version)' "$install_state"
+}
+
+# record_plugins VERSION records the plugins as `aitools install` does, with the
+# plugins of Codex CLI and GitHub Copilot at VERSION.
+record_plugins() {
+    "$jq_bin" --arg v "$1" '.plugins = {
+        "claude-code": {"marketplace": "claude-plugins-official", "plugin": "databricks", "scope": "user", "version": "0.2.9"},
+        "codex": {"marketplace": "databricks-agent-skills", "plugin": "databricks", "version": $v},
+        "copilot": {"marketplace": "databricks-agent-skills", "plugin": "databricks", "version": $v}
+    }' "$install_state" > state.tmp
+    "$mv_bin" state.tmp "$install_state"
+}
+
+use_home home
+home="${USERPROFILE:-$HOME}"
+install_state="$home/.databricks/aitools/skills/.state.json"
+# The records of the plugin that `claude plugin install`, `codex plugin add` and
+# `copilot plugin install` leave.
+copilot_cache="$home/.copilot/installed-plugins/databricks-agent-skills/databricks"
+"$mkdir_bin" -p "$home/.claude/plugins" "$home/.codex/plugins/cache/databricks-agent-skills/databricks/0.2.6" "$copilot_cache"
+echo '{"plugins": {"databricks@claude-plugins-official": [{"scope": "user", "version": "0.2.9"}]}}' > "$home/.claude/plugins/installed_plugins.json"
+printf '[plugins."databricks@databricks-agent-skills"]\nenabled = true\n' > "$home/.codex/config.toml"
+echo "{\"installedPlugins\": [{\"name\": \"databricks\", \"marketplace\": \"databricks-agent-skills\", \"cache_path\": \"$copilot_cache\"}]}" > "$home/.copilot/config.json"
+export PATH="$TESTDIR/fakebin:$PATH"
+gate true
+trace $CLI aitools auto-install enable
+
+title "first run: Cursor gets its skills, and no agent CLI runs"
+trace $CLI jobs list
+trace agent_cli_calls
+print_telemetry > /dev/null
+record_plugins 0.2.6
+
+title "the next version: Codex CLI and GitHub Copilot update their plugin through their CLI, Claude Code's CLI does not run"
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 $CLI jobs list
+trace print_telemetry
+trace agent_cli_calls
+trace plugin_versions
+
+title "a day later on the same release: every plugin is current, so no agent CLI runs"
+end_day_wait last_run
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 $CLI jobs list
+trace print_telemetry
+trace agent_cli_calls
+
+title "a slow plugin update that fails: the progress line ends with what was updated, and the attempt fails"
+record_plugins 0.2.6
+end_day_wait last_run
+trace FAKE_PLUGIN_FAIL=copilot FAKE_PLUGIN_SLOW=copilot DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 $CLI jobs list
+trace print_telemetry
+trace agent_cli_calls
+trace plugin_versions
+trace auto_install_state
+
+title "once the retry wait is over, the next run updates the plugin that failed"
+end_retry_wait
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 $CLI jobs list
+trace print_telemetry
+trace agent_cli_calls
+trace plugin_versions
+trace auto_install_state
+
+title "a plugin removed with Codex CLI is not added back"
+"$rm_bin" -r "$home/.codex/config.toml" "$home/.codex/plugins"
+record_plugins 0.2.6
+end_day_wait last_run
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 $CLI jobs list
+trace print_telemetry
+trace agent_cli_calls
+trace plugin_versions
