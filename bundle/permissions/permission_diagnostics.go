@@ -1,20 +1,20 @@
 package permissions
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/set"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
-
-type permissionDiagnostics struct{}
 
 const (
 	CAN_MANAGE = "CAN_MANAGE"
@@ -22,32 +22,22 @@ const (
 	CAN_RUN    = "CAN_RUN"
 )
 
-func PermissionDiagnostics() bundle.Mutator {
-	return &permissionDiagnostics{}
-}
-
-func (m *permissionDiagnostics) Name() string {
-	return "CheckPermissions"
-}
-
-func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	diags := runAsAccessDiagnostics(b)
-	// Without top-level permissions, only run_as access diagnostics apply.
-	if len(b.Config.Permissions) == 0 {
+// Diagnostics recommends that the top-level permissions name the deploying identity, or one of its
+// groups, with CAN_MANAGE, and warns when the run_as identity may not read what is deployed.
+// sourceLinked: the deployment reads its files from the source folder. The diagnostics have paths
+// (run_as, permissions) and no locations.
+func Diagnostics(bundlePermissions []resources.Permission, runAs *jobs.JobRunAs, user *config.User, sourceLinked bool, filePath string) diag.Diagnostics {
+	diags := runAsAccessDiagnostics(bundlePermissions, runAs, user, sourceLinked, filePath)
+	if len(bundlePermissions) == 0 {
 		return diags
 	}
-
-	canManageBundle, _ := analyzeBundlePermissions(b)
-	if canManageBundle {
+	if canManageBundle, _ := analyzePermissions(bundlePermissions, runAs, user); canManageBundle {
 		return diags
 	}
-
-	me := b.Config.Workspace.CurrentUser.User
 	identityType := "user_name"
-	if iamutil.IsServicePrincipal(me) {
+	if iamutil.IsServicePrincipal(user.User) {
 		identityType = "service_principal_name"
 	}
-
 	return diags.Append(diag.Diagnostic{
 		Severity: diag.Recommendation,
 		Summary: fmt.Sprintf("permissions section should explicitly include the current deployment identity '%s' or one of its groups\n"+
@@ -57,17 +47,16 @@ func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) dia
 			"    - %s: %s\n"+
 			"      level: CAN_MANAGE\n\n"+
 			"See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.",
-			b.Config.Workspace.CurrentUser.UserName,
+			user.UserName,
 			identityType,
-			b.Config.Workspace.CurrentUser.UserName,
+			user.UserName,
 		),
-		Locations: []diag.Location{b.Config.GetLocation("permissions")},
-		ID:        diag.PermissionNotIncluded,
+		Paths: []*structpath.PathNode{structpath.NewPath(nil, "permissions")},
+		ID:    diag.PermissionNotIncluded,
 	})
 }
 
-func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
-	runAs := b.Config.RunAs
+func runAsAccessDiagnostics(bundlePermissions []resources.Permission, runAs *jobs.JobRunAs, user *config.User, sourceLinked bool, filePath string) diag.Diagnostics {
 	if runAs == nil {
 		return nil
 	}
@@ -79,24 +68,24 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 		identityType, identity = "group_name", runAs.GroupName
 	}
 
-	if identityType != "group_name" && identity == b.Config.Workspace.CurrentUser.UserName {
+	if identityType != "group_name" && identity == user.UserName {
 		return nil
 	}
 
-	if b.IsSourceLinkedDeployment() {
+	if sourceLinked {
 		return diag.Diagnostics{{
-			Severity:  diag.Warning,
-			Summary:   fmt.Sprintf("run_as identity %q may not be able to read source-linked files", identity),
-			Detail:    "Source-linked deployments read files from the source workspace folder. Grant the run_as identity CAN_READ access to that folder; top-level bundle permissions do not manage source-linked files.",
-			Locations: []diag.Location{b.Config.GetLocation("run_as")},
+			Severity: diag.Warning,
+			Summary:  fmt.Sprintf("run_as identity %q may not be able to read source-linked files", identity),
+			Detail:   "Source-linked deployments read files from the source workspace folder. Grant the run_as identity CAN_READ access to that folder; top-level bundle permissions do not manage source-linked files.",
+			Paths:    []*structpath.PathNode{structpath.NewPath(nil, "run_as")},
 		}}
 	}
-	if libraries.IsWorkspaceSharedPath(b.Config.Workspace.FilePath) {
+	if libraries.IsWorkspaceSharedPath(filePath) {
 		return diag.Diagnostics{{
-			Severity:  diag.Warning,
-			Summary:   fmt.Sprintf("run_as identity %q may not be able to read files in /Workspace/Shared", identity),
-			Detail:    fmt.Sprintf("Check that the run_as identity has CAN_READ access to %s. Top-level bundle permissions do not manage files in /Workspace/Shared.", b.Config.Workspace.FilePath),
-			Locations: []diag.Location{b.Config.GetLocation("run_as")},
+			Severity: diag.Warning,
+			Summary:  fmt.Sprintf("run_as identity %q may not be able to read files in /Workspace/Shared", identity),
+			Detail:   fmt.Sprintf("Check that the run_as identity has CAN_READ access to %s. Top-level bundle permissions do not manage files in /Workspace/Shared.", filePath),
+			Paths:    []*structpath.PathNode{structpath.NewPath(nil, "run_as")},
 		}}
 	}
 
@@ -105,7 +94,7 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 		ServicePrincipalName: runAs.ServicePrincipalName,
 		GroupName:            runAs.GroupName,
 	}
-	for _, permission := range b.Config.Permissions {
+	for _, permission := range bundlePermissions {
 		if samePrincipal(permission, runAsPermission) {
 			return nil
 		}
@@ -118,7 +107,7 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 			"  permissions:\n"+
 			"    - %s: %s\n"+
 			"      level: CAN_VIEW", identityType, identity),
-		Locations: []diag.Location{b.Config.GetLocation("run_as")},
+		Paths: []*structpath.PathNode{structpath.NewPath(nil, "run_as")},
 	}}
 }
 
@@ -130,16 +119,19 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 // - canManageBundle: true if the current user or one of their groups can manage the bundle resources.
 // - assistance: advice on who to contact as to manage this project
 func analyzeBundlePermissions(b *bundle.Bundle) (bool, string) {
+	return analyzePermissions(b.Config.Permissions, b.Config.RunAs, b.Config.Workspace.CurrentUser)
+}
+
+func analyzePermissions(targetPermissions []resources.Permission, runAs *jobs.JobRunAs, user *config.User) (bool, string) {
 	canManageBundle := false
 	otherManagers := set.NewSet[string]()
-	if b.Config.RunAs != nil && b.Config.RunAs.UserName != "" && b.Config.RunAs.UserName != b.Config.Workspace.CurrentUser.UserName {
+	if runAs != nil && runAs.UserName != "" && runAs.UserName != user.UserName {
 		// The run_as user is another human that could be contacted
 		// about this bundle.
-		otherManagers.Add(b.Config.RunAs.UserName)
+		otherManagers.Add(runAs.UserName)
 	}
 
-	currentUser := b.Config.Workspace.CurrentUser.UserName
-	targetPermissions := b.Config.Permissions
+	currentUser := user.UserName
 	for _, p := range targetPermissions {
 		if p.Level != CAN_MANAGE {
 			continue
@@ -150,7 +142,7 @@ func analyzeBundlePermissions(b *bundle.Bundle) (bool, string) {
 			continue
 		}
 
-		if isGroupOfCurrentUser(b, p.GroupName) {
+		if isGroupOf(user, p.GroupName) {
 			canManageBundle = true
 			continue
 		}
@@ -179,8 +171,8 @@ func analyzeBundlePermissions(b *bundle.Bundle) (bool, string) {
 	return canManageBundle, assistance
 }
 
-func isGroupOfCurrentUser(b *bundle.Bundle, groupName string) bool {
-	currentUserGroups := b.Config.Workspace.CurrentUser.Groups
+func isGroupOf(user *config.User, groupName string) bool {
+	currentUserGroups := user.Groups
 
 	for _, g := range currentUserGroups {
 		if g.Display == groupName {

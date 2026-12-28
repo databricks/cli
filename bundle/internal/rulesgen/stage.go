@@ -134,10 +134,11 @@ func (g *generator) bounds(n *node, in []input) (floor, ceil int, err error) {
 		if readsResources {
 			return runFinal, runFinal, nil
 		}
-		// A check of a resolved value runs after the resolution; one of effects and lets only, as
-		// soon as they are there.
+		// A check of a resolved value runs last: nothing reads a check, and its error then ends the
+		// run where the checks of the mutators did, after everything it does not depend on. One of
+		// effects and lets only runs as soon as they are there.
 		if slices.ContainsFunc(in, func(i input) bool { return i.field != nil && i.stage == stageFinal }) {
-			return runResolved, runFinal, nil
+			return runFinal, runFinal, nil
 		}
 		return runAsWritten, runFinal, nil
 	case kindOutput:

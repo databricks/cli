@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle deploy
 Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:10:3
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -24,6 +25,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle config-remote-sync --save
 Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:10:3
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -81,6 +83,7 @@ Resource: resources.jobs.variable_to_user
 
 >>> [CLI] bundle config-remote-sync
 Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:10:3
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -95,6 +98,7 @@ No changes detected.
 
 >>> [CLI] bundle plan
 Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:10:3
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -106,6 +110,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:10:3
 
 Add a top-level permission so this identity can access deployed files and resources:

@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
 // The rules of the top-level sections of the configuration. The generator puts each rule in a
@@ -804,4 +805,22 @@ func checkSharedRootPermissions(
 	}
 	return warning(fmt.Sprintf("the bundle root path %s is writable by all workspace users", workspaceRootPath),
 		"The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared")
+}
+
+// The top-level permissions should give the deploying identity CAN_MANAGE, and let the run_as
+// identity read what is deployed.
+//
+//spec:locations effective
+func checkPermissions(
+	_ bool, // presence(permissions)
+	bundlePermissions []resources.Permission, // permissions
+	runAs *jobs.JobRunAs, // run_as
+	user *config.User, // workspace.current_user
+	syncMode config.SyncMode, // workspace.sync_mode
+	immutable *bool, // experimental.immutable_folder
+	sourceLinked *bool, // presets.source_linked_deployment
+	filePath string, // workspace.file_path
+) diag.Diagnostics {
+	inPlace := config.EffectiveSyncMode(syncMode, immutable, sourceLinked) == config.SyncModeInPlace
+	return permissions.Diagnostics(bundlePermissions, runAs, user, inPlace, filePath)
 }

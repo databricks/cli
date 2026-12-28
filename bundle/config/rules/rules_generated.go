@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 )
 
@@ -848,118 +849,6 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		r.Presets.PipelinesDevelopment = nil
 	}
 
-	// check presets.trigger_pause_status: checkTriggerPauseStatus
-	if r.Presets.TriggerPauseStatus != "" {
-		if d := checkTriggerPauseStatus(r.Presets.TriggerPauseStatus); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "trigger_pause_status"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check bundle.mode: checkTargetMode
-	if r.Bundle.Mode != "" {
-		if d := checkTargetMode(r.Bundle.Mode); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "mode"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check bundle.mode: checkDevelopmentMode
-	if r.Bundle.Mode != "" {
-		if d := checkDevelopmentMode(r.Bundle.Mode, r.Presets, r.Workspace, r.Workspace.CurrentUser); len(d) > 0 {
-			diags = diags.Extend(placeAtEffective(r, structpath.NewPath(nil, "bundle", "mode"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check checkClusterIDEnvIgnored
-	diags = diags.Extend(located(r, checkClusterIDEnvIgnored(env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode)))
-	if diags.HasError() {
-		return diags
-	}
-
-	// check bundle.cluster_id: checkProductionClusterOverride
-	if r.Bundle.ClusterId != "" {
-		if d := checkProductionClusterOverride(r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "cluster_id"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check run_as: checkLegacyRunAsGroup
-	{
-		var argLegacy *bool
-		if r.Experimental != nil {
-			argLegacy = r.Experimental.UseLegacyRunAs
-		}
-		if r.RunAs != nil {
-			if d := checkLegacyRunAsGroup(deref(r.RunAs), deref(argLegacy)); len(d) > 0 {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "run_as"), d))
-			}
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check experimental.use_legacy_run_as: checkLegacyRunAs
-	if r.Experimental != nil {
-		var argLegacy *bool
-		if r.Experimental != nil {
-			argLegacy = r.Experimental.UseLegacyRunAs
-		}
-		if r.Experimental.UseLegacyRunAs != nil {
-			if d := checkLegacyRunAs(deref(argLegacy), r.RunAs != nil); len(d) > 0 {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "experimental", "use_legacy_run_as"), d))
-			}
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check workspace.root_path: checkRootPathOnVolume
-	if r.Workspace.RootPath != "" {
-		if d := checkRootPathOnVolume(r.Workspace.RootPath); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "root_path"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
-	// check workspace.file_path: checkWorkspacePathOnVolume
-	if r.Workspace.FilePath != "" {
-		if d := checkWorkspacePathOnVolume(r.Workspace.FilePath, "file_path", r.Workspace.RootPath); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "file_path"), d))
-		}
-	}
-
-	// check workspace.state_path: checkWorkspacePathOnVolume
-	if r.Workspace.StatePath != "" {
-		if d := checkWorkspacePathOnVolume(r.Workspace.StatePath, "state_path", r.Workspace.RootPath); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "state_path"), d))
-		}
-	}
-
-	// check workspace.resource_path: checkWorkspacePathOnVolume
-	if r.Workspace.ResourcePath != "" {
-		if d := checkWorkspacePathOnVolume(r.Workspace.ResourcePath, "resource_path", r.Workspace.RootPath); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "resource_path"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
 	// set artifacts.*.dynamic_version: setArtifactDynamicVersion
 	for _, k0 := range slices.Sorted(maps.Keys(r.Artifacts)) {
 		e0 := r.Artifacts[k0]
@@ -970,13 +859,6 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			e0.DynamicVersion = new(v)
 		} else {
 			e0.DynamicVersion = nil
-		}
-	}
-
-	// check workspace.root_path: checkSharedRootPermissions
-	if r.Workspace.RootPath != "" {
-		if d := checkSharedRootPermissions(r.Workspace.RootPath, r.Permissions); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "root_path"), d))
 		}
 	}
 	return diags
@@ -1002,6 +884,20 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 
+	// rewrite resources.jobs.*.job_clusters[*].new_cluster: rewriteInstancePool
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.JobClusters {
+			e1 := &e0.JobSettings.JobClusters[k1]
+			if e1.NewCluster != nil {
+				rewriteInstancePool(e1.NewCluster)
+			}
+		}
+	}
+
 	// rewrite resources.clusters.*: rewriteInstancePool
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
 		e0 := r.Resources.Clusters[k0]
@@ -1013,7 +909,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 
-	// rewrite resources.jobs.*.job_clusters[*].new_cluster: rewriteJobCluster
+	// set resources.jobs.*.job_clusters[*].new_cluster.num_workers: setJobClusterNumWorkers
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
@@ -1022,7 +918,23 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		for k1 := range e0.JobSettings.JobClusters {
 			e1 := &e0.JobSettings.JobClusters[k1]
 			if e1.NewCluster != nil {
-				rewriteJobCluster(e1.NewCluster)
+				var argNumWorkers int
+				if e1.NewCluster != nil {
+					argNumWorkers = e1.NewCluster.NumWorkers
+				}
+				var argHasAutoscale *compute.AutoScale
+				if e1.NewCluster != nil {
+					argHasAutoscale = e1.NewCluster.Autoscale
+				}
+				if v, ok := setJobClusterNumWorkers(argNumWorkers, argHasAutoscale != nil, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "num_workers"))) > 0); ok {
+					e1.NewCluster.NumWorkers = v
+					if v == 0 {
+						forceSend(&e1.NewCluster.ForceSendFields, "NumWorkers", true)
+					}
+				} else {
+					e1.NewCluster.NumWorkers = 0
+					forceSend(&e1.NewCluster.ForceSendFields, "NumWorkers", false)
+				}
 			}
 		}
 	}
@@ -1083,6 +995,40 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 				return diags
 			}
 			e0.PolicyFamilyDefinitionOverrides = v
+		}
+	}
+
+	// set resources.dashboards.*.parent_path: setParentPath
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
+		e0 := r.Resources.Dashboards[k0]
+		if e0 == nil {
+			continue
+		}
+		if v, ok := setParentPath(e0.DashboardConfig.ParentPath, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "dashboards", k0, "parent_path"))) > 0); ok {
+			e0.DashboardConfig.ParentPath = v
+			if v == "" {
+				forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", true)
+			}
+		} else {
+			e0.DashboardConfig.ParentPath = ""
+			forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", false)
+		}
+	}
+
+	// set resources.genie_spaces.*.parent_path: setParentPath
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
+		e0 := r.Resources.GenieSpaces[k0]
+		if e0 == nil {
+			continue
+		}
+		if v, ok := setParentPath(e0.GenieSpaceConfig.ParentPath, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "genie_spaces", k0, "parent_path"))) > 0); ok {
+			e0.GenieSpaceConfig.ParentPath = v
+			if v == "" {
+				forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", true)
+			}
+		} else {
+			e0.GenieSpaceConfig.ParentPath = ""
+			forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
 		}
 	}
 	return diags
@@ -1562,10 +1508,56 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
 
+	// check presets.trigger_pause_status: checkTriggerPauseStatus
+	if r.Presets.TriggerPauseStatus != "" {
+		if d := checkTriggerPauseStatus(r.Presets.TriggerPauseStatus); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "trigger_pause_status"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check bundle.mode: checkTargetMode
+	if r.Bundle.Mode != "" {
+		if d := checkTargetMode(r.Bundle.Mode); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "mode"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check bundle.mode: checkDevelopmentMode
+	if r.Bundle.Mode != "" {
+		if d := checkDevelopmentMode(r.Bundle.Mode, r.Presets, r.Workspace, r.Workspace.CurrentUser); len(d) > 0 {
+			diags = diags.Extend(placeAtEffective(r, structpath.NewPath(nil, "bundle", "mode"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
 	// check bundle.mode: checkProductionMode
 	if r.Bundle.Mode != "" {
 		if d := checkProductionMode(r.Bundle.Mode, b.Target, r.Workspace.CurrentUser, r.Resources); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "mode"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check checkClusterIDEnvIgnored
+	diags = diags.Extend(located(r, checkClusterIDEnvIgnored(env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode)))
+	if diags.HasError() {
+		return diags
+	}
+
+	// check bundle.cluster_id: checkProductionClusterOverride
+	if r.Bundle.ClusterId != "" {
+		if d := checkProductionClusterOverride(r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "cluster_id"), d))
 		}
 	}
 	if diags.HasError() {
@@ -2195,6 +2187,38 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
+	// check run_as: checkLegacyRunAsGroup
+	{
+		var argLegacy *bool
+		if r.Experimental != nil {
+			argLegacy = r.Experimental.UseLegacyRunAs
+		}
+		if r.RunAs != nil {
+			if d := checkLegacyRunAsGroup(deref(r.RunAs), deref(argLegacy), len(r.GetLocationsOfExact(structpath.NewPath(nil, "run_as", "group_name"))) > 0); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "run_as"), d))
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check experimental.use_legacy_run_as: checkLegacyRunAs
+	if r.Experimental != nil {
+		var argLegacy *bool
+		if r.Experimental != nil {
+			argLegacy = r.Experimental.UseLegacyRunAs
+		}
+		if r.Experimental.UseLegacyRunAs != nil {
+			if d := checkLegacyRunAs(deref(argLegacy), r.RunAs != nil); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "experimental", "use_legacy_run_as"), d))
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
 	// check resources.zero_ops_agents.*.run_as: checkZeroOpsAgentRunAs
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
 		e0 := r.Resources.ZeroOpsAgents[k0]
@@ -2212,6 +2236,64 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources: checkLifecycleDependsOn
 	if d := checkLifecycleDependsOn(r.Resources); len(d) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check workspace.root_path: checkRootPathOnVolume
+	if r.Workspace.RootPath != "" {
+		if d := checkRootPathOnVolume(r.Workspace.RootPath); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "root_path"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check workspace.file_path: checkWorkspacePathOnVolume
+	if r.Workspace.FilePath != "" {
+		if d := checkWorkspacePathOnVolume(r.Workspace.FilePath, "file_path", r.Workspace.RootPath); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "file_path"), d))
+		}
+	}
+
+	// check workspace.state_path: checkWorkspacePathOnVolume
+	if r.Workspace.StatePath != "" {
+		if d := checkWorkspacePathOnVolume(r.Workspace.StatePath, "state_path", r.Workspace.RootPath); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "state_path"), d))
+		}
+	}
+
+	// check workspace.resource_path: checkWorkspacePathOnVolume
+	if r.Workspace.ResourcePath != "" {
+		if d := checkWorkspacePathOnVolume(r.Workspace.ResourcePath, "resource_path", r.Workspace.RootPath); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "resource_path"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check workspace.root_path: checkSharedRootPermissions
+	if r.Workspace.RootPath != "" {
+		if d := checkSharedRootPermissions(r.Workspace.RootPath, r.Permissions); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "root_path"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check permissions: checkPermissions
+	{
+		var argImmutable *bool
+		if r.Experimental != nil {
+			argImmutable = r.Experimental.ImmutableFolder
+		}
+		if d := checkPermissions(r.Permissions != nil, r.Permissions, r.RunAs, r.Workspace.CurrentUser, r.Workspace.SyncMode, argImmutable, r.Presets.SourceLinkedDeployment, r.Workspace.FilePath); len(d) > 0 {
+			diags = diags.Extend(placeAtEffective(r, structpath.NewPath(nil, "permissions"), d))
+		}
 	}
 	return diags
 }

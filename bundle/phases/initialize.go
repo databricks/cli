@@ -14,7 +14,6 @@ import (
 	pythonmutator "github.com/databricks/cli/bundle/config/mutator/python"
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy/metadata"
-	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/trampoline"
 	"github.com/databricks/cli/libs/log"
@@ -155,11 +154,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Errors when a cross-resource reference points to a Terraform-only field
 		// with no DABs equivalent.
 		validate.TFOnlyReferences(),
-
-		// Reads (typed): b.Config.Permissions (checks if current user or their groups have CAN_MANAGE permissions)
-		// Reads (typed): b.Config.Workspace.CurrentUser (gets current user information)
-		// Provides diagnostic recommendations if the current deployment identity isn't explicitly granted CAN_MANAGE permissions
-		permissions.PermissionDiagnostics(),
 
 		mutator.TranslatePaths(),
 
