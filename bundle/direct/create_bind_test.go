@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/bundle/direct/dresources"
@@ -280,6 +281,29 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: retry.MaxRetries + 1,
 		},
 		{
+			// Another deployment by the same identity may have created it since the name was freed.
+			name:        "keeps the error of a repeat after the lookup waited for a deletion, though it finds a resource created in the window",
+			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: gatewayTimeout, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"}}},
+			size:        2,
+			wantErr:     "foo exists, but a deletion freed its name during this deploy, so it is not known to be created by this deployment: gateway timeout",
+			wantCreates: 2,
+		},
+		{
+			name:   "gives up after maxNameReleases repeats after the lookup waited for a deletion",
+			stored: &recoverBoundRemote{Name: "foo", State: "deleting-once"},
+			steps: []recoverCreateStep{
+				{err: gatewayTimeout},
+				{err: gatewayTimeout, applied: &recoverBoundRemote{Name: "foo", State: "deleting-once"}},
+				{err: gatewayTimeout, applied: &recoverBoundRemote{Name: "foo", State: "deleting-once"}},
+				{err: gatewayTimeout, applied: &recoverBoundRemote{Name: "foo", State: "deleting-once"}},
+				{err: gatewayTimeout, applied: &recoverBoundRemote{Name: "foo", State: "deleting-once"}},
+			},
+			size:        2,
+			wantErr:     "gateway timeout",
+			wantCreates: maxNameReleases + 1,
+		},
+		{
 			// As after waitNameReleased: the resource that takes the freed name is someone else's.
 			name:        "keeps the error of a repeat after the lookup waited for a deletion, without binding",
 			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
@@ -388,4 +412,31 @@ func mustParsePattern(t *testing.T, s string) *structpath.PatternNode {
 	p, err := structpath.ParsePattern(s)
 	require.NoError(t, err)
 	return p
+}
+
+// After the lookup waited for a deletion, the create is repeated after a pause, as after
+// waitNameReleased: the backend can hold a name briefly after the resource is gone.
+func TestCreateBacksOffAfterTheLookupWaitedForADeletion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gatewayTimeout := &apierr.APIError{StatusCode: 504, ErrorCode: "DEADLINE_EXCEEDED", Message: "gateway timeout"}
+		r := &recoverBoundResource{
+			backend: map[string]*recoverBoundRemote{"foo": {Name: "foo", State: "deleting-once"}},
+			steps:   []recoverCreateStep{{err: gatewayTimeout}},
+		}
+		adapter, err := dresources.NewAdapter(r, "fake", nil)
+		require.NoError(t, err)
+		cfg := *adapter.ResourceConfig()
+		cfg.NameField = "name"
+		cfg.CreateTimeField = "created_at"
+		adapter, err = adapter.WithResourceConfig(&cfg)
+		require.NoError(t, err)
+		db := &dstate.DeploymentState{}
+		require.NoError(t, db.Open(t.Context(), filepath.Join(t.TempDir(), "resources.json"), dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+		d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+		start := time.Now()
+		require.NoError(t, d.Create(t.Context(), db, &recoverBoundState{Name: "foo"}))
+		assert.GreaterOrEqual(t, time.Since(start), time.Second)
+		assert.Equal(t, 2, r.creates)
+	})
 }
