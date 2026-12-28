@@ -1,0 +1,1 @@
+* The automatic installation of Databricks AI tools now finishes a first global `databricks aitools install`, or the skills install of `databricks apps init`, that stopped partway after an error or Ctrl+C. ([#8967](https://github.com/databricks/cli/pull/8967))

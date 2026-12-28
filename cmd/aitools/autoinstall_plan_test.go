@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -100,7 +101,6 @@ func TestPlanToolsInstallsNoPluginWhereAgentCLIsCannotBeStopped(t *testing.T) {
 	for _, prior := range []consent.State{{}, {Installing: true}} {
 		tools, err := planTools(t.Context(), prior, true)
 		require.NoError(t, err)
-		assert.Empty(t, tools.pluginAgents)
 		assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
 		assert.Equal(t, []installer.Delivery{installer.DeliverySkills, installer.DeliverySkills}, planDeliveries(tools.plan))
 	}
@@ -115,14 +115,32 @@ func TestPlanToolsFinishingAnInstallAfterAYesLeavesItsPluginAgents(t *testing.T)
 
 	tools, err := planTools(t.Context(), consent.State{}, true)
 	require.NoError(t, err)
-	assert.Equal(t, []string{agents.NameClaudeCode}, tools.pluginAgents)
+	// Running the planned first install records Claude Code in PluginAgents.
+	failDeps := installDeps()
+	failDeps.InstallSkills = func(context.Context, installer.ManifestSource, []*agents.Agent, installer.InstallOptions) error {
+		return errors.New("boom")
+	}
+	failDeps.InstallPlugin = func(context.Context, *agents.Agent, string, string) (installer.PluginRecord, error) {
+		return installer.PluginRecord{}, errors.New("boom")
+	}
+	failDeps.ResolveRelease = func(context.Context, ...string) (installer.Release, error) {
+		return installer.Release{Ref: "v0.2.6"}, nil
+	}
+	_, _ = tools.global.FirstInstaller(installer.CallerAuthLogin, failDeps).Run(telemetry.WithNewLogger(cmdio.MockDiscard(t.Context())))
+	recorded, err := consent.Load(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{agents.NameClaudeCode}, recorded.PluginAgents)
 
 	tools, err = planTools(t.Context(), consent.State{Installing: true, PluginAgents: []string{agents.NameClaudeCode}}, false)
 	require.NoError(t, err)
 	assert.True(t, tools.fresh())
-	assert.Equal(t, []string{agents.NameClaudeCode}, tools.pluginAgents, "kept for a later run that finishes the install")
 	assert.Equal(t, []string{"Cursor"}, planAgentNames(tools.plan))
 	assert.Equal(t, []installer.Delivery{installer.DeliverySkills}, planDeliveries(tools.plan))
+	// Finishing without plugins keeps Claude Code in PluginAgents while unfinished.
+	_, _ = tools.global.FirstInstaller(installer.CallerAuthLogin, failDeps).Run(telemetry.WithNewLogger(cmdio.MockDiscard(t.Context())))
+	recorded, err = consent.Load(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{agents.NameClaudeCode}, recorded.PluginAgents, "kept for a later run that finishes the install")
 
 	// Claude Code was not set up when the install stopped.
 	tools, err = planTools(t.Context(), consent.State{Installing: true}, false)
