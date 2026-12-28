@@ -17,8 +17,9 @@ so input up to 10 MB is all-or-nothing. A batch retried after a timeout can be
 written twice. If a batch fails with code 15, the command tries the next batch.
 After two batches in a row fail with code 17, it stops and does not send later
 batches. It stops after any failure other than 15 or 17. For multi-batch input,
-it prints one error line per failed batch, then a summary. A rejected batch was not written.
-A service failure may or may not have been written; a token failure was not sent.
+it prints one error line per failed batch, then a summary. A rejected batch was
+not written. A service failure may or may not have been written; a token failure
+was not sent.
 Records are numbered from 1 in input order; this is not the line number.
 
 This command supports only OAuth machine-to-machine (M2M) profiles for now:

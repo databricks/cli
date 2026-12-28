@@ -19,10 +19,10 @@ const maxBatchBytes = 10*1024*1024 - 64*1024
 // large as maxBatchBytes allows and sent one after another. It tries later batches
 // after exit code 15 or one exit 17. It stops after two consecutive exit 17s
 // or any other failure. Each batch is all-or-nothing, and SDK retries can
-// result in duplicate writes. It returns the
-// number of batches written. For multi-batch input, onBatchError reports each
-// failed batch as it fails. insecureSkipVerify turns off TLS certificate checks
-// for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
+// result in duplicate writes. It returns the number of batches written.
+// For multi-batch input, onBatchError reports each failed batch as it fails.
+// insecureSkipVerify turns off TLS certificate checks for the Zerobus endpoint,
+// as the profile's skip_verify does for the workspace host.
 func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
 	client, err := sdk.New(endpoint, workspaceURL, sdkOptions(insecureSkipVerify)...)
 	if err != nil {
