@@ -231,19 +231,6 @@ func (g *generator) addNodes(gr *group, rules []*rule) error {
 			if !hasBundleField(r.output) {
 				return r.errorf("bundle.Bundle has no field %s", r.output)
 			}
-			// An output on a path is computed for each entry there; the last that sets it wins.
-			for j, t := range expandResourceTypes(r.targets) {
-				f, ok := g.schema.byPath[t]
-				if !ok {
-					return r.errorf("no field %s in the configuration", t)
-				}
-				if err := gr.addNode(r, "output "+r.output+" "+t, f, gr.orderOf(r)+j); err != nil {
-					return err
-				}
-			}
-			if len(r.targets) > 0 {
-				continue
-			}
 			if err := gr.addNode(r, "output "+r.output, nil, gr.orderOf(r)); err != nil {
 				return err
 			}

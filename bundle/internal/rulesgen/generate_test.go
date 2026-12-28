@@ -182,6 +182,11 @@ func TestGenerateErrors(t *testing.T) {
 			err:  "//spec:arg is replaced by a comment after the parameter",
 		},
 		{
+			name: "an output on a path",
+			src:  "//spec:output Telemetry.ResourceKeyHasStar resources.*.*\nfunc f(\n\tkey string,\n) bool {\n\treturn key != \"\"\n}\n",
+			err:  "//spec:output takes the field of bundle.Bundle it sets, and nothing else",
+		},
+		{
 			name: "a let directive",
 			src:  "//spec:let\nfunc f() string { return \"\" }\n",
 			err:  "//spec:let is inferred",
