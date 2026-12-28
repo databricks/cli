@@ -1520,6 +1520,24 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
 
+	// check resources.job_runs.*.lifecycle.triggers[*]: checkJobRunTrigger
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.JobRuns)) {
+		e0 := r.Resources.JobRuns[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.Lifecycle != nil {
+			for k1 := range e0.Lifecycle.Triggers {
+				if d := checkJobRunTrigger(e0.Lifecycle.Triggers[k1], structpath.NewPath(nil, "resources", "job_runs", k0, "lifecycle", "triggers", k1), b.BundleRootPath, b.SyncRootPath); len(d) > 0 {
+					diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "lifecycle", "triggers", k1), d))
+				}
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
 	// check presets.trigger_pause_status: checkTriggerPauseStatus
 	if r.Presets.TriggerPauseStatus != "" {
 		if d := checkTriggerPauseStatus(r.Presets.TriggerPauseStatus); len(d) > 0 {
