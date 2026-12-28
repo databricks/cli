@@ -161,3 +161,45 @@ func TestSave(t *testing.T) {
 	err = Save(filepath.Dir(path), M("a", 1), true, nil)
 	assert.ErrorContains(t, err, "is a directory")
 }
+
+// scalarTags returns the resolved tag of every scalar in n: keys, values and list items.
+func scalarTags(n *yaml.Node) []string {
+	if n.Kind == yaml.ScalarNode {
+		return []string{n.ShortTag()}
+	}
+	var out []string
+	for _, c := range n.Content {
+		out = append(out, scalarTags(c)...)
+	}
+	return out
+}
+
+func TestEncodeStringsYAMLReadsAsOtherTypes(t *testing.T) {
+	for _, s := range []string{
+		"2024", "1.5", "0x1F", "1e3", "true", "True", "FALSE", "null", "Null", "~",
+		".inf", "+.inf", "-.inf", ".nan", "2024-01-01", "<<", "yes", "on", "", "plain",
+	} {
+		t.Run(s, func(t *testing.T) {
+			// The string as a top-level key and value, a nested key and value, and a list item.
+			out, err := yaml.Marshal(Node(M(s, s, "nested", M(s, s), "list", []any{s}), nil))
+			require.NoError(t, err)
+
+			var doc yaml.Node
+			require.NoError(t, yaml.Unmarshal(out, &doc), "encoded:\n%s", out)
+			for _, tag := range scalarTags(&doc) {
+				assert.Equal(t, "!!str", tag, "encoded:\n%s", out)
+			}
+			var got map[string]any
+			require.NoError(t, yaml.Unmarshal(out, &got), "encoded:\n%s", out)
+			assert.Equal(t, map[string]any{s: s, "nested": map[string]any{s: s}, "list": []any{s}}, got)
+		})
+	}
+}
+
+func TestEncodeYAML11BoolWordKeysQuoted(t *testing.T) {
+	for _, s := range []string{"yes", "No", "on", "OFF"} {
+		out, err := yaml.Marshal(Node(M(s, "v"), nil))
+		require.NoError(t, err)
+		assert.Equal(t, "\""+s+"\": v\n", string(out))
+	}
+}

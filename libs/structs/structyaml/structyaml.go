@@ -106,7 +106,10 @@ func toNode(v any, style yaml.Style, styles map[string]yaml.Style) *yaml.Node {
 			if !ok {
 				s = style
 			}
-			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: p.Key, Style: style}, toNode(p.Value, s, styles))
+			// The !!str tag makes the encoder quote a key that YAML would read as another
+			// type; the loader rejects number, bool and timestamp keys (2024, true, 2024-01-01).
+			key := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: p.Key, Style: keyStyle(p.Key, style)}
+			n.Content = append(n.Content, key, toNode(p.Value, s, styles))
 		}
 		return n
 	case map[string]any:
@@ -135,7 +138,9 @@ func toNode(v any, style yaml.Style, styles map[string]yaml.Style) *yaml.Node {
 		if v == "" || v == "true" || v == "false" || isNumber(v) {
 			style = yaml.DoubleQuotedStyle
 		}
-		return &yaml.Node{Kind: yaml.ScalarNode, Value: v, Style: style}
+		// The check above misses other strings YAML reads as another type ("null", "~",
+		// "True", ".inf"); the !!str tag makes the encoder quote those.
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v, Style: style}
 	case bool:
 		return &yaml.Node{Kind: yaml.ScalarNode, Value: strconv.FormatBool(v), Style: style}
 	case int:
@@ -156,6 +161,18 @@ func isNumber(s string) bool {
 	}
 	_, err := strconv.ParseFloat(s, 64)
 	return err == nil
+}
+
+// keyStyle double-quotes a key that YAML 1.1 readers such as PyYAML read as a bool (yes, no,
+// on, off in lower, title or upper case). The CLI's YAML 1.2 loader reads these as strings and
+// the !!str tag leaves them plain. Only keys: air convert-to-dabs has always quoted such a job
+// key, and values keep the form the saver has always written.
+func keyStyle(key string, style yaml.Style) yaml.Style {
+	switch key {
+	case "yes", "Yes", "YES", "no", "No", "NO", "on", "On", "ON", "off", "Off", "OFF":
+		return yaml.DoubleQuotedStyle
+	}
+	return style
 }
 
 // Save writes v as YAML to path, creating parent directories. It fails if path exists
