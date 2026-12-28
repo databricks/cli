@@ -194,9 +194,18 @@ func checkPythonDevelopmentFalse(
 
 // The telemetry is recorded before the check below reports, as an error of the check ends the run.
 //
-//spec:output Telemetry.ResourceKeyHasStar resources.*.*
-func resourceKeyHasStar(key string) (bool, bool) {
-	return true, strings.Contains(key, "*")
+//spec:output Telemetry.ResourceKeyHasStar
+func resourceKeyHasStar(
+	resources config.Resources, // resources
+) bool {
+	for _, group := range resources.AllResources() {
+		for key := range group.Resources {
+			if strings.Contains(key, "*") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // A resource key must not hold "." or "[": the direct engine cannot resolve such a key. Nor "*",
