@@ -37,14 +37,17 @@ func generateFrom(t *testing.T, src string) error {
 func TestReadingAValueALaterStageWrites(t *testing.T) {
 	err := generateFrom(t, `func rewriteTags(
 	tags map[string]string, // presets.tags
-) map[string]string {
+) (
+	out map[string]string, // presets.tags
+) {
 	return tags
 }
 
 func defaultFilePath(
-	_ string, // workspace.file_path
 	tags map[string]string, // presets.tags
-) string {
+) (
+	filePath string, // workspace.file_path
+) {
 	return tags["x"]
 }
 `)
@@ -66,58 +69,37 @@ func stageOf(src string) map[string]string {
 	return out
 }
 
+// writer is a default, a rewrite or a set named fn that writes path; params are its parameter
+// lines, and its result is named out.
+func writer(fn, path, typ, body string, params ...string) string {
+	var p strings.Builder
+	for _, l := range params {
+		p.WriteString("\t" + l + "\n")
+	}
+	return "func " + fn + "(\n" + p.String() + ") (\n\tout " + typ + ", // " + path + "\n) {\n\t" + body + "\n}\n\n"
+}
+
+// check is a check named fn of the parameter lines params.
+func check(fn, body string, params ...string) string {
+	var p strings.Builder
+	for _, l := range params {
+		p.WriteString("\t" + l + "\n")
+	}
+	return "func " + fn + "(\n" + p.String() + ") diag.Diagnostics {\n\t" + body + "\n}\n\n"
+}
+
 // The generator puts each rule in a stage from its kind, what it writes and what it reads.
 func TestStageOfARule(t *testing.T) {
 	dir := t.TempDir()
-	writeRules(t, dir, "r.go", `func defaultFilePath(
-	_ string, // workspace.file_path
-) string {
-	return ""
-}
-
-func rewriteTags(
-	tags map[string]string, // presets.tags
-) map[string]string {
-	return tags
-}
-
-func rewriteStatePath(
-	statePath string, // workspace.state_path
-) string {
-	return statePath
-}
-
-func checkWritten(
-	raw string, // bundle.name@raw
-) diag.Diagnostics {
-	return diag.Errorf("%s", raw)
-}
-
-func checkResolved(
-	name string, // bundle.name
-) diag.Diagnostics {
-	return diag.Warningf("%s", name)
-}
-
-func rewriteDescription(
-	description string, // resources.jobs.*.description
-) string {
-	return description + "."
-}
-
-func rewriteJobName(
-	name string, // resources.jobs.*.name
-	prefix string, // presets.name_prefix
-) string {
-	return prefix + name
-}
-
-func checkJobName(
-	name string, // resources.jobs.*.name
-) diag.Diagnostics {
-	return diag.Errorf("%s", name)
-}
-`)
+	writeRules(t, dir, "r.go",
+		writer("defaultFilePath", "workspace.file_path", "string", `return ""`)+
+			writer("rewriteTags", "presets.tags", "map[string]string", "return tags", "tags map[string]string, // presets.tags")+
+			writer("rewriteStatePath", "workspace.state_path", "string", "return statePath", "statePath string, // workspace.state_path")+
+			check("checkWritten", `return diag.Errorf("%s", raw)`, "raw string, // bundle.name@raw")+
+			check("checkResolved", `return diag.Warningf("%s", name)`, "name string, // bundle.name")+
+			writer("rewriteDescription", "resources.jobs.*.description", "string", `return description + "."`, "description string, // resources.jobs.*.description")+
+			writer("rewriteJobName", "resources.jobs.*.name", "string", "return prefix + name", "name string, // resources.jobs.*.name", "prefix string, // presets.name_prefix")+
+			check("checkJobName", `return diag.Errorf("%s", name)`, "name string, // resources.jobs.*.name"))
 	src, err := generate(dir)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
@@ -136,39 +118,16 @@ func checkJobName(
 // stage, and nothing else.
 func TestEntryRunsWhatItsTargetsNeed(t *testing.T) {
 	dir := t.TempDir()
-	writeRules(t, dir, "r.go", `//spec:entry Paths workspace.state_path
-
-func defaultRootPath(
-	_ string, // workspace.root_path
-) string {
-	return ""
-}
-
-func defaultStatePath(
-	_ string, // workspace.state_path
-	root string, // workspace.root_path
-) string {
-	return root
-}
-
-func defaultFilePath(
-	_ string, // workspace.file_path
-	root string, // workspace.root_path
-) string {
-	return root + "/files"
-}
-`)
+	writeRules(t, dir, "r.go", "//spec:entry Paths workspace.state_path\n\n"+
+		writer("defaultRootPath", "workspace.root_path", "string", `return ""`)+
+		writer("defaultStatePath", "workspace.state_path", "string", "return root", "root string, // workspace.root_path")+
+		writer("defaultFilePath", "workspace.file_path", "string", `return root + "/files"`, "root string, // workspace.root_path"))
 	src, err := generate(dir)
 	require.NoError(t, err)
 	_, paths, _ := strings.Cut(string(src), "func Paths(")
 	assert.Contains(t, paths, "// default workspace.root_path: defaultRootPath")
 	assert.Contains(t, paths, "// default workspace.state_path: defaultStatePath")
 	assert.NotContains(t, paths, "defaultFilePath")
-}
-
-// ruleSrc is a one-parameter rule of kind fn on path, for the error cases.
-func ruleSrc(fn, param, path, result, body string) string {
-	return "func " + fn + "(\n\t" + param + ", // " + path + "\n) " + result + " {\n\t" + body + "\n}\n"
 }
 
 func TestGenerateErrors(t *testing.T) {
@@ -179,27 +138,37 @@ func TestGenerateErrors(t *testing.T) {
 	}{
 		{
 			name: "unknown path",
-			src:  ruleSrc("defaultX", "_ string", "workspace.no_such_path", "string", `return ""`),
+			src:  writer("defaultX", "workspace.no_such_path", "string", `return ""`),
 			err:  "no field workspace.no_such_path in the configuration",
 		},
 		{
 			name: "a parameter without a comment",
-			src:  "func defaultX(\n\t_ string, // workspace.root_path\n\tnoSuchField string,\n) string {\n\treturn noSuchField\n}\n",
+			src:  writer("defaultX", "workspace.root_path", "string", "return noSuchField", "noSuchField string,"),
 			err:  "parameter noSuchField names nothing: add a comment after it with what it reads",
 		},
 		{
-			name: "a default whose field is not _",
-			src:  ruleSrc("defaultX", "root string", "workspace.root_path", "string", "return root"),
-			err:  "a default runs on an unset field: name its first parameter _",
+			name: "a result without the field",
+			src:  "func defaultX(\n\tname string, // bundle.name\n) string {\n\treturn name\n}\n",
+			err:  "a default names the field it writes in a comment after its result, on a line of its own",
 		},
 		{
-			name: "a rewrite without a field",
-			src:  "func rewriteX(\n\tctx context.Context,\n) string {\n\treturn ctx.Value(1).(string)\n}\n",
-			err:  "a rewrite names its field in the comment of its first parameter",
+			name: "a default that reads its field",
+			src:  writer("defaultX", "workspace.root_path", "string", "return root", "root string, // workspace.root_path"),
+			err:  "a default runs on an unset field: it does not read it",
+		},
+		{
+			name: "a second bool result not named present",
+			src:  "func setX(\n\tname string, // bundle.name\n) (\n\tout string, // bundle.name\n\tok bool,\n) {\n\treturn name, true\n}\n",
+			err:  "the second result, a bool, says whether the field is set: name it present",
+		},
+		{
+			name: "a rewrite in place without a field",
+			src:  "func rewriteX(\n\tctx context.Context,\n) {\n\t_ = ctx\n}\n",
+			err:  "a rewrite in place names its field in the comment of its first parameter",
 		},
 		{
 			name: "an unused parameter",
-			src:  "func rewriteX(\n\tname string, // bundle.name\n\ttarget string, // bundle.target\n) string {\n\treturn name\n}\n",
+			src:  writer("rewriteX", "bundle.name", "string", "return name", "name string, // bundle.name", "target string, // bundle.target"),
 			err:  "rewriteX: parameter target is not used",
 		},
 		{
@@ -224,34 +193,34 @@ func TestGenerateErrors(t *testing.T) {
 		},
 		{
 			name: "a presence that is not a bool",
-			src:  "func rewriteX(\n\tname string, // bundle.name\n\ttarget string, // presence(bundle.target)\n) string {\n\treturn name + target\n}\n",
+			src:  writer("rewriteX", "bundle.name", "string", "return name + target", "name string, // bundle.name", "target string, // presence(bundle.target)"),
 			err:  "target is a presence: it is a bool",
 		},
 		{
 			name: "a rewrite that asks for its own presence",
-			src:  "func rewriteX(\n\tname string, // bundle.name\n\thasName bool,\n) string {\n\tif hasName {\n\t\treturn name\n\t}\n\treturn \"x\"\n}\n",
+			src:  writer("rewriteX", "bundle.name", "string", `if hasName { return name }; return "x"`, "name string, // bundle.name", "hasName bool,"),
 			err:  "a rewrite runs on a present field only: name it set... to run it always",
 		},
 		{
 			name: "a function and a field of one name",
-			src:  "func presets() string { return \"\" }\n\n" + "func defaultX(\n\t_ string, // workspace.file_path\n\tpresets string,\n) string {\n\treturn presets\n}\n",
+			src:  "func presets() string { return \"\" }\n\n" + writer("defaultX", "workspace.file_path", "string", "return presets", "presets string,"),
 			err:  "a parameter presets names both this function and presets: rename the function",
 		},
 		{
 			name: "another map entry",
-			src:  "func checkX(\n\t_ bool, // presence(resources.jobs.*)\n\tn string, // resources.pipelines.*.name\n) diag.Diagnostics {\n\treturn diag.Errorf(n)\n}\n",
+			src:  check("checkX", "return diag.Errorf(n)", "_ bool, // presence(resources.jobs.*)", "n string, // resources.pipelines.*.name"),
 			err:  "n reads resources.pipelines.*.name of another element: not supported yet",
 		},
 		{
 			name: "raw below a map",
-			src: ruleSrc("checkX", "raw string", "artifacts.*.path@raw", "diag.Diagnostics", "return diag.Errorf(raw)") + "\n" +
-				ruleSrc("defaultY", "_ string", "artifacts.*.path", "string", `return "."`),
+			src: check("checkX", "return diag.Errorf(raw)", "raw string, // artifacts.*.path@raw") +
+				writer("defaultY", "artifacts.*.path", "string", `return "."`),
 			err: "@raw of artifacts.*.path: not supported below a map or a list for a field a rule writes",
 		},
 		{
 			name: "two rules that do the same",
-			src: ruleSrc("rewriteX", "name string", "resources.jobs.*.name", "string", `return "x" + name`) + "\n" +
-				ruleSrc("rewriteY", "name string", "resources.pipelines.*.name", "string", `return "x" + name`),
+			src: writer("rewriteX", "resources.jobs.*.name", "string", `return "x" + name`, "name string, // resources.jobs.*.name") +
+				writer("rewriteY", "resources.pipelines.*.name", "string", `return "x" + name`, "name string, // resources.pipelines.*.name"),
 			err: "rewriteY: does the same as rewriteX: give one rule both paths",
 		},
 		{
@@ -271,8 +240,8 @@ func TestGenerateErrors(t *testing.T) {
 		},
 		{
 			name: "cycle",
-			src: "func defaultX(\n\t_ string, // workspace.file_path\n\tstate string, // workspace.state_path\n) string {\n\treturn state\n}\n\n" +
-				"func defaultY(\n\t_ string, // workspace.state_path\n\tfile string, // workspace.file_path\n) string {\n\treturn file\n}\n",
+			src: writer("defaultX", "workspace.file_path", "string", "return state", "state string, // workspace.state_path") +
+				writer("defaultY", "workspace.state_path", "string", "return file", "file string, // workspace.file_path"),
 			err: "the rules form a cycle among: default workspace.file_path, default workspace.state_path",
 		},
 	}
@@ -293,13 +262,7 @@ func TestPerEntryEffectIsCreatedInsideTheGuard(t *testing.T) {
 	return filePath, nil
 }
 
-func defaultSerialized(
-	_ any, // resources.dashboards.*.serialized_dashboard
-	readFile string,
-) any {
-	return readFile
-}
-`)
+`+writer("defaultSerialized", "resources.dashboards.*.serialized_dashboard", "any", "return readFile", "readFile string,"))
 	src, err := generate(dir)
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `		if e0.DashboardConfig.SerializedDashboard == nil {
@@ -333,15 +296,8 @@ func TestInitializeCallsTheStagesInOrder(t *testing.T) {
 // the effect starts early only when it is not set.
 func TestEffectOfADefaultStartsOnlyWhenTheFieldIsNotSet(t *testing.T) {
 	dir := t.TempDir()
-	writeRules(t, dir, "user.go", `func readUser(ctx context.Context) (*config.User, error) { return nil, ctx.Err() }
-
-func defaultUser(
-	_ *config.User, // workspace.current_user
-	readUser *config.User,
-) *config.User {
-	return readUser
-}
-`)
+	writeRules(t, dir, "user.go", "func readUser(ctx context.Context) (*config.User, error) { return nil, ctx.Err() }\n\n"+
+		writer("defaultUser", "workspace.current_user", "*config.User", "return readUser", "readUser *config.User,"))
 	src, err := generate(dir)
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `	effReadUser := effect1(&effs, false, readUser, val(ctx))
@@ -357,22 +313,8 @@ func defaultUser(
 // A comment on the parameter reads the field, not the function.
 func TestFunctionNamedByAParameterIsALet(t *testing.T) {
 	dir := t.TempDir()
-	writeRules(t, dir, "paths.go", `func prefix(
-	name string, // bundle.name
-) string {
-	return name
-}
-
-func target() string { return "" }
-
-func defaultFilePath(
-	_ string, // workspace.file_path
-	prefix string,
-	target string, // bundle.target
-) string {
-	return prefix + target
-}
-`)
+	writeRules(t, dir, "paths.go", "func prefix(\n\tname string, // bundle.name\n) string {\n\treturn name\n}\n\nfunc target() string { return \"\" }\n\n"+
+		writer("defaultFilePath", "workspace.file_path", "string", "return prefix + target", "prefix string,", "target string, // bundle.target"))
 	src, err := generate(dir)
 	require.NoError(t, err)
 	assert.Contains(t, string(src), "prefix(")
@@ -380,21 +322,26 @@ func defaultFilePath(
 }
 
 // A rewrite and a check run on a present field, one that is not the zero value; a set always runs.
+// A rewrite need not read the value it replaces.
 func TestRuleRunsOnAPresentField(t *testing.T) {
-	src, err := generateSource(t, ruleSrc("rewriteName", "name string", "bundle.name", "string", `return name + "x"`)+"\n"+
-		"func setCluster(\n\tid string, // bundle.cluster_id\n) string {\n\treturn id + \"x\"\n}\n\n"+
-		ruleSrc("checkTarget", "target string", "bundle.target", "diag.Diagnostics", "return diag.Errorf(target)"))
+	src, err := generateSource(t, writer("rewriteName", "bundle.name", "string", `return name + "x"`, "name string, // bundle.name")+
+		writer("setCluster", "bundle.cluster_id", "string", `return target + "x"`, "target string, // bundle.target")+
+		writer("rewriteFilePath", "workspace.file_path", "string", "return root", "root string, // workspace.root_path")+
+		check("checkTarget", "return diag.Errorf(target)", "target string, // bundle.target"))
 	require.NoError(t, err)
 	assert.Contains(t, src, `if r.Bundle.Name != "" {
 		r.Bundle.Name = rewriteName(r.Bundle.Name)`)
-	assert.Contains(t, src, "\n\tr.Bundle.ClusterId = setCluster(r.Bundle.ClusterId)")
+	assert.Contains(t, src, "\n\tr.Bundle.ClusterId = setCluster(r.Bundle.Target)")
+	assert.Contains(t, src, `if r.Workspace.FilePath != "" {
+		r.Workspace.FilePath = rewriteFilePath(r.Workspace.RootPath)`)
 	assert.Contains(t, src, `if r.Bundle.Target != "" {
 		if d := checkTarget(r.Bundle.Target); len(d) > 0 {`)
 }
 
 // hasX bool, without a comment, is the presence of what x reads.
 func TestHasParameterIsPresence(t *testing.T) {
-	src, err := generateSource(t, "func setName(\n\tname string, // bundle.name\n\thasName bool,\n\ttarget string, // bundle.target\n\thasTarget bool,\n) string {\n\tif hasName && hasTarget {\n\t\treturn name\n\t}\n\treturn target\n}\n")
+	src, err := generateSource(t, writer("setName", "bundle.name", "string", "if hasName && hasTarget { return name }; return target",
+		"name string, // bundle.name", "hasName bool,", "target string, // bundle.target", "hasTarget bool,"))
 	require.NoError(t, err)
 	assert.Contains(t, src, "\n\tr.Bundle.Name = setName(r.Bundle.Name, r.Bundle.Name != \"\", r.Bundle.Target, r.Bundle.Target != \"\")")
 }
@@ -402,7 +349,7 @@ func TestHasParameterIsPresence(t *testing.T) {
 // A *T field read into a T is its value, false for nil; a T result for a *T field is stored as a
 // pointer, and (T, false) leaves it unset.
 func TestPointerFieldsAreValues(t *testing.T) {
-	src, err := generateSource(t, "func setLock(\n\tenabled bool, // bundle.deployment.lock.enabled\n\thasEnabled bool,\n\tskip bool, // experimental.skip_name_prefix_for_schema\n) (bool, bool) {\n\treturn enabled || skip, hasEnabled\n}\n")
+	src, err := generateSource(t, "func setLock(\n\tenabled bool, // bundle.deployment.lock.enabled\n\thasEnabled bool,\n\tskip bool, // experimental.skip_name_prefix_for_schema\n) (\n\tlockEnabled bool, // bundle.deployment.lock.enabled\n\tpresent bool,\n) {\n\treturn enabled || skip, hasEnabled\n}\n")
 	require.NoError(t, err)
 	assert.Contains(t, src, "setLock(deref(r.Bundle.Deployment.Lock.Enabled), ")
 	assert.Contains(t, src, "deref(argSkip))")
@@ -411,28 +358,28 @@ func TestPointerFieldsAreValues(t *testing.T) {
 
 // A parameter reads what the comment after it names; text after the path explains it.
 func TestParameterCommentBindsIt(t *testing.T) {
-	src, err := generateSource(t, "func checkName(\n\tname string, // bundle.name\n\ttarget string, // bundle.target: the selected target\n) diag.Diagnostics {\n\treturn diag.Errorf(name + target)\n}\n")
+	src, err := generateSource(t, check("checkName", "return diag.Errorf(name + target)", "name string, // bundle.name", "target string, // bundle.target: the selected target"))
 	require.NoError(t, err)
 	assert.Contains(t, src, "checkName(r.Bundle.Name, r.Bundle.Target)")
 }
 
 // A check whose first parameter names no path runs once, its diagnostics as they are.
 func TestCheckWithoutAField(t *testing.T) {
-	src, err := generateSource(t, "func checkEnv(\n\tv string, // env.MY_VAR\n\tname string, // bundle.name\n) diag.Diagnostics {\n\treturn diag.Errorf(v + name)\n}\n")
+	src, err := generateSource(t, check("checkEnv", "return diag.Errorf(v + name)", "v string, // env.MY_VAR", "name string, // bundle.name"))
 	require.NoError(t, err)
 	assert.Contains(t, src, `diags = diags.Extend(checkEnv(env.Get(ctx, "MY_VAR"), r.Bundle.Name))`)
 }
 
 // @raw of a field that is not a string, read into a string, is the reference written there.
 func TestRawOfABoolFieldIsItsReference(t *testing.T) {
-	src, err := generateSource(t, ruleSrc("checkMsi", "raw string", "workspace.azure_use_msi@raw", "diag.Diagnostics", `return diag.Errorf("%s", raw)`))
+	src, err := generateSource(t, check("checkMsi", `return diag.Errorf("%s", raw)`, "raw string, // workspace.azure_use_msi@raw"))
 	require.NoError(t, err)
 	assert.Contains(t, src, `rawWorkspaceAzureUseMsiRef := r.ReferenceAt(structpath.NewPath(nil, "workspace", "azure_use_msi"))`)
 }
 
 // A rule on a map entry reads and writes the entry in the map, not the loop's copy of it.
 func TestRuleOnAMapEntryWritesTheMap(t *testing.T) {
-	src, err := generateSource(t, ruleSrc("rewriteCluster", "cluster *resources.Cluster", "resources.clusters.*", "*resources.Cluster", "return cluster"))
+	src, err := generateSource(t, writer("rewriteCluster", "resources.clusters.*", "*resources.Cluster", "return cluster", "cluster *resources.Cluster, // resources.clusters.*"))
 	require.NoError(t, err)
 	assert.Contains(t, src, `r.Resources.Clusters[k0] = rewriteCluster(r.Resources.Clusters[k0])`)
 }
@@ -440,7 +387,7 @@ func TestRuleOnAMapEntryWritesTheMap(t *testing.T) {
 // Below a map, @raw of a field no rule writes is read in place: before the variables are resolved
 // it is still as written.
 func TestRawBelowAMapIsReadInPlace(t *testing.T) {
-	src, err := generateSource(t, ruleSrc("checkContent", "raw string", "scripts.*.content@raw", "diag.Diagnostics", `return diag.Errorf("%s", raw)`))
+	src, err := generateSource(t, check("checkContent", `return diag.Errorf("%s", raw)`, "raw string, // scripts.*.content@raw"))
 	require.NoError(t, err)
 	assert.Contains(t, src, `if d := checkContent(e0.Content); len(d) > 0 {`)
 }
@@ -448,8 +395,8 @@ func TestRawBelowAMapIsReadInPlace(t *testing.T) {
 // A rewrite without a result edits its field in place: the generator passes the pointer a field
 // holds, or the address of a field that is not a pointer.
 func TestRewriteInPlace(t *testing.T) {
-	src, err := generateSource(t, ruleSrc("rewriteCluster", "cluster *compute.ClusterSpec", "resources.jobs.*.tasks[*].new_cluster", "", `cluster.NodeTypeId = ""`)+"\n"+
-		ruleSrc("rewriteSchedule", "schedule *sql.CronSchedule", "resources.alerts.*.schedule", "", `schedule.TimezoneId = ""`))
+	src, err := generateSource(t, "func rewriteCluster(\n\tcluster *compute.ClusterSpec, // resources.jobs.*.tasks[*].new_cluster\n) {\n\tcluster.NodeTypeId = \"\"\n}\n\n"+
+		"func rewriteSchedule(\n\tschedule *sql.CronSchedule, // resources.alerts.*.schedule\n) {\n\tschedule.TimezoneId = \"\"\n}\n")
 	require.NoError(t, err)
 	assert.Contains(t, src, "rewriteCluster(e1.NewCluster)")
 	assert.Contains(t, src, "rewriteSchedule(&e0.AlertV2.Schedule)")
@@ -458,7 +405,7 @@ func TestRewriteInPlace(t *testing.T) {
 // A rewrite in place may take a struct that the field's type embeds: one rule for the cluster spec
 // of a task and of a cluster.
 func TestRewriteInPlaceOfAnEmbeddedStruct(t *testing.T) {
-	src, err := generateSource(t, ruleSrc("rewriteCluster", "cluster *compute.ClusterSpec", "resources.{jobs.*.tasks[*].new_cluster, clusters.*}", "", `cluster.NodeTypeId = ""`))
+	src, err := generateSource(t, "func rewriteCluster(\n\tcluster *compute.ClusterSpec, // resources.{jobs.*.tasks[*].new_cluster, clusters.*}\n) {\n\tcluster.NodeTypeId = \"\"\n}\n")
 	require.NoError(t, err)
 	assert.Contains(t, src, "rewriteCluster(e1.NewCluster)")
 	assert.Contains(t, src, "rewriteCluster(&r.Resources.Clusters[k0].ClusterSpec)")
@@ -475,9 +422,9 @@ func TestRejectTable(t *testing.T) {
 
 // A comment env.NAME reads an environment variable through the run's context.
 func TestEnvArg(t *testing.T) {
-	src, err := generateSource(t, "func defaultFilePath(\n\t_ string, // workspace.file_path\n\tdir string, // env.MY_DIR\n) string {\n\treturn dir\n}\n")
+	src, err := generateSource(t, writer("defaultFilePath", "workspace.file_path", "string", "return dir", "dir string, // env.MY_DIR"))
 	require.NoError(t, err)
-	assert.Contains(t, src, `r.Workspace.FilePath = defaultFilePath("", env.Get(ctx, "MY_DIR"))`)
+	assert.Contains(t, src, `r.Workspace.FilePath = defaultFilePath(env.Get(ctx, "MY_DIR"))`)
 }
 
 func generateSource(t *testing.T, src string) (string, error) {

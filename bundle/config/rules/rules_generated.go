@@ -37,6 +37,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	rawWorkspaceAzureUseMsiRef := r.ReferenceAt(structpath.NewPath(nil, "workspace", "azure_use_msi"))
 	rawWorkspaceClientId := r.Workspace.ClientID
 	rawWorkspaceCurrentUser := r.Workspace.CurrentUser
+	rawWorkspaceFilePath := r.Workspace.FilePath
 	rawWorkspaceGoogleServiceAccount := r.Workspace.GoogleServiceAccount
 	rawWorkspaceHost := r.Workspace.Host
 	rawWorkspaceMetadataServiceUrl := r.Workspace.MetadataServiceURL
@@ -54,12 +55,12 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default presets.jobs_max_concurrent_runs: defaultJobsMaxConcurrentRuns
 	if r.Presets.JobsMaxConcurrentRuns == 0 {
-		r.Presets.JobsMaxConcurrentRuns = defaultJobsMaxConcurrentRuns(0, r.Bundle.Mode)
+		r.Presets.JobsMaxConcurrentRuns = defaultJobsMaxConcurrentRuns(r.Bundle.Mode)
 	}
 
 	// default presets.trigger_pause_status: defaultTriggerPauseStatus
 	if r.Presets.TriggerPauseStatus == "" {
-		r.Presets.TriggerPauseStatus = defaultTriggerPauseStatus("", r.Bundle.Mode)
+		r.Presets.TriggerPauseStatus = defaultTriggerPauseStatus(r.Bundle.Mode)
 	}
 
 	// check resources.alerts.*: checkResourceDefined
@@ -520,7 +521,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default sync.paths: defaultSyncPaths
 	if r.Sync.Paths == nil {
-		r.Sync.Paths = defaultSyncPaths(nil, r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
+		r.Sync.Paths = defaultSyncPaths(r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
 	}
 
 	// let bundleRelativePaths
@@ -539,17 +540,17 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// rewrite sync.paths: rewriteSyncPaths
 	if r.Sync.Paths != nil {
-		r.Sync.Paths = rewriteSyncPaths(nil, letBundleRelativePaths, letSyncRootOf)
+		r.Sync.Paths = rewriteSyncPaths(letBundleRelativePaths, letSyncRootOf)
 	}
 
 	// rewrite sync.include: rewriteSyncInclude
 	if r.Sync.Include != nil {
-		r.Sync.Include = rewriteSyncInclude(nil, letBundleRelativeInclude, letSyncRootOf)
+		r.Sync.Include = rewriteSyncInclude(letBundleRelativeInclude, letSyncRootOf)
 	}
 
 	// rewrite sync.exclude: rewriteSyncExclude
 	if r.Sync.Exclude != nil {
-		r.Sync.Exclude = rewriteSyncExclude(nil, letBundleRelativeExclude, letSyncRootOf)
+		r.Sync.Exclude = rewriteSyncExclude(letBundleRelativeExclude, letSyncRootOf)
 	}
 
 	// output SyncRoot
@@ -583,12 +584,12 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		r.Workspace.CurrentUser = defaultCurrentUser(nil, argCurrentUser)
+		r.Workspace.CurrentUser = defaultCurrentUser(argCurrentUser)
 	}
 
 	// default presets.name_prefix: defaultNamePrefix
 	if r.Presets.NamePrefix == "" {
-		r.Presets.NamePrefix = defaultNamePrefix("", r.Bundle.Mode, r.Workspace.CurrentUser)
+		r.Presets.NamePrefix = defaultNamePrefix(r.Bundle.Mode, r.Workspace.CurrentUser)
 	}
 
 	// output Telemetry.PresetsNamePrefixIsSet
@@ -719,7 +720,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			argImmutable = r.Experimental.ImmutableFolder
 		}
 		if r.Workspace.FilePath != "" {
-			if d := checkFilePathIgnored("", letSyncModeChoice, argImmutable, r.Presets.SourceLinkedDeployment); len(d) > 0 {
+			if d := checkFilePathIgnored(rawWorkspaceFilePath, letSyncModeChoice, argImmutable, r.Presets.SourceLinkedDeployment); len(d) > 0 {
 				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "file_path"), d))
 			}
 		}
@@ -729,7 +730,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// set workspace.sync_mode: setSyncMode
-	r.Workspace.SyncMode = setSyncMode("", letSyncModeChoice, env.Get(ctx, "__TEST_DATABRICKS_IMMUTABLE_FOLDER"))
+	r.Workspace.SyncMode = setSyncMode(letSyncModeChoice, env.Get(ctx, "__TEST_DATABRICKS_IMMUTABLE_FOLDER"))
 
 	// output Telemetry.SourceLinkedSetForNonDevelopment
 	if v, ok := sourceLinkedTelemetry(letSyncModeChoice); ok {
@@ -738,7 +739,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default workspace.root_path: defaultRootPath
 	if r.Workspace.RootPath == "" {
-		v, d := defaultRootPath("", r.Bundle.Name, r.Bundle.Target)
+		v, d := defaultRootPath(r.Bundle.Name, r.Bundle.Target)
 		diags = diags.Extend(located(r, d))
 		if d.HasError() {
 			return diags
@@ -759,7 +760,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// rewrite workspace.root_path: rewriteRootPath
 	if r.Workspace.RootPath != "" {
-		r.Workspace.RootPath = rewriteRootPath("", letExpandedRootPath)
+		r.Workspace.RootPath = rewriteRootPath(letExpandedRootPath)
 	}
 
 	// output RootPathIsNameTargetScoped
@@ -774,22 +775,22 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default workspace.file_path: defaultWorkspacePath
 	if r.Workspace.FilePath == "" {
-		r.Workspace.FilePath = defaultWorkspacePath("", "file_path", letExpandedRootPath, letImmutableFolder)
+		r.Workspace.FilePath = defaultWorkspacePath("file_path", letExpandedRootPath, letImmutableFolder)
 	}
 
 	// default workspace.artifact_path: defaultWorkspacePath
 	if r.Workspace.ArtifactPath == "" {
-		r.Workspace.ArtifactPath = defaultWorkspacePath("", "artifact_path", letExpandedRootPath, letImmutableFolder)
+		r.Workspace.ArtifactPath = defaultWorkspacePath("artifact_path", letExpandedRootPath, letImmutableFolder)
 	}
 
 	// default workspace.resource_path: defaultWorkspacePath
 	if r.Workspace.ResourcePath == "" {
-		r.Workspace.ResourcePath = defaultWorkspacePath("", "resource_path", letExpandedRootPath, letImmutableFolder)
+		r.Workspace.ResourcePath = defaultWorkspacePath("resource_path", letExpandedRootPath, letImmutableFolder)
 	}
 
 	// default workspace.state_path: defaultWorkspacePath
 	if r.Workspace.StatePath == "" {
-		r.Workspace.StatePath = defaultWorkspacePath("", "state_path", letExpandedRootPath, letImmutableFolder)
+		r.Workspace.StatePath = defaultWorkspacePath("state_path", letExpandedRootPath, letImmutableFolder)
 	}
 
 	// rewrite workspace.file_path: rewriteWorkspacePath
@@ -853,7 +854,7 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check bundle.cluster_id: checkProductionClusterOverride
 	if r.Bundle.ClusterId != "" {
-		if d := checkProductionClusterOverride("", env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode); len(d) > 0 {
+		if d := checkProductionClusterOverride(r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "cluster_id"), d))
 		}
 	}
@@ -1189,7 +1190,7 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		}
 		if e0.JobSettings.Schedule != nil {
 			if e0.JobSettings.Schedule.PauseStatus == "" {
-				e0.JobSettings.Schedule.PauseStatus = defaultJobPauseStatus("", r.Presets.TriggerPauseStatus)
+				e0.JobSettings.Schedule.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
 			}
 		}
 	}
@@ -1202,7 +1203,7 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		}
 		if e0.JobSettings.Continuous != nil {
 			if e0.JobSettings.Continuous.PauseStatus == "" {
-				e0.JobSettings.Continuous.PauseStatus = defaultJobPauseStatus("", r.Presets.TriggerPauseStatus)
+				e0.JobSettings.Continuous.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
 			}
 		}
 	}
@@ -1215,7 +1216,7 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		}
 		if e0.JobSettings.Trigger != nil {
 			if e0.JobSettings.Trigger.PauseStatus == "" {
-				e0.JobSettings.Trigger.PauseStatus = defaultJobPauseStatus("", r.Presets.TriggerPauseStatus)
+				e0.JobSettings.Trigger.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
 			}
 		}
 	}
@@ -1229,7 +1230,7 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		for k1 := range e0.JobSettings.Triggers {
 			e1 := &e0.JobSettings.Triggers[k1]
 			if e1.PauseStatus == "" {
-				e1.PauseStatus = defaultJobPauseStatus("", r.Presets.TriggerPauseStatus)
+				e1.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
 			}
 		}
 	}
@@ -1241,7 +1242,7 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 			continue
 		}
 		if e0.JobSettings.MaxConcurrentRuns == 0 {
-			e0.JobSettings.MaxConcurrentRuns = defaultJobMaxConcurrentRuns(0, r.Presets.JobsMaxConcurrentRuns)
+			e0.JobSettings.MaxConcurrentRuns = defaultJobMaxConcurrentRuns(r.Presets.JobsMaxConcurrentRuns)
 		}
 	}
 
@@ -1272,7 +1273,7 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 			continue
 		}
 		if e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus == "" {
-			e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus = defaultZeroOpsPauseStatus("", r.Presets.TriggerPauseStatus)
+			e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus = defaultZeroOpsPauseStatus(r.Presets.TriggerPauseStatus)
 		}
 	}
 
@@ -2448,7 +2449,7 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default sync.paths: defaultSyncPaths
 	if r.Sync.Paths == nil {
-		r.Sync.Paths = defaultSyncPaths(nil, r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
+		r.Sync.Paths = defaultSyncPaths(r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
 	}
 
 	// let bundleRelativePaths
@@ -2616,7 +2617,7 @@ func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default sync.paths: defaultSyncPaths
 	if r.Sync.Paths == nil {
-		r.Sync.Paths = defaultSyncPaths(nil, r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
+		r.Sync.Paths = defaultSyncPaths(r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
 	}
 
 	// let bundleRelativePaths
@@ -2635,17 +2636,17 @@ func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// rewrite sync.paths: rewriteSyncPaths
 	if r.Sync.Paths != nil {
-		r.Sync.Paths = rewriteSyncPaths(nil, letBundleRelativePaths, letSyncRootOf)
+		r.Sync.Paths = rewriteSyncPaths(letBundleRelativePaths, letSyncRootOf)
 	}
 
 	// rewrite sync.include: rewriteSyncInclude
 	if r.Sync.Include != nil {
-		r.Sync.Include = rewriteSyncInclude(nil, letBundleRelativeInclude, letSyncRootOf)
+		r.Sync.Include = rewriteSyncInclude(letBundleRelativeInclude, letSyncRootOf)
 	}
 
 	// rewrite sync.exclude: rewriteSyncExclude
 	if r.Sync.Exclude != nil {
-		r.Sync.Exclude = rewriteSyncExclude(nil, letBundleRelativeExclude, letSyncRootOf)
+		r.Sync.Exclude = rewriteSyncExclude(letBundleRelativeExclude, letSyncRootOf)
 	}
 
 	// output SyncRoot

@@ -449,8 +449,6 @@ func (g *generator) bindParamOnly(n *node, p param) (binding, error) {
 	switch {
 	case p.name != r.own && p.name != r.ownPresence && r.args[p.name] == "" && (p.name == "value" || p.name == "valuePresent" || p.name == "written" || strings.HasSuffix(p.name, "Present")):
 		return binding{}, fmt.Errorf("parameter %s: name what it reads in a comment after it", p.name)
-	case p.name == "_" && r.own == "_":
-		return binding{literal: g.zero(n.target.typ)}, nil
 	case (p.name == r.own || p.name == r.ownPresence) && r.ownStage != "":
 		// A check of its field as written, or as defaulted: as a comment of value@<stage>.
 		own, presence := r.own, r.ownPresence

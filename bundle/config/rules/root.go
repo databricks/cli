@@ -241,9 +241,10 @@ func bundleRelativeExclude(
 // The default sync path is the bundle root, which the sync paths are relative to. A reference
 // written in place of the sequence is resolved later, so the default is not set then.
 func defaultSyncPaths(
-	_ []string, // sync.paths
 	reference string,
-) []string {
+) (
+	syncPaths []string, // sync.paths
+) {
 	if reference != "" {
 		return nil
 	}
@@ -335,10 +336,11 @@ func syncRootOf(
 
 // The sync paths are relative to the sync root.
 func rewriteSyncPaths(
-	_ []string, // sync.paths
 	bundleRelativePaths []string,
 	syncRootOf syncRoot,
-) []string {
+) (
+	syncPaths []string, // sync.paths
+) {
 	out := make([]string, len(bundleRelativePaths))
 	for i, p := range bundleRelativePaths {
 		out[i] = filepath.Join(syncRootOf.rel, p)
@@ -349,18 +351,20 @@ func rewriteSyncPaths(
 // The include and exclude patterns are relative to the sync root, with Unix-style slashes: the file
 // matching of include and exclude needs them.
 func rewriteSyncInclude(
-	_ []string, // sync.include
 	bundleRelativeInclude []string,
 	syncRootOf syncRoot,
-) []string {
+) (
+	syncInclude []string, // sync.include
+) {
 	return patternsRelativeToSyncRoot(bundleRelativeInclude, syncRootOf)
 }
 
 func rewriteSyncExclude(
-	_ []string, // sync.exclude
 	bundleRelativeExclude []string,
 	syncRootOf syncRoot,
-) []string {
+) (
+	syncExclude []string, // sync.exclude
+) {
 	return patternsRelativeToSyncRoot(bundleRelativeExclude, syncRootOf)
 }
 
@@ -383,9 +387,10 @@ func syncRootPathOf(syncRootOf syncRoot) string {
 }
 
 func defaultCurrentUser(
-	_ *config.User, // workspace.current_user
 	currentUser *config.User,
-) *config.User {
+) (
+	user *config.User, // workspace.current_user
+) {
 	return currentUser
 }
 
@@ -436,7 +441,10 @@ func setGit(
 	gitDetails gitRepository,
 	worktreeRoot vfs.Path,
 	bundleRoot vfs.Path, // b.BundleRoot
-) (config.Git, diag.Diagnostics) {
+) (
+	bundleGit config.Git, // bundle.git
+	diags diag.Diagnostics,
+) {
 	info := gitDetails.info
 	gitConfig.ActualBranch = info.CurrentBranch
 	if gitConfig.Branch == "" {
@@ -570,10 +578,11 @@ func checkFilePathIgnored(
 // __TEST_DATABRICKS_IMMUTABLE_FOLDER lets the full test suite run on the immutable folder code
 // path without modifying any databricks.yml files.
 func setSyncMode(
-	_ config.SyncMode, // workspace.sync_mode
 	syncModeChoice syncModeDecision,
 	testImmutableFolder string, // env.__TEST_DATABRICKS_IMMUTABLE_FOLDER
-) config.SyncMode {
+) (
+	syncMode config.SyncMode, // workspace.sync_mode
+) {
 	if testImmutableFolder != "" {
 		return config.SyncModeImmutable
 	}
@@ -586,10 +595,12 @@ func sourceLinkedTelemetry(syncModeChoice syncModeDecision) (*bool, bool) {
 }
 
 func defaultRootPath(
-	_ string, // workspace.root_path
 	bundleName string, // bundle.name
 	bundleTarget string, // bundle.target
-) (string, diag.Diagnostics) {
+) (
+	rootPath string, // workspace.root_path
+	diags diag.Diagnostics,
+) {
 	if bundleName == "" {
 		return "", diag.Errorf("unable to define default workspace root: bundle name not defined")
 	}
@@ -600,9 +611,10 @@ func defaultRootPath(
 }
 
 func rewriteRootPath(
-	_ string, // workspace.root_path
 	expandedRootPath string,
-) string {
+) (
+	rootPath string, // workspace.root_path
+) {
 	return withWorkspacePrefix(expandedRootPath)
 }
 
@@ -619,11 +631,12 @@ func rootPathIsNameTargetScoped(
 // The workspace paths are folders below the root. Those that the immutable folder mode moves are
 // in the snapshot of the deployment.
 func defaultWorkspacePath(
-	_ string, // workspace.{file_path, artifact_path, resource_path, state_path}
 	key string,
 	expandedRootPath string,
 	immutableFolder bool,
-) string {
+) (
+	workspacePath string, // workspace.{file_path, artifact_path, resource_path, state_path}
+) {
 	dir := map[string]string{"file_path": "files", "artifact_path": "artifacts", "resource_path": "resources", "state_path": "state"}[key]
 	if immutableFolder && (key == "file_path" || key == "artifact_path") {
 		return resources.SnapshotFullPathRef + "/" + dir
@@ -632,9 +645,11 @@ func defaultWorkspacePath(
 }
 
 func rewriteWorkspacePath(
+	configured string, // workspace.{file_path, artifact_path, resource_path, state_path}
+) (
 	workspacePath string, // workspace.{file_path, artifact_path, resource_path, state_path}
-) string {
-	return withWorkspacePrefix(workspacePath)
+) {
+	return withWorkspacePrefix(configured)
 }
 
 func withWorkspacePrefix(p string) string {
@@ -736,7 +751,10 @@ func setArtifactDynamicVersion(
 	hasDynamic bool,
 	artifactType config.ArtifactType, // artifacts.*.type
 	preset bool, // presets.artifacts_dynamic_version
-) (bool, bool) {
+) (
+	dynamicVersion bool, // artifacts.*.dynamic_version
+	present bool,
+) {
 	if !preset || artifactType != "whl" {
 		return dynamic, hasDynamic
 	}
