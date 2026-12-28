@@ -15,21 +15,15 @@ import (
 
 // Development mode disables the deployment lock unless the configuration enables it.
 func TestDevelopmentLockEnabled(t *testing.T) {
-	enabled := true
-	tcases := []struct {
-		name   string
-		value  *bool
-		expect *bool
-	}{
-		{name: "not set", value: nil, expect: new(false)},
-		{name: "explicitly enabled", value: &enabled, expect: &enabled},
-	}
-	for _, tcase := range tcases {
-		t.Run(tcase.name, func(t *testing.T) {
-			got := developmentLockEnabled(t.Context(), tcase.value, config.Development)
-			assert.Equal(t, tcase.expect, got)
-		})
-	}
+	enabled, set := rewriteDevelopmentLock(t.Context(), false, false, config.Development)
+	assert.False(t, enabled)
+	assert.True(t, set)
+	enabled, set = rewriteDevelopmentLock(t.Context(), true, true, config.Development)
+	assert.True(t, enabled)
+	assert.True(t, set)
+	// Outside development an unset lock stays unset.
+	_, set = rewriteDevelopmentLock(t.Context(), false, false, config.Production)
+	assert.False(t, set)
 }
 
 // The dev tag is normalized the way the tags of the workspace are, which depends on the cloud.
@@ -48,7 +42,7 @@ func TestDevelopmentTagIsNormalizedPerCloud(t *testing.T) {
 	for _, tcase := range tcases {
 		t.Run(tcase.name, func(t *testing.T) {
 			cloud := tags.ForCloud(&sdkconfig.Config{Host: tcase.host})
-			out := developmentTags(nil, config.Development, user, cloud)
+			out := rewriteDevelopmentTags(nil, false, config.Development, user, cloud)
 			assert.Equal(t, tcase.expect, out["dev"])
 		})
 	}
@@ -58,33 +52,34 @@ func TestDevelopmentTagIsNormalizedPerCloud(t *testing.T) {
 func TestDevelopmentTagKeepsTheConfiguredValue(t *testing.T) {
 	user := &config.User{ShortName: "lennart"}
 	cloud := tags.ForCloud(&sdkconfig.Config{Host: "https://dbc-XXXXXXXX-YYYY.cloud.databricks.com/"})
-	out := developmentTags(map[string]string{"custom": "tag", "dev": "foo"}, config.Development, user, cloud)
+	out := rewriteDevelopmentTags(map[string]string{"custom": "tag", "dev": "foo"}, true, config.Development, user, cloud)
 	assert.Equal(t, map[string]string{"custom": "tag", "dev": "foo"}, out)
 }
 
 // A quality monitor drops a paused schedule, unless the schedule is explicitly unpaused.
 func TestPausedQualityMonitorScheduleKeepsExplicitlyUnpaused(t *testing.T) {
-	unpaused := &catalog.MonitorCronSchedule{PauseStatus: catalog.MonitorCronSchedulePauseStatusUnpaused}
-	assert.Equal(t, unpaused, pausedQualityMonitorSchedule(unpaused, config.Paused))
-	assert.Nil(t, pausedQualityMonitorSchedule(&catalog.MonitorCronSchedule{}, config.Paused))
-	assert.Nil(t, pausedQualityMonitorSchedule(nil, config.Paused))
+	_, keep := rewriteQualityMonitorSchedule(catalog.MonitorCronSchedule{PauseStatus: catalog.MonitorCronSchedulePauseStatusUnpaused}, config.Paused)
+	assert.True(t, keep)
+	_, keep = rewriteQualityMonitorSchedule(catalog.MonitorCronSchedule{}, config.Paused)
+	assert.False(t, keep)
 }
 
 // A data quality monitor drops a paused schedule, unless the schedule is explicitly unpaused.
 func TestPausedDataQualityScheduleKeepsExplicitlyUnpaused(t *testing.T) {
-	unpaused := &dataquality.CronSchedule{PauseStatus: dataquality.CronSchedulePauseStatusCronSchedulePauseStatusUnpaused}
-	assert.Equal(t, unpaused, pausedDataQualitySchedule(unpaused, config.Paused))
-	assert.Nil(t, pausedDataQualitySchedule(&dataquality.CronSchedule{}, config.Paused))
+	_, keep := rewriteDataQualitySchedule(dataquality.CronSchedule{PauseStatus: dataquality.CronSchedulePauseStatusCronSchedulePauseStatusUnpaused}, config.Paused)
+	assert.True(t, keep)
+	_, keep = rewriteDataQualitySchedule(dataquality.CronSchedule{}, config.Paused)
+	assert.False(t, keep)
 }
 
 // An alert's schedule takes the trigger preset unless the schedule sets its own pause status.
 func TestAlertScheduleKeepsItsOwnPauseStatus(t *testing.T) {
 	cron := sql.CronSchedule{QuartzCronSchedule: "0 0 12 * * ?"}
-	assert.Equal(t, sql.SchedulePauseStatusPaused, alertSchedule(cron, config.Paused).PauseStatus)
+	assert.Equal(t, sql.SchedulePauseStatusPaused, rewriteAlertSchedule(cron, config.Paused).PauseStatus)
 	cron.PauseStatus = sql.SchedulePauseStatusUnpaused
-	assert.Equal(t, sql.SchedulePauseStatusUnpaused, alertSchedule(cron, config.Paused).PauseStatus)
+	assert.Equal(t, sql.SchedulePauseStatusUnpaused, rewriteAlertSchedule(cron, config.Paused).PauseStatus)
 	// An alert without a schedule has none to pause.
-	assert.Empty(t, alertSchedule(sql.CronSchedule{}, config.Paused).PauseStatus)
+	assert.Empty(t, rewriteAlertSchedule(sql.CronSchedule{}, config.Paused).PauseStatus)
 }
 
 // A model or experiment tag the resource sets itself wins over the preset tag with the same key.
@@ -92,13 +87,13 @@ func TestModelAndExperimentTagsKeepTheirOwnKey(t *testing.T) {
 	preset := []presetTag{{key: "dev", value: "lennart"}}
 	assert.Equal(t,
 		[]ml.ModelTag{{Key: "dev", Value: "mine"}},
-		modelTags([]ml.ModelTag{{Key: "dev", Value: "mine"}}, preset))
-	assert.Equal(t, []ml.ModelTag{{Key: "dev", Value: "lennart"}}, modelTags(nil, preset))
-	assert.Equal(t, []ml.ExperimentTag{{Key: "dev", Value: "lennart"}}, experimentTags(nil, preset))
+		rewriteModelTags([]ml.ModelTag{{Key: "dev", Value: "mine"}}, true, preset))
+	assert.Equal(t, []ml.ModelTag{{Key: "dev", Value: "lennart"}}, rewriteModelTags(nil, false, preset))
+	assert.Equal(t, []ml.ExperimentTag{{Key: "dev", Value: "lennart"}}, rewriteExperimentTags(nil, false, preset))
 }
 
 // A paused pipeline is not continuous; an unpaused one keeps the value it sets.
 func TestPausedPipelineIsNotContinuous(t *testing.T) {
-	assert.False(t, pausedPipelineContinuous(true, config.Paused))
-	assert.True(t, pausedPipelineContinuous(true, config.Unpaused))
+	assert.False(t, rewritePausedPipelineContinuous(true, config.Paused))
+	assert.True(t, rewritePausedPipelineContinuous(true, config.Unpaused))
 }

@@ -1,14 +1,17 @@
 # Configuration rules
 
-A rule is a Go function in this package with `//spec:` directives in its doc comment. The
-directives say what the function computes or checks and where its arguments come from. There is
-no rule order: `./task generate-rules` (`bundle/internal/rulesgen`) orders the calls by what each
-rule reads and writes `rules_generated.go`. The generator fails on a path that is not in the
-configuration, on an argument it cannot bind, and on a cycle.
+A rule is a Go function in this package. Its name or its result says what kind of rule it is,
+and the comment after each parameter says what the parameter reads. There is no rule order:
+`./task generate-rules` (`bundle/internal/rulesgen`) orders the calls by what each rule reads and
+writes `rules_generated.go`. The generator fails on a path that is not in the configuration, on
+a parameter it cannot bind, and on a cycle.
 
 ```go
-//spec:default workspace.root_path
-func defaultRootPath(bundleName, bundleTarget string) (string, diag.Diagnostics)
+func defaultRootPath(
+	_ string, // workspace.root_path
+	bundleName string, // bundle.name
+	bundleTarget string, // bundle.target
+) (string, diag.Diagnostics)
 ```
 
 ## Stages
@@ -37,7 +40,7 @@ Table lines are checks without a function; the generator writes one per field, w
 message that names the field by its last key (the diagnostic's path gives the rest):
 
 - `//spec:reject <path>`: an error when the field is set; the CLI sets these fields itself.
-- `//spec:deprecated <path> <what to do instead>`: a warning when the field is set.
+- `//spec:deprecated <path> <what to do instead>`: a warning when a file or Python wrote the field.
 - `//spec:unresolved <path>`: a warning when the field holds a `${...}` as written: it is read
   before the variables are resolved. For a field the SDK reads from an environment variable,
   the message names the variable.
@@ -54,57 +57,74 @@ presets, `resources.go` for the other rules of resources.
 
 ## Kinds
 
-| directive | called | returns |
+| function | called | returns |
 |---|---|---|
-| `//spec:default <path>` | when the field is not set | `T`, or `T, diag.Diagnostics` |
-| `//spec:rewrite <path>` | always: `value` is the zero value when the field is not set; one that edits its field in place (no result) only when the field is set | `T`, or `T, bool` (false: not set), or `T, diag.Diagnostics` |
-| `//spec:set <path>` | always: the field is the CLI's | as for a rewrite |
-| `//spec:check <path>` | for the field, set or not; without a path, once, and its diagnostics stay as they are | `diag.Diagnostics` |
+| `default…` | when the field is not set | `T`, or `T, diag.Diagnostics` |
+| `rewrite…` | when the field is present | `T`, or `T, bool` (false: not set), or `T, diag.Diagnostics`; none, to edit the field in place through a pointer |
+| `set…` | always: the field is the CLI's | as for a rewrite |
+| returns only `diag.Diagnostics`, and no code of the package calls it | a check: when the field is present | `diag.Diagnostics` |
 | `//spec:output <Bundle field> [<path>]` | once, or for each entry of the path; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
 
-A function without a kind directive that a rule names as a parameter is a let or an effect, named
-by the function and computed once for the rules that need it. One that returns `T, error` is an
-effect (see Effects); one that returns `T` or `T, diag.Diagnostics` is a let. Its own parameters
-are bound like a rule's, and `//spec:arg` lines go in its doc comment. A `//spec:arg` for a
-parameter reads the field even if a function has that name, and a function named like a field
-(`presets`) is an error: rename it.
+The field of a default, a rewrite, a set or a check is the path in the comment of its first
+parameter (after `ctx`); that parameter is the field's value. A default's is always unset, so it is
+`_`. A check whose first parameter names no path (a let, an effect, `env.X`) runs once, and its
+diagnostics stay as they are; the diagnostics of a check on a field are at that field.
+
+A field is present when it is set: not the zero value of its type (a pointer to `false` is
+present, a `false` bool is not). A rewrite and a check run on a
+present field only. A parameter `// presence(<path>)` is whether that path is present; on the rule's
+own field (`// presence`, or as the first parameter), it also runs the rule when the field is not
+present. `_ bool, // presence` asks for that without reading it.
+
+A pointer says nothing about when a rule runs. A `*T` field read into a `T` parameter is its value,
+the zero value for nil, and a `T` result for a `*T` field is stored as a pointer: `(T, false)`
+leaves it unset. A rewrite in place takes a pointer because it edits the field.
+
+A function that no comment names a kind and that a rule names as a parameter is a let or an
+effect, named by the function and computed once for the rules that need it. One that returns
+`T, error` is an effect (see Effects); one that returns `T` or `T, diag.Diagnostics` is a let. Its
+parameters are bound like a rule's. A function named like a field (`presets`) is an error: rename
+it.
 
 `//spec:disable <command>, ...` skips the rule in those commands (`b.Command`, the name of the
 command; "destroy" for each one that destroys a bundle): the checks of what a command that only
-reads or removes a deployment need not deploy.
+reads or removes a deployment need not deploy. `//spec:locations exact` gives a check's
+diagnostics the locations of their own path only.
 
-The generator is strict: a `//spec:` comment outside the doc comment of a function (other than a
-table line or an entry), a doc comment with directives on a function that is neither a rule nor
-named by one, an unknown directive and two
-rules that do the same are errors, and so is a parameter the function does not use. A rule function without directives is a plain function, which
-the linter reports when nothing calls it.
+The generator is strict. These are errors: a `//spec:` comment outside the doc comment of a function
+(other than a table line or an entry); a doc comment with directives on a function that is
+neither a rule nor named by one; `//spec:check`, `//spec:default`, `//spec:rewrite`, `//spec:set`
+and `//spec:arg`, which the name and the comments replace; an unknown directive; two rules that
+do the same; a parameter the function does not use (other than `_`); and a parameter without a
+comment that is neither a context name below nor a let or an effect.
 
 A rule on a field runs where the field's parents exist: below a map, once for every entry, in the
-order of the keys. A diagnostic of a check without a path is at the rule's field; one without
-locations gets those of its first path. An error ends the run after the rule that reported it, as
-an error of a mutator does.
+order of the keys. A diagnostic without locations gets those of its first path. An error ends the
+run after the rule that reported it, as an error of a mutator does.
 
 `<path>` is a configuration path (`workspace.root_path`, `resources.jobs.*.deployment`,
 `resources.jobs.*.triggers[*].pause_status`). `resources.*.*` is every resource of every type, in
-the order of the types' names and then of the keys. `{a, b}`
-stands for each of its alternatives: `workspace.{file_path, state_path}` gives the rule to both
-fields.
+the order of the types' names and then of the keys. `{a, b}` stands for each of its alternatives:
+`workspace.{file_path, state_path}` gives the rule to both fields.
 
 ## Arguments
 
-| parameter | value |
+The comment after a parameter names what it reads; its first word is the source, and the rest
+explains it.
+
+| comment or name | value |
 |---|---|
-| `value` | the rule's own field: after its default for a rewrite, final for a check |
-| `valuePresent`, `<arg>Present` | whether that value is set; a `<x>Present` without an `x` parameter, with its own `//spec:arg`, is whether that path is set |
+| `// <path>` | the value at that path; the rule's own path is its field |
+| `// presence(<path>)`, `// presence` | whether that path (the rule's own field) is present |
+| `// b.X` | field `X` of the bundle |
+| `// env.NAME` | the environment variable `NAME`, a `string` |
+| `ctx` | the `context.Context` of the run |
 | `key` | the key of the innermost map entry or list index the rule runs on; on a path without either, the name of the field |
 | `path`, `location` | the `*structpath.PathNode` of the rule's field, and its `diag.Location` |
 | `reference` | the `${...}` written in place of the rule's field, if any: a field that is not a string keeps it apart |
 | `b` | the `*bundle.Bundle`, for an effect only |
 | the name of a let | the let's value |
-| `ctx` | the `context.Context` of the run |
-| named by `//spec:arg <param> <path>`, or by a comment after a parameter on a line of its own (its first word; the rule's own path is its value) | the value at that path; `value.x` is field `x` below the rule's own; `b.X` is field `X` of the bundle; `env.NAME` is the environment variable `NAME`, a `string` |
 | the name of an effect | its value, waited for; with a `func() (T, error)` parameter, a getter the rule calls if it needs it |
-| any other name | the path whose Go field names it spells: `bundleName` is `bundle.name` |
 
 A path below a map is read on the entry the rule runs on; reading another entry is not supported
 yet. A path read as an argument is its final value: after its default and its rewrite. A suffix
@@ -113,10 +133,8 @@ asks for another stage:
 - `<path>@defaulted`: after the default, before the rewrite.
 - `<path>@raw`: as the user wrote it, before any rule wrote it and before the variables are
   resolved; the rule runs in `AsWritten`. Read into a `string`, a field of another type gives the
-  reference written there (`${var.x}`). Below a map or a list, `@raw` is only for a field no rule writes,
-  which is read where the rule runs.
-
-A field is "set" when it is not the zero value of its type.
+  reference written there (`${var.x}`). Below a map or a list, `@raw` is only for a field no rule
+  writes, which is read where the rule runs.
 
 ## Effects
 

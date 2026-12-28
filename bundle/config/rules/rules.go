@@ -1,8 +1,9 @@
 // Package rules computes and checks configuration values with rules: plain Go functions, each of
-// which gives one field (or one derived value) from the values it reads, or checks one. The
-// //spec: directives above a function say what it computes and where its arguments come from;
-// bundle/internal/rulesgen reads them and generates rules_generated.go, which calls the rules in
-// the order their inputs require, one function per file. README.md describes the directives.
+// which gives one field (or one derived value) from the values it reads, or checks one. A
+// function's name or result says what kind of rule it is, and the comment after each parameter
+// says what it reads; bundle/internal/rulesgen reads them and generates rules_generated.go, which
+// calls the rules in the order their inputs require, one function per stage. This file holds what
+// the generated code uses, and is not read for rules. README.md describes the conventions.
 package rules
 
 import (
@@ -68,6 +69,15 @@ func (value[T]) start() {}
 func (v value[T]) get() (T, error) { return v.v, nil }
 
 func val[T any](v T) value[T] { return value[T]{v} }
+
+// deref is the value a pointer points to, the zero value for nil: a *T field read into a T.
+func deref[T any](p *T) T {
+	if p == nil {
+		var zero T
+		return zero
+	}
+	return *p
+}
 
 // effects are the effects a generated function started; it waits for them before it returns, so
 // that none runs on after the bundle moves on.

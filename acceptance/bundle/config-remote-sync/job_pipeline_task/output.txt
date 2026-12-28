@@ -1,6 +1,8 @@
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: development is deprecated
   at resources.pipelines.my_pipeline.development
   in databricks.yml:8:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
 
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -14,9 +16,11 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Modify pipeline continuous to True
 
 === Detect and save changes
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: development is deprecated
   at resources.pipelines.my_pipeline.development
   in databricks.yml:8:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
 
 Detected changes in 2 resource(s):
 
@@ -48,9 +52,11 @@ Resource: resources.pipelines.my_pipeline
  targets:
 
 >>> [CLI] bundle destroy --auto-approve
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: development is deprecated
   at resources.pipelines.my_pipeline.development
   in databricks.yml:8:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
 
 The following resources will be deleted:
   delete resources.jobs.my_job

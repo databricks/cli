@@ -51,11 +51,13 @@ import (
 // A resource declared without a body is nil. It is reported as written, before the resources are
 // read.
 //
-//spec:check resources.*.*
 //spec:locations exact
-//spec:arg rawPresent value@raw
-func resourceDefined(rawPresent bool, key string, path *structpath.PathNode) diag.Diagnostics {
-	if rawPresent {
+func resourceDefined(
+	defined bool, // presence(resources.*.*@raw)
+	key string,
+	path *structpath.PathNode,
+) diag.Diagnostics {
+	if defined {
 		return nil
 	}
 	return failure(fmt.Sprintf("%s %s is not defined", strings.TrimSuffix(path.KeyAt(1), "s"), key), "")
@@ -70,23 +72,23 @@ func resourceDefined(rawPresent bool, key string, path *structpath.PathNode) dia
 
 //spec:deprecated bundle.terraform The Terraform deployment engine was removed in Databricks CLI v1.20.0: the setting has no effect. Remove it.
 
-//spec:check bundle.engine
-//spec:arg raw value@raw
-func validEngine(raw engine.EngineType) diag.Diagnostics {
-	if _, ok := engine.Parse(string(raw)); ok || raw == engine.EngineNotSet {
+func validEngine(
+	configured engine.EngineType, // bundle.engine@raw
+) diag.Diagnostics {
+	if _, ok := engine.Parse(string(configured)); ok || configured == engine.EngineNotSet {
 		return nil
 	}
-	return failure(fmt.Sprintf("invalid value %q for engine (expected %q)", raw, engine.EngineDirect), "")
+	return failure(fmt.Sprintf("invalid value %q for engine (expected %q)", configured, engine.EngineDirect), "")
 }
 
 // The Terraform engine was removed. The commands that only read a deployment (summary) or run
 // what it deployed (run) still load a bundle that pins it.
 //
-//spec:check bundle.engine
-//spec:arg raw value@raw
 //spec:disable summary, run
-func terraformEngineRemoved(raw engine.EngineType) diag.Diagnostics {
-	if parsed, _ := engine.Parse(string(raw)); parsed != engine.EngineTerraform {
+func terraformEngineRemoved(
+	configured engine.EngineType, // bundle.engine@raw
+) diag.Diagnostics {
+	if parsed, _ := engine.Parse(string(configured)); parsed != engine.EngineTerraform {
 		return nil
 	}
 	return failure(engine.TerraformRemovedSummary, engine.TerraformRemovedConfigDetail)
@@ -94,12 +96,12 @@ func terraformEngineRemoved(raw engine.EngineType) diag.Diagnostics {
 
 // DATABRICKS_BUNDLE_ENGINE picks the engine when the configuration does not.
 //
-//spec:check
-//spec:arg raw bundle.engine@raw
-//spec:arg engineEnv env.DATABRICKS_BUNDLE_ENGINE
 //spec:disable summary, run
-func engineFromEnv(raw engine.EngineType, engineEnv string) diag.Diagnostics {
-	if raw != engine.EngineNotSet {
+func engineFromEnv(
+	engineEnv string, // env.DATABRICKS_BUNDLE_ENGINE
+	configured engine.EngineType, // bundle.engine@raw
+) diag.Diagnostics {
+	if configured != engine.EngineNotSet {
 		return nil
 	}
 	parsed, ok := engine.Parse(engineEnv)
@@ -132,10 +134,12 @@ var allowedEnvRefPrefixes = []string{"bundle", "workspace", "var", "variables"}
 // ${...} would be ambiguous with a bundle reference. The env section passes bundle values in, and
 // takes only the references that are resolved before scripts run.
 //
-//spec:check scripts.*
 //spec:locations exact
-//spec:arg raw value@raw
-func scriptChecks(raw config.Script, key string, path *structpath.PathNode) diag.Diagnostics {
+func scriptChecks(
+	raw config.Script, // scripts.*@raw
+	key string,
+	path *structpath.PathNode,
+) diag.Diagnostics {
 	contentPath := structpath.NewPath(path, "content")
 	if raw.Content == "" {
 		return diag.Diagnostics{{Severity: diag.Error, Summary: fmt.Sprintf("Script %s has no content", key), Paths: []*structpath.PathNode{contentPath}}}
@@ -203,12 +207,12 @@ func relativeToBundleRoot(root config.Root, bundleRoot, key string, values []str
 
 // The sync paths, relative to the bundle root. The paths the user sets are made relative to the bundle
 // root (the file they are defined in); unset ones are the default, ["."], which already is.
-//
-//spec:arg defaulted sync.paths@defaulted
-//spec:arg raw sync.paths@raw
-//spec:arg root b.Config
-//spec:arg bundleRoot b.BundleRootPath
-func bundleRelativePaths(defaulted, raw []string, root config.Root, bundleRoot string) ([]string, diag.Diagnostics) {
+func bundleRelativePaths(
+	defaulted []string, // sync.paths@defaulted
+	raw []string, // sync.paths@raw
+	root config.Root, // b.Config
+	bundleRoot string, // b.BundleRootPath
+) ([]string, diag.Diagnostics) {
 	if raw == nil {
 		return defaulted, nil
 	}
@@ -216,28 +220,30 @@ func bundleRelativePaths(defaulted, raw []string, root config.Root, bundleRoot s
 	return out, diag.FromErr(err)
 }
 
-//spec:arg raw sync.include@raw
-//spec:arg root b.Config
-//spec:arg bundleRoot b.BundleRootPath
-func bundleRelativeInclude(raw []string, root config.Root, bundleRoot string) ([]string, diag.Diagnostics) {
+func bundleRelativeInclude(
+	raw []string, // sync.include@raw
+	root config.Root, // b.Config
+	bundleRoot string, // b.BundleRootPath
+) ([]string, diag.Diagnostics) {
 	out, err := relativeToBundleRoot(root, bundleRoot, "include", raw, true)
 	return out, diag.FromErr(err)
 }
 
-//spec:arg raw sync.exclude@raw
-//spec:arg root b.Config
-//spec:arg bundleRoot b.BundleRootPath
-func bundleRelativeExclude(raw []string, root config.Root, bundleRoot string) ([]string, diag.Diagnostics) {
+func bundleRelativeExclude(
+	raw []string, // sync.exclude@raw
+	root config.Root, // b.Config
+	bundleRoot string, // b.BundleRootPath
+) ([]string, diag.Diagnostics) {
 	out, err := relativeToBundleRoot(root, bundleRoot, "exclude", raw, true)
 	return out, diag.FromErr(err)
 }
 
 // The default sync path is the bundle root, which the sync paths are relative to. A reference
 // written in place of the sequence is resolved later, so the default is not set then.
-//
-//spec:default sync.paths
-//spec:arg reference sync.paths@raw
-func defaultSyncPaths(reference string) []string {
+func defaultSyncPaths(
+	_ []string, // sync.paths
+	reference string,
+) []string {
 	if reference != "" {
 		return nil
 	}
@@ -276,10 +282,11 @@ type syncRoot struct {
 // syncRootOf infers the root path of all files to synchronize: the sync root may be the bundle root
 // or an ancestor of it, but never a descendant. Every sync path must be below it. The sync paths are
 // relative to the bundle root, so every path that escapes the filesystem is reported.
-//
-//spec:arg root b.Config
-//spec:arg bundleRoot b.BundleRootPath
-func syncRootOf(bundleRelativePaths []string, root config.Root, bundleRoot string) (syncRoot, diag.Diagnostics) {
+func syncRootOf(
+	bundleRelativePaths []string,
+	root config.Root, // b.Config
+	bundleRoot string, // b.BundleRootPath
+) (syncRoot, diag.Diagnostics) {
 	// Use the bundle root path as the starting point for inferring the sync root path.
 	bundleRootPath := filepath.Clean(bundleRoot)
 
@@ -327,9 +334,11 @@ func syncRootOf(bundleRelativePaths []string, root config.Root, bundleRoot strin
 }
 
 // The sync paths are relative to the sync root.
-//
-//spec:rewrite sync.paths
-func pathsRelativeToSyncRoot(bundleRelativePaths []string, syncRootOf syncRoot) []string {
+func rewriteSyncPaths(
+	_ []string, // sync.paths
+	bundleRelativePaths []string,
+	syncRootOf syncRoot,
+) []string {
 	out := make([]string, len(bundleRelativePaths))
 	for i, p := range bundleRelativePaths {
 		out[i] = filepath.Join(syncRootOf.rel, p)
@@ -339,21 +348,23 @@ func pathsRelativeToSyncRoot(bundleRelativePaths []string, syncRootOf syncRoot) 
 
 // The include and exclude patterns are relative to the sync root, with Unix-style slashes: the file
 // matching of include and exclude needs them.
-//
-//spec:rewrite sync.include
-func includeRelativeToSyncRoot(bundleRelativeInclude []string, syncRootOf syncRoot) []string {
+func rewriteSyncInclude(
+	_ []string, // sync.include
+	bundleRelativeInclude []string,
+	syncRootOf syncRoot,
+) []string {
 	return patternsRelativeToSyncRoot(bundleRelativeInclude, syncRootOf)
 }
 
-//spec:rewrite sync.exclude
-func excludeRelativeToSyncRoot(bundleRelativeExclude []string, syncRootOf syncRoot) []string {
+func rewriteSyncExclude(
+	_ []string, // sync.exclude
+	bundleRelativeExclude []string,
+	syncRootOf syncRoot,
+) []string {
 	return patternsRelativeToSyncRoot(bundleRelativeExclude, syncRootOf)
 }
 
 func patternsRelativeToSyncRoot(patterns []string, syncRootOf syncRoot) []string {
-	if patterns == nil {
-		return nil
-	}
 	out := make([]string, len(patterns))
 	for i, p := range patterns {
 		out[i] = filepath.ToSlash(filepath.Join(syncRootOf.rel, p))
@@ -371,8 +382,10 @@ func syncRootPathOf(syncRootOf syncRoot) string {
 	return syncRootOf.path
 }
 
-//spec:default workspace.current_user
-func defaultCurrentUser(currentUser *config.User) *config.User {
+func defaultCurrentUser(
+	_ *config.User, // workspace.current_user
+	currentUser *config.User,
+) *config.User {
 	return currentUser
 }
 
@@ -380,8 +393,10 @@ func defaultCurrentUser(currentUser *config.User) *config.User {
 // known to work.
 //
 //spec:output Tagging
-//spec:arg user workspace.current_user@raw
-func tagging(user *config.User, workspaceClient func() (*databricks.WorkspaceClient, error)) (tags.Cloud, bool) {
+func tagging(
+	user *config.User, // workspace.current_user@raw
+	workspaceClient func() (*databricks.WorkspaceClient, error),
+) (tags.Cloud, bool) {
 	if user != nil {
 		return nil, false
 	}
@@ -392,7 +407,6 @@ func tagging(user *config.User, workspaceClient func() (*databricks.WorkspaceCli
 	return tags.ForCloud(w.Config), true
 }
 
-//spec:check
 func gitWarning(gitDetails gitRepository) diag.Diagnostics {
 	if gitDetails.err != nil {
 		return diag.WarningFromErr(gitDetails.err)
@@ -417,49 +431,51 @@ func worktree(worktreeRoot vfs.Path) vfs.Path {
 
 // The branch, the commit and the origin URL come from the repository unless a file wrote them;
 // the actual branch and the bundle's folder in the repository are always the repository's.
-//
-//spec:set bundle.git
-//spec:arg bundleRoot b.BundleRoot
-func gitConfig(value config.Git, gitDetails gitRepository, worktreeRoot, bundleRoot vfs.Path) (config.Git, diag.Diagnostics) {
+func setGit(
+	gitConfig config.Git, // bundle.git
+	gitDetails gitRepository,
+	worktreeRoot vfs.Path,
+	bundleRoot vfs.Path, // b.BundleRoot
+) (config.Git, diag.Diagnostics) {
 	info := gitDetails.info
-	value.ActualBranch = info.CurrentBranch
-	if value.Branch == "" {
-		value.Branch = info.CurrentBranch
+	gitConfig.ActualBranch = info.CurrentBranch
+	if gitConfig.Branch == "" {
+		gitConfig.Branch = info.CurrentBranch
 	}
-	if value.Commit == "" {
-		value.Commit = info.LatestCommit
+	if gitConfig.Commit == "" {
+		gitConfig.Commit = info.LatestCommit
 	}
-	if value.OriginURL == "" {
-		value.OriginURL = info.OriginURL
+	if gitConfig.OriginURL == "" {
+		gitConfig.OriginURL = info.OriginURL
 	}
 	rel, err := filepath.Rel(worktreeRoot.Native(), bundleRoot.Native())
 	if err != nil {
-		return value, diag.FromErr(err)
+		return gitConfig, diag.FromErr(err)
 	}
-	value.BundleRootPath = filepath.ToSlash(rel)
-	return value, nil
+	gitConfig.BundleRootPath = filepath.ToSlash(rel)
+	return gitConfig, nil
 }
 
 // The deprecated settings of the sync mode warn where they are set: ignored when a newer one is set
 // (workspace.sync_mode, then experimental.immutable_folder), and otherwise with the sync mode to
 // set instead.
-//
-//spec:check experimental.immutable_folder
-//spec:arg syncMode workspace.sync_mode@raw
-func immutableFolderDeprecated(value *bool, syncMode config.SyncMode, presetsSourceLinkedDeployment *bool) diag.Diagnostics {
-	if !config.IsExplicitlyEnabled(value) {
+func immutableFolderDeprecated(
+	immutable bool, // experimental.immutable_folder
+	syncMode config.SyncMode, // workspace.sync_mode@raw
+	sourceLinked *bool, // presets.source_linked_deployment
+) diag.Diagnostics {
+	if !immutable {
 		return nil
 	}
-	return deprecatedSyncModeWarning("immutable_folder", syncModeOverride(syncMode, nil), config.EffectiveSyncMode(syncMode, value, presetsSourceLinkedDeployment))
+	return deprecatedSyncModeWarning("immutable_folder", syncModeOverride(syncMode, nil), config.EffectiveSyncMode(syncMode, &immutable, sourceLinked))
 }
 
-//spec:check presets.source_linked_deployment
-//spec:arg syncMode workspace.sync_mode@raw
-func sourceLinkedDeploymentDeprecated(value *bool, syncMode config.SyncMode, experimentalImmutableFolder *bool) diag.Diagnostics {
-	if value == nil {
-		return nil
-	}
-	return deprecatedSyncModeWarning("source_linked_deployment", syncModeOverride(syncMode, experimentalImmutableFolder), config.EffectiveSyncMode(syncMode, experimentalImmutableFolder, value))
+func sourceLinkedDeploymentDeprecated(
+	sourceLinked *bool, // presets.source_linked_deployment
+	syncMode config.SyncMode, // workspace.sync_mode@raw
+	immutable *bool, // experimental.immutable_folder
+) diag.Diagnostics {
+	return deprecatedSyncModeWarning("source_linked_deployment", syncModeOverride(syncMode, immutable), config.EffectiveSyncMode(syncMode, immutable, sourceLinked))
 }
 
 // syncModeOverride is the setting that wins over a deprecated one, if any is set.
@@ -480,9 +496,9 @@ func deprecatedSyncModeWarning(name, override string, effective config.SyncMode)
 	return warning(fmt.Sprintf("%s is deprecated, please set workspace.sync_mode to %q instead", name, effective), "")
 }
 
-//spec:check workspace.sync_mode
-//spec:arg raw value@raw
-func validSyncMode(raw config.SyncMode) diag.Diagnostics {
+func validSyncMode(
+	raw config.SyncMode, // workspace.sync_mode@raw
+) diag.Diagnostics {
 	if raw == "" || slices.Contains(raw.Values(), raw) {
 		return nil
 	}
@@ -499,12 +515,16 @@ type syncModeDecision struct {
 // The sync mode: workspace.sync_mode, or the one the deprecated settings select. In-place is
 // available only in the Databricks Workspace (overwrite elsewhere), and a development deployment
 // there gets it by default. The warnings about it name the setting that asked for in-place.
-//
-//spec:arg syncMode     workspace.sync_mode@raw
-//spec:arg syncRootPath b.SyncRootPath
-func syncModeChoice(ctx context.Context, syncMode config.SyncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment *bool, bundleMode config.Mode, syncRootPath string) (syncModeDecision, diag.Diagnostics) {
+func syncModeChoice(
+	ctx context.Context,
+	syncMode config.SyncMode, // workspace.sync_mode@raw
+	immutable *bool, // experimental.immutable_folder
+	sourceLinked *bool, // presets.source_linked_deployment
+	bundleMode config.Mode, // bundle.mode
+	syncRootPath string, // b.SyncRootPath
+) (syncModeDecision, diag.Diagnostics) {
 	d := syncModeDecision{mode: syncMode}
-	mode := config.EffectiveSyncMode(syncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment)
+	mode := config.EffectiveSyncMode(syncMode, immutable, sourceLinked)
 	if mode != "" && mode != config.SyncModeInPlace {
 		return d, nil
 	}
@@ -534,10 +554,13 @@ func syncModeChoice(ctx context.Context, syncMode config.SyncMode, experimentalI
 	return d, diags
 }
 
-//spec:check workspace.file_path
-//spec:arg raw value@raw
-func filePathIgnored(raw string, syncModeChoice syncModeDecision, experimentalImmutableFolder, presetsSourceLinkedDeployment *bool) diag.Diagnostics {
-	if raw == "" || config.EffectiveSyncMode(syncModeChoice.mode, experimentalImmutableFolder, presetsSourceLinkedDeployment) != config.SyncModeInPlace {
+func filePathIgnored(
+	_ string, // workspace.file_path@raw
+	syncModeChoice syncModeDecision,
+	immutable *bool, // experimental.immutable_folder
+	sourceLinked *bool, // presets.source_linked_deployment
+) diag.Diagnostics {
+	if config.EffectiveSyncMode(syncModeChoice.mode, immutable, sourceLinked) != config.SyncModeInPlace {
 		return nil
 	}
 	return warning("file_path setting will be ignored in source-linked deployment mode",
@@ -546,10 +569,11 @@ func filePathIgnored(raw string, syncModeChoice syncModeDecision, experimentalIm
 
 // __TEST_DATABRICKS_IMMUTABLE_FOLDER lets the full test suite run on the immutable folder code
 // path without modifying any databricks.yml files.
-//
-//spec:set workspace.sync_mode
-//spec:arg testImmutableFolder env.__TEST_DATABRICKS_IMMUTABLE_FOLDER
-func syncMode(syncModeChoice syncModeDecision, testImmutableFolder string) config.SyncMode {
+func setSyncMode(
+	_ config.SyncMode, // workspace.sync_mode
+	syncModeChoice syncModeDecision,
+	testImmutableFolder string, // env.__TEST_DATABRICKS_IMMUTABLE_FOLDER
+) config.SyncMode {
 	if testImmutableFolder != "" {
 		return config.SyncModeImmutable
 	}
@@ -561,8 +585,11 @@ func sourceLinkedTelemetry(syncModeChoice syncModeDecision) (*bool, bool) {
 	return syncModeChoice.sourceLinkedNonDevelopment, syncModeChoice.sourceLinkedNonDevelopment != nil
 }
 
-//spec:default workspace.root_path
-func defaultRootPath(bundleName, bundleTarget string) (string, diag.Diagnostics) {
+func defaultRootPath(
+	_ string, // workspace.root_path
+	bundleName string, // bundle.name
+	bundleTarget string, // bundle.target
+) (string, diag.Diagnostics) {
 	if bundleName == "" {
 		return "", diag.Errorf("unable to define default workspace root: bundle name not defined")
 	}
@@ -572,8 +599,10 @@ func defaultRootPath(bundleName, bundleTarget string) (string, diag.Diagnostics)
 	return fmt.Sprintf("~/.bundle/%s/%s", bundleName, bundleTarget), nil
 }
 
-//spec:rewrite workspace.root_path
-func rootPath(expandedRootPath string) string {
+func rewriteRootPath(
+	_ string, // workspace.root_path
+	expandedRootPath string,
+) string {
 	return withWorkspacePrefix(expandedRootPath)
 }
 
@@ -581,16 +610,20 @@ func rootPath(expandedRootPath string) string {
 // target does not count.
 //
 //spec:output RootPathIsNameTargetScoped
-//spec:arg root workspace.root_path@raw
-func rootPathIsNameTargetScoped(root string) bool {
+func rootPathIsNameTargetScoped(
+	root string, // workspace.root_path@raw
+) bool {
 	return root == "" || strings.HasSuffix(strings.TrimSuffix(root, "/"), "${bundle.name}/${bundle.target}")
 }
 
 // The workspace paths are folders below the root. Those that the immutable folder mode moves are
 // in the snapshot of the deployment.
-//
-//spec:default workspace.{file_path, artifact_path, resource_path, state_path}
-func defaultWorkspacePath(key, expandedRootPath string, immutableFolder bool) string {
+func defaultWorkspacePath(
+	_ string, // workspace.{file_path, artifact_path, resource_path, state_path}
+	key string,
+	expandedRootPath string,
+	immutableFolder bool,
+) string {
 	dir := map[string]string{"file_path": "files", "artifact_path": "artifacts", "resource_path": "resources", "state_path": "state"}[key]
 	if immutableFolder && (key == "file_path" || key == "artifact_path") {
 		return resources.SnapshotFullPathRef + "/" + dir
@@ -598,9 +631,10 @@ func defaultWorkspacePath(key, expandedRootPath string, immutableFolder bool) st
 	return path.Join(expandedRootPath, dir)
 }
 
-//spec:rewrite workspace.{file_path, artifact_path, resource_path, state_path}
-func workspacePath(value string) string {
-	return withWorkspacePrefix(value)
+func rewriteWorkspacePath(
+	workspacePath string, // workspace.{file_path, artifact_path, resource_path, state_path}
+) string {
+	return withWorkspacePrefix(workspacePath)
 }
 
 func withWorkspacePrefix(p string) string {
@@ -610,21 +644,26 @@ func withWorkspacePrefix(p string) string {
 	return "/Workspace" + p
 }
 
-func immutableFolder(workspaceSyncMode config.SyncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment *bool) bool {
-	return config.EffectiveSyncMode(workspaceSyncMode, experimentalImmutableFolder, presetsSourceLinkedDeployment) == config.SyncModeImmutable
+func immutableFolder(
+	syncMode config.SyncMode, // workspace.sync_mode
+	immutable *bool, // experimental.immutable_folder
+	sourceLinked *bool, // presets.source_linked_deployment
+) bool {
+	return config.EffectiveSyncMode(syncMode, immutable, sourceLinked) == config.SyncModeImmutable
 }
 
 // The default paths below the root are taken from the root with "~/" expanded but before its
 // /Workspace prefix; each of them gets the prefix on its own. So a root of /Workspace becomes
 // /Workspace/Workspace while its files stay at /Workspace/files.
-//
-//spec:arg root     workspace.root_path@defaulted
-func expandedRootPath(root, workspaceCurrentUserUserName string) (string, diag.Diagnostics) {
-	if workspaceCurrentUserUserName == "" {
+func expandedRootPath(
+	root string, // workspace.root_path@defaulted
+	userName string, // workspace.current_user.userName
+) (string, diag.Diagnostics) {
+	if userName == "" {
 		return "", diag.Errorf("unable to expand workspace root: current user not set")
 	}
 	if strings.HasPrefix(root, "~/") {
-		return path.Join("/Workspace/Users/"+workspaceCurrentUserUserName, root[2:]), nil
+		return path.Join("/Workspace/Users/"+userName, root[2:]), nil
 	}
 	return root, nil
 }
@@ -670,9 +709,10 @@ func gitDetails(ctx context.Context, b *bundle.Bundle, workspaceClient *databric
 }
 
 // Outside a Git repository the worktree is the sync root.
-//
-//spec:arg syncRoot b.SyncRoot
-func worktreeRoot(gitDetails gitRepository, syncRoot vfs.Path) (vfs.Path, error) {
+func worktreeRoot(
+	gitDetails gitRepository,
+	syncRoot vfs.Path, // b.SyncRoot
+) (vfs.Path, error) {
 	if gitDetails.info.WorktreeRoot == "" {
 		return syncRoot, nil
 	}
@@ -683,29 +723,32 @@ func worktreeRoot(gitDetails gitRepository, syncRoot vfs.Path) (vfs.Path, error)
 // metric is set even for a deploy that loads a prebuilt plan and so skips the plan run.
 //
 //spec:output Telemetry.SelectUsed
-//spec:arg selectors b.Select
-func selectUsed(selectors []string) (bool, bool) {
+func selectUsed(
+	selectors []string, // b.Select
+) (bool, bool) {
 	return true, len(selectors) > 0
 }
 
 // The artifacts_dynamic_version preset gives every whl artifact a dynamic version. The other
 // artifacts keep their setting, and so does every artifact when the preset is off.
-//
-//spec:rewrite artifacts.*.dynamic_version
-//spec:arg artifactType artifacts.*.type
-func artifactDynamicVersion(value *bool, artifactType config.ArtifactType, presetsArtifactsDynamicVersion bool) *bool {
-	if !presetsArtifactsDynamicVersion || artifactType != "whl" {
-		return value
+func rewriteArtifactDynamicVersion(
+	dynamic bool, // artifacts.*.dynamic_version
+	hasDynamic bool, // presence
+	artifactType config.ArtifactType, // artifacts.*.type
+	preset bool, // presets.artifacts_dynamic_version
+) (bool, bool) {
+	if !preset || artifactType != "whl" {
+		return dynamic, hasDynamic
 	}
-	return new(true)
+	return true, true
 }
 
 // A bundle root in /Workspace/Shared is readable and writable by all workspace users, unless the
 // top-level permissions give CAN_MANAGE to the users group.
-//
-//spec:check
-//spec:arg bundlePermissions permissions
-func sharedRootPermissions(workspaceRootPath string, bundlePermissions []resources.Permission) diag.Diagnostics {
+func sharedRootPermissions(
+	workspaceRootPath string, // workspace.root_path
+	bundlePermissions []resources.Permission, // permissions
+) diag.Diagnostics {
 	if !libraries.IsWorkspaceSharedPath(workspaceRootPath) {
 		return nil
 	}

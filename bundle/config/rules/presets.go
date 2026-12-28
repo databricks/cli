@@ -28,66 +28,82 @@ import (
 const developmentConcurrentRuns = 4
 
 // Development mode disables the deployment lock unless the configuration enables it.
-//
-//spec:rewrite bundle.deployment.lock.enabled
-func developmentLockEnabled(ctx context.Context, value *bool, bundleMode config.Mode) *bool {
-	if bundleMode != config.Development || config.IsExplicitlyEnabled(value) {
-		return value
+func rewriteDevelopmentLock(
+	ctx context.Context,
+	enabled bool, // bundle.deployment.lock.enabled
+	hasEnabled bool, // presence
+	mode config.Mode, // bundle.mode
+) (bool, bool) {
+	if mode != config.Development || enabled {
+		return enabled, hasEnabled
 	}
 	log.Infof(ctx, "Development mode: disabling deployment lock since bundle.deployment.lock.enabled is not set to true")
-	return new(false)
+	return false, true
 }
 
 // The name prefix carries the short name of the current user, so that developers do not collide.
-//
-//spec:default presets.name_prefix
-func developmentNamePrefix(bundleMode config.Mode, workspaceCurrentUser *config.User) string {
-	if bundleMode != config.Development {
+func defaultNamePrefix(
+	_ string, // presets.name_prefix
+	mode config.Mode, // bundle.mode
+	user *config.User, // workspace.current_user
+) string {
+	if mode != config.Development {
 		return ""
 	}
-	return "[dev " + workspaceCurrentUser.ShortName + "] "
+	return "[dev " + user.ShortName + "] "
 }
 
 // The dev tag is normalized like the tags of the resources it is added to, so it is set even when
 // the configuration sets no tags at all.
-//
-//spec:rewrite presets.tags
-//spec:arg tagging b.Tagging
-func developmentTags(value map[string]string, bundleMode config.Mode, workspaceCurrentUser *config.User, tagging tags.Cloud) map[string]string {
-	if bundleMode != config.Development {
-		return value
+func rewriteDevelopmentTags(
+	tags map[string]string, // presets.tags
+	_ bool, // presence
+	mode config.Mode, // bundle.mode
+	user *config.User, // workspace.current_user
+	tagging tags.Cloud, // b.Tagging
+) map[string]string {
+	if mode != config.Development {
+		return tags
 	}
-	if value == nil {
-		value = map[string]string{}
+	if tags == nil {
+		tags = map[string]string{}
 	}
-	if _, ok := value["dev"]; !ok {
-		value["dev"] = tagging.NormalizeValue(workspaceCurrentUser.ShortName)
+	if _, ok := tags["dev"]; !ok {
+		tags["dev"] = tagging.NormalizeValue(user.ShortName)
 	}
-	return value
+	return tags
 }
 
-//spec:default presets.jobs_max_concurrent_runs
-func developmentJobsMaxConcurrentRuns(bundleMode config.Mode) int {
-	if bundleMode != config.Development {
+func defaultJobsMaxConcurrentRuns(
+	_ int, // presets.jobs_max_concurrent_runs
+	mode config.Mode, // bundle.mode
+) int {
+	if mode != config.Development {
 		return 0
 	}
 	return developmentConcurrentRuns
 }
 
-//spec:default presets.trigger_pause_status
-func developmentTriggerPauseStatus(bundleMode config.Mode) string {
-	if bundleMode != config.Development {
+func defaultTriggerPauseStatus(
+	_ string, // presets.trigger_pause_status
+	mode config.Mode, // bundle.mode
+) string {
+	if mode != config.Development {
 		return ""
 	}
 	return config.Paused
 }
 
-//spec:rewrite presets.pipelines_development
-func developmentPipelinesDevelopment(value *bool, bundleMode config.Mode) *bool {
-	if bundleMode != config.Development || config.IsExplicitlyDisabled(value) {
-		return value
+// Development mode develops pipelines unless the target turns it off.
+func rewritePipelinesDevelopmentPreset(
+	development bool, // presets.pipelines_development
+	hasDevelopment bool, // presence
+	mode config.Mode, // bundle.mode
+) (bool, bool) {
+	if mode != config.Development || hasDevelopment && !development {
+		return development, hasDevelopment
 	}
-	return new(true)
+	return true, true
 }
 
 // The presets apply to a resource once, when it is added: from YAML before the Python code runs,
@@ -98,9 +114,9 @@ type presetTag struct{ key, value string }
 
 // presetTags lists the tags of the presets in the order of their keys, so that the tags added to
 // a resource are in a stable order.
-//
-//spec:arg tagsByKey presets.tags
-func presetTags(tagsByKey map[string]string) []presetTag {
+func presetTags(
+	tagsByKey map[string]string, // presets.tags
+) []presetTag {
 	var out []presetTag
 	for k, v := range tagsByKey {
 		out = append(out, presetTag{key: k, value: v})
@@ -112,83 +128,102 @@ func presetTags(tagsByKey map[string]string) []presetTag {
 // Set before the checks: the telemetry records the prefix even when the configuration is invalid.
 //
 //spec:output Telemetry.PresetsNamePrefixIsSet
-func presetsNamePrefixIsSet(presetsNamePrefix string) *bool {
-	return new(presetsNamePrefix != "")
+func presetsNamePrefixIsSet(
+	prefix string, // presets.name_prefix
+) *bool {
+	return new(prefix != "")
 }
 
-//spec:check presets.trigger_pause_status
-func validTriggerPauseStatus(value string) diag.Diagnostics {
-	if value == "" || value == config.Paused || value == config.Unpaused {
+func validTriggerPauseStatus(
+	status string, // presets.trigger_pause_status
+) diag.Diagnostics {
+	if status == "" || status == config.Paused || status == config.Unpaused {
 		return nil
 	}
 	return failure("Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED", "")
 }
 
 // The prefix goes in front of every name, including an empty one, as the presets always did.
-//
-//spec:rewrite resources.{jobs.*.name, pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
-func prefixedName(value, presetsNamePrefix string) string {
-	return presetsNamePrefix + value
+func rewritePrefixedName(
+	name string, // resources.{jobs.*.name, pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
+	_ bool, // presence
+	prefix string, // presets.name_prefix
+) string {
+	return prefix + name
 }
 
 // Experiments keep their folder: the prefix goes in front of the last element of the name.
-//
-//spec:rewrite resources.experiments.*.name
-func prefixedExperimentName(value, presetsNamePrefix string) string {
-	dir := path.Dir(value)
-	base := path.Base(value)
+func rewritePrefixedExperimentName(
+	name string, // resources.experiments.*.name
+	_ bool, // presence
+	prefix string, // presets.name_prefix
+) string {
+	dir := path.Dir(name)
+	base := path.Base(name)
 	if dir == "." {
-		return presetsNamePrefix + base
+		return prefix + base
 	}
-	return dir + "/" + presetsNamePrefix + base
+	return dir + "/" + prefix + base
 }
 
 // Model serving endpoints and registered models take the prefix normalized to an identifier,
 // as their names are used in URLs and three-level names.
-//
-//spec:rewrite resources.{model_serving_endpoints.*.name, registered_models.*.name}
-func normalizedPrefixName(value, presetsNamePrefix string) string {
-	return normalizePrefix(presetsNamePrefix) + value
+func rewriteNormalizedPrefixName(
+	name string, // resources.{model_serving_endpoints.*.name, registered_models.*.name}
+	_ bool, // presence
+	prefix string, // presets.name_prefix
+) string {
+	return normalizePrefix(prefix) + name
 }
 
 // The schema prefix can be turned off with an experimental setting.
-//
-//spec:rewrite resources.schemas.*.name
-func normalizedSchemaName(value, presetsNamePrefix string, experimentalSkipNamePrefixForSchema *bool) string {
-	if config.IsExplicitlyEnabled(experimentalSkipNamePrefixForSchema) {
-		return value
+func rewriteSchemaName(
+	name string, // resources.schemas.*.name
+	_ bool, // presence
+	prefix string, // presets.name_prefix
+	skipPrefix bool, // experimental.skip_name_prefix_for_schema
+) string {
+	if skipPrefix {
+		return name
 	}
-	return normalizePrefix(presetsNamePrefix) + value
+	return normalizePrefix(prefix) + name
 }
 
 // A tag the resource sets itself wins over the preset.
-//
-//spec:rewrite resources.{jobs.*.tags, pipelines.*.tags}
-func mergeTags(value map[string]string, presetTags []presetTag) map[string]string {
+func rewriteTags(
+	tags map[string]string, // resources.{jobs.*.tags, pipelines.*.tags}
+	_ bool, // presence
+	presetTags []presetTag,
+) map[string]string {
 	if len(presetTags) == 0 {
-		return value
+		return tags
 	}
-	if value == nil {
-		value = make(map[string]string, len(presetTags))
+	if tags == nil {
+		tags = make(map[string]string, len(presetTags))
 	}
 	for _, tag := range presetTags {
-		if value[tag.key] == "" {
-			value[tag.key] = tag.value
+		if tags[tag.key] == "" {
+			tags[tag.key] = tag.value
 		}
 	}
-	return value
+	return tags
 }
 
 // Models and experiments have tags as lists, and add a preset tag only when no tag has its key.
-//
-//spec:rewrite resources.models.*.tags
-func modelTags(value []ml.ModelTag, presetTags []presetTag) []ml.ModelTag {
-	return addMissingTags(value, presetTags)
+func rewriteModelTags(
+	tags []ml.ModelTag, // resources.models.*.tags
+	_ bool, // presence
+	presetTags []presetTag,
+) []ml.ModelTag {
+	return addMissingTags(tags, presetTags)
 }
 
-//spec:rewrite resources.experiments.*.tags
-func experimentTags(value []ml.ExperimentTag, presetTags []presetTag) []ml.ExperimentTag {
-	return addMissingTags(value, presetTags)
+func rewriteExperimentTags(
+	tags []ml.ExperimentTag, // resources.experiments.*.tags
+	_ bool, // presence
+	presetTags []presetTag,
+) []ml.ExperimentTag {
+	return addMissingTags(tags, presetTags)
 }
 
 // listTag is the type the tag types of the SDK share (ml.ModelTag, ml.ExperimentTag,
@@ -210,40 +245,42 @@ func addMissingTags[T ~listTag](list []T, presetTags []presetTag) []T {
 }
 
 // Custom tags of clusters and pools are normalized the way the tags of the workspace are.
-//
-//spec:rewrite resources.{clusters.*.custom_tags, instance_pools.*.custom_tags}
-//spec:arg tagging b.Tagging
-func mergeCustomTags(value map[string]string, presetTags []presetTag, tagging tags.Cloud) map[string]string {
+func rewriteCustomTags(
+	tags map[string]string, // resources.{clusters.*.custom_tags, instance_pools.*.custom_tags}
+	_ bool, // presence
+	presetTags []presetTag,
+	tagging tags.Cloud, // b.Tagging
+) map[string]string {
 	if len(presetTags) == 0 {
-		return value
+		return tags
 	}
-	if value == nil {
-		value = make(map[string]string, len(presetTags))
+	if tags == nil {
+		tags = make(map[string]string, len(presetTags))
 	}
 	for _, tag := range presetTags {
 		key := tagging.NormalizeKey(tag.key)
-		if _, ok := value[key]; !ok {
-			value[key] = tagging.NormalizeValue(tag.value)
+		if _, ok := tags[key]; !ok {
+			tags[key] = tagging.NormalizeValue(tag.value)
 		}
 	}
-	return value
+	return tags
 }
 
-//spec:rewrite resources.sql_warehouses.*.tags
-//spec:arg tagging b.Tagging
-func warehouseTags(value *sql.EndpointTags, presetTags []presetTag, tagging tags.Cloud) *sql.EndpointTags {
+func rewriteWarehouseTags(
+	tags sql.EndpointTags, // resources.sql_warehouses.*.tags
+	hasTags bool, // presence
+	presetTags []presetTag,
+	tagging tags.Cloud, // b.Tagging
+) (sql.EndpointTags, bool) {
 	if len(presetTags) == 0 {
-		return value
-	}
-	if value == nil {
-		value = &sql.EndpointTags{}
+		return tags, hasTags
 	}
 	normalized := make([]presetTag, len(presetTags))
 	for i, tag := range presetTags {
 		normalized[i] = presetTag{key: tagging.NormalizeKey(tag.key), value: tagging.NormalizeValue(tag.value)}
 	}
-	value.CustomTags = addMissingTags(value.CustomTags, normalized)
-	return value
+	tags.CustomTags = addMissingTags(tags.CustomTags, normalized)
+	return tags, true
 }
 
 // presetPauseStatus is the pause status a trigger preset sets: none when the preset is not set,
@@ -259,67 +296,74 @@ func presetPauseStatus[T ~string](triggerPauseStatus string, paused, unpaused T)
 	}
 }
 
-//spec:default resources.jobs.*.{schedule.pause_status, continuous.pause_status, trigger.pause_status, triggers[*].pause_status}
-func jobPauseStatus(presetsTriggerPauseStatus string) jobs.PauseStatus {
-	return presetPauseStatus(presetsTriggerPauseStatus, jobs.PauseStatusPaused, jobs.PauseStatusUnpaused)
+func defaultJobPauseStatus(
+	_ jobs.PauseStatus, // resources.jobs.*.{schedule.pause_status, continuous.pause_status, trigger.pause_status, triggers[*].pause_status}
+	status string, // presets.trigger_pause_status
+) jobs.PauseStatus {
+	return presetPauseStatus(status, jobs.PauseStatusPaused, jobs.PauseStatusUnpaused)
 }
 
-//spec:default resources.jobs.*.max_concurrent_runs
-func jobMaxConcurrentRuns(presetsJobsMaxConcurrentRuns int) int {
-	return presetsJobsMaxConcurrentRuns
+func defaultJobMaxConcurrentRuns(
+	_ int, // resources.jobs.*.max_concurrent_runs
+	maxRuns int, // presets.jobs_max_concurrent_runs
+) int {
+	return maxRuns
 }
 
 // Pipelines are not continuous when paused. The SDK deprecates the continuous and development
 // fields, but the bundle still accepts them, so presets set them.
-//
-//spec:rewrite resources.pipelines.*.continuous
-func pausedPipelineContinuous(value bool, presetsTriggerPauseStatus string) bool {
-	if presetsTriggerPauseStatus == config.Paused {
+func rewritePausedPipelineContinuous(
+	continuous bool, // resources.pipelines.*.continuous
+	status string, // presets.trigger_pause_status
+) bool {
+	if status == config.Paused {
 		return false
 	}
-	return value
+	return continuous
 }
 
-//spec:rewrite resources.pipelines.*.development
-func pipelineDevelopment(value bool, presetsPipelinesDevelopment *bool) bool {
-	return value || config.IsExplicitlyEnabled(presetsPipelinesDevelopment)
+func rewritePipelineDevelopment(
+	development bool, // resources.pipelines.*.development
+	_ bool, // presence
+	preset bool, // presets.pipelines_development
+) bool {
+	return development || preset
 }
 
-//spec:default resources.zero_ops_agents.*.pause_status
-func zeroOpsPauseStatus(presetsTriggerPauseStatus string) zeroops.ZeroOpsAgentPauseStatus {
-	return presetPauseStatus(presetsTriggerPauseStatus, zeroops.ZeroOpsAgentPauseStatusPaused, zeroops.ZeroOpsAgentPauseStatusUnpaused)
+func defaultZeroOpsPauseStatus(
+	_ zeroops.ZeroOpsAgentPauseStatus, // resources.zero_ops_agents.*.pause_status
+	status string, // presets.trigger_pause_status
+) zeroops.ZeroOpsAgentPauseStatus {
+	return presetPauseStatus(status, zeroops.ZeroOpsAgentPauseStatusPaused, zeroops.ZeroOpsAgentPauseStatusUnpaused)
 }
 
 // Alerts take the pause status of the schedule from the presets, as alerts loaded from files do.
-//
-//spec:rewrite resources.alerts.*.schedule
-func alertSchedule(value sql.CronSchedule, presetsTriggerPauseStatus string) sql.CronSchedule {
-	a := sql.AlertV2{Schedule: value}
-	mutator.ApplyAlertTriggerPauseStatus(&a, presetsTriggerPauseStatus)
+func rewriteAlertSchedule(
+	schedule sql.CronSchedule, // resources.alerts.*.schedule
+	status string, // presets.trigger_pause_status
+) sql.CronSchedule {
+	a := sql.AlertV2{Schedule: schedule}
+	mutator.ApplyAlertTriggerPauseStatus(&a, status)
 	return a.Schedule
 }
 
 // Quality monitors do not support pausing: a paused preset drops their schedule, unless it is
 // unpaused. Quality monitors may support the pause property in the future; then an unpaused one
 // is kept.
-//
-//spec:rewrite resources.quality_monitors.*.schedule
-func pausedQualityMonitorSchedule(value *catalog.MonitorCronSchedule, presetsTriggerPauseStatus string) *catalog.MonitorCronSchedule {
-	if value != nil && presetsTriggerPauseStatus == config.Paused && value.PauseStatus != catalog.MonitorCronSchedulePauseStatusUnpaused {
-		return nil
-	}
-	return value
+func rewriteQualityMonitorSchedule(
+	schedule catalog.MonitorCronSchedule, // resources.quality_monitors.*.schedule
+	status string, // presets.trigger_pause_status
+) (catalog.MonitorCronSchedule, bool) {
+	return schedule, status != config.Paused || schedule.PauseStatus == catalog.MonitorCronSchedulePauseStatusUnpaused
 }
 
 // The schedule's pause status is read-only for data quality monitors, so a paused preset can only
 // drop the schedule, as for quality monitors.
-//
-//spec:rewrite resources.data_quality_monitors.*.data_profiling_config.schedule
-func pausedDataQualitySchedule(value *dataquality.CronSchedule, presetsTriggerPauseStatus string) *dataquality.CronSchedule {
-	if value != nil && presetsTriggerPauseStatus == config.Paused && value.PauseStatus != dataquality.CronSchedulePauseStatusCronSchedulePauseStatusUnpaused {
-		return nil
-	}
-	return value
+func rewriteDataQualitySchedule(
+	schedule dataquality.CronSchedule, // resources.data_quality_monitors.*.data_profiling_config.schedule
+	status string, // presets.trigger_pause_status
+) (dataquality.CronSchedule, bool) {
+	return schedule, status != config.Paused || schedule.PauseStatus == dataquality.CronSchedulePauseStatusCronSchedulePauseStatusUnpaused
 }
 
 // normalizePrefix turns a prefix like "[dev lennart] " into "dev_lennart_", so that it can be part

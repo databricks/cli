@@ -1,8 +1,10 @@
 
 >>> [CLI] bundle deploy
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: development is deprecated
   at resources.pipelines.foo.development
   in databricks.yml:14:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
 
 Bundle "uc-schema-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -20,9 +22,11 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === Assert the pipeline is created and uses the schema
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: development is deprecated
   at resources.pipelines.foo.development
   in databricks.yml:14:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
 
 
 >>> [CLI] pipelines get "[UUID]" | nostamp| jq "{spec}"
@@ -68,9 +72,11 @@ test-file-[UNIQUE_NAME].txt -> dbfs:/Volumes/main/test-schema-[UNIQUE_NAME]/test
 === Try to redeploy the bundle - should fail without --auto-approve
 
 >>> [CLI] bundle deploy
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: development is deprecated
   at resources.pipelines.foo.development
   in databricks.yml:14:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
 
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 
@@ -85,9 +91,11 @@ Files: 1 uploaded, 1 deleted
 === Test cleanup
 
 >>> [CLI] bundle destroy --auto-approve
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: development is deprecated
   at resources.pipelines.foo.development
   in databricks.yml:14:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
 
 The following resources will be deleted:
   delete resources.pipelines.foo
