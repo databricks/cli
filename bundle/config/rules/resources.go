@@ -38,7 +38,7 @@ func clusterOverride(
 	return clusterIDEnv
 }
 
-func clusterIDEnvIgnored(
+func checkClusterIDEnvIgnored(
 	clusterIDEnv string, // env.DATABRICKS_CLUSTER_ID
 	mode config.Mode, // bundle.mode
 ) diag.Diagnostics {
@@ -49,8 +49,8 @@ func clusterIDEnvIgnored(
 }
 
 // Overriding compute for production works, but is not recommended. With DATABRICKS_CLUSTER_ID set,
-// clusterIDEnvIgnored warns instead, as the override is then off.
-func productionClusterOverride(
+// checkClusterIDEnvIgnored warns instead, as the override is then off.
+func checkProductionClusterOverride(
 	_ string, // bundle.cluster_id
 	clusterIDEnv string, // env.DATABRICKS_CLUSTER_ID
 	mode config.Mode, // bundle.mode
@@ -120,7 +120,7 @@ func rewriteJobCluster(
 
 // served_models is deprecated, and an endpoint must not set it with served_entities. The check
 // reads the block as written, before servedModelsToEntities converts it.
-func servedModels(
+func checkServedModels(
 	config *serving.EndpointCoreConfigInput, // resources.model_serving_endpoints.*.config@defaulted
 	path *structpath.PathNode,
 ) diag.Diagnostics {
@@ -176,7 +176,7 @@ func servedModelToServedEntity(model serving.ServedModelInput) serving.ServedEnt
 
 // The preset overwrites YAML values with true, so a false here was set by a Python mutator after
 // the preset ran. "bundle run" still sends development: true.
-func pythonDevelopmentFalseIgnored(
+func checkPythonDevelopmentFalse(
 	development bool, // resources.pipelines.*.development
 	_ bool, // presence: a false is what it reports
 	preset bool, // presets.pipelines_development
@@ -206,7 +206,7 @@ func resourceKeyHasStar(key string) (bool, bool) {
 //
 //spec:locations exact
 //spec:disable destroy, unbind, summary
-func resourceKey(
+func checkResourceKey(
 	_ bool, // presence(resources.*.*)
 	key string,
 ) diag.Diagnostics {
@@ -226,7 +226,7 @@ func resourceKey(
 // too, though deprecated and not suggested.
 //
 //spec:disable destroy, unbind, summary
-func libraryType(
+func checkLibraryType(
 	library compute.Library, // resources.{cluster_policies.*.libraries[*], clusters.*.libraries[*], jobs.*.tasks[*].libraries[*], jobs.*.tasks[*].for_each_task.task.libraries[*]}
 	reference string,
 ) diag.Diagnostics {

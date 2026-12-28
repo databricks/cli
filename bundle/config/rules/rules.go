@@ -1,6 +1,6 @@
 // Package rules computes and checks configuration values with rules: plain Go functions, each of
 // which gives one field (or one derived value) from the values it reads, or checks one. A
-// function's name or result says what kind of rule it is, and the comment after each parameter
+// function's name says what kind of rule it is, and the comment after each parameter
 // says what it reads; bundle/internal/rulesgen reads them and generates rules_generated.go, which
 // calls the rules in the order their inputs require, one function per stage. This file holds what
 // the generated code uses, and is not read for rules. README.md describes the conventions.

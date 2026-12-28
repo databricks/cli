@@ -134,7 +134,7 @@ func presetsNamePrefixIsSet(
 	return new(prefix != "")
 }
 
-func validTriggerPauseStatus(
+func checkTriggerPauseStatus(
 	status string, // presets.trigger_pause_status
 ) diag.Diagnostics {
 	if status == "" || status == config.Paused || status == config.Unpaused {
