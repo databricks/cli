@@ -1199,6 +1199,7 @@ tasks:
       - bundle/internal/rulesgen/*.go
       - exclude: bundle/internal/rulesgen/*_test.go
       - bundle/config/*.go
+      - bundle/bundle.go
     generates:
       - bundle/config/rules/rules_generated.go
     cmds:

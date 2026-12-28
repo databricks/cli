@@ -2413,7 +2413,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 
 		// node was found by walking the config, but GetResourceConfig parses it back
 		// from a string, so a key containing "." or "[" resolves to a different path.
-		// The resource key rules (bundle/config/rules/resource_keys.go) reject such keys earlier.
+		// checkResourceKey (bundle/config/rules) rejects such keys earlier.
 		if inputConfig == nil {
 			return nil, fmt.Errorf("%s: resource configuration not found; resource keys must not contain \".\" or \"[\"", prefix)
 		}
