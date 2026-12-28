@@ -598,48 +598,6 @@ func bundleResourceKey(name string) string {
 	return name
 }
 
-// quoteJobKey rewrites the emitted job resource key as a quoted YAML key when the
-// name would otherwise load as a non-string scalar. structyaml emits map keys
-// unquoted, and the bundle loader rejects a key that types as something other than
-// a string ("12345" -> !!int, "true" -> !!bool) with "invalid key tag". The other
-// keys convert emits are fixed schema field names, except the user-chosen keys under
-// a `variables` map (bundle variables and jobs_api env var names such as TRUE), which
-// the saver's `variables` style already quotes.
-func quoteJobKey(bundlePath, key string) error {
-	if !yamlKeyNeedsQuoting(key) {
-		return nil
-	}
-	data, err := os.ReadFile(bundlePath)
-	if err != nil {
-		return err
-	}
-	// The key is emitted by buildBundleValue at a known depth under resources.jobs,
-	// so the indented "<key>:" line is unambiguous.
-	old := []byte("\n    " + key + ":\n")
-	updated := bytes.Replace(data, old, []byte("\n    \""+key+"\":\n"), 1)
-	if bytes.Equal(data, updated) {
-		return fmt.Errorf("could not quote job key %q in %s", key, bundlePath)
-	}
-	return os.WriteFile(bundlePath, updated, 0o600)
-}
-
-// yamlKeyNeedsQuoting reports whether an unquoted YAML key would load as a
-// non-string scalar. experiment_name allows only [alphanumeric, -, _], so the
-// cases are numbers and the bool/null words.
-func yamlKeyNeedsQuoting(key string) bool {
-	switch strings.ToLower(key) {
-	case "true", "false", "null", "yes", "no", "on", "off", "~":
-		return true
-	}
-	if _, err := strconv.ParseFloat(key, 64); err == nil {
-		return true
-	}
-	if _, err := strconv.ParseInt(key, 0, 64); err == nil {
-		return true
-	}
-	return false
-}
-
 // buildPermissionsValue maps run-config permissions to DABs job permissions
 // (level → principal). Returns nil when there are none.
 func buildPermissionsValue(perms []permission) []any {
@@ -787,7 +745,8 @@ func writeBundle(ctx context.Context, cfg *runConfig, configPath, dir string, fo
 	}
 	bundlePath := filepath.Join(dir, bundleFileName)
 	// Quote everything under the variables maps (bundle variables and jobs_api env
-	// vars): an unquoted "null" or "TRUE" would no longer load as the string it was.
+	// vars). The saver already quotes a value YAML would read as another type ("null",
+	// "TRUE"); this keeps every value quoted, as convert-to-dabs has always written them.
 	styles := map[string]yaml.Style{"variables": yaml.DoubleQuotedStyle}
 	// Under jobs_api delivery the bundle carries the env var values too, so it is
 	// made private before any value is written (the saver keeps an existing mode).
