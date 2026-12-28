@@ -14,12 +14,121 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestRunCanceledContextStopsBeforeActing(t *testing.T) {
+	// Run skips in CI, and useragent.CiCdProvider reads CI markers such as
+	// GITHUB_ACTIONS from the process environment, which ctx cannot override.
+	testutil.SetAgentEnv(t)
+	newCtx := func(t *testing.T) context.Context {
+		t.Helper()
+		home := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
+		ctx := env.WithUserHomeDir(t.Context(), home)
+		ctx = env.Set(ctx, "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0")
+		ctx = dbr.MockRuntime(ctx, dbr.Environment{})
+		ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
+		_, err := consent.Set(ctx, consent.Given)
+		require.NoError(t, err)
+		return ctx
+	}
+
+	t.Run("already canceled before Run starts", func(t *testing.T) {
+		ctx := newCtx(t)
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		gateCalled := false
+		u := AutoUpdater{
+			Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
+			GateOn: func(context.Context, string) (bool, error) {
+				gateCalled = true
+				return true, nil
+			},
+		}
+		err := u.Run(canceled)
+		assert.ErrorIs(t, err, errInterrupted)
+		assert.False(t, gateCalled)
+		s, err := consent.Load(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, consent.State{Consented: true}, s, "pre-canceled run must not mutate state")
+		assert.Empty(t, telemetry.BufferedEvents(ctx))
+	})
+
+	t.Run("canceled during pre-lock checks before taking the run lock", func(t *testing.T) {
+		ctx := newCtx(t)
+		runCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		gateCalled := false
+		u := AutoUpdater{
+			Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
+			RootInUserHome: func(context.Context) bool {
+				// Cancel during environment checks, before TryLock.
+				cancel()
+				return false
+			},
+			GateOn: func(context.Context, string) (bool, error) {
+				gateCalled = true
+				return true, nil
+			},
+		}
+		err := u.Run(runCtx)
+		assert.ErrorIs(t, err, errInterrupted)
+		assert.False(t, gateCalled)
+		s, err := consent.Load(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, consent.State{Consented: true}, s, "canceled run must not create an ID or mutate state")
+		// Lock file was never even created because TryLock was not reached.
+		home, err := env.UserHomeDir(ctx)
+		require.NoError(t, err)
+		assert.NoFileExists(t, filepath.Join(home, ".databricks", "aitools", "auto-install.lock"))
+	})
+
+	t.Run("canceled during check before counting an attempt", func(t *testing.T) {
+		ctx := newCtx(t)
+		home, err := env.UserHomeDir(ctx)
+		require.NoError(t, err)
+		// Add a plugin-capable agent so PlanGlobal calls Deps.PluginInstalled
+		// during gate's pre-check (1st call) and again inside check() right
+		// before startAttempt (2nd call).
+		require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+		runCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		installCalled := false
+		pluginChecks := 0
+		u := AutoUpdater{
+			Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
+			// Ensure deterministic treatment bucket so gate proceeds to check().
+			NewID:  func() string { return "treatment-machine" },
+			GateOn: func(context.Context, string) (bool, error) { return true, nil },
+			Deps: Deps{
+				PluginInstalled: func(context.Context, *agents.Agent, string) bool {
+					pluginChecks++
+					if pluginChecks == 2 {
+						cancel()
+					}
+					return false
+				},
+				InstallSkills: func(context.Context, ManifestSource, []*agents.Agent, InstallOptions) error {
+					installCalled = true
+					return nil
+				},
+			},
+		}
+		err = u.Run(runCtx)
+		assert.ErrorIs(t, err, errInterrupted)
+		assert.Equal(t, 2, pluginChecks, "must cancel inside check() before startAttempt")
+		assert.False(t, installCalled)
+		s, err := consent.Load(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, 0, s.Attempts, "canceled run must not count an attempt")
+		assert.Empty(t, s.LastVersion)
+		assert.Empty(t, telemetry.BufferedEvents(ctx))
+	})
+}
 
 func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 	// Run skips in CI, and useragent.CiCdProvider reads CI markers such as
@@ -66,7 +175,7 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 		},
 	}
 
-	assert.Nil(t, u.Run(ctx))
+	require.NoError(t, u.Run(ctx))
 	assert.Equal(t, UpdateOptions{Scope: ScopeGlobal, KeepModified: true, NoDowngrade: true}, gotOpts)
 	assert.Contains(t, stderr.String(), "Updated Databricks AI tools for Cursor.")
 
@@ -104,10 +213,8 @@ func TestRunDoesNothingAfterAGlobalInstallInTheSameExecution(t *testing.T) {
 	ctx = env.Set(ctx, "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0")
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
-	_, err := consent.Set(ctx, consent.Given)
-	require.NoError(t, err)
 	execution := WithInstallRecord(ctx)
-	_, err = Installer{
+	_, err := Installer{
 		Caller:  CallerAuthLogin,
 		Plan:    skillsPlan(),
 		Options: InstallOptions{Scope: ScopeGlobal},
@@ -121,89 +228,12 @@ func TestRunDoesNothingAfterAGlobalInstallInTheSameExecution(t *testing.T) {
 		lookups++
 		return false, nil
 	}}
-	assert.Nil(t, u.Run(execution))
+	require.NoError(t, u.Run(execution))
 	assert.Equal(t, 0, lookups, "the run after the install looked the gate up")
 
 	// The next command is an execution of its own.
-	assert.Nil(t, u.Run(WithInstallRecord(ctx)))
+	require.NoError(t, u.Run(WithInstallRecord(ctx)))
 	assert.Equal(t, 1, lookups, "the run after the next command did not look the gate up")
-}
-
-// A run catches Ctrl+C, a request to terminate and the terminal closing only
-// while it looks the gate up and while it installs or updates; the rest of the
-// run, also a run that stops before the gate lookup, catches nothing.
-func TestRunCatchesSignalsOnlyAroundTheGateLookupAndTheInstall(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		consented bool
-		installed bool
-		want      []string
-	}{
-		{
-			name: "without consent",
-		},
-		{
-			name:      "first install",
-			consented: true,
-			want:      []string{"catch", "gate lookup", "stop", "catch", "install", "stop"},
-		},
-		{
-			name:      "update",
-			consented: true,
-			installed: true,
-			want:      []string{"catch", "gate lookup", "stop", "catch", "update", "stop"},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			testutil.SetAgentEnv(t)
-			home := t.TempDir()
-			require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
-			ctx := env.WithUserHomeDir(t.Context(), home)
-			ctx = env.Set(ctx, "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0")
-			ctx = dbr.MockRuntime(ctx, dbr.Environment{})
-			ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
-			require.NoError(t, consent.UpdateState(ctx, func(s *consent.State) {
-				s.ID = "treatment-machine"
-				s.Consented = tc.consented
-			}))
-			if tc.installed {
-				globalDir, err := GlobalSkillsDir(ctx)
-				require.NoError(t, err)
-				require.NoError(t, SaveState(globalDir, &InstallState{SchemaVersion: CurrentSchemaVersion, Release: "v0.1.0", Skills: map[string]string{"databricks-sql": "0.1.0"}}))
-			}
-
-			var steps []string
-			step := func(name string) { steps = append(steps, name) }
-			u := AutoUpdater{
-				Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
-				GateOn: func(context.Context, string) (bool, error) {
-					step("gate lookup")
-					return true, nil
-				},
-				NotifyInterrupt: func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
-					assert.Equal(t, process.InterruptSignals(), sigs)
-					step("catch")
-					return ctx, func() os.Signal {
-						step("stop")
-						return nil
-					}
-				},
-				Deps: Deps{
-					InstallSkills: func(context.Context, ManifestSource, []*agents.Agent, InstallOptions) error {
-						step("install")
-						return nil
-					},
-					UpdateSkills: func(context.Context, ManifestSource, []*agents.Agent, UpdateOptions) (*UpdateResult, error) {
-						step("update")
-						return &UpdateResult{}, nil
-					},
-				},
-			}
-
-			assert.Nil(t, u.Run(ctx))
-			assert.Equal(t, tc.want, steps)
-		})
-	}
 }
 
 // A run that showed its progress line and gave no agent new tools ends the
@@ -252,7 +282,7 @@ func TestRunReleasesLockOnPanicInGateLocked(t *testing.T) {
 			panic("boom inside gateLocked")
 		},
 	}
-	assert.NotPanics(t, func() { assert.Nil(t, u.Run(ctx)) })
+	assert.NotPanics(t, func() { assert.ErrorContains(t, u.Run(ctx), "panic: boom inside gateLocked") })
 
 	unlock, ok := consent.TryLock(ctx)
 	require.True(t, ok, "auto-install.lock must be released after panic in gateLocked")

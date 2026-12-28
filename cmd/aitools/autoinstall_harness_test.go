@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
+	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 )
@@ -28,7 +29,6 @@ func testAutoUpdater() installer.AutoUpdater {
 		GateOn:             gateOn,
 		RootInUserHome:     rootInUserHome,
 		NewID:              newID,
-		NotifyInterrupt:    notifyInterrupt,
 		GateTimeout:        gateTimeout,
 		InstallTimeout:     installTimeout,
 		InstallNoticeDelay: installNoticeDelay,
@@ -56,7 +56,9 @@ func autoUpdateAfterCommand(ctx context.Context, cmd *cobra.Command) os.Signal {
 	if skipsAutoInstall(cmd) {
 		return nil
 	}
-	return testAutoUpdater().Run(ctx)
+	sigCtx, stop := notifyInterrupt(ctx, process.InterruptSignals()...)
+	_ = testAutoUpdater().Run(sigCtx)
+	return stop()
 }
 
 // toolsPlan is installer.PlanGlobal as the tests read it.
