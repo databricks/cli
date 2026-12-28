@@ -164,7 +164,7 @@ Now you can set `environment.unity_catalog_image = main.training.image:v1` in yo
 
 === Docker inspection fails after push (JSON)
 
->>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training -o json > "[TEST_TMP_DIR]/home/result.json"
+>>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --log-level debug --log-file "[TEST_TMP_DIR]/home/manifest-inspect.log" -o json > "[TEST_TMP_DIR]/home/result.json"
 Pushing example/image:v1 as main.training.image:v1 using profile docker-test
 Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
 Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
@@ -189,7 +189,7 @@ For Databricks Artifact Registry image limits, see https://docs.databricks.com/a
 
 === AIR cannot parse the manifest after push (text)
 
->>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training
+>>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --log-level debug --log-file "[TEST_TMP_DIR]/home/manifest-parse.log"
 Pushing example/image:v1 as main.training.image:v1 using profile docker-test
 Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
 Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
