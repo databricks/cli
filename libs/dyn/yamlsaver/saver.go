@@ -89,7 +89,7 @@ func (s *saver) toYamlNodeWithStyle(v dyn.Value, style yaml.Style) (*yaml.Node, 
 			pv := pair.Value
 			// The !!str tag makes the encoder quote a key that YAML would read as another
 			// type; the loader rejects number, bool and timestamp keys (2024, true, 2024-01-01).
-			node := yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: pk.MustString(), Style: style}
+			node := yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: pk.MustString(), Style: keyStyle(pk.MustString(), style)}
 			var nestedNodeStyle yaml.Style
 			if customStyle, ok := s.hasStyle(pk.MustString()); ok {
 				nestedNodeStyle = customStyle
@@ -143,6 +143,18 @@ func (s *saver) toYamlNodeWithStyle(v dyn.Value, style yaml.Style) (*yaml.Node, 
 func (s *saver) hasStyle(key string) (yaml.Style, bool) {
 	style, ok := s.nodesWithStyle[key]
 	return style, ok
+}
+
+// keyStyle double-quotes a key that YAML 1.1 readers such as PyYAML read as a bool (yes, no,
+// on, off in lower, title or upper case). The CLI's YAML 1.2 loader reads these as strings and
+// the !!str tag leaves them plain. Only keys: air convert-to-dabs has always quoted such a job
+// key, and values keep the form the saver has always written.
+func keyStyle(key string, style yaml.Style) yaml.Style {
+	switch key {
+	case "yes", "Yes", "YES", "no", "No", "NO", "on", "On", "ON", "off", "Off", "OFF":
+		return yaml.DoubleQuotedStyle
+	}
+	return style
 }
 
 func isScalarValueInString(v dyn.Value) bool {
