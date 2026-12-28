@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/databricks/cli/bundle/config/rules"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/diag"
@@ -83,7 +85,7 @@ func (c configureDashboardSerializedDashboard) Apply(_ context.Context, b *bundl
 
 		// Marshal an inline structured serialized_dashboard to a JSON string.
 		// Absent (neither it nor file_path is set) is left for backend validation.
-		s, ok, kind, err := inlineJSON(d.SerializedDashboard)
+		s, ok, kind, err := rules.InlineJSON(d.SerializedDashboard)
 		if err != nil {
 			return diags.Extend(diag.FromErr(fmt.Errorf("failed to marshal inline serialized_dashboard: %w", err)))
 		}

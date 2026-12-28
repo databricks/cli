@@ -99,7 +99,8 @@ it.
 `//spec:disable <command>, ...` skips the rule in those commands (`b.Command`, the name of the
 command; "destroy" for each one that destroys a bundle): the checks of what a command that only
 reads or removes a deployment need not deploy. `//spec:locations exact` gives a check's
-diagnostics the locations of their own path only.
+diagnostics the locations of their own path only; `//spec:locations effective` only the location of the
+value in effect, not also those of the definitions it overrides.
 
 The generator is strict. These are errors: a `//spec:` comment outside the doc comment of a function
 (other than a table line or an entry); a doc comment with directives on a function that is

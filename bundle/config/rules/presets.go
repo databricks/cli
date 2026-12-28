@@ -3,14 +3,18 @@ package rules
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"path"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/tags"
 	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -415,4 +419,97 @@ func normalizePrefix(prefix string) string {
 	}
 
 	return textutil.NormalizeString(prefix) + suffix
+}
+
+// The target modes are development and production.
+func checkTargetMode(
+	mode config.Mode, // bundle.mode
+) diag.Diagnostics {
+	if mode == config.Development || mode == config.Production {
+		return nil
+	}
+	return diag.Errorf("unsupported value '%s' specified for 'mode': must be either 'development' or 'production'", mode)
+}
+
+// A development deployment is the current user's: its paths and name prefix name the user, and its
+// triggers are not unpaused by default.
+//
+//spec:locations effective
+func checkDevelopmentMode(
+	mode config.Mode, // bundle.mode
+	presets config.Presets, // presets
+	workspace config.Workspace, // workspace
+	user *config.User, // workspace.current_user
+) diag.Diagnostics {
+	if mode != config.Development {
+		return nil
+	}
+	at := func(d diag.Diagnostics, field string) diag.Diagnostics {
+		d[0].Paths = []*structpath.PathNode{structpath.MustParsePath(field)}
+		return d
+	}
+	var diags diag.Diagnostics
+	if presets.TriggerPauseStatus == config.Unpaused {
+		diags = diags.Extend(at(failure("target with 'mode: development' cannot set trigger pause status to UNPAUSED by default", ""), "presets.trigger_pause_status"))
+	}
+	for _, p := range []struct{ key, value string }{
+		{"root_path", workspace.RootPath},
+		{"file_path", workspace.FilePath},
+		{"resource_path", workspace.ResourcePath},
+		{"artifact_path", workspace.ArtifactPath},
+		{"state_path", workspace.StatePath},
+	} {
+		if p.value == "" || strings.HasPrefix(p.value, resources.SnapshotFullPathRef) || strings.Contains(p.value, user.UserName) || strings.Contains(p.value, user.ShortName) {
+			continue
+		}
+		summary := p.key + " must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'"
+		if p.key == "artifact_path" && strings.HasPrefix(p.value, "/Volumes") {
+			summary = p.key + " should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'"
+		}
+		diags = diags.Extend(at(failure(summary, ""), "workspace."+p.key))
+		break
+	}
+	prefix := presets.NamePrefix
+	if prefix != "" && !strings.Contains(prefix, user.UserName) && !strings.Contains(prefix, user.ShortName) &&
+		(user.DomainFriendlyName == "" || !strings.Contains(prefix, user.DomainFriendlyName)) {
+		diags = diags.Extend(at(failure("prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'", ""), "presets.name_prefix"))
+	}
+	return diags
+}
+
+// A production deployment has no development pipeline, and sets its root path: else two users
+// would deploy their own copies. Only a recommendation when the jobs run as another identity or a
+// service principal deploys, as then one identity owns the deployment.
+func checkProductionMode(
+	mode config.Mode, // bundle.mode
+	target *config.Target, // b.Target
+	user *config.User, // workspace.current_user
+	all config.Resources, // resources
+) diag.Diagnostics {
+	if mode != config.Production {
+		return nil
+	}
+	for _, pipeline := range all.Pipelines {
+		if pipeline.Development { //nolint:staticcheck // SA1019: deprecated in the SDK, still a bundle setting
+			return diag.Errorf("target with 'mode: production' cannot include a pipeline with 'development: true'")
+		}
+	}
+	if target != nil && target.Workspace != nil && target.Workspace.RootPath != "" {
+		return nil
+	}
+	runAsSet := true
+	for _, job := range all.Jobs {
+		if job.RunAs == nil {
+			runAsSet = false
+			break
+		}
+	}
+	advice := "set 'workspace.root_path' to make sure only one copy is deployed"
+	detail := fmt.Sprintf("A common practice is to use a username or principal name in this path, i.e. use\n"+
+		"\n"+
+		"  root_path: /Workspace/Users/%s/.bundle/${bundle.name}/${bundle.target}", user.UserName)
+	if runAsSet || iamutil.IsServicePrincipal(user.User) {
+		return diag.Diagnostics{{Severity: diag.Recommendation, Summary: "target with 'mode: production' should " + advice, Detail: detail}}
+	}
+	return failure("target with 'mode: production' must "+advice, detail)
 }
