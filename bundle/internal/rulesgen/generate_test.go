@@ -107,7 +107,7 @@ func TestStageOfARule(t *testing.T) {
 		"rewriteTags":        "Resolved",
 		"rewriteStatePath":   "AsWritten",
 		"checkWritten":       "AsWritten",
-		"checkResolved":      "Resolved",
+		"checkResolved":      "Final",
 		"rewriteDescription": "NormalizeResources",
 		"rewriteJobName":     "InitializeResources",
 		"checkJobName":       "Final",
@@ -359,6 +359,15 @@ func TestPointerFieldsAreValues(t *testing.T) {
 	assert.Contains(t, src, "setLock(deref(r.Bundle.Deployment.Lock.Enabled), ")
 	assert.Contains(t, src, "deref(argSkip))")
 	assert.Contains(t, src, "r.Bundle.Deployment.Lock.Enabled = new(v)")
+}
+
+// written is whether a file or Python wrote a field, from its locations; a set zero is recorded in
+// the struct's ForceSendFields, so that the rule needs neither.
+func TestWrittenAndSetZero(t *testing.T) {
+	src, err := generateSource(t, "func setWorkers(\n\tn int, // resources.jobs.*.job_clusters[*].new_cluster.num_workers\n\twritten bool, // written\n) (\n\tout int, // resources.jobs.*.job_clusters[*].new_cluster.num_workers\n\tpresent bool,\n) {\n\treturn n, written\n}\n")
+	require.NoError(t, err)
+	assert.Contains(t, src, `len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "num_workers"))) > 0`)
+	assert.Contains(t, src, `forceSend(&e1.NewCluster.ForceSendFields, "NumWorkers", true)`)
 }
 
 // A parameter reads what the comment after it names; text after the path explains it.

@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle deploy
 Warning: run_as identity "sp_test" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:5:3
 
 Add a top-level permission so this identity can access deployed files and resources:

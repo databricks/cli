@@ -35,6 +35,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle validate -t bundle_sp -o json | jq '.resources.zero_ops_agents | map_values(.run_as)'
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:28:7
 
 Add a top-level permission so this identity can access deployed files and resources:

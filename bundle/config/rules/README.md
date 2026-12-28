@@ -30,7 +30,7 @@ the five functions around the steps that are not rules:
 | `Resolved` | after the variables outside resources are resolved | the other rules on fields outside resources |
 | `NormalizeResources` | on resources each time some are added or changed, from YAML or Python | the rules on resources that read nothing outside the resource they write |
 | `InitializeResources` | on resources once, when they are added | the other rules on resources: those that apply settings of the bundle, such as the presets |
-| `Final` | after all resources are loaded, those of Python included | the checks and outputs that read resources |
+| `Final` | after all resources are loaded, those of Python included | the checks of resolved values (nothing reads a check, so its error ends the run after everything it does not depend on) and the outputs that read resources |
 
 A rule runs in the earliest stage its kind allows that comes after the stages of the rules that
 write what it reads. A rule that would have to run after the latest stage allowed for it (a
@@ -72,7 +72,11 @@ presets, `resources.go` for the other rules of resources.
 A default, a rewrite or a set names the field it writes in the comment after its result, on a line
 of its own. A parameter with the same path is the field's value before the rule: a rewrite or a set
 may read it, a default may not (its field is unset). A second `bool` result is named `present`:
-false leaves the field unset; a second `diag.Diagnostics` result is the rule's diagnostics.
+false leaves the field unset, and true with a zero sets it to the zero (the generator records that
+where the SDK needs it, in `ForceSendFields`); a second `diag.Diagnostics` result is the rule's
+diagnostics; a second `sources [][]int` result gives, for each element of a rebuilt list, the old
+element it came from, so that the elements keep their locations. No rule reads or writes
+`ForceSendFields`.
 
 A check, and a rewrite that edits its field in place (no result, a pointer to the field), name the
 field in the comment of their first parameter (after `ctx`), which is the field's value. A check
@@ -128,6 +132,7 @@ explains it.
 | `// <path>` | the value at that path; the rule's own path is its field |
 | `// presence(<path>)`, `// presence` | whether that path (the rule's own field) is present |
 | `hasX bool`, without a comment | whether what parameter `x` reads is present |
+| `// written(<path>)`, `// written` | whether a file or Python wrote that path (the rule's own field): a written zero is written; rules write no locations, so this depends on no rule |
 | `// b.X` | field `X` of the bundle |
 | `// env.NAME` | the environment variable `NAME`, a `string` |
 | `ctx` | the `context.Context` of the run |

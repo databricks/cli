@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle bitmap bitmap -o text > out.bitmap.txt
 Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:35:3
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -11,6 +12,7 @@ Add a top-level permission so this identity can access deployed files and resour
 
 >>> [CLI] bundle bitmap bitmap -o json > out.bitmap.json
 Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:35:3
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -21,6 +23,7 @@ Add a top-level permission so this identity can access deployed files and resour
 
 >>> [CLI] bundle bitmap bitmap > out.bitmap.b64
 Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:35:3
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -51,6 +54,7 @@ Add a top-level permission so this identity can access deployed files and resour
 
 >>> [CLI] bundle bitmap bitmap -o text --var off_flag=false > var-flag.txt
 Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:35:3
 
 Add a top-level permission so this identity can access deployed files and resources:

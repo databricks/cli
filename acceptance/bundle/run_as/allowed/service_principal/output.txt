@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle validate -o json
 Warning: run_as identity "my_service_principal" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:5:3
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -49,6 +50,7 @@ Add a top-level permission so this identity can access deployed files and resour
 
 >>> [CLI] bundle validate -o json -t development
 Warning: run_as identity "my_user_name" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:13:7
 
 Add a top-level permission so this identity can access deployed files and resources:

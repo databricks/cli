@@ -81,6 +81,7 @@ Warning: You are using the legacy mode of run_as. The support for this mode is e
   in databricks.yml:6:22
 
 Warning: run_as identity "someone@example.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:14:7
 
 Add a top-level permission so this identity can access deployed files and resources:

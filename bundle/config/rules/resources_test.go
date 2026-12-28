@@ -36,33 +36,23 @@ func TestInstancePoolFixupsResetsAzureAndGcpAttributes(t *testing.T) {
 	assert.False(t, c.EnableElasticDisk)
 }
 
-// Only job clusters get the workers forced: a task's cluster is sent as it is written.
-func TestTaskAndJobClusterFixupsDifferInNumWorkers(t *testing.T) {
-	task := &compute.ClusterSpec{}
-	rewriteInstancePool(task)
-	assert.NotContains(t, task.ForceSendFields, "NumWorkers")
-
-	jobCluster := &compute.ClusterSpec{}
-	rewriteJobCluster(jobCluster)
-	assert.Equal(t, []string{"NumWorkers"}, jobCluster.ForceSendFields)
-}
-
+// A job cluster without autoscale sets num_workers, also to 0; with autoscale, an unwritten 0 stays
+// unset.
 func TestJobClusterNumWorkers(t *testing.T) {
-	tcases := []struct {
-		name   string
-		spec   compute.ClusterSpec
-		expect []string
+	for _, tc := range []struct {
+		name                          string
+		numWorkers                    int
+		hasAutoscale, written, expect bool
 	}{
-		{name: "autoscale", spec: compute.ClusterSpec{Autoscale: &compute.AutoScale{MinWorkers: 1}}, expect: nil},
-		{name: "explicit workers", spec: compute.ClusterSpec{NumWorkers: 2}, expect: nil},
-		{name: "already forced", spec: compute.ClusterSpec{ForceSendFields: []string{"NumWorkers"}}, expect: []string{"NumWorkers"}},
-		{name: "unset", spec: compute.ClusterSpec{}, expect: []string{"NumWorkers"}},
-	}
-	for _, tcase := range tcases {
-		t.Run(tcase.name, func(t *testing.T) {
-			c := tcase.spec
-			rewriteJobCluster(&c)
-			assert.Equal(t, tcase.expect, c.ForceSendFields)
+		{name: "unset", expect: true},
+		{name: "autoscale", hasAutoscale: true, expect: false},
+		{name: "autoscale and written 0", hasAutoscale: true, written: true, expect: true},
+		{name: "explicit workers", numWorkers: 2, hasAutoscale: true, expect: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n, present := setJobClusterNumWorkers(tc.numWorkers, tc.hasAutoscale, tc.written)
+			assert.Equal(t, tc.numWorkers, n)
+			assert.Equal(t, tc.expect, present)
 		})
 	}
 }

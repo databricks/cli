@@ -84,6 +84,18 @@ func (v value[T]) get() (T, error) { return v.v, nil }
 
 func val[T any](v T) value[T] { return value[T]{v} }
 
+// forceSend records in fields (an SDK struct's ForceSendFields) whether the field name is set, so
+// that a zero it holds is sent or not.
+func forceSend(fields *[]string, name string, set bool) {
+	i := slices.Index(*fields, name)
+	switch {
+	case set && i < 0:
+		*fields = append(*fields, name)
+	case !set && i >= 0:
+		*fields = slices.Delete(*fields, i, i+1)
+	}
+}
+
 // deref is the value a pointer points to, the zero value for nil: a *T field read into a T.
 func deref[T any](p *T) T {
 	if p == nil {

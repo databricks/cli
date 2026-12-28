@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -90,7 +91,7 @@ func rewriteTaskCompute(
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/resource_cluster.go
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/clusters_api.go#L440
 func rewriteInstancePool(
-	value *compute.ClusterSpec, // resources.{jobs.*.tasks[*].new_cluster, clusters.*}
+	value *compute.ClusterSpec, // resources.{jobs.*.tasks[*].new_cluster, jobs.*.job_clusters[*].new_cluster, clusters.*}
 ) {
 	// Instance profile id does not exist or not set
 	if value.InstancePoolId == "" {
@@ -116,13 +117,15 @@ func rewriteInstancePool(
 
 // A job cluster without autoscale sends num_workers, also when it is 0. Copied from
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb130def431b3fadd9fd533c463e8d4813b/jobs/resource_job.go#L1016
-func rewriteJobCluster(
-	value *compute.ClusterSpec, // resources.jobs.*.job_clusters[*].new_cluster
+func setJobClusterNumWorkers(
+	numWorkers int, // resources.jobs.*.job_clusters[*].new_cluster.num_workers
+	hasAutoscale bool, // presence(resources.jobs.*.job_clusters[*].new_cluster.autoscale)
+	written bool, // written
+) (
+	workers int, // resources.jobs.*.job_clusters[*].new_cluster.num_workers
+	present bool,
 ) {
-	rewriteInstancePool(value)
-	if value.Autoscale == nil && value.NumWorkers == 0 && !slices.Contains(value.ForceSendFields, "NumWorkers") {
-		value.ForceSendFields = append(value.ForceSendFields, "NumWorkers")
-	}
+	return numWorkers, numWorkers != 0 || written || !hasAutoscale
 }
 
 // served_models is deprecated, and an endpoint must not set it with served_entities. The check
@@ -348,8 +351,9 @@ func oneIdentity(runAs *jobs.JobRunAs) bool {
 func checkLegacyRunAsGroup(
 	runAs jobs.JobRunAs, // run_as
 	legacy bool, // experimental.use_legacy_run_as
+	groupWritten bool, // written(run_as.group_name)
 ) diag.Diagnostics {
-	if !legacy || runAs.GroupName == "" && !slices.Contains(runAs.ForceSendFields, "GroupName") {
+	if !legacy || runAs.GroupName == "" && !groupWritten {
 		return nil
 	}
 	return failure("run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity", "")
@@ -522,4 +526,23 @@ func checkLifecycleDependsOn(
 		return cmp.Compare(a.Paths[0].String(), b.Paths[0].String())
 	})
 	return diags
+}
+
+// The parent folder of a dashboard or a genie space is in the workspace file system. An unset one
+// is left to the default, below workspace.resource_path, which has the prefix already; a written
+// empty one is the workspace root.
+func setParentPath(
+	parentPath string, // resources.{dashboards.*.parent_path, genie_spaces.*.parent_path}
+	written bool, // written
+) (
+	prefixed string, // resources.{dashboards.*.parent_path, genie_spaces.*.parent_path}
+	present bool,
+) {
+	switch {
+	case parentPath == "" && !written:
+		return "", false
+	case parentPath == "/Workspace" || strings.HasPrefix(parentPath, "/Workspace/"):
+		return parentPath, true
+	}
+	return path.Join("/Workspace", parentPath), true
 }
