@@ -146,14 +146,20 @@ func resolveFileTrigger(b *bundle.Bundle, loc, pattern string, syncable []string
 }
 
 func validateFileTriggerPattern(b *bundle.Bundle, loc, pattern string) (string, diag.Diagnostics) {
-	var diags diag.Diagnostics
+	relPattern, summary := FileTriggerPattern(b.BundleRootPath, b.SyncRootPath, pattern)
+	if summary != "" {
+		return "", diag.Diagnostics{{Severity: diag.Error, Summary: summary, Locations: b.Config.GetLocations(loc)}}
+	}
+	return relPattern, nil
+}
+
+// FileTriggerPattern is an on_file_change pattern relative to the sync root, or the summary of why
+// it is not valid. The pattern is relative to the bundle root: NormalizePaths rewrote it from the
+// YAML file that defines it.
+func FileTriggerPattern(bundleRoot, syncRoot, pattern string) (string, string) {
 	// A double star looks recursive but path.Match treats it as two ordinary stars.
 	if strings.Contains(pattern, "**") {
-		return "", diags.Append(diag.Diagnostic{
-			Severity:  diag.Error,
-			Summary:   fileTriggerPrefix + fmt.Sprintf("** in %q is not supported; use * for a single directory level", pattern),
-			Locations: b.Config.GetLocations(loc),
-		})
+		return "", fileTriggerPrefix + fmt.Sprintf("** in %q is not supported; use * for a single directory level", pattern)
 	}
 	// Reject a genuinely absolute path; Join would otherwise silently reinterpret it
 	// as relative to the bundle root. filepath.IsAbs is OS-aware and pathlib.IsAbs
@@ -161,34 +167,20 @@ func validateFileTriggerPattern(b *bundle.Bundle, loc, pattern string) (string, 
 	// (e.g. "c:foo" or "\foo" on POSIX) is a valid relative name here and falls
 	// through to the sync-root containment check below.
 	if filepath.IsAbs(pattern) || pathlib.IsAbs(pattern) {
-		return "", diags.Append(diag.Diagnostic{
-			Severity:  diag.Error,
-			Summary:   fileTriggerPrefix + fmt.Sprintf("pattern %q must be relative to the defining YAML file", pattern),
-			Locations: b.Config.GetLocations(loc),
-		})
+		return "", fileTriggerPrefix + fmt.Sprintf("pattern %q must be relative to the defining YAML file", pattern)
 	}
-	// NormalizePaths has already rewritten YAML-relative globs to be bundle-root
-	// relative. Join that onto the bundle root, then require the result stay
-	// under the sync root (an ancestor of the bundle when sync.paths uses ..).
-	joined := filepath.Join(b.BundleRootPath, filepath.FromSlash(pattern))
-	relPattern, err := filepath.Rel(b.SyncRootPath, joined)
+	// Join the pattern onto the bundle root, then require the result stay under the sync root
+	// (an ancestor of the bundle when sync.paths uses ..).
+	joined := filepath.Join(bundleRoot, filepath.FromSlash(pattern))
+	relPattern, err := filepath.Rel(syncRoot, joined)
 	if err != nil || !filepath.IsLocal(relPattern) {
-		return "", diags.Append(diag.Diagnostic{
-			Severity:  diag.Error,
-			Summary:   fileTriggerPrefix + fmt.Sprintf("pattern %q is not under the sync root", pattern),
-			Locations: b.Config.GetLocations(loc),
-		})
+		return "", fileTriggerPrefix + fmt.Sprintf("pattern %q is not under the sync root", pattern)
 	}
 	relPattern = filepath.ToSlash(relPattern)
-	_, err = pathlib.Match(relPattern, "")
-	if err != nil {
-		return "", diags.Append(diag.Diagnostic{
-			Severity:  diag.Error,
-			Summary:   fileTriggerPrefix + fmt.Sprintf("invalid pattern %q: %s", pattern, err),
-			Locations: b.Config.GetLocations(loc),
-		})
+	if _, err := pathlib.Match(relPattern, ""); err != nil {
+		return "", fileTriggerPrefix + fmt.Sprintf("invalid pattern %q: %s", pattern, err)
 	}
-	return relPattern, diags
+	return relPattern, ""
 }
 
 func hashFile(root fs.FS, path string) (string, error) {

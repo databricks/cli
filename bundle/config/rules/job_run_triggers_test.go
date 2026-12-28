@@ -1,12 +1,11 @@
-package mutator_test
+package rules
 
 import (
 	"testing"
 
-	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -96,24 +95,15 @@ func TestValidateJobRunTriggers(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
-			b := &bundle.Bundle{
-				BundleRootPath: root,
-				SyncRootPath:   root,
-				Config: config.Root{
-					Resources: config.Resources{
-						JobRuns: map[string]*resources.JobRun{
-							"my_run": {
-								Lifecycle: &resources.JobRunLifecycle{
-									PreventDestroy: tt.preventDestroy,
-									Triggers:       tt.triggers,
-									TriggersState:  nil,
-								},
-							},
-						},
-					},
-				},
+			var diags diag.Diagnostics
+			if len(tt.triggers) == 0 {
+				// A lifecycle without triggers has none to check.
+				assert.Empty(t, tt.summary)
 			}
-			diags := bundle.Apply(t.Context(), b, mutator.ValidateJobRunTriggers())
+			for i, trigger := range tt.triggers {
+				path := structpath.NewPath(nil, "resources", "job_runs", "my_run", "lifecycle", "triggers", i)
+				diags = diags.Extend(checkJobRunTrigger(trigger, path, root, root))
+			}
 			if tt.summary == "" {
 				assert.Empty(t, diags)
 				return
