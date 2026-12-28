@@ -291,6 +291,22 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      since Actions echoes each step's script and `env:` and Task echoes each
      command. If the new path prints nothing, ask in the review body how it
      was verified.
+   - A red check is not always a failing test. Open the failed job's log
+     (`gh run view --job <id> --log-failed`) before calling CI red or green.
+     `lint` also runs `task fmt`, so yamlfmt can fail there, for example on
+     a column-0 marker comment in an acceptance `databricks.yml`. A red
+     `lint` or `validate-generated` job on a file the PR adds is a finding:
+     one body line naming the job and the file. A failure in a non-test step
+     (the regression-report comment over its 65536-character limit, an
+     artifact upload) with no failing test stays out of the verdict, and the
+     review says so in one line. A job red only on the PR's merge commit
+     points at a test added on main: follow its convention after rebasing.
+     Only required checks block: `lint`, `test-result`, `validate-generated`
+     and `Integration Tests` are required on main. `preview` (changelog-
+     preview) is not, so a malformed `.nextchanges/` fragment gets one
+     medium comment on its line. If the log is not readable because the run
+     is still in progress, say so in Evidence. Then decide from the files
+     the PR touches whether a generator reads them.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
