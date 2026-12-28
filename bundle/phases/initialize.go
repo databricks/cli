@@ -26,9 +26,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 	log.Info(ctx, "Phase: initialize")
 
 	bundle.ApplySeqContext(ctx, b,
-		// Updates (typed): b.Cache (initializes cache for API responses)
-		// Initialize cache before any mutator that might need it
-		mutator.InitializeCache(),
 
 		mutator.ValidateSecretValueIsVariable(),
 
@@ -78,11 +75,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// The rules of bundle/config/rules that read the resolved values of the fields outside
 		// resources.
 		bundle.RulesStep("rules.Resolved", rules.Resolved),
-
-		// Reads (typed): b.SyncRoot (checks if bundle root is in /Workspace/)
-		// Updates (typed): b.SyncRoot (replaces with extension-aware path when running on Databricks Runtime)
-		// Configure use of WSFS for reads if the CLI is running on Databricks.
-		mutator.ConfigureWSFS(),
 
 		// Static resources (e.g. YAML) are already loaded, we initialize and normalize them before Python
 		resourcemutator.ProcessStaticResources(),

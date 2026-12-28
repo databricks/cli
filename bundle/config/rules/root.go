@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -18,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -378,8 +380,26 @@ func patternsRelativeToSyncRoot(patterns []string, syncRootOf syncRoot) []string
 }
 
 //spec:output SyncRoot
-func syncRootFS(syncRootOf syncRoot) vfs.Path {
-	return vfs.MustNew(syncRootOf.path)
+func syncRootFS(workspaceSyncRoot vfs.Path) vfs.Path {
+	return workspaceSyncRoot
+}
+
+// On a Databricks Runtime (before serverless 2.5) a sync root in /Workspace is read through the
+// workspace files API: the file system there does not show notebooks as files. It runs on the
+// goroutine of the rules, as it creates the workspace client.
+//
+//spec:effect sync
+func workspaceSyncRoot(ctx context.Context, b *bundle.Bundle, syncRootOf syncRoot) (vfs.Path, error) {
+	root := syncRootOf.path
+	if !strings.HasPrefix(root, "/Workspace/") || !dbr.RunsOnRuntime(ctx) {
+		return vfs.MustNew(root), nil
+	}
+	if v := dbr.RuntimeVersion(ctx); v.Type == dbr.ClusterTypeServerless && (v.Major > 2 || v.Major == 2 && v.Minor >= 5) {
+		return vfs.MustNew(root), nil
+	}
+	return vfs.NewFilerPath(ctx, root, func(path string) (filer.Filer, error) {
+		return filer.NewReadOnlyWorkspaceFilesExtensionsClient(ctx, b.WorkspaceClient(ctx), path)
+	})
 }
 
 //spec:output SyncRootPath
@@ -720,9 +740,11 @@ func workspaceClient(ctx context.Context, b *bundle.Bundle) (*databricks.Workspa
 	return b.WorkspaceClientE(ctx)
 }
 
-// The current user is read from the workspace once per user fingerprint (b.Cache).
+// The current user is read from the workspace once per user fingerprint: the cache of the user is
+// on disk, and counts its hits in the bundle's metrics.
 func currentUser(ctx context.Context, b *bundle.Bundle, workspaceClient *databricks.WorkspaceClient) (*config.User, error) {
-	me, err := cache.GetOrCompute(ctx, b.Cache, b.GetUserFingerprint(ctx), func(ctx context.Context) (*iam.User, error) {
+	users := cache.NewCache(ctx, "user", 30*time.Minute, &b.Metrics)
+	me, err := cache.GetOrCompute(ctx, users, b.GetUserFingerprint(ctx), func(ctx context.Context) (*iam.User, error) {
 		// Deploy measures the identity/me shadow call against this read, but
 		// starts it itself once its context carries the state lineage; a read
 		// served from the cache is nothing to measure.
@@ -751,13 +773,13 @@ func gitDetails(ctx context.Context, b *bundle.Bundle, workspaceClient *databric
 	return gitRepository{info: info, err: err}, nil
 }
 
-// Outside a Git repository the worktree is the sync root.
+// Outside a Git repository the worktree is the sync root, on the local file system.
 func worktreeRoot(
 	gitDetails gitRepository,
-	syncRoot vfs.Path, // b.SyncRoot
+	syncRootOf syncRoot,
 ) (vfs.Path, error) {
 	if gitDetails.info.WorktreeRoot == "" {
-		return syncRoot, nil
+		return vfs.MustNew(syncRootOf.path), nil
 	}
 	return vfs.MustNew(gitDetails.info.WorktreeRoot), nil
 }
