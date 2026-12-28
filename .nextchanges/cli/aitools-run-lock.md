@@ -1,0 +1,1 @@
+* A global `databricks aitools install` or `databricks aitools update`, and the skills install of `databricks apps init`, now fail immediately while another global `aitools` command or automatic update holds the run lock, matching a global `databricks aitools uninstall`. ([#8968](https://github.com/databricks/cli/pull/8968))

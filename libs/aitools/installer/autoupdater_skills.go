@@ -28,7 +28,7 @@ func (u *autoUpdater) updateGlobal(ctx context.Context, plan GlobalPlan) (autoRe
 		KeepModified: true,
 		NoDowngrade:  true,
 		Deps:         u.deps,
-	}.Run(ctx)
+	}.update(ctx, true)
 	// A refusal of the raw skills changed nothing: it is reported as kept.
 	if _, refused := errors.AsType[*RefusedError](err); refused {
 		log.Debugf(ctx, "auto-install: kept the installed tools: %v", err)
