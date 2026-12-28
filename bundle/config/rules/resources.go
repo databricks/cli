@@ -22,38 +22,52 @@ import (
 // historical reasons DATABRICKS_CLUSTER_ID in a development target. That variable is sometimes set
 // by accident, so using it is logged; outside development it turns the override off, --cluster-id
 // too (clusterOverrideWarnings). bundle.cluster_id keeps the value of the configuration.
-//
-//spec:arg clusterIdEnv env.DATABRICKS_CLUSTER_ID
-func clusterOverride(ctx context.Context, bundleClusterId, clusterIdEnv string, bundleMode config.Mode) string {
+func clusterOverride(
+	ctx context.Context,
+	clusterID string, // bundle.cluster_id
+	clusterIDEnv string, // env.DATABRICKS_CLUSTER_ID
+	mode config.Mode, // bundle.mode
+) string {
 	switch {
-	case clusterIdEnv == "":
-		return bundleClusterId
-	case bundleMode != config.Development:
+	case clusterIDEnv == "":
+		return clusterID
+	case mode != config.Development:
 		return ""
 	}
 	cmdio.LogString(ctx, "Setting a cluster override because DATABRICKS_CLUSTER_ID is set. It is recommended to use --cluster-id instead, which works in any target mode.")
-	return clusterIdEnv
+	return clusterIDEnv
 }
 
-//spec:check
-//spec:arg clusterIdEnv env.DATABRICKS_CLUSTER_ID
-func clusterOverrideWarnings(bundleClusterId, clusterIdEnv string, bundleMode config.Mode) diag.Diagnostics {
-	if clusterIdEnv != "" && bundleMode != config.Development {
-		return warning("The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'", "")
+func clusterIDEnvIgnored(
+	clusterIDEnv string, // env.DATABRICKS_CLUSTER_ID
+	mode config.Mode, // bundle.mode
+) diag.Diagnostics {
+	if clusterIDEnv == "" || mode == config.Development {
+		return nil
 	}
-	if bundleMode == config.Production && bundleClusterId != "" {
-		// Overriding compute for production works, but is not recommended.
-		return warning("Setting a cluster override for a target that uses 'mode: production' is not recommended", "It is recommended to always use the same compute for production target for consistency.")
-	}
-	return nil
+	return warning("The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'", "")
 }
 
-//spec:rewrite resources.jobs.*.tasks[*]
-func overrideTaskCompute(value *jobs.Task, clusterOverride string) {
+// Overriding compute for production works, but is not recommended. With DATABRICKS_CLUSTER_ID set,
+// clusterIDEnvIgnored warns instead, as the override is then off.
+func productionClusterOverride(
+	_ string, // bundle.cluster_id
+	clusterIDEnv string, // env.DATABRICKS_CLUSTER_ID
+	mode config.Mode, // bundle.mode
+) diag.Diagnostics {
+	if mode != config.Production || clusterIDEnv != "" {
+		return nil
+	}
+	return warning("Setting a cluster override for a target that uses 'mode: production' is not recommended", "It is recommended to always use the same compute for production target for consistency.")
+}
+
+func rewriteTaskCompute(
+	task *jobs.Task, // resources.jobs.*.tasks[*]
+	clusterOverride string,
+) {
 	if clusterOverride == "" {
 		return
 	}
-	task := value
 	if task.ForEachTask != nil {
 		task = &task.ForEachTask.Task
 	}
@@ -68,9 +82,9 @@ func overrideTaskCompute(value *jobs.Task, clusterOverride string) {
 // Copied from
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/resource_cluster.go
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/clusters_api.go#L440
-//
-//spec:rewrite resources.{jobs.*.tasks[*].new_cluster, clusters.*}
-func instancePoolFixups(value *compute.ClusterSpec) {
+func rewriteInstancePool(
+	value *compute.ClusterSpec, // resources.{jobs.*.tasks[*].new_cluster, clusters.*}
+) {
 	// Instance profile id does not exist or not set
 	if value.InstancePoolId == "" {
 		// Worker must use an instance pool if driver uses an instance pool,
@@ -95,10 +109,10 @@ func instancePoolFixups(value *compute.ClusterSpec) {
 
 // A job cluster without autoscale sends num_workers, also when it is 0. Copied from
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb130def431b3fadd9fd533c463e8d4813b/jobs/resource_job.go#L1016
-//
-//spec:rewrite resources.jobs.*.job_clusters[*].new_cluster
-func jobClusterFixups(value *compute.ClusterSpec) {
-	instancePoolFixups(value)
+func rewriteJobCluster(
+	value *compute.ClusterSpec, // resources.jobs.*.job_clusters[*].new_cluster
+) {
+	rewriteInstancePool(value)
 	if value.Autoscale == nil && value.NumWorkers == 0 && !slices.Contains(value.ForceSendFields, "NumWorkers") {
 		value.ForceSendFields = append(value.ForceSendFields, "NumWorkers")
 	}
@@ -106,12 +120,12 @@ func jobClusterFixups(value *compute.ClusterSpec) {
 
 // served_models is deprecated, and an endpoint must not set it with served_entities. The check
 // reads the block as written, before servedModelsToEntities converts it.
-//
-//spec:check resources.model_serving_endpoints.*.config
-//spec:arg config value@defaulted
-func servedModels(config *serving.EndpointCoreConfigInput, path *structpath.PathNode) diag.Diagnostics {
+func servedModels(
+	config *serving.EndpointCoreConfigInput, // resources.model_serving_endpoints.*.config@defaulted
+	path *structpath.PathNode,
+) diag.Diagnostics {
 	switch {
-	case config == nil || len(config.ServedModels) == 0:
+	case len(config.ServedModels) == 0:
 		return nil
 	case len(config.ServedEntities) > 0:
 		return failure("Cannot use both served_models and served_entities", "Model serving endpoint cannot specify both served_models and served_entities at the same time.")
@@ -123,9 +137,9 @@ func servedModels(config *serving.EndpointCoreConfigInput, path *structpath.Path
 
 // served_models is a deprecated field: its entries become served_entities, which the deployment
 // plan reads instead. An endpoint that sets both is an error, and is left as it is.
-//
-//spec:rewrite resources.model_serving_endpoints.*.config
-func servedModelsToEntities(value *serving.EndpointCoreConfigInput) {
+func rewriteServedModelsToEntities(
+	value *serving.EndpointCoreConfigInput, // resources.model_serving_endpoints.*.config
+) {
 	if len(value.ServedModels) == 0 || len(value.ServedEntities) > 0 {
 		return
 	}
@@ -162,13 +176,12 @@ func servedModelToServedEntity(model serving.ServedModelInput) serving.ServedEnt
 
 // The preset overwrites YAML values with true, so a false here was set by a Python mutator after
 // the preset ran. "bundle run" still sends development: true.
-//
-//spec:check resources.pipelines.*.development
 func pythonDevelopmentFalseIgnored(
 	development bool, // resources.pipelines.*.development
-	preset *bool, // presets.pipelines_development
+	_ bool, // presence: a false is what it reports
+	preset bool, // presets.pipelines_development
 ) diag.Diagnostics {
-	if development || preset == nil || !*preset {
+	if development || !preset {
 		return nil
 	}
 	return warning(`The "development: false" set by a Python mutator is ignored when running the pipeline. "bundle run" uses development mode from "mode: development" instead.`,
@@ -191,10 +204,12 @@ func resourceKeyHasStar(key string) (bool, bool) {
 // The commands that only remove or read a deployment do not check, so that one with such a key
 // can still be destroyed, unbound and bound again under a new key.
 //
-//spec:check resources.*.*
 //spec:locations exact
 //spec:disable destroy, unbind, summary
-func resourceKey(key string) diag.Diagnostics {
+func resourceKey(
+	_ bool, // presence(resources.*.*)
+	key string,
+) diag.Diagnostics {
 	const rename = "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."
 	switch {
 	case strings.ContainsAny(key, ".["):
@@ -210,11 +225,13 @@ func resourceKey(key string) diag.Diagnostics {
 // whole as a reference is checked where the referenced value is defined. Egg is a library type
 // too, though deprecated and not suggested.
 //
-//spec:check resources.{cluster_policies.*.libraries[*], clusters.*.libraries[*], jobs.*.tasks[*].libraries[*], jobs.*.tasks[*].for_each_task.task.libraries[*]}
 //spec:disable destroy, unbind, summary
-func libraryType(value compute.Library, reference string) diag.Diagnostics {
-	if reference != "" || value.Whl != "" || value.Jar != "" || value.Pypi != nil || value.Maven != nil || value.Cran != nil ||
-		value.Requirements != "" || value.Egg != "" { //nolint:staticcheck // a deprecated type still sets the library type
+func libraryType(
+	library compute.Library, // resources.{cluster_policies.*.libraries[*], clusters.*.libraries[*], jobs.*.tasks[*].libraries[*], jobs.*.tasks[*].for_each_task.task.libraries[*]}
+	reference string,
+) diag.Diagnostics {
+	if reference != "" || library.Whl != "" || library.Jar != "" || library.Pypi != nil || library.Maven != nil || library.Cran != nil ||
+		library.Requirements != "" || library.Egg != "" { //nolint:staticcheck // a deprecated type still sets the library type
 		return nil
 	}
 	return failure("library type is required", "Set one of whl, jar, pypi, maven, cran or requirements")

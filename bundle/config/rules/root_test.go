@@ -388,15 +388,23 @@ func decide(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	at := func(path string, d diag.Diagnostics) diag.Diagnostics {
 		return placeAt(r, structpath.MustParsePath(path), d)
 	}
-	diags := at("experimental.immutable_folder", immutableFolderDeprecated(immutableFolder, w.SyncMode, sourceLinked))
-	diags = diags.Extend(at("presets.source_linked_deployment", sourceLinkedDeploymentDeprecated(sourceLinked, w.SyncMode, immutableFolder)))
+	// The checks run on a field that is set, as the generated code calls them.
+	var diags diag.Diagnostics
+	if immutableFolder != nil {
+		diags = at("experimental.immutable_folder", immutableFolderDeprecated(*immutableFolder, w.SyncMode, sourceLinked))
+	}
+	if sourceLinked != nil {
+		diags = diags.Extend(at("presets.source_linked_deployment", sourceLinkedDeploymentDeprecated(sourceLinked, w.SyncMode, immutableFolder)))
+	}
 	diags = diags.Extend(at("workspace.sync_mode", validSyncMode(w.SyncMode)))
 	if diags.HasError() {
 		return diags
 	}
 	d, choiceDiags := syncModeChoice(ctx, w.SyncMode, immutableFolder, sourceLinked, b.Config.Bundle.Mode, b.SyncRootPath)
 	diags = diags.Extend(located(r, choiceDiags))
-	diags = diags.Extend(at("workspace.file_path", filePathIgnored(w.FilePath, d, immutableFolder, sourceLinked)))
+	if w.FilePath != "" {
+		diags = diags.Extend(at("workspace.file_path", filePathIgnored(w.FilePath, d, immutableFolder, sourceLinked)))
+	}
 	b.Config.Workspace.SyncMode = d.mode
 	return diags
 }
@@ -464,7 +472,7 @@ func TestSyncRootIsTheInnermostCommonAncestorOfAllSyncPaths(t *testing.T) {
 	require.Empty(t, diags)
 	assert.Equal(t, filepath.FromSlash("/tmp/some"), root.path)
 
-	relative := pathsRelativeToSyncRoot(paths, root)
+	relative := rewriteSyncPaths(nil, paths, root)
 	assert.Equal(t, []string{
 		filepath.FromSlash("bundle/root/foo"),
 		filepath.FromSlash("bundle/common"),

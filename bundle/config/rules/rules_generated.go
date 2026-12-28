@@ -37,7 +37,6 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	rawWorkspaceAzureUseMsiRef := r.ReferenceAt(structpath.NewPath(nil, "workspace", "azure_use_msi"))
 	rawWorkspaceClientId := r.Workspace.ClientID
 	rawWorkspaceCurrentUser := r.Workspace.CurrentUser
-	rawWorkspaceFilePath := r.Workspace.FilePath
 	rawWorkspaceGoogleServiceAccount := r.Workspace.GoogleServiceAccount
 	rawWorkspaceHost := r.Workspace.Host
 	rawWorkspaceMetadataServiceUrl := r.Workspace.MetadataServiceURL
@@ -46,17 +45,21 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	rawWorkspaceSyncMode := r.Workspace.SyncMode
 	rawWorkspaceWorkspaceId := r.Workspace.WorkspaceID
 
-	// rewrite bundle.deployment.lock.enabled: developmentLockEnabled
-	r.Bundle.Deployment.Lock.Enabled = developmentLockEnabled(ctx, r.Bundle.Deployment.Lock.Enabled, r.Bundle.Mode)
-
-	// default presets.jobs_max_concurrent_runs: developmentJobsMaxConcurrentRuns
-	if r.Presets.JobsMaxConcurrentRuns == 0 {
-		r.Presets.JobsMaxConcurrentRuns = developmentJobsMaxConcurrentRuns(r.Bundle.Mode)
+	// rewrite bundle.deployment.lock.enabled: rewriteDevelopmentLock
+	if v, ok := rewriteDevelopmentLock(ctx, deref(r.Bundle.Deployment.Lock.Enabled), r.Bundle.Deployment.Lock.Enabled != nil, r.Bundle.Mode); ok {
+		r.Bundle.Deployment.Lock.Enabled = new(v)
+	} else {
+		r.Bundle.Deployment.Lock.Enabled = nil
 	}
 
-	// default presets.trigger_pause_status: developmentTriggerPauseStatus
+	// default presets.jobs_max_concurrent_runs: defaultJobsMaxConcurrentRuns
+	if r.Presets.JobsMaxConcurrentRuns == 0 {
+		r.Presets.JobsMaxConcurrentRuns = defaultJobsMaxConcurrentRuns(0, r.Bundle.Mode)
+	}
+
+	// default presets.trigger_pause_status: defaultTriggerPauseStatus
 	if r.Presets.TriggerPauseStatus == "" {
-		r.Presets.TriggerPauseStatus = developmentTriggerPauseStatus(r.Bundle.Mode)
+		r.Presets.TriggerPauseStatus = defaultTriggerPauseStatus("", r.Bundle.Mode)
 	}
 
 	// check resources.alerts.*: resourceDefined
@@ -462,8 +465,10 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check bundle.engine: validEngine
-	if d := validEngine(rawBundleEngine); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
+	if r.Bundle.Engine != "" {
+		if d := validEngine(rawBundleEngine); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
+		}
 	}
 	if diags.HasError() {
 		return diags
@@ -471,8 +476,10 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check bundle.engine: terraformEngineRemoved
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		if d := terraformEngineRemoved(rawBundleEngine); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
+		if r.Bundle.Engine != "" {
+			if d := terraformEngineRemoved(rawBundleEngine); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
+			}
 		}
 		if diags.HasError() {
 			return diags
@@ -481,7 +488,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check engineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		diags = diags.Extend(engineFromEnv(rawBundleEngine, env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE")))
+		diags = diags.Extend(engineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
 		if diags.HasError() {
 			return diags
 		}
@@ -513,7 +520,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default sync.paths: defaultSyncPaths
 	if r.Sync.Paths == nil {
-		r.Sync.Paths = defaultSyncPaths(r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
+		r.Sync.Paths = defaultSyncPaths(nil, r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
 	}
 
 	// let bundleRelativePaths
@@ -530,14 +537,20 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// rewrite sync.paths: pathsRelativeToSyncRoot
-	r.Sync.Paths = pathsRelativeToSyncRoot(letBundleRelativePaths, letSyncRootOf)
+	// rewrite sync.paths: rewriteSyncPaths
+	if r.Sync.Paths != nil {
+		r.Sync.Paths = rewriteSyncPaths(nil, letBundleRelativePaths, letSyncRootOf)
+	}
 
-	// rewrite sync.include: includeRelativeToSyncRoot
-	r.Sync.Include = includeRelativeToSyncRoot(letBundleRelativeInclude, letSyncRootOf)
+	// rewrite sync.include: rewriteSyncInclude
+	if r.Sync.Include != nil {
+		r.Sync.Include = rewriteSyncInclude(nil, letBundleRelativeInclude, letSyncRootOf)
+	}
 
-	// rewrite sync.exclude: excludeRelativeToSyncRoot
-	r.Sync.Exclude = excludeRelativeToSyncRoot(letBundleRelativeExclude, letSyncRootOf)
+	// rewrite sync.exclude: rewriteSyncExclude
+	if r.Sync.Exclude != nil {
+		r.Sync.Exclude = rewriteSyncExclude(nil, letBundleRelativeExclude, letSyncRootOf)
+	}
 
 	// output SyncRoot
 	b.SyncRoot = syncRootFS(letSyncRootOf)
@@ -570,12 +583,12 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		r.Workspace.CurrentUser = defaultCurrentUser(argCurrentUser)
+		r.Workspace.CurrentUser = defaultCurrentUser(nil, argCurrentUser)
 	}
 
-	// default presets.name_prefix: developmentNamePrefix
+	// default presets.name_prefix: defaultNamePrefix
 	if r.Presets.NamePrefix == "" {
-		r.Presets.NamePrefix = developmentNamePrefix(r.Bundle.Mode, r.Workspace.CurrentUser)
+		r.Presets.NamePrefix = defaultNamePrefix("", r.Bundle.Mode, r.Workspace.CurrentUser)
 	}
 
 	// output Telemetry.PresetsNamePrefixIsSet
@@ -624,7 +637,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		b.WorktreeRoot = worktree(argWorktreeRoot)
 	}
 
-	// set bundle.git: gitConfig
+	// set bundle.git: setGit
 	{
 		effGitDetails.start()
 		effWorktreeRoot.start()
@@ -638,7 +651,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		v, d := gitConfig(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
+		v, d := setGit(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
 		diags = diags.Extend(located(r, d))
 		if d.HasError() {
 			return diags
@@ -648,12 +661,14 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check experimental.immutable_folder: immutableFolderDeprecated
 	if r.Experimental != nil {
-		var argValue *bool
+		var argImmutable *bool
 		if r.Experimental != nil {
-			argValue = r.Experimental.ImmutableFolder
+			argImmutable = r.Experimental.ImmutableFolder
 		}
-		if d := immutableFolderDeprecated(argValue, rawWorkspaceSyncMode, r.Presets.SourceLinkedDeployment); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "experimental", "immutable_folder"), d))
+		if r.Experimental.ImmutableFolder != nil {
+			if d := immutableFolderDeprecated(deref(argImmutable), rawWorkspaceSyncMode, r.Presets.SourceLinkedDeployment); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "experimental", "immutable_folder"), d))
+			}
 		}
 	}
 	if diags.HasError() {
@@ -662,12 +677,14 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check presets.source_linked_deployment: sourceLinkedDeploymentDeprecated
 	{
-		var argExperimentalImmutableFolder *bool
+		var argImmutable *bool
 		if r.Experimental != nil {
-			argExperimentalImmutableFolder = r.Experimental.ImmutableFolder
+			argImmutable = r.Experimental.ImmutableFolder
 		}
-		if d := sourceLinkedDeploymentDeprecated(r.Presets.SourceLinkedDeployment, rawWorkspaceSyncMode, argExperimentalImmutableFolder); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "source_linked_deployment"), d))
+		if r.Presets.SourceLinkedDeployment != nil {
+			if d := sourceLinkedDeploymentDeprecated(r.Presets.SourceLinkedDeployment, rawWorkspaceSyncMode, argImmutable); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "source_linked_deployment"), d))
+			}
 		}
 	}
 	if diags.HasError() {
@@ -675,19 +692,21 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// check workspace.sync_mode: validSyncMode
-	if d := validSyncMode(rawWorkspaceSyncMode); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "sync_mode"), d))
+	if r.Workspace.SyncMode != "" {
+		if d := validSyncMode(rawWorkspaceSyncMode); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "sync_mode"), d))
+		}
 	}
 	if diags.HasError() {
 		return diags
 	}
 
 	// let syncModeChoice
-	var syncModeChoiceExperimentalImmutableFolder *bool
+	var syncModeChoiceImmutable *bool
 	if r.Experimental != nil {
-		syncModeChoiceExperimentalImmutableFolder = r.Experimental.ImmutableFolder
+		syncModeChoiceImmutable = r.Experimental.ImmutableFolder
 	}
-	letSyncModeChoice, d := syncModeChoice(ctx, rawWorkspaceSyncMode, syncModeChoiceExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment, r.Bundle.Mode, b.SyncRootPath)
+	letSyncModeChoice, d := syncModeChoice(ctx, rawWorkspaceSyncMode, syncModeChoiceImmutable, r.Presets.SourceLinkedDeployment, r.Bundle.Mode, b.SyncRootPath)
 	diags = diags.Extend(located(r, d))
 	if d.HasError() {
 		return diags
@@ -695,20 +714,22 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check workspace.file_path: filePathIgnored
 	{
-		var argExperimentalImmutableFolder *bool
+		var argImmutable *bool
 		if r.Experimental != nil {
-			argExperimentalImmutableFolder = r.Experimental.ImmutableFolder
+			argImmutable = r.Experimental.ImmutableFolder
 		}
-		if d := filePathIgnored(rawWorkspaceFilePath, letSyncModeChoice, argExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "file_path"), d))
+		if r.Workspace.FilePath != "" {
+			if d := filePathIgnored("", letSyncModeChoice, argImmutable, r.Presets.SourceLinkedDeployment); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "file_path"), d))
+			}
 		}
 	}
 	if diags.HasError() {
 		return diags
 	}
 
-	// set workspace.sync_mode: syncMode
-	r.Workspace.SyncMode = syncMode(letSyncModeChoice, env.Get(ctx, "__TEST_DATABRICKS_IMMUTABLE_FOLDER"))
+	// set workspace.sync_mode: setSyncMode
+	r.Workspace.SyncMode = setSyncMode("", letSyncModeChoice, env.Get(ctx, "__TEST_DATABRICKS_IMMUTABLE_FOLDER"))
 
 	// output Telemetry.SourceLinkedSetForNonDevelopment
 	if v, ok := sourceLinkedTelemetry(letSyncModeChoice); ok {
@@ -717,7 +738,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default workspace.root_path: defaultRootPath
 	if r.Workspace.RootPath == "" {
-		v, d := defaultRootPath(r.Bundle.Name, r.Bundle.Target)
+		v, d := defaultRootPath("", r.Bundle.Name, r.Bundle.Target)
 		diags = diags.Extend(located(r, d))
 		if d.HasError() {
 			return diags
@@ -726,60 +747,70 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// let expandedRootPath
-	var expandedRootPathWorkspaceCurrentUserUserName string
+	var expandedRootPathUserName string
 	if r.Workspace.CurrentUser != nil && r.Workspace.CurrentUser.User != nil {
-		expandedRootPathWorkspaceCurrentUserUserName = r.Workspace.CurrentUser.User.UserName
+		expandedRootPathUserName = r.Workspace.CurrentUser.User.UserName
 	}
-	letExpandedRootPath, d := expandedRootPath(r.Workspace.RootPath, expandedRootPathWorkspaceCurrentUserUserName)
+	letExpandedRootPath, d := expandedRootPath(r.Workspace.RootPath, expandedRootPathUserName)
 	diags = diags.Extend(located(r, d))
 	if d.HasError() {
 		return diags
 	}
 
-	// rewrite workspace.root_path: rootPath
-	r.Workspace.RootPath = rootPath(letExpandedRootPath)
+	// rewrite workspace.root_path: rewriteRootPath
+	if r.Workspace.RootPath != "" {
+		r.Workspace.RootPath = rewriteRootPath("", letExpandedRootPath)
+	}
 
 	// output RootPathIsNameTargetScoped
 	b.RootPathIsNameTargetScoped = rootPathIsNameTargetScoped(rawWorkspaceRootPath)
 
 	// let immutableFolder
-	var immutableFolderExperimentalImmutableFolder *bool
+	var immutableFolderImmutable *bool
 	if r.Experimental != nil {
-		immutableFolderExperimentalImmutableFolder = r.Experimental.ImmutableFolder
+		immutableFolderImmutable = r.Experimental.ImmutableFolder
 	}
-	letImmutableFolder := immutableFolder(r.Workspace.SyncMode, immutableFolderExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment)
+	letImmutableFolder := immutableFolder(r.Workspace.SyncMode, immutableFolderImmutable, r.Presets.SourceLinkedDeployment)
 
 	// default workspace.file_path: defaultWorkspacePath
 	if r.Workspace.FilePath == "" {
-		r.Workspace.FilePath = defaultWorkspacePath("file_path", letExpandedRootPath, letImmutableFolder)
+		r.Workspace.FilePath = defaultWorkspacePath("", "file_path", letExpandedRootPath, letImmutableFolder)
 	}
 
 	// default workspace.artifact_path: defaultWorkspacePath
 	if r.Workspace.ArtifactPath == "" {
-		r.Workspace.ArtifactPath = defaultWorkspacePath("artifact_path", letExpandedRootPath, letImmutableFolder)
+		r.Workspace.ArtifactPath = defaultWorkspacePath("", "artifact_path", letExpandedRootPath, letImmutableFolder)
 	}
 
 	// default workspace.resource_path: defaultWorkspacePath
 	if r.Workspace.ResourcePath == "" {
-		r.Workspace.ResourcePath = defaultWorkspacePath("resource_path", letExpandedRootPath, letImmutableFolder)
+		r.Workspace.ResourcePath = defaultWorkspacePath("", "resource_path", letExpandedRootPath, letImmutableFolder)
 	}
 
 	// default workspace.state_path: defaultWorkspacePath
 	if r.Workspace.StatePath == "" {
-		r.Workspace.StatePath = defaultWorkspacePath("state_path", letExpandedRootPath, letImmutableFolder)
+		r.Workspace.StatePath = defaultWorkspacePath("", "state_path", letExpandedRootPath, letImmutableFolder)
 	}
 
-	// rewrite workspace.file_path: workspacePath
-	r.Workspace.FilePath = workspacePath(r.Workspace.FilePath)
+	// rewrite workspace.file_path: rewriteWorkspacePath
+	if r.Workspace.FilePath != "" {
+		r.Workspace.FilePath = rewriteWorkspacePath(r.Workspace.FilePath)
+	}
 
-	// rewrite workspace.artifact_path: workspacePath
-	r.Workspace.ArtifactPath = workspacePath(r.Workspace.ArtifactPath)
+	// rewrite workspace.artifact_path: rewriteWorkspacePath
+	if r.Workspace.ArtifactPath != "" {
+		r.Workspace.ArtifactPath = rewriteWorkspacePath(r.Workspace.ArtifactPath)
+	}
 
-	// rewrite workspace.resource_path: workspacePath
-	r.Workspace.ResourcePath = workspacePath(r.Workspace.ResourcePath)
+	// rewrite workspace.resource_path: rewriteWorkspacePath
+	if r.Workspace.ResourcePath != "" {
+		r.Workspace.ResourcePath = rewriteWorkspacePath(r.Workspace.ResourcePath)
+	}
 
-	// rewrite workspace.state_path: workspacePath
-	r.Workspace.StatePath = workspacePath(r.Workspace.StatePath)
+	// rewrite workspace.state_path: rewriteWorkspacePath
+	if r.Workspace.StatePath != "" {
+		r.Workspace.StatePath = rewriteWorkspacePath(r.Workspace.StatePath)
+	}
 
 	// output Telemetry.SelectUsed
 	if v, ok := selectUsed(b.Select); ok {
@@ -794,37 +825,61 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
 
-	// rewrite presets.tags: developmentTags
-	r.Presets.Tags = developmentTags(r.Presets.Tags, r.Bundle.Mode, r.Workspace.CurrentUser, b.Tagging)
+	// rewrite presets.tags: rewriteDevelopmentTags
+	r.Presets.Tags = rewriteDevelopmentTags(r.Presets.Tags, r.Presets.Tags != nil, r.Bundle.Mode, r.Workspace.CurrentUser, b.Tagging)
 
-	// rewrite presets.pipelines_development: developmentPipelinesDevelopment
-	r.Presets.PipelinesDevelopment = developmentPipelinesDevelopment(r.Presets.PipelinesDevelopment, r.Bundle.Mode)
+	// rewrite presets.pipelines_development: rewritePipelinesDevelopmentPreset
+	if v, ok := rewritePipelinesDevelopmentPreset(deref(r.Presets.PipelinesDevelopment), r.Presets.PipelinesDevelopment != nil, r.Bundle.Mode); ok {
+		r.Presets.PipelinesDevelopment = new(v)
+	} else {
+		r.Presets.PipelinesDevelopment = nil
+	}
 
 	// check presets.trigger_pause_status: validTriggerPauseStatus
-	if d := validTriggerPauseStatus(r.Presets.TriggerPauseStatus); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "trigger_pause_status"), d))
+	if r.Presets.TriggerPauseStatus != "" {
+		if d := validTriggerPauseStatus(r.Presets.TriggerPauseStatus); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "presets", "trigger_pause_status"), d))
+		}
 	}
 	if diags.HasError() {
 		return diags
 	}
 
-	// check clusterOverrideWarnings
-	diags = diags.Extend(clusterOverrideWarnings(r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode))
+	// check clusterIDEnvIgnored
+	diags = diags.Extend(clusterIDEnvIgnored(env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode))
 	if diags.HasError() {
 		return diags
 	}
 
-	// rewrite artifacts.*.dynamic_version: artifactDynamicVersion
+	// check bundle.cluster_id: productionClusterOverride
+	if r.Bundle.ClusterId != "" {
+		if d := productionClusterOverride("", env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "cluster_id"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// rewrite artifacts.*.dynamic_version: rewriteArtifactDynamicVersion
 	for _, k0 := range slices.Sorted(maps.Keys(r.Artifacts)) {
 		e0 := r.Artifacts[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.DynamicVersion = artifactDynamicVersion(e0.DynamicVersion, e0.Type, r.Presets.ArtifactsDynamicVersion)
+		if v, ok := rewriteArtifactDynamicVersion(deref(e0.DynamicVersion), e0.DynamicVersion != nil, e0.Type, r.Presets.ArtifactsDynamicVersion); ok {
+			e0.DynamicVersion = new(v)
+		} else {
+			e0.DynamicVersion = nil
+		}
 	}
 
-	// check sharedRootPermissions
-	diags = diags.Extend(sharedRootPermissions(r.Workspace.RootPath, r.Permissions))
+	// check workspace.root_path: sharedRootPermissions
+	if r.Workspace.RootPath != "" {
+		if d := sharedRootPermissions(r.Workspace.RootPath, r.Permissions); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "root_path"), d))
+		}
+	}
 	return diags
 }
 
@@ -834,7 +889,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 	var diags diag.Diagnostics
 	r := &b.Config
 
-	// rewrite resources.jobs.*.tasks[*].new_cluster: instancePoolFixups
+	// rewrite resources.jobs.*.tasks[*].new_cluster: rewriteInstancePool
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
@@ -843,23 +898,23 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		for k1 := range e0.JobSettings.Tasks {
 			e1 := &e0.JobSettings.Tasks[k1]
 			if e1.NewCluster != nil {
-				instancePoolFixups(e1.NewCluster)
+				rewriteInstancePool(e1.NewCluster)
 			}
 		}
 	}
 
-	// rewrite resources.clusters.*: instancePoolFixups
+	// rewrite resources.clusters.*: rewriteInstancePool
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
 		e0 := r.Resources.Clusters[k0]
 		if e0 == nil {
 			continue
 		}
 		if r.Resources.Clusters[k0] != nil {
-			instancePoolFixups(&r.Resources.Clusters[k0].ClusterSpec)
+			rewriteInstancePool(&r.Resources.Clusters[k0].ClusterSpec)
 		}
 	}
 
-	// rewrite resources.jobs.*.job_clusters[*].new_cluster: jobClusterFixups
+	// rewrite resources.jobs.*.job_clusters[*].new_cluster: rewriteJobCluster
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
@@ -868,7 +923,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		for k1 := range e0.JobSettings.JobClusters {
 			e1 := &e0.JobSettings.JobClusters[k1]
 			if e1.NewCluster != nil {
-				jobClusterFixups(e1.NewCluster)
+				rewriteJobCluster(e1.NewCluster)
 			}
 		}
 	}
@@ -879,22 +934,24 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		if e0 == nil {
 			continue
 		}
-		if d := servedModels(e0.CreateServingEndpoint.Config, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config"), d))
+		if e0.CreateServingEndpoint.Config != nil {
+			if d := servedModels(e0.CreateServingEndpoint.Config, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config")); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config"), d))
+			}
 		}
 	}
 	if diags.HasError() {
 		return diags
 	}
 
-	// rewrite resources.model_serving_endpoints.*.config: servedModelsToEntities
+	// rewrite resources.model_serving_endpoints.*.config: rewriteServedModelsToEntities
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
 		e0 := r.Resources.ModelServingEndpoints[k0]
 		if e0 == nil {
 			continue
 		}
 		if e0.CreateServingEndpoint.Config != nil {
-			servedModelsToEntities(e0.CreateServingEndpoint.Config)
+			rewriteServedModelsToEntities(e0.CreateServingEndpoint.Config)
 		}
 	}
 	return diags
@@ -909,218 +966,222 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	// let presetTags
 	letPresetTags := presetTags(r.Presets.Tags)
 
-	// rewrite resources.jobs.*.name: prefixedName
+	// rewrite resources.jobs.*.name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.JobSettings.Name = prefixedName(e0.JobSettings.Name, r.Presets.NamePrefix)
+		e0.JobSettings.Name = rewritePrefixedName(e0.JobSettings.Name, e0.JobSettings.Name != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.pipelines.*.name: prefixedName
+	// rewrite resources.pipelines.*.name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreatePipeline.Name = prefixedName(e0.CreatePipeline.Name, r.Presets.NamePrefix)
+		e0.CreatePipeline.Name = rewritePrefixedName(e0.CreatePipeline.Name, e0.CreatePipeline.Name != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.cluster_policies.*.name: prefixedName
+	// rewrite resources.cluster_policies.*.name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
 		e0 := r.Resources.ClusterPolicies[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreatePolicy.Name = prefixedName(e0.CreatePolicy.Name, r.Presets.NamePrefix)
+		e0.CreatePolicy.Name = rewritePrefixedName(e0.CreatePolicy.Name, e0.CreatePolicy.Name != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.sql_warehouses.*.name: prefixedName
+	// rewrite resources.sql_warehouses.*.name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
 		e0 := r.Resources.SqlWarehouses[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateWarehouseRequest.Name = prefixedName(e0.CreateWarehouseRequest.Name, r.Presets.NamePrefix)
+		e0.CreateWarehouseRequest.Name = rewritePrefixedName(e0.CreateWarehouseRequest.Name, e0.CreateWarehouseRequest.Name != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.models.*.name: prefixedName
+	// rewrite resources.models.*.name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
 		e0 := r.Resources.Models[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateModelRequest.Name = prefixedName(e0.CreateModelRequest.Name, r.Presets.NamePrefix)
+		e0.CreateModelRequest.Name = rewritePrefixedName(e0.CreateModelRequest.Name, e0.CreateModelRequest.Name != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.clusters.*.cluster_name: prefixedName
+	// rewrite resources.clusters.*.cluster_name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
 		e0 := r.Resources.Clusters[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.ClusterSpec.ClusterName = prefixedName(e0.ClusterSpec.ClusterName, r.Presets.NamePrefix)
+		e0.ClusterSpec.ClusterName = rewritePrefixedName(e0.ClusterSpec.ClusterName, e0.ClusterSpec.ClusterName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.instance_pools.*.instance_pool_name: prefixedName
+	// rewrite resources.instance_pools.*.instance_pool_name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
 		e0 := r.Resources.InstancePools[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateInstancePool.InstancePoolName = prefixedName(e0.CreateInstancePool.InstancePoolName, r.Presets.NamePrefix)
+		e0.CreateInstancePool.InstancePoolName = rewritePrefixedName(e0.CreateInstancePool.InstancePoolName, e0.CreateInstancePool.InstancePoolName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.alerts.*.display_name: prefixedName
+	// rewrite resources.alerts.*.display_name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
 		e0 := r.Resources.Alerts[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.AlertV2.DisplayName = prefixedName(e0.AlertV2.DisplayName, r.Presets.NamePrefix)
+		e0.AlertV2.DisplayName = rewritePrefixedName(e0.AlertV2.DisplayName, e0.AlertV2.DisplayName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.genie_agents.*.display_name: prefixedName
+	// rewrite resources.genie_agents.*.display_name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieAgents)) {
 		e0 := r.Resources.GenieAgents[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.GenieAgentConfig.GenieAgent.DisplayName = prefixedName(e0.GenieAgentConfig.GenieAgent.DisplayName, r.Presets.NamePrefix)
+		e0.GenieAgentConfig.GenieAgent.DisplayName = rewritePrefixedName(e0.GenieAgentConfig.GenieAgent.DisplayName, e0.GenieAgentConfig.GenieAgent.DisplayName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.zero_ops_agents.*.display_name: prefixedName
+	// rewrite resources.zero_ops_agents.*.display_name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
 		e0 := r.Resources.ZeroOpsAgents[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = prefixedName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, r.Presets.NamePrefix)
+		e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = rewritePrefixedName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.dashboards.*.display_name: prefixedName
+	// rewrite resources.dashboards.*.display_name: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
 		e0 := r.Resources.Dashboards[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.DashboardConfig.DisplayName = prefixedName(e0.DashboardConfig.DisplayName, r.Presets.NamePrefix)
+		e0.DashboardConfig.DisplayName = rewritePrefixedName(e0.DashboardConfig.DisplayName, e0.DashboardConfig.DisplayName != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.genie_spaces.*.title: prefixedName
+	// rewrite resources.genie_spaces.*.title: rewritePrefixedName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
 		e0 := r.Resources.GenieSpaces[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.GenieSpaceConfig.Title = prefixedName(e0.GenieSpaceConfig.Title, r.Presets.NamePrefix)
+		e0.GenieSpaceConfig.Title = rewritePrefixedName(e0.GenieSpaceConfig.Title, e0.GenieSpaceConfig.Title != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.experiments.*.name: prefixedExperimentName
+	// rewrite resources.experiments.*.name: rewritePrefixedExperimentName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
 		e0 := r.Resources.Experiments[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateExperiment.Name = prefixedExperimentName(e0.CreateExperiment.Name, r.Presets.NamePrefix)
+		e0.CreateExperiment.Name = rewritePrefixedExperimentName(e0.CreateExperiment.Name, e0.CreateExperiment.Name != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.model_serving_endpoints.*.name: normalizedPrefixName
+	// rewrite resources.model_serving_endpoints.*.name: rewriteNormalizedPrefixName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
 		e0 := r.Resources.ModelServingEndpoints[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateServingEndpoint.Name = normalizedPrefixName(e0.CreateServingEndpoint.Name, r.Presets.NamePrefix)
+		e0.CreateServingEndpoint.Name = rewriteNormalizedPrefixName(e0.CreateServingEndpoint.Name, e0.CreateServingEndpoint.Name != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.registered_models.*.name: normalizedPrefixName
+	// rewrite resources.registered_models.*.name: rewriteNormalizedPrefixName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
 		e0 := r.Resources.RegisteredModels[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateRegisteredModelRequest.Name = normalizedPrefixName(e0.CreateRegisteredModelRequest.Name, r.Presets.NamePrefix)
+		e0.CreateRegisteredModelRequest.Name = rewriteNormalizedPrefixName(e0.CreateRegisteredModelRequest.Name, e0.CreateRegisteredModelRequest.Name != "", r.Presets.NamePrefix)
 	}
 
-	// rewrite resources.schemas.*.name: normalizedSchemaName
+	// rewrite resources.schemas.*.name: rewriteSchemaName
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
 		e0 := r.Resources.Schemas[k0]
 		if e0 == nil {
 			continue
 		}
-		var argExperimentalSkipNamePrefixForSchema *bool
+		var argSkipPrefix *bool
 		if r.Experimental != nil {
-			argExperimentalSkipNamePrefixForSchema = r.Experimental.SkipNamePrefixForSchema
+			argSkipPrefix = r.Experimental.SkipNamePrefixForSchema
 		}
-		e0.CreateSchema.Name = normalizedSchemaName(e0.CreateSchema.Name, r.Presets.NamePrefix, argExperimentalSkipNamePrefixForSchema)
+		e0.CreateSchema.Name = rewriteSchemaName(e0.CreateSchema.Name, e0.CreateSchema.Name != "", r.Presets.NamePrefix, deref(argSkipPrefix))
 	}
 
-	// rewrite resources.jobs.*.tags: mergeTags
+	// rewrite resources.jobs.*.tags: rewriteTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.JobSettings.Tags = mergeTags(e0.JobSettings.Tags, letPresetTags)
+		e0.JobSettings.Tags = rewriteTags(e0.JobSettings.Tags, e0.JobSettings.Tags != nil, letPresetTags)
 	}
 
-	// rewrite resources.pipelines.*.tags: mergeTags
+	// rewrite resources.pipelines.*.tags: rewriteTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreatePipeline.Tags = mergeTags(e0.CreatePipeline.Tags, letPresetTags)
+		e0.CreatePipeline.Tags = rewriteTags(e0.CreatePipeline.Tags, e0.CreatePipeline.Tags != nil, letPresetTags)
 	}
 
-	// rewrite resources.models.*.tags: modelTags
+	// rewrite resources.models.*.tags: rewriteModelTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
 		e0 := r.Resources.Models[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateModelRequest.Tags = modelTags(e0.CreateModelRequest.Tags, letPresetTags)
+		e0.CreateModelRequest.Tags = rewriteModelTags(e0.CreateModelRequest.Tags, e0.CreateModelRequest.Tags != nil, letPresetTags)
 	}
 
-	// rewrite resources.experiments.*.tags: experimentTags
+	// rewrite resources.experiments.*.tags: rewriteExperimentTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
 		e0 := r.Resources.Experiments[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateExperiment.Tags = experimentTags(e0.CreateExperiment.Tags, letPresetTags)
+		e0.CreateExperiment.Tags = rewriteExperimentTags(e0.CreateExperiment.Tags, e0.CreateExperiment.Tags != nil, letPresetTags)
 	}
 
-	// rewrite resources.clusters.*.custom_tags: mergeCustomTags
+	// rewrite resources.clusters.*.custom_tags: rewriteCustomTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
 		e0 := r.Resources.Clusters[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.ClusterSpec.CustomTags = mergeCustomTags(e0.ClusterSpec.CustomTags, letPresetTags, b.Tagging)
+		e0.ClusterSpec.CustomTags = rewriteCustomTags(e0.ClusterSpec.CustomTags, e0.ClusterSpec.CustomTags != nil, letPresetTags, b.Tagging)
 	}
 
-	// rewrite resources.instance_pools.*.custom_tags: mergeCustomTags
+	// rewrite resources.instance_pools.*.custom_tags: rewriteCustomTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
 		e0 := r.Resources.InstancePools[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateInstancePool.CustomTags = mergeCustomTags(e0.CreateInstancePool.CustomTags, letPresetTags, b.Tagging)
+		e0.CreateInstancePool.CustomTags = rewriteCustomTags(e0.CreateInstancePool.CustomTags, e0.CreateInstancePool.CustomTags != nil, letPresetTags, b.Tagging)
 	}
 
-	// rewrite resources.sql_warehouses.*.tags: warehouseTags
+	// rewrite resources.sql_warehouses.*.tags: rewriteWarehouseTags
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
 		e0 := r.Resources.SqlWarehouses[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateWarehouseRequest.Tags = warehouseTags(e0.CreateWarehouseRequest.Tags, letPresetTags, b.Tagging)
+		if v, ok := rewriteWarehouseTags(deref(e0.CreateWarehouseRequest.Tags), e0.CreateWarehouseRequest.Tags != nil, letPresetTags, b.Tagging); ok {
+			e0.CreateWarehouseRequest.Tags = new(v)
+		} else {
+			e0.CreateWarehouseRequest.Tags = nil
+		}
 	}
 
-	// default resources.jobs.*.schedule.pause_status: jobPauseStatus
+	// default resources.jobs.*.schedule.pause_status: defaultJobPauseStatus
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
@@ -1128,12 +1189,12 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		}
 		if e0.JobSettings.Schedule != nil {
 			if e0.JobSettings.Schedule.PauseStatus == "" {
-				e0.JobSettings.Schedule.PauseStatus = jobPauseStatus(r.Presets.TriggerPauseStatus)
+				e0.JobSettings.Schedule.PauseStatus = defaultJobPauseStatus("", r.Presets.TriggerPauseStatus)
 			}
 		}
 	}
 
-	// default resources.jobs.*.continuous.pause_status: jobPauseStatus
+	// default resources.jobs.*.continuous.pause_status: defaultJobPauseStatus
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
@@ -1141,12 +1202,12 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		}
 		if e0.JobSettings.Continuous != nil {
 			if e0.JobSettings.Continuous.PauseStatus == "" {
-				e0.JobSettings.Continuous.PauseStatus = jobPauseStatus(r.Presets.TriggerPauseStatus)
+				e0.JobSettings.Continuous.PauseStatus = defaultJobPauseStatus("", r.Presets.TriggerPauseStatus)
 			}
 		}
 	}
 
-	// default resources.jobs.*.trigger.pause_status: jobPauseStatus
+	// default resources.jobs.*.trigger.pause_status: defaultJobPauseStatus
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
@@ -1154,12 +1215,12 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		}
 		if e0.JobSettings.Trigger != nil {
 			if e0.JobSettings.Trigger.PauseStatus == "" {
-				e0.JobSettings.Trigger.PauseStatus = jobPauseStatus(r.Presets.TriggerPauseStatus)
+				e0.JobSettings.Trigger.PauseStatus = defaultJobPauseStatus("", r.Presets.TriggerPauseStatus)
 			}
 		}
 	}
 
-	// default resources.jobs.*.triggers[*].pause_status: jobPauseStatus
+	// default resources.jobs.*.triggers[*].pause_status: defaultJobPauseStatus
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
@@ -1168,95 +1229,109 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		for k1 := range e0.JobSettings.Triggers {
 			e1 := &e0.JobSettings.Triggers[k1]
 			if e1.PauseStatus == "" {
-				e1.PauseStatus = jobPauseStatus(r.Presets.TriggerPauseStatus)
+				e1.PauseStatus = defaultJobPauseStatus("", r.Presets.TriggerPauseStatus)
 			}
 		}
 	}
 
-	// default resources.jobs.*.max_concurrent_runs: jobMaxConcurrentRuns
+	// default resources.jobs.*.max_concurrent_runs: defaultJobMaxConcurrentRuns
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
 			continue
 		}
 		if e0.JobSettings.MaxConcurrentRuns == 0 {
-			e0.JobSettings.MaxConcurrentRuns = jobMaxConcurrentRuns(r.Presets.JobsMaxConcurrentRuns)
+			e0.JobSettings.MaxConcurrentRuns = defaultJobMaxConcurrentRuns(0, r.Presets.JobsMaxConcurrentRuns)
 		}
 	}
 
-	// rewrite resources.pipelines.*.continuous: pausedPipelineContinuous
+	// rewrite resources.pipelines.*.continuous: rewritePausedPipelineContinuous
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreatePipeline.Continuous = pausedPipelineContinuous(e0.CreatePipeline.Continuous, r.Presets.TriggerPauseStatus)
+		if e0.CreatePipeline.Continuous != false {
+			e0.CreatePipeline.Continuous = rewritePausedPipelineContinuous(e0.CreatePipeline.Continuous, r.Presets.TriggerPauseStatus)
+		}
 	}
 
-	// rewrite resources.pipelines.*.development: pipelineDevelopment
+	// rewrite resources.pipelines.*.development: rewritePipelineDevelopment
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreatePipeline.Development = pipelineDevelopment(e0.CreatePipeline.Development, r.Presets.PipelinesDevelopment)
+		e0.CreatePipeline.Development = rewritePipelineDevelopment(e0.CreatePipeline.Development, e0.CreatePipeline.Development != false, deref(r.Presets.PipelinesDevelopment))
 	}
 
-	// default resources.zero_ops_agents.*.pause_status: zeroOpsPauseStatus
+	// default resources.zero_ops_agents.*.pause_status: defaultZeroOpsPauseStatus
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
 		e0 := r.Resources.ZeroOpsAgents[k0]
 		if e0 == nil {
 			continue
 		}
 		if e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus == "" {
-			e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus = zeroOpsPauseStatus(r.Presets.TriggerPauseStatus)
+			e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus = defaultZeroOpsPauseStatus("", r.Presets.TriggerPauseStatus)
 		}
 	}
 
-	// rewrite resources.alerts.*.schedule: alertSchedule
+	// rewrite resources.alerts.*.schedule: rewriteAlertSchedule
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
 		e0 := r.Resources.Alerts[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.AlertV2.Schedule = alertSchedule(e0.AlertV2.Schedule, r.Presets.TriggerPauseStatus)
+		e0.AlertV2.Schedule = rewriteAlertSchedule(e0.AlertV2.Schedule, r.Presets.TriggerPauseStatus)
 	}
 
-	// rewrite resources.quality_monitors.*.schedule: pausedQualityMonitorSchedule
+	// rewrite resources.quality_monitors.*.schedule: rewriteQualityMonitorSchedule
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.QualityMonitors)) {
 		e0 := r.Resources.QualityMonitors[k0]
 		if e0 == nil {
 			continue
 		}
-		e0.CreateMonitor.Schedule = pausedQualityMonitorSchedule(e0.CreateMonitor.Schedule, r.Presets.TriggerPauseStatus)
+		if e0.CreateMonitor.Schedule != nil {
+			if v, ok := rewriteQualityMonitorSchedule(deref(e0.CreateMonitor.Schedule), r.Presets.TriggerPauseStatus); ok {
+				e0.CreateMonitor.Schedule = new(v)
+			} else {
+				e0.CreateMonitor.Schedule = nil
+			}
+		}
 	}
 
-	// rewrite resources.data_quality_monitors.*.data_profiling_config.schedule: pausedDataQualitySchedule
+	// rewrite resources.data_quality_monitors.*.data_profiling_config.schedule: rewriteDataQualitySchedule
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DataQualityMonitors)) {
 		e0 := r.Resources.DataQualityMonitors[k0]
 		if e0 == nil {
 			continue
 		}
 		if e0.Monitor.DataProfilingConfig != nil {
-			var argValue *dataquality.CronSchedule
+			var argSchedule *dataquality.CronSchedule
 			if e0.Monitor.DataProfilingConfig != nil {
-				argValue = e0.Monitor.DataProfilingConfig.Schedule
+				argSchedule = e0.Monitor.DataProfilingConfig.Schedule
 			}
-			e0.Monitor.DataProfilingConfig.Schedule = pausedDataQualitySchedule(argValue, r.Presets.TriggerPauseStatus)
+			if e0.Monitor.DataProfilingConfig.Schedule != nil {
+				if v, ok := rewriteDataQualitySchedule(deref(argSchedule), r.Presets.TriggerPauseStatus); ok {
+					e0.Monitor.DataProfilingConfig.Schedule = new(v)
+				} else {
+					e0.Monitor.DataProfilingConfig.Schedule = nil
+				}
+			}
 		}
 	}
 
 	// let clusterOverride
 	letClusterOverride := clusterOverride(ctx, r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode)
 
-	// rewrite resources.jobs.*.tasks[*]: overrideTaskCompute
+	// rewrite resources.jobs.*.tasks[*]: rewriteTaskCompute
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
 			continue
 		}
 		for k1 := range e0.JobSettings.Tasks {
-			overrideTaskCompute(&e0.JobSettings.Tasks[k1], letClusterOverride)
+			rewriteTaskCompute(&e0.JobSettings.Tasks[k1], letClusterOverride)
 		}
 	}
 	return diags
@@ -1288,7 +1363,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		if e0 == nil {
 			continue
 		}
-		if d := pythonDevelopmentFalseIgnored(e0.CreatePipeline.Development, r.Presets.PipelinesDevelopment); len(d) > 0 {
+		if d := pythonDevelopmentFalseIgnored(e0.CreatePipeline.Development, e0.CreatePipeline.Development != false, deref(r.Presets.PipelinesDevelopment)); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "development"), d))
 		}
 	}
@@ -1887,11 +1962,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.alerts.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
-			e0 := r.Resources.Alerts[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Alerts[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "alerts", k0), d))
 			}
 		}
@@ -1900,11 +1971,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.apps.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Apps)) {
-			e0 := r.Resources.Apps[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Apps[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "apps", k0), d))
 			}
 		}
@@ -1913,11 +1980,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.catalogs.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Catalogs)) {
-			e0 := r.Resources.Catalogs[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Catalogs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "catalogs", k0), d))
 			}
 		}
@@ -1926,11 +1989,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.cluster_policies.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
-			e0 := r.Resources.ClusterPolicies[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.ClusterPolicies[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "cluster_policies", k0), d))
 			}
 		}
@@ -1939,11 +1998,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.clusters.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
-			e0 := r.Resources.Clusters[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Clusters[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "clusters", k0), d))
 			}
 		}
@@ -1952,11 +2007,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.dashboards.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
-			e0 := r.Resources.Dashboards[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Dashboards[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "dashboards", k0), d))
 			}
 		}
@@ -1965,11 +2016,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.data_quality_monitors.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DataQualityMonitors)) {
-			e0 := r.Resources.DataQualityMonitors[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.DataQualityMonitors[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "data_quality_monitors", k0), d))
 			}
 		}
@@ -1978,11 +2025,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.database_catalogs.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DatabaseCatalogs)) {
-			e0 := r.Resources.DatabaseCatalogs[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.DatabaseCatalogs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "database_catalogs", k0), d))
 			}
 		}
@@ -1991,11 +2034,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.database_instances.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.DatabaseInstances)) {
-			e0 := r.Resources.DatabaseInstances[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.DatabaseInstances[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "database_instances", k0), d))
 			}
 		}
@@ -2004,11 +2043,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.experiments.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Experiments)) {
-			e0 := r.Resources.Experiments[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Experiments[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "experiments", k0), d))
 			}
 		}
@@ -2017,11 +2052,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.external_locations.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ExternalLocations)) {
-			e0 := r.Resources.ExternalLocations[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.ExternalLocations[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "external_locations", k0), d))
 			}
 		}
@@ -2030,11 +2061,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.feature_specs.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.FeatureSpecs)) {
-			e0 := r.Resources.FeatureSpecs[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.FeatureSpecs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "feature_specs", k0), d))
 			}
 		}
@@ -2043,11 +2070,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.features.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Features)) {
-			e0 := r.Resources.Features[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Features[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "features", k0), d))
 			}
 		}
@@ -2056,11 +2079,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.genie_agents.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieAgents)) {
-			e0 := r.Resources.GenieAgents[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.GenieAgents[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "genie_agents", k0), d))
 			}
 		}
@@ -2069,11 +2088,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.genie_spaces.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
-			e0 := r.Resources.GenieSpaces[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.GenieSpaces[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "genie_spaces", k0), d))
 			}
 		}
@@ -2082,11 +2097,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.instance_pools.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.InstancePools)) {
-			e0 := r.Resources.InstancePools[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.InstancePools[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "instance_pools", k0), d))
 			}
 		}
@@ -2095,11 +2106,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.job_runs.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.JobRuns)) {
-			e0 := r.Resources.JobRuns[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.JobRuns[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "job_runs", k0), d))
 			}
 		}
@@ -2108,11 +2115,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.jobs.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-			e0 := r.Resources.Jobs[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Jobs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "jobs", k0), d))
 			}
 		}
@@ -2121,11 +2124,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.materialization_sets.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.MaterializationSets)) {
-			e0 := r.Resources.MaterializationSets[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.MaterializationSets[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "materialization_sets", k0), d))
 			}
 		}
@@ -2134,11 +2133,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.mcp_services.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.McpServices)) {
-			e0 := r.Resources.McpServices[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.McpServices[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "mcp_services", k0), d))
 			}
 		}
@@ -2147,11 +2142,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.model_provider_services.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelProviderServices)) {
-			e0 := r.Resources.ModelProviderServices[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.ModelProviderServices[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "model_provider_services", k0), d))
 			}
 		}
@@ -2160,11 +2151,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.model_services.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServices)) {
-			e0 := r.Resources.ModelServices[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.ModelServices[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "model_services", k0), d))
 			}
 		}
@@ -2173,11 +2160,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.model_serving_endpoints.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
-			e0 := r.Resources.ModelServingEndpoints[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.ModelServingEndpoints[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0), d))
 			}
 		}
@@ -2186,11 +2169,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.models.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Models)) {
-			e0 := r.Resources.Models[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Models[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "models", k0), d))
 			}
 		}
@@ -2199,11 +2178,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.pipelines.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-			e0 := r.Resources.Pipelines[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Pipelines[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "pipelines", k0), d))
 			}
 		}
@@ -2212,11 +2187,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.postgres_branches.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresBranches)) {
-			e0 := r.Resources.PostgresBranches[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.PostgresBranches[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_branches", k0), d))
 			}
 		}
@@ -2225,11 +2196,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.postgres_catalogs.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresCatalogs)) {
-			e0 := r.Resources.PostgresCatalogs[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.PostgresCatalogs[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_catalogs", k0), d))
 			}
 		}
@@ -2238,11 +2205,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.postgres_data_apis.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresDataApis)) {
-			e0 := r.Resources.PostgresDataApis[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.PostgresDataApis[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_data_apis", k0), d))
 			}
 		}
@@ -2251,11 +2214,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.postgres_databases.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresDatabases)) {
-			e0 := r.Resources.PostgresDatabases[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.PostgresDatabases[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_databases", k0), d))
 			}
 		}
@@ -2264,11 +2223,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.postgres_endpoints.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresEndpoints)) {
-			e0 := r.Resources.PostgresEndpoints[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.PostgresEndpoints[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_endpoints", k0), d))
 			}
 		}
@@ -2277,11 +2232,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.postgres_projects.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresProjects)) {
-			e0 := r.Resources.PostgresProjects[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.PostgresProjects[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_projects", k0), d))
 			}
 		}
@@ -2290,11 +2241,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.postgres_roles.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresRoles)) {
-			e0 := r.Resources.PostgresRoles[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.PostgresRoles[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_roles", k0), d))
 			}
 		}
@@ -2303,11 +2250,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.postgres_snapshot_schedules.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresSnapshotSchedules)) {
-			e0 := r.Resources.PostgresSnapshotSchedules[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.PostgresSnapshotSchedules[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_snapshot_schedules", k0), d))
 			}
 		}
@@ -2316,11 +2259,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.postgres_synced_tables.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.PostgresSyncedTables)) {
-			e0 := r.Resources.PostgresSyncedTables[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.PostgresSyncedTables[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "postgres_synced_tables", k0), d))
 			}
 		}
@@ -2329,11 +2268,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.quality_monitors.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.QualityMonitors)) {
-			e0 := r.Resources.QualityMonitors[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.QualityMonitors[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "quality_monitors", k0), d))
 			}
 		}
@@ -2342,11 +2277,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.registered_models.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
-			e0 := r.Resources.RegisteredModels[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.RegisteredModels[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "registered_models", k0), d))
 			}
 		}
@@ -2355,11 +2286,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.schemas.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
-			e0 := r.Resources.Schemas[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Schemas[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "schemas", k0), d))
 			}
 		}
@@ -2368,11 +2295,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.secret_scopes.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SecretScopes)) {
-			e0 := r.Resources.SecretScopes[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.SecretScopes[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "secret_scopes", k0), d))
 			}
 		}
@@ -2381,11 +2304,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.secrets.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
-			e0 := r.Resources.Secrets[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Secrets[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "secrets", k0), d))
 			}
 		}
@@ -2394,11 +2313,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.sql_warehouses.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
-			e0 := r.Resources.SqlWarehouses[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.SqlWarehouses[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0), d))
 			}
 		}
@@ -2407,11 +2322,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.synced_database_tables.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SyncedDatabaseTables)) {
-			e0 := r.Resources.SyncedDatabaseTables[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.SyncedDatabaseTables[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "synced_database_tables", k0), d))
 			}
 		}
@@ -2420,11 +2331,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.vector_search_endpoints.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchEndpoints)) {
-			e0 := r.Resources.VectorSearchEndpoints[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.VectorSearchEndpoints[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "vector_search_endpoints", k0), d))
 			}
 		}
@@ -2433,11 +2340,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.vector_search_indexes.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchIndexes)) {
-			e0 := r.Resources.VectorSearchIndexes[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.VectorSearchIndexes[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "vector_search_indexes", k0), d))
 			}
 		}
@@ -2446,11 +2349,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.volumes.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Volumes)) {
-			e0 := r.Resources.Volumes[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.Volumes[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "volumes", k0), d))
 			}
 		}
@@ -2459,11 +2358,7 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.zero_ops_agents.*: resourceKey
 	if !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command) {
 		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
-			e0 := r.Resources.ZeroOpsAgents[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := resourceKey(k0); len(d) > 0 {
+			if d := resourceKey(r.Resources.ZeroOpsAgents[k0] != nil, k0); len(d) > 0 {
 				diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "zero_ops_agents", k0), d))
 			}
 		}
@@ -2553,7 +2448,7 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default sync.paths: defaultSyncPaths
 	if r.Sync.Paths == nil {
-		r.Sync.Paths = defaultSyncPaths(r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
+		r.Sync.Paths = defaultSyncPaths(nil, r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
 	}
 
 	// let bundleRelativePaths
@@ -2622,7 +2517,7 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		b.WorktreeRoot = worktree(argWorktreeRoot)
 	}
 
-	// set bundle.git: gitConfig
+	// set bundle.git: setGit
 	{
 		effGitDetails.start()
 		effWorktreeRoot.start()
@@ -2636,7 +2531,7 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		v, d := gitConfig(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
+		v, d := setGit(r.Bundle.Git, argGitDetails, argWorktreeRoot, b.BundleRoot)
 		diags = diags.Extend(located(r, d))
 		if d.HasError() {
 			return diags
@@ -2655,7 +2550,7 @@ func EngineEnv(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check engineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		diags = diags.Extend(engineFromEnv(rawBundleEngine, env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE")))
+		diags = diags.Extend(engineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
 	}
 	return diags
 }
@@ -2668,8 +2563,10 @@ func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	rawBundleEngine := r.Bundle.Engine
 
 	// check bundle.engine: validEngine
-	if d := validEngine(rawBundleEngine); len(d) > 0 {
-		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
+	if r.Bundle.Engine != "" {
+		if d := validEngine(rawBundleEngine); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
+		}
 	}
 	if diags.HasError() {
 		return diags
@@ -2677,8 +2574,10 @@ func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check bundle.engine: terraformEngineRemoved
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		if d := terraformEngineRemoved(rawBundleEngine); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
+		if r.Bundle.Engine != "" {
+			if d := terraformEngineRemoved(rawBundleEngine); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "engine"), d))
+			}
 		}
 		if diags.HasError() {
 			return diags
@@ -2687,7 +2586,7 @@ func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check engineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		diags = diags.Extend(engineFromEnv(rawBundleEngine, env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE")))
+		diags = diags.Extend(engineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
 	}
 	return diags
 }
@@ -2717,7 +2616,7 @@ func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// default sync.paths: defaultSyncPaths
 	if r.Sync.Paths == nil {
-		r.Sync.Paths = defaultSyncPaths(r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
+		r.Sync.Paths = defaultSyncPaths(nil, r.ReferenceAt(structpath.NewPath(nil, "sync", "paths")))
 	}
 
 	// let bundleRelativePaths
@@ -2734,14 +2633,20 @@ func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// rewrite sync.paths: pathsRelativeToSyncRoot
-	r.Sync.Paths = pathsRelativeToSyncRoot(letBundleRelativePaths, letSyncRootOf)
+	// rewrite sync.paths: rewriteSyncPaths
+	if r.Sync.Paths != nil {
+		r.Sync.Paths = rewriteSyncPaths(nil, letBundleRelativePaths, letSyncRootOf)
+	}
 
-	// rewrite sync.include: includeRelativeToSyncRoot
-	r.Sync.Include = includeRelativeToSyncRoot(letBundleRelativeInclude, letSyncRootOf)
+	// rewrite sync.include: rewriteSyncInclude
+	if r.Sync.Include != nil {
+		r.Sync.Include = rewriteSyncInclude(nil, letBundleRelativeInclude, letSyncRootOf)
+	}
 
-	// rewrite sync.exclude: excludeRelativeToSyncRoot
-	r.Sync.Exclude = excludeRelativeToSyncRoot(letBundleRelativeExclude, letSyncRootOf)
+	// rewrite sync.exclude: rewriteSyncExclude
+	if r.Sync.Exclude != nil {
+		r.Sync.Exclude = rewriteSyncExclude(nil, letBundleRelativeExclude, letSyncRootOf)
+	}
 
 	// output SyncRoot
 	b.SyncRoot = syncRootFS(letSyncRootOf)

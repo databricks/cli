@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -49,6 +50,11 @@ type rule struct {
 	// path as the directive writes it, {a, b} alternatives and all.
 	targets    []string
 	targetText string
+	// own is the parameter that is the rule's field (ownStage: the stage it reads, for a check);
+	// ownPresence the one that is whether the field is set, which runs the rule when it is not.
+	own, ownStage, ownPresence string
+	// result is the type of the first result.
+	result string
 	// output is the field of bundle.Bundle an output rule sets.
 	output string
 	params []param
@@ -147,15 +153,31 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 	var perFile [][]*rule
 	var fileNames []string
 	candidates := map[string]candidate{}
+	var names []string
+	var parsed []*ast.File
+	// called holds the functions the package's own code calls: helpers, not rules.
+	called := map[string]bool{}
 	for _, e := range files {
 		name := e.Name()
-		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "rules_generated.go" {
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "rules_generated.go" || name == "rules.go" {
 			continue
 		}
 		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ParseComments)
 		if err != nil {
 			return nil, nil, err
 		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				if id, ok := c.Fun.(*ast.Ident); ok {
+					called[id.Name] = true
+				}
+			}
+			return true
+		})
+		names, parsed = append(names, name), append(parsed, f)
+	}
+	for i, f := range parsed {
+		name := names[i]
 		var fileRules []*rule
 		// Every //spec: comment is a table or entry line, or in the doc comment of a function.
 		used := map[token.Pos]bool{}
@@ -209,7 +231,7 @@ func parseRules(dir string) ([]*rule, []entry, error) {
 			if !ok || fn.Recv != nil {
 				continue
 			}
-			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"), "", comments)
+			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"), inferKind(fn, called), comments)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -291,25 +313,20 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			}
 			continue
 		}
-		if kind == "arg" {
-			name, p, ok := strings.Cut(rest, " ")
-			if !ok {
-				return nil, r.errorf("//spec:arg needs a parameter and a path")
-			}
-			if _, ok := r.args[name]; ok {
-				return nil, r.errorf("two //spec:arg for %s", name)
-			}
-			r.args[name] = strings.TrimSpace(p)
-			continue
-		}
 		if kind == kindLet || kind == kindEffect && rest == "" {
 			return nil, r.errorf("//spec:%s is inferred: a function a rule names as a parameter is an effect if it returns an error, a let otherwise", kind)
 		}
-		if !slices.Contains([]string{kindDefault, kindRewrite, kindSet, kindCheck, kindEffect, kindOutput}, kind) {
+		if slices.Contains([]string{kindDefault, kindRewrite, kindSet, kindCheck}, kind) {
+			return nil, r.errorf("//spec:%s is inferred: name a default, a rewrite or a set default..., rewrite... or set..., and a check returns diag.Diagnostics; the comment of the first parameter names the field", kind)
+		}
+		if kind == "arg" {
+			return nil, r.errorf("//spec:arg is replaced by a comment after the parameter, on a line of its own")
+		}
+		if !slices.Contains([]string{kindEffect, kindOutput}, kind) {
 			return nil, r.errorf("unknown directive //spec:%s", kind)
 		}
 		if r.kind != "" {
-			return nil, r.errorf("more than one kind directive")
+			return nil, r.errorf("//spec:%s on a %s: its name or result already makes it one", kind, r.kind)
 		}
 		r.kind = kind
 		switch kind {
@@ -357,24 +374,24 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 		for _, name := range field.Names {
 			r.params = append(r.params, param{name: name.Name, typ: types.ExprString(field.Type)})
 		}
-		// A parameter on a line of its own takes what it reads from the comment there, as a
-		// //spec:arg would; the rule's own path is its value. Text after the first word explains it.
+		// A parameter on a line of its own names what it reads in the comment after it: a path,
+		// presence(<path>), b.<Field> or env.<NAME>. Text after the first word explains it.
 		line := fset.Position(field.End()).Line
 		comment, ok := comments[line]
 		if !ok || line == fset.Position(fn.Pos()).Line {
 			continue
 		}
-		target, _, _ := strings.Cut(comment, " ")
-		target = strings.TrimRight(target, ":,;")
-		if slices.Contains(r.targets, target) || target == r.targetText {
-			target = "value"
-		}
+		source, _ := splitTableLine(comment)
+		source = strings.TrimRight(source, ":,;")
 		for _, name := range field.Names {
 			if _, ok := r.args[name.Name]; ok {
 				return nil, r.errorf("%s has both a //spec:arg and a comment", name.Name)
 			}
-			r.args[name.Name] = target
+			r.args[name.Name] = source
 		}
+	}
+	if err := r.ownField(); err != nil {
+		return nil, err
 	}
 	for name := range r.args {
 		if !r.has(name) {
@@ -390,15 +407,97 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 		return true
 	})
 	for _, p := range r.params {
-		if !used[p.name] {
+		if p.name != "_" && !used[p.name] {
 			return nil, r.errorf("parameter %s is not used", p.name)
 		}
 	}
 	return r, r.parseResults(fn.Type.Results)
 }
 
+// inferKind is the kind a function's name or result gives it: defaultX, rewriteX and setX by name;
+// a function that returns only diag.Diagnostics and that no code of the package calls is a check.
+func inferKind(fn *ast.FuncDecl, called map[string]bool) string {
+	for _, k := range []string{kindDefault, kindRewrite, kindSet} {
+		if rest, ok := strings.CutPrefix(fn.Name.Name, k); ok && rest != "" && unicode.IsUpper(rune(rest[0])) {
+			return k
+		}
+	}
+	res := fn.Type.Results
+	if res.NumFields() == 1 && types.ExprString(res.List[0].Type) == "diag.Diagnostics" && !called[fn.Name.Name] {
+		return kindCheck
+	}
+	return ""
+}
+
+// ownField takes the field of a default, a rewrite, a set or a check from the comment of its first
+// parameter: the path there is the field, and the parameter its value (presence(<path>): whether it
+// is set, which also runs the rule when it is not). A check whose first parameter names no path
+// runs once.
+func (r *rule) ownField() error {
+	if r.table != "" || len(r.targets) > 0 || !slices.Contains([]string{kindDefault, kindRewrite, kindSet, kindCheck}, r.kind) {
+		return nil
+	}
+	// ctx comes first, as Go has it; the field is the parameter after it.
+	params := r.params
+	if len(params) > 0 && params[0].name == "ctx" {
+		params = params[1:]
+	}
+	if len(params) == 0 {
+		if r.kind == kindCheck {
+			return nil
+		}
+		return r.errorf("a %s names its field in the comment of its first parameter", r.kind)
+	}
+	first := params[0].name
+	source := r.args[first]
+	path, present := strings.CutPrefix(source, "presence(")
+	if present {
+		path = strings.TrimSuffix(path, ")")
+	}
+	path, stage, _ := strings.Cut(path, "@")
+	if path == "" || strings.HasPrefix(path, "b.") || strings.HasPrefix(path, "env.") || !strings.Contains(path, ".") && !slices.Contains(topLevelFields, path) {
+		if r.kind == kindCheck {
+			return nil
+		}
+		return r.errorf("a %s names its field in the comment of its first parameter", r.kind)
+	}
+	targets, err := expandAlternatives(path)
+	if err != nil {
+		return r.errorf("%v", err)
+	}
+	r.targets, r.targetText = targets, path
+	delete(r.args, first)
+	// Another parameter may be the field's presence (a bare presence comment), or its value when
+	// the first one is its presence.
+	for _, p := range params[1:] {
+		switch r.args[p.name] {
+		case "presence":
+			r.ownPresence = p.name
+			delete(r.args, p.name)
+		case path:
+			r.own = p.name
+			delete(r.args, p.name)
+		}
+	}
+	switch {
+	case present:
+		r.ownPresence, r.ownStage = first, stage
+	case r.kind == kindDefault && first != "_":
+		return r.errorf("a default runs on an unset field: name its first parameter _")
+	default:
+		r.own, r.ownStage = first, stage
+	}
+	return nil
+}
+
+// topLevelFields are the sections of the configuration that are paths of one word.
+var topLevelFields = []string{"bundle", "workspace", "artifacts", "include", "permissions", "presets", "resources", "sync", "variables", "targets", "run_as", "experimental", "scripts", "environments", "python"}
+
 func (r *rule) parseResults(results *ast.FieldList) error {
 	n := results.NumFields()
+	if n > 0 {
+		r.result = types.ExprString(results.List[0].Type)
+	}
 	if r.kind == kindCheck {
 		if n != 1 || types.ExprString(results.List[0].Type) != "diag.Diagnostics" {
 			return r.errorf("a check returns diag.Diagnostics")
@@ -411,8 +510,8 @@ func (r *rule) parseResults(results *ast.FieldList) error {
 		if n == 1 {
 			r.second = "diag.Diagnostics"
 		}
-		if r.has("valuePresent") {
-			return r.errorf("a rewrite in place runs on a set field only: it has no valuePresent")
+		if r.ownPresence != "" {
+			return r.errorf("a rewrite in place runs on a set field only: there is nothing to edit otherwise")
 		}
 		return nil
 	}
