@@ -1,19 +1,25 @@
 package rules
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
+	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 // The rules of resources that are not presets: fixups, and checks of keys and fields.
@@ -244,4 +250,221 @@ func checkLibraryType(
 		return nil
 	}
 	return failure("library type is required", "Set one of whl, jar, pypi, maven, cran or requirements")
+}
+
+// run_as is the identity jobs, pipelines, alerts and agents run as: each resource without its own
+// gets the bundle's. With an identity other than the deploying user, only the resources whose API
+// supports one may be deployed.
+
+//spec:output Telemetry.UseLegacyRunAs
+func useLegacyRunAsTelemetry(
+	legacy bool, // experimental.use_legacy_run_as
+) *bool {
+	return new(legacy)
+}
+
+//spec:output Telemetry.RunAsSet
+func runAsSetTelemetry(
+	hasRunAs bool, // presence(run_as)
+) *bool {
+	return new(hasRunAs)
+}
+
+// runAsUnsupportedResources are the resource types (by plural name) whose API does not support a
+// run_as identity other than the deploying user. Dashboards are checked one by one: only those
+// with embed_credentials set are affected.
+var runAsUnsupportedResources = []string{
+	"model_serving_endpoints",
+	"quality_monitors",
+	"data_quality_monitors",
+	"apps",
+}
+
+func checkRunAs(
+	runAs jobs.JobRunAs, // run_as
+	legacy bool, // experimental.use_legacy_run_as
+	userName string, // workspace.current_user.userName
+	all config.Resources, // resources
+) diag.Diagnostics {
+	if legacy {
+		return nil
+	}
+	if !oneIdentity(&runAs) {
+		return failure("run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name", "")
+	}
+	identity := cmp.Or(runAs.ServicePrincipalName, runAs.UserName)
+	if runAs.GroupName == "" && identity == userName {
+		return nil
+	}
+	if runAs.GroupName != "" {
+		identity = fmt.Sprintf("group %q", runAs.GroupName)
+		for _, alert := range all.Alerts {
+			if alert.RunAs == nil {
+				return failure("alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert", "")
+			}
+		}
+	}
+	unsupported := func(resourceType string, path *structpath.PathNode) diag.Diagnostic {
+		return diag.Diagnostic{
+			Severity: diag.Error,
+			Summary: fmt.Sprintf("%s do not support a setting a run_as user that is different from the owner.\n"+
+				"Current identity: %s. Run as identity: %s.\n"+
+				"See https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.", resourceType, userName, identity),
+			Paths: []*structpath.PathNode{path},
+		}
+	}
+	// In the order of AllResources; dashboards keep their place in it.
+	var diags diag.Diagnostics
+	for _, group := range all.AllResources() {
+		resourceType := group.Description.PluralName
+		if resourceType == "dashboards" {
+			for _, key := range slices.Sorted(maps.Keys(all.Dashboards)) {
+				if all.Dashboards[key].EmbedCredentials {
+					diags = append(diags, unsupported("dashboards with embed_credentials set to true", structpath.NewPath(nil, "resources", "dashboards", key)))
+				}
+			}
+			continue
+		}
+		if len(group.Resources) > 0 && slices.Contains(runAsUnsupportedResources, resourceType) {
+			diags = append(diags, unsupported(resourceType, structpath.NewPath(nil, "resources", resourceType)))
+		}
+	}
+	return diags
+}
+
+// oneIdentity reports whether run_as names exactly one identity; the resources get only such a
+// run_as, and checkRunAs reports any other.
+func oneIdentity(runAs *jobs.JobRunAs) bool {
+	count := 0
+	for _, identity := range []string{runAs.UserName, runAs.ServicePrincipalName, runAs.GroupName} {
+		if identity != "" {
+			count++
+		}
+	}
+	return count == 1
+}
+
+func checkLegacyRunAsGroup(
+	runAs jobs.JobRunAs, // run_as
+	legacy bool, // experimental.use_legacy_run_as
+) diag.Diagnostics {
+	if !legacy || runAs.GroupName == "" && !slices.Contains(runAs.ForceSendFields, "GroupName") {
+		return nil
+	}
+	return failure("run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity", "")
+}
+
+func checkLegacyRunAs(
+	legacy bool, // experimental.use_legacy_run_as
+	hasRunAs bool, // presence(run_as)
+) diag.Diagnostics {
+	if !legacy || !hasRunAs {
+		return nil
+	}
+	return warning("You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.", "")
+}
+
+func defaultJobRunAs(
+	runAs *jobs.JobRunAs, // run_as
+) (
+	jobRunAs *jobs.JobRunAs, // resources.jobs.*.run_as
+	present bool,
+) {
+	if runAs == nil || !oneIdentity(runAs) {
+		return nil, false
+	}
+	return &jobs.JobRunAs{GroupName: runAs.GroupName, ServicePrincipalName: runAs.ServicePrincipalName, UserName: runAs.UserName}, true
+}
+
+// Legacy mode makes the run_as identity the owner of the pipelines instead.
+func defaultPipelineRunAs(
+	runAs *jobs.JobRunAs, // run_as
+	legacy bool, // experimental.use_legacy_run_as
+) (
+	pipelineRunAs *pipelines.RunAs, // resources.pipelines.*.run_as
+	present bool,
+) {
+	if runAs == nil || !oneIdentity(runAs) || legacy {
+		return nil, false
+	}
+	return &pipelines.RunAs{GroupName: runAs.GroupName, ServicePrincipalName: runAs.ServicePrincipalName, UserName: runAs.UserName}, true
+}
+
+// An alert cannot run as a group: checkRunAs reports an alert without its own run_as then.
+func defaultAlertRunAs(
+	runAs *jobs.JobRunAs, // run_as
+	legacy bool, // experimental.use_legacy_run_as
+) (
+	alertRunAs *sql.AlertV2RunAs, // resources.alerts.*.run_as
+	present bool,
+) {
+	if runAs == nil || !oneIdentity(runAs) || legacy || runAs.GroupName != "" {
+		return nil, false
+	}
+	return &sql.AlertV2RunAs{ServicePrincipalName: runAs.ServicePrincipalName, UserName: runAs.UserName}, true
+}
+
+// An agent cannot run as a group either: checkZeroOpsAgentRunAs reports one that has no run_as.
+func defaultZeroOpsAgentRunAs(
+	runAs *jobs.JobRunAs, // run_as
+) (
+	agentRunAs *zeroops.ExecutionIdentity, // resources.zero_ops_agents.*.run_as
+	present bool,
+) {
+	if runAs == nil || !oneIdentity(runAs) || runAs.GroupName != "" {
+		return nil, false
+	}
+	return &zeroops.ExecutionIdentity{UserName: runAs.UserName, ServicePrincipalName: runAs.ServicePrincipalName}, true
+}
+
+// An agent's own run_as has exactly one identity; one written whole as a reference is checked where
+// the referenced value is defined. Without one, the agent needs the bundle's, which is not a group.
+func checkZeroOpsAgentRunAs(
+	agentRunAs *zeroops.ExecutionIdentity, // resources.zero_ops_agents.*.run_as
+	hasAgentRunAs bool,
+	reference string,
+	runAs *jobs.JobRunAs, // run_as
+) diag.Diagnostics {
+	switch {
+	case reference != "":
+		return nil
+	case hasAgentRunAs && (agentRunAs.UserName == "") == (agentRunAs.ServicePrincipalName == ""):
+		return failure("run_as must specify exactly one non-empty identity: user_name or service_principal_name", "")
+	case hasAgentRunAs:
+		return nil
+	case runAs == nil:
+		return failure("run_as is required for ZeroOps agents", "Set run_as on the agent, the bundle, or the selected target.")
+	}
+	return failure("zero_ops_agents do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each agent", "")
+}
+
+// Legacy mode makes the run_as identity the owner of each pipeline: the IS_OWNER entry replaces
+// the identity's own entries. The deploying user is the owner already, and gets no entry: see
+// https://github.com/databricks/terraform-provider-databricks/issues/2407.
+func setLegacyPipelineOwner(
+	permissions []resources.PipelinePermission, // resources.pipelines.*.permissions
+	legacy bool, // experimental.use_legacy_run_as
+	runAs *jobs.JobRunAs, // run_as
+	userName string, // workspace.current_user.userName
+) (
+	owned []resources.PipelinePermission, // resources.pipelines.*.permissions
+	sources [][]int,
+) {
+	if !legacy || runAs == nil || runAs.UserName == userName || runAs.ServicePrincipalName == userName {
+		return permissions, nil
+	}
+	for i, p := range permissions {
+		if runAs.ServicePrincipalName != "" && p.ServicePrincipalName == runAs.ServicePrincipalName ||
+			runAs.UserName != "" && p.UserName == runAs.UserName {
+			continue
+		}
+		owned = append(owned, p)
+		sources = append(sources, []int{i})
+	}
+	owned = append(owned, resources.PipelinePermission{
+		Level:                pipelines.PipelinePermissionLevelIsOwner,
+		ServicePrincipalName: runAs.ServicePrincipalName,
+		UserName:             runAs.UserName,
+	})
+	return owned, append(sources, nil)
 }

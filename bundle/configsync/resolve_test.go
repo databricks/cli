@@ -8,7 +8,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
-	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -348,7 +348,7 @@ resources:
 			require.NoError(t, err)
 			mutator.DefaultMutators(ctx, b)
 			b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "user@example.com"}}
-			bundle.ApplySeqContext(ctx, b, resourcemutator.SetRunAs())
+			bundle.ApplySeqContext(ctx, b, bundle.RulesStep("rules.InitializeResources", rules.InitializeResources))
 			require.False(t, logdiag.HasError(ctx))
 
 			changes := Changes{
@@ -386,7 +386,7 @@ resources:
 		require.NoError(t, err)
 		mutator.DefaultMutators(ctx, b)
 		b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "user@example.com"}}
-		bundle.ApplySeqContext(ctx, b, resourcemutator.SetRunAs())
+		bundle.ApplySeqContext(ctx, b, bundle.RulesStep("rules.InitializeResources", rules.InitializeResources))
 		require.False(t, logdiag.HasError(ctx))
 
 		resourceKey := "resources.alerts.my_alert"
@@ -424,7 +424,7 @@ resources:
 	require.NoError(t, err)
 	mutator.DefaultMutators(ctx, b)
 	b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "user@example.com"}}
-	bundle.ApplySeqContext(ctx, b, resourcemutator.SetRunAs())
+	bundle.ApplySeqContext(ctx, b, bundle.RulesStep("rules.InitializeResources", rules.InitializeResources))
 	require.False(t, logdiag.HasError(ctx))
 
 	resourceKey := "resources.jobs.my_job"

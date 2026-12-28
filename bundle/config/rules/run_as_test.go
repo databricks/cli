@@ -1,4 +1,4 @@
-package resourcemutator
+package rules
 
 import (
 	"fmt"
@@ -10,8 +10,6 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -144,7 +142,8 @@ func TestRunAsWorksForAllowedResources(t *testing.T) {
 		Config: config,
 	}
 
-	diags := bundle.Apply(t.Context(), b, SetRunAs())
+	diags := InitializeResources(t.Context(), b)
+	diags = diags.Extend(checkRunAs(*b.Config.RunAs, false, "alice", b.Config.Resources))
 	assert.NoError(t, diags.Error())
 
 	for _, job := range b.Config.Resources.Jobs {
@@ -266,68 +265,52 @@ func TestRunAsGroupSupportClassification(t *testing.T) {
 	require.Equal(t, groupRunAsSupportByResource, actual)
 }
 
+// load parses a configuration for the run_as tests.
+func load(t *testing.T, yaml string) *config.Root {
+	r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
+	require.NoError(t, diags.Error())
+	return r
+}
+
+// A group identity is passed on to the resources that support one and is an error for the others.
 func TestRunAsGroupSupportBehavior(t *testing.T) {
+	group := &jobs.JobRunAs{GroupName: "group"}
 	for resourceType, support := range groupRunAsSupportByResource {
 		t.Run(resourceType, func(t *testing.T) {
-			yaml := fmt.Sprintf("run_as: {group_name: group}\nworkspace: {current_user: {userName: deployer}}\nresources:\n  %s: {test: {}}\n", resourceType)
-			r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
-			require.NoError(t, diags.Error())
-			b := &bundle.Bundle{Config: *r}
-			diags = bundle.Apply(t.Context(), b, SetRunAs())
-
-			switch support {
-			case groupRunAsUnsupported:
-				require.ErrorContains(t, diags.Error(), "run_as.group_name")
-			case groupRunAsSupported:
-				require.NoError(t, diags.Error())
-				switch resourceType {
-				case "jobs":
-					assert.Equal(t, "group", b.Config.Resources.Jobs["test"].RunAs.GroupName)
-				case "pipelines":
-					assert.Equal(t, "group", b.Config.Resources.Pipelines["test"].RunAs.GroupName)
-				default:
-					t.Fatalf("add a group propagation assertion for %s", resourceType)
-				}
+			r := load(t, fmt.Sprintf("resources:\n  %s: {test: {}}\n", resourceType))
+			switch resourceType {
+			case "jobs":
+				runAs, ok := defaultJobRunAs(group)
+				assert.True(t, ok)
+				assert.Equal(t, "group", runAs.GroupName)
+			case "pipelines":
+				runAs, ok := defaultPipelineRunAs(group, false)
+				assert.True(t, ok)
+				assert.Equal(t, "group", runAs.GroupName)
+			case "alerts":
+				_, ok := defaultAlertRunAs(group, false)
+				assert.False(t, ok)
+				assert.ErrorContains(t, checkRunAs(*group, false, "deployer", r.Resources).Error(), "run_as.group_name")
+			case "zero_ops_agents":
+				_, ok := defaultZeroOpsAgentRunAs(group)
+				assert.False(t, ok)
+				assert.ErrorContains(t, checkZeroOpsAgentRunAs(nil, false, "", group).Error(), "run_as.group_name")
 			default:
-				t.Fatalf("unknown group run_as support level for %s", resourceType)
+				t.Fatalf("add a group propagation assertion for %s", resourceType)
 			}
+			assert.Equal(t, support == groupRunAsSupported, resourceType == "jobs" || resourceType == "pipelines")
 		})
 	}
 }
 
 func TestRunAsErrorForUnsupportedResources(t *testing.T) {
-	base := config.Root{
-		Workspace: config.Workspace{
-			CurrentUser: &config.User{
-				User: &iam.User{
-					UserName: "alice",
-				},
-			},
-		},
-		RunAs: &jobs.JobRunAs{
-			UserName: "bob",
-		},
-	}
-
 	for _, rt := range allResourceTypes(t) {
-		// Skip allowed resources
 		if slices.Contains(allowList, rt) {
 			continue
 		}
-
-		// Add an instance of the resource type that is not on the allow list to
-		// the bundle configuration.
-		r, diags := config.LoadFromBytes("databricks.yml", fmt.Appendf(nil, "resources:\n  %s:\n    foo:\n      path: bar\n", rt))
-		require.NoError(t, diags.Error())
-		r.Workspace = base.Workspace
-		r.RunAs = base.RunAs
-
-		// Assert this invalid bundle configuration fails validation.
-		b := &bundle.Bundle{
-			Config: *r,
-		}
-		diags = bundle.Apply(t.Context(), b, SetRunAs())
-		require.Error(t, diags.Error())
+		r := load(t, fmt.Sprintf("resources:\n  %s:\n    foo:\n      path: bar\n", rt))
+		diags := checkRunAs(jobs.JobRunAs{UserName: "bob"}, false, "alice", r.Resources)
+		require.Error(t, diags.Error(), rt)
 		assert.Contains(t, diags.Error().Error(), "do not support a setting a run_as user that is different from the owner.\n"+
 			"Current identity: alice. Run as identity: bob.\n"+
 			"See https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.", rt)
@@ -352,48 +335,21 @@ func TestRunAsSupportListsAreComplete(t *testing.T) {
 }
 
 func TestRunAsNoErrorForSupportedResources(t *testing.T) {
-	base := config.Root{
-		Workspace: config.Workspace{
-			CurrentUser: &config.User{
-				User: &iam.User{
-					UserName: "alice",
-				},
-			},
-		},
-		RunAs: &jobs.JobRunAs{
-			UserName: "bob",
-		},
-	}
-
 	for _, rt := range allResourceTypes(t) {
-		// Skip unsupported resources
 		if !slices.Contains(allowList, rt) {
 			continue
 		}
-
-		// Add an instance of the resource type that is not on the allow list to
-		// the bundle configuration.
-		r, diags := config.LoadFromBytes("databricks.yml", fmt.Appendf(nil, "resources:\n  %s:\n    foo:\n      name: bar\n", rt))
-		require.NoError(t, diags.Error())
-		r.Workspace = base.Workspace
-		r.RunAs = base.RunAs
-
-		// Assert this configuration passes validation.
-		b := &bundle.Bundle{
-			Config: *r,
-		}
-		diags = bundle.Apply(t.Context(), b, SetRunAs())
-		require.NoError(t, diags.Error())
+		r := load(t, fmt.Sprintf("resources:\n  %s:\n    foo:\n      name: bar\n", rt))
+		require.NoError(t, checkRunAs(jobs.JobRunAs{UserName: "bob"}, false, "alice", r.Resources).Error(), rt)
 	}
 }
 
+// A run_as names exactly one identity. A null one is not set, and is not checked.
 func TestRunAsIdentities(t *testing.T) {
 	for _, tc := range []struct {
 		runAs     string
 		wantError bool
 	}{
-		// A null run_as is the same as not specifying it.
-		{`null`, false},
 		{`{}`, true},
 		{`{user_name: ""}`, true},
 		{`{service_principal_name: ""}`, true},
@@ -409,122 +365,57 @@ func TestRunAsIdentities(t *testing.T) {
 		{`{user_name: user, service_principal_name: sp, group_name: group}`, true},
 	} {
 		t.Run(tc.runAs, func(t *testing.T) {
-			yaml := "workspace: {current_user: {userName: deployer}}\nrun_as: " + tc.runAs
-			r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
-			require.NoError(t, diags.Error())
-			b := &bundle.Bundle{Config: *r}
-			diags = bundle.Apply(t.Context(), b, SetRunAs())
+			r := load(t, "run_as: "+tc.runAs)
+			diags := checkRunAs(*r.RunAs, false, "deployer", r.Resources)
 			if tc.wantError {
 				require.ErrorContains(t, diags.Error(), "run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name")
-				assert.Equal(t, []diag.Location{r.GetLocation("run_as")}, diags[0].Locations)
 			} else {
 				require.NoError(t, diags.Error())
 			}
 		})
 	}
+	assert.Nil(t, load(t, "run_as: null").RunAs)
 }
 
 func TestRunAsLegacyGroup(t *testing.T) {
 	for _, runAs := range []string{`{group_name: group}`, `{group_name: ""}`} {
 		t.Run(runAs, func(t *testing.T) {
-			yaml := "workspace: {current_user: {userName: deployer}}\nexperimental: {use_legacy_run_as: true}\nrun_as: " + runAs
-			r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
-			require.NoError(t, diags.Error())
-			b := &bundle.Bundle{Config: *r}
-			diags = bundle.Apply(t.Context(), b, SetRunAs())
-			require.ErrorContains(t, diags.Error(), "run_as.group_name is not supported with experimental.use_legacy_run_as")
+			r := load(t, "run_as: "+runAs)
+			require.ErrorContains(t, checkLegacyRunAsGroup(*r.RunAs, true).Error(), "run_as.group_name is not supported with experimental.use_legacy_run_as")
 		})
 	}
 }
 
 func TestRunAsGroupResources(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		resource  string
-		wantError string
-	}{
-		{name: "alert", resource: `alerts: {test: {}}`, wantError: "alerts do not support run_as.group_name"},
-		{name: "model serving", resource: `model_serving_endpoints: {test: {}}`, wantError: "Run as identity: group \"group\""},
-		{name: "alert sp override", resource: `alerts: {test: {run_as: {service_principal_name: sp}}}`},
-		{
-			name:      "zero ops agent",
-			resource:  `zero_ops_agents: {test: {}}`,
-			wantError: "zero_ops_agents do not support run_as.group_name",
-		},
-		{
-			name:     "zero ops agent sp override",
-			resource: `zero_ops_agents: {test: {run_as: {service_principal_name: sp}}}`,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			yaml := "run_as: {group_name: group}\nworkspace: {current_user: {userName: group}}\nresources:\n  " + tc.resource
-			r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
-			require.NoError(t, diags.Error())
-			b := &bundle.Bundle{Config: *r}
-			before := b.Config.View().Get("resources").AsAny()
-			diags = bundle.Apply(t.Context(), b, SetRunAs())
-			if tc.wantError != "" {
-				require.Error(t, diags.Error())
-				assert.Contains(t, diags.Error().Error(), tc.wantError)
-			} else {
-				require.NoError(t, diags.Error())
-				assert.Equal(t, before, b.Config.View().Get("resources").AsAny())
-			}
-		})
-	}
+	group := jobs.JobRunAs{GroupName: "group"}
+	assert.ErrorContains(t, checkRunAs(group, false, "group", load(t, "resources: {alerts: {test: {}}}").Resources).Error(), "alerts do not support run_as.group_name")
+	assert.ErrorContains(t, checkRunAs(group, false, "group", load(t, "resources: {model_serving_endpoints: {test: {}}}").Resources).Error(), `Run as identity: group "group"`)
+	assert.NoError(t, checkRunAs(group, false, "group", load(t, "resources: {alerts: {test: {run_as: {service_principal_name: sp}}}}").Resources).Error())
+	assert.ErrorContains(t, checkZeroOpsAgentRunAs(nil, false, "", &group).Error(), "zero_ops_agents do not support run_as.group_name")
+	assert.NoError(t, checkZeroOpsAgentRunAs(&zeroops.ExecutionIdentity{ServicePrincipalName: "sp"}, true, "", &group).Error())
 }
 
 func TestRunAsZeroOpsAgents(t *testing.T) {
-	r, diags := config.LoadFromBytes("databricks.yml", []byte(`
-workspace: {current_user: {userName: deployer@example.com}}
-run_as: {user_name: bob@example.com}
-resources:
-  zero_ops_agents:
-    inherited: {display_name: inherited}
-    override:
-      display_name: override
-      run_as: {service_principal_name: agent-sp}
-`))
-	require.Empty(t, diags)
-	b := &bundle.Bundle{Config: *r}
-	require.Empty(t, bundle.Apply(t.Context(), b, SetRunAs()))
-
-	agents := b.Config.Resources.ZeroOpsAgents
-	assert.Equal(t, &zeroops.ExecutionIdentity{UserName: "bob@example.com"}, agents["inherited"].RunAs)
-	assert.Equal(t, &zeroops.ExecutionIdentity{ServicePrincipalName: "agent-sp"}, agents["override"].RunAs)
+	runAs, ok := defaultZeroOpsAgentRunAs(&jobs.JobRunAs{UserName: "bob@example.com"})
+	assert.True(t, ok)
+	assert.Equal(t, &zeroops.ExecutionIdentity{UserName: "bob@example.com"}, runAs)
+	assert.Equal(t, "run_as is required for ZeroOps agents", checkZeroOpsAgentRunAs(nil, false, "", nil)[0].Summary)
+	// An agent's run_as written whole as a reference is checked where the reference points.
+	assert.NoError(t, checkZeroOpsAgentRunAs(&zeroops.ExecutionIdentity{}, true, "${var.identity}", nil).Error())
 }
 
 func TestRunAsZeroOpsAgentInvalidOverride(t *testing.T) {
 	for _, override := range []string{`{}`, `{service_principal_name: ""}`, `{user_name: alice, service_principal_name: sp}`, `{user_nam: alice}`} {
 		t.Run(override, func(t *testing.T) {
-			yaml := "run_as: {user_name: deployer}\nresources: {zero_ops_agents: {test: {run_as: " + override + "}}}"
-			r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
-			require.NoError(t, diags.Error())
-			b := &bundle.Bundle{Config: *r}
-			diags = bundle.Apply(t.Context(), b, SetRunAs())
-			require.ErrorContains(t, diags.Error(), "exactly one non-empty identity")
-			assert.Equal(t, structpath.MustParsePaths("resources.zero_ops_agents.test.run_as"), diags[0].Paths)
+			r, _ := config.LoadFromBytes("databricks.yml", []byte("resources: {zero_ops_agents: {test: {run_as: "+override+"}}}"))
+			agent := r.Resources.ZeroOpsAgents["test"]
+			require.NotNil(t, agent.RunAs)
+			require.ErrorContains(t, checkZeroOpsAgentRunAs(agent.RunAs, true, "", &jobs.JobRunAs{UserName: "deployer"}).Error(), "exactly one non-empty identity")
 		})
 	}
 }
 
-func TestRunAsZeroOpsAgentsReportsInvalidOverrideAndInheritedGroup(t *testing.T) {
-	r, diags := config.LoadFromBytes("databricks.yml", []byte(`
-run_as: {group_name: team}
-resources:
-  zero_ops_agents:
-    a: {run_as: {}}
-    b: {}
-    c: {}
-`))
-	require.Empty(t, diags)
-
-	diags = bundle.Apply(t.Context(), &bundle.Bundle{Config: *r}, SetRunAs())
-	require.Len(t, diags, 2)
-	assert.Equal(t, structpath.MustParsePaths("resources.zero_ops_agents.a.run_as"), diags[0].Paths)
-	assert.Contains(t, diags[1].Summary, "zero_ops_agents do not support run_as.group_name")
-}
-
+// A target's run_as replaces the root's whole, and the resources without their own get it.
 func TestRunAsGroupInheritance(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -537,49 +428,22 @@ func TestRunAsGroupInheritance(t *testing.T) {
 		{name: "target user replaces group", root: `{group_name: group}`, target: `{run_as: {user_name: user}}`, want: jobs.JobRunAs{UserName: "user"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			yaml := fmt.Sprintf(`
-workspace: {current_user: {userName: deployer}}
-run_as: %s
-targets:
-  test: %s
-resources:
-  jobs:
-    inherited: {}
-    user: {run_as: {user_name: other_user}}
-    sp: {run_as: {service_principal_name: other_sp}}
-    group: {run_as: {group_name: other_group}}
-  pipelines:
-    inherited: {}
-    user: {run_as: {user_name: other_user}}
-    sp: {run_as: {service_principal_name: other_sp}}
-    group: {run_as: {group_name: other_group}}
-`, tc.root, tc.target)
-			r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
-			require.NoError(t, diags.Error())
+			r := load(t, fmt.Sprintf("run_as: %s\ntargets:\n  test: %s\n", tc.root, tc.target))
 			_, err := r.MergeTargetOverrides("test", nil)
 			require.NoError(t, err)
-			b := &bundle.Bundle{Config: *r}
-			diags = bundle.Apply(t.Context(), b, SetRunAs())
-			require.NoError(t, diags.Error())
-			assert.Equal(t, &tc.want, b.Config.RunAs)
-			assert.Equal(t, &tc.want, b.Config.Resources.Jobs["inherited"].RunAs)
-			assert.Equal(t, &jobs.JobRunAs{UserName: "other_user"}, b.Config.Resources.Jobs["user"].RunAs)
-			assert.Equal(t, &jobs.JobRunAs{ServicePrincipalName: "other_sp"}, b.Config.Resources.Jobs["sp"].RunAs)
-			assert.Equal(t, &jobs.JobRunAs{GroupName: "other_group"}, b.Config.Resources.Jobs["group"].RunAs)
-			assert.Equal(t, &pipelines.RunAs{
-				GroupName:            tc.want.GroupName,
-				ServicePrincipalName: tc.want.ServicePrincipalName,
-				UserName:             tc.want.UserName,
-			}, b.Config.Resources.Pipelines["inherited"].RunAs)
-			assert.Equal(t, &pipelines.RunAs{UserName: "other_user"}, b.Config.Resources.Pipelines["user"].RunAs)
-			assert.Equal(t, &pipelines.RunAs{ServicePrincipalName: "other_sp"}, b.Config.Resources.Pipelines["sp"].RunAs)
-			assert.Equal(t, &pipelines.RunAs{GroupName: "other_group"}, b.Config.Resources.Pipelines["group"].RunAs)
+			assert.Equal(t, &tc.want, r.RunAs)
+			job, _ := defaultJobRunAs(r.RunAs)
+			assert.Equal(t, &tc.want, job)
+			pipeline, _ := defaultPipelineRunAs(r.RunAs, false)
+			assert.Equal(t, &pipelines.RunAs{GroupName: tc.want.GroupName, ServicePrincipalName: tc.want.ServicePrincipalName, UserName: tc.want.UserName}, pipeline)
 		})
 	}
 }
 
+// Legacy run_as makes the run_as identity the pipeline's owner; the permissions it keeps keep their
+// locations.
 func TestRunAsLegacyPipelinePermissionsKeepTheirLocations(t *testing.T) {
-	yaml := `workspace: {current_user: {userName: deployer}}
+	r := load(t, `workspace: {current_user: {userName: deployer}}
 experimental: {use_legacy_run_as: true}
 run_as: {user_name: runner}
 resources:
@@ -588,15 +452,12 @@ resources:
       permissions:
         - {level: CAN_VIEW, user_name: runner}
         - {level: CAN_MANAGE, user_name: other}
-`
-	r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
-	require.NoError(t, diags.Error())
+`)
 	b := &bundle.Bundle{Config: *r}
 	otherLocation := b.Config.GetLocation("resources.pipelines.p.permissions[1]")
 	require.Equal(t, 9, otherLocation.Line)
 
-	diags = bundle.Apply(t.Context(), b, SetRunAs())
-	require.NoError(t, diags.Error())
+	require.NoError(t, InitializeResources(t.Context(), b).Error())
 
 	perms := b.Config.Resources.Pipelines["p"].Permissions
 	require.Len(t, perms, 2)

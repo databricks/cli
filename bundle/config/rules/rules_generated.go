@@ -63,6 +63,18 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		r.Presets.TriggerPauseStatus = defaultTriggerPauseStatus(r.Bundle.Mode)
 	}
 
+	// output Telemetry.UseLegacyRunAs
+	{
+		var argLegacy *bool
+		if r.Experimental != nil {
+			argLegacy = r.Experimental.UseLegacyRunAs
+		}
+		b.Telemetry.UseLegacyRunAs = useLegacyRunAsTelemetry(deref(argLegacy))
+	}
+
+	// output Telemetry.RunAsSet
+	b.Telemetry.RunAsSet = runAsSetTelemetry(r.RunAs != nil)
+
 	// check resources.alerts.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
 		if d := checkResourceDefined(r.Resources.Alerts[k0] != nil, k0, structpath.NewPath(nil, "resources", "alerts", k0)); len(d) > 0 {
@@ -862,6 +874,38 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
+	// check run_as: checkLegacyRunAsGroup
+	{
+		var argLegacy *bool
+		if r.Experimental != nil {
+			argLegacy = r.Experimental.UseLegacyRunAs
+		}
+		if r.RunAs != nil {
+			if d := checkLegacyRunAsGroup(deref(r.RunAs), deref(argLegacy)); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "run_as"), d))
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check experimental.use_legacy_run_as: checkLegacyRunAs
+	if r.Experimental != nil {
+		var argLegacy *bool
+		if r.Experimental != nil {
+			argLegacy = r.Experimental.UseLegacyRunAs
+		}
+		if r.Experimental.UseLegacyRunAs != nil {
+			if d := checkLegacyRunAs(deref(argLegacy), r.RunAs != nil); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "experimental", "use_legacy_run_as"), d))
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
 	// set artifacts.*.dynamic_version: setArtifactDynamicVersion
 	for _, k0 := range slices.Sorted(maps.Keys(r.Artifacts)) {
 		e0 := r.Artifacts[k0]
@@ -1333,6 +1377,94 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		}
 		for k1 := range e0.JobSettings.Tasks {
 			rewriteTaskCompute(&e0.JobSettings.Tasks[k1], letClusterOverride)
+		}
+	}
+
+	// default resources.jobs.*.run_as: defaultJobRunAs
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.JobSettings.RunAs == nil {
+			if v, ok := defaultJobRunAs(r.RunAs); ok {
+				e0.JobSettings.RunAs = v
+			} else {
+				e0.JobSettings.RunAs = nil
+			}
+		}
+	}
+
+	// default resources.pipelines.*.run_as: defaultPipelineRunAs
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		var argLegacy *bool
+		if r.Experimental != nil {
+			argLegacy = r.Experimental.UseLegacyRunAs
+		}
+		if e0.CreatePipeline.RunAs == nil {
+			if v, ok := defaultPipelineRunAs(r.RunAs, deref(argLegacy)); ok {
+				e0.CreatePipeline.RunAs = v
+			} else {
+				e0.CreatePipeline.RunAs = nil
+			}
+		}
+	}
+
+	// default resources.alerts.*.run_as: defaultAlertRunAs
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
+		e0 := r.Resources.Alerts[k0]
+		if e0 == nil {
+			continue
+		}
+		var argLegacy *bool
+		if r.Experimental != nil {
+			argLegacy = r.Experimental.UseLegacyRunAs
+		}
+		if e0.AlertV2.RunAs == nil {
+			if v, ok := defaultAlertRunAs(r.RunAs, deref(argLegacy)); ok {
+				e0.AlertV2.RunAs = v
+			} else {
+				e0.AlertV2.RunAs = nil
+			}
+		}
+	}
+
+	// default resources.zero_ops_agents.*.run_as: defaultZeroOpsAgentRunAs
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
+		e0 := r.Resources.ZeroOpsAgents[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.ZeroOpsAgentConfig.ZeroOpsAgent.RunAs == nil {
+			if v, ok := defaultZeroOpsAgentRunAs(r.RunAs); ok {
+				e0.ZeroOpsAgentConfig.ZeroOpsAgent.RunAs = v
+			} else {
+				e0.ZeroOpsAgentConfig.ZeroOpsAgent.RunAs = nil
+			}
+		}
+	}
+
+	// set resources.pipelines.*.permissions: setLegacyPipelineOwner
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		var argLegacy *bool
+		if r.Experimental != nil {
+			argLegacy = r.Experimental.UseLegacyRunAs
+		}
+		var argUserName string
+		if r.Workspace.CurrentUser != nil && r.Workspace.CurrentUser.User != nil {
+			argUserName = r.Workspace.CurrentUser.User.UserName
+		}
+		if v, sources := setLegacyPipelineOwner(e0.Permissions, deref(argLegacy), r.RunAs, argUserName); sources != nil {
+			e0.Permissions = v
+			r.UpdateSequence(structpath.NewPath(nil, "resources", "pipelines", k0, "permissions"), sources)
 		}
 	}
 	return diags
@@ -1941,6 +2073,40 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 					}
 				}
 			}
+		}
+		if diags.HasError() {
+			return diags
+		}
+	}
+
+	// check run_as: checkRunAs
+	{
+		var argLegacy *bool
+		if r.Experimental != nil {
+			argLegacy = r.Experimental.UseLegacyRunAs
+		}
+		var argUserName string
+		if r.Workspace.CurrentUser != nil && r.Workspace.CurrentUser.User != nil {
+			argUserName = r.Workspace.CurrentUser.User.UserName
+		}
+		if r.RunAs != nil {
+			if d := checkRunAs(deref(r.RunAs), deref(argLegacy), argUserName, r.Resources); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "run_as"), d))
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.zero_ops_agents.*.run_as: checkZeroOpsAgentRunAs
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ZeroOpsAgents)) {
+		e0 := r.Resources.ZeroOpsAgents[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := checkZeroOpsAgentRunAs(e0.ZeroOpsAgentConfig.ZeroOpsAgent.RunAs, e0.ZeroOpsAgentConfig.ZeroOpsAgent.RunAs != nil, r.ReferenceAt(structpath.NewPath(nil, "resources", "zero_ops_agents", k0, "run_as")), r.RunAs); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "zero_ops_agents", k0, "run_as"), d))
 		}
 	}
 	return diags

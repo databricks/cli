@@ -21,12 +21,6 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 	bundle.ApplySeqContext(
 		ctx,
 		b,
-		// Reads (typed): b.Config.RunAs, b.Config.Workspace.CurrentUser (validates run_as configuration)
-		// Reads (dynamic): run_as (checks if run_as is specified)
-		// Updates (typed): b.Config.Resources.Jobs[].RunAs (sets job run_as fields to bundle run_as; only if Experimental.UseLegacyRunAs is set)
-		// Updates (typed): range b.Config.Resources.Pipelines[].Permissions (set permission based on bundle run_as; only if Experimental.UseLegacyRunAs is set)
-		SetRunAs(),
-
 		// The rules that apply the settings of the bundle, such as the presets, to the resources of
 		// this selection, before the defaults below.
 		bundle.RulesStep("rules.InitializeResources", rules.InitializeResources),

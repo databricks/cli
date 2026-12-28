@@ -16,6 +16,7 @@ Found 1 error
 
 >>> musterr [CLI] bundle validate -t run_as_two_identities
 Error: run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name
+  at run_as
   in databricks.yml:12:7
 
 Name: no_resources_checks
@@ -51,6 +52,8 @@ null
 
 >>> withdir legacy musterr [CLI] bundle validate -t group
 Error: run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity
+  at run_as
+  in databricks.yml:11:7
 
 Name: no_resources_checks_legacy
 Target: group
