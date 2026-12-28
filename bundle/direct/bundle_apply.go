@@ -435,7 +435,8 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 	}
 	// The ID stays, so the update must not re-key it.
 	entry.ChangesID = false
-	if !remaining.HasChangeExcept() {
+	lowered := getMaxAction(remaining)
+	if remaining.IsStateOnly() || lowered == deployplan.Skip {
 		// Nothing left to send. A state-only update, not a skip: it writes the saved state again,
 		// with the current dependencies and the changes the backend already has, and that completes
 		// the deployment metadata service operation staged for the planned action.
@@ -444,7 +445,7 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 		return true
 	}
 	// remaining is a subset of the changes that explain action, so this never raises it.
-	entry.Action = getMaxAction(remaining)
+	entry.Action = lowered
 	return entry.Action != action
 }
 

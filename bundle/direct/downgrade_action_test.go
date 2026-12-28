@@ -59,6 +59,16 @@ func TestDowngradeAction(t *testing.T) {
 			want: deployplan.Update,
 		},
 		{
+			// A saved plan from another CLI version can carry an action this one does not know.
+			name: "change with an unknown action remains",
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, Changes: deployplan.Changes{
+				"description": placeholderChange(deployplan.Update, "by alice"),
+				"name":        {Action: "update_id", Old: "old", New: "consumer", Remote: "old"},
+			}},
+			want:          deployplan.Update,
+			wantStateOnly: true,
+		},
+		{
 			name: "remote drifted from the saved value",
 			entry: &deployplan.PlanEntry{Action: deployplan.Update, Changes: deployplan.Changes{
 				"description": placeholderChange(deployplan.Update, "by bob"),

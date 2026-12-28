@@ -1,9 +1,0 @@
-bundle:
-  name: saved-plan-unknown-action
-
-resources:
-  jobs:
-    foo:
-      name: foo
-    bar:
-      name: bar

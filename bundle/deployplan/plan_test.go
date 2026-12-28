@@ -2,8 +2,6 @@ package deployplan_test
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -501,92 +499,6 @@ func TestChangesHasIDChange(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, tt.changes.HasIDChange())
-		})
-	}
-}
-
-// A saved plan with an entry or change the planner cannot have made is rejected before anything is
-// applied: read as a skip, or with its change ignored, it would fail, or replace the resource, only
-// after the resources it depends on were updated.
-func TestCheckActions(t *testing.T) {
-	update := func(changes deployplan.Changes) *deployplan.PlanEntry {
-		return &deployplan.PlanEntry{Action: deployplan.Update, Changes: changes}
-	}
-	for _, tt := range []struct {
-		name    string
-		entry   *deployplan.PlanEntry
-		wantErr string
-	}{
-		{
-			name:  "known",
-			entry: update(deployplan.Changes{"name": {Action: deployplan.Update}}),
-		},
-		{
-			name:    "change without an action",
-			entry:   update(deployplan.Changes{"name": {}}),
-			wantErr: `change name has an unknown action ""`,
-		},
-		{
-			name:    "change with an old action",
-			entry:   update(deployplan.Changes{"name": {Action: "update_id"}}),
-			wantErr: `change name has an unknown action "update_id"`,
-		},
-		{
-			// A field is skipped, updated or recreated: a delete of one would be ignored.
-			name:    "change with a resource action",
-			entry:   update(deployplan.Changes{"name": {Action: deployplan.Delete}}),
-			wantErr: `change name has an unknown action "delete"`,
-		},
-		{
-			name:    "entry without an action",
-			entry:   &deployplan.PlanEntry{},
-			wantErr: `plan entry resources.jobs.foo has an unknown action ""`,
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			plan := deployplan.NewPlanDirect()
-			plan.Plan["resources.jobs.foo"] = tt.entry
-			err := plan.CheckActions()
-			if tt.wantErr != "" {
-				assert.ErrorContains(t, err, tt.wantErr)
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
-}
-
-// A null entry or change is rejected on load, before --select filtering reads every entry.
-func TestLoadPlanFromFileRejectsNullEntriesAndChanges(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		plan    string
-		wantErr string
-	}{
-		{
-			name: "valid",
-			plan: `{"resources.jobs.foo": {"action": "update", "changes": {"name": {"action": "update"}}}}`,
-		},
-		{
-			name:    "null entry",
-			plan:    `{"resources.jobs.foo": null}`,
-			wantErr: "plan entry resources.jobs.foo is empty; run bundle plan again",
-		},
-		{
-			name:    "null change",
-			plan:    `{"resources.jobs.foo": {"action": "update", "changes": {"name": null}}}`,
-			wantErr: "plan entry resources.jobs.foo: change name is empty; run bundle plan again",
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "plan.json")
-			require.NoError(t, os.WriteFile(path, []byte(`{"plan_version": 3, "plan": `+tt.plan+`}`), 0o644))
-			_, err := deployplan.LoadPlanFromFile(path)
-			if tt.wantErr != "" {
-				assert.EqualError(t, err, tt.wantErr)
-			} else {
-				assert.NoError(t, err)
-			}
 		})
 	}
 }

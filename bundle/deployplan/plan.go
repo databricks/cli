@@ -205,24 +205,6 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 		return nil, fmt.Errorf("plan version mismatch: plan has version %d (generated with CLI %q), but current version is %d", plan.PlanVersion, plan.CLIVersion, currentPlanVersion)
 	}
 
-	// Before anything reads the entries: --select filtering reads every one.
-	var empty []string
-	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
-		entry := plan.Plan[key]
-		if entry == nil {
-			empty = append(empty, "plan entry "+key+" is empty")
-			continue
-		}
-		for _, path := range slices.Sorted(maps.Keys(entry.Changes)) {
-			if entry.Changes[path] == nil {
-				empty = append(empty, fmt.Sprintf("plan entry %s: change %s is empty", key, path))
-			}
-		}
-	}
-	if len(empty) > 0 {
-		return nil, fmt.Errorf("%s; run bundle plan again", strings.Join(empty, "; "))
-	}
-
 	// Initialize internal fields that are not serialized
 	plan.lockmap = newLockmap()
 	if plan.Plan == nil {
@@ -762,30 +744,6 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 // which was removed from the config and is planned for deletion.
 func ReferenceToDeletedError(node string, dep DependsOnEntry) error {
 	return fmt.Errorf("cannot plan %s: %s refers to %s, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove %s too, or add %s back to the configuration", node, dep.Label, dep.Node, node, dep.Node)
-}
-
-// CheckActions rejects a saved plan with an entry or a change whose action the planner cannot have
-// made, such as an edited plan; LoadPlanFromFile already rejected a null one. A change can only be
-// skipped, updated or recreated. Without this, such an entry would be read as a skip, or its change
-// ignored, and the deploy would fail on it, or replace the resource, only after updating what it
-// depends on. Run it after --select narrows the plan, so an entry it excludes is not checked.
-func (p *Plan) CheckActions() error {
-	var errs []string
-	for _, key := range slices.Sorted(maps.Keys(p.Plan)) {
-		entry := p.Plan[key]
-		if _, known := actionOrder[entry.Action]; !known || entry.Action == Undefined {
-			errs = append(errs, fmt.Sprintf("plan entry %s has an unknown action %q", key, entry.Action))
-		}
-		for _, path := range slices.Sorted(maps.Keys(entry.Changes)) {
-			if a := entry.Changes[path].Action; a != Skip && a != Update && a != Recreate {
-				errs = append(errs, fmt.Sprintf("plan entry %s: change %s has an unknown action %q", key, path, a))
-			}
-		}
-	}
-	if len(errs) > 0 {
-		return fmt.Errorf("%s; run bundle plan again", strings.Join(errs, "; "))
-	}
-	return nil
 }
 
 // CheckReferencesToDeleted reports every reference from a resource that is not being
