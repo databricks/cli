@@ -432,6 +432,8 @@ func TestCreateBacksOffAfterTheLookupWaitedForADeletion(t *testing.T) {
 		require.NoError(t, err)
 		db := &dstate.DeploymentState{}
 		require.NoError(t, db.Open(t.Context(), filepath.Join(t.TempDir(), "resources.json"), dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+		// Closes the state file, which Windows does not let the temporary directory's cleanup remove.
+		defer finalizeEmptyIDState(t, db)
 		d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
 
 		start := time.Now()
