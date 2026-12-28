@@ -135,9 +135,15 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 				return d.bind(ctx, db, newState, remote, err)
 			}
 			if freed {
-				// A deletion released the name, as waitNameReleased below waits for one.
+				// A deletion released the name, as waitNameReleased below waits for one, and the create
+				// is repeated after the same pause: the backend can hold a name briefly after the
+				// resource is gone.
 				afterMissing = false
 				if released == maxNameReleases {
+					break
+				}
+				if pauseErr := retry.PauseFor(ctx, err, retry.Interval(ctx, time.Second<<released)); pauseErr != nil {
+					err = pauseErr
 					break
 				}
 				released++
