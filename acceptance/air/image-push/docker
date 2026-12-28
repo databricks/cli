@@ -35,6 +35,10 @@ case "$1 $2" in
         printf '%s\n' '{"OCIManifest":{"layers":[{"size":"unknown"}]}}'
         exit 0
         ;;
+      unclassified-manifest-error)
+        printf '%s\n' 'unexpected registry response' >&2
+        exit 1
+        ;;
     esac
     printf '{"Descriptor":{"platform":{"architecture":"amd64","os":"linux"}},"OCIManifest":{"layers":[{"size":2900000000},{"size":240000000}]}}\n'
     ;;

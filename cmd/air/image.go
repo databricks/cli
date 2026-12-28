@@ -171,16 +171,24 @@ func formatImageSize(sizeBytes int64) string {
 func logCompressedImageSize(ctx context.Context, deps imagePushDeps, dockerPath, target, platform string) {
 	var manifest bytes.Buffer
 	var stderr manifestInspectStderr
+	var reason string
 	if err := deps.runCommand(ctx, nil, &manifest, &stderr, dockerPath, "manifest", "inspect", "--verbose", target); err != nil {
-		log.Debugf(ctx, "Docker manifest inspection failed for %s%s: %v", target, stderr.reason(), err)
+		reason = stderr.reason()
+		log.Debugf(ctx, "Docker manifest inspection failed for %s%s: %v", target, reason, err)
+		if reason == unclassifiedManifestStderr {
+			reason = ""
+		}
 	} else if sizeBytes, layers, err := compressedImageSize(manifest.Bytes(), platform); err != nil {
 		log.Debugf(ctx, "Could not read compressed size from the manifest for %s: %v", target, err)
+		reason = " (no usable layer size data)"
 	} else {
 		cmdio.LogString(ctx, fmt.Sprintf("Compressed image size: %s (layers: %d).", formatImageSize(sizeBytes), layers))
 		return
 	}
-	cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the compressed size of %s from the Docker manifest.", target))
+	cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the compressed size of %s from the Docker manifest%s.", target, reason))
 }
+
+const unclassifiedManifestStderr = " (unclassified Docker stderr)"
 
 // Docker can dump the manifest to stderr. Keep a prefix to recognize common
 // errors and log the reason without including the raw payload.
@@ -211,7 +219,7 @@ func (s *manifestInspectStderr) reason() string {
 		strings.Contains(line, "no such host"):
 		return " (could not reach the registry)"
 	default:
-		return " (unclassified Docker stderr)"
+		return unclassifiedManifestStderr
 	}
 }
 
