@@ -6,6 +6,7 @@ resources:
     s:
       name: MySchema
       catalog_name: main
+      comment: original-comment
   secrets:
     sec:
       name: sec

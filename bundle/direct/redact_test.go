@@ -1,15 +1,20 @@
 package direct
 
 import (
+	"bytes"
 	"encoding/json"
 	"maps"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/deployplan/plantext"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -90,6 +95,66 @@ func secretRoot(t *testing.T, value string, variables map[string]*variable.Varia
 		},
 	}
 	return syncedRoot(t, root)
+}
+
+// Secrets currently override value changes before state-only classification. Construct one to
+// protect the persistence path if a sensitive field is classified as state-only.
+func TestStateOnlySensitiveValueIsRedactedAndRestored(t *testing.T) {
+	adapter := secretAdapter(t)
+	const key = "resources.secrets.s"
+	const id = "main.default.s"
+
+	value, err := json.Marshal(&catalog.Secret{Name: "s", CatalogName: "main", SchemaName: "default", Value: secretLiteral})
+	require.NoError(t, err)
+	entry := &deployplan.PlanEntry{
+		Action:    deployplan.Update,
+		StateOnly: true,
+		NewState:  &structvar.StructVarJSON{Value: value},
+		RemoteState: &catalog.Secret{
+			Value:          secretLiteral,
+			EffectiveValue: secretLiteral,
+		},
+		Changes: deployplan.Changes{
+			"value": {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet, New: secretLiteral, Remote: secretLiteral},
+		},
+	}
+	require.NoError(t, redactPlanEntry(adapter, entry))
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{key: entry}}
+	var text bytes.Buffer
+	_, err = plantext.Render(t.Context(), &text, plan, plantext.Options{Detail: plantext.SkippedFields})
+	require.NoError(t, err)
+	assert.NotContains(t, text.String(), secretLiteral)
+	assert.Contains(t, text.String(), "state only")
+
+	data, err := json.Marshal(plan)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), secretLiteral)
+	var saved deployplan.Plan
+	require.NoError(t, json.Unmarshal(data, &saved))
+	states, _, errs := restoreSavedPlanStates(secretRoot(t, secretLiteral, nil), &saved, func(string) (*dresources.Adapter, error) {
+		return adapter, nil
+	})
+	require.Empty(t, errs)
+	restored := states[key].Value.(*catalog.Secret)
+	require.Equal(t, secretLiteral, restored.Value)
+
+	path := filepath.Join(t.TempDir(), "resources.json")
+	seedDeploymentState(t, path, key, id, &catalog.Secret{Name: "s", Comment: "keep"}, nil)
+	db := &dstate.DeploymentState{}
+	require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+	d := &DeploymentUnit{ResourceKey: key, Adapter: adapter}
+	require.NoError(t, d.RecordState(t.Context(), db, id, restored, saved.Plan[key]))
+	wal, err := os.ReadFile(path + ".wal")
+	require.NoError(t, err)
+	assert.NotContains(t, string(wal), secretLiteral)
+	assert.NotContains(t, string(wal), deployplan.RedactedValue)
+	stored := finalizedStateEntry(t, db, path, key)
+	assert.NotContains(t, string(stored.State), secretLiteral)
+	assert.NotContains(t, string(stored.State), deployplan.RedactedValue)
+	var got catalog.Secret
+	require.NoError(t, json.Unmarshal(stored.State, &got))
+	assert.Empty(t, got.Value)
+	assert.Equal(t, "keep", got.Comment)
 }
 
 const (

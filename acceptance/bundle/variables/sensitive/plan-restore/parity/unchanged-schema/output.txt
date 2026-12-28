@@ -39,3 +39,17 @@ Created secrets.sec
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 {"name":"sec","value":"MySchema"}
+
+=== a state-only schema update: a saved plan resolves the secret from its new comment
+
+>>> [CLI] bundle deploy --plan .databricks/plan-state-only.json | contains.py '!new-comment'
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Updated secrets.sec
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //unity-catalog/secrets --method PATCH --oneline | jq -c '.body | {value}'
+{"value":"new-comment"}
+
+>>> read_state.py secrets sec value effective_value
+secrets sec value='' effective_value=None
