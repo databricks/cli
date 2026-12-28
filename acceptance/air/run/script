@@ -84,6 +84,9 @@ trace musterr $CLI air run -f valid.yaml --dry-run --override max_retries=-1 --o
 title "an unreadable GPU count does not hide an invalid accelerator type or timeout"
 trace musterr $CLI air run -f valid.yaml --dry-run --override compute.num_accelerators=invalid --override compute.accelerator_type=INVALID --override timeout_minutes=0
 
+title "an unreadable container does not hide errors in its siblings or secret references"
+trace musterr $CLI air run -f independent-container-errors.yaml --dry-run
+
 title "dry-run without credentials reports an authentication error (json)"
 trace musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN $CLI air run -f valid.yaml --dry-run -o json
 

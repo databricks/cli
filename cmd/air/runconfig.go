@@ -251,10 +251,8 @@ func (c *runConfig) checkFields(sshSession bool, unavailable map[string]bool, re
 		}
 	}
 
-	if !unavailable["secrets"] {
-		if err := validateSecretRefs(c.Secrets); err != nil && !report(err) {
-			return
-		}
+	if !unavailable["secrets"] && !checkSecretRefs(c.Secrets, report) {
+		return
 	}
 
 	// A name can't be both a plain env var and a secret: the precedence would be
@@ -435,6 +433,11 @@ func (c *runConfig) checkContainers(nodeCount int, unavailable map[string]bool, 
 	for i := range c.Containers {
 		container := &c.Containers[i]
 		prefix := fmt.Sprintf("containers[%d]", i)
+		if unavailable[prefix] {
+			// This container may own a rank missing from the decoded entries.
+			ranksValid = false
+			continue
+		}
 		if container.Name != "" || !unavailable[prefix+".name"] {
 			if !containerNameRe().MatchString(container.Name) {
 				if !report(fmt.Errorf("%s.name must start with a lowercase letter, contain only lowercase letters, digits, or '-', end with a letter or digit, and be at most 32 characters, got %q", prefix, container.Name)) {
@@ -535,18 +538,23 @@ func validateCommand(v string) error {
 	return nil
 }
 
-// validateSecretRefs checks that secret references use the "scope/key" format.
-func validateSecretRefs(secrets map[string]string) error {
-	for varName, ref := range secrets {
+// checkSecretRefs checks that secret references use the "scope/key" format.
+func checkSecretRefs(secrets map[string]string, report func(error) bool) bool {
+	for _, varName := range slices.Sorted(maps.Keys(secrets)) {
+		ref := secrets[varName]
 		parts := strings.Split(ref, "/")
-		if len(parts) != 2 {
-			return fmt.Errorf("invalid secret reference %q for variable %q: expected format 'scope/key' (e.g., my_scope/hf_token)", ref, varName)
-		}
-		if parts[0] == "" || parts[1] == "" {
-			return fmt.Errorf("invalid secret reference %q for variable %q: scope and key cannot be empty", ref, varName)
+		switch {
+		case len(parts) != 2:
+			if !report(fmt.Errorf("invalid secret reference %q for variable %q: expected format 'scope/key' (e.g., my_scope/hf_token)", ref, varName)) {
+				return false
+			}
+		case parts[0] == "" || parts[1] == "":
+			if !report(fmt.Errorf("invalid secret reference %q for variable %q: scope and key cannot be empty", ref, varName)) {
+				return false
+			}
 		}
 	}
-	return nil
+	return true
 }
 
 // environmentConfig is the `environment` block: dependencies and runtime image

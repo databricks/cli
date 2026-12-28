@@ -205,6 +205,18 @@ Error: invalid config valid.yaml:
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
 
+=== an unreadable container does not hide errors in its siblings or secret references
+
+>>> musterr [CLI] air run -f independent-container-errors.yaml --dry-run
+Error: invalid config independent-container-errors.yaml:
+  line 11: containers[0]: cannot construct !!str `invalid` into int
+  containers[1].name must start with a lowercase letter, contain only lowercase letters, digits, or '-', end with a letter or digit, and be at most 32 characters, got "InvalidName"
+  invalid secret reference "invalid" for variable "FIRST": expected format 'scope/key' (e.g., my_scope/hf_token)
+  invalid secret reference "scope/" for variable "SECOND": scope and key cannot be empty
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
 === dry-run without credentials reports an authentication error (json)
 
 >>> musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN [CLI] air run -f valid.yaml --dry-run -o json

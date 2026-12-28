@@ -1,0 +1,19 @@
+experiment_name: validation-review
+compute:
+  accelerator_type: GPU_1xH100
+  num_accelerators: 2
+parameters:
+  empty: &empty null
+containers:
+  - *empty
+  - name: first
+    command: echo first
+    ranks: [invalid]
+    unity_catalog_image: main.training.image:v1
+  - name: InvalidName
+    command: echo second
+    ranks: [1]
+    unity_catalog_image: main.training.image:v1
+secrets:
+  SECOND: scope/
+  FIRST: invalid

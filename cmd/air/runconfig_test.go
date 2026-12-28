@@ -55,6 +55,57 @@ containers:
 	assert.NotContains(t, err.Error(), "containers[0].command is required")
 }
 
+func TestLoadDryRunConfigExplainsMisspelledContainerAndSnapshotFields(t *testing.T) {
+	const config = `
+experiment_name: my-run
+compute:
+  accelerator_type: GPU_1xH100
+  num_accelerators: 1
+containers:
+  - nme: first
+    comand: echo first
+    raks: [0]
+    unity_catalog_iamge: main.training.image:v1
+code_source:
+  snapshot:
+    root_pat: .
+`
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, `unknown field "containers.nme"; did you mean "name"?`)
+	assert.ErrorContains(t, err, `unknown field "containers.comand"; did you mean "command"?`)
+	assert.ErrorContains(t, err, `unknown field "containers.raks"; did you mean "ranks"?`)
+	assert.ErrorContains(t, err, `unknown field "containers.unity_catalog_iamge"; did you mean "unity_catalog_image"?`)
+	assert.ErrorContains(t, err, `unknown field "code_source.snapshot.root_pat"; did you mean "root_path"?`)
+	assert.NotContains(t, err.Error(), "containers[0]")
+	assert.NotContains(t, err.Error(), "root_path cannot be empty")
+	assert.NotContains(t, err.Error(), "not assigned to a container")
+}
+
+func TestLoadDryRunConfigDefersRankBoundsUntilComputeIsValid(t *testing.T) {
+	const config = `
+experiment_name: my-run
+compute:
+  accelerator_type: GPU_8xH100
+  num_accelerators: 10
+containers:
+  - name: first
+    command: echo first
+    ranks: [-1, 4]
+    unity_catalog_image: main.training.image:v1
+`
+	path := writeConfigFile(t, "run.yaml", config)
+	_, err := loadDryRunConfig(t.Context(), path, nil)
+	require.ErrorContains(t, err, "must be a multiple of 8")
+	assert.ErrorContains(t, err, "ranks contains -1, but ranks must be nonnegative")
+	assert.NotContains(t, err.Error(), "ranks contains 4")
+	assert.NotContains(t, err.Error(), "not assigned to a container")
+
+	_, err = loadDryRunConfig(t.Context(), path, []string{"compute.num_accelerators=8"})
+	require.ErrorContains(t, err, "ranks contains 4, but valid ranks for this compute are 0 through 0")
+	assert.NotContains(t, err.Error(), "must be a multiple of 8")
+}
+
 func TestLoadDryRunConfigSharesHeadingForDuplicateAndUnknownKeys(t *testing.T) {
 	config := minimalConfig + "experiment_name: duplicate\nunknown_key: true\n"
 	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)

@@ -29,6 +29,11 @@ func finishDryRunConfigLoad(path string, document *yaml.Node, validationYAML []b
 	decodeErr := decoder.Decode(cfg)
 
 	if decodeErr != nil {
+		// Only a collection of field errors is recoverable. A decoder that
+		// stopped early may have rejected the document as a whole.
+		if _, ok := errors.AsType[*yaml.LoadErrors](decodeErr); !ok {
+			return nil, dryRunDecodeError(path, problems, decodeErr, !hasOverrides)
+		}
 		if hasOverrides {
 			// Reparse the same serialization the full decoder sees. An override
 			// can change how YAML resolves a scalar's type.
@@ -75,9 +80,9 @@ func dryRunDecodeError(path string, problems []string, err error, keepLines bool
 }
 
 // recoverDryRunFields decodes fields independently so an unreadable field does
-// not block checks on its siblings. Only compute has checks that can operate on
-// a partly decoded block. Duplicate or merged keys within the block require
-// decoding the whole block because isolated keys would have different semantics.
+// not block checks on its siblings. Compute checks can use readable fields and
+// container checks can use readable list entries. Duplicate or merged keys in
+// a mapping require decoding it as a whole to preserve YAML semantics.
 func recoverDryRunFields(root *yaml.Node, dst any, schema configField, prefix string, unavailable map[string]bool, opts yaml.Option, keepLines bool) []string {
 	if root.Kind != yaml.MappingNode {
 		return nil
@@ -103,19 +108,30 @@ func recoverDryRunFields(root *yaml.Node, dst any, schema configField, prefix st
 		if err == nil {
 			continue
 		}
-		if name == "compute" && prefix == "" {
-			compute := new(computeConfig)
-			nested := recoverDryRunFields(root.Content[i+1], compute, child, "compute.", unavailable, opts, keepLines)
-			if len(nested) > 0 {
-				dst.(*runConfig).Compute = compute
-				problems = append(problems, nested...)
-				continue
+		node := root.Content[i+1]
+		loadErrors, recoverable := errors.AsType[*yaml.LoadErrors](err)
+		if recoverable && prefix == "" {
+			switch name {
+			case "compute":
+				compute := new(computeConfig)
+				nested := recoverDryRunFields(node, compute, child, "compute.", unavailable, opts, keepLines)
+				if len(nested) > 0 {
+					dst.(*runConfig).Compute = compute
+					problems = append(problems, nested...)
+					continue
+				}
+			case "containers":
+				containers, nested := recoverDryRunContainers(node, unavailable, opts, keepLines)
+				if len(nested) > 0 {
+					dst.(*runConfig).Containers = containers
+					problems = append(problems, nested...)
+					continue
+				}
 			}
 		}
 		path := prefix + name
 		unavailable[path] = true
-		if loadErrors, ok := errors.AsType[*yaml.LoadErrors](err); ok {
-			node := root.Content[i+1]
+		if recoverable {
 			// For a single scalar type error the schema can explain what to
 			// enter. Keep decoder diagnostics for aliases and compound fields.
 			if len(loadErrors.Errors) == 1 && node.Kind == yaml.ScalarNode {
@@ -128,16 +144,50 @@ func recoverDryRunFields(root *yaml.Node, dst any, schema configField, prefix st
 					continue
 				}
 			}
-			for _, issue := range loadErrors.Errors {
-				message := fmt.Sprintf("%s: %s", path, issue.Message)
-				if keepLines && issue.Mark.Line > 0 {
-					message = fmt.Sprintf("line %d: %s", issue.Mark.Line, message)
-				}
-				problems = append(problems, message)
-			}
+			problems = appendDryRunLoadErrors(problems, path, loadErrors, keepLines)
 		} else {
 			problems = append(problems, fmt.Sprintf("%s: %v", path, err))
 		}
+	}
+	return problems
+}
+
+// recoverDryRunContainers retains the positions of failed items so semantic
+// checks and decode diagnostics refer to the same decoded container list.
+func recoverDryRunContainers(node *yaml.Node, unavailable map[string]bool, opts yaml.Option, keepLines bool) ([]containerConfig, []string) {
+	if node.Kind != yaml.SequenceNode {
+		return nil, nil
+	}
+
+	var containers []containerConfig
+	var problems []string
+	for _, item := range node.Content {
+		// Decode as a list so YAML skips null entries, including null aliases.
+		singleton := yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{item}}
+		var decoded []containerConfig
+		if err := singleton.Load(&decoded, opts); err != nil {
+			loadErrors, ok := errors.AsType[*yaml.LoadErrors](err)
+			if !ok {
+				return nil, nil
+			}
+			path := fmt.Sprintf("containers[%d]", len(containers))
+			problems = appendDryRunLoadErrors(problems, path, loadErrors, keepLines)
+			unavailable[path] = true
+			containers = append(containers, containerConfig{})
+			continue
+		}
+		containers = append(containers, decoded...)
+	}
+	return containers, problems
+}
+
+func appendDryRunLoadErrors(problems []string, path string, loadErrors *yaml.LoadErrors, keepLines bool) []string {
+	for _, issue := range loadErrors.Errors {
+		message := fmt.Sprintf("%s: %s", path, issue.Message)
+		if keepLines && issue.Mark.Line > 0 {
+			message = fmt.Sprintf("line %d: %s", issue.Mark.Line, message)
+		}
+		problems = append(problems, message)
 	}
 	return problems
 }
