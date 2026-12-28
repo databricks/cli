@@ -3,7 +3,7 @@
 
 >>> musterr [CLI] bundle validate
 Error: run_as is required for ZeroOps agents
-  at resources.zero_ops_agents.deployer
+  at resources.zero_ops_agents.deployer.run_as
   in databricks.yml:14:7
 
 Set run_as on the agent, the bundle, or the selected target.

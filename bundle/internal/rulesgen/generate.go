@@ -951,11 +951,11 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 	case kindDefault:
 		line(w, "if %s == %s {", target, g.zero(n.target.typ))
 		w.WriteString(a.effects)
-		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target))
+		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) })
 		line(w, "}")
 	case kindSet:
 		w.WriteString(a.effects)
-		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target))
+		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) })
 	case kindRewrite:
 		if r.inPlace {
 			// A struct held by value is always there (and need not be comparable): the rule runs on it
@@ -980,7 +980,7 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 				line(w, "if %s {", gate)
 			}
 			w.WriteString(a.effects)
-			g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target))
+			g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) })
 			if gate != "" && gate != "true" {
 				line(w, "}")
 			}
@@ -1203,7 +1203,7 @@ func (g *generator) pathExpr(f *configField, loops []loop) string {
 	return "structpath.NewPath(nil, " + strings.Join(parts, ", ") + ")"
 }
 
-func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ reflect.Type, wrap bool) {
+func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ reflect.Type, wrap bool, path func() string) {
 	v := "v"
 	if wrap {
 		v = "new(v)"
@@ -1217,6 +1217,11 @@ func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ ref
 		line(w, "if v, ok := %s; ok {\n%s = %s\n} else {\n%s = %s\n}", call, target, v, target, g.zero(typ))
 	case second == "diag.Diagnostics":
 		line(w, "v, d := %s\ndiags = diags.Extend(located(r, d))\nif d.HasError() {\nreturn diags\n}\n%s = %s", call, target, v)
+	case second == "[][]int":
+		// The rule rebuilt a list: sources says which old element each new one came from, so that
+		// the elements keep their locations.
+		g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
+		line(w, "if v, sources := %s; sources != nil {\n%s = %s\nr.UpdateSequence(%s, sources)\n}", call, target, v, path())
 	}
 }
 
