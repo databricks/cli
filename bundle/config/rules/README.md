@@ -73,8 +73,8 @@ diagnostics stay as they are; the diagnostics of a check on a field are at that 
 A field is present when it is set: not the zero value of its type (a pointer to `false` is
 present, a `false` bool is not). A rewrite and a check run on a
 present field only. A parameter `// presence(<path>)` is whether that path is present; on the rule's
-own field (`// presence`, or as the first parameter), it also runs the rule when the field is not
-present. `_ bool, // presence` asks for that without reading it.
+own field (`// presence`, `hasX` after the field's parameter `x`, or as the first parameter), it
+also runs the rule when the field is not present. `_ bool, // presence` asks for that without reading it.
 
 A pointer says nothing about when a rule runs. A `*T` field read into a `T` parameter is its value,
 the zero value for nil, and a `T` result for a `*T` field is stored as a pointer: `(T, false)`
@@ -116,6 +116,7 @@ explains it.
 |---|---|
 | `// <path>` | the value at that path; the rule's own path is its field |
 | `// presence(<path>)`, `// presence` | whether that path (the rule's own field) is present |
+| `hasX bool`, without a comment | whether what parameter `x` reads is present |
 | `// b.X` | field `X` of the bundle |
 | `// env.NAME` | the environment variable `NAME`, a `string` |
 | `ctx` | the `context.Context` of the run |

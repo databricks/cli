@@ -380,6 +380,17 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			r.args[name.Name] = source
 		}
 	}
+	// hasX bool, without a comment, is the presence of what parameter x reads.
+	for _, p := range r.params {
+		rest, ok := strings.CutPrefix(p.name, "has")
+		if !ok || rest == "" || !unicode.IsUpper(rune(rest[0])) || p.typ != "bool" || r.args[p.name] != "" {
+			continue
+		}
+		base := strings.ToLower(rest[:1]) + rest[1:]
+		if source := r.args[base]; source != "" && !strings.HasPrefix(source, "b.") && !strings.HasPrefix(source, "env.") && !strings.HasPrefix(source, "presence") {
+			r.args[p.name] = "presence(" + source + ")"
+		}
+	}
 	if err := r.ownField(); err != nil {
 		return nil, err
 	}
@@ -456,7 +467,7 @@ func (r *rule) ownField() error {
 	// the first one is its presence.
 	for _, p := range params[1:] {
 		switch r.args[p.name] {
-		case "presence":
+		case "presence", "presence(" + source + ")":
 			r.ownPresence = p.name
 			delete(r.args, p.name)
 		case path:

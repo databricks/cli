@@ -733,7 +733,7 @@ func selectUsed(
 // artifacts keep their setting, and so does every artifact when the preset is off.
 func rewriteArtifactDynamicVersion(
 	dynamic bool, // artifacts.*.dynamic_version
-	hasDynamic bool, // presence
+	hasDynamic bool,
 	artifactType config.ArtifactType, // artifacts.*.type
 	preset bool, // presets.artifacts_dynamic_version
 ) (bool, bool) {
