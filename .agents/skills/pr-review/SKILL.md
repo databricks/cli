@@ -412,13 +412,15 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - Trace where each expected value comes from. Flag a value read from a
      file, state, plan or variable that the code under test wrote in the
      same run: the assertion then compares the code with itself, and
-     passes for any failure that leaves the same output.
+     passes whatever the code writes.
    - For such an assertion, break the code in a scratch copy and count how
      often it fires. When it never fires, ask for an expectation fixed in
      the test: a literal, a golden or an independent source.
-   - A golden line printed from a variable beside a call records what the
-     script printed, not what the call did. Assert what the call returns
-     or leaves behind.
+   - A golden line echoed from a variable beside a call, such as
+     `echo "deleted $name"` after `$CLI ... delete $name`, records what the
+     script printed, not what the call did. It still passes when the delete
+     fails, as long as the script goes on. Ask for the command's own
+     output, or for the resource to be listed again after the call.
    - One long script that walks many failure modes is hard to review:
      suggest splitting it by category, unless its sections share setup that
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
