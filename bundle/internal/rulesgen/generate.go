@@ -875,7 +875,7 @@ func (g *generator) sureToRun(c *node, effect string) (string, bool) {
 			conds = append(conds, expr+" == "+g.zero(c.target.typ))
 		case c.rule.kind == kindRewrite && c.rule.inPlace:
 			return "", false
-		case (c.rule.kind == kindCheck || c.rule.kind == kindRewrite) && c.rule.ownPresence == "":
+		case c.rule.kind == kindRewrite, c.rule.kind == kindCheck && c.rule.ownPresence == "":
 			if gate := g.presentExpr(c.target, expr, nil); gate != "true" {
 				conds = append(conds, gate)
 			}
@@ -989,11 +989,8 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 				line(w, "}")
 			}
 		} else {
-			// A rewrite runs on a present field, unless it asks for presence(<its field>).
-			gate := ""
-			if r.ownPresence == "" {
-				gate = g.presentExpr(n.target, target, loops)
-			}
+			// A rewrite runs on a present field only.
+			gate := g.presentExpr(n.target, target, loops)
 			if gate != "" && gate != "true" {
 				line(w, "if %s {", gate)
 			}

@@ -731,7 +731,7 @@ func selectUsed(
 
 // The artifacts_dynamic_version preset gives every whl artifact a dynamic version. The other
 // artifacts keep their setting, and so does every artifact when the preset is off.
-func rewriteArtifactDynamicVersion(
+func setArtifactDynamicVersion(
 	dynamic bool, // artifacts.*.dynamic_version
 	hasDynamic bool,
 	artifactType config.ArtifactType, // artifacts.*.type

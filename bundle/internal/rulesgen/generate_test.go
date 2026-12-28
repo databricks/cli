@@ -228,9 +228,9 @@ func TestGenerateErrors(t *testing.T) {
 			err:  "target is a presence: it is a bool",
 		},
 		{
-			name: "a presence of a field edited in place",
-			src:  "func rewriteX(\n\tcluster *compute.ClusterSpec, // resources.clusters.*\n\t_ bool, // presence\n) {\n\tcluster.NodeTypeId = \"\"\n}\n",
-			err:  "a rewrite in place runs on a set field only",
+			name: "a rewrite that asks for its own presence",
+			src:  "func rewriteX(\n\tname string, // bundle.name\n\thasName bool,\n) string {\n\tif hasName {\n\t\treturn name\n\t}\n\treturn \"x\"\n}\n",
+			err:  "a rewrite runs on a present field only: name it set... to run it always",
 		},
 		{
 			name: "a function and a field of one name",
@@ -379,34 +379,32 @@ func defaultFilePath(
 	assert.NotContains(t, string(src), "target()")
 }
 
-// A rewrite and a check run on a present field, one that is not the zero value. With presence, the
-// rule runs when the field is unset too.
+// A rewrite and a check run on a present field, one that is not the zero value; a set always runs.
 func TestRuleRunsOnAPresentField(t *testing.T) {
 	src, err := generateSource(t, ruleSrc("rewriteName", "name string", "bundle.name", "string", `return name + "x"`)+"\n"+
-		"func rewriteCluster(\n\tid string, // bundle.cluster_id\n\t_ bool, // presence\n) string {\n\treturn id + \"x\"\n}\n\n"+
+		"func setCluster(\n\tid string, // bundle.cluster_id\n) string {\n\treturn id + \"x\"\n}\n\n"+
 		ruleSrc("checkTarget", "target string", "bundle.target", "diag.Diagnostics", "return diag.Errorf(target)"))
 	require.NoError(t, err)
 	assert.Contains(t, src, `if r.Bundle.Name != "" {
 		r.Bundle.Name = rewriteName(r.Bundle.Name)`)
-	assert.Contains(t, src, "\n\tr.Bundle.ClusterId = rewriteCluster(r.Bundle.ClusterId, r.Bundle.ClusterId != \"\")")
+	assert.Contains(t, src, "\n\tr.Bundle.ClusterId = setCluster(r.Bundle.ClusterId)")
 	assert.Contains(t, src, `if r.Bundle.Target != "" {
 		if d := checkTarget(r.Bundle.Target); len(d) > 0 {`)
 }
 
-// hasX bool, without a comment, is the presence of what x reads: on the rule's own field it also
-// runs the rule when the field is unset.
+// hasX bool, without a comment, is the presence of what x reads.
 func TestHasParameterIsPresence(t *testing.T) {
-	src, err := generateSource(t, "func rewriteName(\n\tname string, // bundle.name\n\thasName bool,\n\ttarget string, // bundle.target\n\thasTarget bool,\n) string {\n\tif hasName && hasTarget {\n\t\treturn name\n\t}\n\treturn target\n}\n")
+	src, err := generateSource(t, "func setName(\n\tname string, // bundle.name\n\thasName bool,\n\ttarget string, // bundle.target\n\thasTarget bool,\n) string {\n\tif hasName && hasTarget {\n\t\treturn name\n\t}\n\treturn target\n}\n")
 	require.NoError(t, err)
-	assert.Contains(t, src, "\n\tr.Bundle.Name = rewriteName(r.Bundle.Name, r.Bundle.Name != \"\", r.Bundle.Target, r.Bundle.Target != \"\")")
+	assert.Contains(t, src, "\n\tr.Bundle.Name = setName(r.Bundle.Name, r.Bundle.Name != \"\", r.Bundle.Target, r.Bundle.Target != \"\")")
 }
 
 // A *T field read into a T is its value, false for nil; a T result for a *T field is stored as a
 // pointer, and (T, false) leaves it unset.
 func TestPointerFieldsAreValues(t *testing.T) {
-	src, err := generateSource(t, "func rewriteLock(\n\tenabled bool, // bundle.deployment.lock.enabled\n\thas bool, // presence\n\tskip bool, // experimental.skip_name_prefix_for_schema\n) (bool, bool) {\n\treturn enabled || skip, has\n}\n")
+	src, err := generateSource(t, "func setLock(\n\tenabled bool, // bundle.deployment.lock.enabled\n\thasEnabled bool,\n\tskip bool, // experimental.skip_name_prefix_for_schema\n) (bool, bool) {\n\treturn enabled || skip, hasEnabled\n}\n")
 	require.NoError(t, err)
-	assert.Contains(t, src, "rewriteLock(deref(r.Bundle.Deployment.Lock.Enabled), ")
+	assert.Contains(t, src, "setLock(deref(r.Bundle.Deployment.Lock.Enabled), ")
 	assert.Contains(t, src, "deref(argSkip))")
 	assert.Contains(t, src, "r.Bundle.Deployment.Lock.Enabled = new(v)")
 }
