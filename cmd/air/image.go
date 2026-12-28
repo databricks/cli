@@ -168,21 +168,15 @@ func formatImageSize(sizeBytes int64) string {
 // logCompressedImageSize prints the compressed size and layer count from the pushed manifest of the
 // given platform. The registry stores compressed layers; the local image store only knows the uncompressed size.
 func logCompressedImageSize(ctx context.Context, deps imagePushDeps, dockerPath, target, platform string) {
-	var manifest, errOut bytes.Buffer
-	if err := deps.runCommand(ctx, nil, &manifest, &errOut, dockerPath, "manifest", "inspect", "--verbose", target); err != nil {
-		detail, _, _ := strings.Cut(strings.TrimSpace(errOut.String()), "\n")
-		if detail == "" {
-			detail = err.Error()
+	var manifest bytes.Buffer
+	if err := deps.runCommand(ctx, nil, &manifest, io.Discard, dockerPath, "manifest", "inspect", "--verbose", target); err == nil {
+		if sizeBytes, layers, err := compressedImageSize(manifest.Bytes(), platform); err == nil {
+			cmdio.LogString(ctx, fmt.Sprintf("Compressed image size: %s (layers: %d).", formatImageSize(sizeBytes), layers))
+			return
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the compressed size of %s: %s", target, detail))
-		return
 	}
-	sizeBytes, layers, err := compressedImageSize(manifest.Bytes(), platform)
-	if err != nil {
-		cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the compressed size of %s: %v", target, err))
-		return
-	}
-	cmdio.LogString(ctx, fmt.Sprintf("Compressed image size: %s (layers: %d).", formatImageSize(sizeBytes), layers))
+	// Docker inspection and parsing errors can contain the entire manifest.
+	cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the compressed size of %s from the Docker manifest.", target))
 }
 
 type manifestLayers struct {

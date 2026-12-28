@@ -19,17 +19,23 @@ case "$1 $2" in
         exit 1
         ;;
       arm64) printf 'linux/arm64|7140000000|\n' ;;
-      bad-size) printf 'linux/amd64||\n' ;;
+      missing-local-size) printf 'linux/amd64||\n' ;;
       workdir) printf 'linux/amd64|7140000000|/app\n' ;;
       workdir-root) printf 'linux/amd64|7140000000|/\n' ;;
       *) printf 'linux/amd64|7140000000|\n' ;;
     esac
     ;;
   "manifest inspect")
-    if [ "$DOCKER_TEST_MODE" = bad-size ]; then
-      printf 'no such manifest: %s\n' "$4" >&2
-      exit 1
-    fi
+    case "$DOCKER_TEST_MODE" in
+      unsupported-manifest)
+        printf '%s\n' 'unsupported manifest format: { [123 34 115 105 122 101 34 58 49 125] }' >&2
+        exit 1
+        ;;
+      invalid-manifest-size)
+        printf '%s\n' '{"OCIManifest":{"layers":[{"size":"unknown"}]}}'
+        exit 0
+        ;;
+    esac
     printf '{"Descriptor":{"platform":{"architecture":"amd64","os":"linux"}},"OCIManifest":{"layers":[{"size":2900000000},{"size":240000000}]}}\n'
     ;;
   pull\ *)
