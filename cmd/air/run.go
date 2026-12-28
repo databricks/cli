@@ -16,6 +16,7 @@ import (
 
 	"github.com/databricks/cli/cmd/air/recap2026"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
@@ -455,6 +456,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOption {
 	ctx, cancel := context.WithTimeout(cmd.Context(), computeOptionsHelpTimeout)
 	defer cancel()
+	// Cobra runs help before command I/O is initialized. Bundle diagnostics
+	// still need an error writer if workspace resolution loads a bundle.
+	if !cmdio.HasIO(ctx) {
+		ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputText, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), "", ""))
+	}
 	cmd.SetContext(root.SkipPrompt(ctx))
 
 	if !cmdctx.HasWorkspaceClient(cmd.Context()) {
@@ -462,16 +468,18 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 			const workspaceWarning = "Warning: couldn't resolve a workspace to list available accelerator types."
 			switch {
 			case u2m.NeedsLogin(err):
-				login := "databricks auth login"
-				profile := cmdctx.ConfigUsed(cmd.Context()).Profile
-				if quoted, ok := shellquote.Arg(runtime.GOOS, profile); profile != "" && ok {
-					login += " --profile " + quoted
-				}
-				cmd.PrintErrf("%s To sign in, run `%s`.\n", workspaceWarning, login)
+				cmd.PrintErrf("%s To sign in, run `%s`.\n", workspaceWarning, acceleratorHelpLoginCommand(cmd.Context()))
 			case errors.Is(err, config.ErrCannotConfigureDefault):
 				cmd.PrintErrln(workspaceWarning, "Sign in with `databricks auth login` or select an authenticated profile with -p <profile>.")
-			case !errors.Is(err, root.ErrAlreadyPrinted):
-				cmd.PrintErrln(workspaceWarning, "Check your workspace profile or connection.")
+			case errors.Is(err, root.ErrAlreadyPrinted):
+				cmd.PrintErrln(workspaceWarning, "Check the bundle configuration errors above.")
+			default:
+				// The SDK wraps the cause with configuration details.
+				for cause := errors.Unwrap(err); cause != nil; cause = errors.Unwrap(err) {
+					err = cause
+				}
+				detail, _, _ := strings.Cut(err.Error(), "\n")
+				cmd.PrintErrln(workspaceWarning, truncate(stripControl(detail), 200))
 			}
 			return nil
 		}
@@ -487,6 +495,28 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 		return []computeOption{}
 	}
 	return options
+}
+
+func acceleratorHelpLoginCommand(ctx context.Context) string {
+	cfg := cmdctx.ConfigUsed(ctx)
+	if profile := cfg.Profile; profile != "" {
+		if quoted, ok := shellquote.Arg(runtime.GOOS, profile); ok {
+			return auth.BuildLoginCommand(ctx, quoted, nil)
+		}
+		return auth.BuildLoginCommand(ctx, "", nil)
+	}
+
+	args := auth.AuthArguments{
+		Host:         cfg.Host,
+		AccountID:    cfg.AccountID,
+		WorkspaceID:  cfg.WorkspaceID,
+		DiscoveryURL: cfg.DiscoveryURL,
+	}
+	arg, err := args.ToOAuthArgument()
+	if err != nil {
+		return auth.BuildLoginCommand(ctx, "", nil)
+	}
+	return auth.BuildLoginCommand(ctx, "", arg)
 }
 
 func airLogsCommand(profile, runID string) string {
