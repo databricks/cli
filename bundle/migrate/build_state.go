@@ -213,7 +213,7 @@ func BuildStateFromTF(
 		// Before references are resolved and id fields reconciled: only the config's own text is
 		// escaped, and a value copied from terraform's state or another resource must stay as is.
 		if err := direct.UnescapeRefs(sv.Value); err != nil {
-			return warningsSeen, fmt.Errorf("%s: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: %w", key, err)
 		}
 
 		// Collect all field paths that need resolution (avoid modifying map during iteration).
