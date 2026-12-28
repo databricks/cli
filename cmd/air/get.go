@@ -70,6 +70,8 @@ type getData struct {
 	User            *string `json:"user"`
 	AcceleratorType *string `json:"accelerator_type"`
 	NumAccelerators *int    `json:"num_accelerators"`
+	// UnityCatalogImage is the image reference configured on the selected task.
+	UnityCatalogImage string `json:"unity_catalog_image,omitempty"`
 	// PriorityClass is omitted rather than null when unset; only GPU Pool runs carry one.
 	PriorityClass *string `json:"priority_class,omitempty"`
 	// EnvironmentVersion and BaseEnvironment come from the run's serverless
@@ -372,14 +374,15 @@ func taskView(run *jobs.Run, key string) (*jobs.Run, getData, error) {
 	return selected, data, nil
 }
 
-// enrichFromAiRuntimeTask fills the config path, experiment, and accelerators
-// from the run's ai_runtime_task. Best-effort: empty fields leave the existing
-// "N/A" fallbacks in place.
+// enrichFromAiRuntimeTask fills the config path, experiment, accelerators, and
+// optional image reference from the run's ai_runtime_task. The experiment and
+// accelerator fields keep their "N/A" fallbacks when empty.
 func enrichFromAiRuntimeTask(run *jobs.Run, data *getData) {
 	task := aiRuntimeTaskOf(run)
 	if task == nil {
 		return
 	}
+	data.UnityCatalogImage = task.UnityCatalogImagePath
 	if len(task.Deployments) > 0 {
 		d := task.Deployments[0]
 		if d.CommandPath != "" {
