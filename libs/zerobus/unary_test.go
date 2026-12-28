@@ -133,7 +133,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantErrorContains: []string{"0 of 3 batches written", "failed: batch 1 (15), batch 2 (15), batch 3 (15)"},
 		},
 		{
-			name: "all 17 failures including a retryable token failure",
+			name: "a token 17 then a service 17 stop before batch 3",
 			batches: [][][]byte{
 				{[]byte("1")},
 				{[]byte("2")},
