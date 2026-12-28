@@ -55,6 +55,14 @@ containers:
 	assert.NotContains(t, err.Error(), "containers[0].command is required")
 }
 
+func TestLoadDryRunConfigSharesHeadingForDuplicateAndUnknownKeys(t *testing.T) {
+	config := minimalConfig + "experiment_name: duplicate\nunknown_key: true\n"
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.ErrorContains(t, err, "unknown_key")
+	assert.ErrorContains(t, err, "already defined")
+	assert.Equal(t, 1, strings.Count(err.Error(), "invalid config"))
+}
+
 func TestLoadDryRunConfigReportsStrictMergeAndTypeErrors(t *testing.T) {
 	const config = `
 experiment_name: my-run

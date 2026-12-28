@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -19,34 +20,29 @@ func finishDryRunConfigLoad(path string, document *yaml.Node, validationYAML []b
 	unavailable := map[string]bool{}
 	problems := unknownConfigFields(root, schema, schema.path, nil, runCommandPath, "", unavailable)
 
-	var cfg *runConfig
-	var decodeErr error
-	if len(problems) == 0 {
-		cfg, decodeErr = decodeRunConfigReader(bytes.NewReader(validationYAML), path)
-	} else {
-		// The schema already reports unknown keys. Decode the known values to
-		// find additional errors without treating this config as valid.
-		cfg = new(runConfig)
-		decodeErr = yaml.Unmarshal(validationYAML, cfg)
-		if decodeErr != nil {
-			decodeErr = fmt.Errorf("invalid config %s: %w", path, decodeErr)
-		}
-	}
+	// The schema walk already reports unknown keys, so ignore them during
+	// decoding when it found any. The config still fails validation.
+	strict := len(problems) == 0
+	decoder := yaml.NewDecoder(bytes.NewReader(validationYAML))
+	decoder.KnownFields(strict)
+	cfg := new(runConfig)
+	decodeErr := decoder.Decode(cfg)
+
 	if decodeErr != nil {
 		if hasOverrides {
 			// Reparse the same serialization the full decoder sees. An override
 			// can change how YAML resolves a scalar's type.
 			var effective yaml.Node
 			if err := yaml.Unmarshal(validationYAML, &effective); err != nil || len(effective.Content) == 0 {
-				return nil, errors.Join(configProblemsError(path, problems), decodeErr)
+				return nil, dryRunDecodeError(path, problems, decodeErr, !hasOverrides)
 			}
 			root = effective.Content[0]
 		}
 		cfg = new(runConfig)
-		opts := yaml.Options(yaml.WithV3Defaults(), yaml.WithKnownFields(len(problems) == 0))
+		opts := yaml.Options(yaml.WithV3Defaults(), yaml.WithKnownFields(strict))
 		decodeProblems := recoverDryRunFields(root, cfg, schema, "", unavailable, opts, !hasOverrides)
 		if len(decodeProblems) == 0 {
-			return nil, errors.Join(configProblemsError(path, problems), decodeErr)
+			return nil, dryRunDecodeError(path, problems, decodeErr, !hasOverrides)
 		}
 		problems = append(problems, decodeProblems...)
 	}
@@ -68,6 +64,14 @@ func finishDryRunConfigLoad(path string, document *yaml.Node, validationYAML []b
 		return nil, configProblemsError(path, problems)
 	}
 	return finalizeRunConfig(path, document, cfg)
+}
+
+func dryRunDecodeError(path string, problems []string, err error, keepLines bool) error {
+	err = dropLines(keepLines, err)
+	if len(problems) == 0 {
+		return fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	return configProblemsError(path, append(problems, err.Error()))
 }
 
 // recoverDryRunFields decodes fields independently so an unreadable field does
@@ -111,6 +115,19 @@ func recoverDryRunFields(root *yaml.Node, dst any, schema configField, prefix st
 		path := prefix + name
 		unavailable[path] = true
 		if loadErrors, ok := errors.AsType[*yaml.LoadErrors](err); ok {
+			node := root.Content[i+1]
+			// For a single scalar type error the schema can explain what to
+			// enter. Keep decoder diagnostics for aliases and compound fields.
+			if len(loadErrors.Errors) == 1 && node.Kind == yaml.ScalarNode {
+				if messages := valueProblems(node, child, []string{path}); len(messages) == 1 {
+					message := messages[0]
+					if !keepLines {
+						message = strings.TrimPrefix(message, fmt.Sprintf("line %d: ", node.Line))
+					}
+					problems = append(problems, message)
+					continue
+				}
+			}
 			for _, issue := range loadErrors.Errors {
 				message := fmt.Sprintf("%s: %s", path, issue.Message)
 				if keepLines && issue.Mark.Line > 0 {

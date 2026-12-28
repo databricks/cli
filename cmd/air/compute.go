@@ -142,6 +142,8 @@ func (c *computeConfig) checkFields(unavailable map[string]bool, report func(err
 		case err != nil:
 			return nodeCount, report(fmt.Errorf("compute.priority_class: %w", err))
 		case !unavailable[poolField] && c.AcceleratorPoolID == nil:
+			// A priority class only ranks pending work within a pool, so it requires
+			// one.
 			return nodeCount, report(errors.New("compute.priority_class requires compute.accelerator_pool_id — priority applies only within a GPU Pool"))
 		default:
 			*c.PriorityClass = string(p)

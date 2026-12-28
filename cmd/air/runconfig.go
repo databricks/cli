@@ -216,7 +216,8 @@ func (c *runConfig) checkFields(sshSession bool, unavailable map[string]bool, re
 			return
 		}
 	}
-	// Check SSH-only constraints before the ranges for fields SSH refuses.
+	// Before the range checks below, so an air ssh config gets the refusal rather than a range
+	// error for a field it can't use at all.
 	if sshSession {
 		if err := refuseSSHRunFields(c); err != nil && !report(err) {
 			return
@@ -271,6 +272,8 @@ func (c *runConfig) checkFields(sshSession bool, unavailable map[string]bool, re
 		switch c.EnvVariablesDelivery {
 		case "", envDeliverySidecar:
 		case envDeliveryJobsAPI:
+			// Jobs-API delivery carries limits the sidecar path does not have; checking
+			// here rejects it for --dry-run too.
 			if !unavailable["env_variables"] {
 				if err := validateInlineEnvVariables(c.EnvVariables); err != nil && !report(err) {
 					return

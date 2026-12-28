@@ -198,7 +198,7 @@ Override: changing compute.num_accelerators from 1 to invalid
 Override: changing compute.accelerator_type from GPU_1xH100 to INVALID
 Override: setting timeout_minutes to 0
 Error: invalid config valid.yaml:
-  compute.num_accelerators: cannot construct !!str `invalid` into int
+  compute.num_accelerators: "invalid" is not a whole number
   compute.accelerator_type: "INVALID" is not a recognized accelerator type. Run 'databricks air run -h config.compute' to see the types available in your workspace
   timeout_minutes must be >= 1, got 0
 
