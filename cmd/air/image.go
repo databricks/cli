@@ -198,6 +198,8 @@ func (s *manifestInspectStderr) reason() string {
 	firstLine, _, _ := bytes.Cut(bytes.TrimSpace(s.prefix), []byte("\n"))
 	line := strings.ToLower(string(firstLine))
 	switch {
+	case len(s.prefix) == 0:
+		return ""
 	case strings.Contains(line, "unsupported manifest"):
 		return " (unsupported manifest)"
 	case strings.Contains(line, "no such manifest"), strings.Contains(line, "manifest unknown"):
@@ -209,7 +211,7 @@ func (s *manifestInspectStderr) reason() string {
 		strings.Contains(line, "no such host"):
 		return " (could not reach the registry)"
 	default:
-		return ""
+		return " (unclassified Docker stderr)"
 	}
 }
 
