@@ -67,7 +67,7 @@ presets, `resources.go` for the other rules of resources.
 | `rewrite…` | when the field is present | `T`, or `T, bool` (false: not set), or `T, diag.Diagnostics`; none, to edit the field in place through a pointer |
 | `set…` | always, present or not (`value` is then the zero value) | as for a rewrite |
 | `check…` | when the field is present | `diag.Diagnostics` |
-| `//spec:output <Bundle field> [<path>]` | once, or for each entry of the path; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
+| `//spec:output <Bundle field>` | once; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
 
 A default, a rewrite or a set names the field it writes in the comment after its result, on a line
 of its own. A parameter with the same path is the field's value before the rule: a rewrite or a set

@@ -345,15 +345,9 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			}
 			r.sync = true
 		case kindOutput:
-			// An output may name a path after its field: it is computed for each entry there.
-			var paths string
-			r.output, paths, _ = strings.Cut(rest, " ")
-			if paths = strings.TrimSpace(paths); paths != "" {
-				targets, err := expandAlternatives(paths)
-				if err != nil {
-					return nil, r.errorf("%v", err)
-				}
-				r.targets = targets
+			r.output = rest
+			if r.output == "" || strings.Contains(r.output, " ") {
+				return nil, r.errorf("//spec:output takes the field of bundle.Bundle it sets, and nothing else")
 			}
 		}
 	}
