@@ -652,6 +652,33 @@ func rewriteWorkspacePath(
 	return withWorkspacePrefix(configured)
 }
 
+// /Volumes holds files, not a workspace: only workspace.artifact_path may be there. A root path
+// there is reported alone, as the paths below it are there with it.
+func checkRootPathOnVolume(
+	rootPath string, // workspace.root_path
+) diag.Diagnostics {
+	return volumePathError("root_path", rootPath)
+}
+
+func checkWorkspacePathOnVolume(
+	workspacePath string, // workspace.{file_path, state_path, resource_path}
+	key string,
+	rootPath string, // workspace.root_path
+) diag.Diagnostics {
+	if strings.HasPrefix(rootPath, "/Volumes/") {
+		return nil
+	}
+	return volumePathError(key, workspacePath)
+}
+
+func volumePathError(key, p string) diag.Diagnostics {
+	if !strings.HasPrefix(p, "/Volumes/") {
+		return nil
+	}
+	return failure(fmt.Sprintf("workspace.%s %s starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", key, p),
+		"For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace")
+}
+
 func withWorkspacePrefix(p string) string {
 	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "/Workspace/") || strings.HasPrefix(p, "/Volumes/") {
 		return p

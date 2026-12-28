@@ -5,10 +5,12 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // Without an instance pool, the driver pool is cleared: the driver uses a pool only with the workers.
@@ -110,4 +112,33 @@ func TestOverrideTaskCompute(t *testing.T) {
 
 	assert.Empty(t, clusterOverride(t.Context(), "new", "from-env", config.Production))
 	assert.Equal(t, "from-env", clusterOverride(cmdio.MockDiscard(t.Context()), "new", "from-env", config.Development))
+}
+
+// A policy document written as inline YAML becomes JSON; a string stays as it is, and another kind
+// of value is an error.
+func TestRewritePolicyDocument(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		value   any
+		want    any
+		wantErr string
+	}{
+		{name: "inline map", value: map[string]any{"spark_version": map[string]any{"type": "fixed", "value": "13.3.x"}}, want: `{"spark_version":{"type":"fixed","value":"13.3.x"}}`},
+		// A number stays a JSON number (30, not "30").
+		{name: "inline map with a number", value: map[string]any{"autotermination_minutes": map[string]any{"type": "fixed", "value": 30}}, want: `{"autotermination_minutes":{"type":"fixed","value":30}}`},
+		{name: "string", value: `{"spark_version":{"type":"fixed"}}`, want: `{"spark_version":{"type":"fixed"}}`},
+		{name: "sequence", value: []any{"a", "b"}, wantErr: "definition must be a string or map, got sequence"},
+		{name: "bool", value: true, wantErr: "definition must be a string or map, got bool"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, diags := rewritePolicyDocument(tc.value, "definition", structpath.MustParsePath("resources.cluster_policies.pol.definition"))
+			if tc.wantErr != "" {
+				require.Len(t, diags, 1)
+				assert.Equal(t, tc.wantErr, diags[0].Summary)
+				return
+			}
+			require.Empty(t, diags)
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }

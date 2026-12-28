@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -467,4 +468,58 @@ func setLegacyPipelineOwner(
 		UserName:             runAs.UserName,
 	})
 	return owned, append(sources, nil)
+}
+
+// A policy document may be written as inline YAML: it is sent as JSON.
+func rewritePolicyDocument(
+	document any, // resources.cluster_policies.*.{definition, policy_family_definition_overrides}
+	key string,
+	path *structpath.PathNode,
+) (
+	inlined any, // resources.cluster_policies.*.{definition, policy_family_definition_overrides}
+	diags diag.Diagnostics,
+) {
+	s, ok, kind, err := InlineJSON(document)
+	switch {
+	case err != nil:
+		return document, diag.Errorf("failed to marshal inline %s: %v", key, err)
+	case kind != "":
+		d := failure(fmt.Sprintf("%s must be a string or map, got %s", key, kind), "")
+		d[0].Paths = []*structpath.PathNode{path}
+		return document, d
+	case ok:
+		return s, nil
+	}
+	return document, nil
+}
+
+// A lifecycle.depends_on entry names another resource of the bundle. The errors are in the order
+// of their paths.
+func checkLifecycleDependsOn(
+	all config.Resources, // resources
+) diag.Diagnostics {
+	var diags diag.Diagnostics
+	for _, group := range all.AllResources() {
+		for key, resource := range group.Resources {
+			if reflect.ValueOf(resource).IsNil() {
+				continue
+			}
+			self := "resources." + group.Description.PluralName + "." + key
+			for i, dep := range resource.GetLifecycle().GetDependsOn() {
+				target, err := all.ResolveDependsOn(dep.Resource)
+				if err == nil && target == self {
+					err = fmt.Errorf("resource %q cannot depend on itself", dep.Resource)
+				}
+				if err != nil {
+					d := failure("invalid lifecycle.depends_on: "+err.Error(), "")
+					d[0].Paths = []*structpath.PathNode{structpath.NewPath(nil, "resources", group.Description.PluralName, key, "lifecycle", "depends_on", i, "resource")}
+					diags = diags.Extend(d)
+				}
+			}
+		}
+	}
+	slices.SortStableFunc(diags, func(a, b diag.Diagnostic) int {
+		return cmp.Compare(a.Paths[0].String(), b.Paths[0].String())
+	})
+	return diags
 }

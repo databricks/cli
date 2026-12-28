@@ -501,7 +501,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check checkEngineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		diags = diags.Extend(checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
+		diags = diags.Extend(located(r, checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine)))
 		if diags.HasError() {
 			return diags
 		}
@@ -620,7 +620,7 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		diags = diags.Extend(checkGit(argGitDetails))
+		diags = diags.Extend(located(r, checkGit(argGitDetails)))
 	}
 	if diags.HasError() {
 		return diags
@@ -858,8 +858,28 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
+	// check bundle.mode: checkTargetMode
+	if r.Bundle.Mode != "" {
+		if d := checkTargetMode(r.Bundle.Mode); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "mode"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check bundle.mode: checkDevelopmentMode
+	if r.Bundle.Mode != "" {
+		if d := checkDevelopmentMode(r.Bundle.Mode, r.Presets, r.Workspace, r.Workspace.CurrentUser); len(d) > 0 {
+			diags = diags.Extend(placeAtEffective(r, structpath.NewPath(nil, "bundle", "mode"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
 	// check checkClusterIDEnvIgnored
-	diags = diags.Extend(checkClusterIDEnvIgnored(env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode))
+	diags = diags.Extend(located(r, checkClusterIDEnvIgnored(env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode)))
 	if diags.HasError() {
 		return diags
 	}
@@ -900,6 +920,40 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			if d := checkLegacyRunAs(deref(argLegacy), r.RunAs != nil); len(d) > 0 {
 				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "experimental", "use_legacy_run_as"), d))
 			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check workspace.root_path: checkRootPathOnVolume
+	if r.Workspace.RootPath != "" {
+		if d := checkRootPathOnVolume(r.Workspace.RootPath); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "root_path"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check workspace.file_path: checkWorkspacePathOnVolume
+	if r.Workspace.FilePath != "" {
+		if d := checkWorkspacePathOnVolume(r.Workspace.FilePath, "file_path", r.Workspace.RootPath); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "file_path"), d))
+		}
+	}
+
+	// check workspace.state_path: checkWorkspacePathOnVolume
+	if r.Workspace.StatePath != "" {
+		if d := checkWorkspacePathOnVolume(r.Workspace.StatePath, "state_path", r.Workspace.RootPath); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "state_path"), d))
+		}
+	}
+
+	// check workspace.resource_path: checkWorkspacePathOnVolume
+	if r.Workspace.ResourcePath != "" {
+		if d := checkWorkspacePathOnVolume(r.Workspace.ResourcePath, "resource_path", r.Workspace.RootPath); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "resource_path"), d))
 		}
 	}
 	if diags.HasError() {
@@ -997,6 +1051,38 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 		if e0.CreateServingEndpoint.Config != nil {
 			rewriteServedModelsToEntities(e0.CreateServingEndpoint.Config)
+		}
+	}
+
+	// rewrite resources.cluster_policies.*.definition: rewritePolicyDocument
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
+		e0 := r.Resources.ClusterPolicies[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.Definition != nil {
+			v, d := rewritePolicyDocument(e0.Definition, k0, structpath.NewPath(nil, "resources", "cluster_policies", k0, "definition"))
+			diags = diags.Extend(located(r, d))
+			if d.HasError() {
+				return diags
+			}
+			e0.Definition = v
+		}
+	}
+
+	// rewrite resources.cluster_policies.*.policy_family_definition_overrides: rewritePolicyDocument
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
+		e0 := r.Resources.ClusterPolicies[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.PolicyFamilyDefinitionOverrides != nil {
+			v, d := rewritePolicyDocument(e0.PolicyFamilyDefinitionOverrides, k0, structpath.NewPath(nil, "resources", "cluster_policies", k0, "policy_family_definition_overrides"))
+			diags = diags.Extend(located(r, d))
+			if d.HasError() {
+				return diags
+			}
+			e0.PolicyFamilyDefinitionOverrides = v
 		}
 	}
 	return diags
@@ -1475,6 +1561,16 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
+
+	// check bundle.mode: checkProductionMode
+	if r.Bundle.Mode != "" {
+		if d := checkProductionMode(r.Bundle.Mode, b.Target, r.Workspace.CurrentUser, r.Resources); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "mode"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
 
 	// check resources.pipelines.*.development: deprecated
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
@@ -2109,6 +2205,14 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "zero_ops_agents", k0, "run_as"), d))
 		}
 	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources: checkLifecycleDependsOn
+	if d := checkLifecycleDependsOn(r.Resources); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources"), d))
+	}
 	return diags
 }
 
@@ -2162,7 +2266,7 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(diag.FromErr(err))
 			return diags
 		}
-		diags = diags.Extend(checkGit(argGitDetails))
+		diags = diags.Extend(located(r, checkGit(argGitDetails)))
 	}
 	if diags.HasError() {
 		return diags
@@ -2225,7 +2329,7 @@ func EngineEnv(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check checkEngineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		diags = diags.Extend(checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
+		diags = diags.Extend(located(r, checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine)))
 	}
 	return diags
 }
@@ -2261,7 +2365,7 @@ func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// check checkEngineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
-		diags = diags.Extend(checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine))
+		diags = diags.Extend(located(r, checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine)))
 	}
 	return diags
 }

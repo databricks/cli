@@ -1,15 +1,15 @@
-package resourcemutator
+package rules
 
 import (
 	"encoding/json"
 	"reflect"
 )
 
-// inlineJSON converts the value of a field that holds a JSON document as a string but
+// InlineJSON converts the value of a field that holds a JSON document as a string but
 // may be authored as inline YAML. It returns the JSON encoding of an inline map and
 // true; false if v is not set or already a string; and the kind of v (as reported in
 // diagnostics) if it is neither.
-func inlineJSON(v any) (string, bool, string, error) {
+func InlineJSON(v any) (string, bool, string, error) {
 	if v == nil {
 		return "", false, "", nil
 	}

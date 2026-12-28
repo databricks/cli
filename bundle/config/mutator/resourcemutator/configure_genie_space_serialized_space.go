@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/databricks/cli/bundle/config/rules"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/diag"
@@ -81,7 +83,7 @@ func (c configureGenieSpaceSerializedSpace) Apply(_ context.Context, b *bundle.B
 		// round-trip decodes them as `float64`, and structdiff reports
 		// false drift on every plan. A top-level sequence would be valid JSON
 		// but is meaningless for a genie space, so it is rejected.
-		s, ok, kind, err := inlineJSON(g.SerializedSpace)
+		s, ok, kind, err := rules.InlineJSON(g.SerializedSpace)
 		if err != nil {
 			return diags.Extend(diag.FromErr(fmt.Errorf("failed to marshal inline serialized_space: %w", err)))
 		}

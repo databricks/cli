@@ -80,9 +80,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// resources.
 		bundle.RulesStep("rules.Resolved", rules.Resolved),
 
-		// Check for invalid use of /Volumes in workspace paths
-		validate.ValidateVolumePath(),
-
 		// Reads (typed): b.SyncRoot (checks if bundle root is in /Workspace/)
 		// Updates (typed): b.SyncRoot (replaces with extension-aware path when running on Databricks Runtime)
 		// Configure use of WSFS for reads if the CLI is running on Databricks.
@@ -154,10 +151,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reject invalid job_runs.lifecycle.triggers (empty, false, prevent_destroy).
 		mutator.ValidateJobRunTriggers(),
 
-		// Reads (dynamic): resources.*.*.lifecycle.depends_on
-		// Rejects entries that point to a missing or ambiguous resource, or to the resource itself.
-		validate.LifecycleDependsOn(),
-
 		// Reads (dynamic): * (strings) (searches for ${resources.*} references)
 		// Errors when a cross-resource reference points to a Terraform-only field
 		// with no DABs equivalent.
@@ -191,8 +184,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.apps.*.source_code_path, resources.apps.*.config (checks for duplicate source code paths and deprecated config sections)
 		// Validates app configurations by detecting duplicate source code paths and warning about deprecated config sections
 		apps.Validate(),
-
-		resourcemutator.ValidateTargetMode(),
 
 		// Annotate resources with "deployment" metadata.
 		//

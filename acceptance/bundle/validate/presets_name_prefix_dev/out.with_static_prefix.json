@@ -25,40 +25,25 @@
   "resources": {
     "jobs": {
       "job1": {
-        "max_concurrent_runs": 4,
-        "name": "prefixjob1",
-        "queue": {
-          "enabled": true
-        },
-        "tags": {
-          "dev": "[USERNAME]"
-        }
+        "name": "job1"
       }
     },
     "models": {
       "model1": {
-        "name": "prefixmodel 1",
-        "tags": [
-          {
-            "key": "dev",
-            "value": "[USERNAME]"
-          }
-        ]
+        "name": "model 1"
       }
     },
     "schemas": {
       "schema1": {
         "catalog_name": "mycatalog",
-        "name": "prefixschema1"
+        "name": "schema1"
       }
     },
     "volumes": {
       "volume1": {
         "catalog_name": "catalog1",
         "name": "volume1",
-        "schema_name": "schema1",
-        "volume_path": "/Volumes/catalog1/schema1/volume1",
-        "volume_type": "MANAGED"
+        "schema_name": "schema1"
       }
     }
   },

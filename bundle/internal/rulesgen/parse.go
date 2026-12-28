@@ -78,9 +78,10 @@ type rule struct {
 	disable []string
 	// sync: an effect that runs on the goroutine of the rules.
 	sync bool
-	// exact: the diagnostics get the locations of their own path only, not of the nearest field
-	// above it that has some (//spec:locations exact).
-	exact bool
+	// locations: how a check's diagnostics are located (//spec:locations): "exact", the locations
+	// of their own path only, not of the nearest field above it that has some; "effective", only the
+	// location of the value that is in effect, not those of the definitions it overrides.
+	locations string
 }
 
 // candidate is a function without a kind directive: a let or an effect if a rule names it.
@@ -289,10 +290,10 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 		kind, rest, _ := strings.Cut(directive, " ")
 		rest = strings.TrimSpace(rest)
 		if kind == "locations" {
-			if rest != "exact" {
-				return nil, r.errorf("//spec:locations takes exact")
+			if rest != "exact" && rest != "effective" {
+				return nil, r.errorf("//spec:locations takes exact or effective")
 			}
-			r.exact = true
+			r.locations = rest
 			continue
 		}
 		if kind == "disable" {
