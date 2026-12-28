@@ -31,7 +31,7 @@ json.resources.schemas.my_schema.name = "my_user_qc";
 
 === name_prefix: ${workspace.current_user.short_name}_
 
->>> [CLI] bundle validate -o json -t short_name
+>>> [CLI] bundle validate -o json -t short_name | names
 json.resources.jobs.my_job.name = "[USERNAME]_qc";
 json.resources.model_serving_endpoints.my_endpoint.name = "[USERNAME]qc";
 json.resources.registered_models.my_model.name = "[USERNAME]qc";

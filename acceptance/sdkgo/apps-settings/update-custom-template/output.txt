@@ -1,0 +1,71 @@
+
+>>> [CLI] apps-settings update-custom-template dashboard --json "{
+    "name": "dashboard",
+    "description": "Updated dashboard",
+    "git_repo": "https://git.example.test/team/apps",
+    "path": "templates/reports",
+    "git_provider": "gitHub",
+    "manifest": {"name": "reports", "version": 1}
+}"
+{
+  "creator": "[USERNAME]",
+  "description": "Updated dashboard",
+  "git_provider": "gitHub",
+  "git_repo": "https://git.example.test/team/apps",
+  "manifest": {
+    "name": "reports",
+    "version": 1
+  },
+  "name": "dashboard",
+  "path": "templates/reports"
+}
+
+=== Stored template
+{
+  "name": "dashboard",
+  "description": "Updated dashboard",
+  "path": "templates/reports"
+}
+
+=== The template name is immutable
+
+>>> musterr [CLI] apps-settings update-custom-template dashboard \
+    --json '{"name":"other"}'
+Error: The template name cannot be changed.
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps-settings
+{
+  "method": "PUT",
+  "path": "/api/2.0/apps-settings/templates/dashboard",
+  "body": {
+    "description": "Updated dashboard",
+    "git_provider": "gitHub",
+    "git_repo": "https://git.example.test/team/apps",
+    "manifest": {
+      "name": "reports",
+      "version": 1
+    },
+    "name": "dashboard",
+    "path": "templates/reports"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps-settings/templates/dashboard"
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/apps-settings/templates/dashboard",
+  "body": {
+    "git_provider": "",
+    "git_repo": "",
+    "manifest": {
+      "name": "",
+      "version": 0
+    },
+    "name": "other",
+    "path": ""
+  }
+}

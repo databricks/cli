@@ -1,0 +1,2 @@
+# Keep the SDK name visible in the debug log.
+EnvRepl.DATABRICKS_CLI_GO_SDK = false

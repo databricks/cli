@@ -1,0 +1,1 @@
+Badness = "The positional form can never succeed: DATABASE_MAPPINGS is a list, and the generated command reads it with fmt.Sscan, which cannot scan into a list, so any value fails with 'invalid DATABASE_MAPPINGS'. The usage line and help still list it as a positional argument. It should be taken from --json only, or parsed as JSON."

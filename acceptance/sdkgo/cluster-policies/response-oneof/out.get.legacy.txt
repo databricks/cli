@@ -1,5 +1,5 @@
 
->>> [CLI] cluster-policies get [UUID] -o json
+>>> "[CLI] cluster-policies get [UUID] -o json" 9>&2
 {
   "created_at_timestamp": [UNIX_TIME_MILLIS],
   "creator_user_name": "[USERNAME]",

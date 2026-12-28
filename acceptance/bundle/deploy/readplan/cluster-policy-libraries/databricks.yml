@@ -8,8 +8,8 @@ resources:
       spark_version: 15.4.x-scala2.12
       node_type_id: Standard_DS3_v2
       num_workers: 1
-      # With a policy, the plan treats values the backend adds beyond the config as
-      # remote additions rather than drift.
+      # With a policy, the plan treats libraries the backend adds beyond the config as
+      # remote additions rather than drift: the policy may have installed them.
       policy_id: "0000000000000000"
       libraries:
         - whl: ./dist/*.whl

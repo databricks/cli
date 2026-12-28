@@ -1,0 +1,12 @@
+create_table_monitor
+create_refresh
+$CLI data-quality cancel-refresh table "$TABLE_ID" "$REFRESH_ID" > LOG.cancel
+create_refresh
+rm -f "$OUT_REQUESTS"
+
+trace $CLI data-quality list-refresh table "$TABLE_ID"
+trace $CLI data-quality list-refresh table "$TABLE_ID" --page-size 1 -o json
+trace musterr $CLI data-quality list-refresh table "$TABLE_ID" --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //data-quality

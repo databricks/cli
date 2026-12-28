@@ -1,0 +1,5 @@
+# A PAT is an auth type without an OAuth token.
+setup_empty_home
+export DATABRICKS_TOKEN=dapi-test
+
+trace musterr $CLI auth token --experimental-all-auth-types

@@ -133,7 +133,7 @@ func (s *FakeWorkspace) CreateDeployment(req Request) Response {
 				"a deployment already exists under "+dep.InitialParentPath)
 		}
 	} else {
-		objectID = nextTreenodeID()
+		objectID = s.nextTreenodeID()
 		s.files[nodePath] = FileEntry{
 			Info: workspace.ObjectInfo{
 				// The service registers its own node type, which get-status reports back;
@@ -400,7 +400,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	version.Name = "deployments/" + deploymentID + "/versions/" + versionID
 	version.VersionId = versionID
 	version.Status = bundledeployments.VersionStatusVersionStatusInProgress
-	version.CreateTime = sdktime.New(time.Unix(0, nowNano()).UTC())
+	version.CreateTime = sdktime.New(time.Unix(0, s.nowNano()).UTC())
 	d.Versions[versionID] = &version
 
 	// The deployment's git provenance is derived from the version that carried it; the rest of
@@ -576,9 +576,7 @@ func checkOperationUpdate(existing *bundledeployments.Operation, u dmsOperationU
 		return dmsInvalidArgument("error_message is only allowed when status is OPERATION_STATUS_FAILED"), false
 	}
 
-	// A failure may leave no state only where nothing is left to describe: a create that never
-	// landed, or a recreate whose delete already went through.
-	if failed && after.State == "" && leavesLiveResource(after.ActionType) {
+	if u.update["state"] && failed && after.State == "" && leavesLiveResource(after.ActionType) {
 		return dmsInvalidArgument("state is required for a " + string(after.ActionType) +
 			" operation, because it acts on a resource that already exists and cannot destroy it, even when it fails"), false
 	}

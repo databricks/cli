@@ -1,5 +1,5 @@
 
->>> [CLI] schemas update mycatalog.myschema --comment updated --enable-predictive-optimization DISABLE
+>>> [CLI] schemas update mycatalog.myschema --comment "updated" --enable-predictive-optimization DISABLE
 {
   "browse_only": false,
   "catalog_name": "mycatalog",
@@ -8,9 +8,7 @@
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
   "effective_predictive_optimization_flag": {
-    "inherited_from_name": "[METASTORE_NAME]",
-    "inherited_from_type": "METASTORE",
-    "value": "ENABLE"
+    "value": "DISABLE"
   },
   "enable_predictive_optimization": "DISABLE",
   "full_name": "mycatalog.myschema",
@@ -22,7 +20,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] schemas update mycatalog.myschema --json {"comment": "from json", "properties": {"k": "v"}} --new-name renamed
+>>> [CLI] schemas update mycatalog.myschema --json '{"comment": "from json", "properties": {"k": "v"}}' --new-name renamed
 {
   "browse_only": false,
   "catalog_name": "mycatalog",
@@ -31,9 +29,7 @@
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
   "effective_predictive_optimization_flag": {
-    "inherited_from_name": "[METASTORE_NAME]",
-    "inherited_from_type": "METASTORE",
-    "value": "ENABLE"
+    "value": "DISABLE"
   },
   "enable_predictive_optimization": "DISABLE",
   "full_name": "mycatalog.renamed",

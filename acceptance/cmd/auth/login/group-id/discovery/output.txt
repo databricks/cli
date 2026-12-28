@@ -1,0 +1,18 @@
+
+=== Discovery forwards the group in the nested authorization request
+
+>>> [CLI] auth login --profile discovered --group-id ' 42 ' --scopes identity
+Opening login.databricks.com in your browser...
+Profile discovered was successfully saved
+
+>>> [CLI] auth token --profile discovered -o text
+oauth-assumed-group:42
+
+=== Profile-only login retains the discovered group and scopes
+
+>>> [CLI] auth login --profile discovered
+Profile discovered was successfully saved
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access identity","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access identity","resource":null,"client_id":"databricks-cli"}}

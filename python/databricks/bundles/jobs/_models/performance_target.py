@@ -12,9 +12,10 @@ class PerformanceTarget(Enum):
     """
 
     PERFORMANCE_OPTIMIZED = "PERFORMANCE_OPTIMIZED"
+    COST_OPTIMIZED = "COST_OPTIMIZED"
     STANDARD = "STANDARD"
 
 
 PerformanceTargetParam = (
-    Literal["PERFORMANCE_OPTIMIZED", "STANDARD"] | PerformanceTarget
+    Literal["PERFORMANCE_OPTIMIZED", "COST_OPTIMIZED", "STANDARD"] | PerformanceTarget
 )

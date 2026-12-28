@@ -6,12 +6,13 @@ Created volumes.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] volumes update mycatalog.myschema.myname --json {"new_name": "my_new_name"}
+>>> [CLI] volumes update mycatalog.myschema.myname --json '{"new_name": "my_new_name"}'
 {
   "catalog_name": "mycatalog",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
   "full_name": "mycatalog.myschema.my_new_name",
+  "metastore_id": "[UUID][0]",
   "name": "my_new_name",
   "owner": "[USERNAME]",
   "schema_name": "myschema",
@@ -28,6 +29,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
   "full_name": "mycatalog.myschema.my_new_name",
+  "metastore_id": "[UUID][0]",
   "name": "my_new_name",
   "owner": "[USERNAME]",
   "schema_name": "myschema",

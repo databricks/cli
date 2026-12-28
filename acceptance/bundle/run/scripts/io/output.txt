@@ -1,9 +1,9 @@
 
->>> [CLI] bundle run stdin
+>>> [CLI] bundle run stdin < abc.txt
 abc
 
->>> [CLI] bundle run stdout
+>>> [CLI] bundle run stdout 1> stdout.txt
 hello from stdout
 
->>> [CLI] bundle run stderr
+>>> [CLI] bundle run stderr 2> stderr.txt
 hello from stderr

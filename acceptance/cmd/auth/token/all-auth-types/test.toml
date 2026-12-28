@@ -1,0 +1,4 @@
+# The expiry depends on the current time.
+[[Repls]]
+Old = '"expiry": "[^"]+"'
+New = '"expiry": "[EXPIRY]"'

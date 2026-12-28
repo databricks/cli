@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Someone edits the job in the workspace; the config is as deployed
 
->>> ptytest --svg -- [CLI] bundle plan
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
 --- snapshot: workspace (120x40) ---
 update jobs.etl
   ~ description:
@@ -27,7 +27,7 @@ exit code: 0
 
 === The config changes fields that also changed in the workspace
 
->>> ptytest --svg -- [CLI] bundle plan
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
 --- snapshot: config_and_workspace (120x40) ---
 update jobs.etl
   ~ description:

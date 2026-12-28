@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/workspaces/1234/permissionassignments/permissions"
+Response.Body = '''
+{
+  "permissions": [
+    {"permission_level": "ADMIN", "description": "Workspace admin"},
+    {"permission_level": "USER"}
+  ]
+}
+'''

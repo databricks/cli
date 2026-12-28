@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -125,6 +126,17 @@ func TestCaptureUCDependencies(t *testing.T) {
 						OutputSchemaName: "mycatalog.myschema",
 					}},
 				},
+				ZeroOpsAgents: map[string]*resources.ZeroOpsAgent{
+					"monitor": {Scope: &zeroops.ZeroOpsAgentScope{
+						Include: []zeroops.IncludeAssetSelector{
+							{Schema: "mycatalog.myschema"},
+							{Schema: "${resources.catalogs.my_catalog.name}.myschema"},
+							{Tag: &zeroops.TagSelector{Key: "team", Value: "mycatalog.myschema"}},
+						},
+					}},
+					"no_scope":  {},
+					"nil_agent": nil,
+				},
 				ModelServingEndpoints: map[string]*resources.ModelServingEndpoint{
 					"my_endpoint": {CreateServingEndpoint: serving.CreateServingEndpoint{
 						AiGateway: &serving.AiGatewayConfig{
@@ -186,6 +198,12 @@ func TestCaptureUCDependencies(t *testing.T) {
 
 	// Quality monitor (compound "catalog.schema" field).
 	assert.Equal(t, catalogRef+"."+schemaRef, b.Config.Resources.QualityMonitors["my_monitor"].OutputSchemaName)
+
+	assert.Equal(t, []zeroops.IncludeAssetSelector{
+		{Schema: catalogRef + "." + schemaRef},
+		{Schema: catalogRef + ".myschema"},
+		{Tag: &zeroops.TagSelector{Key: "team", Value: "mycatalog.myschema"}},
+	}, b.Config.Resources.ZeroOpsAgents["monitor"].Scope.Include)
 
 	// Model serving endpoint.
 	itc := b.Config.Resources.ModelServingEndpoints["my_endpoint"].AiGateway.InferenceTableConfig
@@ -553,4 +571,82 @@ func TestResolveVolumePath(t *testing.T) {
 			assert.Equal(t, tc.want, resolveVolumePath(b, tc.input))
 		})
 	}
+}
+
+func bundleWithDuplicateUCNames() *bundle.Bundle {
+	return &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Catalogs: map[string]*resources.Catalog{
+					"cat_b": {CreateCatalog: catalog.CreateCatalog{Name: "cat"}},
+					"cat_a": {CreateCatalog: catalog.CreateCatalog{Name: "cat"}},
+				},
+				Schemas: map[string]*resources.Schema{
+					"schema_b": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
+					"schema_a": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
+				},
+				Volumes: map[string]*resources.Volume{
+					"vol_b": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "x", Name: "v"}},
+					"vol_a": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "x", Name: "v"}},
+				},
+				Pipelines: map[string]*resources.Pipeline{
+					"p": {CreatePipeline: pipelines.CreatePipeline{Catalog: "main", Schema: "s"}},
+					"q": {CreatePipeline: pipelines.CreatePipeline{Catalog: "cat", Schema: "other"}},
+				},
+				GenieAgents: map[string]*resources.GenieAgent{
+					"agent": {Definition: genieagents.GenieAgentDefinition{
+						Resources: &genieagents.GenieAgentResources{
+							Volumes: []genieagents.GenieAgentVolume{{Path: "/Volumes/main/x/v/f"}},
+						},
+					}},
+				},
+			},
+		},
+	}
+}
+
+// A name that several bundle resources define is captured as the first key in sorted
+// order. Map iteration order is random, so the capture runs several times.
+func TestCaptureUCDependenciesDuplicateNamesUseFirstKey(t *testing.T) {
+	for range 20 {
+		b := bundleWithDuplicateUCNames()
+		diags := bundle.Apply(t.Context(), b, CaptureUCDependencies())
+		require.Empty(t, diags)
+		assert.Equal(t, "${resources.schemas.schema_a.name}", b.Config.Resources.Pipelines["p"].Schema)
+		assert.Equal(t, "${resources.catalogs.cat_a.name}", b.Config.Resources.Pipelines["q"].Catalog)
+		assert.Equal(t, "/Volumes/main/x/${resources.volumes.vol_a.name}/f", b.Config.Resources.GenieAgents["agent"].Definition.Resources.Volumes[0].Path)
+	}
+
+	diags := bundle.Apply(t.Context(), bundleWithDuplicateUCNames(), WarnDuplicateUCNames())
+	require.Len(t, diags, 3)
+	assert.Equal(t, "catalog cat is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b", diags[0].Summary)
+	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[1].Summary)
+	assert.Equal(t, "volume main.x.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[2].Summary)
+}
+
+// A schema from YAML has its catalog captured as a reference before Python adds a
+// second schema with the same names; the warning still sees both.
+func TestWarnDuplicateUCNamesComparesCapturedNames(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Catalogs: map[string]*resources.Catalog{
+					"c": {CreateCatalog: catalog.CreateCatalog{Name: "main"}},
+				},
+				Schemas: map[string]*resources.Schema{
+					"schema_a": {CreateSchema: catalog.CreateSchema{CatalogName: "${resources.catalogs.c.name}", Name: "s"}},
+					"schema_b": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
+				},
+				Volumes: map[string]*resources.Volume{
+					"vol_a": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "${resources.catalogs.c.name}", SchemaName: "${resources.schemas.schema_a.name}", Name: "v"}},
+					"vol_b": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "s", Name: "v"}},
+				},
+			},
+		},
+	}
+
+	diags := bundle.Apply(t.Context(), b, WarnDuplicateUCNames())
+	require.Len(t, diags, 2)
+	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[0].Summary)
+	assert.Equal(t, "volume main.s.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[1].Summary)
 }

@@ -1,0 +1,3 @@
+version_fields() {
+    jq '{source} | with_entries(select(.value != null))'
+}

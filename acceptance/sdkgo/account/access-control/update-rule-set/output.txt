@@ -1,5 +1,5 @@
 
->>> [CLI] account access-control update-rule-set --json {"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "rule_set": {"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "etag": "RENUAAABs+M/2w==", "grant_rules": [{"role": "roles/servicePrincipal.manager", "principals": ["users/someone@example.com"]}]}}
+>>> [CLI] account access-control update-rule-set --json '{"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "rule_set": {"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "etag": "RENUAAABs+M/2w==", "grant_rules": [{"role": "roles/servicePrincipal.manager", "principals": ["users/someone@example.com"]}]}}'
 {
   "etag": "RENUAAABs+M/2w==",
   "grant_rules": [
@@ -35,3 +35,23 @@
     }
   }
 }
+
+=== An update whose --json leaves out the required rule_set
+
+>>> [CLI] account access-control update-rule-set --json '{"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default"}'
+{
+  "etag": "RENUAAABs+M/2w==",
+  "grant_rules": [
+    {
+      "principals": [
+        "users/someone@example.com"
+      ],
+      "role": "roles/servicePrincipal.manager"
+    }
+  ],
+  "name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default"
+}
+
+=== Its request
+
+>>> print_requests.py --get //accounts/ &> out.requests.[SDK].txt

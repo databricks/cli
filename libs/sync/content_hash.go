@@ -31,11 +31,7 @@ func ContentHash(ctx context.Context, opts SyncOptions) (string, error) {
 		return "", err
 	}
 
-	// NewFileList cleans the patterns in place; copy them so the caller's
-	// options stay unchanged.
-	include := slices.Clone(opts.Include)
-	exclude := slices.Clone(opts.Exclude)
-	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, include, exclude)
+	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, opts.Include, opts.Exclude)
 	if err != nil {
 		return "", err
 	}

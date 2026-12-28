@@ -1,0 +1,28 @@
+
+>>> [CLI] apps-settings delete-custom-template dashboard
+{
+  "creator": "[USERNAME]",
+  "git_provider": "gitHub",
+  "git_repo": "https://git.example.test/team/apps",
+  "manifest": {
+    "name": "dashboard",
+    "version": 1
+  },
+  "name": "dashboard",
+  "path": "templates/dashboard"
+}
+
+>>> musterr [CLI] apps-settings delete-custom-template dashboard
+Error: Resource apps.CustomTemplate not found: dashboard
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps-settings
+{
+  "method": "DELETE",
+  "path": "/api/2.0/apps-settings/templates/dashboard"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/apps-settings/templates/dashboard"
+}

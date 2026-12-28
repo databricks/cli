@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	stdlog "log" //nolint:depguard // slog.SetDefault redirects the standard log package, and Execute restores it
 	"log/slog"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -82,6 +84,16 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 			return err
 		}
 
+		// Many commands reach the deployment engine (deploy, generate --bind, apps import, the state
+		// migration that summary and run also do) only after they've written files or changed state,
+		// so an invalid value is rejected here, before the command starts. Only the command groups
+		// that can reach the engine check it, so help, version or auth keep working.
+		if reachesDeploymentEngine(cmd) {
+			if _, err := direct.Parallelism(ctx); err != nil {
+				return err
+			}
+		}
+
 		logger := log.GetLogger(ctx)
 		logger.Info("start",
 			slog.String("version", build.GetInfo().Version),
@@ -131,6 +143,18 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 	cmd.SetVersionTemplate("Databricks CLI v{{.Version}}\n")
 	setHelpFunc(cmd)
 	return cmd
+}
+
+// reachesDeploymentEngine reports whether cmd is in a command group that can run the deployment
+// engine.
+func reachesDeploymentEngine(cmd *cobra.Command) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		switch c.Name() {
+		case "bundle", "apps", "pipelines":
+			return true
+		}
+	}
+	return false
 }
 
 // setJsonFlagStdin makes "--json @-" read the command's input stream, the
@@ -249,14 +273,22 @@ Stack Trace:
 	})
 	// One skills hints value per run; see skills.WithHintsMemo.
 	ctx = skills.WithHintsMemo(ctx)
-	// slog.SetDefault also redirects the standard log package, so both are restored.
-	prevLogger := slog.Default()
-	prevLogWriter, prevLogFlags := stdlog.Writer(), stdlog.Flags()
+	var prevLogger *slog.Logger
+	var prevLogWriter io.Writer
+	var prevLogFlags int
+	localLogger := withoutGlobalLogger(ctx)
+	if !localLogger {
+		// slog.SetDefault also redirects the standard log package, so both are restored.
+		prevLogger = slog.Default()
+		prevLogWriter, prevLogFlags = stdlog.Writer(), stdlog.Flags()
+	}
 	defer func() {
 		logFile.close()
-		slog.SetDefault(prevLogger)
-		stdlog.SetOutput(prevLogWriter)
-		stdlog.SetFlags(prevLogFlags)
+		if !localLogger {
+			slog.SetDefault(prevLogger)
+			stdlog.SetOutput(prevLogWriter)
+			stdlog.SetFlags(prevLogFlags)
+		}
 		// Auto-install caught a signal after the command succeeded. Now that
 		// the telemetry is uploaded and the log file is closed, the CLI ends by
 		// it, so that the shell stops the script, loop or command list that ran

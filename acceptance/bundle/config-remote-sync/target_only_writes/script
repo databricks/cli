@@ -1,0 +1,72 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+target_id="$(read_id.py target_job)"
+both_id="$(read_id.py both_job)"
+shared_id="$(read_id.py shared_job)"
+anchored_id="$(read_id.py anchored_job)"
+merge_id="$(read_id.py merge_job)"
+split_id="$(read_id.py split_job)"
+top_merge_id="$(read_id.py top_merge_job)"
+
+title "Edit the jobs in the UI"
+# The new tag and the dev tag that mode: development sets go under targets.dev, and the
+# alias is removed from targets.dev only.
+edit_resource.py jobs $target_id <<EOF2
+r["tags"]["team"] = "data"
+r["tags"]["dev"] = "preset-edit"
+r.pop("description", None)
+EOF2
+# The top level and targets.dev both set the description and run_as of both_job, so
+# none of its changes is written, the new tag included.
+edit_resource.py jobs $both_id <<EOF2
+r.pop("description", None)
+r["tags"]["owner"] = "all"
+r["run_as"] = {"service_principal_name": "1234-sp"}
+EOF2
+# shared_job is defined at the top level too, so a new tag goes there.
+edit_resource.py jobs $shared_id <<EOF2
+r["tags"]["owner"] = "all"
+EOF2
+# prod shares the mapping, so the description is not removed.
+edit_resource.py jobs $anchored_id <<EOF2
+r.pop("description", None)
+EOF2
+# The description comes through the merge key, so neither change is written: the tag
+# would be saved without the removal it was made with.
+edit_resource.py jobs $merge_id <<EOF2
+r.pop("description", None)
+r["tags"]["team"] = "data"
+EOF2
+# top_merge_job is defined at the top level, so the removal through its merge key is
+# left unapplied, the payload says "partial", and the tag is written. Only a removal
+# from the target's override holds back the resource's other changes.
+edit_resource.py jobs $top_merge_id <<EOF2
+r.pop("description", None)
+r["tags"]["team"] = "data"
+EOF2
+# dev.yml and dev.json hold as much of split_job, so the tag goes to the YAML file.
+edit_resource.py jobs $split_id <<EOF2
+r["tags"]["team"] = "data"
+EOF2
+
+title "Save the changes as the UI does"
+cp databricks.yml databricks.yml.backup
+cp dev.yml dev.yml.backup
+cp dev.json dev.json.backup
+$CLI bundle config-remote-sync --save -o json --select-ids "jobs:$target_id,jobs:$both_id,jobs:$shared_id,jobs:$anchored_id,jobs:$merge_id,jobs:$split_id,jobs:$top_merge_id" | jq '{status, skippedChanges, changes}'
+
+title "Configuration changes"
+trace diff.py databricks.yml.backup databricks.yml
+trace diff.py dev.yml.backup dev.yml
+trace diff.py dev.json.backup dev.json
+rm databricks.yml.backup dev.yml.backup dev.json.backup
+
+title "run_as of both_job as dev deploys it after the save"
+# run_as merges key by key, so dev gets the keys of both levels.
+trace $CLI bundle validate -o json | jq '.resources.jobs.both_job.run_as'

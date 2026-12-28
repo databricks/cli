@@ -1,0 +1,32 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS" plan.json
+}
+trap cleanup EXIT
+
+actions() {
+    $CLI bundle plan -o json | jq -c '.plan | to_entries | map({(.key): .value.action}) | add'
+}
+
+# The deploy is not traced: readplanarg varies its command line between the READPLAN
+# variants, which must produce the same output.
+deploy() {
+    $CLI bundle plan -o json > plan.json
+    $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+}
+
+title "Initial deployment"
+deploy
+trace print_requests.py --keep --sort //permissions/pipelines //unity-catalog/permissions | jq -c '.body'
+rm -f "$OUT_REQUESTS"
+
+title "Updating other leaves run_as_user_name the same; the pipeline's name and the schema's comment change for real"
+update_file.py databricks.yml "description: first" "description: second"
+update_file.py databricks.yml "name: pipeline-first" "name: pipeline-second"
+update_file.py databricks.yml "comment: first" "comment: second"
+trace actions
+deploy
+# The permissions and grants this deploy sends, if any: the same as the initial deployment's.
+trace print_requests.py --keep --sort //permissions/pipelines //unity-catalog/permissions | jq -c '.body'
+trace print_requests.py --summary --sort //jobs/reset //pipelines //unity-catalog
+trace actions

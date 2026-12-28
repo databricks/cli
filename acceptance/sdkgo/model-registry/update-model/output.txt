@@ -1,0 +1,66 @@
+
+>>> [CLI] model-registry update-model forecast --description "Weekly demand"
+{
+  "registered_model": {
+    "description": "Weekly demand",
+    "latest_versions": [
+      {
+        "current_stage": "None",
+        "name": "forecast",
+        "source": "dbfs:/runs/first",
+        "status": "READY",
+        "version": "1"
+      }
+    ],
+    "name": "forecast"
+  }
+}
+
+>>> musterr [CLI] model-registry update-model forecast
+Error: Description cannot be empty.
+
+>>> musterr [CLI] model-registry update-model --json \
+    '{"name": "forecast", "description": ""}'
+Error: Description cannot be empty.
+
+>>> musterr [CLI] model-registry update-model missing --description "Weekly demand"
+Error: Model not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/registered-models/update",
+  "body": {
+    "description": "Weekly demand",
+    "name": "forecast"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/registered-models/update",
+  "body": {
+    "name": "forecast"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/registered-models/update",
+  "body": {
+    "description": "",
+    "name": "forecast"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/registered-models/update",
+  "body": {
+    "description": "Weekly demand",
+    "name": "missing"
+  }
+}
+
+>>> [CLI] model-registry get-model forecast \
+    | jq '.registered_model_databricks.description'
+"Weekly demand"

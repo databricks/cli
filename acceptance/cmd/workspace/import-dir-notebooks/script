@@ -57,7 +57,7 @@ trace $CLI workspace list "$DIR/plain.txt" -o json | list_self_fields "$DIR/plai
 title "delete of a missing path fails"
 # The extension-aware workspace filer deletes a notebook (name.ext) only after the
 # plain delete of name.ext reports that nothing is there.
-musterr trace $CLI workspace delete "$DIR/missing"
+trace musterr $CLI workspace delete "$DIR/missing"
 
 title "delete removes the test directory"
 trace $CLI workspace delete --recursive "$DIR"

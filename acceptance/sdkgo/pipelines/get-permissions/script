@@ -15,5 +15,9 @@ trace $CLI pipelines get-permissions $PIPELINE_ID
 title "a pipeline that doesn't exist, from a service principal that isn't an admin"
 trace musterr as-test-sp $CLI pipelines get-permissions missing-pipeline
 
+# The service principal neither created the pipeline nor has an entry in its ACL.
+title "a pipeline that exists, from a service principal that can't manage it"
+trace musterr as-test-sp $CLI pipelines get-permissions $PIPELINE_ID
+
 title "Recorded requests"
 trace print_requests.py --get //permissions/pipelines

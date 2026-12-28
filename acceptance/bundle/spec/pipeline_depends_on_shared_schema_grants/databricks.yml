@@ -1,0 +1,24 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    my_schema:
+      catalog_name: main
+      name: default
+      grants:
+        - principal: someone@databricks.com
+          privileges:
+            - USE_SCHEMA
+  pipelines:
+    a_pipe:
+      name: a-pipe
+      catalog: main
+      schema: default
+      lifecycle:
+        depends_on:
+          - resource: pipelines.b_pipe
+    b_pipe:
+      name: b-pipe
+      catalog: main
+      schema: default

@@ -120,9 +120,9 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateDatabase(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -130,7 +130,13 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 }
 
 // waitCreated waits for the create operation of a database that a create request returned.
-func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, waiter postgres.CreateDatabaseOperationInterface) (*PostgresDatabaseRemote, error) {
+func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, req postgres.CreateDatabaseRequest, config *PostgresDatabaseState, waiter postgres.CreateDatabaseOperationInterface) (*PostgresDatabaseRemote, error) {
+	// Recorded before the wait when the bundle chose the id, so a deploy that fails or is killed
+	// during it leaves the resource tracked; otherwise the backend assigns the id, and there is
+	// nothing to record until the operation returns it.
+	if req.DatabaseId != "" {
+		Progress(ctx, req.Parent+"/databases/"+req.DatabaseId, config, "waiting for its create operation")
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
 		return nil, err
@@ -139,7 +145,7 @@ func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, waiter postg
 }
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresDatabase) recoverFailedCreate(ctx context.Context, req postgres.CreateDatabaseRequest, start time.Time, createErr error) (string, *PostgresDatabaseRemote, error) {
+func (r *ResourcePostgresDatabase) recoverFailedCreate(ctx context.Context, req postgres.CreateDatabaseRequest, config *PostgresDatabaseState, start time.Time, createErr error) (string, *PostgresDatabaseRemote, error) {
 	if req.DatabaseId == "" {
 		return "", nil, createErr
 	}
@@ -155,9 +161,9 @@ func (r *ResourcePostgresDatabase) recoverFailedCreate(ctx context.Context, req 
 		get: func(ctx context.Context) (*postgres.Database, error) {
 			return r.client.Postgres.GetDatabase(ctx, postgres.GetDatabaseRequest{Name: name})
 		},
-		createTime:      func(found *postgres.Database) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isAlreadyExistsOrBadRequest,
-		createdByCaller: nil,
+		createTime:    func(found *postgres.Database) (time.Time, bool) { return sdkTime(found.CreateTime) },
+		alreadyExists: isAlreadyExistsOrBadRequest,
+		createdBy:     nil,
 		use: func(_ context.Context, found *postgres.Database) (*PostgresDatabaseRemote, error) {
 			return makePostgresDatabaseRemote(found), nil
 		},
@@ -166,7 +172,7 @@ func (r *ResourcePostgresDatabase) recoverFailedCreate(ctx context.Context, req 
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresDatabaseRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresDatabaseRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

@@ -1,0 +1,14 @@
+trace $CLI bundle deploy
+# The app is created with its compute stopped, and the API rejects a stop of stopped compute.
+$CLI apps start my-app &> LOG.start
+rm "$OUT_REQUESTS"
+
+title "waiting for the app to stop fails"
+# The stop request succeeds; the waiter's first GET of the app fails.
+fault.py "GET /api/2.0/apps/my-app" 400 0 1
+trace musterr $CLI pipelines stop my_app
+trace print_requests.py --get //apps
+
+title "after starting the app again, stopping it succeeds"
+$CLI apps start my-app &> LOG.start2
+trace $CLI pipelines stop my_app

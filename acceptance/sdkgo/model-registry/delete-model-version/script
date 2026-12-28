@@ -1,0 +1,12 @@
+create_version
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry delete-model-version forecast 1
+trace musterr $CLI model-registry delete-model-version forecast 1
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
+
+$CLI model-registry create-model-version forecast dbfs:/runs/second > LOG.second
+trace $CLI model-registry get-latest-versions forecast | jq '[.[].version]'
+rm -f "$OUT_REQUESTS"

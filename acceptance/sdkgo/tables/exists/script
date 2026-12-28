@@ -1,3 +1,6 @@
+$CLI tables create mytable main default EXTERNAL DELTA s3://bucket/mytable > LOG.table
+rm -f "$OUT_REQUESTS"
+
 trace $CLI tables exists main.default.mytable
 
 title "Recorded requests"

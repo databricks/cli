@@ -1,5 +1,5 @@
 
->>> [CLI] genie-agents create-genie-agent --json {
+>>> [CLI] genie-agents create-genie-agent --json "{
   "display_name": "bound-agent",
   "warehouse_id": "test-warehouse-id",
   "parent_path": "/Users/[USERNAME]",
@@ -15,14 +15,14 @@
       ]
     }
   }
-} --genie-agent-id 01f0a1b2c3d4e5f60718293a4b5c6d7e
+}" --genie-agent-id "01f0a1b2c3d4e5f60718293a4b5c6d7e" | agent_fields
 {
   "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
   "display_name": "bound-agent",
   "warehouse_id": "test-warehouse-id"
 }
 
->>> [CLI] bundle deployment bind agent1 01f0a1b2c3d4e5f60718293a4b5c6d7e --auto-approve
+>>> [CLI] bundle deployment bind agent1 "01f0a1b2c3d4e5f60718293a4b5c6d7e" --auto-approve
 Successfully bound genie_agent with an id '01f0a1b2c3d4e5f60718293a4b5c6d7e'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -31,7 +31,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Bind remembers the deployment etag for remote-edit detection
 
->>> print_state.py --no-dms
+>>> print_state.py --no-dms | jq -e --arg etag "1" '.state["resources.genie_agents.agent1"].state.etag == $etag and ($etag | length > 0)'
 true
 
 >>> [CLI] bundle deploy
@@ -40,12 +40,55 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] genie-agents get-genie-agent agents/01f0a1b2c3d4e5f60718293a4b5c6d7e
+>>> [CLI] genie-agents get-genie-agent "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e" | agent_fields
 {
   "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
   "display_name": "bound-agent",
   "warehouse_id": "test-warehouse-id"
 }
+
+=== An external definition edit after bind requires consent
+
+>>> [CLI] genie-agents update-genie-agent "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e" '*' --etag "1" --json "{
+  "display_name": "bound-agent",
+  "warehouse_id": "test-warehouse-id",
+  "parent_path": "/Users/[USERNAME]",
+  "definition": {
+    "config": {
+      "sample_questions": [
+        {"id": "01f0a1b2c3d4e5f60718293a4b5c6d7f", "question": "What was the average fare amount last month?"}
+      ]
+    },
+    "resources": {
+      "tables": [
+        {"identifier": "samples.nyctaxi.trips"}
+      ]
+    }
+  }
+}" | agent_fields
+{
+  "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+  "display_name": "bound-agent",
+  "warehouse_id": "test-warehouse-id"
+}
+
+>>> musterr [CLI] bundle deploy
+Error: genie agent "agent1" has been modified remotely
+  at resources.genie_agents.agent1
+  in databricks.yml:7:7
+
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> [CLI] genie-agents get-genie-agent "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e" | jq -r '.definition.config.sample_questions[0].question' | contains.py "average fare amount"
+What was the average fare amount last month?
 
 >>> [CLI] bundle deployment unbind agent1
 
@@ -54,7 +97,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
->>> [CLI] genie-agents get-genie-agent agents/01f0a1b2c3d4e5f60718293a4b5c6d7e
+>>> [CLI] genie-agents get-genie-agent "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e" | agent_fields
 {
   "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
   "display_name": "bound-agent",

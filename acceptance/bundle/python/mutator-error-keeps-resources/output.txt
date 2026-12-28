@@ -2,7 +2,7 @@
 === Python updates job_a with an unknown variable reference
 
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate --output json | jq '.resources.jobs | keys'
 Error: reference does not exist: ${var.missing}
 
 [
@@ -13,7 +13,7 @@ Error: reference does not exist: ${var.missing}
 === Python adds job_c with an unknown variable reference
 
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate --output json | jq '.resources.jobs | keys'
 Error: reference does not exist: ${var.missing}
 
 [

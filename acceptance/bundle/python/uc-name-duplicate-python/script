@@ -1,0 +1,5 @@
+# A schema added from Python shares its name with a schema from YAML: the warning
+# sees both, although the YAML resources were initialized before Python ran.
+trace uv run $UV_ARGS -q $CLI bundle validate
+
+rm -fr .databricks __pycache__

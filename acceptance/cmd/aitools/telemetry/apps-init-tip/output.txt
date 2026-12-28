@@ -1,7 +1,7 @@
 
 === apps init with flags prints the tip: one hint-shown event per hint printed
 
->>> [CLI] apps init --template ./template --skip-install --name app-tip
+>>> [CLI] apps init --template ./template --skip-install --name app-tip > LOG.apps-init
 Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 ✔ Creating project
 
@@ -18,7 +18,7 @@ Tip: coding agents detected without Databricks skills. Run 'databricks aitools i
 
 === plugin installed: no hint, no tip, no event
 
->>> [CLI] apps init --template ./template --skip-install --name app-plugin
+>>> [CLI] apps init --template ./template --skip-install --name app-plugin > LOG.apps-init-plugin
 ✔ Creating project
 
 ✔ Project created successfully!
@@ -31,7 +31,7 @@ Tip: coding agents detected without Databricks skills. Run 'databricks aitools i
 
 === codex plugin in its own home: no tip, no event
 
->>> [CLI] apps init --template ./template --skip-install --name app-codex
+>>> [CLI] apps init --template ./template --skip-install --name app-codex > LOG.apps-init-codex
 ✔ Creating project
 
 ✔ Project created successfully!
@@ -44,7 +44,7 @@ Tip: coding agents detected without Databricks skills. Run 'databricks aitools i
 
 === plugins only recorded by aitools install, agent homes without them: tip and event
 
->>> [CLI] apps init --template ./template --skip-install --name app-recorded
+>>> [CLI] apps init --template ./template --skip-install --name app-recorded > LOG.apps-init-recorded
 ✔ Creating project
 
 ✔ Project created successfully!
@@ -58,5 +58,7 @@ Tip: coding agents detected without Databricks skills. Run 'databricks aitools i
 {"command":"apps_init","exit_code":0,"aitools_hint_event":{"hint_kind":"APPS_INIT_TIP"}}
 
 === agent features switch: no tip, no event
+
+>>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 [CLI] apps init --template ./template --skip-install --name app-disabled 2>&1 | contains.py "!Tip:" "!aitools install" > LOG.apps-init-disabled
 
 >>> print_telemetry

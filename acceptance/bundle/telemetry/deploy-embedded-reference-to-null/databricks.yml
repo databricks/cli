@@ -1,0 +1,44 @@
+bundle:
+  name: embedded-null
+
+variables:
+  settings:
+    type: complex
+    default:
+      owner: null
+      team: data
+  owner_alias:
+    default: alias
+  owner_text:
+    default: text
+
+resources:
+  jobs:
+    my_job:
+      name: my_job
+
+targets:
+  no_null:
+    resources:
+      jobs:
+        my_job:
+          description: "team=${var.settings.team}"
+  whole_null:
+    resources:
+      jobs:
+        my_job:
+          tags:
+            owner: ${var.settings.owner}
+  embedded_null:
+    resources:
+      jobs:
+        my_job:
+          description: "owner=${var.settings.owner}"
+  indirect_null:
+    variables:
+      owner_alias: ${var.settings.owner}
+      owner_text: "owner=${var.owner_alias}"
+    resources:
+      jobs:
+        my_job:
+          description: ${var.owner_text}

@@ -7,16 +7,22 @@ Created schemas.grants_schema.grants
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] grants get schema main.schema_remove_all_[UNIQUE_NAME]
+>>> [CLI] grants get schema main.schema_remove_all_[UNIQUE_NAME] | gron.py --noindex | sort_lines.py --repl | contains.py 'deco-test-user@databricks.com'
 json.privilege_assignments[].principal = "deco-test-user@databricks.com";
 json.privilege_assignments[].privileges[] = "USE_SCHEMA";
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] grants get schema main.schema_remove_all_[UNIQUE_NAME]
+>>> [CLI] grants get schema main.schema_remove_all_[UNIQUE_NAME] | gron.py --noindex | sort_lines.py --repl | contains.py '!deco-test-user@databricks.com'
 json = {};
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle plan &> out.plan.txt
+
+>>> [CLI] bundle deploy >> out.plan.txt 2>&1
+
+>>> [CLI] bundle plan >> out.plan.txt 2>&1
+
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.schemas.grants_schema
 

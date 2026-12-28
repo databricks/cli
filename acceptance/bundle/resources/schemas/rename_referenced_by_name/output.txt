@@ -68,12 +68,12 @@ Resources: 1 created, 2 changed, 1 deleted, 1 unchanged
 old model is gone
 old secret is gone
 
->>> [CLI] registered-models get main.test_shared_[UNIQUE_NAME].test_app_renamed_[UNIQUE_NAME]
+>>> [CLI] registered-models get "main.test_shared_[UNIQUE_NAME].test_app_renamed_[UNIQUE_NAME]" | jq '{full_name}'
 {
   "full_name": "main.test_shared_[UNIQUE_NAME].test_app_renamed_[UNIQUE_NAME]"
 }
 
->>> [CLI] secrets-uc get-secret main.test_shared_[UNIQUE_NAME].test_app_renamed_[UNIQUE_NAME]
+>>> [CLI] secrets-uc get-secret "main.test_shared_[UNIQUE_NAME].test_app_renamed_[UNIQUE_NAME]" | jq '{full_name}'
 {
   "full_name": "main.test_shared_[UNIQUE_NAME].test_app_renamed_[UNIQUE_NAME]"
 }

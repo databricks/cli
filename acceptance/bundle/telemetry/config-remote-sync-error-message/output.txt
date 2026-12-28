@@ -3,7 +3,7 @@
 Error: no value assigned to required variable myvar. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_myvar environment variable, or .databricks/bundle/<target>/variable-overrides.json
 
 
->>> print_requests.py //telemetry-ext
+>>> print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | {error_message, error_category}'
 {
   "error_message": "no value assigned to required variable myvar. Variables are usually assigned in databricks.yml, and they can be overridden using \"--var\", the BUNDLE_VAR_myvar environment variable, or [REDACTED_REL_PATH](json)",
   "error_category": "BUNDLE_LOAD_FAILED"
@@ -13,37 +13,37 @@ Error: no value assigned to required variable myvar. Variables are usually assig
 Error: failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value
 
 
->>> print_requests.py //telemetry-ext
+>>> print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | {error_message, error_category}'
 {
   "error_message": "failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value",
   "error_category": "BUNDLE_LOAD_FAILED"
 }
 
->>> musterr [CLI] bundle config-remote-sync -t bad
+>>> DATABRICKS_CONFIG_PROFILE=myprofile musterr [CLI] bundle config-remote-sync -t bad
 Error: failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value
 
 
->>> musterr [CLI] bundle config-remote-sync -t bad -p myprofile
+>>> withdir same-host musterr [CLI] bundle config-remote-sync -t bad -p myprofile
 Error: failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value
 
 
->>> musterr [CLI] bundle config-remote-sync -t bad -p myprofile
+>>> DATABRICKS_HOST=https://other.test withdir same-host musterr [CLI] bundle config-remote-sync -t bad -p myprofile
 Error: failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value
 
 
->>> musterr [CLI] bundle config-remote-sync -t own-host -p myprofile
+>>> withdir conflict musterr [CLI] bundle config-remote-sync -t own-host -p myprofile
 Error: failed to perform target override for target=own-host: variable undefined_var is not defined but is assigned a value
 
 
->>> musterr [CLI] bundle config-remote-sync -t profile-workspace -p workspace2222
+>>> withdir other-workspace musterr [CLI] bundle config-remote-sync -t profile-workspace -p workspace2222
 Error: failed to perform target override for target=profile-workspace: variable undefined_var is not defined but is assigned a value
 
 
->>> musterr [CLI] bundle config-remote-sync -p myprofile
+>>> withdir default-target musterr [CLI] bundle config-remote-sync -p myprofile
 Error: failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value
 
 
->>> print_requests.py //telemetry-ext
+>>> print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | {error_message, error_category}'
 {
   "error_message": "failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value",
   "error_category": "BUNDLE_LOAD_FAILED"
@@ -69,13 +69,13 @@ Error: failed to perform target override for target=bad: variable undefined_var 
   "error_category": "BUNDLE_LOAD_FAILED"
 }
 
->>> musterr [CLI] bundle config-remote-sync -p myprofile
+>>> DATABRICKS_BUNDLE_ROOT=missing musterr [CLI] bundle config-remote-sync -p myprofile
 Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="missing": stat missing: no such file or directory
 
 The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
 
 
->>> print_requests.py //telemetry-ext
+>>> print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | {error_message, error_category}'
 {
   "error_message": "Invalid bundle root DATABRICKS_BUNDLE_ROOT=\"missing\": stat missing: no such file or directory",
   "error_category": "BUNDLE_LOAD_FAILED"
@@ -89,11 +89,11 @@ Error: failed to perform target override for target=bad: variable undefined_var 
 Error: failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value
 
 
->>> musterr [CLI] bundle config-remote-sync -t bad -p myprofile
+>>> withdir conflict musterr [CLI] bundle config-remote-sync -t bad -p myprofile
 Error: failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value
 
 
->>> musterr [CLI] bundle config-remote-sync -t bad -p workspace2222
+>>> withdir other-workspace musterr [CLI] bundle config-remote-sync -t bad -p workspace2222
 Error: failed to perform target override for target=bad: variable undefined_var is not defined but is assigned a value
 
 
@@ -101,7 +101,7 @@ Error: failed to perform target override for target=bad: variable undefined_var 
 Error: failed to perform target override for target=other: variable undefined_var is not defined but is assigned a value
 
 
->>> musterr [CLI] bundle config-remote-sync -p myprofile
+>>> DATABRICKS_BUNDLE_TARGET=other musterr [CLI] bundle config-remote-sync -p myprofile
 Error: failed to perform target override for target=other: variable undefined_var is not defined but is assigned a value
 
 

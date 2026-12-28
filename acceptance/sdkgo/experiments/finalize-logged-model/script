@@ -1,0 +1,9 @@
+create_model
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments finalize-logged-model "$MODEL" LOGGED_MODEL_READY
+trace $CLI experiments get-logged-model "$MODEL" |
+    gron.py | grep -F 'json.model.info.status ='
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

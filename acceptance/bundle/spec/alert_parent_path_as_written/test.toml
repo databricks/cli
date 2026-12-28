@@ -1,0 +1,3 @@
+Badness = "A relative alert parent_path is sent to the workspace as written, while a dashboard's relative parent_path gets the /Workspace prefix. Expected the alert's path to get the same prefix, or validate to reject a relative path."
+
+RecordRequests = true

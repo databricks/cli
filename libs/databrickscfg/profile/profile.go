@@ -23,6 +23,7 @@ type Profile struct {
 	HasClientCredentials bool
 	ClientID             string
 	Scopes               string
+	GroupID              string
 	Resources            string
 	AuthType             string
 }

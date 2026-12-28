@@ -1,0 +1,102 @@
+
+=== update with a flag
+
+>>> [CLI] account budget-policy update policy-1 --policy-name renamed
+{
+  "binding_workspace_ids": [
+    1234
+  ],
+  "policy_id": "policy-1",
+  "policy_name": "team-a"
+}
+
+=== update with --json
+
+>>> [CLI] account budget-policy update policy-1 --json '{"policy_name": "team-a", "binding_workspace_ids": [1234, 5678], "custom_tags": [{"key": "team", "value": "a"}]}'
+{
+  "binding_workspace_ids": [
+    1234
+  ],
+  "policy_id": "policy-1",
+  "policy_name": "team-a"
+}
+
+=== --json names another policy_id than the argument
+
+>>> [CLI] account budget-policy update policy-1 --json '{"policy_id": "policy-2", "policy_name": "team-a"}'
+{
+  "binding_workspace_ids": [
+    1234
+  ],
+  "policy_id": "policy-1",
+  "policy_name": "team-a"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] account budget-policy update policy-1 --json '{"policy_name": "team-a", "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:28
+
+{
+  "binding_workspace_ids": [
+    1234
+  ],
+  "policy_id": "policy-1",
+  "policy_name": "team-a"
+}
+
+=== a missing policy
+
+>>> musterr [CLI] account budget-policy update missing --policy-name renamed
+Error: Budget policy missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/policy-1",
+  "body": {
+    "policy_name": "renamed"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/policy-1",
+  "body": {
+    "binding_workspace_ids": [
+      1234,
+      5678
+    ],
+    "custom_tags": [
+      {
+        "key": "team",
+        "value": "a"
+      }
+    ],
+    "policy_name": "team-a"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/policy-1",
+  "body": {
+    "policy_id": "policy-2",
+    "policy_name": "team-a"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/policy-1",
+  "body": {
+    "policy_name": "team-a"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/missing",
+  "body": {
+    "policy_name": "renamed"
+  }
+}

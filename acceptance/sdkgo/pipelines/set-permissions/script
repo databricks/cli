@@ -17,5 +17,9 @@ trace $CLI pipelines set-permissions $PIPELINE_ID --json '{"access_control_list"
 title "a pipeline that doesn't exist, from a service principal that isn't an admin"
 trace musterr as-test-sp $CLI pipelines set-permissions missing-pipeline --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}'
 
+# The service principal neither created the pipeline nor has an entry in its ACL.
+title "a pipeline that exists, from a service principal that can't manage it"
+trace musterr as-test-sp $CLI pipelines set-permissions $PIPELINE_ID --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}'
+
 title "Recorded requests"
 trace print_requests.py //permissions/pipelines

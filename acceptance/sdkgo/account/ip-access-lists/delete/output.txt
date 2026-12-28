@@ -1,0 +1,21 @@
+
+=== delete
+
+>>> [CLI] account ip-access-lists delete list-1
+
+=== a missing list
+
+>>> musterr [CLI] account ip-access-lists delete missing
+Error: IP access list missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/ip-access-lists/list-1"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/ip-access-lists/missing"
+}

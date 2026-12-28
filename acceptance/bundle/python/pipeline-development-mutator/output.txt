@@ -1,7 +1,7 @@
 
 === Mutator sets development: false after mode: development stamped it
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json | jq '.resources.pipelines.my_pipeline.development'
 Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   at resources.pipelines.my_pipeline.development
   in mutators.py:7:1

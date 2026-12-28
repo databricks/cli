@@ -1,0 +1,12 @@
+$CLI shares create sales --comment "Monthly sales" > LOG.create
+rm -f "$OUT_REQUESTS"
+
+trace $CLI shares update sales --json "$ADD_TABLES"
+trace $CLI shares update sales --new-name retail
+trace $CLI shares update retail --json '{
+  "updates":[{"action":"REMOVE","data_object":{"name":"main.sales.orders"}}]
+}'
+trace musterr $CLI shares update sales --comment "Old name"
+
+title "Recorded requests"
+trace print_requests.py --get //shares

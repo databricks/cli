@@ -1,0 +1,2 @@
+# Local only: the failure is injected by the test server.
+Cloud = false

@@ -8,7 +8,7 @@
 === Deploy migrates to direct, creates the app and grants its service principal
 
 >>> [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 2 resources to direct deployment engine.
@@ -17,7 +17,7 @@ Updated schemas.foo.grants
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py //unity-catalog/permissions
+>>> print_requests.py //unity-catalog/permissions | gron.py | grep changes
 json.body.changes[0].add[0] = "USE_SCHEMA";
 json.body.changes[0].principal = "[UUID]";
 json.body.changes[0].remove[0] = "ALL_PRIVILEGES";

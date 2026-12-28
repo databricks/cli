@@ -1,0 +1,7 @@
+trace $CLI software-artifacts list-software-artifact-versions "$ARTIFACT" \
+    --page-size 1 -o json
+trace $CLI software-artifacts list-software-artifact-versions "$ARTIFACT" --limit 1
+trace musterr $CLI software-artifacts list-software-artifact-versions "$MISSING"
+
+title "Recorded requests"
+trace print_requests.py --get //software-artifacts

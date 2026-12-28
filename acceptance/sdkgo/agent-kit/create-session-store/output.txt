@@ -1,0 +1,43 @@
+
+>>> [CLI] agent-kit create-session-store support \
+    --json '{"description":"Chats","metadata":{"team":"help"}}'
+{
+  "create_time": "[TIMESTAMP]",
+  "creator_user_id": "[USERID]",
+  "description": "Chats",
+  "metadata": {
+    "team": "help"
+  },
+  "name": "session-stores/support",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Duplicate store ID
+
+>>> musterr [CLI] agent-kit create-session-store support
+Error: session-stores/support already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores",
+  "q": {
+    "session_store_id": "support"
+  },
+  "body": {
+    "description": "Chats",
+    "metadata": {
+      "team": "help"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores",
+  "q": {
+    "session_store_id": "support"
+  },
+  "body": {}
+}

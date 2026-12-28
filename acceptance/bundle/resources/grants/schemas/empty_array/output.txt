@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: grant privileges is required
   at resources.schemas.grants_schema.grants[0]
   in databricks.yml:10:11
@@ -12,7 +12,7 @@ Workspace:
 
 Found 1 error
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Error: grant privileges is required
   at resources.schemas.grants_schema.grants[0]
   in databricks.yml:10:11

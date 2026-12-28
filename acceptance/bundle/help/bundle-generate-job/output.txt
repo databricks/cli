@@ -21,6 +21,8 @@ What gets generated:
 - Any associated notebook files in the source directory
 - Any associated python spark files in the source directory, if --download-spark-python-files is provided
 
+Use --config-only to write only the job configuration and keep the original source paths.
+
 After generation, you can deploy this job to other targets using:
   databricks bundle deploy --target staging
   databricks bundle deploy --target prod
@@ -30,6 +32,7 @@ Usage:
 
 Flags:
   -d, --config-dir string                          Dir path where the output config will be stored (default "resources")
+      --config-only[=true|false]                   write only the job configuration, keeping original source paths
       --download-spark-python-files[=true|false]   download workspace files referenced by spark_python_task and rewrite them to a relative path
       --existing-job-id int                        Job ID of the job to generate config for
   -f, --force[=true|false]                         Force overwrite existing files in the output directory

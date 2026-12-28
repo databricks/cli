@@ -1,4 +1,10 @@
+$CLI connections create --json '{"name": "myconn", "connection_type": "POSTGRESQL", "options": {"host": "db.example.test", "port": "5432"}}' > LOG.connection
+rm -f "$OUT_REQUESTS"
+
 trace $CLI connections delete myconn
 
+title "A get after the delete misses the connection"
+trace musterr $CLI connections get myconn
+
 title "Recorded requests"
-trace print_requests.py --get //unity-catalog/connections
+trace print_requests.py //unity-catalog/connections

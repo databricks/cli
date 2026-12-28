@@ -1,0 +1,1 @@
+* `databricks apps dev-remote` now stops the Vite server after a bridge failure on Windows instead of waiting for it forever. ([#9215](https://github.com/databricks/cli/pull/9215), [#9491](https://github.com/databricks/cli/pull/9491))

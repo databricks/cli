@@ -41,7 +41,7 @@ func (s *FakeWorkspace) FeaturesCreate(req Request) Response {
 	}
 	feature.CatalogName, feature.SchemaName, feature.Name = parts[0], parts[1], parts[2]
 	feature.CreatedBy = s.CurrentUser().UserName
-	feature.CreatedAt = sdktime.New(time.Unix(0, nowNano()).UTC())
+	feature.CreatedAt = sdktime.New(time.Unix(0, s.nowNano()).UTC())
 
 	s.Features[feature.FullName] = feature
 	return Response{
@@ -76,4 +76,20 @@ func (s *FakeWorkspace) FeaturesUpdate(req Request, fullName string) Response {
 	return Response{
 		Body: existing,
 	}
+}
+
+func (s *FakeWorkspace) FeaturesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	parent := query.Get("catalog_name") + "." + query.Get("schema_name")
+	features := listChildren(s.Features, strings.ToLower(parent)+".")
+	page, token, invalid := pageByOffset(req, features, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: ml.ListFeaturesResponse{
+		Features:      page,
+		NextPageToken: token,
+	}}
 }

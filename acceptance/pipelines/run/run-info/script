@@ -5,3 +5,6 @@ title "Run pipeline and display pipeline configuration summary and events durati
 # bundle/run/pipelines.go reverses them again to display chronologically.
 # So, test output appears "backwards" compared to production behavior.
 trace $CLI pipelines run
+
+title "Run pipeline with JSON output"
+trace $CLI pipelines run -o json > out.run.json

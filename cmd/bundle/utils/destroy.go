@@ -37,6 +37,10 @@ func CommandBundleDestroy(cmd *cobra.Command, args []string, autoApprove, forceD
 
 			b.AllowStarInResourceKey = true
 
+			// Destroy uploads nothing, so it must work from a checkout where local
+			// files (sources, prebuilt artifacts) were deleted or never built.
+			b.SkipLocalFileValidation = true
+
 			// Read --quiet off the command rather than taking it as a parameter, since
 			// other commands reuse this function ("apps delete") without defining it.
 			if cmd.Flags().Lookup("quiet") != nil {

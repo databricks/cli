@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,12 +19,18 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/spf13/cobra"
 )
 
 // defaultServeTimeout bounds the wait for the endpoint: for an update in progress
 // that the new one waits behind, and with --watch, for the endpoint to be ready.
 const defaultServeTimeout = time.Hour
+
+// slowUpdateNoticeAfter is how long an update may run, with its served version not
+// ready, before the wait says where its logs are. A slow start and a crash loop look the
+// same this early. A variable so tests can shorten it.
+var slowUpdateNoticeAfter = 10 * time.Minute
 
 // Statuses of a served version: the endpoint serves it and is ready, or is still
 // updating to serve it.
@@ -52,6 +59,9 @@ type servePlan struct {
 	// ModelVersion is empty when the newest READY version is served, picked when
 	// serving.
 	ModelVersion string `json:"model_version,omitempty"`
+	// Engine is the config's engine block; nil when the endpoint starts the command
+	// the version was registered with.
+	Engine *serveEngineConfig `json:"engine,omitempty"`
 	// Compute is the config's compute block as written, before serving fills in its
 	// defaults; nil when the config has none.
 	Compute *serveComputeConfig `json:"compute,omitempty"`
@@ -102,6 +112,11 @@ serving nothing, gets the default for the version; if the endpoint's compute
 can't be kept, air serve asks for compute instead of changing it. With compute
 in the config, anything it leaves out takes a default.
 
+For a version registered with engine, engine.command starts the model server
+with another command, without registering the version again. The version keeps
+its registered command, which the endpoint starts again once air serve runs
+without engine.command.
+
 Updating an existing endpoint replaces its configuration instead of merging
 into it: the endpoint then serves only this version, on the config's compute if
 it names any, and environment variables set on it, for example in the UI, are
@@ -120,6 +135,9 @@ to -h as a separate argument:
 
   # Serve a version on the compute a file describes
   databricks air serve -f serve.yaml
+
+  # Start the version's model server with another command, without registering it again
+  databricks air serve -f serve.yaml --override engine.command="python -m vllm.entrypoints.openai.api_server --model base --max-model-len 16384 --host 0.0.0.0 --port 8080"
 
   # Validate the config without changing anything
   databricks air serve -f serve.yaml --dry-run`,
@@ -198,6 +216,11 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 		// every registration.
 		node, _ := mappingValue(document.Content[0], "model_version")
 		blankVersion = loaded.ModelVersion == nil && node != nil && opts.modelVersion == ""
+		// YAML reads an engine whose fields are all commented out as no engine, which
+		// would start the registered command, also on an endpoint that starts another.
+		if engine, _ := mappingValue(document.Content[0], "engine"); loaded.Engine == nil && engine != nil {
+			return nil, errors.New("engine is empty: set engine.command, or remove engine to start the command the version was registered with")
+		}
 		cfg = loaded
 	}
 	if opts.ucModel != "" {
@@ -264,11 +287,20 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 		return withCode(codeInvalidArgs, false, err)
 	}
 
-	ready, err := serveVersion(ctx, w, cfg.Endpoint, entity, opts.watch, !jsonOut)
+	var seen waitView
+	ready, err := serveVersion(ctx, w, cfg.Endpoint, entity, opts.watch, !jsonOut, &seen)
 	resume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut, nil)
 	if err != nil {
-		if stopped := stoppedWaiting(ctx, err); stopped != nil {
-			return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, serveResumeCommand(w.Config.Profile, opts, version, jsonOut, stopped))
+		// An update the endpoint reports as failed is the result, even when a stop came during the
+		// reads that describe it: those reads can't replace it.
+		if !isUpdateFailure(err) {
+			if stopped := stoppedWaiting(ctx, err); stopped != nil {
+				stoppedResume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut, stopped)
+				if detail := stoppedWaitDetail(cfg.Endpoint, seen, w.Config.Profile); detail != "" {
+					return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going.%s\nTo continue, run:\n  %s", stopped, cfg.Endpoint, detail, stoppedResume)
+				}
+				return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, stoppedResume)
+			}
 		}
 		if errors.Is(err, errEndpointNotReady) {
 			return err
@@ -305,7 +337,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 
 // renderServeDryRun reports what a valid config serves, without changing anything.
 func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) error {
-	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Compute: cfg.Compute, Warnings: endpointNameWarnings(cfg.Endpoint)}
+	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Engine: cfg.Engine, Compute: cfg.Compute, Warnings: endpointNameWarnings(cfg.Endpoint)}
 	if cfg.ModelVersion != nil {
 		plan.ModelVersion = *cfg.ModelVersion
 	}
@@ -326,6 +358,9 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the config. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
 		cmdio.LogString(ctx, describeServeWithoutCompute(version, cfg))
+	}
+	if cfg.Engine != nil {
+		cmdio.LogString(ctx, "Dry run: engine.command would start the model server, in place of the command the version was registered with. Serving checks that the version was registered with one.")
 	}
 	for _, warning := range plan.Warnings {
 		cmdio.LogString(ctx, warning)
@@ -403,10 +438,15 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 // is set, and showing the endpoint's state on a spinner in a terminal, or as lines
 // on a stderr that isn't one. It says when it waits behind another update, and
 // warns before an update replaces the endpoint's configuration. It reports whether
-// the endpoint serves entity and is ready.
-func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch, show bool) (bool, error) {
+// the endpoint serves entity and is ready. Each poll of this command's own update sets
+// seen.
+func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch, show bool, seen *waitView) (bool, error) {
 	if show {
-		cmdio.LogString(ctx, fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name))
+		line := fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name)
+		if entity.Command != "" {
+			line += ", started by engine.command in place of the command it was registered with"
+		}
+		cmdio.LogString(ctx, line)
 	}
 	display := newWaitDisplay(ctx, show, "Waiting for endpoint "+name)
 	defer display.done()
@@ -419,11 +459,179 @@ func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name strin
 	behindUpdate := func(endpoint *servingEndpoint) {
 		display.note(waitingNotice(name, endpoint))
 	}
-	return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, func(endpoint *servingEndpoint) {
-		if endpoint.State != nil {
-			display.update(fmt.Sprintf("Waiting for endpoint %s (%s, %s)…", name, stripControl(string(endpoint.State.Ready)), stripControl(string(endpoint.State.ConfigUpdate))))
+	// base is when the time shown for this command's own update counts from: its first
+	// poll, or the server's start for it when that is earlier (see ownClockFrom). Until
+	// then, and while waiting behind another update, the time shown is the time this
+	// command has waited, as it always was.
+	var base time.Time
+	aged := false
+	noticed := false
+	return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, func(endpoint *servingEndpoint, own bool) {
+		if endpoint.State == nil {
+			return
+		}
+		// Behind another update the wait shows the endpoint's state, as it always did. The
+		// other update's message, start and logs aren't this command's to report.
+		if !own {
+			display.update(fmt.Sprintf("Waiting for endpoint %s (%s)…", name, stateOf(endpoint)))
+			return
+		}
+		now := time.Now()
+		if base.IsZero() {
+			base = now
+		}
+		view := viewOf(endpoint, entity)
+		*seen = view
+		var detail string
+		if view.entity != nil {
+			if !aged {
+				if start, ok := ownClockFrom(base, updateStart(endpoint), now); ok {
+					base, aged = start, true
+				}
+			}
+			detail = truncate(view.message, waitMessageWidth)
+		}
+		display.update(fmt.Sprintf("Waiting for endpoint %s (%s)…", name, view.state))
+		display.annotate(detail, base)
+		if noticed || !updating(endpoint) {
+			return
+		}
+		if notice := slowUpdateNotice(name, view, time.Since(base), w.Config.Profile); notice != "" {
+			noticed = true
+			display.note(notice)
 		}
 	})
+}
+
+// waitView is what a wait saw of an endpoint on its last poll: the endpoint's states,
+// and this command's served version, if the endpoint has it pending, with the server's
+// message on that version's deployment.
+type waitView struct {
+	// state is the endpoint's ready and config update states, as "NOT_READY, IN_PROGRESS".
+	state string
+	// entity is the pending served entity of this command's version. Nil when the endpoint
+	// has none pending, as when another update is in progress.
+	entity *observedEntity
+	// dedicated is set when this command's version is served on dedicated compute, a model-units
+	// endpoint, which has no logs to read.
+	dedicated bool
+	// logs is set when the logs commands can name entity (see logsNameable).
+	logs bool
+	// message is the server's message on entity's deployment, on one line; "" when the
+	// server sends none.
+	message string
+}
+
+// stateOf is the endpoint's ready and config update states, as "NOT_READY, IN_PROGRESS".
+func stateOf(endpoint *servingEndpoint) string {
+	return stripControl(string(endpoint.State.Ready)) + ", " + stripControl(string(endpoint.State.ConfigUpdate))
+}
+
+// viewOf is what a wait shows of endpoint for the version entity (see waitView).
+func viewOf(endpoint *servingEndpoint, entity servedEntity) waitView {
+	view := waitView{state: stateOf(endpoint)}
+	pending := pendingEntities(endpoint)
+	for i := range pending {
+		if strings.EqualFold(pending[i].EntityName, entity.EntityName) && pending[i].EntityVersion == entity.EntityVersion {
+			view.entity = &pending[i]
+			view.dedicated = entity.Dedicated != nil
+			view.logs = logsNameable(endpoint, pending[i], view.dedicated)
+			break
+		}
+	}
+	if view.entity != nil && view.entity.State != nil {
+		view.message = stripControl(strings.Join(strings.Fields(view.entity.State.DeploymentStateMessage), " "))
+	}
+	return view
+}
+
+// updateStart is when the endpoint's pending update started, as pending_config.start_time
+// says, or the zero time when the server sends none.
+func updateStart(endpoint *servingEndpoint) time.Time {
+	if endpoint.PendingConfig == nil || endpoint.PendingConfig.StartTime <= 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(endpoint.PendingConfig.StartTime)
+}
+
+// ownClockFrom is the instant the own update's time counts from, given the instant its own
+// wait began (base) and the update's start from the server. A start that is set and not in
+// the future counts from the instant it was, on the monotonic clock, and the earlier of that
+// and base is kept: the own update's time is then at least the time its own wait has run,
+// even when the update's start is a little after the wait began. ok is false when the server
+// sent no start, or one in the future (clock skew).
+func ownClockFrom(base, start, now time.Time) (time.Time, bool) {
+	if start.IsZero() || start.After(now) {
+		return base, false
+	}
+	if began := now.Add(-now.Sub(start)); began.Before(base) {
+		return began, true
+	}
+	return base, true
+}
+
+// waitMessageWidth is how much of the server's message a wait line shows, in columns. It
+// does not count the state before the message, which grows with the endpoint's name, so a
+// line can still be wider than a terminal. The timeout and interrupt messages show the
+// message whole.
+const waitMessageWidth = 50
+
+// waitLogsHint is what a wait names to read the logs of its served entity on endpoint: the
+// service and build logs where the logs commands can name it (see logsNameable). A
+// model-units endpoint, or an entity with no name, has no logs to read, so nothing is named
+// for it. A named entity the commands can't name, because the current config runs its name
+// or the name can't be quoted, gets the Serving UI instead.
+func waitLogsHint(endpoint string, view waitView, profile string) string {
+	entity := view.entity
+	if entity == nil || view.dedicated || entity.Name == "" {
+		return ""
+	}
+	if view.logs {
+		if hint := servedModelLogsHint(runtime.GOOS, profile, endpoint, entity.Name); hint != "" {
+			return hint
+		}
+	}
+	return servingUIPointer(false)
+}
+
+// slowUpdateNotice is what a wait says once its update has run for slowUpdateNoticeAfter
+// with this command's version not ready, given the time the wait has run for it. It is
+// empty when there's nothing to say yet: the version isn't this command's, is ready, or has
+// no name to read its logs by.
+func slowUpdateNotice(endpoint string, view waitView, elapsed time.Duration, profile string) string {
+	entity := view.entity
+	if entity == nil || elapsed < slowUpdateNoticeAfter {
+		return ""
+	}
+	if entity.State != nil && entity.State.Deployment == serving.ServedModelStateDeploymentDeploymentReady {
+		return ""
+	}
+	// Without a hint there is no logs to point to, so no notice: an unnamed entity's, or a
+	// model-units endpoint's.
+	hint := waitLogsHint(endpoint, view, profile)
+	if hint == "" {
+		return ""
+	}
+	return fmt.Sprintf("Endpoint %s: version %s of %s hasn't become ready after %d minutes. Its logs may show what it is doing.\n%s",
+		endpoint, stripControl(entity.EntityVersion), stripControl(entity.EntityName), int(elapsed.Round(time.Minute).Minutes()), hint)
+}
+
+// stoppedWaitDetail says what a wait stopped by --timeout or an interrupt last saw of this
+// command's version, and the commands that read its logs, if it can name them. It is empty
+// when the wait saw none of it, as when another update is in progress or the wait stopped
+// before its first poll: the message then says only what it always did.
+func stoppedWaitDetail(endpoint string, seen waitView, profile string) string {
+	if seen.entity == nil {
+		return ""
+	}
+	detail := " Last seen: endpoint " + seen.state + "."
+	if seen.message != "" {
+		detail += fmt.Sprintf(" Version %s of %s: %s", stripControl(seen.entity.EntityVersion), stripControl(seen.entity.EntityName), seen.message)
+	}
+	if hint := waitLogsHint(endpoint, seen, profile); hint != "" {
+		detail += "\n" + hint
+	}
+	return detail
 }
 
 // waitingNotice says that the endpoint, as current reports it, has another update
@@ -440,7 +648,9 @@ func waitingNotice(name string, current *servingEndpoint) string {
 
 // replaceWarning says that updating endpoint, which serves what current reports,
 // replaces its configuration, and names the environment variables that are removed.
-// Values aren't shown: they can reference secrets.
+// Values aren't shown: they can reference secrets. The command's variable isn't in
+// the list of removed variables; the warning names the command that will start the
+// server instead.
 func replaceWarning(name string, entity servedEntity, current *servingEndpoint) string {
 	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", stripControl(name), entity.EntityVersion, entity.EntityName)
 	switch {
@@ -450,16 +660,30 @@ func replaceWarning(name string, entity servedEntity, current *servingEndpoint) 
 		warning += ", on the compute it has now"
 	}
 	var vars []string
+	hasCommand := false
 	for _, served := range currentEntities(current) {
 		for key := range served.EnvironmentVars {
+			if key == commandOverrideEnvVar {
+				hasCommand = true
+				continue
+			}
 			vars = append(vars, stripControl(key))
 		}
 	}
+	// With a command, the endpoint keeps one environment variable: the command's.
+	other := ""
+	switch {
+	case entity.Command != "":
+		warning += ", started by engine.command"
+		other = "other "
+	case hasCommand:
+		warning += ", started as it was registered, not by the command the endpoint has now"
+	}
 	if len(vars) == 0 {
-		return warning + ", with no environment variables."
+		return warning + ", with no " + other + "environment variables."
 	}
 	slices.Sort(vars)
-	return fmt.Sprintf("%s, and its environment variables %s are removed.", warning, strings.Join(slices.Compact(vars), ", "))
+	return fmt.Sprintf("%s, and its %senvironment variables %s are removed.", warning, other, strings.Join(slices.Compact(vars), ", "))
 }
 
 // stoppedBeforeServing reports err from a step before the endpoint changes: as an
