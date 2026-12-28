@@ -432,6 +432,9 @@ func (r *rule) parseResultComments(fset *token.FileSet, fn *ast.FuncDecl, commen
 		return nil
 	}
 	last := res.List[len(res.List)-1]
+	if types.ExprString(last.Type) == "[][]int" && (len(last.Names) == 0 || last.Names[len(last.Names)-1].Name != "sources") {
+		return r.errorf("the second result, a [][]int, gives the old element of each new one: name it sources")
+	}
 	if types.ExprString(last.Type) == "bool" && r.kind != kindCheck {
 		if len(last.Names) == 0 || last.Names[len(last.Names)-1].Name != "present" {
 			return r.errorf("the second result, a bool, says whether the field is set: name it present")
@@ -585,8 +588,8 @@ func (r *rule) parseResults(results *ast.FieldList) error {
 	}
 	allowed := map[string][]string{
 		kindDefault: {"", "bool", "diag.Diagnostics"},
-		kindRewrite: {"", "bool", "diag.Diagnostics"},
-		kindSet:     {"", "bool", "diag.Diagnostics"},
+		kindRewrite: {"", "bool", "diag.Diagnostics", "[][]int"},
+		kindSet:     {"", "bool", "diag.Diagnostics", "[][]int"},
 		kindLet:     {"", "diag.Diagnostics"},
 		kindEffect:  {"error"},
 		kindOutput:  {"", "bool"},
