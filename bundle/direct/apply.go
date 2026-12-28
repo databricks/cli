@@ -382,7 +382,8 @@ func (d *DeploymentUnit) notTaken(ctx context.Context, db *dstate.DeploymentStat
 // entry recorded was missing, so the entry is stale; and as the name is the ID, it would now point
 // at whatever holds the name, which the next deploy would update, or destroy delete.
 func (d *DeploymentUnit) dropStaleName(ctx context.Context, db *dstate.DeploymentState, newState any) error {
-	if d.Adapter.ResourceConfig().NameField == "" || db.GetResourceID(d.ResourceKey) != d.Adapter.Name(newState) {
+	id := db.GetResourceID(d.ResourceKey)
+	if d.Adapter.ResourceConfig().NameField == "" || id == "" || id != d.Adapter.Name(newState) {
 		return nil
 	}
 	return db.DeleteState(ctx, d.ResourceKey, false)
