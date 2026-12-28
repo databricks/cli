@@ -61,7 +61,7 @@ presets, `resources.go` for the other rules of resources.
 |---|---|---|
 | `default…` | when the field is not set | `T`, or `T, diag.Diagnostics` |
 | `rewrite…` | when the field is present | `T`, or `T, bool` (false: not set), or `T, diag.Diagnostics`; none, to edit the field in place through a pointer |
-| `set…` | always: the field is the CLI's | as for a rewrite |
+| `set…` | always, present or not (`value` is then the zero value) | as for a rewrite |
 | `check…` | when the field is present | `diag.Diagnostics` |
 | `//spec:output <Bundle field> [<path>]` | once, or for each entry of the path; the value goes to that field of `bundle.Bundle` (`Telemetry.X` for a nested one) | `T`, or `T, bool` (false: left as it is) |
 
@@ -71,10 +71,11 @@ parameter (after `ctx`); that parameter is the field's value. A default's is alw
 diagnostics stay as they are; the diagnostics of a check on a field are at that field.
 
 A field is present when it is set: not the zero value of its type (a pointer to `false` is
-present, a `false` bool is not). A rewrite and a check run on a
-present field only. A parameter `// presence(<path>)` is whether that path is present; on the rule's
-own field (`// presence`, `hasX` after the field's parameter `x`, or as the first parameter), it
-also runs the rule when the field is not present. `_ bool, // presence` asks for that without reading it.
+present, a `false` bool is not). A rewrite and a check run on a present field only; a set always
+runs. A parameter `// presence(<path>)`, or `hasX bool` next to the parameter `x`, is whether that
+path is present. On its own field it is for a set, which may need to know, and for a check, which
+it then also runs when the field is not present (`_ bool, // presence` when the check does not
+read it); on a rewrite it is an error.
 
 A pointer says nothing about when a rule runs. A `*T` field read into a `T` parameter is its value,
 the zero value for nil, and a `T` result for a `*T` field is stored as a pointer: `(T, false)`
