@@ -1,5 +1,18 @@
 
 >>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
+If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
+
+Consider using a adding a top-level permissions section such as the following:
+
+  permissions:
+    - user_name: [USERNAME]
+      level: CAN_MANAGE
+
+See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  at permissions
+  in databricks.yml:13:3
+
 Error: permission principal is required
   at resources.secret_scopes.my_scope.permissions[0]
   in resources.py:7:1
@@ -12,4 +25,4 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
 
-Found 1 error
+Found 1 error and 1 recommendation

@@ -5,6 +5,7 @@
 
 >>> print_state.py > out.old_state.json
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:22:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -22,6 +23,7 @@ Consider using a adding a top-level permissions section such as the following:
       level: CAN_MANAGE
 
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  at permissions
   in databricks.yml:5:3
 
 Migrating your bundle to direct deployment engine, see https://github.com/databricks/cli/issues/6765
@@ -30,6 +32,7 @@ Migrating your bundle to direct deployment engine, see https://github.com/databr
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle deployment migrate
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:22:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -47,6 +50,7 @@ Consider using a adding a top-level permissions section such as the following:
       level: CAN_MANAGE
 
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  at permissions
   in databricks.yml:5:3
 
 Success! Migrated 2 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/production/resources.json
@@ -62,6 +66,7 @@ To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/production/resou
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:22:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -79,12 +84,14 @@ Consider using a adding a top-level permissions section such as the following:
       level: CAN_MANAGE
 
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  at permissions
   in databricks.yml:5:3
 
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan -o json | nostamp > out.plan.json
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:22:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -102,11 +109,13 @@ Consider using a adding a top-level permissions section such as the following:
       level: CAN_MANAGE
 
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  at permissions
   in databricks.yml:5:3
 
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle destroy --auto-approve
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:22:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -124,6 +133,7 @@ Consider using a adding a top-level permissions section such as the following:
       level: CAN_MANAGE
 
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  at permissions
   in databricks.yml:5:3
 
 The following resources will be deleted:

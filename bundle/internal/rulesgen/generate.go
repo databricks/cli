@@ -50,6 +50,9 @@ type binding struct {
 	reference bool
 	// deref: a *T field read into a T, the zero value when it is nil.
 	deref bool
+	// written: whether a file or Python wrote this field (it has a location of its own). Rules
+	// write no locations, so this reads none of their results.
+	written *configField
 	// literal: the expression passed as it is: the zero value for a default's _ parameter.
 	literal string
 }
@@ -486,6 +489,24 @@ func (g *generator) bindParamOnly(n *node, p param) (binding, error) {
 		g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
 		return binding{path: p.name == "path", location: p.name == "location"}, nil
 
+	case r.args[p.name] == "written" || strings.HasPrefix(r.args[p.name], "written("):
+		if p.typ != "bool" {
+			return binding{}, fmt.Errorf("%s is whether a field is written: it is a bool", p.name)
+		}
+		// A bare written is the rule's own field.
+		f := n.target
+		if target, ok := strings.CutPrefix(r.args[p.name], "written("); ok {
+			target = strings.TrimSuffix(target, ")")
+			if f, ok = g.schema.byPath[target]; !ok {
+				return binding{}, fmt.Errorf("no field %s in the configuration", target)
+			}
+		} else if f == nil {
+			return binding{}, fmt.Errorf("%s: written without a path is only defined for a rule on a field", p.name)
+		}
+		if hasWildcard(f) && !sameElement(f, n.target) {
+			return binding{}, fmt.Errorf("%s reads %s of another element: not supported yet", p.name, f.path)
+		}
+		return binding{written: f}, nil
 	case r.args[p.name] != "":
 		source := r.args[p.name]
 		inner, present := strings.CutPrefix(source, "presence(")
@@ -951,11 +972,11 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 	case kindDefault:
 		line(w, "if %s == %s {", target, g.zero(n.target.typ))
 		w.WriteString(a.effects)
-		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) })
+		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) }, g.forceSendOf(n.target, target))
 		line(w, "}")
 	case kindSet:
 		w.WriteString(a.effects)
-		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) })
+		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) }, g.forceSendOf(n.target, target))
 	case kindRewrite:
 		if r.inPlace {
 			// A struct held by value is always there (and need not be comparable): the rule runs on it
@@ -980,7 +1001,7 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 				line(w, "if %s {", gate)
 			}
 			w.WriteString(a.effects)
-			g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) })
+			g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) }, g.forceSendOf(n.target, target))
 			if gate != "" && gate != "true" {
 				line(w, "}")
 			}
@@ -1096,6 +1117,8 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			out[i] = "r.GetLocationOf(" + g.pathExpr(n.target, loops) + ")"
 		case b.literal != "":
 			out[i] = b.literal
+		case b.written != nil:
+			out[i] = "len(r.GetLocationsOfExact(" + g.pathExpr(b.written, loops) + ")) > 0"
 		case b.let != "":
 			out[i] = namedVar(g.named[b.let])
 		case b.inline != nil:
@@ -1206,7 +1229,7 @@ func (g *generator) pathExpr(f *configField, loops []loop) string {
 	return "structpath.NewPath(nil, " + strings.Join(parts, ", ") + ")"
 }
 
-func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ reflect.Type, wrap bool, path func() string) {
+func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ reflect.Type, wrap bool, path func() string, forceSend [2]string) {
 	v := "v"
 	if wrap {
 		v = "new(v)"
@@ -1216,6 +1239,10 @@ func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ ref
 		line(w, "%s = new(%s)", target, call)
 	case second == "":
 		line(w, "%s = %s", target, call)
+	case second == "bool" && forceSend[0] != "":
+		// A zero that is set is sent: the SDK records it in ForceSendFields.
+		line(w, "if v, ok := %s; ok {\n%s = %s\nif v == %s {\nforceSend(&%s, %q, true)\n}\n} else {\n%s = %s\nforceSend(&%s, %q, false)\n}",
+			call, target, v, g.zero(typ), forceSend[0], forceSend[1], target, g.zero(typ), forceSend[0], forceSend[1])
 	case second == "bool":
 		line(w, "if v, ok := %s; ok {\n%s = %s\n} else {\n%s = %s\n}", call, target, v, target, g.zero(typ))
 	case second == "diag.Diagnostics":
@@ -1226,6 +1253,52 @@ func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ ref
 		g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
 		line(w, "if v, sources := %s; sources != nil {\n%s = %s\nr.UpdateSequence(%s, sources)\n}", call, target, v, path())
 	}
+}
+
+// forceSendOf is, for a field of a basic type in a struct with ForceSendFields, that list and the
+// field's Go name: where a zero that is set is recorded. Empty otherwise.
+func (g *generator) forceSendOf(f *configField, expr string) [2]string {
+	switch f.typ.Kind() {
+	case reflect.Bool, reflect.String, reflect.Int, reflect.Int64, reflect.Int32, reflect.Float64, reflect.Float32:
+	default:
+		return [2]string{}
+	}
+	last := f.steps[len(f.steps)-1]
+	i := strings.LastIndex(expr, ".")
+	if last.field == "" || i < 0 || expr[i+1:] != last.field {
+		return [2]string{}
+	}
+	t := reflect.TypeFor[config.Root]()
+	for _, st := range f.steps[:len(f.steps)-1] {
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		if st.field == "" || st.list {
+			if st.field != "" {
+				sf, _ := t.FieldByName(st.field)
+				t = sf.Type
+			}
+			for t.Kind() == reflect.Pointer || t.Kind() == reflect.Map || t.Kind() == reflect.Slice {
+				t = t.Elem()
+			}
+			continue
+		}
+		sf, ok := t.FieldByName(st.field)
+		if !ok {
+			return [2]string{}
+		}
+		t = sf.Type
+	}
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct {
+		return [2]string{}
+	}
+	if _, ok := t.FieldByName("ForceSendFields"); !ok {
+		return [2]string{}
+	}
+	return [2]string{expr[:i] + ".ForceSendFields", last.field}
 }
 
 // wraps reports whether a rule returns a T for a *T field: the field gets a pointer to it.

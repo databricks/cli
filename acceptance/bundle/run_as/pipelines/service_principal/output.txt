@@ -4,6 +4,7 @@
 
 >>> [CLI] bundle validate -t t_user_name
 Warning: run_as identity "tester@databricks.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:7:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -21,6 +22,7 @@ Found 1 warning
 
 >>> [CLI] bundle plan -t t_user_name
 Warning: run_as identity "tester@databricks.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:7:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -33,6 +35,7 @@ create pipelines.nyc_taxi_pipeline.permissions
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 Warning: run_as identity "tester@databricks.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:7:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -43,6 +46,7 @@ Add a top-level permission so this identity can access deployed files and resour
 
 >>> [CLI] bundle deploy -t t_user_name
 Warning: run_as identity "tester@databricks.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:7:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -60,6 +64,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle validate -t t_user_name_different
 Warning: run_as identity "different@databricks.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:13:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -77,6 +82,7 @@ Found 1 warning
 
 >>> [CLI] bundle plan -t t_user_name_different
 Warning: run_as identity "different@databricks.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:13:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -89,6 +95,7 @@ create pipelines.nyc_taxi_pipeline.permissions
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 Warning: run_as identity "different@databricks.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:13:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -99,6 +106,7 @@ Add a top-level permission so this identity can access deployed files and resour
 
 >>> [CLI] bundle deploy -t t_user_name_different
 Warning: run_as identity "different@databricks.com" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:13:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -140,6 +148,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle validate -t t_service_principal_name_different
 Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:16:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -157,6 +166,7 @@ Found 1 warning
 
 >>> [CLI] bundle plan -t t_service_principal_name_different
 Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:16:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -169,6 +179,7 @@ create pipelines.nyc_taxi_pipeline.permissions
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:16:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -179,6 +190,7 @@ Add a top-level permission so this identity can access deployed files and resour
 
 >>> [CLI] bundle deploy -t t_service_principal_name_different
 Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:16:7
 
 Add a top-level permission so this identity can access deployed files and resources:

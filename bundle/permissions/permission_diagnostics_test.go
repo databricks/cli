@@ -18,14 +18,14 @@ func TestPermissionDiagnosticsApplySuccess(t *testing.T) {
 		{Level: "CAN_MANAGE", UserName: "testuser@databricks.com"},
 	})
 
-	diags := bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics())
+	diags := diagnostics(b)
 	require.NoError(t, diags.Error())
 }
 
 func TestPermissionDiagnosticsEmpty(t *testing.T) {
 	b := mockBundle(nil)
 
-	diags := bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics())
+	diags := diagnostics(b)
 	require.NoError(t, diags.Error())
 }
 
@@ -34,7 +34,7 @@ func TestPermissionDiagnosticsApplyFail(t *testing.T) {
 		{Level: "CAN_VIEW", UserName: "testuser@databricks.com"},
 	})
 
-	diags := bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics())
+	diags := diagnostics(b)
 	require.Equal(t, diag.Recommendation, diags[0].Severity)
 
 	expectedMsg := "permissions section should explicitly include the current deployment identity " +
@@ -172,7 +172,7 @@ func TestPermissionDiagnosticsRunAsAccess(t *testing.T) {
 				deployment.Config.Workspace.CurrentUser.UserName = testCase.currentUser
 			}
 
-			diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+			diags := diagnostics(deployment)
 			if testCase.wantSummary == "" {
 				require.Empty(t, diags)
 				return
@@ -197,7 +197,7 @@ func TestPermissionDiagnosticsResourcePermissionDoesNotCoverRunAsFiles(t *testin
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+	diags := diagnostics(deployment)
 	require.Len(t, diags, 1)
 	require.Equal(t, diag.Warning, diags[0].Severity)
 	require.Contains(t, diags[0].Detail, "level: CAN_VIEW")
@@ -207,7 +207,7 @@ func TestPermissionDiagnosticsRunAsAndDeployerWarnings(t *testing.T) {
 	deployment := mockBundle([]resources.Permission{{Level: "CAN_VIEW", GroupName: "other_group"}})
 	deployment.Config.RunAs = &jobs.JobRunAs{UserName: "runner@example.test"}
 
-	diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+	diags := diagnostics(deployment)
 	require.Len(t, diags, 2)
 	require.Equal(t, diag.Warning, diags[0].Severity)
 	require.Equal(t, diag.Recommendation, diags[1].Severity)
@@ -230,4 +230,8 @@ func mockBundle(permissions []resources.Permission) *bundle.Bundle {
 			Permissions: permissions,
 		},
 	}
+}
+
+func diagnostics(b *bundle.Bundle) diag.Diagnostics {
+	return permissions.Diagnostics(b.Config.Permissions, b.Config.RunAs, b.Config.Workspace.CurrentUser, b.IsSourceLinkedDeployment(), b.Config.Workspace.FilePath)
 }

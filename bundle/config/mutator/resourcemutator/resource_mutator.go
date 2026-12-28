@@ -39,15 +39,6 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 	}
 
 	bundle.ApplySeqContext(ctx, b,
-		// Reads (typed): b.Config.Resources.Dashboards (checks dashboard configurations)
-		// Updates (typed): b.Config.Resources.Dashboards[].ParentPath (ensures /Workspace prefix is present)
-		// Ensures dashboard parent paths have the required /Workspace prefix
-		DashboardFixups(),
-
-		// Reads (typed): b.Config.Resources.GenieSpaces (checks genie space configurations)
-		// Updates (typed): b.Config.Resources.GenieSpaces[].ParentPath (ensures /Workspace prefix is present)
-		// Ensures genie space parent paths have the required /Workspace prefix
-		GenieSpaceFixups(),
 
 		// Reads (typed): b.Config.Permissions (validates permission levels)
 		// Reads (dynamic): resources.{jobs,pipelines,experiments,models,model_serving_endpoints,dashboards,apps,vector_search_endpoints,...}.*.permissions (reads existing permissions)

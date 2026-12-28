@@ -9,6 +9,7 @@ pipelines.pipeline_two: {"service_principal_name":"sp_override"}
 
 >>> [CLI] bundle validate -o json -t with_user_run_as | jq -r '.resources | to_entries[] | .key as $resource_type | .value | to_entries[] | "\($resource_type).\(.key): \(.value.run_as)"'
 Warning: run_as identity "user_base" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:39:7
 
 Add a top-level permission so this identity can access deployed files and resources:
@@ -25,6 +26,7 @@ pipelines.pipeline_two: {"service_principal_name":"sp_override"}
 
 >>> [CLI] bundle validate -o json -t with_sp_run_as | jq -r '.resources | to_entries[] | .key as $resource_type | .value | to_entries[] | "\($resource_type).\(.key): \(.value.run_as)"'
 Warning: run_as identity "sp_base" is not in bundle top-level permissions
+  at run_as
   in databricks.yml:43:7
 
 Add a top-level permission so this identity can access deployed files and resources:

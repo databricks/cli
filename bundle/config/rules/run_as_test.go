@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -381,7 +382,9 @@ func TestRunAsLegacyGroup(t *testing.T) {
 	for _, runAs := range []string{`{group_name: group}`, `{group_name: ""}`} {
 		t.Run(runAs, func(t *testing.T) {
 			r := load(t, "run_as: "+runAs)
-			require.ErrorContains(t, checkLegacyRunAsGroup(*r.RunAs, true).Error(), "run_as.group_name is not supported with experimental.use_legacy_run_as")
+			written := len(r.GetLocationsOfExact(structpath.MustParsePath("run_as.group_name"))) > 0
+			require.True(t, written)
+			require.ErrorContains(t, checkLegacyRunAsGroup(*r.RunAs, true, written).Error(), "run_as.group_name is not supported with experimental.use_legacy_run_as")
 		})
 	}
 }
