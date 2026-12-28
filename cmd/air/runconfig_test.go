@@ -33,6 +33,45 @@ compute:
   num_accelerators: 1
 `
 
+func TestLoadDryRunConfigReportsMissingCommandAfterNullContainer(t *testing.T) {
+	const config = `
+experiment_name: my-run
+compute:
+  accelerator_type: GPU_1xH100
+  num_accelerators: 2
+containers:
+  - null
+  - name: first
+    comand: echo first
+    ranks: [0]
+    unity_catalog_image: main.training.image:v1
+  - name: second
+    ranks: [1]
+    unity_catalog_image: main.training.image:v1
+`
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.ErrorContains(t, err, `unknown field "containers.comand"`)
+	assert.ErrorContains(t, err, "containers[1].command is required")
+	assert.NotContains(t, err.Error(), "containers[0].command is required")
+}
+
+func TestLoadDryRunConfigReportsStrictMergeAndTypeErrors(t *testing.T) {
+	const config = `
+experiment_name: my-run
+command: echo smoke
+parameters:
+  defaults: &defaults {unexpected: 1}
+compute:
+  <<: *defaults
+  accelerator_type: GPU_1xH100
+  num_accelerators: 1
+timeout_minutes: invalid
+`
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.ErrorContains(t, err, "field unexpected not found")
+	assert.ErrorContains(t, err, "line 10: timeout_minutes:")
+}
+
 func TestLoadRunConfig_Minimal(t *testing.T) {
 	cfg, err := loadRunConfig(writeConfig(t, minimalConfig))
 	require.NoError(t, err)
@@ -911,7 +950,7 @@ func TestSnapshotSourceConfigValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.snap.validate("code_source")
+			err := tt.snap.validate("code_source", false)
 			if tt.errFrag == "" {
 				assert.NoError(t, err)
 				return
