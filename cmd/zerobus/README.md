@@ -149,11 +149,11 @@ range:
 Warning: records 1001-2000 (batch 2) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.
 ```
 
-After a batch fails with code 15 or 17, the command tries the next batch. It
-stops after any other failure, including 12, 13, 14 and a stop signal. Later
-batches are not sent, and the resend step of the stopping batch's line names
-them too. Records are numbered from 1 in input order; this is not
-the line number.
+After a batch fails with code 15, the command tries the next batch. After two
+batches in a row fail with code 17, it stops. It also stops after any other
+failure, including 12, 13, 14 and a stop signal. Later batches are not sent,
+and the resend step of the stopping batch's line names them too. Records are
+numbered from 1 in input order; this is not the line number.
 
 For multi-batch input, the command prints a line for each failed batch, then a
 summary. For example, batch 2 can fail while batches 1 and 3 are written. This
@@ -291,7 +291,7 @@ Example for exit 10, without the `records` field. The profile has no
 | 14 | Zerobus reports that the table does not exist (rare: after a token was issued); the command stops and does not send later batches |
 | 15 | invalid input found before sending (parse error, unknown extension or --format, `--path -`, a repeated --path, --records or --format, size or UTF-8 pre-check) stops the command with no records written; a batch rejected by the server was not written, and the command tries later batches |
 | 16 | at least one batch was written and at least one failed or was not sent, or no batch was written and failed batches had different exit codes |
-| 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; the command tries later batches, and the error reports the failed batch's outcome |
+| 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; after two batches in a row fail with 17, the command stops and does not send later batches. The error reports the failed batch's outcome |
 | 130 | stopped by Ctrl-C (SIGINT); earlier batches stay written, the batch in flight may or may not have been written, and later batches were not sent. After the report, the command ends by the signal. On Windows, every stop signal gives 130 |
 | 143 | stopped by SIGTERM, as for 130 |
 | 129 | stopped by the terminal closing (SIGHUP), as for 130 |
