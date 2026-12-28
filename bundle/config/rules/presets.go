@@ -31,7 +31,7 @@ const developmentConcurrentRuns = 4
 func rewriteDevelopmentLock(
 	ctx context.Context,
 	enabled bool, // bundle.deployment.lock.enabled
-	hasEnabled bool, // presence
+	hasEnabled bool,
 	mode config.Mode, // bundle.mode
 ) (bool, bool) {
 	if mode != config.Development || enabled {
@@ -97,7 +97,7 @@ func defaultTriggerPauseStatus(
 // Development mode develops pipelines unless the target turns it off.
 func rewritePipelinesDevelopmentPreset(
 	development bool, // presets.pipelines_development
-	hasDevelopment bool, // presence
+	hasDevelopment bool,
 	mode config.Mode, // bundle.mode
 ) (bool, bool) {
 	if mode != config.Development || hasDevelopment && !development {
@@ -268,7 +268,7 @@ func rewriteCustomTags(
 
 func rewriteWarehouseTags(
 	tags sql.EndpointTags, // resources.sql_warehouses.*.tags
-	hasTags bool, // presence
+	hasTags bool,
 	presetTags []presetTag,
 	tagging tags.Cloud, // b.Tagging
 ) (sql.EndpointTags, bool) {

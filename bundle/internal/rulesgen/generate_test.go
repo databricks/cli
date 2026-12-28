@@ -393,6 +393,14 @@ func TestRuleRunsOnAPresentField(t *testing.T) {
 		if d := checkTarget(r.Bundle.Target); len(d) > 0 {`)
 }
 
+// hasX bool, without a comment, is the presence of what x reads: on the rule's own field it also
+// runs the rule when the field is unset.
+func TestHasParameterIsPresence(t *testing.T) {
+	src, err := generateSource(t, "func rewriteName(\n\tname string, // bundle.name\n\thasName bool,\n\ttarget string, // bundle.target\n\thasTarget bool,\n) string {\n\tif hasName && hasTarget {\n\t\treturn name\n\t}\n\treturn target\n}\n")
+	require.NoError(t, err)
+	assert.Contains(t, src, "\n\tr.Bundle.Name = rewriteName(r.Bundle.Name, r.Bundle.Name != \"\", r.Bundle.Target, r.Bundle.Target != \"\")")
+}
+
 // A *T field read into a T is its value, false for nil; a T result for a *T field is stored as a
 // pointer, and (T, false) leaves it unset.
 func TestPointerFieldsAreValues(t *testing.T) {
