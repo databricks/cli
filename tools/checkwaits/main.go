@@ -82,6 +82,7 @@ var allowed = map[string]string{
 	"ResourcePostgresSnapshotSchedule.DoCreate: waits before Progress": "its create is an update of a schedule that always exists, so a killed wait leaves nothing untracked",
 	"ResourcePostgresSnapshotSchedule.DoUpdate: ends with a wait":      "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresSyncedTable.DoCreate: ends with a wait":           "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
+	"ResourceServicePrincipal.DoUpdate: ends with a read":              "checks that a rename landed: identity-federated workspaces accept a display name change without applying it, and the state saved from the update would record the unapplied name",
 	"ResourceSqlWarehouse.DoCreate: ends with a wait":                  "stopping a warehouse for lifecycle.started=false waits for STOPPED; needs a lifecycle-aware Status",
 	"ResourceSqlWarehouse.DoUpdate: ends with a wait":                  "waits for RUNNING or STOPPED; needs a lifecycle-aware Status",
 	"ResourceVectorSearchIndex.DoCreate: ends with a read":             "reads the endpoint UUID for the state, not the remote",
