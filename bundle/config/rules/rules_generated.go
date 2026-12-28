@@ -566,12 +566,6 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		r.Sync.Exclude = rewriteSyncExclude(letBundleRelativeExclude, letSyncRootOf)
 	}
 
-	// output SyncRoot
-	b.SyncRoot = syncRootFS(letSyncRootOf)
-
-	// output SyncRootPath
-	b.SyncRootPath = syncRootPathOf(letSyncRootOf)
-
 	// effect workspaceClient
 	effWorkspaceClient := effect2(&effs, true, workspaceClient, val(ctx), val(b))
 
@@ -585,9 +579,27 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	effGitDetails := effect3(&effs, false, gitDetails, val(ctx), val(b), effWorkspaceClient)
 	effGitDetails.start()
 
+	// effect workspaceSyncRoot
+	effWorkspaceSyncRoot := effect3(&effs, true, workspaceSyncRoot, val(ctx), val(b), val(letSyncRootOf))
+	effWorkspaceSyncRoot.start()
+
 	// effect worktreeRoot
-	effWorktreeRoot := effect2(&effs, false, worktreeRoot, effGitDetails, val(b.SyncRoot))
+	effWorktreeRoot := effect2(&effs, false, worktreeRoot, effGitDetails, val(letSyncRootOf))
 	effWorktreeRoot.start()
+
+	// output SyncRoot
+	{
+		effWorkspaceSyncRoot.start()
+		argWorkspaceSyncRoot, err := effWorkspaceSyncRoot.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		b.SyncRoot = syncRootFS(argWorkspaceSyncRoot)
+	}
+
+	// output SyncRootPath
+	b.SyncRootPath = syncRootPathOf(letSyncRootOf)
 
 	// default workspace.current_user: defaultCurrentUser
 	if r.Workspace.CurrentUser == nil {
@@ -2326,9 +2338,6 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// output SyncRoot
-	b.SyncRoot = syncRootFS(letSyncRootOf)
-
 	// effect workspaceClient
 	effWorkspaceClient := effect2(&effs, true, workspaceClient, val(ctx), val(b))
 
@@ -2337,7 +2346,7 @@ func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	effGitDetails.start()
 
 	// effect worktreeRoot
-	effWorktreeRoot := effect2(&effs, false, worktreeRoot, effGitDetails, val(b.SyncRoot))
+	effWorktreeRoot := effect2(&effs, false, worktreeRoot, effGitDetails, val(letSyncRootOf))
 	effWorktreeRoot.start()
 
 	// check checkGit
@@ -2457,6 +2466,8 @@ func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
+	var effs effects
+	defer effs.wait()
 	rawSyncExclude := r.Sync.Exclude
 	rawSyncInclude := r.Sync.Include
 	rawSyncPaths := r.Sync.Paths
@@ -2509,8 +2520,20 @@ func Sync(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		r.Sync.Exclude = rewriteSyncExclude(letBundleRelativeExclude, letSyncRootOf)
 	}
 
+	// effect workspaceSyncRoot
+	effWorkspaceSyncRoot := effect3(&effs, true, workspaceSyncRoot, val(ctx), val(b), val(letSyncRootOf))
+	effWorkspaceSyncRoot.start()
+
 	// output SyncRoot
-	b.SyncRoot = syncRootFS(letSyncRootOf)
+	{
+		effWorkspaceSyncRoot.start()
+		argWorkspaceSyncRoot, err := effWorkspaceSyncRoot.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		b.SyncRoot = syncRootFS(argWorkspaceSyncRoot)
+	}
 
 	// output SyncRootPath
 	b.SyncRootPath = syncRootPathOf(letSyncRootOf)

@@ -5,13 +5,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
-	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/internal/bundletest"
-	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/httptransport"
@@ -53,7 +51,6 @@ func setupCurrentUserTest(t *testing.T) (*bundle.Bundle, *testserver.Server) {
 	b.Config.Bundle = config.Bundle{Name: "test", Target: "dev"}
 	b.Config.Workspace.Host = server.URL
 	b.SetWorkpaceClient(w)
-	b.Cache = cache.NewCache(t.Context(), "user", 30*time.Minute, &b.Metrics)
 	return b, server
 }
 
@@ -85,7 +82,6 @@ func TestCurrentUserCacheHitRecordsNothing(t *testing.T) {
 	b2.Config.Bundle = config.Bundle{Name: "test", Target: "dev"}
 	b2.Config.Workspace.Host = b.Config.Workspace.Host
 	b2.SetWorkpaceClient(b.WorkspaceClient(t.Context()))
-	b2.Cache = cache.NewCache(t.Context(), "user", 30*time.Minute, &b2.Metrics)
 
 	user, err := currentUser(t.Context(), b2, b2.WorkspaceClient(t.Context()))
 	require.NoError(t, err)
