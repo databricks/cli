@@ -45,6 +45,17 @@ cat help.stderr
 contains.py 'config.compute.accelerator_type' '!Warning:' < help.stdout
 print_requests.py --summary //oidc/v1/token | contains.py 'POST /oidc/v1/token'
 
+title "accelerator help when the login profile cannot be quoted"
+(
+    profile=$(printf 'expired\tworkspace')
+    printf '\n[%s]\nhost = %s\nauth_type = databricks-cli\n' "$profile" "$DATABRICKS_HOST" >> expired.databrickscfg
+    sethome ./expired-home
+    trace env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_AUTH_STORAGE=plaintext DATABRICKS_CONFIG_FILE=expired.databrickscfg $CLI air run -h config.compute.accelerator_type -p "$profile" > help.stdout 2> help.stderr
+)
+cat help.stderr
+contains.py 'Check the workspace profile or host and sign in again.' < help.stderr > /dev/null
+contains.py 'config.compute.accelerator_type' '!Warning:' < help.stdout
+
 title "accelerator help with a host and no login profile"
 (
     sethome ./expired-home

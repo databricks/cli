@@ -1384,6 +1384,36 @@ func TestFirstSentence(t *testing.T) {
 	}
 }
 
+func TestRunCommandHelpUnifiedHostLoginHint(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(dir, ".databrickscfg"))
+	t.Setenv("DATABRICKS_AUTH_TYPE", "databricks-cli")
+	t.Setenv("DATABRICKS_AUTH_STORAGE", "plaintext")
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /.well-known/databricks-config", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"account_id":"test-account","workspace_id":"12345","oidc_endpoint":"http://%s/oidc/accounts/test-account"}`, r.Host)
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_HOST", server.URL)
+
+	var out, errOut strings.Builder
+	cmd := newRunCommand(true)
+	cmd.SetContext(t.Context())
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs([]string{"-h", "config.compute.accelerator_type"})
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, out.String(), "config.compute.accelerator_type")
+	assert.Contains(t, errOut.String(), "databricks auth login --host "+server.URL+" --account-id test-account")
+}
+
 // Plain -h must fall back to command help. A detached command has no parent to
 // inherit a help function from, so this also covers that nil case.
 func TestRunCommandHelp_NoConfigPath(t *testing.T) {
