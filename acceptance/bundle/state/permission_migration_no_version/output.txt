@@ -10,8 +10,4 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Plan with the same permissions in a v0 state
 
 >>> [CLI] bundle plan
-update jobs.my_job.permissions
-  + [{group_name: "viewers", level: "CAN_VIEW"}, {level: "IS_OWNER", user_name: "[USERNAME]"}]
-  @ {__embed__: [{group_name: …[USERNAME]"}], object_id: "/jobs/[MY_JOB_ID]"}
-
-Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

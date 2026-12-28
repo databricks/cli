@@ -25,9 +25,7 @@
   "index_type": "DIRECT_ACCESS",
   "name": "main.default.docs",
   "primary_key": "id",
-  "status": {
-    "ready": true
-  }
+  "status": {}
 }
 
 === Recorded requests

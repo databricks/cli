@@ -13,7 +13,7 @@
     "effective_stopped": false,
     "name": "inventory",
     "pg_version": "PG_VERSION_16",
-    "state": "AVAILABLE",
+    "state": "STARTING",
     "uid": "[UUID][0]"
   },
   {
@@ -28,7 +28,7 @@
     "effective_stopped": false,
     "name": "orders",
     "pg_version": "PG_VERSION_16",
-    "state": "AVAILABLE",
+    "state": "STARTING",
     "uid": "[UUID][1]"
   }
 ]
@@ -47,7 +47,7 @@
     "effective_stopped": false,
     "name": "inventory",
     "pg_version": "PG_VERSION_16",
-    "state": "AVAILABLE",
+    "state": "STARTING",
     "uid": "[UUID][0]"
   },
   {
@@ -62,7 +62,7 @@
     "effective_stopped": false,
     "name": "orders",
     "pg_version": "PG_VERSION_16",
-    "state": "AVAILABLE",
+    "state": "STARTING",
     "uid": "[UUID][1]"
   }
 ]

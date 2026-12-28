@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
@@ -89,7 +90,7 @@ func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, config *catalog.
 				return r.client.RegisteredModels.GetByFullName(ctx, fullName)
 			},
 			createTime:    func(found *catalog.RegisteredModelInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
+			alreadyExists: IsAlreadyExists,
 			createdBy:     func(found *catalog.RegisteredModelInfo) string { return found.CreatedBy },
 			use:           useFound[catalog.RegisteredModelInfo],
 			create:        repeatCreate(create),
@@ -99,14 +100,27 @@ func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, config *catalog.
 		}
 	}
 
-	return response.FullName, response, nil
-}
+	if len(config.Aliases) > 0 {
+		// Recorded first: an alias can only point at a registered version, so a failure here leaves
+		// the model tracked and the next deploy plans the alias again.
+		partial := *config
+		partial.Aliases = nil
+		Progress(ctx, response.FullName, &partial, "setting its aliases")
+		// Under WaitCapped only so that DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 leaves the aliases to the
+		// next deploy, as it did when they were set after the create: nothing waits for a version, and
+		// one that does not exist yet fails the alias at once. Setting an alias is safe to repeat, so
+		// a transient error repeats it.
+		_, _, err = WaitCapped(ctx, "its aliases", func(ctx context.Context) (struct{}, error) {
+			return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+				return struct{}{}, r.syncAliases(ctx, response.FullName, config.Aliases, nil)
+			})
+		})
+		if err != nil {
+			return "", nil, err
+		}
+	}
 
-// WaitAfterCreate sets the configured aliases through the alias API. It is not a wait, but unlike
-// DoCreate it runs after the model is saved to state: an alias can only point at a registered version,
-// so a failure here leaves the model tracked and the next deploy plans the alias again.
-func (r *ResourceRegisteredModel) WaitAfterCreate(ctx context.Context, id string, config *catalog.CreateRegisteredModelRequest) (*catalog.RegisteredModelInfo, error) {
-	return nil, r.syncAliases(ctx, id, config.Aliases, nil)
+	return response.FullName, response, nil
 }
 
 // See schemaForceSend. Verified against a real workspace: {"comment": ""} clears it.
