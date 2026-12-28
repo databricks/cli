@@ -3,6 +3,9 @@ trace $CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first
 title "A second request for the same listing"
 trace musterr $CLI consumer-personalization-requests create $FORECAST_LISTING_ID --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}'
 
+title "A missing listing"
+trace musterr $CLI consumer-personalization-requests create $MISSING_ID --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}'
+
 title "A request whose --json leaves out the required consumer terms"
 trace $CLI consumer-personalization-requests create $FOOT_TRAFFIC_LISTING_ID --json '{"intended_use": "Store planning"}'
 

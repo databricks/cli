@@ -1,0 +1,24 @@
+
+>>> [CLI] genie generate-download-full-query-result "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" "[ATTACHMENT_ID]"
+{
+  "download_id": "[GENIE_ID]",
+  "download_id_signature": "[UUID]"
+}
+
+>>> musterr [CLI] genie generate-download-full-query-result \
+    "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" missing
+Error: Genie query attachment not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/attachments/[ATTACHMENT_ID]/downloads",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/attachments/missing/downloads",
+  "body": {}
+}

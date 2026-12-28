@@ -1,0 +1,69 @@
+
+>>> [CLI] serverless-compute-service list
+[
+  {
+    "can_use": true,
+    "create_time": "[TIMESTAMP]",
+    "is_default": true,
+    "name": "Default",
+    "serverless_compute_id": "[UUID][0]"
+  },
+  {
+    "can_manage": true,
+    "can_use": true,
+    "create_time": "[TIMESTAMP]",
+    "name": "Analytics",
+    "serverless_compute_id": "[UUID][1]"
+  }
+]
+
+>>> [CLI] serverless-compute-service list --page-size 1 -o json
+[
+  {
+    "can_use": true,
+    "create_time": "[TIMESTAMP]",
+    "is_default": true,
+    "name": "Default",
+    "serverless_compute_id": "[UUID][0]"
+  },
+  {
+    "can_manage": true,
+    "can_use": true,
+    "create_time": "[TIMESTAMP]",
+    "name": "Analytics",
+    "serverless_compute_id": "[UUID][1]"
+  }
+]
+
+>>> musterr [CLI] serverless-compute-service list --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //serverless-compute
+{
+  "method": "GET",
+  "path": "/api/2.0/serverless-compute"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/serverless-compute",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/serverless-compute",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/serverless-compute",
+  "q": {
+    "page_token": "bad"
+  }
+}

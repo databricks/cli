@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.models.foo.permissions
 [
   {
     "level": "CAN_READ",
@@ -18,6 +18,8 @@
     "user_name": "[USERNAME]"
   }
 ]
+
+>>> [CLI] bundle deploy &> out.deploy.txt
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

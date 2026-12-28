@@ -17,14 +17,14 @@ func levenshteinDistance(a, b string) int {
 		return len(a)
 	}
 
-	// Use a single row for the DP table.
+	// Keep two rows of the DP table and swap them after each row.
 	prev := make([]int, len(b)+1)
+	curr := make([]int, len(b)+1)
 	for j := range len(b) + 1 {
 		prev[j] = j
 	}
 
 	for i := range len(a) {
-		curr := make([]int, len(b)+1)
 		curr[0] = i + 1
 		for j := range len(b) {
 			cost := 1
@@ -37,7 +37,7 @@ func levenshteinDistance(a, b string) int {
 				prev[j]+cost, // substitution
 			)
 		}
-		prev = curr
+		prev, curr = curr, prev
 	}
 
 	return prev[len(b)]
@@ -53,8 +53,12 @@ func suggestKeys(m Mapping, name string) []string {
 	}
 
 	var candidates []candidate
-	for _, kv := range m.Keys() {
-		key := kv.MustString()
+	for _, pair := range m.Pairs() {
+		key := pair.Key.MustString()
+		// The distance is at least the length difference; skip the DP when that is already too far.
+		if len(key) < len(name)-maxSuggestionDistance || len(key) > len(name)+maxSuggestionDistance {
+			continue
+		}
 		d := levenshteinDistance(name, key)
 		if d <= maxSuggestionDistance {
 			candidates = append(candidates, candidate{key, d})

@@ -1,5 +1,5 @@
 
->>> ptytest --svg --size 100x36 -- [CLI] air get 123
+>>> ptytest --svg --size 100x36 -- [CLI] air get 123 <<'TAPE'
 --- snapshot: run (100x36) ---
 
 ╭─ Configuration ────────────────────────────────────────────────╮

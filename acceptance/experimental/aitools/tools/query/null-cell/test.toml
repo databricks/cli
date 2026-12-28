@@ -1,0 +1,14 @@
+Badness = "A SQL NULL cell prints as \"\" in JSON and batch JSON output, the same as an empty string, so a consumer cannot tell them apart. Expected JSON null for the NULL cell while the empty string stays \"\". (https://github.com/databricks/cli/issues/9319, OSS-798)"
+RecordRequests = true
+
+# The API encodes the NULL cell as JSON null, distinct from the empty string.
+[[Server]]
+Pattern = "POST /api/2.0/sql/statements"
+Response.Body = '''
+{
+  "statement_id": "s1",
+  "status": {"state": "SUCCEEDED"},
+  "manifest": {"schema": {"columns": [{"name": "e"}, {"name": "n"}]}, "total_chunk_count": 1},
+  "result": {"data_array": [["", null]]}
+}
+'''

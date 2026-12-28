@@ -1,0 +1,10 @@
+# Faults on the read of the ID with a newline fail this test, and no FaultSkip entry can name a
+# request key that holds a newline.
+FaultInjection = false
+
+# The unescaped slash lands outside the single-ID route.
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/a/b"
+Response.StatusCode = 404
+Response.Body = '{"error_code":"ENDPOINT_NOT_FOUND","message":"No such endpoint."}'
+Response.Headers = { "Content-Type" = ["application/json"] }

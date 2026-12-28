@@ -16,12 +16,12 @@ trace filer write nb.py --file nb.py
 trace filer stat nb.py
 trace filer stat nb.PY
 trace filer read nb.py
-musterr trace filer stat nb
-musterr trace filer read nb
-musterr trace filer stat nb.ipynb
+trace musterr filer stat nb
+trace musterr filer read nb
+trace musterr filer stat nb.ipynb
 
 title "a second write of the notebook needs --overwrite"
-musterr trace filer write nb.py --file nb-v2.py
+trace musterr filer write nb.py --file nb-v2.py
 trace filer read nb.py
 trace filer write nb.py --file nb-v2.py --overwrite
 trace filer read nb.py
@@ -30,56 +30,56 @@ title "a plain .py file is a file, not a notebook"
 trace filer write file.py --file file.py
 trace filer stat file.py
 trace filer read file.py
-musterr trace filer stat file
-musterr trace filer write file.py --file file-v2.py
+trace musterr filer stat file
+trace musterr filer write file.py --file file-v2.py
 trace filer read file.py
 
 title "a file without a notebook extension is not found under one"
 trace filer write pretender --file pretender
 trace filer read pretender
-musterr trace filer stat pretender.py
-musterr trace filer read pretender.ipynb
-musterr trace filer delete pretender.py
+trace musterr filer stat pretender.py
+trace musterr filer read pretender.ipynb
+trace musterr filer delete pretender.py
 
 title "a notebook is not found under another language's extension"
 trace filer write s.scala --file s.scala
 trace filer stat s.scala
-musterr trace filer stat s.py
-musterr trace filer read s.py
-musterr trace filer delete s.py
+trace musterr filer stat s.py
+trace musterr filer read s.py
+trace musterr filer delete s.py
 trace filer read s.scala
 trace filer write r.r --file r.r
 trace filer write q.sql --file q.sql
 trace filer write r1.ipynb --file r1.ipynb
 trace filer stat r.r
 trace filer stat q.sql
-musterr trace filer stat q.py
-musterr trace filer stat r1.r
+trace musterr filer stat q.py
+trace musterr filer stat r1.r
 trace filer read r1.ipynb | jq '{nbformat, language: .metadata.language_info.name}'
 
 title "a Jupyter notebook is found only as .ipynb"
 trace filer write foo.ipynb --file foo.ipynb
 trace filer stat foo.ipynb
 trace filer read foo.ipynb | jq '{nbformat, language: .metadata.language_info.name}'
-musterr trace filer stat foo.py
-musterr trace filer stat foo
+trace musterr filer stat foo.py
+trace musterr filer stat foo
 
 title "deleting the bare name foo keeps foo.ipynb"
-musterr trace filer delete foo
+trace musterr filer delete foo
 trace filer stat foo.ipynb
 
 title "directories"
-musterr trace filer write missing/a.txt --file file.py
+trace musterr filer write missing/a.txt --file file.py
 trace filer write made/deeper/a.txt --file file.py --parents
 trace filer read made/deeper/a.txt
-musterr trace filer ls missing
-musterr trace filer ls file.py
+trace musterr filer ls missing
+trace musterr filer ls file.py
 trace filer mkdir dir/sub
 trace filer write dir/sub/a.txt < file.py
 trace filer stat dir
-musterr trace filer read dir
-musterr trace filer read dir.py
-musterr trace filer delete dir
+trace musterr filer read dir
+trace musterr filer read dir.py
+trace musterr filer delete dir
 
 title "listing shows notebooks with their extensions"
 trace filer ls
@@ -93,34 +93,34 @@ title "a notebook and a file that would resolve to the same name"
 # its unit test covers it.
 trace filer mkdir conflict
 trace filer write conflict/dup.py --file nb.py
-musterr trace filer write conflict/dup.py --file file.py
+trace musterr filer write conflict/dup.py --file file.py
 trace filer ls conflict
 trace filer delete conflict/dup.py
 trace filer write conflict/dup.py --file file.py
 # The other order is refused the same way.
-musterr trace filer write conflict/dup.py --file nb.py
+trace musterr filer write conflict/dup.py --file nb.py
 # /workspace/import AUTO refuses it too, also with overwrite.
-musterr trace $CLI workspace import "$root/conflict/dup.py" --file nb.py --format AUTO
-musterr trace $CLI workspace import "$root/conflict/dup.py" --file nb.py --format AUTO --overwrite
+trace musterr $CLI workspace import "$root/conflict/dup.py" --file nb.py --format AUTO
+trace musterr $CLI workspace import "$root/conflict/dup.py" --file nb.py --format AUTO --overwrite
 trace filer ls conflict
 # So does a directory; overwrite replaces only a file or notebook.
 trace filer mkdir conflict/dir.py
-musterr trace filer write conflict/dir.py --file nb.py
-musterr trace filer write conflict/dir.py --file nb.py --overwrite
+trace musterr filer write conflict/dir.py --file nb.py
+trace musterr filer write conflict/dir.py --file nb.py --overwrite
 trace filer ls conflict
 
 title "deletes"
 trace filer delete nb.py
-musterr trace filer stat nb.py
+trace musterr filer stat nb.py
 trace filer delete foo.ipynb
 trace filer delete file.py
 trace filer delete dir --recursive
-musterr trace filer delete /
-musterr trace filer delete / --recursive
+trace musterr filer delete /
+trace musterr filer delete / --recursive
 trace filer ls
 
 title "usage errors"
-musterr trace filer delete
-musterr trace filer ls --overwrite
-musterr trace filer copy a
-musterr trace $CLI bundle debug wsfs-extensions-filer relative/root ls
+trace musterr filer delete
+trace musterr filer ls --overwrite
+trace musterr filer copy a
+trace musterr $CLI bundle debug wsfs-extensions-filer relative/root ls

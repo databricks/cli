@@ -2,5 +2,5 @@ statement failed: BAD_REQUEST
 
 === statement on the wire
 
->>> print_requests.py //api/2.0/sql/statements
+>>> print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, wait_timeout, on_wait_timeout}'
 {"statement":"SELECT * FROM `default`.`missing_table` LIMIT 11","wait_timeout":"10s","on_wait_timeout":"CONTINUE"}

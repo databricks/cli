@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui ask-yes-no
+>>> ptytest --svg -- [CLI] selftest tui ask-yes-no <<'TAPE'
 --- snapshot: question (100x20) ---
 Continue [y/N]:
 --- end snapshot ---
@@ -9,7 +9,7 @@ Answer: yes
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg -- [CLI] selftest tui ask-yes-no
+>>> ptytest --svg -- [CLI] selftest tui ask-yes-no <<'TAPE'
 --- snapshot: no (100x20) ---
 Continue [y/N]:
 Answer: no

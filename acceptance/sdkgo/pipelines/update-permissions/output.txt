@@ -1,7 +1,7 @@
 
 === update keeps the entries that it doesn't name
 
->>> [CLI] pipelines update-permissions [UUID][0] --json {"access_control_list": [{"service_principal_name": "[UUID][1]", "permission_level": "CAN_RUN"}]}
+>>> [CLI] pipelines update-permissions [UUID][0] --json '{"access_control_list": [{"service_principal_name": "[UUID][1]", "permission_level": "CAN_RUN"}]}'
 {
   "access_control_list": [
     {
@@ -52,7 +52,7 @@
 
 === update replaces the entry of a principal that it names
 
->>> [CLI] pipelines update-permissions [UUID][0] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}
+>>> [CLI] pipelines update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
 {
   "access_control_list": [
     {
@@ -154,7 +154,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] pipelines update-permissions [UUID][0] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}], "not_a_field": true}
+>>> [CLI] pipelines update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}], "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:84
 
@@ -208,12 +208,12 @@ Warning: unknown field: not_a_field
 
 === a pipeline that doesn't exist, from a service principal that isn't an admin
 
->>> musterr as-test-sp [CLI] pipelines update-permissions missing-pipeline --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}
+>>> musterr as-test-sp [CLI] pipelines update-permissions missing-pipeline --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}'
 Error: pipelines missing-pipeline does not exist
 
 === a pipeline that exists, from a service principal that can't manage it
 
->>> musterr as-test-sp [CLI] pipelines update-permissions [UUID][0] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}
+>>> musterr as-test-sp [CLI] pipelines update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}'
 Error: [UUID][2] does not have Manage permissions on Pipeline with ID: [UUID][0]. Please contact the owner or an administrator for access.
 
 Host:      [DATABRICKS_URL]

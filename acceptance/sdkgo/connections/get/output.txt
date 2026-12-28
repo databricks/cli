@@ -26,3 +26,14 @@
   "method": "GET",
   "path": "/api/2.1/unity-catalog/connections/myconn"
 }
+
+=== Without a name, get and delete load the names before prompting
+
+>>> musterr [CLI] connections get
+Error: expected to have Name of the connection
+
+>>> musterr [CLI] connections delete
+Error: expected to have The name of the connection to be deleted
+
+>>> print_requests.py --get //unity-catalog/connections \
+    &> out.prompt-requests.[SDK].txt

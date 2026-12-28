@@ -1,5 +1,5 @@
 
->>> musterr [CLI] bundle validate
+>>> musterr [CLI] bundle validate 2>&1 | tee LOG.validate | grep -v '^app resource '
 Error: Duplicate app source code path
 
 

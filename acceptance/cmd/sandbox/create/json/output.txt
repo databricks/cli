@@ -13,7 +13,7 @@
 
 === JSON creation retains text output, short default IDs and cached labels
 
->>> [CLI] sandbox list
+>>> [CLI] sandbox list | contains.py "*" > LOG.list
 
 >>> [CLI] sandbox status my-project
 
@@ -25,7 +25,7 @@
 
 === Native JSON resource names work as lifecycle arguments
 
->>> [CLI] sandbox status sandboxes/[SANDBOX_ID]
+>>> [CLI] sandbox status "sandboxes/[SANDBOX_ID]"
 
   id         [SANDBOX_ID]
   name       my-project
@@ -33,5 +33,5 @@
   autostop   10m
 
 
->>> [CLI] sandbox delete sandboxes/[SANDBOX_ID] --auto-approve
+>>> [CLI] sandbox delete "sandboxes/[SANDBOX_ID]" --auto-approve
   ✓ Removed [SANDBOX_ID] (default cleared)

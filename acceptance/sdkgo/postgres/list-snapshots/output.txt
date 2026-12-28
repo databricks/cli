@@ -1,0 +1,51 @@
+
+>>> [CLI] postgres list-snapshots projects/proj-1 --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1/snapshots/archive",
+    "snapshot_id": "archive",
+    "spec": {
+      "expire_time": "[TIMESTAMP]",
+      "source_branch": "projects/proj-1/branches/production"
+    },
+    "status": {
+      "expire_time": "[TIMESTAMP]",
+      "source_branch": "projects/proj-1/branches/production"
+    },
+    "uid": "[UUID][0]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1/snapshots/backup",
+    "snapshot_id": "backup",
+    "spec": {
+      "no_expiry": true,
+      "source_branch": "projects/proj-1/branches/production"
+    },
+    "status": {
+      "no_expiry": true,
+      "source_branch": "projects/proj-1/branches/production"
+    },
+    "uid": "[UUID][1]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/snapshots",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/snapshots",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

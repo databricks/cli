@@ -6,16 +6,16 @@ Created model_serving_endpoints.test_endpoint
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] serving-endpoints get [ENDPOINT_ID]
+>>> [CLI] serving-endpoints get "[ENDPOINT_ID]" | jq '.email_notifications'
 {
   "on_update_success": [
     "user1@example.com"
   ]
 }
 
->>> update_file.py databricks.yml user1@example.com user2@example.com
+>>> update_file.py databricks.yml "user1@example.com" "user2@example.com"
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -25,9 +25,9 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === There a bug in TF where it does not actually update the email notifications for a serving endpoint.
 
->>> print_requests.py //serving-endpoints
+>>> print_requests.py //serving-endpoints > out.requests.json
 
->>> [CLI] serving-endpoints get [ENDPOINT_ID]
+>>> [CLI] serving-endpoints get "[ENDPOINT_ID]" | jq '.email_notifications' > out.get_email_notifications.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

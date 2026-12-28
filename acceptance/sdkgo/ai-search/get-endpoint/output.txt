@@ -1,0 +1,35 @@
+
+>>> [CLI] ai-search get-endpoint "workspaces/1234/endpoints/search" \
+    --include-target-qps-recommendation --include-warnings
+{
+  "creator": "[USERNAME]",
+  "endpoint_status": {
+    "state": "ONLINE"
+  },
+  "endpoint_type": "STANDARD",
+  "id": "[UUID]",
+  "index_count": 1,
+  "name": "workspaces/1234/endpoints/search",
+  "scaling_info": {
+    "requested_target_qps": 20
+  }
+}
+
+>>> musterr [CLI] ai-search get-endpoint "workspaces/1234/endpoints/missing"
+Error: Endpoint not found: workspaces/1234/endpoints/missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-search
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search",
+  "q": {
+    "include_target_qps_recommendation": "true",
+    "include_warnings": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/missing"
+}

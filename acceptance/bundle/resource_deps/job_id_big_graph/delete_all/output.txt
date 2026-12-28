@@ -283,11 +283,11 @@ Resources: 12 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan > out.plan_sanity.txt
 
 === Delete all via empty.yml
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan > out.plan_delete.txt
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...

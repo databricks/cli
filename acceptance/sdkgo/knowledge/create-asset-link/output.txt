@@ -1,0 +1,79 @@
+
+>>> [CLI] knowledge create-asset-link "pages/[UUID][0]/asset-link-categories/SOURCE" ASSET_TYPE_UC_TABLE \
+    "[UUID][1]" main.finance.sales
+{
+  "asset_id": "main.finance.sales",
+  "asset_scope_id": "[UUID][1]",
+  "asset_type": "ASSET_TYPE_UC_TABLE",
+  "create_time": "[TIMESTAMP]",
+  "name": "pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][2]"
+}
+
+=== The same target in the same category returns the original link
+
+>>> [CLI] knowledge create-asset-link "pages/[UUID][0]/asset-link-categories/SOURCE" ASSET_TYPE_UC_TABLE \
+    "[UUID][1]" main.finance.sales
+{
+  "asset_id": "main.finance.sales",
+  "asset_scope_id": "[UUID][1]",
+  "asset_type": "ASSET_TYPE_UC_TABLE",
+  "create_time": "[TIMESTAMP]",
+  "name": "pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][2]"
+}
+
+=== The same target in a different category creates a new link
+
+>>> [CLI] knowledge create-asset-link "pages/[UUID][0]/asset-link-categories/RELATED_ASSETS" \
+    ASSET_TYPE_UC_TABLE "[UUID][1]" main.finance.sales
+{
+  "asset_id": "main.finance.sales",
+  "asset_scope_id": "[UUID][1]",
+  "asset_type": "ASSET_TYPE_UC_TABLE",
+  "create_time": "[TIMESTAMP]",
+  "name": "pages/[UUID][0]/asset-link-categories/RELATED_ASSETS/asset-links/[UUID][3]"
+}
+
+>>> musterr [CLI] knowledge create-asset-link \
+    "pages/[MISSING_ID]/asset-link-categories/SOURCE" ASSET_TYPE_UC_TABLE \
+    "[UUID][1]" main.finance.sales
+Error: pages/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge
+{
+  "method": "POST",
+  "path": "/api/2.0/knowledge/pages/[UUID][0]/asset-link-categories/SOURCE/asset-links",
+  "body": {
+    "asset_id": "main.finance.sales",
+    "asset_scope_id": "[UUID][1]",
+    "asset_type": "ASSET_TYPE_UC_TABLE"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/knowledge/pages/[UUID][0]/asset-link-categories/SOURCE/asset-links",
+  "body": {
+    "asset_id": "main.finance.sales",
+    "asset_scope_id": "[UUID][1]",
+    "asset_type": "ASSET_TYPE_UC_TABLE"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/knowledge/pages/[UUID][0]/asset-link-categories/RELATED_ASSETS/asset-links",
+  "body": {
+    "asset_id": "main.finance.sales",
+    "asset_scope_id": "[UUID][1]",
+    "asset_type": "ASSET_TYPE_UC_TABLE"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/knowledge/pages/[MISSING_ID]/asset-link-categories/SOURCE/asset-links",
+  "body": {
+    "asset_id": "main.finance.sales",
+    "asset_scope_id": "[UUID][1]",
+    "asset_type": "ASSET_TYPE_UC_TABLE"
+  }
+}

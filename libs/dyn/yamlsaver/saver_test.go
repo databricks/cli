@@ -1,10 +1,12 @@
 package yamlsaver
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -272,4 +274,45 @@ func TestCustomStylingWithNestedMap(t *testing.T) {
 	assert.Equal(t, "value4", v.Content[3].Value)
 	assert.Equal(t, yaml.Style(0), v.Content[2].Style)
 	assert.Equal(t, yaml.Style(0), v.Content[3].Style)
+}
+
+func TestEncodeStringsYAMLReadsAsOtherTypes(t *testing.T) {
+	for _, s := range []string{
+		"2024", "1.5", "0x1F", "1e3", "true", "True", "FALSE", "null", "Null", "~",
+		".inf", "+.inf", "-.inf", ".nan", "2024-01-01", "<<", "yes", "on", "", "plain",
+	} {
+		t.Run(s, func(t *testing.T) {
+			// The string as a top-level key and value, a nested key and value, and a list item.
+			var buf bytes.Buffer
+			require.NoError(t, NewSaver().encode(map[string]dyn.Value{
+				s:        dyn.V(s),
+				"nested": dyn.V(map[string]dyn.Value{s: dyn.V(s)}),
+				"list":   dyn.V([]dyn.Value{dyn.V(s)}),
+			}, &buf))
+
+			v, err := yamlloader.LoadYAML("test.yml", &buf)
+			require.NoError(t, err, "encoded:\n%s", buf.String())
+			nested, ok := v.Get("nested").AsMap()
+			require.True(t, ok, "nested in:\n%s", buf.String())
+			list, ok := v.Get("list").AsSequence()
+			require.True(t, ok, "list in:\n%s", buf.String())
+			m := v.MustMap()
+			top, ok := m.GetByString(s)
+			require.True(t, ok, "top-level key %q in:\n%s", s, buf.String())
+			inner, ok := nested.GetByString(s)
+			require.True(t, ok, "nested key %q in:\n%s", s, buf.String())
+			for _, got := range []dyn.Value{top, inner, list[0]} {
+				assert.Equal(t, dyn.KindString, got.Kind(), "encoded:\n%s", buf.String())
+				assert.Equal(t, s, got.MustString())
+			}
+		})
+	}
+}
+
+func TestEncodeYAML11BoolWordKeysQuoted(t *testing.T) {
+	for _, s := range []string{"yes", "No", "on", "OFF"} {
+		var buf bytes.Buffer
+		require.NoError(t, NewSaver().encode(map[string]dyn.Value{s: dyn.V("v")}, &buf))
+		assert.Equal(t, "\""+s+"\": v\n", buf.String())
+	}
 }

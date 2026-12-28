@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+	"sync"
 	"uuid"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -19,12 +19,8 @@ import (
 	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/marshal"
-	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
-
-// jobRunTimeout matches the timeout `bundle run` allows a run (bundle/run/jobs.go).
-const jobRunTimeout = 24 * time.Hour
 
 // JobRunLifecycleState is the local-only trigger fingerprint.
 type JobRunLifecycleState struct {
@@ -35,7 +31,8 @@ type JobRunLifecycleState struct {
 type JobRunState struct {
 	jobs.RunNow
 
-	// Always SUCCESS during planning and cleared before persistence.
+	// The outcome the run must reach, always SUCCESS. The plan compares it with the remote run, so
+	// a run that stopped without succeeding is recreated.
 	ResultState jobs.RunResultState `json:"result_state,omitempty"`
 
 	// Local-only fingerprint. Nested under lifecycle to avoid colliding with a
@@ -79,11 +76,15 @@ func (s JobRunRemote) MarshalJSON() ([]byte, error) {
 
 type ResourceJobRun struct {
 	client *databricks.WorkspaceClient
+	// reportedURLs holds the ids of the runs whose page the deploy has reported. A run can take
+	// hours, so its page is reported on the first read of the wait for it, once.
+	reportedURLs *sync.Map
 }
 
 func (*ResourceJobRun) New(client *databricks.WorkspaceClient) *ResourceJobRun {
 	return &ResourceJobRun{
-		client: client,
+		client:       client,
+		reportedURLs: &sync.Map{},
 	}
 }
 
@@ -186,78 +187,46 @@ func (*ResourceJobRun) RemapState(remote *JobRunRemote) *JobRunState {
 }
 
 func (r *ResourceJobRun) DoCreate(ctx context.Context, config *JobRunState) (string, *JobRunRemote, error) {
-	// Mint a token so an SDK retry of a lost response returns the same run. Set it
+	// Mint a token so a repeat after a lost response returns the same run. Set it
 	// on a copy: recording it in state would drift from the empty config and recreate.
 	req := config.RunNow
 	req.IdempotencyToken = uuid.New().String()
-	// RunNow returns only the new run id, so we return a nil remote and let the
-	// framework read it back via DoRead.
-	wait, err := r.client.Jobs.RunNow(ctx, req)
+	wait, err := repeatTokenCreate(ctx, func(ctx context.Context) (*jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse], error) {
+		return r.client.Jobs.RunNow(ctx, req)
+	})
 	if err != nil {
 		return "", nil, err
 	}
-	config.ResultState = ""
+	// RunNow returns only the new run id, so we return a nil remote and let the
+	// framework read it back via DoRead until the run ends.
+	Pending(ctx)
 	return strconv.FormatInt(wait.RunId, 10), nil, nil
 }
 
-// WaitAfterCreate blocks until the run finishes, so a resource referencing its
-// output (e.g. state.result_state) sees a settled run. Only SUCCESS continues the deploy.
-func (r *ResourceJobRun) WaitAfterCreate(ctx context.Context, id string, _ *JobRunState) (*JobRunRemote, error) {
-	return r.waitForRun(ctx, id)
-}
-
-// waitForRun polls the run until it stops, and fails unless it succeeded.
-func (r *ResourceJobRun) waitForRun(ctx context.Context, id string) (*JobRunRemote, error) {
-	runID, err := parseRunID(id)
-	if err != nil {
-		return nil, err
+// Status reports a run that has not stopped as pending, so the deploy waits for it and a resource
+// referencing its output (e.g. state.result_state) sees a settled run. A run that stopped without
+// succeeding is an error: only SUCCESS continues the deploy.
+func (r *ResourceJobRun) Status(ctx context.Context, remote *JobRunRemote) (ResourceStatus, error) {
+	if remote.RunPageUrl != "" && ResourceKey(ctx) != "" {
+		if _, reported := r.reportedURLs.LoadOrStore(remote.RunId, true); !reported {
+			reportRunLine(ctx, remote.RunId, "Run URL: "+remote.RunPageUrl)
+		}
 	}
-
-	// A run can take hours, so report the run page as soon as it is known. pageURL
-	// outlives the poll so an abandoned wait can still link the run.
-	var pageURL string
-	// Every state is logged, but only the outcome is reported: how many states a
-	// run passes through varies with its compute, and output has to stay reproducible.
-	var logged jobs.RunState
-	// Not the SDK's WaitGetRunJobTerminatedOrSkipped: it discards the run on
-	// INTERNAL_ERROR, the state a run whose task failed lands in, leaving
-	// runFailedError nothing to name the failing task from. This poll returns the
-	// run in whatever state it settles in.
-	run, err := retries.Poll(ctx, jobRunTimeout, func() (*jobs.Run, *retries.Err) {
+	if !runIsTerminal(remote.State.LifeCycleState) {
+		return StatusPending, nil
+	}
+	if remote.State.ResultState != jobs.RunResultStateSuccess {
+		// The remote lacks the tasks, which the error names.
 		var req jobs.GetRunRequest
-		req.RunId = runID
+		req.RunId = remote.RunId
 		run, err := r.client.Jobs.GetRun(ctx, req)
 		if err != nil {
-			return nil, retries.Halt(err)
+			return StatusFailed, fmt.Errorf("run did not succeed: %s: %w%s", cmp.Or(string(remote.State.ResultState), string(remote.State.LifeCycleState)), err, runPageLine(remote.RunPageUrl))
 		}
-		if pageURL == "" && run.RunPageUrl != "" {
-			pageURL = run.RunPageUrl
-			reportRunLine(ctx, runID, "Run URL: "+workspaceurls.ModernizeJobRunPageURL(pageURL))
-		}
-		if run.State.LifeCycleState != logged.LifeCycleState || run.State.ResultState != logged.ResultState {
-			logged = *run.State
-			log.Info(ctx, strings.TrimSpace(fmt.Sprintf("job run %d: %s %s", runID, logged.LifeCycleState, logged.ResultState)))
-		}
-		if !runIsTerminal(run.State.LifeCycleState) {
-			return nil, retries.Continues(run.State.StateMessage)
-		}
-		return run, nil
-	})
-	if err != nil {
-		// The wait can end with the run still going (timeout, interrupt), so link
-		// the run page.
-		if ctx.Err() != nil {
-			// A canceled context is reported as a timeout.
-			return nil, fmt.Errorf("interrupted while waiting for the run to finish: %w%s", ctx.Err(), runPageLine(pageURL))
-		}
-		return nil, fmt.Errorf("%w%s", err, runPageLine(pageURL))
+		return StatusFailed, r.runFailedError(ctx, run)
 	}
-	if run.State.ResultState != jobs.RunResultStateSuccess {
-		// The error names the outcome.
-		return nil, r.runFailedError(ctx, run)
-	}
-	reportRunLine(ctx, runID, string(run.State.ResultState))
-	return makeJobRunRemote(run), nil
+	reportRunLine(ctx, remote.RunId, string(remote.State.ResultState))
+	return StatusReady, nil
 }
 
 // runFailedError reports why the run did not succeed, naming each failed task
@@ -356,7 +325,8 @@ func runIsTerminal(state jobs.RunLifeCycleState) bool {
 // reportRunLine names the resource and run id so concurrent deploys stay readable.
 // Deploy attaches the key via [WithResourceKey].
 func reportRunLine(ctx context.Context, runID int64, msg string) {
-	if !cmdio.HasIO(ctx) {
+	// The plan, which has no resource key, reports nothing.
+	if !cmdio.HasIO(ctx) || ResourceKey(ctx) == "" {
 		return
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Output from %s: id=%d: %s", ResourceKey(ctx), runID, msg))

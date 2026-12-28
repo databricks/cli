@@ -168,7 +168,15 @@ func MatchesFilters(envset, filters []string) bool {
 // with no env set, so every filter matches it. That is the conservative answer: it can only
 // select more tests, never fewer, and the harness parses the same file strictly when it runs a
 // test, so a malformed one is reported there.
+//
+// TestInvariant materializes no config, so an invariant suite's variants come from the
+// test.toml files that apply to it instead, with their exclusions.
 func Variants(root, dir string) [][]string {
+	if strings.HasPrefix(dir, invariantDirPrefix) {
+		matrix, exclude := inheritedEnvMatrix(root, dir)
+		return internal.ExpandEnvMatrix(matrix, exclude, nil)
+	}
+
 	var config internal.TestConfig
 
 	contents, err := os.ReadFile(filepath.Join(root, dir, internal.MaterializedConfigFile))
@@ -177,6 +185,25 @@ func Variants(root, dir string) [][]string {
 	}
 
 	return internal.ExpandEnvMatrix(config.EnvMatrix, nil, nil)
+}
+
+// inheritedEnvMatrix returns the EnvMatrix and EnvMatrixExclude that the test.toml files from
+// root down to dir give dir. As internal.LoadConfig merges them, a key set closer to dir
+// overrides the same key above it. A file that is missing or does not parse adds nothing; the
+// harness reports a malformed one when it runs the test.
+func inheritedEnvMatrix(root, dir string) (matrix, exclude map[string][]string) {
+	matrix, exclude = map[string][]string{}, map[string][]string{}
+	parts := strings.Split(dir, "/")
+	for depth := 0; depth <= len(parts); depth++ {
+		var config internal.TestConfig
+		path := filepath.Join(root, filepath.Join(parts[:depth]...), internal.ConfigFilename)
+		if _, err := toml.DecodeFile(path, &config); err != nil {
+			continue
+		}
+		maps.Copy(matrix, config.EnvMatrix)
+		maps.Copy(exclude, config.EnvMatrixExclude)
+	}
+	return matrix, exclude
 }
 
 // hasVariant reports whether the test dir at root/dir runs a variant matching filter.
@@ -213,6 +240,27 @@ func FindTestDirs(root string) ([]string, error) {
 	}
 
 	slices.Sort(dirs)
+	return dirs, nil
+}
+
+// FindInvariantDirs returns the invariant suites under root, named relative to root like
+// FindTestDirs, sorted. TestInvariant runs them; a suite is a subdir of bundle/invariant with
+// its own test.toml, which configs/, data/, fixtures/ and workers/ don't have.
+func FindInvariantDirs(root string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(invariantDirPrefix)))
+	if err != nil {
+		return nil, err
+	}
+	var dirs []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := invariantDirPrefix + entry.Name()
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir), internal.ConfigFilename)); err == nil {
+			dirs = append(dirs, dir)
+		}
+	}
 	return dirs, nil
 }
 
@@ -567,6 +615,9 @@ func markChanged(dirs changedDirs, dir, path string) *changedDir {
 func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]internal.Fixture, limit int) Result {
 	dirs := changedDirs{}
 	changedFixtures := map[string]bool{}
+	// Read on the first changed Go file of package invariant (see invariantCodeUsers).
+	var codeUsers map[string][]string
+	codeUsersLoaded := false
 
 	for line := range strings.SplitSeq(diff, "\n") {
 		// A rename line carries both paths ("R100\told\tnew"); the last field is the
@@ -625,13 +676,52 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 		// INPUT_CONFIG changes; ignore it so a regenerated matrix does not unlock all
 		// variants of every invariant subdir. The test.toml beside it is hand-written, so
 		// it is a fixture like any other.
+		// Docs there (DESIGN.md, README.md) run in no suite.
 		if strings.HasPrefix(path, acceptanceDirPrefix+invariantDirPrefix) {
-			if filepath.Base(path) == internal.MaterializedConfigFile {
+			if filepath.Base(path) == internal.MaterializedConfigFile || strings.HasSuffix(path, ".md") {
 				continue
 			}
 		}
 
 		dir := testDirForFile(path, testDirs)
+		// The invariant suites share what is beside them under bundle/invariant (data/,
+		// fixtures/, workers/, configs/*.go), so a change there changes every suite; a Go
+		// file of package invariant changes the suites that reach it (below). The configs are handled above, one variant each. The test.toml above the
+		// suites is left out: it lists the configs, and a config added to it is selected by
+		// its own change, one variant per suite, instead of every variant of every suite.
+		if dir == "" && strings.HasPrefix(path, acceptanceDirPrefix+invariantDirPrefix) && path != acceptanceDirPrefix+invariantDirPrefix+internal.ConfigFilename {
+			name, isPackageFile := strings.CutPrefix(path, acceptanceDirPrefix+invariantDirPrefix)
+			isPackageFile = isPackageFile && !strings.Contains(name, "/") && strings.HasSuffix(name, ".go")
+			// The package's own tests run in go test of the package, not in any suite.
+			if isPackageFile && strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			// A Go file of package invariant changes only the suites that can run its code.
+			// When that can't be told (a file deleted, or code that doesn't parse), every suite.
+			var only map[string]bool
+			if isPackageFile {
+				if !codeUsersLoaded {
+					codeUsers, _ = invariantCodeUsers(root, invariantSuites(testDirs))
+					codeUsersLoaded = true
+				}
+				if suites, ok := codeUsers[name]; ok {
+					only = map[string]bool{}
+					for _, suite := range suites {
+						only[suite] = true
+					}
+				}
+			}
+			for suite := range testDirs {
+				if !strings.HasPrefix(suite, invariantDirPrefix) || (only != nil && !only[suite]) {
+					continue
+				}
+				d := markChanged(dirs, suite, path)
+				if !strings.HasPrefix(status, "R") {
+					d.nonRenameChange = true
+				}
+			}
+			continue
+		}
 		if dir == "" {
 			continue
 		}
@@ -713,6 +803,18 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 	dropped := max(len(tests)-limit, 0)
 	tests = tests[:len(tests)-dropped]
 	return Result{Selected: tests, Dropped: dropped, Limit: limit}
+}
+
+// invariantSuites returns the invariant suites among testDirs, sorted.
+func invariantSuites(testDirs map[string]bool) []string {
+	var suites []string
+	for dir := range testDirs {
+		if strings.HasPrefix(dir, invariantDirPrefix) {
+			suites = append(suites, dir)
+		}
+	}
+	slices.Sort(suites)
+	return suites
 }
 
 // scriptsUse reports whether the script of the test dir, or a script.prepare or

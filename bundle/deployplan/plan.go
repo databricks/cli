@@ -262,10 +262,20 @@ type PlanEntry struct {
 	//     the edges and keeps the saved state. It is likewise left out of the textual plan and counted
 	//     as unchanged.
 	//   - an Update adopting a resource that already matches the desired config.
+	//   - an Update whose every applying change is one the workspace already has
+	//     (ChangeDesc.StateOnly): applying it records those fields from the config.
 	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
 	//     resolved to the deployed values. Applying it writes the saved state again with the
 	//     current dependencies, and it is not reported as applied.
-	StateOnly   bool                     `json:"state_only,omitempty"`
+	//   - an Update of an otherwise unchanged resource that is still settling (see Settling).
+	StateOnly bool `json:"state_only,omitempty"`
+	// Settling marks a resource the plan found pending or failed (see dresources.ResourceStatus),
+	// such as one whose create a killed deploy did not wait for. Applying an update, real or
+	// state-only (which a skip of such a resource becomes), waits for it, and fails, failing its
+	// dependents, if it settled in a failed state. On a Recreate it acts only if the deploy lowers
+	// the entry. On a Create it marks an old resource the plan found being deleted: the create waits
+	// until it is gone.
+	Settling    bool                     `json:"settling,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
@@ -328,9 +338,21 @@ type ChangeDesc struct {
 	// or that follows a parent's rename: applying it may give the resource a new ID.
 	ChangesID bool   `json:"changes_id,omitempty"`
 	Reason    string `json:"reason,omitempty"`
-	Old       any    `json:"old,omitempty"`
-	New       any    `json:"new,omitempty"`
-	Remote    any    `json:"remote,omitempty"`
+	// ReasonDetails says more about Reason where the planner knows more, such as which
+	// cluster policy supplies a value skipped as ReasonSetByPolicy.
+	ReasonDetails string `json:"reason_details,omitempty"`
+	// StateOnly is set on an Update the backend already has, such as one a deploy applied but did
+	// not record (ReasonRemoteAlreadySet): applying it only records it in the state.
+	StateOnly bool `json:"state_only,omitempty"`
+	Old       any  `json:"old,omitempty"`
+	New       any  `json:"new,omitempty"`
+	Remote    any  `json:"remote,omitempty"`
+}
+
+// CallsBackend reports whether applying the change calls the backend: an Update or Recreate that is
+// not StateOnly.
+func (c *ChangeDesc) CallsBackend() bool {
+	return c.Action != Skip && !c.StateOnly
 }
 
 // Possible values for Reason field
@@ -338,8 +360,11 @@ const (
 	ReasonBackendDefault   = "backend_default"
 	ReasonAlias            = "alias"
 	ReasonRemoteAlreadySet = "remote_already_set"
-	ReasonEmpty            = "empty"
-	ReasonCustom           = "custom"
+	// ReasonStartedOmitted: the config no longer sets lifecycle.started, which leaves the resource
+	// as it is, so applying only records that in the state.
+	ReasonStartedOmitted = "started_omitted"
+	ReasonEmpty          = "empty"
+	ReasonCustom         = "custom"
 	// ReasonMissingInRemote: field is not present in RemoteType (write-only / input-only).
 	// Remote always appears nil, so treat the absence as a no-op when there is no local change.
 	ReasonMissingInRemote = "missing_in_remote"
@@ -353,7 +378,10 @@ const (
 	ReasonRemoteAddition = "remote_addition"
 	// ReasonSetByPolicy: a remote-only value inside a cluster spec that the spec's cluster
 	// policy supplies: a "fixed" element, or a "defaultValue" one with
-	// apply_policy_default_values set.
+	// apply_policy_default_values set. ReasonDetails names the policy and the element kind:
+	// "policy [fixed|default] [key=<name>] id=<policy id>", where the kind is left out when the
+	// value's parts come from several kinds or from backend defaults, and key is the policy's
+	// name in the bundle when the bundle manages it.
 	ReasonSetByPolicy = "set_by_policy"
 	// ReasonImmutableBackendValue: an immutable (recreate_on_changes) field the config never
 	// set but the backend populated (old and new nil, remote set). It is left in place rather
@@ -396,7 +424,7 @@ func (c *Changes) HasChange(fieldPath *structpath.PathNode) bool {
 	}
 
 	for field, change := range *c {
-		if change.Action == Skip {
+		if !change.CallsBackend() {
 			continue
 		}
 		fieldNode, err := structpath.ParsePath(field)
@@ -418,7 +446,7 @@ func (c *Changes) HasChangeExcept(prefixes ...string) bool {
 	}
 	for field := range *c {
 		if !slices.Contains(prefixes, field) {
-			if (*c)[field].Action != Skip {
+			if (*c)[field].CallsBackend() {
 				return true
 			}
 		}
@@ -439,11 +467,33 @@ func (c *Changes) HasIDChange() bool {
 	return false
 }
 
+// IsStateOnly reports whether every change that is not a Skip is StateOnly, and at least one is.
+func (c *Changes) IsStateOnly() bool {
+	found := false
+	for _, change := range *c {
+		if change.CallsBackend() {
+			return false
+		}
+		found = found || change.StateOnly
+	}
+	return found
+}
+
+// HasReason reports whether any change, actionable or not, has the given reason.
+func (c *Changes) HasReason(reason string) bool {
+	for _, change := range *c {
+		if change.Reason == reason {
+			return true
+		}
+	}
+	return false
+}
+
 // HasOnlySingleReason reports whether every actionable change has the given reason. It also holds
 // when no change is actionable.
 func (c *Changes) HasOnlySingleReason(reason string) bool {
 	for _, change := range *c {
-		if change.Action != Skip && change.Reason != reason {
+		if change.CallsBackend() && change.Reason != reason {
 			return false
 		}
 	}

@@ -1,0 +1,31 @@
+
+>>> [CLI] providers get supplier
+{
+  "authentication_type": "DATABRICKS",
+  "cloud": "aws",
+  "comment": "Orders",
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "data_provider_global_metastore_id": "aws:us-west-2:[UUID]",
+  "metastore_id": "[UUID]",
+  "name": "supplier",
+  "owner": "[USERNAME]",
+  "region": "us-west-2",
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] providers get missing
+Error: Provider 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //providers
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/providers/supplier"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/providers/missing"
+}

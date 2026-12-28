@@ -1,0 +1,19 @@
+$CLI policies create-policy --json "$POLICY" > LOG.policy
+$CLI policies create-policy --json '{
+  "name": "hide_deleted",
+  "on_securable_type": "SCHEMA",
+  "on_securable_fullname": "sales.orders",
+  "for_securable_type": "TABLE",
+  "to_principals": ["analysts"],
+  "policy_type": "POLICY_TYPE_ROW_FILTER",
+  "row_filter": {"function_name": "sales.orders.active_rows"}
+}' > LOG.filter
+rm -f "$OUT_REQUESTS"
+
+trace $CLI policies list-policies SCHEMA sales.orders
+trace $CLI policies list-policies SCHEMA sales.orders --include-inherited \
+    --max-results 1 -o json
+trace musterr $CLI policies list-policies CATALOG missing
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/policies

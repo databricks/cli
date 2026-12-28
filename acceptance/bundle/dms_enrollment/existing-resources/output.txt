@@ -1,7 +1,7 @@
 
 === Deploy before recording is on: the job and pipeline get no deployment_id
 
->>> [CLI] bundle deploy
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deploy
 Bundle "dms-existing" path: /Workspace/Users/[USERNAME]/.bundle/dms-existing/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
 Created jobs.foo
@@ -113,7 +113,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 === Recording off clears the deployment_id
 
->>> [CLI] bundle deploy
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
 Updated jobs.added
 Updated jobs.foo
@@ -128,7 +128,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 === Explicitly enrolled: the deployment_id is always added
 
->>> [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true [CLI] bundle plan
 update jobs.added
   + deployment.deployment_id: "[DMS_DEPLOYMENT_ID]"
 
@@ -140,7 +140,7 @@ update pipelines.bar
 
 Plan: 0 to add, 3 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle deploy
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
 Updated jobs.added
 Updated jobs.foo
@@ -148,5 +148,5 @@ Updated pipelines.bar
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 3 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

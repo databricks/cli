@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -43,7 +42,7 @@ func (s *FakeWorkspace) SecretsUcCreateSecret(req Request) Response {
 		}
 	}
 
-	now := sdktime.New(time.Now())
+	now := sdktime.New(s.now())
 	secret := catalog.Secret{
 		CatalogName:    inputSecret.CatalogName,
 		SchemaName:     inputSecret.SchemaName,
@@ -99,15 +98,13 @@ func (s *FakeWorkspace) SecretsUcGetSecret(req Request) Response {
 		}
 	}
 
-	// Return secret without the actual value (only metadata)
-	// The real API doesn't return the value unless specifically requested
-	returnSecret := secret
-	returnSecret.EffectiveValue = secret.Value
-	returnSecret.Value = ""
-
-	return Response{
-		Body: returnSecret,
+	// Only an explicit request exposes the current value, via effective_value.
+	secret.EffectiveValue = ""
+	if req.URL.Query().Get("include_value") == "true" {
+		secret.EffectiveValue = secret.Value
 	}
+	secret.Value = ""
+	return Response{Body: secret}
 }
 
 // SecretsUcUpdateSecret handles PATCH /api/2.1/unity-catalog/secrets/{full_name}
@@ -166,7 +163,7 @@ func (s *FakeWorkspace) SecretsUcUpdateSecret(req Request) Response {
 		secret.ExpireTime = updateSecret.ExpireTime
 	}
 
-	secret.UpdateTime = sdktime.New(time.Now())
+	secret.UpdateTime = sdktime.New(s.now())
 	secret.UpdatedBy = s.CurrentUser().UserName
 
 	s.UCSecrets[fullName] = secret
@@ -203,4 +200,32 @@ func (s *FakeWorkspace) SecretsUcDeleteSecret(req Request) Response {
 	delete(s.UCSecrets, fullName)
 
 	return Response{}
+}
+
+func (s *FakeWorkspace) secretsUcList(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	cat, schema := query.Get("catalog_name"), query.Get("schema_name")
+	if (cat == "") != (schema == "") {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Specify catalog_name and schema_name together.")
+	}
+	var secrets []catalog.Secret
+	for _, secret := range listChildren(s.UCSecrets, "") {
+		if cat != "" && !inUCSchema(secret.CatalogName, secret.SchemaName, cat, schema) {
+			continue
+		}
+		secret.Value = ""
+		secret.EffectiveValue = ""
+		secrets = append(secrets, secret)
+	}
+	page, next, err := pageByOffset(req, secrets, "page_size")
+	if err != nil {
+		return *err
+	}
+	return Response{Body: catalog.ListSecretsResponse{
+		Secrets:       page,
+		NextPageToken: next,
+	}}
 }

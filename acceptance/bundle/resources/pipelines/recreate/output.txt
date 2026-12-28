@@ -17,7 +17,7 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
   in databricks.yml:14:20
 
 
->>> [CLI] pipelines get [UUID]
+>>> [CLI] pipelines get "[UUID]" | nostamp| jq "{spec}"
 {
   "spec": {
     "catalog": "main",
@@ -43,11 +43,11 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
 
 === Switch from catalog to storage (triggers recreation)
 
->>> update_file.py databricks.yml catalog: main storage: dbfs:/my-storage
+>>> update_file.py databricks.yml "catalog: main" "storage: dbfs:/my-storage"
 
->>> update_file.py databricks.yml target: ${resources.schemas.bar.name} #target: ${resources.schemas.bar.name}
+>>> update_file.py databricks.yml "target: \${resources.schemas.bar.name}" "#target: \${resources.schemas.bar.name}"
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan -q 2>&1
 Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   at resources.pipelines.foo.development
   in databricks.yml:14:20

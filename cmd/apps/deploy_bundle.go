@@ -239,7 +239,7 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 
 // deployStepDeployedApp reports whether this run's deploy step deployed the started app.
 // DeployDurations records the app once its operation returned without error. A create or
-// update deploys it, but a create deploys it in WaitAfterCreate, which a max wait can skip
+// update deploys it, but a create deploys it in a wait, which a max wait can skip
 // or cut short without an error. A delete is recorded too: a saved plan can delete an app
 // that the current config still defines. So is a state-only entry, which sends no request:
 // an update that only records changed depends_on edges, or one the deploy lowered to a skip

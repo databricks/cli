@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] bundle init
+>>> ptytest --svg -- [CLI] bundle init <<'TAPE'
 --- snapshot: picker (120x40) ---
 Search: █
 ? Template to use:

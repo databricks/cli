@@ -1,5 +1,5 @@
 
->>> [CLI] connections create --json {"name": "myconn", "connection_type": "POSTGRESQL", "options": {"host": "db.example.test", "port": "5432", "user": "admin", "password": "secret"}} --comment setup --read-only
+>>> [CLI] connections create --json '{"name": "myconn", "connection_type": "POSTGRESQL", "options": {"host": "db.example.test", "port": "5432", "user": "admin", "password": "secret"}}' --comment "setup" --read-only
 {
   "comment": "setup",
   "connection_id": "[UUID][0]",

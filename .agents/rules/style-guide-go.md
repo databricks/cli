@@ -24,6 +24,4 @@ Code you author should be consistent with the codebase and concise. Many convent
 
 **RULE: Pass `context.Context` as a function argument; never store it in a struct.**
 
-**RULE: Use `cmdio.LogString(ctx, ...)` to print to stdout and `libs/log` (`log.Debugf(ctx, ...)` etc.) for logging.** Warn only for things the user should know about and might act on; diagnostics a user can't act on go to debug.
-
 **RULE: Always output file paths with forward slashes (`filepath.ToSlash`), even on Windows**, so acceptance test output is stable across OSes.

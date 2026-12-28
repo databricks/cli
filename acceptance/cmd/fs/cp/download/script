@@ -38,28 +38,22 @@ trace print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //
 title "A download that fails on every endpoint leaves no local file"
 fault.py "GET /testserver/presigned-download/**" 403 0 1 PERMISSION_DENIED
 fault.py "GET /api/2.0/fs/files/**" 403 0 1 PERMISSION_DENIED
-musterr trace $CLI fs cp ${DIR}/small.txt local/failed.txt
+trace musterr $CLI fs cp ${DIR}/small.txt local/failed.txt
 trace print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
 trace ls -A local
 
 title "A missing file fails before any download"
-musterr trace $CLI fs cp ${DIR}/missing.txt local/missing.txt
+trace musterr $CLI fs cp ${DIR}/missing.txt local/missing.txt
 trace print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
 
 title "fs cat of a missing file is one GET too"
-musterr trace $CLI fs cat ${DIR}/missing.txt
+trace musterr $CLI fs cat ${DIR}/missing.txt
 trace print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
 trace ls -A local
 
 title "With DATABRICKS_FILES_DOWNLOAD_ENGINE=false, a download is one GET to the workspace"
 rm local/small.txt
-DATABRICKS_FILES_DOWNLOAD_ENGINE=false trace $CLI fs cp ${DIR}/small.txt local/small.txt
-trace print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
-trace cat local/small.txt
-
-title "Without DATABRICKS_FILES_DOWNLOAD_ENGINE, a download takes the default path"
-rm local/small.txt
-(unset DATABRICKS_FILES_DOWNLOAD_ENGINE; trace $CLI fs cp ${DIR}/small.txt local/small.txt)
+trace DATABRICKS_FILES_DOWNLOAD_ENGINE=false $CLI fs cp ${DIR}/small.txt local/small.txt
 trace print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
 trace cat local/small.txt
 
@@ -127,7 +121,7 @@ title "A file that changes during its download fails it, and leaves no local fil
 # client rewrites the file. The fake's Last-Modified moves on by a second with
 # every write, so the next ranges' If-Unmodified-Since no longer holds.
 hook.py "GET /testserver/presigned-download/**" 0 1 "PUT /api/2.0/fs/files/Volumes/main/default/${VOLUME}/big.bin?overwrite=true" "changed"
-musterr trace $CLI fs cp ${DIR}/big.bin local/changed.bin
+trace musterr $CLI fs cp ${DIR}/big.bin local/changed.bin
 print_requests.py --get > LOG.changed-requests
 trace ls -A local
 

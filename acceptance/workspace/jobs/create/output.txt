@@ -1,5 +1,5 @@
 
->>> [CLI] jobs create --json {"name":"abc"}
+>>> [CLI] jobs create --json '{"name":"abc"}' | tee job.json.tmp
 {
   "job_id": [JOB_ID]
 }

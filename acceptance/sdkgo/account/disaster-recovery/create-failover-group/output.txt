@@ -1,12 +1,12 @@
 
 === create with positional arguments, which fails on REGIONS before it reads WORKSPACE_SETS, since fmt.Sscan can't scan into a list
 
->>> musterr [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 ["us-east-1", "us-west-2"] [{"name": "set-1", "workspace_ids": ["1234", "5678"]}] us-east-1
+>>> musterr [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 '["us-east-1", "us-west-2"]' '[{"name": "set-1", "workspace_ids": ["1234", "5678"]}]' us-east-1
 Error: invalid REGIONS: ["us-east-1", "us-west-2"]
 
 === create with --json
 
->>> [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 --json {"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1"}
+>>> [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 --json '{"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1"}'
 {
   "initial_primary_region": "",
   "name": "accounts/abc-123/failover-groups/fg-1",
@@ -28,7 +28,7 @@ Error: invalid REGIONS: ["us-east-1", "us-west-2"]
 
 === --validate-only and --name with --json
 
->>> [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 --validate-only --name accounts/abc-123/failover-groups/fg-1 --json {"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1"}
+>>> [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 --validate-only --name accounts/abc-123/failover-groups/fg-1 --json '{"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1"}'
 {
   "initial_primary_region": "",
   "name": "accounts/abc-123/failover-groups/fg-1",
@@ -50,7 +50,7 @@ Error: invalid REGIONS: ["us-east-1", "us-west-2"]
 
 === an unknown field in --json warns
 
->>> [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 --json {"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1", "not_a_field": true}
+>>> [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 --json '{"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:155
 

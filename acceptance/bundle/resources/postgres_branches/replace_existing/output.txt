@@ -16,7 +16,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/production
+>>> retry [CLI] postgres get-branch "projects/test-pg-proj-[UNIQUE_NAME]/branches/production" | branch_fields
 {
   "branch_id": "production",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production",
@@ -31,7 +31,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "uid": "[BRANCH_UID]"
 }
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.deploy.json
 
 === Removing the root branch from config keeps it while the project is retained
 
@@ -45,7 +45,7 @@ Warn: Removed resources.postgres_branches.production id=projects/test-pg-proj-[U
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 removed from state
 
->>> retry [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/production
+>>> retry [CLI] postgres get-branch "projects/test-pg-proj-[UNIQUE_NAME]/branches/production" | branch_fields
 {
   "branch_id": "production",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production",
@@ -60,10 +60,10 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 removed from state
   "uid": "[BRANCH_UID]"
 }
 
->>> print_state.py
+>>> print_state.py | gron.py | grep __id__
 json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]";
 
->>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.keep-parent.txt
 
 === Manage the root branch again
 
@@ -75,7 +75,7 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 === Destroying the project confirms the cascaded root branch deletion
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.destroy.json
 
->>> musterr [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/production
+>>> musterr [CLI] postgres get-branch "projects/test-pg-proj-[UNIQUE_NAME]/branches/production"
 Error: project not found

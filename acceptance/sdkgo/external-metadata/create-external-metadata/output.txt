@@ -1,0 +1,84 @@
+
+>>> [CLI] external-metadata create-external-metadata orders POSTGRESQL TABLE \
+  --description "Sales orders" --url https://source.test/orders
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "description": "Sales orders",
+  "entity_type": "TABLE",
+  "id": "[UUID][0]",
+  "metastore_id": "[UUID][1]",
+  "name": "orders",
+  "owner": "[USERNAME]",
+  "system_type": "POSTGRESQL",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]",
+  "url": "https://source.test/orders"
+}
+
+>>> [CLI] external-metadata create-external-metadata --json '{
+  "name": "dashboard", "system_type": "TABLEAU", "entity_type": "DASHBOARD",
+  "columns": ["total", "country"], "properties": {"team": "sales"}
+}'
+{
+  "columns": [
+    "total",
+    "country"
+  ],
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "entity_type": "DASHBOARD",
+  "id": "[UUID][2]",
+  "metastore_id": "[UUID][1]",
+  "name": "dashboard",
+  "owner": "[USERNAME]",
+  "properties": {
+    "team": "sales"
+  },
+  "system_type": "TABLEAU",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] external-metadata create-external-metadata orders POSTGRESQL TABLE
+Error: External metadata 'orders' already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //external-metadata
+{
+  "method": "POST",
+  "path": "/api/2.0/lineage-tracking/external-metadata",
+  "body": {
+    "description": "Sales orders",
+    "entity_type": "TABLE",
+    "name": "orders",
+    "system_type": "POSTGRESQL",
+    "url": "https://source.test/orders"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lineage-tracking/external-metadata",
+  "body": {
+    "columns": [
+      "total",
+      "country"
+    ],
+    "entity_type": "DASHBOARD",
+    "name": "dashboard",
+    "properties": {
+      "team": "sales"
+    },
+    "system_type": "TABLEAU"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lineage-tracking/external-metadata",
+  "body": {
+    "entity_type": "TABLE",
+    "name": "orders",
+    "system_type": "POSTGRESQL"
+  }
+}

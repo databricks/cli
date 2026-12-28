@@ -13,7 +13,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === A reference to such a key resolves: job ref is deployed with the id of jobs.00_job
 
->>> print_state.py
+>>> print_state.py | gron.py | grep 'jobs.ref.state.name'
 json.state.resources.jobs.ref.state.name = "ref=[00_JOB_ID]";
 
 === With permissions on the job, plan and deploy succeed
@@ -31,7 +31,7 @@ Resources: 1 created, 0 changed, 0 deleted, 4 unchanged
 
 === The deploy recorded the job permissions on the id of jobs.00_job in the state
 
->>> print_state.py
+>>> print_state.py | gron.py | grep 'jobs.00_job.permissions.state'
 json.state.resources.jobs.00_job.permissions.state.object_id = "/jobs/[00_JOB_ID]";
 json.state.resources.jobs.00_job.permissions.state.__embed__[0].level = "CAN_VIEW";
 json.state.resources.jobs.00_job.permissions.state.__embed__[0].group_name = "users";

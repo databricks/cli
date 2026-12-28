@@ -26,13 +26,13 @@ Resource: resources.jobs.two_removes_job
 
 === Both tasks keep their original keys, and no new key was written
 
->>> grep -c task_key: task_toplevel databricks.yml
+>>> grep -c "task_key: task_toplevel" databricks.yml
 1
 
->>> grep -c task_key: task_target databricks.yml
+>>> grep -c "task_key: task_target" databricks.yml
 1
 
->>> grep -c task_key: task_renamed databricks.yml
+>>> musterr grep -c "task_key: task_renamed" databricks.yml
 0
 
 >>> [CLI] bundle destroy --auto-approve -t dev

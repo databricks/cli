@@ -205,6 +205,7 @@ def run_ssh_server():
         raise RuntimeError("Version is required. Please provide it using the 'version' widget.")
 
     shutdown_delay = dbutils.widgets.get("shutdownDelay")
+    server_timeout = dbutils.widgets.get("serverTimeout")
     max_clients = dbutils.widgets.get("maxClients")
     session_id = dbutils.widgets.get("sessionId")
     if not session_id:
@@ -262,6 +263,11 @@ def run_ssh_server():
         # TODO: file with log rotation
         "--log-file=stdout",
     ]
+
+    # Recorded in the server's metadata.json so reconnects can say the running server keeps its
+    # own lifetime. The Jobs run timeout enforces it.
+    if server_timeout:
+        server_args.append(f"--server-timeout={server_timeout}")
 
     # Recorded in the server's metadata.json so reconnects can match the usage policy.
     if usage_policy_id:
@@ -340,6 +346,7 @@ if __name__ == "__main__":
     dbutils.widgets.text("authorizedKeySecretName", "")
     dbutils.widgets.text("maxClients", "10")
     dbutils.widgets.text("shutdownDelay", "10m")
+    dbutils.widgets.text("serverTimeout", "")
     dbutils.widgets.text("sessionId", "")
     dbutils.widgets.text("serverless", "false")
     dbutils.widgets.text("usagePolicyId", "")

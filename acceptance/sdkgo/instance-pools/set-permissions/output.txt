@@ -1,7 +1,7 @@
 
 === --json with a user, a group and a service principal
 
->>> [CLI] instance-pools set-permissions [UUID][0] --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"group_name": "users", "permission_level": "CAN_ATTACH_TO"}, {"service_principal_name": "[UUID][1]", "permission_level": "CAN_ATTACH_TO"}]}
+>>> [CLI] instance-pools set-permissions [UUID][0] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"group_name": "users", "permission_level": "CAN_ATTACH_TO"}, {"service_principal_name": "[UUID][1]", "permission_level": "CAN_ATTACH_TO"}]}'
 {
   "access_control_list": [
     {
@@ -40,7 +40,7 @@
 
 === set replaces the list
 
->>> [CLI] instance-pools set-permissions [UUID][0] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}
+>>> [CLI] instance-pools set-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
 {
   "access_control_list": [
     {
@@ -67,7 +67,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] instance-pools set-permissions [UUID][0] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}], "not_a_field": true}
+>>> [CLI] instance-pools set-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}], "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:90
 
@@ -89,7 +89,7 @@ Warning: unknown field: not_a_field
 
 === an instance pool that doesn't exist
 
->>> musterr [CLI] instance-pools set-permissions missing-pool --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}]}
+>>> musterr [CLI] instance-pools set-permissions missing-pool --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}]}'
 Error: instance-pool missing-pool does not exist
 
 === Recorded requests

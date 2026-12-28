@@ -1,0 +1,29 @@
+
+>>> [CLI] genie genie-cancel-response "[SPACE_ID]" "[GENIE_ID][0]" "[GENIE_ID][1]"
+{
+  "content": "Show sales",
+  "conversation_id": "[GENIE_ID][0]",
+  "created_timestamp": [UNIX_TIME_MILLIS][0],
+  "last_updated_timestamp": [UNIX_TIME_MILLIS][1],
+  "message_id": "[GENIE_ID][1]",
+  "space_id": "[SPACE_ID]",
+  "status": "CANCELLED",
+  "user_id": [USERID]
+}
+
+>>> musterr [CLI] genie genie-cancel-response "[SPACE_ID]" "[GENIE_ID][0]" "[GENIE_ID][1]"
+Error: Response is no longer in flight
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/agents/[SPACE_ID]/conversations/[GENIE_ID][0]/responses/[GENIE_ID][1]/cancel",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/agents/[SPACE_ID]/conversations/[GENIE_ID][0]/responses/[GENIE_ID][1]/cancel",
+  "body": {}
+}

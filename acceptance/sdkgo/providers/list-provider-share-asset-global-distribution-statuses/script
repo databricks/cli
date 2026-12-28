@@ -1,0 +1,13 @@
+setup_provider_share
+$CLI shares refresh-global-distribution shares/sales > LOG.refresh
+rm -f "$OUT_REQUESTS"
+
+trace $CLI providers list-provider-share-asset-global-distribution-statuses \
+  supplier sales --page-size 1
+trace $CLI providers list-provider-share-asset-global-distribution-statuses \
+  supplier sales --page-token 1
+trace musterr $CLI providers list-provider-share-asset-global-distribution-statuses \
+  missing sales
+
+title "Recorded requests"
+trace print_requests.py --get //providers

@@ -8,9 +8,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit the definition outside the bundle before planning
 
->>> update_file.py remote.json average trip distance average fare amount
+>>> update_file.py remote.json "average trip distance" "average fare amount"
 
->>> [CLI] genie-agents update-genie-agent agents/[AGENT_ID] * --json @remote.json
+>>> [CLI] genie-agents update-genie-agent "agents/[AGENT_ID]" '*' --json @remote.json | agent_definition
 {
   "config": {
     "sample_questions": [
@@ -83,7 +83,7 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 Warning: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
   in databricks.yml:13:7
@@ -121,7 +121,7 @@ Updated genie_agents.agent
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> [CLI] genie-agents get-genie-agent agents/[AGENT_ID]
+>>> [CLI] genie-agents get-genie-agent "agents/[AGENT_ID]" | agent_definition
 {
   "config": {
     "sample_questions": [
@@ -146,13 +146,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A definition edit after saving a plan rejects that plan's update
 
->>> update_file.py databricks.yml Agent grounded in taxi trip data Updated bundle description
+>>> update_file.py databricks.yml "Agent grounded in taxi trip data" "Updated bundle description"
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> update_file.py remote.json average trip distance total fare amount
+>>> update_file.py remote.json "average trip distance" "total fare amount"
 
->>> [CLI] genie-agents update-genie-agent agents/[AGENT_ID] * --json @remote.json
+>>> [CLI] genie-agents update-genie-agent "agents/[AGENT_ID]" '*' --json @remote.json | agent_definition
 {
   "config": {
     "sample_questions": [
@@ -172,9 +172,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   }
 }
 
->>> contains.py API error_code: ABORTED
+>>> contains.py "API error_code: ABORTED" < LOG.stale-plan > LOG.stale-plan.checked
 
->>> [CLI] genie-agents get-genie-agent agents/[AGENT_ID]
+>>> [CLI] genie-agents get-genie-agent "agents/[AGENT_ID]" | agent_definition
 {
   "config": {
     "sample_questions": [

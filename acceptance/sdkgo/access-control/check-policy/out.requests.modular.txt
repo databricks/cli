@@ -1,13 +1,4 @@
-
->>> print_requests.py --get //access-control
 {
   "method": "GET",
-  "path": "/api/2.0/access-control/check-policy-v2",
-  "q": {
-    "actor.actor_id": "42",
-    "authz_identity": "REQUEST_AUTHZ_IDENTITY_USER_CONTEXT",
-    "consistency_token.value": "token",
-    "permission": "servicePrincipal/use",
-    "resource": "accounts/abc-123/servicePrincipals/123"
-  }
+  "path": "/api/2.0/access-control/check-policy-v2"
 }

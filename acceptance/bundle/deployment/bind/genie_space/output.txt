@@ -1,5 +1,5 @@
 
->>> [CLI] bundle deployment bind genie_space1 [GENIE_SPACE_ID] --auto-approve
+>>> [CLI] bundle deployment bind genie_space1 "[GENIE_SPACE_ID]" --auto-approve
 Successfully bound genie_space with an id '[GENIE_SPACE_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -12,7 +12,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] genie get-space [GENIE_SPACE_ID]
+>>> [CLI] genie get-space "[GENIE_SPACE_ID]" | jq --sort-keys '{title, parent_path, warehouse_id}'
 {
   "parent_path": "/Users/[USERNAME]",
   "title": "test genie space [UNIQUE_NAME]",
@@ -26,7 +26,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
->>> [CLI] genie get-space [GENIE_SPACE_ID]
+>>> [CLI] genie get-space "[GENIE_SPACE_ID]" | jq --sort-keys '{title, parent_path, warehouse_id}'
 {
   "parent_path": "/Users/[USERNAME]",
   "title": "test genie space [UNIQUE_NAME]",

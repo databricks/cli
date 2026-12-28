@@ -9,7 +9,7 @@ Env.DATABRICKS_CLI_TEST_PID = "1"
 EnvMatrix.DMS = [""]
 
 [[Repls]]
-Old = 'script: line \d+:\s+\d+ Killed(: 9)?\s+"\$@"'
+Old = 'script: line \d+:\s+\d+ Killed(: 9)?\s+"\$@"( 9>&-)?'
 New = '[PROCESS_KILLED]'
 
 [[Repls]]

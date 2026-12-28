@@ -1,0 +1,34 @@
+
+>>> [CLI] feature-engineering get-materialized-feature "[UUID][0]"
+{
+  "cron_schedule_trigger": {
+    "cron_expression": "0 0 * * * ?",
+    "mode": "MANUAL"
+  },
+  "feature_name": "main.sales.amount",
+  "materialized_feature_id": "[UUID][0]",
+  "pipeline_schedule_state": "ACTIVE"
+}
+
+=== a member of a materialization set
+
+>>> [CLI] feature-engineering get-materialized-feature "[UUID][1]"
+{
+  "external_trigger": {},
+  "feature_name": "main.sales.quantity",
+  "materialization_set_id": "[UUID][2]",
+  "materialized_feature_id": "[UUID][1]",
+  "pipeline_schedule_state": "ACTIVE"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID][1]"
+}

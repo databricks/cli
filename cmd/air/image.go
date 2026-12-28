@@ -143,7 +143,7 @@ AIR requires linux/amd64 images. A compatible local image is reused; missing ima
 are pulled for linux/amd64. Use --pull to refresh an existing local image.
 The destination --artifact ARTIFACT[:TAG] defaults to the source image name and tag.`,
 		Args:    root.NoArgs,
-		PreRunE: root.MustWorkspaceClient,
+		PreRunE: mustWorkspaceClient,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runImagePush(cmd, &opts, deps)
 		},

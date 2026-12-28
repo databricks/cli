@@ -1,0 +1,59 @@
+
+>>> [CLI] feature-store create-online-store sales CU_2 --read-replica-count 1
+{
+  "capacity": "CU_2",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "name": "sales",
+  "read_replica_count": 1,
+  "state": "AVAILABLE"
+}
+
+>>> [CLI] feature-store create-online-store --json '{
+  "name": "reports",
+  "capacity": "CU_4",
+  "usage_policy_id": "[UUID]"
+}'
+{
+  "capacity": "CU_4",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "name": "reports",
+  "state": "AVAILABLE",
+  "usage_policy_id": "[UUID]"
+}
+
+=== duplicate store name
+
+>>> musterr [CLI] feature-store create-online-store sales CU_1
+Error: Online store sales already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-store
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-store/online-stores",
+  "body": {
+    "capacity": "CU_2",
+    "name": "sales",
+    "read_replica_count": 1
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-store/online-stores",
+  "body": {
+    "capacity": "CU_4",
+    "name": "reports",
+    "usage_policy_id": "[UUID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-store/online-stores",
+  "body": {
+    "capacity": "CU_1",
+    "name": "sales"
+  }
+}

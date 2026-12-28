@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: resource key "*" contains "*", which is not allowed
   at resources.jobs.*
   in databricks.yml:7:7

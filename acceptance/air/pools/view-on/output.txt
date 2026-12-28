@@ -251,7 +251,7 @@ No running or queued workloads.
 
 === get a pool that does not exist
 
->>> [CLI] air pools get no-such-pool
+>>> musterr [CLI] air pools get no-such-pool
 Error: GPU Pool "no-such-pool" not found: check the id with `air pools list`
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training

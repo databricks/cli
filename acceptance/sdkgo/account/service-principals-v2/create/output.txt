@@ -9,7 +9,7 @@
   "id": "1234"
 }
 
->>> [CLI] account service-principals-v2 create --json {"displayName": "reporting", "active": false, "roles": [{"value": "account_admin"}]}
+>>> [CLI] account service-principals-v2 create --json '{"displayName": "reporting", "active": false, "roles": [{"value": "account_admin"}]}'
 {
   "account_id": "abc-123",
   "active": true,

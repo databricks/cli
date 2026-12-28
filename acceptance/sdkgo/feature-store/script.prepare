@@ -1,0 +1,8 @@
+publish_request='{
+  "publish_spec": {
+    "online_store": "sales",
+    "online_table_name": "main.sales.online_orders",
+    "publish_mode": "TRIGGERED",
+    "tags": {"team": "sales"}
+  }
+}'

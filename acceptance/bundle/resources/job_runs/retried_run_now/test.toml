@@ -1,8 +1,12 @@
 # Local only: the lost response is staged by injecting a fault into the testserver.
 Ignore = [".databricks"]
+# 503 is retried by the SDK, 500 by repeatTokenCreate.
+EnvMatrix.RUN_NOW_STATUS = ["500", "503"]
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 
-# Number each distinct token so a reused token shows as [0] on both requests.
-# Leave the closing quote out of Old/New so Distinct's [0] lands inside the string.
+# Distinct numbers the tokens only when they differ: one reused token shows as
+# [IDEMPOTENCY_TOKEN] on both requests, a new token per attempt as [0] and [1].
+# Leave the closing quote out of Old/New so the number lands inside the string.
 [[Repls]]
 Old = '"idempotency_token": "[0-9a-f-]{36}'
 New = '"idempotency_token": "[IDEMPOTENCY_TOKEN]'

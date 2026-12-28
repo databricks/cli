@@ -1,5 +1,5 @@
 
->>> [CLI] model-versions update main.default.mymodel 1 --comment updated
+>>> [CLI] model-versions update main.default.mymodel 1 --comment "updated"
 {
   "catalog_name": "main",
   "comment": "updated",
@@ -17,7 +17,7 @@
   "version": 1
 }
 
->>> [CLI] model-versions update main.default.mymodel 1 --json {"comment": "from json"}
+>>> [CLI] model-versions update main.default.mymodel 1 --json '{"comment": "from json"}'
 {
   "catalog_name": "main",
   "comment": "from json",

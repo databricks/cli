@@ -13,10 +13,10 @@
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Select a SQL warehouse to use during development (you can change this in databricks.yml later).</div>
 <div style="height:150px;white-space:pre">Search: █</div>
-<div style="height:150px;white-space:pre"><span style="color:#2472c8">?</span> warehouse</div>
-<div style="height:150px;white-space:pre">:</div>
+<div style="height:150px;white-space:pre"><span style="color:#2472c8">?</span> warehouse:</div>
 <div style="height:150px;white-space:pre">  <span style="color:#0dbc79">●</span> Shared Warehouse <span style="color:#808080">serverless [DEFAULT]</span></div>
 <div style="height:150px;white-space:pre">  <span style="color:#808080;font-weight:bold">○</span> Starter Warehouse <span style="color:#808080">pro</span> (<span style="color:#8b8b8b">deadbeef</span>)</div>
+<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>

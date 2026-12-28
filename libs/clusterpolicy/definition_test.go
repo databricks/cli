@@ -103,7 +103,18 @@ func TestDefinitionAutoSparkVersion(t *testing.T) {
 	}`)
 	require.NoError(t, err)
 	assert.False(t, definition.IsPolicyValue(structpath.MustParsePath("spark_version"), "18.x-scala2.13", true))
-	assert.True(t, definition.ResolvesSparkVersion(true))
-	assert.False(t, definition.ResolvesSparkVersion(false))
-	assert.False(t, Definition{"custom_tags.Version": definition["custom_tags.Version"]}.ResolvesSparkVersion(true))
+	valueType, ok := definition.ResolvesSparkVersion(true)
+	assert.True(t, ok)
+	assert.Equal(t, ValueTypeDefault, valueType)
+	_, ok = definition.ResolvesSparkVersion(false)
+	assert.False(t, ok)
+	_, ok = Definition{"custom_tags.Version": definition["custom_tags.Version"]}.ResolvesSparkVersion(true)
+	assert.False(t, ok)
+
+	// A fixed auto: version is resolved too, with or without apply_policy_default_values.
+	fixed, err := ParseDefinition(`{"spark_version": {"type": "fixed", "value": "auto:latest-lts"}}`)
+	require.NoError(t, err)
+	valueType, ok = fixed.ResolvesSparkVersion(false)
+	assert.True(t, ok)
+	assert.Equal(t, ValueTypeFixed, valueType)
 }

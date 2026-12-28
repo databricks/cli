@@ -17,10 +17,10 @@ trap cleanup EXIT
 # MSYS_NO_PATHCONV=1 prevents Git Bash on Windows from converting /Users/... to C:/Program Files/Git/Users/...
 # It is set per-command, not exported for the whole script: a global setting also
 # breaks Git Bash's path resolution of the print_requests.py helper below.
-MSYS_NO_PATHCONV=1 trace $CLI sync . "$remote_dir" --dry-run | grep -v "^Action" | sort
+trace MSYS_NO_PATHCONV=1 $CLI sync . "$remote_dir" --dry-run | grep -v "^Action" | sort
 
 trace print_requests.py --sort //api/ | jq '{method, path}'
 
-MSYS_NO_PATHCONV=1 trace $CLI sync . "$remote_dir" | grep -v "^Action" | sort
+trace MSYS_NO_PATHCONV=1 $CLI sync . "$remote_dir" | grep -v "^Action" | sort
 
 trace print_requests.py --sort //api/ | jq '{method, path}'

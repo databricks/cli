@@ -1,6 +1,8 @@
 #!/bin/bash
 envsubst < databricks.yml.tmpl > databricks.yml
-cleanup() { trace $CLI bundle destroy --auto-approve -t dev; }
+cleanup() {
+    trace $CLI bundle destroy --auto-approve -t dev
+}
 trap cleanup EXIT
 $CLI bundle deploy -t dev
 job_id="$(read_id.py unrelated_add_job)"

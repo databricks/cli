@@ -7,17 +7,17 @@ EnvMatrix.DST = ["local", "dbfs", "volume"]
 EnvRepl.SRC = false
 EnvRepl.DST = false
 
-# Writes to a Volume also run through the multipart upload engine, which
-# DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD (set from MULTIPART in script.prepare)
-# selects. The flag has no effect on other targets, so those run once.
+# MULTIPART selects whether writes to a Volume run through the multipart upload
+# engine: script.prepare sets DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD from it.
+# The flag has no effect on other targets, so those run once.
 EnvMatrix.MULTIPART = ["false", "true"]
 EnvRepl.MULTIPART = false
 EnvMatrixExclude.multipart_local = ["MULTIPART=true", "DST=local"]
 EnvMatrixExclude.multipart_dbfs = ["MULTIPART=true", "DST=dbfs"]
 
-# Reads from a Volume to a local path run through the download engine when
-# DATABRICKS_FILES_DOWNLOAD_ENGINE (set from DOWNLOAD in script.prepare) turns
-# it on. The flag has no effect on other sources or targets, so those run once.
+# DOWNLOAD selects whether reads from a Volume to a local path run through the
+# download engine: script.prepare sets DATABRICKS_FILES_DOWNLOAD_ENGINE from it.
+# The flag has no effect on other sources or targets, so those run once.
 EnvMatrix.DOWNLOAD = ["false", "true"]
 EnvRepl.DOWNLOAD = false
 EnvMatrixExclude.download_local = ["DOWNLOAD=false", "SRC=local"]

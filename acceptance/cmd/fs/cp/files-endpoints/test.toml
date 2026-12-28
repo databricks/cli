@@ -7,8 +7,9 @@
 GOOS.windows = false
 RecordRequests = true
 IncludeRequestHeaders = ["Range"]
+# The endpoints apply only to the engines, so both are on, whatever the
+# defaults are.
 Env.DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD = "true"
-# The download engine is off by default until it is turned on for everyone.
 Env.DATABRICKS_FILES_DOWNLOAD_ENGINE = "true"
 Ignore = ["big.bin", "local"]
 # The progress lines fs cp prints for an upload to a Volume depend on timing.
