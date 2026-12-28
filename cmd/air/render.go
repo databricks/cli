@@ -67,6 +67,7 @@ type runView struct {
 	accelerators string
 	priority     string
 	environment  string
+	customImage  string
 }
 
 // renderRunText writes the styled single-run view: a training-config box, a
@@ -100,6 +101,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 		user:         data.UserDisplay,
 		accelerators: data.AcceleratorsDisplay,
 		environment:  data.EnvironmentDisplay,
+		customImage:  data.UnityCatalogImage,
 	}
 	if data.DisplayStatus != "" {
 		view.status = data.DisplayStatus
@@ -493,6 +495,9 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		rows = append(rows, field(p, "Priority", p.N12.Render(stripControl(v.priority))))
 	}
 	rows = append(rows, field(p, "Environment", p.N12.Render(v.environment)))
+	if image := stripControl(v.customImage); image != "" {
+		rows = append(rows, field(p, "Custom Image", p.N12.Render(image)))
+	}
 	return strings.Join(rows, "\n")
 }
 
