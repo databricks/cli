@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -13,6 +14,58 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestBuildLoginCommandForResolvedConfig(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  *config.Config
+		want string
+	}{
+		{
+			name: "profile with spaces",
+			cfg:  &config.Config{Profile: "my profile"},
+			want: "databricks auth login --profile 'my profile'",
+		},
+		{
+			name: "profile that cannot be quoted",
+			cfg:  &config.Config{Profile: "my\nprofile"},
+		},
+		{
+			name: "host that does not support OAuth",
+			cfg:  &config.Config{Host: "http://workspace.test"},
+		},
+		{
+			name: "host already resolved without a discovery URL",
+			cfg:  &config.Config{Host: "https://workspace.test"},
+			want: "databricks auth login --host https://workspace.test",
+		},
+		{
+			name: "unified host",
+			cfg: &config.Config{
+				Host:         "https://workspace.test",
+				AccountID:    "account-id",
+				DiscoveryURL: "https://workspace.test/oidc/accounts/account-id/.well-known/oauth-authorization-server",
+			},
+			want: "databricks auth login --host https://workspace.test --account-id account-id",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, BuildLoginCommandForResolvedConfig("linux", tt.cfg))
+		})
+	}
+}
+
+func TestBuildLoginCommandForResolvedConfigDoesNotDiscoverHost(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("building a login hint must not send a request")
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	cfg := &config.Config{Host: server.URL}
+	assert.Equal(t, "databricks auth login --host "+server.URL, BuildLoginCommandForResolvedConfig("linux", cfg))
+}
 
 func TestBuildDescribeCommand(t *testing.T) {
 	assert.Equal(t,

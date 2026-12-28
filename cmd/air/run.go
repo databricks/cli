@@ -468,7 +468,12 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 			const workspaceWarning = "Warning: couldn't resolve a workspace to list available accelerator types."
 			switch {
 			case u2m.NeedsLogin(err):
-				cmd.PrintErrf("%s To sign in, run `%s`.\n", workspaceWarning, acceleratorHelpLoginCommand(cmd.Context()))
+				cfg := cmdctx.ConfigUsed(cmd.Context())
+				if login := auth.BuildLoginCommandForResolvedConfig(runtime.GOOS, cfg); login != "" {
+					cmd.PrintErrf("%s To sign in, run `%s`.\n", workspaceWarning, login)
+				} else {
+					cmd.PrintErrln(workspaceWarning, "Check the workspace profile or host and sign in again.")
+				}
 			case errors.Is(err, config.ErrCannotConfigureDefault):
 				cmd.PrintErrln(workspaceWarning, "Sign in with `databricks auth login` or select an authenticated profile with -p <profile>.")
 			case errors.Is(err, root.ErrAlreadyPrinted):
@@ -495,28 +500,6 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 		return []computeOption{}
 	}
 	return options
-}
-
-func acceleratorHelpLoginCommand(ctx context.Context) string {
-	cfg := cmdctx.ConfigUsed(ctx)
-	if profile := cfg.Profile; profile != "" {
-		if quoted, ok := shellquote.Arg(runtime.GOOS, profile); ok {
-			return auth.BuildLoginCommand(ctx, quoted, nil)
-		}
-		return auth.BuildLoginCommand(ctx, "", nil)
-	}
-
-	args := auth.AuthArguments{
-		Host:         cfg.Host,
-		AccountID:    cfg.AccountID,
-		WorkspaceID:  cfg.WorkspaceID,
-		DiscoveryURL: cfg.DiscoveryURL,
-	}
-	arg, err := args.ToOAuthArgument()
-	if err != nil {
-		return auth.BuildLoginCommand(ctx, "", nil)
-	}
-	return auth.BuildLoginCommand(ctx, "", arg)
 }
 
 func airLogsCommand(profile, runID string) string {
