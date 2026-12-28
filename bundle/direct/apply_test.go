@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common"
+	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,6 +35,22 @@ type emptyIDResource struct{}
 
 type emptyIDState struct {
 	Name string `json:"name"`
+}
+
+type invalidValidatorResource struct{ emptyIDResource }
+
+func (*invalidValidatorResource) New(*databricks.WorkspaceClient) any {
+	return &invalidValidatorResource{}
+}
+
+func (*invalidValidatorResource) ValidateState(*dresources.PostgresEndpointState) error { return nil }
+
+func TestValidateStateAdapterSignature(t *testing.T) {
+	adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", nil)
+	require.NoError(t, err)
+	require.NoError(t, adapter.ValidateState(&emptyIDState{}))
+	_, err = dresources.NewAdapter((*invalidValidatorResource)(nil), "fake", nil)
+	require.ErrorContains(t, err, "ValidateState state type mismatch")
 }
 
 func (*emptyIDResource) New(client *databricks.WorkspaceClient) any {
@@ -168,6 +185,36 @@ func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 	require.EqualError(t, err, "update returned an empty resource id")
 
 	assert.Equal(t, "old-id", db.GetResourceID(d.ResourceKey))
+}
+
+type unexpectedEndpointTransport struct{ requests int }
+
+func (tr *unexpectedEndpointTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	tr.requests++
+	return nil, errors.New("unexpected endpoint request")
+}
+
+func TestDeployRejectsEmptyPostgresEndpointTypeBeforeRecreate(t *testing.T) {
+	transport := &unexpectedEndpointTransport{}
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host: "https://workspace.test", Token: "testtoken", HTTPTransport: transport,
+		HostMetadataResolver: func(context.Context, string) (*sdkconfig.HostMetadata, error) {
+			return &sdkconfig.HostMetadata{HostType: sdkconfig.WorkspaceHost}, nil
+		},
+	})
+	require.NoError(t, err)
+	adapter, err := dresources.NewAdapter((*dresources.ResourcePostgresEndpoint)(nil), "postgres_endpoints", client)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.postgres_endpoints.endpoint", Adapter: adapter}
+	const id = "projects/p/branches/b/endpoints/e"
+	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, id, &dresources.PostgresEndpointState{}, nil))
+
+	err = d.Deploy(t.Context(), db, &dresources.PostgresEndpointState{}, deployplan.Recreate, &deployplan.PlanEntry{})
+	assert.ErrorContains(t, err, "endpoint_type is required")
+	assert.Equal(t, id, db.GetResourceID(d.ResourceKey))
+	assert.Zero(t, transport.requests)
 }
 
 // goneAfterDeleteResource models a delete error followed by a read that can confirm the resource

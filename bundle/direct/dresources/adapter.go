@@ -51,6 +51,10 @@ type IResource interface {
 	// Example: func (*ResourceJob) PrepareState(input *resources.Job) *jobs.JobSettings
 	PrepareState(input any) any
 
+	// [Optional] ValidateState validates the desired state during planning, plan loading and apply.
+	// References that cannot yet be resolved remain in the state until apply.
+	ValidateState(state any) error
+
 	// [Required if type(remoteState) != type(state)] RemapState adapts remote state to local state type.
 	// The adapted remote state will then be compared with newState to detect remote drift.
 	// Adaptation is not necessary (but possible) if types already match.
@@ -159,6 +163,7 @@ type Adapter struct {
 	doDelete           *calladapt.BoundCaller
 	prepareInputConfig *calladapt.BoundCaller
 	isEmptyState       *calladapt.BoundCaller
+	validateState      *calladapt.BoundCaller
 	doUpdate           *calladapt.BoundCaller
 	doUpdateWithID     *calladapt.BoundCaller
 	waitAfterCreate    *calladapt.BoundCaller
@@ -206,6 +211,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		doCreate:                nil,
 		prepareInputConfig:      nil,
 		isEmptyState:            nil,
+		validateState:           nil,
 		doUpdate:                nil,
 		doUpdateWithID:          nil,
 		waitAfterCreate:         nil,
@@ -300,6 +306,11 @@ func (a *Adapter) initMethods(resource any) error {
 	}
 
 	a.prepareInputConfig, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "PrepareInputConfig")
+	if err != nil {
+		return err
+	}
+
+	a.validateState, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "ValidateState")
 	if err != nil {
 		return err
 	}
@@ -431,6 +442,10 @@ func (a *Adapter) validate() error {
 		return fmt.Errorf("DoCreate must return (string, remoteType, error), got %d return values", len(a.doCreate.OutTypes))
 	}
 	validations = append(validations, "DoCreate remoteState return", a.doCreate.OutTypes[1], remoteType)
+
+	if a.validateState != nil {
+		validations = append(validations, "ValidateState state", a.validateState.InTypes[0], stateType)
+	}
 
 	if a.isEmptyState != nil {
 		validations = append(validations, "IsEmptyState newState", a.isEmptyState.InTypes[0], stateType)
@@ -613,6 +628,14 @@ func (a *Adapter) PrepareInputConfig(inputConfig any, resourceKey string) (*stru
 		return nil, err
 	}
 	return outs[0].(*structvar.StructVar), nil
+}
+
+func (a *Adapter) ValidateState(state any) error {
+	if a.validateState == nil {
+		return nil
+	}
+	_, err := a.validateState.Call(state)
+	return err
 }
 
 func (a *Adapter) PrepareState(input any) (any, error) {
