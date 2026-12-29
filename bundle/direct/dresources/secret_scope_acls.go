@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
@@ -32,12 +33,11 @@ func (*ResourceSecretScopeAcls) PrepareState(s *SecretScopeAclsState) *SecretSco
 	return s
 }
 
-// Collapse duplicates only after references are resolved, so slice indices in the reference map remain valid.
-func (s *SecretScopeAclsState) CollapsePermissions() bool {
+func (*ResourceSecretScopeAcls) NormalizeResolvedState(state *SecretScopeAclsState, _ []deployplan.DependsOnEntry) *SecretScopeAclsState {
 	levels := resources.SecretScopePermissionLevel("").Values()
-	indices := make(map[string]int, len(s.Acls))
-	acls := s.Acls[:0]
-	for _, acl := range s.Acls {
+	indices := make(map[string]int, len(state.Acls))
+	acls := make([]workspace.AclItem, 0, len(state.Acls))
+	for _, acl := range state.Acls {
 		index, exists := indices[acl.Principal]
 		if !exists {
 			indices[acl.Principal] = len(acls)
@@ -46,9 +46,13 @@ func (s *SecretScopeAclsState) CollapsePermissions() bool {
 			acls[index] = acl
 		}
 	}
-	changed := len(acls) != len(s.Acls)
-	s.Acls = acls
-	return changed
+	result := *state
+	result.Acls = acls
+	return &result
+}
+
+func (r *ResourceSecretScopeAcls) StateWithoutApply(state *SecretScopeAclsState) *SecretScopeAclsState {
+	return r.NormalizeResolvedState(state, nil)
 }
 
 func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.SecretScopePermission, resourceKey string) (*structvar.StructVar, error) {

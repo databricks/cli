@@ -521,6 +521,8 @@ resources:
       permissions:
         - level: READ
           service_principal_name: ${resources.apps.app.service_principal_client_id}
+        - level: WRITE
+          user_name: 11111111-2222-3333-4444-555555555555
 `,
 		migrate.TFStateAttrs{
 			"databricks_app":          {"app": json.RawMessage(`{"id": "my-app", "name": "my-app", "service_principal_client_id": "11111111-2222-3333-4444-555555555555"}`)},
@@ -535,7 +537,7 @@ resources:
 
 	entry, ok := state["resources.secret_scopes.s.permissions"]
 	require.True(t, ok)
-	assert.JSONEq(t, `{"scope_name": "my-scope", "acls": [{"permission": "READ", "principal": "11111111-2222-3333-4444-555555555555"}]}`, string(entry.State))
+	assert.JSONEq(t, `{"scope_name": "my-scope", "acls": [{"permission": "WRITE", "principal": "11111111-2222-3333-4444-555555555555"}]}`, string(entry.State))
 }
 
 // The config's own $${...} escapes are unescaped, as a deploy does; a value copied from terraform's

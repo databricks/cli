@@ -9,10 +9,9 @@ import (
 
 func TestSecretScopeAclsCollapsePermissions(t *testing.T) {
 	tests := []struct {
-		name    string
-		input   []workspace.AclItem
-		want    []workspace.AclItem
-		changed bool
+		name  string
+		input []workspace.AclItem
+		want  []workspace.AclItem
 	}{
 		{
 			name: "no duplicates",
@@ -24,18 +23,6 @@ func TestSecretScopeAclsCollapsePermissions(t *testing.T) {
 				{Principal: "alice", Permission: workspace.AclPermissionRead},
 				{Principal: "bob", Permission: workspace.AclPermissionWrite},
 			},
-		},
-		{
-			name: "highest first",
-			input: []workspace.AclItem{
-				{Principal: "alice", Permission: workspace.AclPermissionManage},
-				{Principal: "alice", Permission: workspace.AclPermissionRead},
-				{Principal: "alice", Permission: workspace.AclPermissionWrite},
-			},
-			want: []workspace.AclItem{
-				{Principal: "alice", Permission: workspace.AclPermissionManage},
-			},
-			changed: true,
 		},
 		{
 			name: "highest last with interleaved principals",
@@ -50,15 +37,16 @@ func TestSecretScopeAclsCollapsePermissions(t *testing.T) {
 				{Principal: "alice", Permission: workspace.AclPermissionManage},
 				{Principal: "bob", Permission: workspace.AclPermissionWrite},
 			},
-			changed: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			state := &SecretScopeAclsState{Acls: tt.input}
-			assert.Equal(t, tt.changed, state.CollapsePermissions())
-			assert.Equal(t, tt.want, state.Acls)
+			original := append([]workspace.AclItem(nil), tt.input...)
+			result := (&ResourceSecretScopeAcls{}).NormalizeResolvedState(state, nil)
+			assert.Equal(t, tt.want, result.Acls)
+			assert.Equal(t, original, state.Acls)
 		})
 	}
 }

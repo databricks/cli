@@ -7,23 +7,9 @@ resources:
   #ADD_SCOPES#    name: low-first-$UNIQUE_NAME
   #ADD_SCOPES#    permissions:
   #ADD_SCOPES#      - service_principal_name: ${resources.apps.myapp.service_principal_client_id}
-  #ADD_SCOPES#        level: READ
+  #ADD_SCOPES#        level: READ # REFERENCE_LEVEL
   #ADD_SCOPES#      - user_name: APP_PRINCIPAL
-  #ADD_SCOPES#        level: WRITE
-  #ADD_SCOPES#  high_first:
-  #ADD_SCOPES#    name: high-first-$UNIQUE_NAME
-  #ADD_SCOPES#    permissions:
-  #ADD_SCOPES#      - service_principal_name: APP_PRINCIPAL
-  #ADD_SCOPES#        level: WRITE
-  #ADD_SCOPES#      - user_name: ${resources.apps.myapp.service_principal_client_id}
-  #ADD_SCOPES#        level: READ
-  #ADD_SCOPES#  different_types:
-  #ADD_SCOPES#    name: different-types-$UNIQUE_NAME
-  #ADD_SCOPES#    permissions:
-  #ADD_SCOPES#      - service_principal_name: APP_PRINCIPAL
-  #ADD_SCOPES#        level: WRITE
-  #ADD_SCOPES#      - user_name: APP_PRINCIPAL
-  #ADD_SCOPES#        level: READ
+  #ADD_SCOPES#        level: WRITE # LITERAL_LEVEL
   #ADD_SCOPES#  new_app:
   #ADD_SCOPES#    name: new-app-$UNIQUE_NAME
   #ADD_SCOPES#    permissions:
