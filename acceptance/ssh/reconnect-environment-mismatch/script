@@ -21,6 +21,14 @@ $CLI workspace import "$TUNNEL_DIR/env-mismatch/metadata.json" --format AUTO --f
 echo '{"port":7772,"cluster_id":"1234-567890-serverless"}' >metadata.json
 $CLI workspace mkdirs "$TUNNEL_DIR/env-legacy"
 $CLI workspace import "$TUNNEL_DIR/env-legacy/metadata.json" --format AUTO --file metadata.json
+# Each server's connection stored its key pair, so ssh connect reads stand-in keys instead of
+# generating a 4096-bit RSA pair, which took most of this test's time.
+for name in env-mismatch env-legacy; do
+  SCOPE="$CURRENT_USER_NAME-$name-ssh-tunnel-keys"
+  $CLI secrets create-scope "$SCOPE"
+  $CLI secrets put-secret "$SCOPE" client-private-key --string-value "existing-private-key"
+  $CLI secrets put-secret "$SCOPE" client-public-key --string-value "existing-public-key"
+done
 # Drop the setup requests so the checks below only see what ssh connect sent.
 print_requests.py //api >/dev/null
 
