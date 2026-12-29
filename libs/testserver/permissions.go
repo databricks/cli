@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"uuid"
 
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -731,12 +730,7 @@ func (s *FakeWorkspace) creatorOwner(requestObjectType, objectId string) []iam.A
 		return nil
 	}
 
-	// A service principal's user name is its application ID, a UUID.
-	acl := iam.AccessControlRequest{UserName: creator, PermissionLevel: "IS_OWNER"}
-	if _, err := uuid.Parse(creator); err == nil {
-		acl = iam.AccessControlRequest{ServicePrincipalName: creator, PermissionLevel: "IS_OWNER"}
-	}
-	return []iam.AccessControlResponse{s.aclResponse(acl)}
+	return []iam.AccessControlResponse{s.aclResponse(iam.AccessControlRequest{UserName: creator, PermissionLevel: "IS_OWNER"})}
 }
 
 // withInheritedPermissions adds to a PATCH's entry the permissions that its principal
