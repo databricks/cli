@@ -63,6 +63,15 @@ func (sv *StructVar) Set(path *structpath.PathNode, value any) error {
 	case len(cur.keys) > 0 || len(cur.elems) > 0:
 		sv.Locations = sv.Locations.With(path, (*Locations)(nil).WithLocations(cur.Get()))
 	}
+	// Keep a slot for each element the value has, also for an element appended here.
+	if _, isIndex := path.Index(); isIndex && path.Parent() != nil {
+		path = path.Parent()
+	}
+	if sub, v := sv.Locations.Sub(path), sv.View().Lookup(path); v.IsValid() {
+		if shaped := withShape(sub, v); shaped != sub {
+			sv.Locations = sv.Locations.With(path, shaped)
+		}
+	}
 	return nil
 }
 

@@ -303,6 +303,47 @@ func MergeLocations(a, b *Locations) *Locations {
 	return c
 }
 
+// withShape returns l with an element slot for every element of each sequence in v, so
+// that the locations of a sequence line up with its elements also when code set some of
+// them: [MergeLocations] appends the elements of one sequence after the other's slots.
+// It returns l itself when no slot is missing.
+func withShape(l *Locations, v View) *Locations {
+	out := l
+	set := func(c pathComponent, child *Locations) {
+		if out == l {
+			out = l.clone()
+		}
+		out.setChild(c, child)
+	}
+	switch v.Kind() {
+	case KindSequence:
+		i := 0
+		for _, e := range v.Sequence() {
+			child := l.Index(i)
+			if c := withShape(child, e); c != child || i >= elemCount(out) {
+				set(pathComponent{index: i}, c)
+			}
+			i++
+		}
+	case KindMap:
+		for k, e := range v.MapItems() {
+			child := l.Key(k)
+			if c := withShape(child, e); c != child {
+				set(pathComponent{key: k, isKey: true}, c)
+			}
+		}
+	default:
+	}
+	return out
+}
+
+func elemCount(l *Locations) int {
+	if l == nil {
+		return 0
+	}
+	return len(l.elems)
+}
+
 func concatLocations(a, b []diag.Location) []diag.Location {
 	if len(b) == 0 {
 		return a
