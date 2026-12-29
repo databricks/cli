@@ -138,3 +138,36 @@ func excludeUnrecordedPluginAgents(ctx context.Context, deps Deps, scope string,
 	}
 	return rest, kept, nil
 }
+
+// AgentHasSkills reports whether databricks skills are present in the agent's
+// own skills directory for the given CLI scope. It is the on-disk install
+// signal for skills installs, which have no plugin record to consult. In the
+// global scope it also counts links into the CLI's skills in a legacy skills
+// directory (see agents.Agent.LegacySkillsDirs) that point at something that
+// exists; a databricks skill another tool put there, a stale copy or a
+// dangling link does not count.
+func AgentHasSkills(ctx context.Context, a *agents.Agent, scope string) bool {
+	if scope == ScopeProject {
+		if !a.SupportsProjectSkills {
+			return false
+		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			return false
+		}
+		return agents.HasDatabricksSkillsIn(a.ProjectSkillsDir(cwd))
+	}
+	if dir, err := a.SkillsDir(ctx); err == nil && agents.HasDatabricksSkillsIn(dir) {
+		return true
+	}
+	baseDir, err := GlobalSkillsDir(ctx)
+	if err != nil {
+		return false
+	}
+	for _, dir := range a.LegacySkillsDirs(ctx) {
+		if HasLinkedSkillsIn(dir, baseDir) {
+			return true
+		}
+	}
+	return false
+}

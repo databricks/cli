@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/aitools/agents"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
@@ -416,7 +417,7 @@ func TestExecutePlanSkillsFailureKeepsUntrackedSkillsVisible(t *testing.T) {
 	dir, err := GlobalSkillsDir(ctx)
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "databricks"), 0o755))
-	require.True(t, HasUntrackedSkills(ctx, ScopeGlobal))
+	require.True(t, hasUntrackedSkills(ctx, ScopeGlobal))
 
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	cursor := &agents.Agent{Name: agents.NameCursor, DisplayName: "Cursor"}
@@ -433,7 +434,7 @@ func TestExecutePlanSkillsFailureKeepsUntrackedSkillsVisible(t *testing.T) {
 	state, err := LoadState(dir)
 	require.NoError(t, err)
 	assert.Nil(t, state)
-	assert.True(t, HasUntrackedSkills(ctx, ScopeGlobal))
+	assert.True(t, hasUntrackedSkills(ctx, ScopeGlobal))
 }
 
 // The recovery step for an agent that got skill files because its CLI is
@@ -829,4 +830,90 @@ func TestPluginAlreadyInstalledTrustsClaudesManifestOverTheState(t *testing.T) {
 	assert.NotContains(t, state.Plugins, agents.NameClaudeCode)
 	fileAgents, _ := excludePluginAgents(ctx, ScopeGlobal, []*agents.Agent{claude}, state)
 	assert.Equal(t, []*agents.Agent{claude}, fileAgents)
+}
+
+// Install state that an unfinished first install saved is finished as a first
+// install. Install state that anything else wrote, such as a later
+// `aitools install --skills-only`, is updated: a first install would put
+// Claude Code on the plugin and drop the user's choices.
+func TestPlanGlobalUpdatesInstallStateAnUnfinishedInstallDidNotWrite(t *testing.T) {
+	home := t.TempDir()
+	isolateAgents(t, "HOME", home, "USERPROFILE", home, "XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
+	fakeBinsOnPath(t, "claude")
+	plan := func(prior consent.State) GlobalPlan {
+		t.Helper()
+		p, err := PlanGlobal(t.Context(), Deps{}, prior, false)
+		require.NoError(t, err)
+		return p
+	}
+	fresh := func(p GlobalPlan) bool { return p.Skip == "" && p.Installed == nil && len(p.Plan) > 0 }
+
+	dir, err := GlobalSkillsDir(t.Context())
+	require.NoError(t, err)
+	saved := &InstallState{
+		SchemaVersion: CurrentSchemaVersion,
+		Release:       "v0.2.6",
+		Skills:        map[string]string{"databricks-sql": "1.0.0"},
+		Scope:         ScopeGlobal,
+	}
+	require.NoError(t, SaveState(dir, saved))
+	loaded, err := LoadState(dir)
+	require.NoError(t, err)
+	digest, err := installStateDigest(loaded)
+	require.NoError(t, err)
+	prior := consent.State{Installing: true, InstallStateDigest: digest}
+
+	assert.True(t, fresh(plan(prior)), "the install state is the unfinished install's own")
+
+	// The MCP section is written by the mcp commands and does not count.
+	require.NoError(t, SaveMCPState(dir, &MCPState{Servers: []MCPEntry{{Name: "databricks"}}}))
+	assert.True(t, fresh(plan(prior)), "an MCP record keeps the install state the unfinished install's own")
+
+	saved.SkillsOnlyAgents = []string{agents.NameClaudeCode}
+	require.NoError(t, SaveState(dir, saved))
+	p := plan(prior)
+	assert.False(t, fresh(p))
+	require.NotNil(t, p.Installed, "the user's install state is updated")
+	assert.Equal(t, []string{agents.NameClaudeCode}, p.Installed.SkillsOnlyAgents)
+
+	// Install state saved while Installing is set, by a CLI that recorded no
+	// digest, is not known to be the unfinished install's own either.
+	require.NotNil(t, plan(consent.State{Installing: true}).Installed)
+}
+
+// The release a plan reads is the skills release, as install and update
+// compare it: a global installation with only plugins has none, and the
+// release its state records is the plugins'. The install state of a first
+// install that stopped partway has its release too.
+func TestPlanGlobalReadsTheSkillsRelease(t *testing.T) {
+	home := t.TempDir()
+	isolateAgents(t, "HOME", home, "USERPROFILE", home, "XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
+	plan := func(prior consent.State) GlobalPlan {
+		t.Helper()
+		p, err := PlanGlobal(t.Context(), Deps{}, prior, false)
+		require.NoError(t, err)
+		return p
+	}
+	dir, err := GlobalSkillsDir(t.Context())
+	require.NoError(t, err)
+
+	plugins := map[string]PluginRecord{agents.NameClaudeCode: {Marketplace: "databricks-agent-skills", Plugin: "databricks", Scope: "user", Version: "0.9.0"}}
+	require.NoError(t, SaveState(dir, &InstallState{SchemaVersion: CurrentSchemaVersion, Release: "v0.9.0", Plugins: plugins}))
+	p := plan(consent.State{})
+	require.NotNil(t, p.Installed)
+	assert.Empty(t, p.SkillsRelease, "an installation with only plugins")
+
+	require.NoError(t, SaveState(dir, &InstallState{SchemaVersion: CurrentSchemaVersion, Release: "v0.2.6", Skills: map[string]string{"databricks-sql": "1.0.0"}}))
+	assert.Equal(t, "v0.2.6", plan(consent.State{}).SkillsRelease)
+
+	loaded, err := LoadState(dir)
+	require.NoError(t, err)
+	digest, err := installStateDigest(loaded)
+	require.NoError(t, err)
+	p = plan(consent.State{Installing: true, InstallStateDigest: digest})
+	assert.Nil(t, p.Installed, "the first install is finished, not updated")
+	assert.Equal(t, "v0.2.6", p.SkillsRelease)
 }

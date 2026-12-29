@@ -205,8 +205,8 @@ func (u Updater) Run(ctx context.Context) (UpdateSummary, error) {
 			fileAgents, manifestPlugins := excludePluginAgents(ctx, scope, targetAgents, state)
 			// The first install of auto-install gives no skill files to an
 			// agent that has the plugin, and records no plugin for it (see
-			// planTools in cmd/aitools), so an update leaves such an agent out
-			// too, unless the agent already has skill files of ours.
+			// PlanGlobal), so an update leaves such an agent out too, unless
+			// the agent already has skill files of ours.
 			fileAgents, keptPlugins, err := excludeUnrecordedPluginAgents(ctx, u.Deps, scope, fileAgents, state)
 			if err != nil {
 				return sum, err

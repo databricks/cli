@@ -20,7 +20,6 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
@@ -251,7 +250,7 @@ func TestAutoInstallWithoutConsent(t *testing.T) {
 				require.NoError(t, os.Remove(stateFile))
 			}
 			before, _ := os.ReadFile(stateFile)
-			t.Cleanup(func() { gateOn = autoinstall.GateOn })
+			t.Cleanup(func() { gateOn = installer.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				t.Error("the gate was looked up")
 				return true, nil
@@ -302,7 +301,7 @@ func TestAutoInstallAfterConsentOnTheSameVersion(t *testing.T) {
 func TestAutoInstallLooksTheGateUpOncePerDay(t *testing.T) {
 	setupAutoInstallHome(t, "")
 	lookups := 0
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		lookups++
 		return false, errors.New("the compatibility manifest could not be fetched")
@@ -318,18 +317,18 @@ func TestAutoInstallLooksTheGateUpOncePerDay(t *testing.T) {
 		return state
 	}
 
-	want := consent.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
+	want := consent.State{LastVersion: "1.30.0", Attempts: 3, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
 	assert.Equal(t, want, runAt(0))
-	assert.Equal(t, want, runAt(autoinstall.CheckInterval-time.Second))
+	assert.Equal(t, want, runAt(24*time.Hour-time.Second))
 	assert.Equal(t, 1, lookups)
 
-	// After CheckInterval, the same CLI version looks the gate up again.
-	wantNextDay := consent.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow.Add(autoinstall.CheckInterval), Consented: true, ID: "treatment-machine"}
-	assert.Equal(t, wantNextDay, runAt(autoinstall.CheckInterval))
+	// After 24 hours, the same CLI version looks the gate up again.
+	wantNextDay := consent.State{LastVersion: "1.30.0", Attempts: 3, LastRun: autoInstallTestNow.Add(24 * time.Hour), Consented: true, ID: "treatment-machine"}
+	assert.Equal(t, wantNextDay, runAt(24*time.Hour))
 	assert.Equal(t, 2, lookups, "after the daily cooldown, the gate is looked up again")
 
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
-	runAt(autoinstall.CheckInterval)
+	runAt(24 * time.Hour)
 	assert.Equal(t, 3, lookups, "a new version looks the gate up again")
 }
 
@@ -342,7 +341,7 @@ func TestAutoInstallStopsWhenTheGateLookupIsInterrupted(t *testing.T) {
 	ctx = telemetry.WithNewLogger(ctx)
 	origNotify := notifyInterrupt
 	t.Cleanup(func() {
-		gateOn = autoinstall.GateOn
+		gateOn = installer.GateOn
 		notifyInterrupt = origNotify
 	})
 	var caught []os.Signal
@@ -361,19 +360,11 @@ func TestAutoInstallStopsWhenTheGateLookupIsInterrupted(t *testing.T) {
 	assert.Equal(t, process.InterruptSignals(), caught)
 	assert.Empty(t, telemetry.BufferedEvents(ctx))
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
-	want := consent.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
+	want := consent.State{LastVersion: "1.30.0", Attempts: 3, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
 	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, want, state)
 	assert.Equal(t, syscall.SIGHUP, sig)
-}
-
-// Without a signal, stopping reports none.
-func TestNotifyInterruptWithoutASignal(t *testing.T) {
-	ctx, stop := notifyInterrupt(t.Context(), os.Interrupt)
-	assert.NoError(t, ctx.Err())
-	assert.Nil(t, stop())
-	assert.ErrorIs(t, ctx.Err(), context.Canceled)
 }
 
 // A failed attempt is retried only after a wait that doubles with each failed
@@ -410,7 +401,12 @@ func TestAutoInstallWaitsBeforeARetry(t *testing.T) {
 
 	// A clock set back before the last attempt does not hold the retry off
 	// until it catches up.
-	require.NoError(t, autoinstall.Record(t.Context(), "1.30.0", 1, "treatment-machine", autoInstallTestNow))
+	require.NoError(t, consent.UpdateState(t.Context(), func(s *consent.State) {
+		s.LastVersion = "1.30.0"
+		s.Attempts = 1
+		s.LastAttempt = autoInstallTestNow
+		s.ID = "treatment-machine"
+	}))
 	outcomes, state = runAutoInstallAt(t, -time.Hour)
 	assert.Equal(t, failed, outcomes)
 	assert.Equal(t, failedAttempts(2, -time.Hour), state)
@@ -423,7 +419,7 @@ func TestAutoInstallWaitsBeforeARetry(t *testing.T) {
 	assert.Equal(t, consent.State{LastVersion: "1.31.0", LastRun: autoInstallTestNow.Add(-time.Hour), Consented: true, ID: "treatment-machine"}, state)
 }
 
-// After CheckInterval (24h), the same CLI version runs auto-install again,
+// After 24 hours, the same CLI version runs auto-install again,
 // both after a settled run and after exhausting retries.
 func TestAutoInstallRunsAgainAfterCheckInterval(t *testing.T) {
 	t.Run("settled run", func(t *testing.T) {
@@ -433,29 +429,29 @@ func TestAutoInstallRunsAgainAfterCheckInterval(t *testing.T) {
 		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 
 		// Within 24h, nothing runs.
-		outcomes, state = runAutoInstallAt(t, autoinstall.CheckInterval-time.Second)
+		outcomes, state = runAutoInstallAt(t, 24*time.Hour-time.Second)
 		assert.Empty(t, outcomes)
 		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 
 		// At 24h on the same CLI version, auto-install checks again and updates LastRun.
-		outcomes, state = runAutoInstallAt(t, autoinstall.CheckInterval)
+		outcomes, state = runAutoInstallAt(t, 24*time.Hour)
 		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeUpToDate}, outcomes)
-		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(autoinstall.CheckInterval), Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(24 * time.Hour), Consented: true, ID: "treatment-machine"}, state)
 	})
 
 	t.Run("retries exhausted", func(t *testing.T) {
 		lastAttempt := autoInstallTestNow.Format(time.RFC3339)
-		exhausted := fmt.Sprintf(`{"id": "treatment-machine", "consented": true, "last_version": "1.30.0", "attempts": %d, "last_attempt": %q, "installing": true}`, autoinstall.MaxAttempts, lastAttempt)
+		exhausted := fmt.Sprintf(`{"id": "treatment-machine", "consented": true, "last_version": "1.30.0", "attempts": 3, "last_attempt": %q, "installing": true}`, lastAttempt)
 		home := setupAutoInstallHome(t, exhausted)
 
 		// Before 24h after the last attempt, nothing retries.
-		outcomes, _ := runAutoInstallAt(t, autoinstall.CheckInterval-time.Second)
+		outcomes, _ := runAutoInstallAt(t, 24*time.Hour-time.Second)
 		assert.Empty(t, outcomes)
 
 		// At 24h after the last attempt, the same CLI version retries and succeeds.
-		outcomes, state := runAutoInstallAt(t, autoinstall.CheckInterval)
+		outcomes, state := runAutoInstallAt(t, 24*time.Hour)
 		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(autoinstall.CheckInterval), Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(24 * time.Hour), Consented: true, ID: "treatment-machine"}, state)
 		assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 	})
 }
@@ -473,10 +469,11 @@ func TestAutoInstallRetriesAnAgentThatGotNoSkills(t *testing.T) {
 	installState, err := installer.LoadState(filepath.Join(home, ".databricks", "aitools", "skills"))
 	require.NoError(t, err)
 	require.NotNil(t, installState, "the skills are recorded")
-	want := failedAttempts(1, 0)
-	want.InstallStateDigest, err = installStateDigest(installState)
-	require.NoError(t, err)
-	assert.Equal(t, want, state)
+	// The digest marks the saved install state as the unfinished install's
+	// own; the installer's tests pin what it covers.
+	assert.NotEmpty(t, state.InstallStateDigest)
+	state.InstallStateDigest = ""
+	assert.Equal(t, failedAttempts(1, 0), state)
 
 	require.NoError(t, os.Remove(skillsDir))
 	outcomes, state = runAutoInstallAt(t, 5*time.Minute)
@@ -624,16 +621,19 @@ func claudeAndCursorHome(t *testing.T) (home string, pluginInstalls *int) {
 // outcomes reported and the stored state.
 func runAutoInstallAfterLogin(t *testing.T, ctx context.Context) (os.Signal, []protos.AitoolsAutoInstallOutcome, consent.State) {
 	t.Helper()
+	// The login and the run after it are one execution.
+	ctx = consent.WithDeclineRecord(installer.WithInstallRecord(ctx))
 	prior, err := consent.Load(ctx)
 	require.NoError(t, err)
 	// The question offered the first install that the machine had then.
-	offer, err := planTools(quietContext(ctx), installDeps(), prior, true)
+	offer, err := installer.PlanGlobal(quietContext(ctx), installDeps(), prior, agentCLIsStoppable)
 	require.NoError(t, err)
-	a := loginAnswer{Asked: true, Answer: consent.Given, Stored: true}
-	a.Signal = installAfterYes(ctx, offer, prior)
-	cmd := &cobra.Command{Use: "login"}
-	cmd.SetContext(context.WithValue(ctx, loginAnswerKey{}, a))
-	sig := AutoInstall(cmd)
+	sig := installAfterYes(ctx, offer, prior)
+	if sig == nil {
+		cmd := &cobra.Command{Use: "login"}
+		cmd.SetContext(ctx)
+		sig = autoUpdateAfterCommand(cmd.Context(), cmd)
+	}
 	var outcomes []protos.AitoolsAutoInstallOutcome
 	for _, e := range telemetry.BufferedEvents(ctx) {
 		if e := e.AitoolsAutoInstallEvent; e != nil {
@@ -708,9 +708,9 @@ func TestAutoInstallAfterAYesInstallsWhatTheQuestionOffered(t *testing.T) {
 	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
 	prior, err := consent.Load(ctx)
 	require.NoError(t, err)
-	offer, err := planTools(quietContext(ctx), installDeps(), prior, true)
+	offer, err := installer.PlanGlobal(quietContext(ctx), installDeps(), prior, agentCLIsStoppable)
 	require.NoError(t, err)
-	require.True(t, offer.fresh())
+	require.NotEmpty(t, offer.Plan, "the question offers a first install")
 	// Another CLI process installs while the question waits.
 	dir, err := installer.GlobalSkillsDir(ctx)
 	require.NoError(t, err)
@@ -1019,7 +1019,7 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 		require.True(t, killed.Installing)
 		require.NotEmpty(t, killed.InstallStateDigest)
 		// A later run has no yes at login.
-		next, err = planTools(ctx, installDeps(), killed, false)
+		next, err = planTools(ctx, killed, false)
 		require.NoError(t, err)
 		return installPlugin(ctx, a, scope, ref)
 	}
@@ -1066,7 +1066,7 @@ func failedAttempts(attempts int, elapsed time.Duration) consent.State {
 func TestAutoInstallSkipsTheGateLookup(t *testing.T) {
 	home := setupAutoInstallHome(t, "")
 	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		t.Error("the gate was looked up")
 		return true, nil
@@ -1094,7 +1094,7 @@ func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 			agentEnv := append([]string{"CLAUDECODE", "1"}, tc.disabled...)
 			home := setupAutoInstallHome(t, "", agentEnv...)
 			lookups := 0
-			t.Cleanup(func() { gateOn = autoinstall.GateOn })
+			t.Cleanup(func() { gateOn = installer.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				lookups++
 				return true, nil
@@ -1121,7 +1121,7 @@ func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 // installs, and it does not look the gate up.
 func TestAutoInstallSkipsUnderNotAnAgent(t *testing.T) {
 	home := setupAutoInstallHome(t, "", "CLAUDECODE", "1")
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		t.Error("the gate was looked up")
 		return true, nil
@@ -1165,10 +1165,10 @@ func runRootInUserHome(t *testing.T, rootInHome bool) (ctx context.Context, home
 		// the run creates.
 		require.NoError(t, os.RemoveAll(filepath.Join(home, ".databricks")))
 	}
-	t.Cleanup(func() { rootInUserHome = autoinstall.RootInUserHome })
+	t.Cleanup(func() { rootInUserHome = installer.RootInUserHome })
 	rootInUserHome = func(context.Context) bool { return rootInHome }
 	lookups = new(int)
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		*lookups++
 		return true, nil
@@ -1183,7 +1183,7 @@ func runRootInUserHome(t *testing.T, rootInHome bool) (ctx context.Context, home
 // run looks the gate up stops the install.
 func TestAutoInstallStopsAtAnOptOutStoredWhileItDecides(t *testing.T) {
 	home := setupAutoInstallHome(t, "")
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(ctx context.Context, _ string) (bool, error) {
 		_, err := consent.Set(ctx, consent.OptedOut)
 		require.NoError(t, err)
@@ -1232,7 +1232,7 @@ func TestUninstallFailsWhileAnAutoInstallRuns(t *testing.T) {
 		return cmd.Execute()
 	}
 
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	// The run holds the auto-install lock while it looks the gate up.
 	gateOn = func(context.Context, string) (bool, error) {
 		err := uninstall()
@@ -1311,7 +1311,7 @@ func TestAutoInstallStoresTheConsentOfAnExistingInstall(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Join(globalDir, "databricks-test"), 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(globalDir, "databricks-test", "SKILL.md"), []byte("mine"), 0o644))
 			}
-			t.Cleanup(func() { gateOn = autoinstall.GateOn })
+			t.Cleanup(func() { gateOn = installer.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				t.Error("the gate was looked up")
 				return true, nil
@@ -1351,21 +1351,12 @@ func TestToolsPlanNewAgents(t *testing.T) {
 	assert.Empty(t, toolsPlan{existing: &installer.InstallState{}, plan: plan}.newAgents(), "an update names no new agent")
 }
 
-// A run that showed its progress line and gave no agent new tools ends the
-// line with the outcome, so the line never stays open.
-func TestToolsPlanClosingNotice(t *testing.T) {
-	first := toolsPlan{}
-	update := toolsPlan{existing: &installer.InstallState{}}
-
-	assert.Equal(t, "Databricks AI tools were not installed; a later command tries again.", first.closingNotice(true))
-	assert.Equal(t, "Databricks AI tools were not installed; a later command tries again.", first.closingNotice(false), "a first install that was refused installed nothing")
-	assert.Equal(t, "Databricks AI tools were not updated; a later command tries again.", update.closingNotice(true))
-	assert.Equal(t, "Databricks AI tools are up to date.", update.closingNotice(false))
-}
-
 // runAutoInstallHook runs the hook as the root command does after
 // `databricks jobs list` succeeded, and returns the signal it caught.
 func runAutoInstallHook(ctx context.Context) os.Signal {
+	// Each run stands for a command of its own, with the records that the
+	// root command gives each execution.
+	ctx = consent.WithDeclineRecord(installer.WithInstallRecord(ctx))
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	root := &cobra.Command{Use: "databricks"}
 	jobs := &cobra.Command{Use: "jobs"}
@@ -1373,7 +1364,7 @@ func runAutoInstallHook(ctx context.Context) os.Signal {
 	root.AddCommand(jobs)
 	jobs.AddCommand(list)
 	list.SetContext(ctx)
-	return AutoInstall(list)
+	return autoUpdateAfterCommand(list.Context(), list)
 }
 
 // setupAutoInstallHome gives the run a clean environment with Cursor's config
@@ -1565,7 +1556,7 @@ func TestAutoInstallFinishesAFirstInstallKilledPartway(t *testing.T) {
 	}
 
 	assert.Nil(t, runAutoInstallHook(ctx))
-	require.NoError(t, autoinstall.SaveInstallStateDigest(ctx, killed.InstallStateDigest))
+	require.NoError(t, consent.UpdateState(ctx, func(s *consent.State) { s.InstallStateDigest = killed.InstallStateDigest }))
 
 	src.stalled.Store(false)
 	outcomes, _ := runAutoInstallAt(t, 5*time.Minute)
@@ -1623,21 +1614,6 @@ func TestAutoInstallAfterACommandStopsWhenInterrupted(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, state.Attempts)
 	assert.Equal(t, autoInstallTestNow, state.LastAttempt)
-}
-
-func TestReleaseForTelemetry(t *testing.T) {
-	for _, tc := range []struct{ ref, want string }{
-		{"v0.3.0", "0.3.0"},
-		{"0.3.0", "0.3.0"},
-		{"", ""},
-		{"test-ref", ""},
-		{"main", ""},
-		{"v0.3", ""},
-		{"v1.0.0-rc1", ""},
-		{"v1.0.0+meta", ""},
-	} {
-		assert.Equal(t, tc.want, releaseForTelemetry(tc.ref), tc.ref)
-	}
 }
 
 // serveReleases serves the skills of every ref: the manifest that manifests
