@@ -235,7 +235,6 @@ func TestAutoInstallWithoutConsent(t *testing.T) {
 		{name: "no state file"},
 		{name: "no machine ID yet", state: `{}`},
 		{name: "a retry", state: `{"id": "treatment-machine", "last_version": "1.30.0", "attempts": 1, "last_attempt": "2000-01-01T00:00:00Z"}`},
-		{name: "a holdout machine", state: `{"id": "holdout-machine"}`},
 		{name: "a newer version", state: `{"id": "treatment-machine", "last_version": "1.29.0"}`},
 	}
 	for _, tc := range tests {

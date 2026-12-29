@@ -53,7 +53,7 @@ trace $CLI jobs list
 trace print_telemetry
 trace cursor_skills
 
-title "a machine in the holdout: not installed"
+title "a machine in a held-out bucket: installed, no machine is held out"
 use_home holdout-home holdout-machine
 trace $CLI aitools auto-install enable
 trace $CLI jobs list

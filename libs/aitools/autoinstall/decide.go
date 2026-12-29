@@ -25,7 +25,9 @@ const (
 
 	// HoldoutPercent is the share of machines (by Bucket) that never
 	// auto-install, so the install rate can be compared with a control group.
-	HoldoutPercent = 10
+	// It is 0: no machine is held out, and every auto-install event reports
+	// the treatment arm.
+	HoldoutPercent = 0
 )
 
 // Reason is what Decide concluded. The reasons that are reported are also the

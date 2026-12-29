@@ -48,7 +48,7 @@ func TestAutoInstallsFor(t *testing.T) {
 		{name: "a development build installs nothing", env: map[string]string{"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION": ""}},
 		{name: "a command that skips auto-install installs nothing", command: "aitools list"},
 		{name: "a failed plan installs nothing", installState: "not json"},
-		{name: "a holdout machine installs nothing", state: `{"id": "holdout-machine", "consented": true}`},
+		{name: "a machine in a held-out bucket installs", state: `{"id": "holdout-machine", "consented": true}`, want: true},
 		{name: "an update may install for an agent with a config dir", installState: globalInstallState, want: true},
 		{name: "an update installs nothing for an agent without a config dir", installState: globalInstallState, agent: agents.NameClaudeCode},
 		// The run counts the installation as the consent and stores it.

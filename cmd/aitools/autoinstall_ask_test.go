@@ -227,7 +227,16 @@ func TestAskAtLogin(t *testing.T) {
 			input:     "\n",
 		},
 		{name: "a planning failure does not ask", installState: "not json", input: "\n"},
-		{name: "the holdout does not ask, without a gate lookup", state: `{"id": "holdout-machine"}`, input: "\n"},
+		{
+			// No machine is held out: an ID whose bucket a holdout would
+			// hold out is asked like any other.
+			name:        "a machine in a held-out bucket is asked",
+			state:       `{"id": "holdout-machine"}`,
+			input:       "y\n",
+			wantState:   &autoinstall.State{Consented: true, ConsentAsked: true, ID: "holdout-machine"},
+			wantAnswer:  autoinstall.ConsentGiven,
+			wantLookups: 1,
+		},
 		{name: "a gate that is off does not ask", gateOff: true, input: "\n", wantLookups: 1},
 		{name: "a failed gate lookup does not ask and records nothing", gateErr: errors.New("the compatibility manifest could not be fetched"), input: "\n", wantLookups: 1},
 	}
@@ -322,9 +331,10 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 			wantAsked: true,
 		},
 		{
-			name:      "holdout",
+			name:      "a held-out bucket",
 			drawn:     "holdout-machine",
-			wantState: &autoinstall.State{ID: "holdout-machine"},
+			wantState: &autoinstall.State{Consented: true, ConsentAsked: true, ID: "holdout-machine"},
+			wantAsked: true,
 		},
 		{name: "gate off", drawn: "treatment-machine", gateOff: true},
 		{name: "failed gate lookup", drawn: "treatment-machine", gateErr: errors.New("the compatibility manifest could not be fetched")},
