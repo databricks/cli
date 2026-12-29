@@ -1,0 +1,104 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created cluster_policies.my_policy
+Created jobs.my_job
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Settings the backend derives from is_single_node are not drift at any cluster-spec location
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== They are backend_default, or set_by_policy for a map that also holds a policy tag
+
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_conf|custom_tags")))'
+{
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.custom_tags": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy key=my_policy id=[MY_POLICY_ID]",
+    "remote": {
+      "CostCenter": "from-policy",
+      "ResourceClass": "SingleNode"
+    }
+  },
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_conf": {
+    "action": "skip",
+    "reason": "backend_default",
+    "remote": {
+      "spark.databricks.cluster.profile": "singleNode",
+      "spark.master": "local[*, [CORES]]"
+    }
+  },
+  "tasks[task_key='for_each'].for_each_task.task.new_cluster.custom_tags": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy key=my_policy id=[MY_POLICY_ID]",
+    "remote": {
+      "CostCenter": "from-policy",
+      "ResourceClass": "SingleNode"
+    }
+  },
+  "tasks[task_key='for_each'].for_each_task.task.new_cluster.spark_conf": {
+    "action": "skip",
+    "reason": "backend_default",
+    "remote": {
+      "spark.databricks.cluster.profile": "singleNode",
+      "spark.master": "local[*, [CORES]]"
+    }
+  },
+  "tasks[task_key='task_cluster'].new_cluster.custom_tags['CostCenter']": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
+    "remote": "from-policy"
+  },
+  "tasks[task_key='task_cluster'].new_cluster.custom_tags['ResourceClass']": {
+    "action": "skip",
+    "reason": "backend_default",
+    "remote": "SingleNode"
+  },
+  "tasks[task_key='task_cluster'].new_cluster.spark_conf['spark.databricks.cluster.profile']": {
+    "action": "skip",
+    "reason": "backend_default",
+    "remote": "singleNode"
+  },
+  "tasks[task_key='task_cluster'].new_cluster.spark_conf['spark.master']": {
+    "action": "skip",
+    "reason": "backend_default",
+    "remote": "local[*, [CORES]]"
+  }
+}
+
+=== A second deploy does not update the job, and the plan stays clean
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== A declared spark_conf key changed out-of-band is still drift
+
+>>> [CLI] bundle plan
+update jobs.my_job
+  ~ tasks[task_key='task_cluster'].new_cluster.spark_conf['spark.sql.shuffle.partitions']:
+      = "8"
+      @ "16"
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.my_policy
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 2 deleted

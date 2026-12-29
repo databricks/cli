@@ -148,6 +148,26 @@ backend_defaults:
   - field: tasks[*].new_cluster.data_security_mode
   - field: tasks[*].for_each_task.task.new_cluster.data_security_mode
   - field: job_clusters[*].new_cluster.data_security_mode
+
+  # Same as the single-node keys in clusters.yml. The Jobs API fills them in too once the
+  # cluster spec has a policy_id, whether the policy or the spec sets is_single_node.
+  # https://github.com/databricks/cli/issues/9573
+  - field: tasks[*].new_cluster.spark_conf['spark.databricks.cluster.profile']
+    values: ["singleNode"]
+  - field: tasks[*].for_each_task.task.new_cluster.spark_conf['spark.databricks.cluster.profile']
+    values: ["singleNode"]
+  - field: job_clusters[*].new_cluster.spark_conf['spark.databricks.cluster.profile']
+    values: ["singleNode"]
+  # The core count in local[*, N] follows the node type, so the value cannot be pinned.
+  - field: tasks[*].new_cluster.spark_conf['spark.master']
+  - field: tasks[*].for_each_task.task.new_cluster.spark_conf['spark.master']
+  - field: job_clusters[*].new_cluster.spark_conf['spark.master']
+  - field: tasks[*].new_cluster.custom_tags['ResourceClass']
+    values: ["SingleNode"]
+  - field: tasks[*].for_each_task.task.new_cluster.custom_tags['ResourceClass']
+    values: ["SingleNode"]
+  - field: job_clusters[*].new_cluster.custom_tags['ResourceClass']
+    values: ["SingleNode"]
 stable_output_fields:
   # Assigned by the backend at creation and kept on update.
   - field: job_id

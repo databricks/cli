@@ -1,0 +1,30 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+# Masks the policy ID, which plan JSON prints in reason_details.
+read_id.py my_policy > /dev/null
+
+title "Settings the backend derives from is_single_node are not drift at any cluster-spec location"
+trace $CLI bundle plan
+
+title "They are backend_default, or set_by_policy for a map that also holds a policy tag"
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_conf|custom_tags")))'
+
+title "A second deploy does not update the job, and the plan stays clean"
+trace $CLI bundle deploy
+trace $CLI bundle plan
+
+title "A declared spark_conf key changed out-of-band is still drift"
+job_id=$(read_id.py my_job)
+edit_resource.py jobs $job_id <<'EOF'
+for task in r["tasks"]:
+    if task["task_key"] == "task_cluster":
+        task["new_cluster"]["spark_conf"]["spark.sql.shuffle.partitions"] = "16"
+EOF
+trace $CLI bundle plan

@@ -218,6 +218,76 @@ func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
 	assert.Equal(t, deployplan.Update, changes[leftOver].Action)
 }
 
+// The Jobs API adds the single-node settings to a cluster spec with a policy at every location
+// a job holds one (https://github.com/databricks/cli/issues/9573). Only the values it adds are
+// backend defaults: another value at the same key is still drift.
+func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
+	tests := []struct {
+		name   string
+		field  string
+		remote any
+		action deployplan.ActionType
+		reason string
+	}{
+		{
+			name:   "spark_conf with only single-node keys",
+			field:  "spark_conf",
+			remote: map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonBackendDefault,
+		},
+		{
+			name:   "custom_tags with a policy tag and the single-node tag",
+			field:  "custom_tags",
+			remote: map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:   "profile other than singleNode",
+			field:  "spark_conf['spark.databricks.cluster.profile']",
+			remote: "serverless",
+			action: deployplan.Update,
+		},
+		{
+			name:   "ResourceClass other than SingleNode",
+			field:  "custom_tags['ResourceClass']",
+			remote: "Other",
+			action: deployplan.Update,
+		},
+	}
+
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	spec := &compute.ClusterSpec{PolicyId: "p1"}
+	newState := &jobs.JobSettings{
+		JobClusters: []jobs.JobCluster{{JobClusterKey: "c", NewCluster: spec}},
+		Tasks: []jobs.Task{
+			{TaskKey: "t", NewCluster: spec},
+			{TaskKey: "f", ForEachTask: &jobs.ForEachTask{Task: jobs.Task{TaskKey: "inner", NewCluster: spec}}},
+		},
+	}
+	locations := map[string]string{
+		"job cluster":   "job_clusters[job_cluster_key='c'].new_cluster.",
+		"task cluster":  "tasks[task_key='t'].new_cluster.",
+		"for_each task": "tasks[task_key='f'].for_each_task.task.new_cluster.",
+	}
+	for _, tt := range tests {
+		for location, prefix := range locations {
+			t.Run(tt.name+"/"+location, func(t *testing.T) {
+				api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+				api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: testPolicyDefinition}, nil).Maybe()
+
+				field := prefix + tt.field
+				changes := deployplan.Changes{field: &deployplan.ChangeDesc{Remote: tt.remote}}
+				require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true, nil), changes, newState, nil, nil))
+				assert.Equal(t, tt.action, changes[field].Action)
+				assert.Equal(t, tt.reason, changes[field].Reason)
+			})
+		}
+	}
+}
+
 // When the policy cannot be read, remote-only values stay skipped as before and the failure
 // is reported once per policy, not once per field.
 func TestRemoteAdditionWhenPolicyCannotBeRead(t *testing.T) {

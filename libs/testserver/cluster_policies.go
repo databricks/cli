@@ -402,5 +402,11 @@ func (s *FakeWorkspace) applyClusterSpecPolicy(spec *compute.ClusterSpec) string
 	if msg := s.applyClusterPolicy(spec, spec.PolicyId, spec.ApplyPolicyDefaultValues); msg != "" {
 		return "Cluster validation error: " + msg
 	}
+	// Reported in https://github.com/databricks/cli/issues/9573: a job cluster spec with a policy
+	// reads back with the single-node settings, whether the policy or the request sets
+	// is_single_node.
+	if spec.PolicyId != "" {
+		applySingleNodeDefaults(spec.IsSingleNode, spec.Kind, &spec.SparkConf, &spec.CustomTags)
+	}
 	return ""
 }
