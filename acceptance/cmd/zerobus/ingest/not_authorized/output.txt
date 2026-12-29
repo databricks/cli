@@ -1,0 +1,39 @@
+
+=== a table that the service principal may not use exits 13
+
+>>> musterr [CLI] zerobus ingest main.default.events --records '{"id": 1}' --profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY
+
+Exit code: 13
+
+=== with --output json, the records were not sent
+
+>>> musterr [CLI] zerobus ingest main.default.events --records '[{"id": 1}, {"id": 2}]' --profile SERVICE_PRINCIPAL -o json
+{
+  "error": {
+    "exit_code": 13,
+    "message": "no records written: zerobus: IngestRecords: transport: open \"main.default.events\": headers provider: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
+    "records": {
+      "failed": [
+        [
+          1,
+          2
+        ]
+      ]
+    },
+    "batches": [
+      {
+        "batch": 1,
+        "records": [
+          1,
+          2
+        ],
+        "exit_code": 13,
+        "outcome": "not_sent",
+        "message": "no records written: zerobus: IngestRecords: transport: open \"main.default.events\": headers provider: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY"
+      }
+    ]
+  }
+}
+
+Exit code: 13

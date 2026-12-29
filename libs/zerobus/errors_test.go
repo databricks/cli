@@ -43,19 +43,83 @@ func TestIngestExitCodeTimeoutAndRetryable(t *testing.T) {
 }
 
 func TestTokenErrorClassification(t *testing.T) {
-	for oauthCode, want := range map[string]int{
-		"invalid_client":                12,
-		"invalid_grant":                 12,
-		"access_denied":                 13,
-		"invalid_authorization_details": 13,
+	for _, tc := range []struct {
+		status int
+		oauth  string
+		want   int
+	}{
+		{
+			status: 400,
+			oauth:  "invalid_client",
+			want:   12,
+		},
+		{
+			status: 400,
+			oauth:  "invalid_grant",
+			want:   12,
+		},
+		{
+			status: 400,
+			oauth:  "access_denied",
+			want:   13,
+		},
+		{
+			status: 400,
+			oauth:  "invalid_authorization_details",
+			want:   13,
+		},
+		// The token endpoint answers a table that the service principal may not
+		// use with 401 and invalid_authorization_details.
+		{
+			status: 401,
+			oauth:  "invalid_authorization_details",
+			want:   13,
+		},
+		{
+			status: 401,
+			oauth:  "access_denied",
+			want:   13,
+		},
+		{
+			status: 401,
+			oauth:  "invalid_client",
+			want:   12,
+		},
+		{
+			status: 401,
+			want:   12,
+		},
+		{
+			status: 403,
+			want:   13,
+		},
+		{
+			status: 429,
+			want:   17,
+		},
+		{
+			status: 503,
+			want:   17,
+		},
 		// An unknown OAuth error on a 400 is not a credentials problem.
-		"server_error": 1,
-		"":             1,
+		{
+			status: 400,
+			oauth:  "server_error",
+			want:   1,
+		},
+		{
+			status: 400,
+			want:   1,
+		},
 	} {
-		e := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: 400}
-		_ = json.Unmarshal([]byte(`{"error":"`+oauthCode+`"}`), &e.oauth)
-		assert.Equal(t, want, ingestExitCode(fmt.Errorf("headers provider: %w", e)), oauthCode)
+		e := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: tc.status}
+		_ = json.Unmarshal([]byte(`{"error":"`+tc.oauth+`"}`), &e.oauth)
+		assert.Equal(t, tc.want, ingestExitCode(fmt.Errorf("headers provider: %w", e)), "%d %s", tc.status, tc.oauth)
 	}
+}
+
+func TestServerHintNotAuthorized(t *testing.T) {
+	assert.Equal(t, "Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY", serverHint(ExitNotAuthorized))
 }
 
 func TestWithExit(t *testing.T) {

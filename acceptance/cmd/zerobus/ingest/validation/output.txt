@@ -59,7 +59,8 @@ Exit codes:
       valid (not https, or not a host that starts with a numeric workspace
       ID); the config file or the profile can't be loaded, or the profile is
       for the account console, has no valid host, or (with DATABRICKS_HOST
-      unset) no host; --target or --environment is set; the command runs in a
+      unset) no host; the workspace host is not found or its TLS certificate
+      is not valid; --target or --environment is set; the command runs in a
       bundle directory without --profile; or the token storage setting
       (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid
   11  the profile is not an OAuth M2M (service principal) profile, sets
@@ -181,7 +182,7 @@ Exit code: 10
 === the profile workspace_id is not read, though it differs from the endpoint: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile OTHER_WORKSPACE
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile OTHER_WORKSPACE were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile OTHER_WORKSPACE
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile OTHER_WORKSPACE. Fix client_id and client_secret, or create a new secret if it expired
 
 Exit code: 12
 
@@ -230,14 +231,14 @@ Exit code: 15
 === DATABRICKS_CONFIG_PROFILE selects the profile
 
 >>> musterr DATABRICKS_CONFIG_PROFILE=OTHER_SERVICE_PRINCIPAL [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile OTHER_SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile OTHER_SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile OTHER_SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
 
 Exit code: 12
 
 === the default profile in [__settings__] is used
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
 
 Exit code: 12
 
@@ -287,14 +288,14 @@ Exit code: 15
 === --profile M2M beats credentials from the environment
 
 >>> musterr DATABRICKS_CLIENT_ID=env-client [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
 
 Exit code: 12
 
 === a profile with an account_id and workspace_id = none is not refused: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile ACCOUNT
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile ACCOUNT were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile ACCOUNT
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile ACCOUNT. Fix client_id and client_secret, or create a new secret if it expired
 
 Exit code: 12
 
@@ -340,14 +341,14 @@ Exit code: 10
 === an explicit profile ignores an invalid bundle
 
 >>> withdir invalid_bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
 
 Exit code: 12
 
 === a bundle directory with --profile rejects the secret without loading the bundle
 
 >>> withdir bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
 
 Exit code: 12
 
@@ -634,6 +635,6 @@ Exit code: 10
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
 Warning: the Zerobus token cache in ~/.databricks/token-cache.json can't be used, so the command continues without it. Fix or delete the file, or run the command with --debug to see the error
 
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
 
 Exit code: 12
