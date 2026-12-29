@@ -1,0 +1,104 @@
+""
+  error decoding JSON at (inline):1:1: unexpected end of JSON input
+" "
+  error decoding JSON at (inline):1:1: unexpected end of JSON input
+"\n"
+  error decoding JSON at (inline):1:1: unexpected end of JSON input
+"{"
+  error decoding JSON at (inline):1:2: unexpected end of JSON input
+"["
+  error decoding JSON at (inline):1:2: unexpected end of JSON input
+"{\"a\""
+  error decoding JSON at (inline):1:5: unexpected end of JSON input
+"{\"a\":"
+  error decoding JSON at (inline):1:6: unexpected end of JSON input
+"{\"a\": 1"
+  error decoding JSON at (inline):1:8: unexpected end of JSON input
+"{\"a\": 1,"
+  error decoding JSON at (inline):1:8: unexpected end of JSON input
+"[1"
+  error decoding JSON at (inline):1:3: unexpected end of JSON input
+"[1,"
+  error decoding JSON at (inline):1:3: unexpected end of JSON input
+"nul"
+  error decoding JSON at (inline):1:1: unexpected EOF
+"-"
+  error decoding JSON at (inline):1:1: unexpected EOF
+"\"abc"
+  error decoding JSON at (inline):1:1: unexpected EOF
+"{\"a\": 1}}"
+  error decoding JSON at (inline):1:9: unexpected additional content
+"{\"a\": 1}]"
+  error decoding JSON at (inline):1:9: unexpected additional content
+"[1]]"
+  error decoding JSON at (inline):1:4: unexpected additional content
+"[1]}"
+  error decoding JSON at (inline):1:4: unexpected additional content
+"{\"a\": 1} x"
+  error decoding JSON at (inline):1:10: unexpected additional content
+"{\"a\": 1} {\"b\": 2}"
+  error decoding JSON at (inline):1:10: unexpected additional content
+"{\"a\": 1} // c"
+  error decoding JSON at (inline):1:10: unexpected additional content
+"1 2"
+  error decoding JSON at (inline):1:3: unexpected additional content
+"null 1"
+  error decoding JSON at (inline):1:6: unexpected additional content
+"{\"a\": 1}\n\n  x"
+  error decoding JSON at (inline):3:3: unexpected additional content
+"{\"a\": 1}\n\n  }"
+  error decoding JSON at (inline):3:3: unexpected additional content
+"{\"a\": 1}\nx"
+  error decoding JSON at (inline):2:1: unexpected additional content
+"{\"a\": 1}\n{\"b\": 2}"
+  error decoding JSON at (inline):2:1: unexpected additional content
+"{\"a\": 1}\r\n]"
+  error decoding JSON at (inline):2:1: unexpected additional content
+"{\"a\": [1}"
+  error decoding JSON at (inline):1:9: invalid character '}' after array element
+"{\"a\": 1]"
+  error decoding JSON at (inline):1:8: invalid character ']' after object key:value pair
+"[{\"a\": 1]"
+  error decoding JSON at (inline):1:9: invalid character ']' after object key:value pair
+"[1}"
+  error decoding JSON at (inline):1:3: invalid character '}' after array element
+"{\n  \"a\": {\"b\": [1, 2}\n}"
+  error decoding JSON at (inline):2:19: invalid character '}' after array element
+"{\"a\": 1,}"
+  error decoding JSON at (inline):1:8: invalid character ',' looking for beginning of value
+"[1,]"
+  error decoding JSON at (inline):1:3: invalid character ',' looking for beginning of value
+"{a: 1}"
+  error decoding JSON at (inline):1:2: invalid character 'a' looking for beginning of value
+"{\"a\": 'x'}"
+  error decoding JSON at (inline):1:5: invalid character '\'' looking for beginning of value
+"{1: 2}"
+  error decoding JSON at (inline):1:2: object member name must be a string
+"{\"a\" 1}"
+  error decoding JSON at (inline):1:5: invalid character '1' after object key
+"{\"a\": 1 \"b\": 2}"
+  error decoding JSON at (inline):1:9: invalid character '"' after object key:value pair
+"[1 2]"
+  error decoding JSON at (inline):1:4: invalid character '2' after array element
+"{\"a\": tru}"
+  error decoding JSON at (inline):1:5: invalid character '}' in literal true (expecting 'e')
+"}"
+  error decoding JSON at (inline):1:1: invalid character '}' looking for beginning of value
+"]"
+  error decoding JSON at (inline):1:1: invalid character ']' looking for beginning of value
+"{\"a\": 01}"
+  error decoding JSON at (inline):1:8: invalid character '1' after object key:value pair
+"{\"a\": \"x\ny\"}"
+  error decoding JSON at (inline):1:5: invalid character '\n' in string
+"{\"a\": \"\\x\"}"
+  error decoding JSON at (inline):1:5: invalid escape sequence `\x` in string
+"\xff"
+  error decoding JSON at (inline):1:1: invalid character '\xff' looking for beginning of value
+"{\n  \"a\": 1,\n  \"b\": 1e999\n}"
+  error decoding JSON at (inline):3:13: invalid number "1e999": strconv.ParseFloat: parsing "1e999": value out of range
+"1e999"
+  error decoding JSON at (inline):1:6: invalid number "1e999": strconv.ParseFloat: parsing "1e999": value out of range
+"-1e999"
+  error decoding JSON at (inline):1:7: invalid number "-1e999": strconv.ParseFloat: parsing "-1e999": value out of range
+"{\r\n  \"a\": [1, 2,\r\n  \"b\"\r\n  }\r\n}"
+  error decoding JSON at (inline):4:3: invalid character '}' after array element

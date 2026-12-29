@@ -12,8 +12,8 @@ import (
 )
 
 // LoadJSON is repeated as parseJSON in libs/sdkgo/jsontree.go, which doesn't import this
-// package. Keep the positions and the error texts in sync; TestParseJSONMatchesClassic
-// in libs/sdkgo compares the two.
+// package. TestParseJSONErrors in libs/sdkgo checks its positions and error texts against
+// a golden this function wrote.
 func LoadJSON(data []byte, source string) (dyn.Value, error) {
 	offset := BuildLineOffsets(data)
 	offset.SetSource(source)

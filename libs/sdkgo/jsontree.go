@@ -132,8 +132,8 @@ func (s *jsonSource) location(offset int64) diag.Location {
 const indexedObjectSize = 16
 
 // parseJSON parses the input into a tree of values with positions. Its errors and
-// positions are the ones of the classic --json flag, jsonloader.LoadJSON in libs/dyn.
-// Keep them in sync; TestParseJSONMatchesClassic compares the two.
+// positions are the ones of the classic --json flag; TestParseJSONErrors checks them
+// against a golden that flag's parser wrote.
 func parseJSON(s *jsonSource) (jsonValue, error) {
 	decoder := json.NewDecoder(bytes.NewReader(s.data))
 	// Keep int64 values above 2^53 exact.
