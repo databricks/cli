@@ -175,9 +175,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		// A create that may have applied keeps the entry, unless the lookup refused what holds the
 		// name: the next plan reads the resource there, which may be the one this create made.
 		if dresources.IsNotUsed(err) || !httptransport.IsUncertainWrite(ctx, createErr) && !writeMayHaveApplied {
-			if dropErr := d.dropStaleName(ctx, db, newState); dropErr != nil {
-				return fmt.Errorf("%w (%w)", err, dropErr)
-			}
+			err = d.dropStaleName(ctx, db, newState, err)
 		}
 		if p.err != nil {
 			return fmt.Errorf("%w (%w)", err, p.err)
@@ -377,22 +375,25 @@ func joinFields(changes deployplan.Changes, include func(*deployplan.ChangeDesc)
 func (d *DeploymentUnit) notTaken(ctx context.Context, db *dstate.DeploymentState, newState any, fields string, createErr error) error {
 	name := d.Adapter.Name(newState)
 	err := dresources.NotUsedError(fmt.Sprintf("%s exists, but its %s differs from the config in a way that needs a recreate, so it is not taken as created by this deployment", name, fields), createErr)
-	if dropErr := d.dropStaleName(ctx, db, newState); dropErr != nil {
-		return fmt.Errorf("%w (%w)", err, dropErr)
-	}
-	return err
+	return d.dropStaleName(ctx, db, newState, err)
 }
 
 // dropStaleName drops the state entry of a resource whose create failed, if it is recorded at the
 // name the create asked for (see name_field). The plan planned the create because the resource the
 // entry recorded was missing, so the entry is stale; and as the name is the ID, it would now point
-// at whatever holds the name, which the next deploy would update, or destroy delete.
-func (d *DeploymentUnit) dropStaleName(ctx context.Context, db *dstate.DeploymentState, newState any) error {
+// at whatever holds the name, which the next deploy would update, or destroy delete. It returns
+// createErr, the error the create fails with, saying how to manage the resource again in case it is
+// the bundle's after all: one the plan found missing by a temporary 404, or one renamed back.
+func (d *DeploymentUnit) dropStaleName(ctx context.Context, db *dstate.DeploymentState, newState any, createErr error) error {
 	id := db.GetResourceID(d.ResourceKey)
 	if d.Adapter.ResourceConfig().NameField == "" || id == "" || id != d.Adapter.Name(newState) {
-		return nil
+		return createErr
 	}
-	return db.DeleteState(ctx, d.ResourceKey, false)
+	if err := db.DeleteState(ctx, d.ResourceKey, false); err != nil {
+		return fmt.Errorf("%w (%w)", createErr, err)
+	}
+	key := d.ResourceKey[strings.LastIndex(d.ResourceKey, ".")+1:]
+	return fmt.Errorf("%w; %s is no longer recorded in the state; if it is this bundle's, run 'bundle deployment bind %s %s' to manage it again", createErr, id, key, id)
 }
 
 func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any) error {

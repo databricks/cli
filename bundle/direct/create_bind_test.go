@@ -296,7 +296,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			steps:       []recoverCreateStep{{err: taken}},
 			size:        2,
 			staleID:     true,
-			wantErr:     "taken",
+			wantErr:     "taken; foo is no longer recorded in the state; if it is this bundle's, run 'bundle deployment bind foo foo' to manage it again",
 			wantCreates: 1,
 		},
 		{
