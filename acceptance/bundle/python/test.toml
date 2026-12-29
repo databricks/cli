@@ -13,3 +13,10 @@ EnvMatrix.PYDAB_VERSION = [
 
 # Don't replace PYDAB_VERSION values in output — "current" is too common a word
 EnvRepl.PYDAB_VERSION = false
+
+# PYTHONDONTWRITEBYTECODE (root test.toml) makes every Python start compile the bundles library
+# from source again. Have uv compile it once instead, when it creates the environment these tests
+# share. uv keys that cached environment without this setting, so whichever test creates it first
+# decides whether it is compiled: the other tests that use the same wheel set it too
+# (bundle/deploy/experimental-python, bundle/deployment/{bind/job,unbind}/python-job).
+Env.UV_COMPILE_BYTECODE = "1"
