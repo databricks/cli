@@ -15,4 +15,4 @@ JOB_ID=$(read_id.py foo)
 trace $CLI bundle destroy --auto-approve
 
 title "The job still exists"
-trace $CLI jobs get "$JOB_ID" | jq '.settings.name'
+trace $CLI jobs get "$JOB_ID" | gron.py | grep settings.name

@@ -11,8 +11,8 @@ No active deployment found to destroy!
 
 === The job still exists
 
->>> [CLI] jobs get "[FOO_ID]" | jq '.settings.name'
-"test-job-[UNIQUE_NAME]"
+>>> [CLI] jobs get "[FOO_ID]" | gron.py | grep settings.name
+json.settings.name = "test-job-[UNIQUE_NAME]";
 
 === Destroy deletes the job once root_path exists
 
