@@ -14,3 +14,11 @@ Exit code: 17
   "path": "/oidc/v1/token",
   "raw_body": "authorization_details=%5B%7B%22object_full_path%22%3A%22main%22%2C%22object_type%22%3A%22CATALOG%22%2C%22privileges%22%3A%5B%22USE+CATALOG%22%5D%2C%22type%22%3A%22unity_catalog_privileges%22%7D%2C%7B%22object_full_path%22%3A%22main.default%22%2C%22object_type%22%3A%22SCHEMA%22%2C%22privileges%22%3A%5B%22USE+SCHEMA%22%5D%2C%22type%22%3A%22unity_catalog_privileges%22%7D%2C%7B%22object_full_path%22%3A%22main.default.events%22%2C%22object_type%22%3A%22TABLE%22%2C%22operations%22%3A%5B%22zerobuswrite%22%5D%2C%22privileges%22%3A%5B%22SELECT%22%2C%22MODIFY%22%5D%2C%22type%22%3A%22unity_catalog_privileges%22%7D%5D&grant_type=client_credentials&resource=api%3A%2F%2Fdatabricks%2Fworkspaces%2F1234%2FzerobusDirectWriteApi&scope=all-apis"
 }
+
+=== a second run uses the cached table token: no request to the workspace host
+
+>>> musterr [CLI] zerobus ingest main.default.events --records '{"id": 1}' --profile SERVICE_PRINCIPAL
+Error: the request failed, so the records may or may not have been written: zerobus: IngestRecords: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: failed to do connect handshake, response: \"HTTP/1.1 400 Bad Request\\r\\nConnection: close\\r\\nContent-Length: 100\\r\\nContent-Type: text/plain\\r\\n\\r\\ninternet access is blocked in local tests: CONNECT 1234.zerobus.us-west-2.cloud.databricks.test:443\\n\"". Check the table before you run the command again: a new run can write the records twice. Check zerobus_endpoint in the profile SERVICE_PRINCIPAL. The format is https://<workspace-id>.zerobus.<region>.<cloud domain>, and workspaces with private networking or in a non-public cloud such as GovCloud have their own endpoint
+
+Exit code: 17
+no requests recorded

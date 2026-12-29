@@ -1,6 +1,7 @@
 # Ingest resolves the profile without network calls: no host metadata and no
 # workspace token. The workspace host gets only the table token request.
 RecordRequests = true
+Env.DATABRICKS_AUTH_STORAGE = "plaintext"
 
 Ignore = [
     "home",
