@@ -1,0 +1,1 @@
+* Commands that run on the modular Go SDK (`DATABRICKS_CLI_GO_SDK=modular`), such as `cluster-policies` and `notification-destinations`, now add the legacy bug-report prompt and request log to the error when a 2xx response has a value of the wrong type, such as an array in place of an object. ([#9476](https://github.com/databricks/cli/pull/9476))

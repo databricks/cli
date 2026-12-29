@@ -13,8 +13,9 @@ import (
 // selectModular's error before it sends a request. Both build one runnable command
 // without subcommands, such as a generated method's, whose own hooks they set: NewCommand
 // wraps its PreRunE, which a hook set later would replace. The PreRunE of a modular
-// command also gives its context a slot for the classic decode error (see
-// ReplaceDecodeError).
+// command also gives its context a slot for what the classic client read, and NewCommand
+// wraps its RunE to give an error decoding a response the classic bug-report prompt and
+// request log (see classicDecodeError).
 func NewCommand(
 	ctx context.Context,
 	group string,
@@ -54,6 +55,12 @@ func newCommand(
 			preRun(cmd, args)
 		}
 		return nil
+	}
+	if isModular {
+		runE := cmd.RunE
+		cmd.RunE = func(cmd *cobra.Command, args []string) error {
+			return classicDecodeError(cmd.Context(), runE(cmd, args))
+		}
 	}
 	return cmd
 }

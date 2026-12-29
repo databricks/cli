@@ -1,4 +1,4 @@
-# The legacy SDK includes volatile response and request headers in its report.
+# Both SDKs include volatile response and request headers in their report.
 [[Repls]]
 Old = '(Date|Traceparent|User-Agent): [^\n]+'
 New = '$1: (redacted)'

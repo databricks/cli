@@ -1,21 +1,143 @@
 
 >>> musterr [CLI] notification-destinations get "array"
-Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.0/notification-destinations/array
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 13
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "config": null
+< }
+```
 
 >>> musterr [CLI] notification-destinations get "string"
-Error: failed to unmarshal response body: json: cannot unmarshal string into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire
+Error: failed to unmarshal response body: json: cannot unmarshal string into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.0/notification-destinations/string
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 14
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "config": "x"
+< }
+```
 
 >>> musterr [CLI] notification-destinations get "flag"
-Error: failed to unmarshal response body: json: cannot unmarshal string into Go struct field notificationDestinationWire.config.slack.url_set of type bool
+Error: failed to unmarshal response body: json: cannot unmarshal string into Go struct field notificationDestinationWire.config.slack.url_set of type bool. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.0/notification-destinations/flag
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 39
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "config": {
+<     "slack": {
+<       "url_set": "true"
+<     }
+<   }
+< }
+```
 
 >>> musterr [CLI] notification-destinations get "top"
-Error: failed to unmarshal response body: json: cannot unmarshal array into Go value of type notificationdestinations.notificationDestinationWire
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go value of type notificationdestinations.notificationDestinationWire. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.0/notification-destinations/top
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 2
+< * Content-Type: application/json
+< * Date: (redacted)
+< null
+```
 
 >>> musterr [CLI] notification-destinations list
-Error: failed to unmarshal response body: json: cannot unmarshal object into Go struct field listNotificationDestinationsResponseWire.results of type []notificationdestinations.listNotificationDestinationsResultWire
+Error: failed to unmarshal response body: json: cannot unmarshal object into Go struct field listNotificationDestinationsResponseWire.results of type []notificationdestinations.listNotificationDestinationsResultWire. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.0/notification-destinations
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 14
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "results": {}
+< }
+```
 
 >>> musterr [CLI] notification-destinations create --display-name Alerts
-Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+POST /api/2.0/notification-destinations
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Content-Type: application/json
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+> {
+>   "display_name": "Alerts"
+> }
+< HTTP/1.1 200 OK
+< * Content-Length: 13
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "config": null
+< }
+```
 
 >>> musterr [CLI] notification-destinations update bad --display-name Alerts
-Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field notificationDestinationWire.config of type notificationdestinations.configWire. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+PATCH /api/2.0/notification-destinations/bad
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Content-Type: application/json
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+> {
+>   "display_name": "Alerts"
+> }
+< HTTP/1.1 200 OK
+< * Content-Length: 13
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "config": null
+< }
+```

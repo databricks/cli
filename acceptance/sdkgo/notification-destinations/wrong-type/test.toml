@@ -1,3 +1,12 @@
+# The request log of the modular error holds headers that change with each request.
+[[Repls]]
+Old = '(Date|Traceparent|User-Agent): [^\n]+'
+New = '$1: (redacted)'
+
+[[Repls]]
+Old = 'Host: \n'
+New = "Host:\n"
+
 # The server's typed responses only allow strings in these fields.
 [[Server]]
 Pattern = "GET /api/2.0/notification-destinations/name"
