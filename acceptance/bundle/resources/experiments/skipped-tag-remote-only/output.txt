@@ -9,7 +9,7 @@ Created jobs.reader
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [READER_ID]
+>>> [CLI] jobs get [READER_ID] | jq -r .settings.description
 tag is initial
 
 === Drop the first tag from the config and point the owner tag at a new job: experiment tag changes are ignored, so the experiment keeps both tags, and the reader's tags[0] is matched to the remote owner tag by key
@@ -25,7 +25,7 @@ Created jobs.new_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
 
->>> [CLI] jobs get [READER_ID]
+>>> [CLI] jobs get [READER_ID] | jq -r .settings.description
 tag is initial
 
 === Plan after the deploy

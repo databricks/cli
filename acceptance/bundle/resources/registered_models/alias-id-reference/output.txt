@@ -27,7 +27,7 @@ Created jobs.reader
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs get [READER_ID]
+>>> [CLI] jobs get $(read_id.py reader) | jq -r .settings.description
 alias id is [ALIAS_ID]
 
 === Plan again: nothing changes

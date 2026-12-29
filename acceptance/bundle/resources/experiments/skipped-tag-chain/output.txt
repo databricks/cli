@@ -10,7 +10,7 @@ Created jobs.reader
 Files: 1 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [READER_ID]
+>>> [CLI] jobs get [READER_ID] | jq -r .settings.description
 tag is two
 
 === Point e1's tag at a new job and e2's at e1's tag: experiment tag changes are ignored, so both are skipped and e2 keeps its tag
@@ -28,7 +28,7 @@ Resources: 1 created, 0 changed, 0 deleted, 3 unchanged
 
 === The reader still has the tag e2 holds
 
->>> [CLI] jobs get [READER_ID]
+>>> [CLI] jobs get [READER_ID] | jq -r .settings.description
 tag is two
 
 === Plan after the deploy

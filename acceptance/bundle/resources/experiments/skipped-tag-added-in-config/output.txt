@@ -9,7 +9,7 @@ Created jobs.reader
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [READER_ID]
+>>> [CLI] jobs get [READER_ID] | jq -r .settings.description
 tag is initial
 
 === Add a tag in front of it: experiment tag changes are ignored, so the experiment is skipped and has no such tag; tags[0] in the config is the new tag, not the remote owner tag
@@ -26,7 +26,7 @@ Updated jobs.reader
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs get [READER_ID]
+>>> [CLI] jobs get [READER_ID] | jq -r .settings.description
 tag is data
 
 === Plan after the deploy
@@ -43,7 +43,7 @@ Updated jobs.reader
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs get [READER_ID]
+>>> [CLI] jobs get [READER_ID] | jq -r .settings.description
 tag is [NEW_JOB_ID]
 
 === Deploy again: nothing changes
@@ -70,5 +70,5 @@ Updated jobs.reader
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
->>> [CLI] jobs get [READER_ID]
+>>> [CLI] jobs get [READER_ID] | jq -r .settings.description
 tag is 
