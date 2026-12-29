@@ -8,9 +8,8 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 )
 
-// LocalLibraryFields returns the library fields that hold a local path. After a failed
-// build these are all the fields with a local library, which the plan compares with the
-// deployed path.
+// LocalLibraryFields returns the library fields that hold a local path. Before the build, or
+// after a failed one, these are all the fields with a local library.
 func LocalLibraryFields(b *bundle.Bundle) []dyn.Path {
 	var paths []dyn.Path
 	for _, pattern := range libraries.FieldPatterns() {
@@ -22,6 +21,31 @@ func LocalLibraryFields(b *bundle.Bundle) []dyn.Path {
 		})
 	}
 	return paths
+}
+
+// DropRebuiltLibraries removes the changes that touch fields, the library fields that held a
+// local path before a successful build, and whose remote value is still the deployed one.
+// The build points such a field at the library it has just built, whose upload path differs
+// from the deployed one when the version does, such as with artifacts_dynamic_version, so the
+// plan reports a change nobody made in the workspace. Writing it would put the deployed path
+// in place of the local one, and the next deploy deletes that upload.
+func DropRebuiltLibraries(b *bundle.Bundle, changes Changes, fields []dyn.Path) {
+	for resourceKey, resourceChanges := range changes {
+		resourcePath := resourceKeyPath(resourceKey).String()
+		for fieldPath, change := range resourceChanges {
+			if !change.remoteUnchanged {
+				continue
+			}
+			// A path that does not resolve is kept for ResolveChanges, which reports it.
+			resolved, err := resolveSelectors(resourcePath+"."+fieldPath, b, change.Operation)
+			if err == nil && touchesFields(fields, resolved.path, change.Operation) {
+				delete(resourceChanges, fieldPath)
+			}
+		}
+		if len(resourceChanges) == 0 {
+			delete(changes, resourceKey)
+		}
+	}
 }
 
 func holdsLocalLibrary(v dyn.Value) bool {

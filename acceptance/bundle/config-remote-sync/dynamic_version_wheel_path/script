@@ -15,20 +15,39 @@ uv pip install -q --no-index setuptools
 $CLI bundle deploy &> LOG.deploy
 job_id="$(read_id.py my_job)"
 
+sync_ui() {
+  $CLI bundle config-remote-sync --save -o json --select-ids jobs:$job_id | jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}'
+}
+
 title "Change only max_concurrent_runs in the UI"
 edit_resource.py jobs $job_id <<EOF
 r["max_concurrent_runs"] = 5
 EOF
 
-title "Sync as the UI does: the library, which nobody edited, is reported as replaced"
+title "Sync as the UI does: the build gives the wheel a new upload path, but only max_concurrent_runs is reported"
 cp databricks.yml databricks.yml.backup
-$CLI bundle config-remote-sync --save -o json --select-ids jobs:$job_id | jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}'
+sync_ui
 
-title "The saved file has the wheel uploaded by the last deploy in place of ./dist/*.whl"
+title "The saved file keeps ./dist/*.whl"
 trace diff.py databricks.yml.backup databricks.yml
-rm databricks.yml.backup
 
-title "The next deploy uploads a new wheel and deletes that one, so the job's library is gone"
+title "Sync again with no remote edit: nothing is reported or saved"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+title "The next deploy uploads a new wheel, and the job's library exists"
 $CLI bundle deploy &> LOG.redeploy
 whl="$($CLI jobs get $job_id | jq -r '.settings.tasks[0].libraries[0].whl')"
-trace musterr $CLI workspace get-status "$whl" 2> LOG.get_status
+$CLI workspace get-status "$whl" | jq -r .object_type
+
+title "Replace the library in the UI"
+edit_resource.py jobs $job_id <<EOF
+r["tasks"][0]["libraries"][0]["whl"] = "/Workspace/Shared/other_pkg-0.1-py3-none-any.whl"
+EOF
+
+title "Sync: the replaced library is reported and written"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

@@ -248,11 +248,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	for _, resourceKey := range resourceKeys {
 		resourceChanges := configChanges[resourceKey]
 		resourceStart := len(result)
-		// Plan keys are unquoted; only the first two dots separate resource components.
-		var resourcePath *structpath.PathNode
-		for _, key := range strings.SplitN(resourceKey, ".", 3) {
-			resourcePath = structpath.NewStringKey(resourcePath, key)
-		}
+		resourcePath := resourceKeyPath(resourceKey)
 
 		fieldPaths := make([]string, 0, len(resourceChanges))
 		fieldPathsDepths := map[string]int{}
@@ -623,6 +619,16 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	}
 
 	return result, skippedResources, skipped, nil
+}
+
+// resourceKeyPath returns the path of a plan resource key. Plan keys are unquoted; only the
+// first two dots separate resource components.
+func resourceKeyPath(resourceKey string) *structpath.PathNode {
+	var path *structpath.PathNode
+	for _, key := range strings.SplitN(resourceKey, ".", 3) {
+		path = structpath.NewStringKey(path, key)
+	}
+	return path
 }
 
 // routesToOverride reports whether a destination is in the target's override.
