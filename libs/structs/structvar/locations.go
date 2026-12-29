@@ -190,7 +190,20 @@ func (l *Locations) With(path *structpath.PathNode, sub *Locations) *Locations {
 	if !ok {
 		return l
 	}
+	// Rewriting the tree clones every ancestor (e.g. the map of all jobs): skip it when
+	// nothing changes, e.g. for a resolved reference that keeps its locations.
+	if l.lookup(p).isSameLeaf(sub) {
+		return l
+	}
 	return l.with(p, sub)
+}
+
+// isSameLeaf reports whether l and o have no values below them and the same locations.
+func (l *Locations) isSameLeaf(o *Locations) bool {
+	if l == nil || o == nil {
+		return l == o
+	}
+	return len(l.keys) == 0 && len(l.elems) == 0 && len(o.keys) == 0 && len(o.elems) == 0 && slices.Equal(l.locs, o.locs)
 }
 
 func (l *Locations) with(path []pathComponent, sub *Locations) *Locations {

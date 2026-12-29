@@ -646,3 +646,11 @@ func TestWritesLeaveTheRefsMapTheStructVarWasCreatedWith(t *testing.T) {
 	assert.Equal(t, map[string]string{"count": "${var.c}", "queue.enabled": "${var.q}"}, refs)
 	assert.Equal(t, map[string]string{"tasks[0].timeout_seconds": "${var.t}"}, sv.Refs)
 }
+
+func TestLocationsWithTheSameLeafKeepsTheTree(t *testing.T) {
+	_, sv := decodeAPI(t, "count: 1\ntags:\n  a: b\n")
+	count := structpath.MustParsePath("count")
+	assert.Same(t, sv.Locations, sv.Locations.With(count, sv.Locations.Sub(count)))
+	tags := structpath.MustParsePath("tags")
+	assert.NotSame(t, sv.Locations, sv.Locations.With(tags, sv.Locations.Sub(count)))
+}
