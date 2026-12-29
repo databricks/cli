@@ -206,7 +206,7 @@ func (r *Root) vars() *structvar.StructVar {
 func (r *Root) store(sv *structvar.StructVar) {
 	// A StructVar copies the map before it changes it, so the same map has the same keys.
 	if r.refKeys == nil || reflect.ValueOf(r.refKeys.refs).UnsafePointer() != reflect.ValueOf(sv.Refs).UnsafePointer() {
-		r.refKeys = &sortedRefKeys{refs: sv.Refs}
+		r.refKeys = newSortedRefKeys(sv.Refs)
 	}
 	r.refs = sv.Refs
 	r.locations = sv.Locations
@@ -215,13 +215,11 @@ func (r *Root) store(sv *structvar.StructVar) {
 // sortedRefKeys sorts the keys of refs once, when they are first needed.
 type sortedRefKeys struct {
 	refs map[string]string
-	once sync.Once
-	keys []string
+	get  func() []string
 }
 
-func (s *sortedRefKeys) get() []string {
-	s.once.Do(func() { s.keys = slices.Sorted(maps.Keys(s.refs)) })
-	return s.keys
+func newSortedRefKeys(refs map[string]string) *sortedRefKeys {
+	return &sortedRefKeys{refs: refs, get: sync.OnceValue(func() []string { return slices.Sorted(maps.Keys(refs)) })}
 }
 
 // Initializes variables using values passed from the command line flag
