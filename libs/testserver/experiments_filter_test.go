@@ -29,3 +29,15 @@ func TestExperimentNameFilter(t *testing.T) {
 		}
 	}
 }
+
+func TestExperimentNameFilterAcrossLines(t *testing.T) {
+	match, ok := experimentNameFilter("name = 'a\nb'")
+	assert.True(t, ok)
+	assert.True(t, match("a\nb"))
+	match, ok = experimentNameFilter("name LIKE '%inv1x%'")
+	assert.True(t, ok)
+	assert.True(t, match("line one\ntest-inv1x\nline three"))
+	match, ok = experimentNameFilter("name LIKE 'a_b'")
+	assert.True(t, ok)
+	assert.True(t, match("a\nb"))
+}

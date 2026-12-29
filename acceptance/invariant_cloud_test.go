@@ -58,12 +58,16 @@ type sdkSweepAPI struct {
 	headers map[string]string
 }
 
-func newSDKSweepAPI(t *testing.T) sdkSweepAPI {
+func newSDKSweepAPI() (sdkSweepAPI, error) {
 	w, err := databricks.NewWorkspaceClient()
-	require.NoError(t, err)
+	if err != nil {
+		return sdkSweepAPI{}, err
+	}
 	c, err := client.New(w.Config)
-	require.NoError(t, err)
-	return sdkSweepAPI{c: c, headers: auth.WorkspaceIDHeaders(w.Config)}
+	if err != nil {
+		return sdkSweepAPI{}, err
+	}
+	return sdkSweepAPI{c: c, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
 }
 
 func (a sdkSweepAPI) Do(ctx context.Context, method, path string, query url.Values, body, out any) error {
@@ -96,24 +100,32 @@ type cloudBatchRecord struct {
 // startCloudBatch checks that the limited types have room, and sweeps everything with the batch's
 // marker when the batch ends. A leftover after that sweep fails the batch, which stops the run.
 func startCloudBatch(t *testing.T, marker string) {
-	api := newSDKSweepAPI(t)
 	ctx := t.Context()
+	// The record names this batch even when the batch stops before it starts, not the batch
+	// before it.
+	record := cloudBatchRecord{Marker: marker, Preflight: map[string]int{}}
+	fail := func(format string, args ...any) {
+		record.Error = fmt.Sprintf(format, args...)
+		writeCloudRecord(t, record)
+		t.Fatal(record.Error)
+	}
+	api, err := newSDKSweepAPI()
+	if err != nil {
+		fail("PREFLIGHT: workspace client: %s", err)
+	}
 	dryRun, err := invariant.CloudDryRun(ctx)
-	require.NoError(t, err)
-	record := cloudBatchRecord{Marker: marker, DryRun: dryRun, Preflight: map[string]int{}}
+	if err != nil {
+		fail("PREFLIGHT: %s", err)
+	}
+	record.DryRun = dryRun
 	for _, typ := range slices.Sorted(maps.Keys(limitedTypes)) {
 		n, err := invariant.CountLimited(ctx, api, typ)
 		if err != nil {
-			// The record names this batch even when it stops here, not the batch before it.
-			record.Error = fmt.Sprintf("PREFLIGHT: count %s: %s", typ, err)
-			writeCloudRecord(t, record)
-			t.Fatal(record.Error)
+			fail("PREFLIGHT: count %s: %s", typ, err)
 		}
 		record.Preflight[typ] = n
 		if n >= limitedTypes[typ] {
-			record.Error = fmt.Sprintf("PREFLIGHT: %d %s in the workspace, the batch pauses at %d", n, typ, limitedTypes[typ])
-			writeCloudRecord(t, record)
-			t.Fatal(record.Error)
+			fail("PREFLIGHT: %d %s in the workspace, the batch pauses at %d", n, typ, limitedTypes[typ])
 		}
 	}
 	t.Logf("preflight: %v", record.Preflight)
@@ -154,7 +166,8 @@ func TestInvariantCloudJanitor(t *testing.T) {
 	if os.Getenv("CLOUD_ENV") == "" || !janitor {
 		t.Skip("set CLOUD_ENV and INVARIANT_CLOUD_JANITOR=true to sweep old by-hand cloud batches")
 	}
-	api := newSDKSweepAPI(t)
+	api, err := newSDKSweepAPI()
+	require.NoError(t, err)
 	now := time.Now()
 	old := func(name string) bool { return abandonedBatch(name, now) }
 	dryRun, err := invariant.CloudDryRun(t.Context())

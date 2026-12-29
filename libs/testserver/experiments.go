@@ -376,7 +376,8 @@ func experimentNameFilter(filter string) (func(string) bool, bool) {
 		return func(name string) bool { return name == value }, true
 	}
 	var pattern strings.Builder
-	pattern.WriteString("^")
+	// A name can span lines, which the wildcards match across.
+	pattern.WriteString("(?s)^")
 	for _, r := range value {
 		switch r {
 		case '%':
@@ -393,5 +394,5 @@ func experimentNameFilter(filter string) (func(string) bool, bool) {
 }
 
 var experimentNameFilterRe = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^\s*name\s*(=|LIKE)\s*'(.*)'\s*$`)
+	return regexp.MustCompile(`(?s)^\s*name\s*(=|LIKE)\s*'(.*)'\s*$`)
 })

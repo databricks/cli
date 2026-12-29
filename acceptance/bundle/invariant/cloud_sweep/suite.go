@@ -36,7 +36,8 @@ func run(v invariant.Variant) {
 	invariant.ForgetDeploy(v)
 	// A name-unique type rejects the second create, which the sweep doesn't care about.
 	_, _, _ = v.RunCLI("bundle", "deploy", "--auto-approve")
-	maps.Copy(ids, invariant.StateIDs(v))
+	// The second deploy has the same keys with other ids: both copies must be gone.
+	idSets := []map[string]string{ids, invariant.StateIDs(v)}
 
 	marker := v.UniqueName()
 	api := invariant.CLIAPI{V: v}
@@ -69,9 +70,11 @@ func run(v invariant.Variant) {
 	delete(objects, "Permissions")
 	delete(objects, "ClusterLibraries")
 	// Short ids, such as a job's number, would match unrelated values.
-	for key, id := range ids {
-		if len(id) >= 8 {
-			assert.Emptyf(t, pathsWith(objects, "", id), "%s (%s) is still in the workspace after the sweep", key, id)
+	for _, ids := range idSets {
+		for key, id := range ids {
+			if len(id) >= 8 {
+				assert.Emptyf(t, pathsWith(objects, "", id), "%s (%s) is still in the workspace after the sweep", key, id)
+			}
 		}
 	}
 }
