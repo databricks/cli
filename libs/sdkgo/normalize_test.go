@@ -17,8 +17,9 @@ import (
 
 // TestNormalizeMessageMatchesClassic covers the types that the sdk-go requests in
 // json_test.go don't have, and the conversions and warnings of each scalar type,
-// against a golden that the classic --json path wrote: jsonloader.LoadJSON and
-// convert.Normalize on a struct with the same fields.
+// against a golden that records what the classic --json path (jsonloader.LoadJSON and
+// convert.Normalize on a struct with the same fields) returned when it was written. Don't
+// regenerate it to accept a difference: -update writes what normalizeMessage returns.
 func TestNormalizeMessageMatchesClassic(t *testing.T) {
 	m := &Mapping{Schemas: map[string]*Schema{
 		"test/v1.Message": {Fields: map[string]*Field{
@@ -170,6 +171,7 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 	}
 
 	var out strings.Builder
+	ran := 0
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			source := &jsonSource{name: "(inline)", data: []byte(tc.input)}
@@ -195,9 +197,10 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 				}
 			}
 			writeNormalizeCase(&out, tc.name, tc.input, got, ok, gotDiags)
+			ran++
 		})
 	}
-	checkGolden(t, "normalize_message", out.String())
+	checkGolden(t, "normalize_message", out.String(), ran == len(cases))
 }
 
 // A type that the mapping has and the walk doesn't know is an error that names the
@@ -260,7 +263,8 @@ func TestNormalizeMessageUnsupportedType(t *testing.T) {
 }
 
 // TestParseJSONMatchesClassic checks the errors of malformed input against a golden that
-// the classic --json path, jsonloader.LoadJSON, wrote.
+// records what the classic --json path, jsonloader.LoadJSON, returned when it was written.
+// Don't regenerate it to accept a difference: -update writes what parseJSON returns.
 func TestParseJSONMatchesClassic(t *testing.T) {
 	inputs := []string{
 		``, ` `, "\n", `{`, `[`, `{"a"`, `{"a":`, `{"a": 1`, `{"a": 1,`, `[1`, `[1,`, `nul`, `-`, `"abc`,
@@ -274,14 +278,16 @@ func TestParseJSONMatchesClassic(t *testing.T) {
 		"{\r\n  \"a\": [1, 2,\r\n  \"b\"\r\n  }\r\n}",
 	}
 	var out strings.Builder
+	ran := 0
 	for _, input := range inputs {
 		t.Run(input, func(t *testing.T) {
 			_, err := parseJSON(&jsonSource{name: "(inline)", data: []byte(input)})
 			require.Error(t, err)
 			fmt.Fprintf(&out, "%q\n  %s\n", input, err)
+			ran++
 		})
 	}
-	checkGolden(t, "parse_json_errors", out.String())
+	checkGolden(t, "parse_json_errors", out.String(), ran == len(inputs))
 }
 
 // writeNormalizeCase writes the result of one case: the value, with the Go type of each
@@ -335,9 +341,13 @@ func renderValue(v any) string {
 
 // checkGolden compares got with testdata/<name>.golden. With -update the file is
 // rewritten instead. Both sides are compared with newlines normalized: git autocrlf
-// checks goldens out with CRLF on Windows.
-func checkGolden(t *testing.T, name, got string) {
+// checks goldens out with CRLF on Windows. The golden holds every case, so nothing is
+// compared or written unless complete is set: all cases ran (no -run filter) and passed.
+func checkGolden(t *testing.T, name, got string, complete bool) {
 	t.Helper()
+	if !complete {
+		return
+	}
 	path := filepath.Join("testdata", name+".golden")
 	if testdiff.OverwriteMode {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
