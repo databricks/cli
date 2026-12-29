@@ -1,4 +1,8 @@
 
+=== Names on the server
+sandboxes/happy-panda-1234 sad-otter-5678
+sandboxes/sad-otter-5678 scratch
+
 === Delete by the ID sad-otter-5678
   ✓ Removed happy-panda-1234
 
