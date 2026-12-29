@@ -122,6 +122,11 @@ func TestManifestInspectStderrReason(t *testing.T) {
 			want:   " (registry authorization failed)",
 		},
 		{
+			name:   "registry permission denied",
+			stderr: "denied: requested access to the resource is denied",
+			want:   " (registry authorization failed)",
+		},
+		{
 			name:   "network error",
 			stderr: "dial tcp: connection refused",
 			want:   " (could not reach the registry)",

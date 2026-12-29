@@ -213,7 +213,7 @@ func (s *manifestInspectStderr) reason() string {
 	case strings.Contains(line, "no such manifest"), strings.Contains(line, "manifest unknown"):
 		return " (manifest not found)"
 	case strings.Contains(line, "unauthorized"), strings.Contains(line, "access denied"),
-		strings.Contains(line, "authentication required"):
+		strings.Contains(line, "authentication required"), strings.HasPrefix(line, "denied:"):
 		return " (registry authorization failed)"
 	case strings.Contains(line, "timeout"), strings.Contains(line, "connection refused"),
 		strings.Contains(line, "no such host"):
