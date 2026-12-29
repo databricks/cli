@@ -109,7 +109,8 @@ func (r *ResourceVolume) DoUpdate(ctx context.Context, id string, config *Volume
 		return nil, err
 	}
 
-	if config.Name != nameFromID {
+	// UC lowercases names, so the ID it gives a volume named MyVol ends in myvol.
+	if !strings.EqualFold(config.Name, nameFromID) {
 		return nil, fmt.Errorf("internal error: unexpected change of name from %#v to %#v", nameFromID, config.Name)
 	}
 
