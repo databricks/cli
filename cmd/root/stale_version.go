@@ -14,7 +14,7 @@ import (
 
 const (
 	staleVersionThreshold = 6 * 30 * 24 * time.Hour
-	InstallDocsURL        = "https://docs.databricks.com/dev-tools/cli/install.html"
+	InstallDocsURL        = versioncheck.InstallDocsURL
 )
 
 // staleVersionWarning returns the warning for a build older than the threshold, or "" otherwise.

@@ -198,7 +198,7 @@ Supported agents: ` + strings.Join(mcpAgentNames(), ", "),
 			}
 
 			// The document carries a top-level failure; per-agent failures are already in its agents.
-			if top := topLevelFailure(runErr); top != nil {
+			if top := installer.TopLevelFailure(runErr); top != nil {
 				out.Error = top.Error()
 				out.ErrorCategory = errorCategory(top)
 			}
@@ -226,14 +226,14 @@ Supported agents: ` + strings.Join(mcpAgentNames(), ", "),
 // runMcpAdd installs the requested servers and fills out. Every refusal that needs no request comes before
 // the first one: the flags, the agents named with --agents, the binary name, the binding of each service that a
 // recorded entry holds, and the server names. A server that no agent can take is refused the same way, unless a
-// detected or picked agent can take it. A failure of an agent named with --agents is returned as an agentErrors;
+// detected or picked agent can take it. A failure of an agent named with --agents is returned as an installer.AgentErrors;
 // detected and picked agents only report theirs. A server that reaches no agent fails the run.
 //
 // Without --names, in a terminal, the services are picked from the workspace, so the workspace is read before the
 // plan. The services named with --names are planned first, and the workspace is read after that.
 func runMcpAdd(ctx context.Context, cmd *cobra.Command, f mcpAddFlags, jsonMode bool, out *addOutput) error {
-	names := splitAndTrim(f.names)
-	agentNames := splitAndTrim(f.agents)
+	names := installer.SplitAndTrim(f.names)
+	agentNames := installer.SplitAndTrim(f.agents)
 	if err := validateMCPAddFlags(ctx, f, names, agentNames, jsonMode); err != nil {
 		return err
 	}
@@ -1388,12 +1388,12 @@ func recordServer(ctx context.Context, state *mcp.State, req addRequest, plan ad
 		entry.Agents = map[string]mcp.AgentRecord{}
 	}
 	for agent, path := range paths {
-		entry.Agents[agent] = mcp.AgentRecord{Path: path, Scope: agentScopeUser}
+		entry.Agents[agent] = mcp.AgentRecord{Path: path, Scope: installer.AgentScopeUser}
 	}
 	return nil
 }
 
-// agentFailureError returns the agents' failures as an agentErrors. The command fails when an agent was named
+// agentFailureError returns the agents' failures as an installer.AgentErrors. The command fails when an agent was named
 // with --agents, or when a requested service reached no agent at all. Otherwise detected agents only warn, as
 // in install, and the results already show them. Every distinct failure is kept; one that repeats for each
 // service is reported once.
@@ -1413,7 +1413,7 @@ func agentFailureError(req addRequest, servers []addServerOutput) error {
 	if len(errs) == 0 || !fail {
 		return nil
 	}
-	return &agentErrors{err: errors.Join(errs...)}
+	return &installer.AgentErrors{Err: errors.Join(errs...)}
 }
 
 // printAddHeader prints the profile and host that the servers bind to, unless the output is JSON.

@@ -422,7 +422,7 @@ func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) (os.Si
 	reported := r.afterYes && tools.fresh() && sig == nil && len(result.outcomes) > 0
 	anyInstalled := false
 	if reported {
-		anyInstalled = reportAfterYes(ctx, tools, result.outcomes, topLevelFailure(err) == nil)
+		anyInstalled = reportAfterYes(ctx, tools, result.outcomes, installer.TopLevelFailure(err) == nil)
 	}
 	if _, refused := errors.AsType[*installer.RefusedError](err); refused {
 		// The installed skills are newer than the release this CLI would
@@ -449,7 +449,7 @@ func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) (os.Si
 			outcome = protos.AitoolsAutoInstallOutcomeRetriesExhausted
 		}
 		log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", attempt, autoinstall.MaxAttempts, err)
-		r.report(ctx, outcome, classifyInstallError(err))
+		r.report(ctx, outcome, installer.ErrorCategory(err))
 		if result.noticeShown {
 			cmdio.LogString(ctx, tools.closingNotice(true))
 		}
@@ -745,7 +745,7 @@ type installResult struct {
 	// agents names the agents that got new or updated tools.
 	agents []string
 	// outcomes is what each agent of a first install got.
-	outcomes []agentOutcome
+	outcomes []installer.AgentOutcome
 	// unfinished is set when a first install was refused the skills after
 	// it left something behind: an agent did not get its tools.
 	unfinished bool
@@ -759,7 +759,7 @@ type installResult struct {
 type toolsPlan struct {
 	globalDir string
 	existing  *installer.InstallState
-	plan      []agentPlanItem
+	plan      []installer.AgentPlanItem
 	// pluginAgents names the agents that the install after a yes at login
 	// gives their plugin, or that a later run finishing it leaves for their
 	// plugin (see consent.State.PluginAgents).
@@ -838,7 +838,7 @@ func planTools(ctx context.Context, deps installer.Deps, prior consent.State, pl
 	if !unfinished && installer.HasUntrackedSkills(ctx, installer.ScopeGlobal) {
 		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeKept, skipWhy: "skills without install state are on disk", fromRelease: fromRelease}, nil
 	}
-	plan := buildPlan(ctx, deps, agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
+	plan := installer.BuildPlan(ctx, deps, agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
 	if len(plan) == 0 {
 		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeSkippedNoAgents, skipWhy: "no supported coding agent has a config directory", fromRelease: fromRelease}, nil
 	}
@@ -848,8 +848,8 @@ func planTools(ctx context.Context, deps installer.Deps, prior consent.State, pl
 		// An agent that got its plugin before the install stopped has its
 		// tools: installing the plugin again would rerun its CLI and announce
 		// the agent on every version until the install finishes.
-		plan = slices.DeleteFunc(plan, func(it agentPlanItem) bool {
-			return it.delivery == deliveryPlugin && deps.PluginInstalled(ctx, it.agent, installer.ScopeGlobal)
+		plan = slices.DeleteFunc(plan, func(it installer.AgentPlanItem) bool {
+			return it.Delivery == installer.DeliveryPlugin && deps.PluginInstalled(ctx, it.Agent, installer.ScopeGlobal)
 		})
 	case unfinished:
 		// The agents the install after a yes planned to give their plugin
@@ -858,8 +858,8 @@ func planTools(ctx context.Context, deps installer.Deps, prior consent.State, pl
 		// get. An agent set up since gets skill files, as from any install
 		// without plugins.
 		pluginAgents = prior.PluginAgents
-		plan = slices.DeleteFunc(plan, func(it agentPlanItem) bool {
-			return slices.Contains(pluginAgents, it.agent.Name)
+		plan = slices.DeleteFunc(plan, func(it installer.AgentPlanItem) bool {
+			return slices.Contains(pluginAgents, it.Agent.Name)
 		})
 	}
 	if unfinished && len(plan) == 0 {
@@ -867,14 +867,14 @@ func planTools(ctx context.Context, deps installer.Deps, prior consent.State, pl
 	}
 	if plugins {
 		for _, it := range plan {
-			if it.delivery == deliveryPlugin {
-				pluginAgents = append(pluginAgents, it.agent.Name)
+			if it.Delivery == installer.DeliveryPlugin {
+				pluginAgents = append(pluginAgents, it.Agent.Name)
 			}
 		}
 	}
 	// Without plugins an agent that has the plugin is skipped, so a plan with
 	// no skills agent changes nothing.
-	if !plugins && !slices.ContainsFunc(plan, func(it agentPlanItem) bool { return it.delivery == deliverySkills }) {
+	if !plugins && !slices.ContainsFunc(plan, func(it installer.AgentPlanItem) bool { return it.Delivery == installer.DeliverySkills }) {
 		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent already has the databricks plugin", fromRelease: fromRelease}, nil
 	}
 	return toolsPlan{globalDir: globalDir, plan: plan, pluginAgents: pluginAgents, fromRelease: fromRelease}, nil
@@ -899,19 +899,19 @@ func installStateDigest(s *installer.InstallState) (string, error) {
 func (t toolsPlan) newAgents() []string {
 	var names []string
 	for _, it := range t.newItems() {
-		names = append(names, it.agent.DisplayName)
+		names = append(names, it.Agent.DisplayName)
 	}
 	return names
 }
 
 // newItems is the plan of the agents newAgents names, in the same order.
-func (t toolsPlan) newItems() []agentPlanItem {
+func (t toolsPlan) newItems() []installer.AgentPlanItem {
 	if !t.fresh() {
 		return nil
 	}
-	var items []agentPlanItem
+	var items []installer.AgentPlanItem
 	for _, it := range t.plan {
-		if it.delivery == deliverySkills || (it.delivery == deliveryPlugin && !it.cliMissing) {
+		if it.Delivery == installer.DeliverySkills || (it.Delivery == installer.DeliveryPlugin && !it.CliMissing) {
 			items = append(items, it)
 		}
 	}
@@ -926,7 +926,7 @@ func (t toolsPlan) newItems() []agentPlanItem {
 // to the debug log: the reasons can span lines of an agent CLI's output, and
 // the `databricks aitools install` of the next step shows them. It reports
 // whether some agent got its tools; when none did, the caller says so.
-func reportAfterYes(ctx context.Context, tools toolsPlan, outcomes []agentOutcome, finished bool) bool {
+func reportAfterYes(ctx context.Context, tools toolsPlan, outcomes []installer.AgentOutcome, finished bool) bool {
 	// The install state has the plugin version and the skills installed.
 	state, err := installer.LoadState(tools.globalDir)
 	if err != nil {
@@ -943,16 +943,16 @@ func reportAfterYes(ctx context.Context, tools toolsPlan, outcomes []agentOutcom
 	width := 0
 	installed, failed := false, false
 	for _, it := range tools.newItems() {
-		r := row{name: it.agent.DisplayName, detail: "not installed"}
+		r := row{name: it.Agent.DisplayName, detail: "not installed"}
 		for _, o := range outcomes {
-			if o.agent != it.agent || o.delivery != it.delivery {
+			if o.Agent != it.Agent || o.Delivery != it.Delivery {
 				continue
 			}
-			r.ok = o.status == outcomeInstalled
+			r.ok = o.Status == installer.OutcomeInstalled
 			if r.ok {
 				r.detail = installedDetail(state, it)
 			} else {
-				log.Debugf(ctx, "auto-install: %s: %s: %s", it.agent.Name, o.status, o.message)
+				log.Debugf(ctx, "auto-install: %s: %s: %s", it.Agent.Name, o.Status, o.Message)
 			}
 		}
 		installed = installed || r.ok
@@ -979,13 +979,13 @@ func reportAfterYes(ctx context.Context, tools toolsPlan, outcomes []agentOutcom
 // installedDetail says what it installed for an agent: the plugin and its
 // version, or the number of skills. state is the install state after the
 // install, nil when there is none.
-func installedDetail(state *installer.InstallState, it agentPlanItem) string {
-	if it.delivery == deliveryPlugin {
+func installedDetail(state *installer.InstallState, it installer.AgentPlanItem) string {
+	if it.Delivery == installer.DeliveryPlugin {
 		version := ""
 		if state != nil {
-			version = state.Plugins[it.agent.Name].Version
+			version = state.Plugins[it.Agent.Name].Version
 		}
-		return "databricks plugin " + versionToken(version)
+		return "databricks plugin " + installer.VersionToken(version)
 	}
 	n := 0
 	if state != nil {
@@ -1043,17 +1043,17 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	// else it stays out of that command's output, and after a yes at login
 	// reportAfterYes prints one line per agent in place of the installer's
 	// output.
-	outcomes, err := executePlan(ctx, installDeps(), &installer.GitHubManifestSource{}, t.plan, opts, installInvocation{scope: installer.ScopeGlobal}, true, beforePlugins)
-	topErr := topLevelFailure(err)
-	logInstallEvent(ctx, t.plan, installOpts{Scope: opts.Scope, Trigger: protos.AitoolsInstallTriggerAutoFirstRun}, classifyInstallError(topErr), outcomes)
+	outcomes, err := installer.ExecutePlan(ctx, installDeps(), &installer.GitHubManifestSource{}, t.plan, opts, installer.InstallInvocation{Scope: installer.ScopeGlobal}, true, beforePlugins)
+	topErr := installer.TopLevelFailure(err)
+	installer.LogInstallEvent(ctx, t.plan, installer.InstallOpts{Scope: opts.Scope, Trigger: protos.AitoolsInstallTriggerAutoFirstRun}, installer.ErrorCategory(topErr), outcomes)
 	if err != nil && topErr == nil {
 		// Reported per agent: take the category from the outcomes, as install does.
-		err = withCategory(err, firstFailureCategory(outcomes))
+		err = withCategory(err, installer.FirstFailureCategory(outcomes))
 	}
 	var names []string
 	for _, o := range outcomes {
-		if o.status == outcomeInstalled {
-			names = append(names, o.agent.DisplayName)
+		if o.Status == installer.OutcomeInstalled {
+			names = append(names, o.Agent.DisplayName)
 		}
 	}
 	// executePlan installs the skills before the plugins, and the skills
@@ -1104,7 +1104,7 @@ func changedAgents(ctx context.Context, before, after *installer.InstallState) [
 	}
 	var names []string
 	for _, e := range buildAgentEntries(ctx, map[string]*installer.InstallState{installer.ScopeGlobal: after}) {
-		if info, ok := e.Installed[installer.ScopeGlobal]; ok && info.Delivery == deliverySkills.String() {
+		if info, ok := e.Installed[installer.ScopeGlobal]; ok && info.Delivery == installer.DeliverySkills.String() {
 			names = append(names, e.DisplayName)
 		}
 	}

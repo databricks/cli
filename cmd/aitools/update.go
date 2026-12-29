@@ -145,7 +145,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 
 	installed := agents.DetectInstalled(ctx)
 	src := &installer.GitHubManifestSource{}
-	skillNames := splitAndTrim(f.skills)
+	skillNames := installer.SplitAndTrim(f.skills)
 	deps := updateDeps()
 
 	// A failed or skipped plugin update, or a check whose manifest could
@@ -245,7 +245,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 					continue
 				}
 				updatedAnything = true
-				cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", pu.Agent, versionToken(pu.Version)))
+				cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", pu.Agent, installer.VersionToken(pu.Version)))
 			}
 
 			migrated, err := migrateLegacyRawSkillsToPlugins(ctx, deps, scope, ref, migrationCandidates)
@@ -354,7 +354,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		if firstAttemptErr == nil {
 			// Only unknown-agent records: warned about above, but not a run
 			// that failed to do what it could.
-			funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, classifyInstallError(firstErr))
+			funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ErrorCategory(firstErr))
 			return nil
 		}
 		if f.check {
@@ -380,7 +380,7 @@ func pluginMigrationCandidatesForScope(ctx context.Context, deps installer.Deps,
 				continue
 			}
 		}
-		nativeScope, ok, _ := mapAgentScope(agent, scope)
+		nativeScope, ok, _ := installer.MapAgentScope(agent, scope)
 		if !ok {
 			continue
 		}
@@ -437,7 +437,7 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, deps installer.Deps, s
 		if err := deps.CleanupLegacy(ctx, result.agent, scope); err != nil {
 			log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", result.agent.DisplayName, err)
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", result.agent.DisplayName, versionToken(result.record.Version)))
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", result.agent.DisplayName, installer.VersionToken(result.record.Version)))
 	}
 	return true, nil
 }
@@ -446,7 +446,7 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, deps installer.Deps, s
 // with the agent's own CLI, which no install state records.
 func printUnrecordedPluginCheckResults(ctx context.Context, plugins []installer.UnrecordedPlugin) {
 	for _, p := range plugins {
-		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (installed outside aitools)", p.Agent.DisplayName, versionToken(p.Version)))
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (installed outside aitools)", p.Agent.DisplayName, installer.VersionToken(p.Version)))
 	}
 }
 
@@ -463,7 +463,7 @@ func printPluginCheckResults(ctx context.Context, scope string, state *installer
 			cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", a.DisplayName, manifestPluginCheckResult(ctx, a, scope, rec, latest)))
 			continue
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), pluginUpdateStatus(rec.Version, latest)))
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", installer.AgentDisplayName(name), installer.VersionToken(rec.Version), pluginUpdateStatus(rec.Version, latest)))
 	}
 }
 
@@ -488,17 +488,17 @@ func pluginUpdateStatus(version, latest string) string {
 // agents.PluginSpec.Shared), which 'aitools update' cannot move; a record from
 // our own marketplace gets the status of any other plugin.
 func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope string, rec installer.PluginRecord, latest string) string {
-	version, found, err := manifestPluginVersion(ctx, a, scope, rec)
+	version, found, err := installer.ManifestPluginVersion(ctx, a, scope, rec)
 	switch {
 	case err != nil:
 		log.Debugf(ctx, "could not read the %s plugin manifest: %v", a.DisplayName, err)
 		version = ""
 	case !found:
-		return notInAgentText(a)
+		return installer.NotInAgentText(a)
 	}
 	marketplace := installer.RecordedMarketplace(a, rec)
 	if !a.Plugin.Shared || marketplace != a.Plugin.Marketplace {
-		return fmt.Sprintf("%s (%s)", versionToken(version), pluginUpdateStatus(version, latest))
+		return fmt.Sprintf("%s (%s)", installer.VersionToken(version), pluginUpdateStatus(version, latest))
 	}
 	var status string
 	switch {
@@ -507,9 +507,9 @@ func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope strin
 	case version != "" && version == latest:
 		status = "up to date"
 	default:
-		status = fmt.Sprintf("latest skills release %s; the %s marketplace decides which version %s installs", versionToken(latest), marketplace, a.DisplayName)
+		status = fmt.Sprintf("latest skills release %s; the %s marketplace decides which version %s installs", installer.VersionToken(latest), marketplace, a.DisplayName)
 	}
-	return fmt.Sprintf("%s (%s)", versionToken(version), status)
+	return fmt.Sprintf("%s (%s)", installer.VersionToken(version), status)
 }
 
 // projectUpdateAgents returns the agents a project-scope update reconciles skill
@@ -568,7 +568,7 @@ func excludePluginAgents(ctx context.Context, scope string, installed []*agents.
 				continue
 			}
 		}
-		if !a.HasBinary(ctx) && agentRecordsPlugin(ctx, a, scope) {
+		if !a.HasBinary(ctx) && installer.AgentRecordsPlugin(ctx, a, scope) {
 			manifestPlugins = append(manifestPlugins, a)
 			continue
 		}
@@ -578,7 +578,7 @@ func excludePluginAgents(ctx context.Context, scope string, installed []*agents.
 }
 
 // excludeUnrecordedPluginAgents splits off the agents that have the plugin in
-// this scope (see pluginAlreadyInstalled) and no skill files of ours, so that
+// this scope (see installer.PluginAlreadyInstalled) and no skill files of ours, so that
 // an update writes no skill files next to a plugin. An agent with skill files
 // of ours keeps them up to date, and so does an agent the user put on raw
 // skills (install --skills-only), even when an edited skill means none of its
@@ -614,12 +614,13 @@ func hasKnownPluginRecord(state *installer.InstallState) bool {
 }
 
 // updateDeps returns the operations of an update: those of installDeps, with
-// the plugin install, plugin record, and legacy cleanup through update's own
-// seams.
+// the plugin install, plugin record, legacy cleanup, and release lookup
+// through update's own seams.
 func updateDeps() installer.Deps {
 	deps := installDeps()
 	deps.InstallPlugin = updateInstallPluginForAgentFn
 	deps.RecordPlugins = updateRecordPluginInstallsFn
 	deps.CleanupLegacy = updateCleanupLegacyFn
+	deps.ResolveRelease = updateResolveReleaseFn
 	return deps
 }
