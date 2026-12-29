@@ -3,6 +3,7 @@ package invariant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -16,8 +17,8 @@ import (
 // a subtest fails before its destroy. The sweepers delete them by listing the workspace and
 // matching a marker in the object's name, never by bundle state: the state is what such a bug
 // loses. Every name a config gives carries $UNIQUE_NAME, which on a by-hand cloud run starts with
-// the run's marker (see INVARIANT_CLOUD_RUN_ID in acceptance/invariant_test.go), so a sweep by the
-// run's marker or by a subtest's unique name finds exactly what that run or subtest created.
+// the batch's marker (see INVARIANT_CLOUD_BATCH_ID in acceptance/invariant_cloud_test.go), so a
+// sweep by the batch's marker or by a subtest's unique name finds exactly what it created.
 
 // CloudDryRunEnv makes the cloud sweeps only list what they would delete, for a canary batch.
 const CloudDryRunEnv = "INVARIANT_CLOUD_DRY_RUN"
@@ -218,7 +219,8 @@ type SweepCounts struct {
 }
 
 // Sweep deletes the objects of types (of all of SweepOrder if nil, the bundle's files always)
-// whose name contains substr and satisfies match. Until each one is gone, up to wait, it lists
+// whose name contains substr and satisfies match. A list that fails is reported in the returned
+// error, after the other types are swept. Until each one is gone, up to wait, it lists
 // again and deletes what is still there: an app refuses a delete for up to 20 minutes after it
 // last changed state, and an app or pipeline delete finishes later. It returns what it found
 // before and after. With dryRun it only lists.
@@ -229,17 +231,23 @@ func Sweep(ctx context.Context, api SweepAPI, types []string, substr string, mat
 		order = slices.DeleteFunc(slices.Clone(SweepOrder), func(t string) bool { return t != BundleFilesType && !slices.Contains(types, t) })
 	}
 	deadline := time.Now().Add(wait)
+	var errs []error
 	for _, t := range order {
 		for attempt := 0; ; attempt++ {
 			found, err := listMatching(ctx, api, t, substr, match)
 			if err != nil {
-				return counts, err
+				// The other types are still swept: one type's API being off, say the legacy
+				// model registry, mustn't leave the rest behind.
+				errs = append(errs, err)
+				break
 			}
 			if attempt == 0 {
 				counts.Before[t] = len(found)
 			}
 			counts.After[t] = len(found)
-			if len(found) == 0 || dryRun || time.Now().After(deadline) {
+			// Every type gets one round of deletes, also after the deadline went by on an
+			// earlier type.
+			if len(found) == 0 || dryRun || (attempt > 0 && time.Now().After(deadline)) {
 				if len(found) > 0 {
 					if counts.Leftovers == nil {
 						counts.Leftovers = map[string][]SweptObject{}
@@ -267,7 +275,7 @@ func Sweep(ctx context.Context, api SweepAPI, types []string, substr string, mat
 			}
 		}
 	}
-	return counts, nil
+	return counts, errors.Join(errs...)
 }
 
 // pollInterval is how long Sweep waits between lists of a type whose objects aren't gone yet.
@@ -285,7 +293,7 @@ func listMatching(ctx context.Context, api SweepAPI, t, substr string, match fun
 // has the subtest's unique name. A leftover fails the subtest.
 func sweepSubtest(v Variant, plan interruptedPlan) {
 	t := v.T()
-	var types []string
+	types := []string{}
 	for key := range plan.Plan {
 		if rt := resourceType(key); rt != "" && !slices.Contains(types, rt) {
 			types = append(types, rt)

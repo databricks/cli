@@ -1516,7 +1516,6 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
 			fmt.Sprintf("Path (%s) doesn't exist.", requestPath))
 	}
-	s.purgeTrashedDashboards(cleaned)
 	if !recursive {
 		// A Git folder holds its clone, which the fake doesn't model; the real API answers
 		// a non-recursive delete of one with a cloned repository like this.
@@ -1524,9 +1523,11 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 			return apiError(400, "DIRECTORY_NOT_EMPTY",
 				"Folder ("+requestPath+") is not empty")
 		}
+		s.purgeTrashedDashboards(cleaned)
 		delete(s.files, cleaned)
 		delete(s.directories, cleaned)
 	} else {
+		s.purgeTrashedDashboards(cleaned)
 		// Only the path and what lives under it: a sibling sharing the name as a
 		// prefix ("dir2" next to "dir") stays.
 		s.removePathsUnder(cleaned)

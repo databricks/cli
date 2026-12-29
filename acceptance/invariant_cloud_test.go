@@ -21,11 +21,12 @@ import (
 )
 
 // A by-hand cloud run of the invariant suites (INVARIANT_CLOUD_SUITES) runs in batches, one go test
-// each, and names everything it creates with a marker of the run, inv<run id>x, so that only its
-// objects are swept. The run id is the run's start in Unix seconds: the janitor tells an
-// abandoned run's leftovers by their age.
+// each, and a batch names everything it creates with its marker, inv<batch id>x, so that only its
+// objects are swept. The batch id is the batch's start in Unix seconds: the janitor tells an
+// abandoned batch's leftovers by their age, so a batch must end well within janitorAge (go test
+// -timeout).
 const (
-	invariantCloudRunIDEnv = "INVARIANT_CLOUD_RUN_ID"
+	invariantCloudBatchIDEnv = "INVARIANT_CLOUD_BATCH_ID"
 	// invariantCloudRecordEnv names a file the batch writes its preflight counts and sweep counts to.
 	invariantCloudRecordEnv = "INVARIANT_CLOUD_RECORD"
 	// invariantCloudDryRunEnv makes the sweeps only list what they would delete, for a canary batch.
@@ -34,13 +35,16 @@ const (
 
 var invariantCloudMarkerRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`inv([0-9]{10})x`) })
 
-// invariantCloudMarker returns the run's marker, or "" without a run id.
+// invariantCloudMarker returns the batch's marker, or "" without a batch id.
 func invariantCloudMarker(t *testing.T) string {
-	id := os.Getenv(invariantCloudRunIDEnv)
+	id := os.Getenv(invariantCloudBatchIDEnv)
 	if id == "" {
 		return ""
 	}
-	require.Regexpf(t, `^[0-9]{10}$`, id, "%s must be the run's start in Unix seconds", invariantCloudRunIDEnv)
+	require.Regexpf(t, `^[0-9]{10}$`, id, "%s must be the batch's start in Unix seconds", invariantCloudBatchIDEnv)
+	started, err := strconv.ParseInt(id, 10, 64)
+	require.NoError(t, err)
+	require.Lessf(t, time.Since(time.Unix(started, 0)), time.Hour, "%s must be the batch's start: the janitor sweeps batches older than %s", invariantCloudBatchIDEnv, janitorAge)
 	return "inv" + id + "x"
 }
 
@@ -82,7 +86,7 @@ type cloudBatchRecord struct {
 	Error     string                 `json:"error,omitempty"`
 }
 
-// startCloudBatch checks that the limited types have room, and sweeps everything with the run's
+// startCloudBatch checks that the limited types have room, and sweeps everything with the batch's
 // marker when the batch ends. A leftover after that sweep fails the batch, which stops the run.
 func startCloudBatch(t *testing.T, marker string) {
 	api := newSDKSweepAPI(t)
@@ -126,13 +130,15 @@ func writeCloudRecord(t *testing.T, record cloudBatchRecord) {
 	require.NoError(t, os.WriteFile(path, append(raw, '\n'), 0o644))
 }
 
-// TestInvariantCloudJanitor deletes what by-hand cloud runs left behind: objects whose marker
-// says their run started more than janitorAge ago. It runs only when asked, on cloud.
+// janitorAge is how old a batch is when the janitor takes what it has left as abandoned.
+const janitorAge = 6 * time.Hour
+
+// TestInvariantCloudJanitor deletes what by-hand cloud batches left behind: objects whose marker
+// says their batch started more than janitorAge ago. It runs only when asked, on cloud.
 func TestInvariantCloudJanitor(t *testing.T) {
 	if os.Getenv("CLOUD_ENV") == "" || os.Getenv("INVARIANT_CLOUD_JANITOR") == "" {
 		t.Skip("set CLOUD_ENV and INVARIANT_CLOUD_JANITOR to sweep old by-hand cloud runs")
 	}
-	const janitorAge = 6 * time.Hour
 	api := newSDKSweepAPI(t)
 	now := time.Now()
 	old := func(name string) bool {

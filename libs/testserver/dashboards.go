@@ -336,6 +336,11 @@ func (s *FakeWorkspace) DashboardTrash(req Request) Response {
 	// good (AWS, 2026-12).
 	trash := path.Join("/Users", s.CurrentUser().UserName, "Trash")
 	trashPath := path.Join(trash, path.Base(dashboard.Path))
+	// Two trashed dashboards can have the same file name. How the cloud names the second is not
+	// known; the fake keeps both apart.
+	if _, taken := s.files[path.Join("/Workspace", trashPath)]; taken {
+		trashPath = strings.TrimSuffix(trashPath, ".lvdash.json") + " (" + dashboardId + ").lvdash.json"
+	}
 	s.moveDashboardFile(dashboard.Path, trashPath, dashboardId)
 	s.Dashboards.Put(dashboardId, &fakeDashboard{
 		Etag:           dashboard.Etag,
