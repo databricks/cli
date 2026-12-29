@@ -1,0 +1,34 @@
+#!/bin/bash
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# The artifact is built with setuptools, as in bundle/integration_whl.
+uv venv -q .venv
+venv_activate
+uv pip install -q --no-index setuptools
+
+$CLI bundle deploy &> LOG.deploy
+job_id="$(read_id.py my_job)"
+
+title "Change only max_concurrent_runs in the UI"
+edit_resource.py jobs $job_id <<EOF
+r["max_concurrent_runs"] = 5
+EOF
+
+title "Sync as the UI does: the library, which nobody edited, is reported as replaced"
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save -o json --select-ids jobs:$job_id | jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}'
+
+title "The saved file has the wheel uploaded by the last deploy in place of ./dist/*.whl"
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "The next deploy uploads a new wheel and deletes that one, so the job's library is gone"
+$CLI bundle deploy &> LOG.redeploy
+whl="$($CLI jobs get $job_id | jq -r '.settings.tasks[0].libraries[0].whl')"
+trace musterr $CLI workspace get-status "$whl" 2> LOG.get_status
