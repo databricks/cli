@@ -279,6 +279,27 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: 1,
 		},
 		{
+			// The resource there may be the one the create made: the next plan reads it.
+			name:        "keeps the entry at the name when the lookup fails",
+			stored:      &recoverBoundRemote{Name: "foo", State: "forbidden"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			staleID:     true,
+			wantErr:     "gateway timeout",
+			wantCreates: 1,
+			wantSize:    1,
+		},
+		{
+			// Rejected for certain: the resource there is someone else's.
+			name:        "drops the entry at the name when the create is rejected as existing",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: taken}},
+			size:        2,
+			staleID:     true,
+			wantErr:     "taken",
+			wantCreates: 1,
+		},
+		{
 			name:        "gives up after retry.MaxRetries repeats of a create whose resource stays missing",
 			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: gatewayTimeout}, {err: gatewayTimeout}, {err: gatewayTimeout}},
 			size:        2,

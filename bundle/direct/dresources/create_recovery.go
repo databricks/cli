@@ -302,6 +302,13 @@ func NotUsedError(msg string, createErr error) error {
 	return &recoveryError{msg: msg, err: createErr}
 }
 
+// IsNotUsed reports whether err refuses a resource found after a failed create request (see
+// NotUsedError and CheckCreated).
+func IsNotUsed(err error) bool {
+	_, ok := errors.AsType[*recoveryError](err)
+	return ok
+}
+
 // IsAlreadyExists reports whether a create request failed because the resource exists. Features,
 // dashboards, vector search endpoints, AI Gateway services (checked for model provider services),
 // Lakebase branches, apps and database instances answer with 409 ALREADY_EXISTS; serving endpoints,

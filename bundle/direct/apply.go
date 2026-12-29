@@ -92,7 +92,8 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	notWaited := false
 	// Set when DoCreate left the resource pending (see dresources.Pending).
 	pending := false
-	var err error
+	// createErr is the error of the latest DoCreate; err may replace it with a lookup's.
+	var err, createErr error
 	// The first create request, from which a resource found by name counts as created by this deploy.
 	start := time.Now()
 	// Set when the SDK may have applied an attempt of the latest DoCreate that then failed with
@@ -115,6 +116,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 			return struct{}{}, e
 		})
 		err = dresources.UnwrapRetrySafe(err)
+		createErr = err
 		if err == nil || p.id != "" {
 			break
 		}
@@ -170,8 +172,12 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		if p.id != "" {
 			return p.failed(err)
 		}
-		if dropErr := d.dropStaleName(ctx, db, newState); dropErr != nil {
-			return fmt.Errorf("%w (%w)", err, dropErr)
+		// A create that may have applied keeps the entry, unless the lookup refused what holds the
+		// name: the next plan reads the resource there, which may be the one this create made.
+		if dresources.IsNotUsed(err) || !httptransport.IsUncertainWrite(ctx, createErr) && !writeMayHaveApplied {
+			if dropErr := d.dropStaleName(ctx, db, newState); dropErr != nil {
+				return fmt.Errorf("%w (%w)", err, dropErr)
+			}
 		}
 		if p.err != nil {
 			return fmt.Errorf("%w (%w)", err, p.err)
