@@ -349,9 +349,10 @@ func (d *decoder) decode(dst reflect.Value, src source, path *structpath.PathNod
 				return nil, false, err
 			}
 			out := reflect.MakeSlice(typ, 0, len(elems))
-			for _, ev := range elems {
+			// Diagnostics name an element by its index as written, also after a dropped one.
+			for i, ev := range elems {
 				e := reflect.New(typ.Elem()).Elem()
-				en, ok, err := d.decode(e, ev, structpath.NewIndex(path, out.Len()))
+				en, ok, err := d.decode(e, ev, structpath.NewIndex(path, i))
 				if err != nil {
 					return nil, false, err
 				}
