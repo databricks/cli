@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -40,6 +42,21 @@ type fakeApps struct {
 	failListing int
 	deletes     map[string]int
 	gets        map[string]int
+}
+
+// deleteCounts returns the deletes per app so far. Handlers of requests the
+// client gave up on can still be running, so read under the lock.
+func (f *fakeApps) deleteCounts() map[string]int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.deletes)
+}
+
+// getCounts returns the gets per app so far.
+func (f *fakeApps) getCounts() map[string]int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.gets)
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
@@ -104,13 +121,30 @@ func (f *fakeApps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func newFakeApps(t *testing.T, apps map[string]*fakeApp) (*fakeApps, *databricks.WorkspaceClient) {
-	f := &fakeApps{apps: apps, deletes: map[string]int{}, gets: map[string]int{}}
-	server := httptest.NewServer(f)
-	t.Cleanup(server.Close)
-	// Lift the SDK's client-side rate limit, which would throttle the tests' fast retries.
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", RateLimitPerSecond: 100000})
-	require.NoError(t, err)
+	f, _, w := newFakeServer(t, apps, nil)
 	return f, w
+}
+
+// newFakeServer serves the Apps API from fakeApps and the rest from fakeWorkspace.
+func newFakeServer(t *testing.T, apps map[string]*fakeApp, listStatus map[string][]int) (*fakeApps, *fakeWorkspace, *databricks.WorkspaceClient) {
+	f := &fakeApps{apps: apps, deletes: map[string]int{}, gets: map[string]int{}}
+	ws := &fakeWorkspace{listStatus: listStatus, lists: map[string]int{}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.0/apps" || strings.HasPrefix(r.URL.Path, "/api/2.0/apps/") {
+			f.ServeHTTP(w, r)
+			return
+		}
+		ws.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_HOST", server.URL)
+	t.Setenv("DATABRICKS_TOKEN", "test-token")
+	t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), "databrickscfg"))
+	// Lift the SDK's client-side rate limit, which would throttle the tests' fast retries.
+	t.Setenv("DATABRICKS_RATE_LIMIT", "100000")
+	w, err := databricks.NewWorkspaceClient()
+	require.NoError(t, err)
+	return f, ws, w
 }
 
 // fastRetries makes libs/retry pause 1ms between attempts.
@@ -133,7 +167,7 @@ func TestCleanAppsDeletesOnlyThisRunsApps(t *testing.T) {
 	assert.Equal(t, map[string]int{
 		"app-ci123xabc": 1,
 		"bar-ci123xabc": 3,
-	}, f.deletes)
+	}, f.deleteCounts())
 }
 
 func TestCleanAppsRetriesTransientErrors(t *testing.T) {
@@ -144,7 +178,7 @@ func TestCleanAppsRetriesTransientErrors(t *testing.T) {
 
 	err := cleanApps(fastRetries(t), w, "ci123x", time.Minute, time.Millisecond)
 	require.NoError(t, err)
-	assert.Equal(t, 2, f.deletes["app-ci123xabc"])
+	assert.Equal(t, 2, f.deleteCounts()["app-ci123xabc"])
 }
 
 func TestCleanAppsCountsGoneAppsAsDeleted(t *testing.T) {
@@ -158,7 +192,7 @@ func TestCleanAppsCountsGoneAppsAsDeleted(t *testing.T) {
 	assert.Equal(t, map[string]int{
 		"app-ci123xabc": 1,
 		"bar-ci123xabc": 1,
-	}, f.deletes)
+	}, f.deleteCounts())
 }
 
 func TestCleanAppsCountsAppGoneOnDeleteAsDeleted(t *testing.T) {
@@ -168,7 +202,7 @@ func TestCleanAppsCountsAppGoneOnDeleteAsDeleted(t *testing.T) {
 
 	err := cleanApps(fastRetries(t), w, "ci123x", time.Minute, time.Millisecond)
 	require.NoError(t, err)
-	assert.Equal(t, 1, f.deletes["app-ci123xabc"])
+	assert.Equal(t, 1, f.deleteCounts()["app-ci123xabc"])
 }
 
 func TestCleanAppsDoesNotRepeatOtherErrors(t *testing.T) {
@@ -182,9 +216,9 @@ func TestCleanAppsDoesNotRepeatOtherErrors(t *testing.T) {
 	assert.Equal(t, map[string]int{
 		"app-ci123xabc": 1,
 		"bar-ci123xabc": 1,
-	}, f.deletes)
+	}, f.deleteCounts())
 	// Only the refused delete reads the app.
-	assert.Equal(t, map[string]int{"bar-ci123xabc": 1}, f.gets)
+	assert.Equal(t, map[string]int{"bar-ci123xabc": 1}, f.getCounts())
 }
 
 func TestCleanAppsWaitsWhileComputeSettles(t *testing.T) {
@@ -198,7 +232,7 @@ func TestCleanAppsWaitsWhileComputeSettles(t *testing.T) {
 	assert.Equal(t, map[string]int{
 		"app-ci123xabc": 3,
 		"bar-ci123xabc": 3,
-	}, f.deletes)
+	}, f.deleteCounts())
 }
 
 func TestCleanAppsDeletesOtherAppsWhileStartingOnesWait(t *testing.T) {
@@ -219,7 +253,7 @@ func TestCleanAppsDeletesOtherAppsWhileStartingOnesWait(t *testing.T) {
 	assert.ErrorContains(t, err, "failed to delete 100 app(s)")
 	for i := range 5 {
 		assert.NotContains(t, err.Error(), fmt.Sprintf("bar-ci123x%02d", i))
-		assert.Equal(t, 1, f.deletes[fmt.Sprintf("bar-ci123x%02d", i)])
+		assert.Equal(t, 1, f.deleteCounts()[fmt.Sprintf("bar-ci123x%02d", i)])
 	}
 }
 
@@ -231,66 +265,135 @@ func TestCleanAppsGivesUpWhenTheSweepTimesOut(t *testing.T) {
 
 	err := cleanApps(fastRetries(t), w, "ci123x", 50*time.Millisecond, 10*time.Millisecond)
 	assert.ErrorContains(t, err, "failed to delete 2 app(s): app-ci123xabc, bar-ci123xabc")
-	assert.Positive(t, f.deletes["app-ci123xabc"])
-	assert.Positive(t, f.deletes["bar-ci123xabc"])
+	assert.Positive(t, f.deleteCounts()["app-ci123xabc"])
+	assert.Positive(t, f.deleteCounts()["bar-ci123xabc"])
 }
 
-// newFakeWorkspace serves the current user and workspace listings for
+// fakeWorkspace serves the current user and workspace listings for
 // cleanBundles. listStatus gives each directory a sequence of statuses for its
 // successive listings, the last one repeating; 200 lists no children. A
 // directory it doesn't name is missing.
-func newFakeWorkspace(t *testing.T, listStatus map[string][]int) (*databricks.WorkspaceClient, map[string]int) {
-	var mu sync.Mutex
-	lists := map[string]int{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		switch r.URL.Path {
-		case "/api/2.0/preview/scim/v2/Me":
-			_ = json.NewEncoder(w).Encode(map[string]string{"userName": "me@example.test"})
-		case "/api/2.0/workspace/list":
-			dir := r.URL.Query().Get("path")
-			statuses := listStatus[dir]
-			n := lists[dir]
-			lists[dir]++
-			status := http.StatusNotFound
-			if n < len(statuses) {
-				status = statuses[n]
-			} else if len(statuses) > 0 {
-				status = statuses[len(statuses)-1]
-			}
-			if status == http.StatusOK {
-				_ = json.NewEncoder(w).Encode(map[string]any{"objects": []any{}})
-				return
-			}
-			writeError(w, status, "ERROR", "listing "+dir)
-		default:
-			http.NotFound(w, r)
+type fakeWorkspace struct {
+	mu         sync.Mutex
+	listStatus map[string][]int
+	lists      map[string]int
+}
+
+func (f *fakeWorkspace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch r.URL.Path {
+	case "/api/2.0/preview/scim/v2/Me":
+		_ = json.NewEncoder(w).Encode(map[string]string{"userName": "me@example.test"})
+	case "/api/2.0/workspace/list":
+		dir := r.URL.Query().Get("path")
+		statuses := f.listStatus[dir]
+		n := f.lists[dir]
+		f.lists[dir]++
+		status := http.StatusNotFound
+		if n < len(statuses) {
+			status = statuses[n]
+		} else if len(statuses) > 0 {
+			status = statuses[len(statuses)-1]
 		}
-	}))
-	t.Cleanup(server.Close)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token"})
-	require.NoError(t, err)
-	return w, lists
+		if status == http.StatusOK {
+			_ = json.NewEncoder(w).Encode(map[string]any{"objects": []any{}})
+			return
+		}
+		writeError(w, status, "ERROR", "listing "+dir)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (f *fakeWorkspace) listCounts() map[string]int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.lists)
 }
 
 const userBundleRoot = "/Workspace/Users/me@example.test/.bundle"
 
 func TestCleanBundlesRetriesTransientListingErrors(t *testing.T) {
-	w, lists := newFakeWorkspace(t, map[string][]int{
+	_, ws, w := newFakeServer(t, nil, map[string][]int{
 		userBundleRoot: {http.StatusInternalServerError, http.StatusOK},
 	})
 
 	err := cleanBundles(fastRetries(t), w, "unused", "ci123x")
 	require.NoError(t, err)
-	assert.Equal(t, 2, lists[userBundleRoot])
+	assert.Equal(t, 2, ws.listCounts()[userBundleRoot])
 }
 
 func TestCleanBundlesFailsWhenADirectoryCannotBeListed(t *testing.T) {
-	w, _ := newFakeWorkspace(t, map[string][]int{
+	_, _, w := newFakeServer(t, nil, map[string][]int{
 		userBundleRoot: {http.StatusForbidden},
 	})
 
 	err := cleanBundles(fastRetries(t), w, "unused", "ci123x")
 	assert.ErrorContains(t, err, "cannot list "+userBundleRoot)
+}
+
+func TestCleanAppsDeletesAgainWhenComputeSettled(t *testing.T) {
+	// The delete is refused while starting, but the compute is ACTIVE by the time
+	// the app is read, so the next delete goes through without a wait.
+	f, w := newFakeApps(t, map[string]*fakeApp{
+		"app-ci123xabc": {refusals: 1, state: "ACTIVE"},
+		"bar-ci123xabc": {refusals: 1000, state: "STOPPED"},
+	})
+
+	err := cleanApps(fastRetries(t), w, "ci123x", time.Minute, time.Hour)
+	assert.ErrorContains(t, err, "failed to delete 1 app(s): bar-ci123xabc")
+	assert.Equal(t, map[string]int{
+		"app-ci123xabc": 2,
+		"bar-ci123xabc": 2,
+	}, f.deleteCounts())
+}
+
+func runContext(t *testing.T) context.Context {
+	return env.Set(fastRetries(t), "GITHUB_RUN_ID", "123")
+}
+
+func TestRunCleansAppsAfterFailedBundleCleanup(t *testing.T) {
+	f, _, _ := newFakeServer(t, map[string]*fakeApp{"app-ci123xabc": {}}, map[string][]int{
+		userBundleRoot: {http.StatusForbidden},
+	})
+
+	err := run(runContext(t), "unused")
+	assert.ErrorContains(t, err, "failed to clean bundles: cannot list "+userBundleRoot)
+	assert.NotContains(t, err.Error(), "failed to clean apps")
+	assert.Equal(t, map[string]int{"app-ci123xabc": 1}, f.deleteCounts())
+}
+
+func TestRunReportsBothCleanupFailures(t *testing.T) {
+	f, _, _ := newFakeServer(t, map[string]*fakeApp{"app-ci123xabc": {deleteStatus: http.StatusForbidden}}, map[string][]int{
+		userBundleRoot: {http.StatusForbidden},
+	})
+
+	err := run(runContext(t), "unused")
+	assert.ErrorContains(t, err, "failed to clean bundles")
+	assert.ErrorContains(t, err, "failed to clean apps: failed to delete 1 app(s): app-ci123xabc")
+	assert.Equal(t, map[string]int{"app-ci123xabc": 1}, f.deleteCounts())
+}
+
+func TestRunCleansAppsWithoutCLIPath(t *testing.T) {
+	f, ws, _ := newFakeServer(t, map[string]*fakeApp{"app-ci123xabc": {}}, nil)
+
+	err := run(runContext(t), "")
+	assert.ErrorContains(t, err, "-cli: path to databricks CLI binary is required")
+	assert.Equal(t, map[string]int{"app-ci123xabc": 1}, f.deleteCounts())
+	assert.Empty(t, ws.listCounts())
+}
+
+func TestRunSucceedsWhenNothingIsLeft(t *testing.T) {
+	newFakeServer(t, map[string]*fakeApp{"app-ci999xabc": {}}, nil)
+
+	require.NoError(t, run(runContext(t), "unused"))
+}
+
+func TestRunRejectsInvalidRunID(t *testing.T) {
+	f, _, _ := newFakeServer(t, map[string]*fakeApp{"app-cixabc": {}}, nil)
+
+	err := run(env.Set(t.Context(), "GITHUB_RUN_ID", ""), "unused")
+	assert.ErrorContains(t, err, `GITHUB_RUN_ID "" is not a valid run id`)
+	assert.Empty(t, f.deleteCounts())
 }

@@ -164,43 +164,52 @@ func deleteApp(ctx context.Context, w *databricks.WorkspaceClient, name string, 
 	}
 }
 
-// tryDeleteApp sends one delete, repeated on transient errors. It reports
+// tryDeleteApp sends a delete, repeated on transient errors. It reports
 // whether a refused delete is worth trying again later: the API refuses it with
 // a 400 while the compute is in a transitional state.
 func tryDeleteApp(ctx context.Context, w *databricks.WorkspaceClient, name string) (bool, error) {
-	err := retry.Delete(ctx, apierr.IsMissing, func(ctx context.Context) error {
-		_, err := w.Apps.DeleteByName(ctx, name)
-		return err
-	})
-	if err == nil || apierr.IsMissing(err) {
-		return false, nil
-	}
-	if apiErr, ok := errors.AsType[*apierr.APIError](err); !ok || apiErr.StatusCode != http.StatusBadRequest {
-		return false, err
-	}
+	for attempt := 0; ; attempt++ {
+		err := retry.Delete(ctx, apierr.IsMissing, func(ctx context.Context) error {
+			_, err := w.Apps.DeleteByName(ctx, name)
+			return err
+		})
+		if err == nil || apierr.IsMissing(err) {
+			return false, nil
+		}
+		if apiErr, ok := errors.AsType[*apierr.APIError](err); !ok || apiErr.StatusCode != http.StatusBadRequest {
+			return false, err
+		}
 
-	app, getErr := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*apps.App, error) {
-		return w.Apps.GetByName(ctx, name)
-	})
-	if apierr.IsMissing(getErr) {
-		return false, nil
-	}
-	if getErr != nil {
-		return false, fmt.Errorf("%w (reading the app failed: %w)", err, getErr)
-	}
-	var state apps.ComputeState
-	if app.ComputeStatus != nil {
-		state = app.ComputeStatus.State
-	}
-	switch state {
-	case apps.ComputeStateDeleting:
-		// A delete applied before its response was lost.
-		return false, nil
-	case apps.ComputeStateStarting, apps.ComputeStateUpdating, apps.ComputeStateStopping:
-		// The API refuses deletes in each of these, and each ends by itself.
-		return true, fmt.Errorf("%w (compute is %s)", err, state)
-	default:
-		return false, err
+		app, getErr := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*apps.App, error) {
+			return w.Apps.GetByName(ctx, name)
+		})
+		if apierr.IsMissing(getErr) {
+			return false, nil
+		}
+		if getErr != nil {
+			return false, fmt.Errorf("%w (reading the app failed: %w)", err, getErr)
+		}
+		var state apps.ComputeState
+		if app.ComputeStatus != nil {
+			state = app.ComputeStatus.State
+		}
+		switch state {
+		case apps.ComputeStateDeleting:
+			// A delete applied before its response was lost.
+			return false, nil
+		case apps.ComputeStateStarting, apps.ComputeStateUpdating, apps.ComputeStateStopping:
+			// The API refuses deletes in each of these, and each ends by itself.
+			return true, fmt.Errorf("%w (compute is %s)", err, state)
+		case apps.ComputeStateActive, apps.ComputeStateStopped:
+			// The compute settled between the refused delete and the read, so
+			// delete again at once. Refused in a settled state, it fails.
+			if attempt == 0 {
+				continue
+			}
+			return false, err
+		default:
+			return false, err
+		}
 	}
 }
 
