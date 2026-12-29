@@ -560,6 +560,7 @@ func TestRemoteAdditionAutoSparkVersionChangedByDeploy(t *testing.T) {
 // it back for the job, as it does for a reference.
 func TestLiteralPolicyIDIsNotAReferringDependent(t *testing.T) {
 	const policy = "resources.cluster_policies.my_policy"
+	assert.False(t, isReferenceEdge(clusterPolicyGate))
 	g := dagrun.NewGraph()
 	g.AddNode(policy)
 	g.AddNode("resources.jobs.by_id")
