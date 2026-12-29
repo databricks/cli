@@ -1,13 +1,31 @@
-for target in int leading_zero float_whole exponent float_fraction above_2_53 complex above_2_64 huge; do
-  title "$target"
-  # Only a whole float from 2^63 to 2^64 still fails.
-  case $target in
-    huge)
-      trace musterr uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > tmp.json
-      ;;
-    *)
-      trace uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > tmp.json
-      ;;
-  esac
-  jq -c .variables.id tmp.json
+# The targets are independent, so validate them all at once and print each one's output in order.
+targets="int leading_zero float_whole exponent float_fraction above_2_53 complex above_2_64 huge"
+mkdir tmp
+pids=()
+for target in $targets; do
+  (
+    title "$target"
+    # Only a whole float from 2^63 to 2^64 still fails.
+    case $target in
+      huge)
+        trace musterr uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > tmp/$target.json
+        ;;
+      *)
+        trace uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > tmp/$target.json
+        ;;
+    esac
+    jq -c .variables.id tmp/$target.json
+  ) > tmp/$target.txt 2>&1 9>&2 &
+  pids+=($!)
 done
+status=0
+for pid in "${pids[@]}"; do
+  wait $pid || {
+    code=$?
+    [ $status -ne 0 ] || status=$code
+  }
+done
+for target in $targets; do
+  cat tmp/$target.txt
+done
+exit $status
