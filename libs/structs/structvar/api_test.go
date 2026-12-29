@@ -610,3 +610,16 @@ func TestMergedSequenceLocationsSkipAnElementSetByCode(t *testing.T) {
 	}
 	assert.Equal(t, []string{"f.yml:3:17", ":0:0", qLocation.String()}, locations)
 }
+
+func TestSetRejectsANumberTheFieldCannotHold(t *testing.T) {
+	var c struct {
+		Count int32 `json:"count,omitempty"`
+	}
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader("count: 5\n"), &c)
+	require.NoError(t, err)
+	assert.ErrorContains(t, sv.Set(structpath.MustParsePath("count"), 1.9), "value 1.9 is not an integer")
+	assert.ErrorContains(t, sv.Set(structpath.MustParsePath("count"), int64(1)<<40), "overflows int32")
+	assert.Equal(t, int32(5), c.Count)
+	require.NoError(t, sv.Set(structpath.MustParsePath("count"), 7.0))
+	assert.Equal(t, int32(7), c.Count)
+}

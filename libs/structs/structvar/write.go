@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -90,6 +91,15 @@ func setGoValue(dst, src reflect.Value) error {
 		p := reflect.New(dst.Type().Elem())
 		p.Elem().Set(src)
 		dst.Set(p)
+	case src.CanInt() || src.CanUint() || src.CanFloat():
+		if !dst.CanInt() && !dst.CanUint() && !dst.CanFloat() {
+			return fmt.Errorf("cannot assign %s to %s", src.Type(), dst.Type())
+		}
+		v, err := structaccess.ConvertNumeric(src, dst.Type())
+		if err != nil {
+			return err
+		}
+		dst.Set(v)
 	case isScalarKind(src.Kind()) && isScalarKind(dst.Kind()) && src.Type().ConvertibleTo(dst.Type()) && (src.Kind() == reflect.String) == (dst.Kind() == reflect.String):
 		dst.Set(src.Convert(dst.Type()))
 	default:
