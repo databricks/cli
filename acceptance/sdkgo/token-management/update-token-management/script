@@ -31,5 +31,7 @@ $CLI token-management get "$ID" | autoscope_fields
 trace musterr $CLI token-management update-token-management "$MISSING_ID" --json \
     '{"token":{"comment":"missing"},"update_mask":"comment"}'
 
+# KD-14: Only the classic SDK sends an empty update_mask when --json omits it.
 title "Recorded requests"
-trace print_requests.py --get //token-management/
+trace print_requests.py --get //token-management/ \
+    &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,1 @@
+* Support the modular Go SDK for 32 commands across `git-credentials`, `ip-access-lists`, `secrets`, `token-management`, `tokens`, and `workspace` with `DATABRICKS_CLI_GO_SDK=modular` (experimental). The classic SDK remains the default. ([#9390](https://github.com/databricks/cli/pull/9390))

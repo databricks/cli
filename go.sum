@@ -91,6 +91,8 @@ github.com/databricks/sdk-go/experiments v0.17.0 h1:LdZ9GwHXkgUhwmBCWmyFr6Aww55m
 github.com/databricks/sdk-go/experiments v0.17.0/go.mod h1:tAq2Lw9rA5esUlNEyNJxL9EImO/YWN8ADNJKcSQ442g=
 github.com/databricks/sdk-go/files v0.18.0 h1:S1FLq8Ayi+PFjN0KGbCNPuyKqJI+0O1BmIAmaGcqI3A=
 github.com/databricks/sdk-go/files v0.18.0/go.mod h1:qZwjI6t+FYaLtM84Orlnhb1mbQYwed/8IR5q5EY0ZxQ=
+github.com/databricks/sdk-go/gitcredentials v0.12.0 h1:bGYe4WwjbY1jxJgdZ4ZO7jEuEx/BqGfi5c4+tWdUFjM=
+github.com/databricks/sdk-go/gitcredentials v0.12.0/go.mod h1:P0M5K2yQ7omc+UymZ0SrFh8XEdKen797/gSY2VxX7xM=
 github.com/databricks/sdk-go/jobs v0.28.0 h1:OXLef2LStehs+Dv5q3PC9jdhUOEPjiS1EMQnbBvmpFo=
 github.com/databricks/sdk-go/jobs v0.28.0/go.mod h1:jQkopS8ADIazmR9cX4om+/38QREZUzX2YumUoH6Tbco=
 github.com/databricks/sdk-go/lakeview v0.14.0 h1:u6F5LG3qt0k0xlY3H5cCtX23LNJUaTGaBo2Fijwv2hA=
@@ -113,12 +115,18 @@ github.com/databricks/sdk-go/postgres v0.23.0 h1:p56TerMpZJ/GINcofZc7cpBuYyH/9+A
 github.com/databricks/sdk-go/postgres v0.23.0/go.mod h1:uju330bbBL9U3qbkTSqBMNF+pNpnZKiDgNBppCxp3zY=
 github.com/databricks/sdk-go/scim v0.12.0 h1:BTG4aqKFNAR0MoFNnPNPChAyBOjstDh30AcQn6TFLHk=
 github.com/databricks/sdk-go/scim v0.12.0/go.mod h1:CJU550ify+Znb1chRj5KkkBC56x2ErV8/w+a7AFMMA4=
+github.com/databricks/sdk-go/secrets v0.13.0 h1:AjxoCMhS/TJ0GDoiqKF/G+rdNv7djn1FcENZXsHOT98=
+github.com/databricks/sdk-go/secrets v0.13.0/go.mod h1:FSh4FoglxzCLWMNQFtLKvNt54e3M2Dje5i1imcOH1t4=
 github.com/databricks/sdk-go/settings v0.14.0 h1:xKnPG7j0rbEeCgpIfoJFElQoa5adwbAgVp24ceCcAk0=
 github.com/databricks/sdk-go/settings v0.14.0/go.mod h1:0alPvFlINMfNaD2lzBQn9ejpyLYP8aKGkUSlZ8OvgyM=
 github.com/databricks/sdk-go/sharing v0.17.0 h1:VH7EJcGpXAWLwiSNzm0YgqapD5jIi1oQyuflSSFGhjI=
 github.com/databricks/sdk-go/sharing v0.17.0/go.mod h1:RFk42BSO4SQmGbuAAN3i3kHQOy3jxU/AH9TveD/0RmY=
 github.com/databricks/sdk-go/statementexecution v0.15.0 h1:Qs/+K5biiOGedUl1bNkoJTrffJM+lhmgDjf2pALczPk=
 github.com/databricks/sdk-go/statementexecution v0.15.0/go.mod h1:o1w+oGQdmlHxk4YwrU5uvdvg7eGIG8HRlWs4/FYvta8=
+github.com/databricks/sdk-go/tokenmanagement v0.13.0 h1:TDvrSZFsUENgSNm3v6iYVVA7tPx3Zr1E1948L2fyGms=
+github.com/databricks/sdk-go/tokenmanagement v0.13.0/go.mod h1:cAhwrStfGkUJor3lCVmPu7sQqnsS13Kxj6wzEpW6WeY=
+github.com/databricks/sdk-go/tokens v0.13.0 h1:IhWYEM6FQG2PDlfTTxIog4LFWwr+o4gLkghZZI70FmE=
+github.com/databricks/sdk-go/tokens v0.13.0/go.mod h1:k3ZWtj22GDStWrd+kg6gKP5yXNwHOTPJ7SBW6tIz+Co=
 github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 h1:eGn6X8fXzEC5BDoF/raox9fDSN7OHJOu0o+jcGwBxiM=
 github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0/go.mod h1:LtD/nZIy20Q6xO2PhTcQ5aBYuktrh5P0IkL5EJFkgs8=
 github.com/databricks/sdk-go/uc/catalogs v0.13.0 h1:MayTbh8cXUfLB4JNTx6xyBkIa87CxKSyFLy4Vmj609k=
@@ -153,6 +161,8 @@ github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 h1:oASXegyOQVDMumcMHbp
 github.com/databricks/sdk-go/uc/workspacebindings v0.12.0/go.mod h1:8wvpc5JTm7l80ej7vB+xaW06y22JgoAhvvKimkCucaI=
 github.com/databricks/sdk-go/usagedashboards v0.12.0 h1:QcfM8K2qcX8YlyIohnWM4D0sw7ugsGs0PG5iC6S0+30=
 github.com/databricks/sdk-go/usagedashboards v0.12.0/go.mod h1:XFq4ua+HT6bIZQ5WQpXRuwMiN5icJ4pSsM8NQAIbep8=
+github.com/databricks/sdk-go/workspacefiles v0.11.0 h1:m4DX2jDErut05Xv6I9b2TWnbHDvk8UJ+iRVPEGfl4e4=
+github.com/databricks/sdk-go/workspacefiles v0.11.0/go.mod h1:FkDNrXCetYiw1lqJ+2URBPdiMXJNAzkysXC0tOO/Re8=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
