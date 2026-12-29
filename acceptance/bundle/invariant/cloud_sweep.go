@@ -285,10 +285,15 @@ func listMatching(ctx context.Context, api SweepAPI, t, substr string, match fun
 }
 
 // CountLimited returns how many objects of a limited type the workspace has, a cluster only when
-// not terminated: a terminated one stays listed for 30 days but runs nothing.
+// not terminated: a terminated one stays listed for 30 days but runs nothing. Serving endpoints
+// named "databricks-" are the foundation models that Databricks hosts in every workspace, one more
+// with each model release.
 func CountLimited(ctx context.Context, api SweepAPI, typ string) (int, error) {
 	if typ != "clusters" {
 		found, err := cloudSweepers[typ].list(ctx, api, "")
+		if typ == "model_serving_endpoints" {
+			found = slices.DeleteFunc(found, func(o SweptObject) bool { return strings.HasPrefix(o.Name, "databricks-") })
+		}
 		return len(found), err
 	}
 	n := 0
