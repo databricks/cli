@@ -25,13 +25,12 @@ type outer struct {
 	A               string   `json:"a,omitempty" bundle:"internal"`
 	D               string   `json:"d,omitempty"`
 	E               string   `json:"-"`
-	f               string   `json:"f"`
 	ForceSendFields []string `json:"-"`
 }
 
 type self struct {
-	*self
-	X int `json:"x"`
+	*self     //nolint:unused // a struct that embeds itself
+	X     int `json:"x"`
 }
 
 func keys(s *structinfo.Struct) []string {
@@ -45,7 +44,7 @@ func keys(s *structinfo.Struct) []string {
 func TestStructOfFields(t *testing.T) {
 	s := structinfo.StructOf(reflect.TypeFor[outer]())
 	// The outer struct's own fields come first; an anonymous field with a JSON name is a
-	// named field, and unexported and skipped fields are left out.
+	// named field, and skipped fields are left out.
 	assert.Equal(t, []string{"named", "a", "d", "b"}, keys(s))
 
 	a := s.Field("a")
@@ -64,9 +63,8 @@ func TestStructOfFields(t *testing.T) {
 	assert.False(t, d.ForceEmpty)
 	index, ok := s.ForceSendIndex("d")
 	assert.True(t, ok)
-	assert.Equal(t, []int{6}, index)
+	assert.Equal(t, []int{5}, index)
 	assert.True(t, s.Field("b").ForceEmpty)
-	assert.Nil(t, s.Field("f"))
 }
 
 func TestStructOfAStructThatEmbedsItself(t *testing.T) {

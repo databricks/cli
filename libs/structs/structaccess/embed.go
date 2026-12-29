@@ -1,9 +1,10 @@
 package structaccess
 
 import (
-	"github.com/databricks/cli/libs/structs/structinfo"
 	"reflect"
 	"sync"
+
+	"github.com/databricks/cli/libs/structs/structinfo"
 )
 
 // embedFieldCache maps a struct reflect.Type to the index of its EmbeddedSlice
