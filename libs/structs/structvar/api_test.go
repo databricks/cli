@@ -541,3 +541,18 @@ func TestMergePresenceFollowsTheSourceView(t *testing.T) {
 	require.NoError(t, sv.Merge(nil, src.View().WrittenAll()))
 	assert.Empty(t, c.Git.Branch)
 }
+
+func TestDecodeWarnsAtTheIndexAsWritten(t *testing.T) {
+	var c struct {
+		OnFailure []string `json:"on_failure"`
+	}
+	sv, diags, err := structvar.DecodeYAML("f.yml", strings.NewReader("on_failure: [a, null, {x: 1}, b]\n"), &c)
+	require.NoError(t, err)
+	var paths []string
+	for _, d := range diags {
+		paths = append(paths, d.Paths[0].String())
+	}
+	assert.Equal(t, []string{"on_failure[1]", "on_failure[2]"}, paths)
+	assert.Equal(t, []string{"a", "b"}, c.OnFailure)
+	assert.Equal(t, "f.yml:1:31", sv.View().Lookup(structpath.MustParsePath("on_failure[1]")).Location().String())
+}
