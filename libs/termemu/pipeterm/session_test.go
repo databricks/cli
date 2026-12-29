@@ -198,11 +198,10 @@ func TestWaitAfterDeadlineAcceptsAnEarlyReturn(t *testing.T) {
 	term.Run(func() error { return nil })
 	_, err := term.Wait(t.Context())
 	require.NoError(t, err)
-	// The deadline is set only after the program has returned, so a slow session
-	// setup or goroutine start (seen on Windows runners) cannot push the return past it.
-	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(20*time.Millisecond))
+	// Run records the return time before Wait can see the return, so a deadline taken
+	// now is no earlier than it, yet has already passed.
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now())
 	defer cancel()
-	<-ctx.Done()
 
 	_, err = term.Wait(ctx)
 	assert.NoError(t, err)
