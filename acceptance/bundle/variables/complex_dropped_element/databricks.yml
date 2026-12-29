@@ -1,0 +1,18 @@
+bundle:
+  name: complex-dropped-element
+
+variables:
+  c:
+    type: complex
+    default:
+      y:
+        - oops
+        - name: b
+          default: x
+          z: 1
+
+resources:
+  jobs:
+    j:
+      name: j
+      parameters: ${var.c.y}
