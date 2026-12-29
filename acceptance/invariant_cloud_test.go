@@ -81,8 +81,8 @@ func (a sdkSweepAPI) Do(ctx context.Context, method, path string, query url.Valu
 	for k, v := range query {
 		params[k] = v[0]
 	}
-	// The SDK sends a nil request as the body "null", which clusters/list rejects. For GET, DELETE
-	// and HEAD it makes request data a map into the query string and sends no body.
+	// For GET, DELETE and HEAD the SDK makes a request map into the query string and sends no body.
+	// Query parameters with a nil request go out with the body "null", which clusters/list rejects.
 	if method == http.MethodGet || method == http.MethodDelete || method == http.MethodHead {
 		var data any
 		if len(params) > 0 {
