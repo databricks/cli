@@ -20,8 +20,8 @@ Resource: resources.clusters.test_cluster
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -21,2 +21,3 @@
-       node_type_id: [NODE_TYPE_ID]
+@@ -23,2 +23,3 @@
+       instance_pool_id: [TEST_INSTANCE_POOL_ID]
        num_workers: 1
 +      data_security_mode: USER_ISOLATION
 

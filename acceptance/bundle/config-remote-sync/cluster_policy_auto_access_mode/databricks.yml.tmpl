@@ -19,4 +19,6 @@ resources:
       apply_policy_default_values: true
       spark_version: $DEFAULT_SPARK_VERSION
       node_type_id: $NODE_TYPE_ID
+      # Shared pool avoids a cold boot; the access mode under test is unaffected.
+      instance_pool_id: $TEST_INSTANCE_POOL_ID
       num_workers: 1
