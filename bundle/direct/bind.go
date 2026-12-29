@@ -125,7 +125,12 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		}
 	}
 
-	currentUser := configRoot.Workspace.CurrentUser.UserName
+	// Apply takes the user for create recovery, which a bind's state-only update never reaches, so
+	// a config without one (a library caller) binds as well.
+	var currentUser string
+	if user := configRoot.Workspace.CurrentUser; user != nil && user.User != nil {
+		currentUser = user.UserName
+	}
 	if err := b.applyBindPlan(ctx, client, tmpStatePath, bindPlan, recordsHistory, currentUser); err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
@@ -147,7 +152,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		resourceState, _ := b.StateDB.GetResourceEntry(resourceKey)
 		dmsMetadata = &DMSBindMetadata{Serial: b.StateDB.Data.Serial, ResourceState: resourceState}
 	}
-	plan, err := b.CalculatePlan(ctx, client, configRoot)
+	plan, err := b.CalculatePlan(ctx, client, configRoot, nil)
 	if _, ferr := b.StateDB.Finalize(ctx); ferr != nil {
 		log.Warnf(ctx, "failed to finalize state: %v", ferr)
 	}
@@ -195,7 +200,7 @@ func (b *DeploymentBundle) calculateBindPlan(ctx context.Context, client *databr
 
 	b.StateDB.OpenWithData(statePath, data)
 	b.bindResourceKey = resourceKey
-	plan, err := b.CalculatePlan(ctx, client, configRoot)
+	plan, err := b.CalculatePlan(ctx, client, configRoot, nil)
 	b.bindResourceKey = ""
 	if _, ferr := b.StateDB.Finalize(ctx); ferr != nil {
 		log.Warnf(ctx, "failed to finalize state: %v", ferr)
@@ -230,11 +235,14 @@ func (b *DeploymentBundle) calculateBindPlan(ctx context.Context, client *databr
 	// they are deployed. The state records them unresolved; the next deploy resolves them.
 	entry.NewState.Refs = nil
 
-	// Copy etag from remote state for resources that use etag-based drift
-	// detection (dashboards, genie spaces, and genie agents). The etag comes
-	// from remote, not the user. If we don't store it in state, we won't
-	// detect remote drift correctly and the next plan shows a bogus update.
-	if (strings.Contains(resourceKey, ".dashboards.") || strings.Contains(resourceKey, ".genie_spaces.") || strings.Contains(resourceKey, ".genie_agents.")) && entry.RemoteState != nil {
+	adapter, err := b.getAdapterForKey(resourceKey)
+	if err != nil {
+		return nil, err
+	}
+	// Copy the remote etag for opted-in resources and for Genie Spaces, whose existing plan diffs
+	// also need the bound baseline. The etag comes from remote, not the user. Without it, consent
+	// checks miss remote edits and the next plan can show a bogus update.
+	if (adapter.ResourceConfig().RequireEtag || config.GetResourceTypeFromKey(resourceKey) == "genie_spaces") && entry.RemoteState != nil {
 		etag, err := structaccess.Get(entry.RemoteState, structpath.NewStringKey(nil, "etag"))
 		if err == nil && etag != nil {
 			if etagStr, ok := etag.(string); ok && etagStr != "" {
@@ -282,14 +290,14 @@ func (b *DeploymentBundle) applyBindPlan(ctx context.Context, client *databricks
 	if recordsHistory != nil {
 		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
-	if err := b.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 		_, _ = b.StateDB.Finalize(ctx)
 		return err
 	}
 
 	err = b.InitForApply(ctx, client, bindPlan)
 	if err == nil {
-		b.apply(ctx, client, bindPlan, currentUser, false, maxWaitUnset, defaultParallelism)
+		b.apply(ctx, client, bindPlan, currentUser, false, maxWaitUnset)
 	}
 
 	// Finalize even if Apply failed, so the state stays consistent with what was applied.
@@ -326,7 +334,7 @@ func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey st
 	if recordsHistory != nil {
 		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
-	if err := b.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 		return nil, err
 	}
 

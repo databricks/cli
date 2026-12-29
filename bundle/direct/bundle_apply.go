@@ -48,19 +48,18 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		logdiag.LogError(ctx, err)
 		return
 	}
+	b.apply(ctx, client, plan, currentUser, reportApplied, maxWait)
+}
+
+// apply is Apply with the cap on waiting for resources (see resourceMaxWait) given. A bind, whose
+// plan only records state and never waits, applies with maxWaitUnset, so the variable can't fail it.
+func (b *DeploymentBundle) apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool, maxWait time.Duration) {
+	ctx = dresources.WithCurrentUser(ctx, currentUser)
 	workers, err := Parallelism(ctx)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
 	}
-	b.apply(ctx, client, plan, currentUser, reportApplied, maxWait, workers)
-}
-
-// apply is Apply with the cap on waiting for resources (see resourceMaxWait) and the number of
-// workers given. A bind, whose plan only records state and never waits, applies with
-// maxWaitUnset and defaultParallelism, so neither variable can fail it.
-func (b *DeploymentBundle) apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool, maxWait time.Duration, workers int) {
-	ctx = dresources.WithCurrentUser(ctx, currentUser)
 
 	if len(plan.Plan) == 0 {
 		// Avoid creating state file if nothing to deploy

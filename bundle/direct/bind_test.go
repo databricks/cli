@@ -112,7 +112,7 @@ resources:
 			test.Cleanup(result.Cancel)
 			assert.Equal(test, testCase.wantAction, result.Action)
 			assert.Equal(test, testCase.wantAction != deployplan.Skip, result.HasChanges)
-			require.NoError(test, result.Finalize())
+			require.NoError(test, deployment.FinalizeBind(ctx, client, result))
 
 			err = deployment.StateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(false), dstate.OpenDmsArgs{})
 			require.NoError(test, err)
