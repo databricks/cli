@@ -207,8 +207,8 @@ func TestResourcesYMLActionCategoriesExclusive(t *testing.T) {
 }
 
 // TestResourcesYMLRemoteAdditionGates validates every ignore_remote_additions rule against
-// the resource's state type: the field pattern must resolve, and so must the when_set gate and
-// the backend_defaults relative to it. Without this a typo produces a rule that silently never
+// the resource's state type: the field pattern must resolve, and so must the when_set gate,
+// the backend_defaults and backend_defaults_when_set relative to it. Without this a typo produces a rule that silently never
 // matches.
 func TestResourcesYMLRemoteAdditionGates(t *testing.T) {
 	for resourceType, rc := range MustLoadConfig().Resources {
@@ -232,6 +232,14 @@ func TestResourcesYMLRemoteAdditionGates(t *testing.T) {
 			if len(rule.BackendDefaults) > 0 {
 				assert.Equal(t, "policy_id", rule.WhenSet.String(),
 					"%s: ignore_remote_additions %q: only a policy_id gate reads backend_defaults", resourceType, field.String())
+			}
+			if rule.BackendDefaultsWhenSet != nil {
+				assert.NotEmpty(t, rule.BackendDefaults,
+					"%s: ignore_remote_additions %q: backend_defaults_when_set without backend_defaults", resourceType, field.String())
+				pattern, err := structpath.ParsePattern(joinPattern(field, rule.BackendDefaultsWhenSet.String()))
+				require.NoError(t, err)
+				assert.NoError(t, structaccess.ValidatePattern(adapter.StateType(), pattern),
+					"%s: ignore_remote_additions backend_defaults_when_set %q does not resolve under %q", resourceType, rule.BackendDefaultsWhenSet, field.String())
 			}
 			for _, nested := range rule.BackendDefaults {
 				pattern, err := structpath.ParsePattern(joinPattern(field, nested.Field.String()))

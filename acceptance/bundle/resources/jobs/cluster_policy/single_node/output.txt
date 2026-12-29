@@ -2,15 +2,16 @@
 >>> [CLI] bundle deploy
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created cluster_policies.multi_node_policy
 Created cluster_policies.my_policy
 Created jobs.my_job
 Files: 3 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Settings the backend derives from is_single_node are not drift at any cluster-spec location
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 === They are set_by_policy: the backend adds them because the spec has a policy
 
@@ -33,6 +34,14 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
     "remote": {
       "spark.databricks.cluster.profile": "singleNode",
       "spark.master": "local[*, [CORES]]"
+    }
+  },
+  "job_clusters[job_cluster_key='multi_node'].new_cluster.custom_tags": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=multi_node_policy id=[MULTI_NODE_POLICY_ID]",
+    "remote": {
+      "CostCenter": "from-policy"
     }
   },
   "tasks[task_key='for_each'].for_each_task.task.new_cluster.custom_tags": {
@@ -84,15 +93,21 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
-=== Still drift: a declared spark_conf key and tag, and single-node settings on a job cluster without a policy
+=== Still drift: a declared spark_conf key and tag, and single-node settings on a job cluster without a policy or not single node
 
 >>> [CLI] bundle plan
 update jobs.my_job
+  ~ job_clusters[job_cluster_key='multi_node'].new_cluster:
+    - custom_tags:
+        @ {CostCenter: "from-policy", ResourceClass: "SingleNode"}
+    ~ num_workers: 2 (remote: 0)
+    - spark_conf:
+        @ {spark.databricks.cluster.profile: "singleNode", spark.master: "local[*]"}
   ~ job_clusters[job_cluster_key='no_policy'].new_cluster:
     - custom_tags: (remote: {ResourceClass: "SingleNode"})
     ~ num_workers: 1 (remote: 0)
@@ -102,7 +117,7 @@ update jobs.my_job
     ~ custom_tags['team']: "data" (remote: "ml")
     ~ spark_conf['spark.sql.shuffle.partitions']: "8" (remote: "16")
 
-Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 === config-remote-sync writes back the out-of-band edits, not the single-node settings the policy brings
 
@@ -111,6 +126,22 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
   "status": "success",
   "changes": {
     "resources.jobs.my_job": {
+      "job_clusters[job_cluster_key='multi_node'].new_cluster.custom_tags": {
+        "operation": "add",
+        "value": {
+          "ResourceClass": "SingleNode"
+        }
+      },
+      "job_clusters[job_cluster_key='multi_node'].new_cluster.num_workers": {
+        "operation": "remove"
+      },
+      "job_clusters[job_cluster_key='multi_node'].new_cluster.spark_conf": {
+        "operation": "add",
+        "value": {
+          "spark.databricks.cluster.profile": "singleNode",
+          "spark.master": "local[*]"
+        }
+      },
       "job_clusters[job_cluster_key='no_policy'].new_cluster.custom_tags": {
         "operation": "add",
         "value": {
@@ -143,7 +174,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -42,6 +42,10 @@
+@@ -49,6 +49,10 @@
              spark_version: 13.3.x-snapshot-scala2.12
              node_type_id: [NODE_TYPE_ID]
 -            num_workers: 1
@@ -153,9 +184,21 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 +            spark_conf:
 +              spark.databricks.cluster.profile: singleNode
 +              spark.master: local[*, [CORES]]
+         # A policy but not single node: the backend adds no single-node settings, so ones
+         # added to it out-of-band are drift.
+@@ -58,6 +62,10 @@
+             spark_version: 13.3.x-snapshot-scala2.12
+             node_type_id: [NODE_TYPE_ID]
+-            num_workers: 2
+             data_security_mode: SINGLE_USER
++            custom_tags:
++              ResourceClass: SingleNode
++            spark_conf:
++              spark.databricks.cluster.profile: singleNode
++              spark.master: local[*]
        tasks:
          - task_key: on_job_cluster
-@@ -65,7 +69,7 @@
+@@ -85,7 +93,7 @@
              is_single_node: true
              spark_conf:
 -              spark.sql.shuffle.partitions: "8"
@@ -168,9 +211,10 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.cluster_policies.multi_node_policy
   delete resources.cluster_policies.my_policy
   delete resources.jobs.my_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 
-Destroy: 2 deleted
+Destroy: 3 deleted

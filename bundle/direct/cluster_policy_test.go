@@ -228,48 +228,78 @@ func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
 	tests := []struct {
 		name     string
 		policyID string
-		field    string
-		remote   any
-		action   deployplan.ActionType
-		reason   string
+		// singleNode: the remote spec reads back with is_single_node.
+		singleNode bool
+		field      string
+		remote     any
+		action     deployplan.ActionType
+		reason     string
 	}{
 		{
-			name:     "spark_conf with only single-node keys",
+			name:       "spark_conf with only single-node keys",
+			policyID:   "p1",
+			singleNode: true,
+			field:      "spark_conf",
+			remote:     map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"},
+			action:     deployplan.Skip,
+			reason:     deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:       "spark.master key, as when spark_conf declares other keys",
+			policyID:   "p1",
+			singleNode: true,
+			field:      "spark_conf['spark.master']",
+			remote:     "local[*, 4]",
+			action:     deployplan.Skip,
+			reason:     deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:       "custom_tags with a policy tag and the single-node tag",
+			policyID:   "p1",
+			singleNode: true,
+			field:      "custom_tags",
+			remote:     map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
+			action:     deployplan.Skip,
+			reason:     deployplan.ReasonSetByPolicy,
+		},
+		{
+			// Single-node settings set out of band on a spec that is not single node, such as
+			// a legacy single-node cluster: the backend did not add them.
+			name:     "spark_conf with only single-node keys on a spec that is not single node",
 			policyID: "p1",
 			field:    "spark_conf",
-			remote:   map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"},
-			action:   deployplan.Skip,
-			reason:   deployplan.ReasonSetByPolicy,
+			remote:   map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*]"},
+			action:   deployplan.Update,
 		},
 		{
-			name:     "spark.master key, as when spark_conf declares other keys",
+			name:     "spark.master on a spec that is not single node",
 			policyID: "p1",
 			field:    "spark_conf['spark.master']",
-			remote:   "local[*, 4]",
-			action:   deployplan.Skip,
-			reason:   deployplan.ReasonSetByPolicy,
+			remote:   "local[*]",
+			action:   deployplan.Update,
 		},
 		{
-			name:     "custom_tags with a policy tag and the single-node tag",
+			name:     "ResourceClass SingleNode on a spec that is not single node",
 			policyID: "p1",
 			field:    "custom_tags",
-			remote:   map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
-			action:   deployplan.Skip,
-			reason:   deployplan.ReasonSetByPolicy,
-		},
-		{
-			name:     "profile other than singleNode",
-			policyID: "p1",
-			field:    "spark_conf['spark.databricks.cluster.profile']",
-			remote:   "serverless",
+			remote:   map[string]string{"ResourceClass": "SingleNode"},
 			action:   deployplan.Update,
 		},
 		{
-			name:     "ResourceClass other than SingleNode",
-			policyID: "p1",
-			field:    "custom_tags['ResourceClass']",
-			remote:   "Other",
-			action:   deployplan.Update,
+			name:       "profile other than singleNode",
+			policyID:   "p1",
+			singleNode: true,
+			field:      "spark_conf['spark.databricks.cluster.profile']",
+			remote:     "serverless",
+			action:     deployplan.Update,
+		},
+		{
+			name:       "ResourceClass other than SingleNode",
+			policyID:   "p1",
+			singleNode: true,
+			field:      "custom_tags['ResourceClass']",
+			remote:     "Other",
+			action:     deployplan.Update,
 		},
 		{
 			name:   "spark_conf with only single-node keys without a policy",
@@ -298,15 +328,18 @@ func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
 		"task cluster":  "tasks[task_key='t'].new_cluster.",
 		"for_each task": "tasks[task_key='f'].for_each_task.task.new_cluster.",
 	}
-	for _, tt := range tests {
-		spec := &compute.ClusterSpec{PolicyId: tt.policyID}
-		newState := &jobs.JobSettings{
+	settings := func(spec *compute.ClusterSpec) jobs.JobSettings {
+		return jobs.JobSettings{
 			JobClusters: []jobs.JobCluster{{JobClusterKey: "c", NewCluster: spec}},
 			Tasks: []jobs.Task{
 				{TaskKey: "t", NewCluster: spec},
 				{TaskKey: "f", ForEachTask: &jobs.ForEachTask{Task: jobs.Task{TaskKey: "inner", NewCluster: spec}}},
 			},
 		}
+	}
+	for _, tt := range tests {
+		newState := settings(&compute.ClusterSpec{PolicyId: tt.policyID})
+		remoteState := &dresources.JobRemote{JobSettings: settings(&compute.ClusterSpec{PolicyId: tt.policyID, IsSingleNode: tt.singleNode})}
 		for location, prefix := range locations {
 			t.Run(tt.name+"/"+location, func(t *testing.T) {
 				api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
@@ -314,7 +347,7 @@ func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
 
 				field := prefix + tt.field
 				changes := deployplan.Changes{field: &deployplan.ChangeDesc{Remote: tt.remote}}
-				require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil, allInBundle), changes, newState, nil, nil))
+				require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil, allInBundle), changes, &newState, remoteState, nil))
 				assert.Equal(t, tt.action, changes[field].Action)
 				assert.Equal(t, tt.reason, changes[field].Reason)
 			})
@@ -322,8 +355,9 @@ func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
 	}
 }
 
-// The backend adds the single-node settings under any policy, so a bundle policy skips them
-// whatever this deploy leaves it with, even a definition the backend computes. A policy tag
+// The backend adds the single-node settings to a single-node spec under any policy, so a
+// bundle policy skips them whatever this deploy leaves it with, even a definition the backend
+// computes. A policy tag
 // next to them is still checked against that definition.
 func TestSingleNodeSettingsUnderBundlePolicy(t *testing.T) {
 	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
@@ -376,8 +410,10 @@ func TestSingleNodeSettingsUnderBundlePolicy(t *testing.T) {
 				sparkConf:  &deployplan.ChangeDesc{Remote: map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"}},
 				customTags: &deployplan.ChangeDesc{Remote: map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"}},
 			}
+			// The policy fixes is_single_node, so the spec reads back with it.
+			remoteState := &dresources.JobRemote{JobClusters: []jobs.JobCluster{{JobClusterKey: "c", NewCluster: &compute.ClusterSpec{PolicyId: "p1", IsSingleNode: true}}}}
 			policies := newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, keys, allInBundle)
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, policies, changes, newState, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, policies, changes, newState, remoteState, nil))
 			assert.Equal(t, deployplan.Skip, changes[sparkConf].Action)
 			assert.Equal(t, deployplan.ReasonSetByPolicy, changes[sparkConf].Reason)
 			assert.Equal(t, tt.details, changes[sparkConf].ReasonDetails)

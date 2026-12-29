@@ -222,12 +222,13 @@ func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath *structpath.PathNo
 	if err != nil {
 		return false, err
 	}
+	remoteSpec, _ := structaccess.Get(f.remote, clusterPath)
 	for _, leaf := range leaves {
 		relPath := leaf.path.SkipPrefix(clusterPath.Len())
 		if mlRuntime && relPath.String() == "use_ml_runtime" && leaf.value == true {
 			continue
 		}
-		if !definition.IsPolicyValue(relPath, leaf.value, applyDefaults == true) && !isRuleDefault(rule, relPath, leaf.value) {
+		if !definition.IsPolicyValue(relPath, leaf.value, applyDefaults == true) && !isRuleDefault(rule, relPath, leaf.value, remoteSpec) {
 			return false, nil
 		}
 	}
@@ -252,11 +253,14 @@ func (f *clusterPolicyFilter) dropsMLRuntime(definition clusterpolicy.Definition
 	return definition.IsPolicyValue(structpath.NewStringKey(nil, "spark_version"), version, applyDefaults), nil
 }
 
-// isRuleDefault reports whether value, at relPath within a cluster spec, is a backend default
-// of rule. The rules name a map key in bracket form, which matchesKey also tries.
-func isRuleDefault(rule dresources.RemoteAdditionRule, relPath *structpath.PathNode, value any) bool {
+// isRuleDefault reports whether value, at relPath within a cluster spec that reads back as
+// remoteSpec, is a backend default of rule. The rules name a map key in bracket form, which
+// matchesKey also tries.
+func isRuleDefault(rule dresources.RemoteAdditionRule, relPath *structpath.PathNode, value, remoteSpec any) bool {
 	key, ok := relPath.StringKey()
-	return ok && matchesKey(relPath.Parent(), key, value, rule.IsBackendDefault)
+	return ok && matchesKey(relPath.Parent(), key, value, func(path *structpath.PathNode, value any) bool {
+		return rule.IsBackendDefault(path, value, remoteSpec)
+	})
 }
 
 // authoredValue returns the config value at path, or nil when the config does not declare

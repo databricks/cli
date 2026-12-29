@@ -1,0 +1,1 @@
+* Fix `bundle plan` and `bundle config-remote-sync` treating single-node settings on a job cluster that uses a cluster policy as set by the backend when the cluster is not single node, which hid them as drift and dropped them from synced configuration.
