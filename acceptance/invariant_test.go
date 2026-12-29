@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/acceptance/bundle/invariant"
 	// Each suite registers itself in its package's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/auto-migrate"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/cloud_sweep"
 	// Each config with hooks registers them in its file's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/configs"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"
@@ -261,6 +262,10 @@ func TestInvariant(t *testing.T) {
 	if isCloud {
 		runner.bundleNamePrefix = newBundleNamePrefix()
 		runner.proxiedSuites = cloudOptInSuites(t)
+		if marker := invariantCloudMarker(t); marker != "" {
+			runner.bundleNamePrefix = marker
+			startCloudBatch(t, marker)
+		}
 	}
 
 	var extraVars []string

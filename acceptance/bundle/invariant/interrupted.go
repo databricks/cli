@@ -48,7 +48,8 @@ const lastingFault = testserver.FaultBadGateway
 // The suite runs locally; on cloud only by hand (INVARIANT_CLOUD_SUITES in
 // acceptance/invariant_test.go), through a proxy that fails the requests. There a subtest gets a new
 // unique name instead of a new workspace, only the node's first step runs, the end is compared on
-// the engine state only, and what a subtest may leave behind is deleted by name (cloudSweepers).
+// the engine state only, and what a subtest may leave behind is deleted by listing the workspace
+// for its unique name (cloudSweepers).
 // After the interrupted deploy, the subtest checks the plan:
 //   - If the interrupted request was the node's create and it failed before applying, nothing
 //     exists, so the plan must create the node. Otherwise the plan must update the node, not
@@ -200,7 +201,7 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 				_, _, _ = v.RunCLI("bundle", "destroy", "--auto-approve")
 				v.Cleanup(false)
 			}
-			sweepCloud(v, reference, got)
+			sweepSubtest(v, referencePlan)
 		})
 	}
 	// On cloud the new bundle has a new unique name, which the step's key names as [NAME].

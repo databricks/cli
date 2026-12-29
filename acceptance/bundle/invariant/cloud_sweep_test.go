@@ -1,0 +1,111 @@
+package invariant
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// TestCloudSweepersCoverEveryResourceType checks that every resource type the engine can create
+// has a sweeper or a reason to skip it on cloud, so a new type can't run there unswept.
+func TestCloudSweepersCoverEveryResourceType(t *testing.T) {
+	for typ := range dresources.SupportedResources {
+		if strings.Contains(typ, ".") {
+			// Permissions and grants go with their resource.
+			continue
+		}
+		_, swept := cloudSweepers[typ]
+		_, skipped := CloudSkipped[typ]
+		assert.Truef(t, swept != skipped, "%s needs a sweeper in cloudSweepers or a reason in CloudSkipped, not both", typ)
+	}
+	for typ := range CloudSkipped {
+		assert.Contains(t, dresources.SupportedResources, typ)
+	}
+	assert.ElementsMatch(t, slices.Collect(maps.Keys(cloudSweepers)), SweepOrder)
+}
+
+func TestSweepDeletesChildrenFirstAndRetries(t *testing.T) {
+	prev := pollInterval
+	pollInterval = time.Millisecond
+	t.Cleanup(func() { pollInterval = prev })
+
+	var deleted []string
+	refused := map[string]int{"app-inv1x": 2}
+	store := map[string][]SweptObject{
+		"apps":    {{ID: "app-inv1x", Name: "app-inv1x"}, {ID: "app-other", Name: "app-other"}},
+		"schemas": {{ID: "main.test-schema-inv1x", Name: "test-schema-inv1x"}},
+		"volumes": {{ID: "main.default.test-volume-inv1x", Name: "test-volume-inv1x"}},
+	}
+	withSweepers(t, store, refused, &deleted)
+
+	counts, err := Sweep(t.Context(), nil, []string{"apps", "schemas", "volumes"}, "inv1x", func(string) bool { return true }, false, time.Minute, t.Logf)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"app-inv1x", "app-inv1x", "app-inv1x", "main.default.test-volume-inv1x", "main.test-schema-inv1x"}, deleted)
+	assert.Equal(t, map[string]int{"apps": 1, "schemas": 1, "volumes": 1, BundleFilesType: 0}, counts.Before)
+	assert.Equal(t, map[string]int{"apps": 0, "schemas": 0, "volumes": 0, BundleFilesType: 0}, counts.After)
+	assert.Empty(t, counts.Leftovers)
+	assert.Len(t, store["apps"], 1, "an app without the marker stays")
+}
+
+func TestSweepReportsLeftoversAfterTheWait(t *testing.T) {
+	prev := pollInterval
+	pollInterval = time.Millisecond
+	t.Cleanup(func() { pollInterval = prev })
+
+	var deleted []string
+	store := map[string][]SweptObject{"apps": {{ID: "app-inv1x", Name: "app-inv1x"}}}
+	withSweepers(t, store, map[string]int{"app-inv1x": 1 << 30}, &deleted)
+
+	counts, err := Sweep(t.Context(), nil, []string{"apps"}, "inv1x", func(string) bool { return true }, false, 10*time.Millisecond, t.Logf)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]SweptObject{"apps": {{ID: "app-inv1x", Name: "app-inv1x"}}}, counts.Leftovers)
+}
+
+func TestSweepDryRunDeletesNothing(t *testing.T) {
+	var deleted []string
+	store := map[string][]SweptObject{"apps": {{ID: "app-inv1x", Name: "app-inv1x"}}}
+	withSweepers(t, store, nil, &deleted)
+
+	counts, err := Sweep(t.Context(), nil, []string{"apps"}, "inv1x", func(string) bool { return true }, true, time.Minute, t.Logf)
+	require.NoError(t, err)
+	assert.Empty(t, deleted)
+	assert.Len(t, counts.Leftovers["apps"], 1)
+}
+
+// withSweepers replaces the sweepers of the types in store, and of the bundle's files, with ones
+// over store for the test. A remove of an id in refused fails that many times first.
+func withSweepers(t *testing.T, store map[string][]SweptObject, refused map[string]int, deleted *[]string) {
+	saved := cloudSweepers
+	t.Cleanup(func() { cloudSweepers = saved })
+	cloudSweepers = maps.Clone(saved)
+	store[BundleFilesType] = nil
+	for typ := range store {
+		cloudSweepers[typ] = sweeper{
+			list: func(_ context.Context, _ SweepAPI, substr string) ([]SweptObject, error) {
+				var out []SweptObject
+				for _, o := range store[typ] {
+					if strings.Contains(o.Name, substr) {
+						out = append(out, o)
+					}
+				}
+				return out, nil
+			},
+			remove: func(_ context.Context, _ SweepAPI, o SweptObject) error {
+				*deleted = append(*deleted, o.ID)
+				if refused[o.ID] > 0 {
+					refused[o.ID]--
+					return assert.AnError
+				}
+				store[typ] = slices.DeleteFunc(store[typ], func(x SweptObject) bool { return x.ID == o.ID })
+				return nil
+			},
+		}
+	}
+}

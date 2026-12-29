@@ -1,111 +1,340 @@
 package invariant
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
+	"os"
+	"slices"
 	"strings"
+	"time"
 )
 
-// cloudSweepers delete, by the name the bundle gave it, what a cloud subtest may leave behind of a
-// resource type: a resource the engine created again, which no state records, or one whose create
-// the state lost, so that bundle destroy didn't delete it. A type that is missing here can't run on
-// cloud (cloudSweepable).
-var cloudSweepers = map[string]func(v Variant, state map[string]any){
-	"jobs": func(v Variant, state map[string]any) {
-		var list struct {
-			Jobs []struct {
-				JobID int64 `json:"job_id"`
-			} `json:"jobs"`
+// A cloud run of the suites leaves objects behind when a bug creates something no state records or
+// a subtest fails before its destroy. The sweepers delete them by listing the workspace and
+// matching a marker in the object's name, never by bundle state: the state is what such a bug
+// loses. Every name a config gives carries $UNIQUE_NAME, which on a by-hand cloud run starts with
+// the run's marker (see INVARIANT_CLOUD_RUN_ID in acceptance/invariant_test.go), so a sweep by the
+// run's marker or by a subtest's unique name finds exactly what that run or subtest created.
+
+// CloudDryRunEnv makes the cloud sweeps only list what they would delete, for a canary batch.
+const CloudDryRunEnv = "INVARIANT_CLOUD_DRY_RUN"
+
+// SweepAPI sends a workspace REST request and decodes a JSON response into out, if out is not
+// nil. The sweepers use it through the variant's CLI (CLIAPI) or an SDK client.
+type SweepAPI interface {
+	Do(ctx context.Context, method, path string, query url.Values, body, out any) error
+}
+
+// CLIAPI is SweepAPI through the variant's CLI, against the fake server or a workspace.
+type CLIAPI struct{ V Variant }
+
+func (a CLIAPI) Do(_ context.Context, method, path string, query url.Values, body, out any) error {
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
+	args := []string{"api", strings.ToLower(method), path}
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return err
 		}
-		if sweepGet(v, "/api/2.2/jobs/list?name="+url.QueryEscape(str(state["name"])), &list) {
-			for _, job := range list.Jobs {
-				sweepCLI(v, "api", "post", "/api/2.2/jobs/delete", "--json", fmt.Sprintf(`{"job_id": %d}`, job.JobID))
-			}
-		}
+		args = append(args, "--json", string(raw))
+	}
+	stdout, stderr, err := a.V.RunCLI(args...)
+	if err != nil {
+		return fmt.Errorf("%s %s: %w\n%s", method, path, err, stderr)
+	}
+	if out == nil || strings.TrimSpace(stdout) == "" {
+		return nil
+	}
+	return json.Unmarshal([]byte(stdout), out)
+}
+
+// SweptObject is an object a sweeper found: what it deletes it by, and the name it matched.
+type SweptObject struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type sweeper struct {
+	// list returns the type's objects whose name contains substr. It filters on the server where
+	// the API can, so a list doesn't page through a whole shared workspace.
+	list func(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error)
+	// remove deletes an object for good. Where the plain delete only trashes it and the trashed
+	// object keeps a name or quota taken, it purges it too.
+	remove func(ctx context.Context, api SweepAPI, o SweptObject) error
+}
+
+// SweepOrder lists the types with a sweeper, children first: a job before the cluster policy it
+// uses, a volume before its schema, a schema before its catalog, the bundle's files last.
+var SweepOrder = []string{
+	"jobs",
+	"pipelines",
+	"apps",
+	"dashboards",
+	"model_serving_endpoints",
+	"clusters",
+	"instance_pools",
+	"cluster_policies",
+	"sql_warehouses",
+	"experiments",
+	"models",
+	"registered_models",
+	"volumes",
+	"schemas",
+	"catalogs",
+	"secret_scopes",
+	BundleFilesType,
+}
+
+// BundleFilesType names the bundle's own workspace files in SweepOrder and SweepCounts. It is no
+// resource type.
+const BundleFilesType = "bundle_files"
+
+// cloudSweepers holds a sweeper for each type in SweepOrder.
+var cloudSweepers = map[string]sweeper{
+	"jobs":      {list: listJobs, remove: postID("/api/2.2/jobs/delete", "job_id", true)},
+	"pipelines": {list: listPipelines, remove: deletePath("/api/2.0/pipelines/")},
+	// An app stays DELETING for minutes, and keeps counting toward the workspace's app limit.
+	"apps":       {list: listPaged("/api/2.0/apps", "apps", "name", "name", nil), remove: deletePath("/api/2.0/apps/")},
+	"dashboards": {list: listDashboards, remove: removeDashboard},
+	"model_serving_endpoints": {
+		list:   listPaged("/api/2.0/serving-endpoints", "endpoints", "name", "name", nil),
+		remove: deletePath("/api/2.0/serving-endpoints/"),
 	},
-	"pipelines": func(v Variant, state map[string]any) {
-		var list struct {
-			Statuses []struct {
-				PipelineID string `json:"pipeline_id"`
-			} `json:"statuses"`
-		}
-		filter := "name LIKE '" + str(state["name"]) + "'"
-		if sweepGet(v, "/api/2.0/pipelines?filter="+url.QueryEscape(filter), &list) {
-			for _, p := range list.Statuses {
-				sweepCLI(v, "api", "delete", "/api/2.0/pipelines/"+p.PipelineID)
-			}
-		}
+	// A deleted cluster is only terminated, and stays listed for 30 days; permanent-delete removes it.
+	"clusters": {
+		list:   listPaged("/api/2.1/clusters/list", "clusters", "cluster_name", "cluster_id", nil),
+		remove: postID("/api/2.1/clusters/permanent-delete", "cluster_id", false),
 	},
-	"experiments": func(v Variant, state map[string]any) {
-		var found struct {
-			Experiment struct {
-				ExperimentID string `json:"experiment_id"`
-			} `json:"experiment"`
-		}
-		if sweepGet(v, "/api/2.0/mlflow/experiments/get-by-name?experiment_name="+url.QueryEscape(str(state["name"])), &found) {
-			sweepCLI(v, "api", "post", "/api/2.0/mlflow/experiments/delete", "--json", fmt.Sprintf(`{"experiment_id": %q}`, found.Experiment.ExperimentID))
-		}
+	"instance_pools": {
+		list:   listPaged("/api/2.0/instance-pools/list", "instance_pools", "instance_pool_name", "instance_pool_id", nil),
+		remove: postID("/api/2.0/instance-pools/delete", "instance_pool_id", false),
 	},
-	"models": func(v Variant, state map[string]any) {
-		sweepCLI(v, "api", "delete", "/api/2.0/mlflow/registered-models/delete?name="+url.QueryEscape(str(state["name"])))
+	"cluster_policies": {
+		list:   listPaged("/api/2.0/policies/clusters/list", "policies", "name", "policy_id", nil),
+		remove: postID("/api/2.0/policies/clusters/delete", "policy_id", false),
 	},
-	"registered_models": func(v Variant, state map[string]any) {
-		sweepCLI(v, "registered-models", "delete", ucFullName(state))
+	"sql_warehouses": {
+		list:   listPaged("/api/2.0/sql/warehouses", "warehouses", "name", "id", nil),
+		remove: deletePath("/api/2.0/sql/warehouses/"),
 	},
-	"schemas": func(v Variant, state map[string]any) {
-		sweepCLI(v, "schemas", "delete", ucFullName(state), "--force")
+	"experiments": {list: listExperiments, remove: removeExperiment},
+	"models":      {list: listModels, remove: deleteQuery("/api/2.0/mlflow/registered-models/delete", "name")},
+	// The configs create UC models and volumes in main.default; those in a test schema go with it.
+	"registered_models": {
+		list:   listPaged("/api/2.1/unity-catalog/models", "registered_models", "name", "full_name", ucDefaultSchema),
+		remove: deletePath("/api/2.1/unity-catalog/models/"),
 	},
-	"volumes": func(v Variant, state map[string]any) {
-		sweepCLI(v, "volumes", "delete", ucFullName(state))
+	"volumes": {
+		list:   listPaged("/api/2.1/unity-catalog/volumes", "volumes", "name", "full_name", ucDefaultSchema),
+		remove: deletePath("/api/2.1/unity-catalog/volumes/"),
 	},
-	"secret_scopes": func(v Variant, state map[string]any) {
-		sweepCLI(v, "secrets", "delete-scope", str(state["scope"]))
+	"schemas": {
+		list:   listPaged("/api/2.1/unity-catalog/schemas", "schemas", "name", "full_name", url.Values{"catalog_name": {"main"}}),
+		remove: deleteForce("/api/2.1/unity-catalog/schemas/"),
 	},
-	"cluster_policies": sweepListed("/api/2.0/policies/clusters/list", "policies", "name", "policy_id", func(id string) []string {
-		return []string{"cluster-policies", "delete", id}
-	}),
-	"instance_pools": sweepListed("/api/2.0/instance-pools/list", "instance_pools", "instance_pool_name", "instance_pool_id", func(id string) []string {
-		return []string{"instance-pools", "delete", id}
-	}),
-	"sql_warehouses": sweepListed("/api/2.0/sql/warehouses", "warehouses", "name", "id", func(id string) []string {
-		return []string{"warehouses", "delete", id}
-	}),
+	"catalogs": {
+		list:   listPaged("/api/2.1/unity-catalog/catalogs", "catalogs", "name", "name", nil),
+		remove: deleteForce("/api/2.1/unity-catalog/catalogs/"),
+	},
+	"secret_scopes": {
+		list:   listPaged("/api/2.0/secrets/scopes/list", "scopes", "name", "name", nil),
+		remove: postID("/api/2.0/secrets/scopes/delete", "scope", false),
+	},
+	BundleFilesType: {list: listBundleFiles, remove: removeWorkspacePath},
+}
+
+// CloudSkipped names, for each resource type without a sweeper, why. A config that has one doesn't
+// run on cloud (cloudSweepable).
+var CloudSkipped = map[string]string{
+	"alerts":                       "no sweeper yet",
+	"data_quality_monitors":        "no sweeper yet",
+	"database_catalogs":            "no sweeper yet",
+	"database_instances":           "no sweeper yet",
+	"external_locations":           "no sweeper yet",
+	"feature_specs":                "no sweeper yet",
+	"features":                     "no sweeper yet",
+	"genie_agents":                 "no sweeper yet",
+	"genie_spaces":                 "no sweeper yet",
+	"internal_immutable_snapshots": "an internal upload of the bundle's files that no config creates",
+	"job_runs":                     "no sweeper yet",
+	"materialization_sets":         "no sweeper yet",
+	"mcp_services":                 "no sweeper yet",
+	"model_provider_services":      "no sweeper yet",
+	"model_services":               "no sweeper yet",
+	"postgres_branches":            "no sweeper yet",
+	"postgres_catalogs":            "no sweeper yet",
+	"postgres_data_apis":           "no sweeper yet",
+	"postgres_databases":           "no sweeper yet",
+	"postgres_endpoints":           "no sweeper yet",
+	"postgres_projects":            "no sweeper yet",
+	"postgres_roles":               "no sweeper yet",
+	"postgres_snapshot_schedules":  "no sweeper yet",
+	"postgres_synced_tables":       "no sweeper yet",
+	"quality_monitors":             "no sweeper yet",
+	"secrets":                      "no sweeper yet",
+	"synced_database_tables":       "no sweeper yet",
+	"vector_search_endpoints":      "no sweeper yet",
+	"vector_search_indexes":        "no sweeper yet",
+	"zero_ops_agents":              "no sweeper yet",
 }
 
 // cloudSweepable reports whether every resource in the plan has a sweeper, and names the first
 // one that hasn't.
 func cloudSweepable(plan interruptedPlan) (bool, string) {
-	for key := range plan.Plan {
-		if t := resourceType(key); t != "" && cloudSweepers[t] == nil {
+	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
+		if t := resourceType(key); t != "" && cloudSweepers[t].list == nil {
 			return false, key
 		}
 	}
 	return true, ""
 }
 
-// sweepCloud deletes what the subtest may have left behind of the resources in reference. It
-// takes their names from the reference's state, with the subtest's unique name and the ids got
-// noted in place of the reference's: a name can hold another resource's id.
-func sweepCloud(v Variant, reference, got *end) {
-	var db map[string]struct {
-		State map[string]any `json:"state"`
+// CloudSweepable reports whether every resource the config plans has a cloud sweeper.
+func CloudSweepable(v Variant) bool {
+	ok, _ := cloudSweepable(decodeInterruptedPlan(v.T(), v.MustCLI("bundle", "plan", "-o", "json")))
+	return ok
+}
+
+// ForgetDeploy makes the next deploy of the variant's bundle start from nothing, as one that lost
+// both the local and the remote state.
+func ForgetDeploy(v Variant) {
+	clearBundleDir(v)
+	v.RenderConfig()
+	// Every config names its bundle test-bundle-$UNIQUE_NAME, and deploys to the default target.
+	v.MustCLI("workspace", "delete", "--recursive", "/Workspace/Users/"+v.CurrentUser()+"/.bundle/test-bundle-"+v.UniqueName()+"/default/state")
+}
+
+// SweepCounts is how many matching objects of each type a sweep found before it deleted and after.
+type SweepCounts struct {
+	Before map[string]int `json:"before"`
+	After  map[string]int `json:"after"`
+	// Leftovers are what the sweep still found after deleting, by type.
+	Leftovers map[string][]SweptObject `json:"leftovers,omitempty"`
+}
+
+// Sweep deletes the objects of types (of all of SweepOrder if nil, the bundle's files always)
+// whose name contains substr and satisfies match. Until each one is gone, up to wait, it lists
+// again and deletes what is still there: an app refuses a delete for up to 20 minutes after it
+// last changed state, and an app or pipeline delete finishes later. It returns what it found
+// before and after. With dryRun it only lists.
+func Sweep(ctx context.Context, api SweepAPI, types []string, substr string, match func(name string) bool, dryRun bool, wait time.Duration, logf func(string, ...any)) (SweepCounts, error) {
+	counts := SweepCounts{Before: map[string]int{}, After: map[string]int{}}
+	order := SweepOrder
+	if types != nil {
+		order = slices.DeleteFunc(slices.Clone(SweepOrder), func(t string) bool { return t != BundleFilesType && !slices.Contains(types, t) })
 	}
-	pairs := []string{reference.uniqueName, v.UniqueName()}
-	for key, id := range reference.ids {
-		if gotID := got.ids[key]; gotID != "" && len(id) >= 8 {
-			pairs = append(pairs, id, gotID)
+	deadline := time.Now().Add(wait)
+	for _, t := range order {
+		for attempt := 0; ; attempt++ {
+			found, err := listMatching(ctx, api, t, substr, match)
+			if err != nil {
+				return counts, err
+			}
+			if attempt == 0 {
+				counts.Before[t] = len(found)
+			}
+			counts.After[t] = len(found)
+			if len(found) == 0 || dryRun || time.Now().After(deadline) {
+				if len(found) > 0 {
+					if counts.Leftovers == nil {
+						counts.Leftovers = map[string][]SweptObject{}
+					}
+					counts.Leftovers[t] = found
+				}
+				if dryRun {
+					for _, o := range found {
+						logf("sweep: dry run: would delete %s %s %q", t, o.ID, o.Name)
+					}
+				}
+				break
+			}
+			if attempt > 0 {
+				time.Sleep(pollInterval)
+			}
+			for _, o := range found {
+				if attempt == 0 {
+					logf("sweep: delete %s %s %q", t, o.ID, o.Name)
+				}
+				// A delete of what is already gone fails; the next list decides.
+				if err := cloudSweepers[t].remove(ctx, api, o); err != nil {
+					logf("sweep: delete %s %s: %s", t, o.ID, err)
+				}
+			}
 		}
 	}
-	raw := strings.NewReplacer(pairs...).Replace(reference.state)
-	if err := json.Unmarshal([]byte(raw), &db); err != nil {
-		v.T().Errorf("sweep: invalid reference state: %s", err)
+	return counts, nil
+}
+
+// pollInterval is how long Sweep waits between lists of a type whose objects aren't gone yet.
+var pollInterval = 15 * time.Second
+
+func listMatching(ctx context.Context, api SweepAPI, t, substr string, match func(string) bool) ([]SweptObject, error) {
+	found, err := cloudSweepers[t].list(ctx, api, substr)
+	if err != nil {
+		return nil, fmt.Errorf("sweep: list %s: %w", t, err)
+	}
+	return slices.DeleteFunc(found, func(o SweptObject) bool { return !match(o.Name) }), nil
+}
+
+// sweepSubtest deletes what a cloud subtest may have left behind of the types in plan: whatever
+// has the subtest's unique name. A leftover fails the subtest.
+func sweepSubtest(v Variant, plan interruptedPlan) {
+	t := v.T()
+	var types []string
+	for key := range plan.Plan {
+		if rt := resourceType(key); rt != "" && !slices.Contains(types, rt) {
+			types = append(types, rt)
+		}
+	}
+	marker := v.UniqueName()
+	dryRun := os.Getenv(CloudDryRunEnv) != ""
+	// The subtest's context is canceled before its cleanups run.
+	counts, err := Sweep(context.Background(), CLIAPI{V: v}, types, marker, func(name string) bool { return strings.Contains(name, marker) }, dryRun, 30*time.Minute, t.Logf)
+	if err != nil {
+		t.Errorf("%s", err)
 		return
 	}
-	for key, entry := range db {
-		if sweep := cloudSweepers[resourceType(key)]; sweep != nil {
-			sweep(v, entry.State)
+	if dryRun {
+		return
+	}
+	for _, typ := range slices.Sorted(maps.Keys(counts.Leftovers)) {
+		t.Errorf("sweep: %d %s left after the sweep: %v", len(counts.Leftovers[typ]), typ, counts.Leftovers[typ])
+	}
+}
+
+// CountLimited returns how many objects of a limited type the workspace has, a cluster only when
+// not terminated: a terminated one stays listed for 30 days but runs nothing.
+func CountLimited(ctx context.Context, api SweepAPI, typ string) (int, error) {
+	if typ != "clusters" {
+		found, err := cloudSweepers[typ].list(ctx, api, "")
+		return len(found), err
+	}
+	n := 0
+	q := url.Values{}
+	for {
+		var page struct {
+			Clusters []struct {
+				State string `json:"state"`
+			} `json:"clusters"`
+			NextPageToken string `json:"next_page_token"`
 		}
+		if err := api.Do(ctx, "GET", "/api/2.1/clusters/list", q, nil, &page); err != nil {
+			return 0, err
+		}
+		for _, c := range page.Clusters {
+			if c.State != "TERMINATED" {
+				n++
+			}
+		}
+		if page.NextPageToken == "" {
+			return n, nil
+		}
+		q.Set("page_token", page.NextPageToken)
 	}
 }
 
@@ -117,48 +346,4 @@ func resourceType(key string) string {
 		return ""
 	}
 	return parts[1]
-}
-
-// sweepListed returns a sweeper for a type whose list endpoint returns every resource at once,
-// under listField, each with its name and id in nameField and idField.
-func sweepListed(listPath, listField, nameField, idField string, deleteArgs func(id string) []string) func(Variant, map[string]any) {
-	return func(v Variant, state map[string]any) {
-		// The response has other fields too, such as next_page_token.
-		var response map[string]json.RawMessage
-		var items []map[string]any
-		if !sweepGet(v, listPath, &response) || json.Unmarshal(response[listField], &items) != nil {
-			v.T().Logf("sweep: cannot list %s, so a leftover %s stays", listPath, str(state[nameField]))
-			return
-		}
-		for _, item := range items {
-			if str(item[nameField]) == str(state[nameField]) {
-				sweepCLI(v, deleteArgs(str(item[idField]))...)
-			}
-		}
-	}
-}
-
-func ucFullName(state map[string]any) string {
-	parts := []string{str(state["catalog_name"])}
-	if schema := str(state["schema_name"]); schema != "" {
-		parts = append(parts, schema)
-	}
-	return strings.Join(append(parts, str(state["name"])), ".")
-}
-
-func str(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
-// sweepGet reports whether the GET succeeded and decoded into out. A failed lookup of one resource
-// usually means it is gone.
-func sweepGet(v Variant, path string, out any) bool {
-	stdout, _, err := v.RunCLI("api", "get", path)
-	return err == nil && json.Unmarshal([]byte(stdout), out) == nil
-}
-
-// sweepCLI runs a delete. It fails when there is nothing left to delete, which is the usual case.
-func sweepCLI(v Variant, args ...string) {
-	_, _, _ = v.RunCLI(args...)
 }

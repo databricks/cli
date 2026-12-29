@@ -1,0 +1,153 @@
+package acceptance_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/acceptance/bundle/invariant"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/stretchr/testify/require"
+)
+
+// A by-hand cloud run of the invariant suites (INVARIANT_CLOUD_SUITES) runs in batches, one go test
+// each, and names everything it creates with a marker of the run, inv<run id>x, so that only its
+// objects are swept. The run id is the run's start in Unix seconds: the janitor tells an
+// abandoned run's leftovers by their age.
+const (
+	invariantCloudRunIDEnv = "INVARIANT_CLOUD_RUN_ID"
+	// invariantCloudRecordEnv names a file the batch writes its preflight counts and sweep counts to.
+	invariantCloudRecordEnv = "INVARIANT_CLOUD_RECORD"
+	// invariantCloudDryRunEnv makes the sweeps only list what they would delete, for a canary batch.
+	invariantCloudDryRunEnv = invariant.CloudDryRunEnv
+)
+
+var invariantCloudMarkerRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`inv([0-9]{10})x`) })
+
+// invariantCloudMarker returns the run's marker, or "" without a run id.
+func invariantCloudMarker(t *testing.T) string {
+	id := os.Getenv(invariantCloudRunIDEnv)
+	if id == "" {
+		return ""
+	}
+	require.Regexpf(t, `^[0-9]{10}$`, id, "%s must be the run's start in Unix seconds", invariantCloudRunIDEnv)
+	return "inv" + id + "x"
+}
+
+// sdkSweepAPI is invariant.SweepAPI through the SDK, for the sweeps of a whole batch.
+type sdkSweepAPI struct{ c *client.DatabricksClient }
+
+func newSDKSweepAPI(t *testing.T) sdkSweepAPI {
+	w, err := databricks.NewWorkspaceClient()
+	require.NoError(t, err)
+	c, err := client.New(w.Config)
+	require.NoError(t, err)
+	return sdkSweepAPI{c: c}
+}
+
+func (a sdkSweepAPI) Do(ctx context.Context, method, path string, query url.Values, body, out any) error {
+	params := map[string]any{}
+	for k, v := range query {
+		params[k] = v[0]
+	}
+	return a.c.Do(ctx, method, path, nil, params, body, out)
+}
+
+// limitedTypes are the types whose objects a workspace caps, with the count at which a batch
+// pauses: well under the cap, so a batch's own creations and what other users run fit. Apps are
+// capped at 100 per workspace.
+var limitedTypes = map[string]int{
+	"apps":                    60,
+	"model_serving_endpoints": 40,
+	"clusters":                100,
+	"sql_warehouses":          30,
+}
+
+// cloudBatchRecord is what a batch writes to INVARIANT_CLOUD_RECORD.
+type cloudBatchRecord struct {
+	Marker    string                 `json:"marker"`
+	DryRun    bool                   `json:"dry_run"`
+	Preflight map[string]int         `json:"preflight"`
+	Sweep     *invariant.SweepCounts `json:"sweep,omitempty"`
+	Error     string                 `json:"error,omitempty"`
+}
+
+// startCloudBatch checks that the limited types have room, and sweeps everything with the run's
+// marker when the batch ends. A leftover after that sweep fails the batch, which stops the run.
+func startCloudBatch(t *testing.T, marker string) {
+	api := newSDKSweepAPI(t)
+	dryRun := os.Getenv(invariantCloudDryRunEnv) != ""
+	record := cloudBatchRecord{Marker: marker, DryRun: dryRun, Preflight: map[string]int{}}
+	ctx := t.Context()
+	for _, typ := range slices.Sorted(maps.Keys(limitedTypes)) {
+		n, err := invariant.CountLimited(ctx, api, typ)
+		require.NoError(t, err)
+		record.Preflight[typ] = n
+		if n >= limitedTypes[typ] {
+			record.Error = fmt.Sprintf("PREFLIGHT: %d %s in the workspace, the batch pauses at %d", n, typ, limitedTypes[typ])
+			writeCloudRecord(t, record)
+			t.Fatal(record.Error)
+		}
+	}
+	t.Logf("preflight: %v", record.Preflight)
+	t.Cleanup(func() {
+		// t.Context() is canceled before the cleanups run.
+		counts, err := invariant.Sweep(context.Background(), api, nil, marker, func(name string) bool { return true }, dryRun, 40*time.Minute, t.Logf)
+		record.Sweep = &counts
+		if err != nil {
+			record.Error = err.Error()
+		} else if len(counts.Leftovers) > 0 && !dryRun {
+			record.Error = fmt.Sprintf("SWEEP: left after the sweep: %v", counts.Leftovers)
+		}
+		writeCloudRecord(t, record)
+		if record.Error != "" {
+			t.Error(record.Error)
+		}
+	})
+}
+
+func writeCloudRecord(t *testing.T, record cloudBatchRecord) {
+	path := os.Getenv(invariantCloudRecordEnv)
+	if path == "" {
+		return
+	}
+	raw, err := json.MarshalIndent(record, "", "  ")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, append(raw, '\n'), 0o644))
+}
+
+// TestInvariantCloudJanitor deletes what by-hand cloud runs left behind: objects whose marker
+// says their run started more than janitorAge ago. It runs only when asked, on cloud.
+func TestInvariantCloudJanitor(t *testing.T) {
+	if os.Getenv("CLOUD_ENV") == "" || os.Getenv("INVARIANT_CLOUD_JANITOR") == "" {
+		t.Skip("set CLOUD_ENV and INVARIANT_CLOUD_JANITOR to sweep old by-hand cloud runs")
+	}
+	const janitorAge = 6 * time.Hour
+	api := newSDKSweepAPI(t)
+	now := time.Now()
+	old := func(name string) bool {
+		m := invariantCloudMarkerRe().FindStringSubmatch(name)
+		if m == nil {
+			return false
+		}
+		started, err := strconv.ParseInt(m[1], 10, 64)
+		return err == nil && now.Sub(time.Unix(started, 0)) > janitorAge
+	}
+	dryRun := os.Getenv(invariantCloudDryRunEnv) != ""
+	counts, err := invariant.Sweep(t.Context(), api, nil, "inv", old, dryRun, 40*time.Minute, t.Logf)
+	require.NoError(t, err)
+	t.Logf("janitor: before %v, after %v", counts.Before, counts.After)
+	if !dryRun {
+		require.Empty(t, counts.Leftovers)
+	}
+}

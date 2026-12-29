@@ -9,25 +9,26 @@ import (
 // lets the first c.writes node writes through and fails the next write and every request after it.
 // Its ids are its own, so its events give the WAL and the local files at the cut.
 type cloudBackend struct {
-	second    func(v Variant)
-	reference *end
+	second func(v Variant)
+	// plan is the config's first plan: its types are what a cut may leave behind.
+	plan interruptedPlan
 }
 
 func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
 	t := v.T()
 	require.NotNil(t, v.RequestFaults(), "the crashed suites on cloud need a proxy")
-	if ok, key := cloudSweepable(decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))); !ok {
+	plan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
+	if ok, key := cloudSweepable(plan); !ok {
 		t.Skipf("on cloud, %s could be left behind: its type has no entry in cloudSweepers", key)
 	}
-	return &cloudBackend{second: second}
+	return &cloudBackend{second: second, plan: plan}
 }
 
 // options keeps a cloud run to two cuts of each node: each cut is a deploy, which takes minutes.
 func (b *cloudBackend) options() crashOptions { return crashOptions{sampleCuts: true} }
 
 // recorded destroys the reference: each cut deploys a bundle of its own.
-func (b *cloudBackend) recorded(v Variant, _ *timeline, reference *end) {
-	b.reference = reference
+func (b *cloudBackend) recorded(v Variant, _ *timeline, _ *end) {
 	destroy(v)
 }
 
@@ -36,7 +37,7 @@ func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 	useNewBundle(v)
 	got := newEnd(v)
 	// Cleanups run last first, so the sweep runs after the destroy, even one that failed.
-	t.Cleanup(func() { sweepCloud(v, b.reference, got) })
+	t.Cleanup(func() { sweepSubtest(v, b.plan) })
 	t.Cleanup(func() {
 		if !t.Failed() {
 			stdout, stderr, err := v.RunCLI("bundle", "destroy", "--auto-approve")
