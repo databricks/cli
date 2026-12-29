@@ -438,8 +438,8 @@ func removeFromForceSendFields(forceSendFieldsSlice reflect.Value, fieldName str
 		return // Field not found, nothing to remove
 	}
 
-	// Remove the field using slices.Delete
-	newFields := slices.Delete(fields, index, index+1)
+	// Remove it from a copy: a copy of the struct shares the backing array.
+	newFields := slices.Delete(slices.Clone(fields), index, index+1)
 	forceSendFieldsSlice.Set(reflect.ValueOf(newFields))
 }
 
