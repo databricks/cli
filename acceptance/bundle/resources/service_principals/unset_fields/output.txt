@@ -17,12 +17,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Remove application_id, active and entitlements from the config
 
->>> update_file.py databricks.yml "      application_id: [UUID]
-      active: false
-      entitlements:
-        - value: allow-cluster-create
-" ""
-
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
@@ -51,10 +45,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 === Clear the direct entitlements
 
->>> update_file.py databricks.yml "      display_name: test-sp
-" "      display_name: test-sp
-      entitlements: []
-"
+>>> update_file.py databricks.yml '#ADD_EMPTY_ENTITLEMENTS#' ''
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...

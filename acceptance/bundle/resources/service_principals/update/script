@@ -12,8 +12,7 @@ rm -f "$OUT_REQUESTS"
 
 title "Update active and entitlements in place"
 trace update_file.py databricks.yml "value: workspace-access" "value: allow-cluster-create"
-trace update_file.py databricks.yml "      display_name: test-sp" "      display_name: test-sp
-      active: false"
+trace update_file.py databricks.yml '#ADD_INACTIVE#' ''
 trace $CLI bundle deploy
 
 title "The update is one PATCH of the managed attributes, with no delete or create"

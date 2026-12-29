@@ -53,9 +53,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === Add an account group grant
 
->>> update_file.py databricks.yml '          user_name: ${workspace.current_user.userName}' '          user_name: ${workspace.current_user.userName}
-        - level: CAN_USE
-          group_name: team'
+>>> update_file.py databricks.yml '#ADD_GROUP_GRANT#' ''
 
 >>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle plan
 Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
@@ -93,8 +91,7 @@ Resources: 2 created, 1 changed, 0 deleted, 1 unchanged
 
 === Change the application ID
 
->>> update_file.py databricks.yml '      display_name: test-principal-roles' '      display_name: test-principal-roles
-      application_id: [FIXED_APP_ID]'
+>>> update_file.py databricks.yml '#ADD_FIXED_APP_ID#' ''
 
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...

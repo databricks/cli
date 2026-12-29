@@ -5,10 +5,11 @@ resources:
   service_principals:
     sp1:
       display_name: test-sp
-      application_id: 11111111-1111-1111-1111-111111111111
-      active: false
-      entitlements:
-        - value: allow-cluster-create
+      #ADD_EMPTY_ENTITLEMENTS#entitlements: []
+      application_id: 11111111-1111-1111-1111-111111111111 # REMOVE_UNSET_FIELDS
+      active: false # REMOVE_UNSET_FIELDS
+      entitlements: # REMOVE_UNSET_FIELDS
+        - value: allow-cluster-create # REMOVE_UNSET_FIELDS
 
     # An empty list is managed and suppresses workspace defaults.
     sp2:

@@ -4,6 +4,7 @@ exclude:
   - acceptance/bundle/artifacts/nil_artifacts/databricks.yml # https://github.com/google/yamlfmt/issues/253
   - bundle/direct/dresources/apitypes.yml # remove comments
   - acceptance/bundle/resources/permissions/jobs/update/databricks.yml # comment indentation is significant: it is uncommented into a top-level permissions: [] key
+  - acceptance/bundle/resources/service_principals/permissions/databricks.yml # comment indentation is significant: commented sequence entries are uncommented in place
 formatter:
   type: basic
   retain_line_breaks_single: true

@@ -29,6 +29,6 @@ trace $CLI jobs get "$JOB_ID" | jq -r .settings.run_as.service_principal_name
 # The destroy output is not recorded here: the approval text is pinned by destroy_approval.
 title "Destroy deletes the job before the principal"
 rm -f "$OUT_REQUESTS"
-$CLI bundle destroy --auto-approve >/dev/null 2>&1
+$CLI bundle destroy --auto-approve > LOG.destroy 2>&1
 trace print_requests.py //jobs/delete //scim/v2/ServicePrincipals
 trace musterr $CLI service-principals-v2 get "$OLD_ID" 2>/dev/null

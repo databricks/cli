@@ -11,7 +11,7 @@ trace $CLI bundle deploy
 SP_ID=$(read_id.py sp1)
 APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
 add_repl "$APP_ID" APP_ID
-DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
+DIR_ID=$(print_requests.py --keep --oneline --method PUT //permissions/directories | jq -r '.path | split("/")[-1]' | head -1)
 add_repl "$DIR_ID" DIR_ID
 trace print_requests.py //permissions/directories
 

@@ -29,7 +29,7 @@ musterr $CLI bundle deploy --auto-approve > LOG.recreate 2>&1
 cat LOG.recreate | contains.py "Recreated service_principals.sp1" "cannot create resources.jobs.failing_job" >/dev/null
 trace folder_acls
 
-$CLI bundle destroy --auto-approve >/dev/null 2>&1
+$CLI bundle destroy --auto-approve > LOG.destroy 2>&1
 rm -f "$OUT_REQUESTS"
 title "A failed grant is reported alongside the failed job"
 fault.py "PUT /api/2.0/permissions/directories/*" 400 1 1 PERMISSION_DENIED
@@ -37,7 +37,7 @@ musterr $CLI bundle deploy > LOG.grant 2>&1
 cat LOG.grant | contains.py "cannot create resources.jobs.failing_job" "cannot grant the bundle folder to service principals defined in this bundle" >/dev/null
 echo "Both errors were reported"
 
-$CLI bundle destroy --auto-approve >/dev/null 2>&1
+$CLI bundle destroy --auto-approve > LOG.destroy2 2>&1
 rm -f "$OUT_REQUESTS"
 title "A failed principal create reports only its create error"
 fault.py "POST /api/2.0/preview/scim/v2/ServicePrincipals" 400 0 1 INVALID_PARAMETER_VALUE

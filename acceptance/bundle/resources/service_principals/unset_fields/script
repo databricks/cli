@@ -14,11 +14,8 @@ trace $CLI service-principals-v2 get "$SP2_ID" | jq '[.entitlements[]?.value]'
 
 # The bundle stops setting the three fields. The principal keeps its values and is not planned for a change.
 title "Remove application_id, active and entitlements from the config"
-trace update_file.py databricks.yml "      application_id: 11111111-1111-1111-1111-111111111111
-      active: false
-      entitlements:
-        - value: allow-cluster-create
-" ""
+grep -v REMOVE_UNSET_FIELDS databricks.yml > .databricks/without-unset-fields.yml
+cp .databricks/without-unset-fields.yml databricks.yml
 
 trace $CLI bundle plan
 
@@ -32,10 +29,7 @@ title "The principal keeps its application ID, active flag and entitlements"
 trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName, active: (.active // false), applicationId, entitlements}'
 
 title "Clear the direct entitlements"
-trace update_file.py databricks.yml "      display_name: test-sp
-" "      display_name: test-sp
-      entitlements: []
-"
+trace update_file.py databricks.yml '#ADD_EMPTY_ENTITLEMENTS#' ''
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 trace print_requests.py //scim/v2/ServicePrincipals

@@ -10,8 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml "value: workspace-access" "value: allow-cluster-create"
 
->>> update_file.py databricks.yml "      display_name: test-sp" "      display_name: test-sp
-      active: false"
+>>> update_file.py databricks.yml '#ADD_INACTIVE#' ''
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
