@@ -1,0 +1,14 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "Deploy an endpoint without a config"
+trace $CLI bundle deploy
+
+title "Add a config without auto_capture_config, the only block in it with immutable fields"
+trace update_file.py databricks.yml "#ADD_CONFIG#" ""
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | plan_filter.py --no-skipped resources.model_serving_endpoints.my_endpoint
