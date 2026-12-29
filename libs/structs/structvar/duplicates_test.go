@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,11 +37,13 @@ func TestDuplicateKeyWarnings(t *testing.T) {
 	assert.Equal(t, `duplicate key "a" (first defined at line 1, column 1); the last value is used`, diags[0].Summary)
 	assert.Equal(t, []diag.Location{{File: "file.yml", Line: 3, Column: 1}}, diags[0].Locations)
 
-	// The last value is used.
+	// The last value is used, with its location. A typed map has no key order, so the
+	// position of the key is not checked.
 	var v any
-	_, _, err := structvar.DecodeYAML("file.yml", strings.NewReader(input), &v)
+	sv, _, err := structvar.DecodeYAML("file.yml", strings.NewReader(input), &v)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"a": 3, "b": 2}, v)
+	assert.Equal(t, []diag.Location{{File: "file.yml", Line: 3, Column: 6}}, sv.Locations.Exact(structpath.MustParsePath("a")))
 }
 
 func TestDuplicateKeyQuotedInFlowMapping(t *testing.T) {
@@ -51,7 +54,10 @@ func TestDuplicateKeyQuotedInFlowMapping(t *testing.T) {
 
 func TestDuplicateKeyIgnoresIntKeys(t *testing.T) {
 	// 1 and "1" are different keys to YAML; the int key is rejected when the file loads.
-	assert.Empty(t, duplicateKeyWarnings(t, "1: a\n\"1\": b\n"))
+	node, err := structvar.ParseYAML(strings.NewReader("1: a\n\"1\": b\n"))
+	require.NoError(t, err)
+	assert.ErrorContains(t, structvar.ValidateYAMLNode("file.yml", node), "invalid key tag: !!int")
+	assert.Empty(t, structvar.DuplicateKeyWarnings("file.yml", node))
 }
 
 func TestDuplicateKeyWarningsKeptOnError(t *testing.T) {
