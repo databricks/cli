@@ -198,6 +198,13 @@ func checkPythonDevelopmentFalse(
 		`To run this pipeline in production, set "presets.pipelines_development: false" on the target.`)
 }
 
+// A list that several files define is merged by the key of its elements: the definitions of one key
+// are one element. Job tasks are kept in the order of their keys.
+//spec:merge resources.jobs.*.job_clusters job_cluster_key
+//spec:merge resources.jobs.*.parameters name
+//spec:merge resources.jobs.*.tasks task_key sorted
+//spec:merge resources.pipelines.*.clusters label lowercase
+
 // The CLI sets these fields itself: a value in the configuration is an error. The deployment
 // blocks come from the CLI, and etags and the idempotency token from the state of the deployment.
 //spec:reject resources.{dashboards.*.etag, genie_spaces.*.etag, jobs.*.deployment.deployment_id, jobs.*.deployment.version_id, pipelines.*.deployment.deployment_id, pipelines.*.deployment.version_id, job_runs.*.idempotency_token, internal_immutable_snapshots}

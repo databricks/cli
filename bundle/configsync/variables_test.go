@@ -10,7 +10,6 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
-	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -628,7 +627,7 @@ func syncTaskChanges(t *testing.T, yamlContent, target string, changes Changes, 
 		mutator.SetVariables(),
 		mutator.ResolveVariableReferencesWithoutResources(),
 		mutator.ResolveVariableReferencesOnlyResources(),
-		resourcemutator.MergeJobTasks(),
+		bundle.RulesStep("rules.Merges", rules.Merges),
 	}, mutators...)...)
 	require.False(t, logdiag.HasError(ctx))
 

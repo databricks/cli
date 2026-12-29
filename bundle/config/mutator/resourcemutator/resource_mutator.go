@@ -80,22 +80,6 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Rejects a set listing two materialized features with the same member key
 		NormalizeMaterializationSetMaterializedFeatureMembers(),
 
-		// Reads (dynamic): resources.jobs.*.job_clusters (reads job clusters to merge)
-		// Updates (dynamic): resources.jobs.*.job_clusters (merges job clusters with the same job_cluster_key)
-		MergeJobClusters(),
-
-		// Reads (dynamic): resources.jobs.*.parameters (reads job parameters to merge)
-		// Updates (dynamic): resources.jobs.*.parameters (merges job parameters with the same name)
-		MergeJobParameters(),
-
-		// Reads (dynamic): resources.jobs.*.tasks (reads job tasks to merge)
-		// Updates (dynamic): resources.jobs.*.tasks (merges job tasks with the same task_key)
-		MergeJobTasks(),
-
-		// Reads (dynamic): resources.pipelines.*.clusters (reads pipeline clusters to merge)
-		// Updates (dynamic): resources.pipelines.*.clusters (merges pipeline clusters with the same label)
-		MergePipelineClusters(),
-
 		// Reads (dynamic): resources.apps.*.resources (reads app resources to merge)
 		// Updates (dynamic): resources.apps.*.resources (merges app resources with the same name)
 		MergeApps(),

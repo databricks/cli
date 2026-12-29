@@ -42,10 +42,7 @@ func loadTargetWithDiags(t *testing.T, path, env string) (*bundle.Bundle, diag.D
 
 	diags = diags.Extend(bundle.ApplySeq(ctx, b,
 		bundle.RulesStep("rules.Sync", rules.Sync),
-		resourcemutator.MergeJobClusters(),
-		resourcemutator.MergeJobParameters(),
-		resourcemutator.MergeJobTasks(),
-		resourcemutator.MergePipelineClusters(),
+		bundle.RulesStep("rules.Merges", rules.Merges),
 		resourcemutator.MergeApps(),
 		bundle.RulesStep("rules.NormalizeResources", rules.NormalizeResources),
 	))
