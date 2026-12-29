@@ -138,15 +138,17 @@ var trailingBracketsRegex = sync.OnceValue(func() *regexp.Regexp {
 
 // isRequirement reports whether pip reads dep as a requirement rather than a local file.
 // A ";" starts an environment marker only when a marker follows, with no "/", "\", "*" or "["
-// outside its quoted strings; otherwise it is part of a path or glob (dir;x/pkg-*), and a
-// requirement can't contain it. A direct reference
+// outside its quoted strings and the whole value doesn't name a library or archive file;
+// otherwise it is part of a path or glob (dir;x/pkg-*, dist;'v2'.tar.gz), and a requirement
+// can't contain it. A direct reference
 // ("name @ URL") is a requirement wherever the URL points. A value that names a library or
 // archive file, with or without a bracket group after it, is a file. Anything else is a
 // requirement if it parses as one; paths and globs with "/", "*" or a leading "." don't.
 func isRequirement(dep string) bool {
 	spec := dep
 	if before, marker, ok := strings.Cut(dep, ";"); ok {
-		if !markerRegex().MatchString(marker) || strings.ContainsAny(quotedStringRegex().ReplaceAllString(marker, ""), `/\*[`) {
+		if !markerRegex().MatchString(marker) || strings.ContainsAny(quotedStringRegex().ReplaceAllString(marker, ""), `/\*[`) ||
+			hasLibraryFileExtension(trailingBracketsRegex().ReplaceAllString(dep, "")) {
 			return false
 		}
 		spec = strings.TrimSpace(before)
