@@ -1,0 +1,13 @@
+
+>>> [CLI] bundle validate
+Name: empty-dependencies
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/empty-dependencies/default
+
+Validation OK!
+
+=== Plan and deploy with the empty task libraries
+
+=== Plan with only the empty environment dependencies
