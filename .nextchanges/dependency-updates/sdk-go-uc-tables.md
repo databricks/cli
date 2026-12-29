@@ -1,1 +1,1 @@
-* Add `github.com/databricks/sdk-go/uc/catalogs`, `uc/functions` and `uc/schemas` v0.13.0, `uc/grants`, `uc/registeredmodels`, `uc/systemschemas` and `uc/workspacebindings` v0.12.0, and `uc/tables` v0.17.0. ([#9362](https://github.com/databricks/cli/pull/9362))
+* Add `github.com/databricks/sdk-go/uc/catalogs`, `uc/functions` and `uc/schemas` v0.14.0, `uc/grants`, `uc/registeredmodels`, `uc/systemschemas` and `uc/workspacebindings` v0.13.0, and `uc/tables` v0.18.0. ([#9362](https://github.com/databricks/cli/pull/9362), [#9585](https://github.com/databricks/cli/pull/9585))
