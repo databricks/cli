@@ -9,6 +9,8 @@ index_name=$(read_id.py my_index)
 for QUIET in normal q qq; do
     if [ "$QUIET" != "normal" ]; then
         title "Bind the surviving index again for -$QUIET"
+        # Render the template again to bring back the index lines that grep -v drops below: restoring them in
+        # place on each pass would need a second copy of the block.
         envsubst < databricks.yml.tmpl > databricks.yml
         trace $CLI bundle deployment bind my_index "$index_name" --auto-approve
     fi
