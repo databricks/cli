@@ -85,7 +85,7 @@ func typeAt(t reflect.Type, path []pathComponent) reflect.Type {
 		}
 		switch {
 		case c.isKey && t.Kind() == reflect.Struct:
-			index, ok := structinfo.StructOf(t).Fields[c.key]
+			index, ok := structinfo.StructOf(t).Index(c.key)
 			if !ok {
 				return nil
 			}

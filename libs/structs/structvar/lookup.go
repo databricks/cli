@@ -135,8 +135,8 @@ func fillMissing(v any, t reflect.Type, seen []reflect.Type) any {
 		}
 		seen = append(seen, t)
 		info := structinfo.StructOf(t)
-		for _, k := range info.FieldNames {
-			ft := t.FieldByIndex(info.Fields[k]).Type
+		for _, f := range info.List {
+			k, ft := f.Key, t.FieldByIndex(f.Index).Type
 			if c, ok := m[k]; ok {
 				m[k] = fillMissing(c, ft, seen)
 				continue
@@ -222,7 +222,7 @@ func structType(x View) (reflect.Type, bool) {
 // that type is given a zero value when it is not set (see convert.IncludeMissingFields).
 func fillableFieldType(t reflect.Type, k string) (reflect.Type, bool) {
 	info := structinfo.StructOf(t)
-	index, ok := info.Fields[k]
+	index, ok := info.Index(k)
 	if !ok {
 		return nil, false
 	}
@@ -270,7 +270,8 @@ func lookupKeys(x View) []string {
 		keys = append(keys, k)
 	}
 	if t, ok := structType(x); ok {
-		for _, k := range structinfo.StructOf(t).FieldNames {
+		for _, f := range structinfo.StructOf(t).List {
+			k := f.Key
 			if _, ok := fillableFieldType(t, k); ok && !slices.Contains(keys, k) {
 				keys = append(keys, k)
 			}
