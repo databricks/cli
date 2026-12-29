@@ -23,10 +23,12 @@ for output in text json; do
             cat LOG.stdout
         fi
         wait "$driver"
-    ) > LOG.$output 9>&1 &
+    ) > LOG.$output 2>&1 9>&2 &
     pids+=($!)
 done
+status=0
 for pid in "${pids[@]}"; do
-    wait "$pid"
+    wait "$pid" || status=$?
 done
 cat LOG.text LOG.json
+exit "$status"
