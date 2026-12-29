@@ -7,14 +7,14 @@ account budget-policy create: modular
 account budget-policy delete: modular
 account budget-policy get: modular
 account budget-policy list: modular
-account budget-policy update: classic-only: path parameter policy_id is policy.policy_id in sdk-go
-account budgets create: classic-only: path parameter account_id is budget.account_id in sdk-go
+account budget-policy update: modular
+account budgets create: modular
 account budgets delete: modular
 account budgets get-budget-spend-status: modular
 account budgets get: modular
 account budgets list-budget-spend-statuses: modular
 account budgets list: modular
-account budgets update: classic-only: path parameter account_id is budget.account_id in sdk-go
+account budgets update: modular
 account credentials create: modular
 account credentials delete: modular
 account credentials get: modular
@@ -24,7 +24,7 @@ account custom-app-integration delete: modular
 account custom-app-integration get: modular
 account custom-app-integration list: modular
 account custom-app-integration update: modular
-account disaster-recovery create-failover-group: classic-only: positional argument regions: request field regions has type non-scalar in the classic SDK and array in sdk-go
+account disaster-recovery create-failover-group: modular
 account disaster-recovery create-stable-url: modular
 account disaster-recovery delete-failover-group: modular
 account disaster-recovery delete-stable-url: modular
@@ -33,7 +33,8 @@ account disaster-recovery get-failover-group: modular
 account disaster-recovery get-stable-url: modular
 account disaster-recovery list-failover-groups: modular
 account disaster-recovery list-stable-urls: modular
-account disaster-recovery update-failover-group: classic-only: path parameter name is failover_group.name in sdk-go
+account disaster-recovery refresh-asset-replication-config: modular
+account disaster-recovery update-failover-group: classic-only: path parameter name is failover_group.name in sdk-go, which flag --name also sets
 account encryption-keys create: modular
 account encryption-keys delete: modular
 account encryption-keys get: modular
@@ -98,15 +99,15 @@ account iam-v2 update-user: classic-only: no sdk-go method for PATCH /api/2.0/id
 account iam-v2 update-workspace-assignment-detail: classic-only: no sdk-go method for PATCH /api/2.0/identity/accounts/{}/workspaces/{}/workspace-assignment-details/{}
 account iam-v2 update-workspace-assignment: classic-only: no sdk-go method for PATCH /api/2.0/identity/{=accounts/*/workspaces/*/workspace-assignments/*}
 account ip-access-lists create: modular
-account ip-access-lists delete: classic-only: path parameter ip_access_list_id is list_id in sdk-go
-account ip-access-lists get: classic-only: path parameter ip_access_list_id is list_id in sdk-go
+account ip-access-lists delete: modular
+account ip-access-lists get: modular
 account ip-access-lists list: modular
-account ip-access-lists replace: classic-only: path parameter ip_access_list_id is list_id in sdk-go
-account ip-access-lists update: classic-only: path parameter ip_access_list_id is list_id in sdk-go
-account log-delivery create: classic-only: path parameter account_id is log_delivery_configuration.account_id in sdk-go
-account log-delivery get: classic-only: path parameter log_delivery_configuration_id is config_id in sdk-go
+account ip-access-lists replace: modular
+account ip-access-lists update: modular
+account log-delivery create: modular
+account log-delivery get: modular
 account log-delivery list: modular
-account log-delivery patch-status: classic-only: path parameter log_delivery_configuration_id is config_id in sdk-go
+account log-delivery patch-status: modular
 account metastore-assignments create: modular
 account metastore-assignments delete: modular
 account metastore-assignments get: modular
@@ -132,22 +133,22 @@ account network-policies delete-network-policy-rpc: modular
 account network-policies get-network-policy-rpc: modular
 account network-policies list-network-policies-rpc: modular
 account network-policies update-network-policy-rpc: modular
-account networks create: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
-account networks delete: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
-account networks get: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
+account networks create: modular
+account networks delete: modular
+account networks get: modular
 account networks list: classic-only: the override hook in overrides.go has no modular counterpart
 account o-auth-published-apps list: modular
 account private-access create: modular
 account private-access delete: modular
 account private-access get: modular
 account private-access list: classic-only: cli.json has no schema provisioning.PrivateAccessSettingsList for the response
-account private-access replace: classic-only: path parameter account_id is customer_facing_private_access_settings.account_id in sdk-go
-account private-network-gateways create-private-network-gateway: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+account private-access replace: modular
+account private-network-gateways create-private-network-gateway: modular
 account private-network-gateways delete-private-network-gateway: modular
 account private-network-gateways get-private-network-gateway-operation: modular
 account private-network-gateways get-private-network-gateway: modular
 account private-network-gateways list-private-network-gateways: modular
-account private-network-gateways update-private-network-gateway: classic-only: path parameter name is private_network_gateway.name in sdk-go
+account private-network-gateways update-private-network-gateway: classic-only: path parameter name is private_network_gateway.name in sdk-go, which flag --name also sets
 account published-app-integration create: modular
 account published-app-integration delete: modular
 account published-app-integration get: modular
@@ -158,9 +159,9 @@ account service-principal-federation-policy delete: modular
 account service-principal-federation-policy get: modular
 account service-principal-federation-policy list: modular
 account service-principal-federation-policy update: classic-only: request field update_mask has type string in the classic SDK and field_mask in sdk-go
-account service-principal-secrets create: classic-only: path parameter service_principal_id is service_principal in sdk-go
-account service-principal-secrets delete: classic-only: path parameter service_principal_id is service_principal in sdk-go
-account service-principal-secrets list: classic-only: path parameter service_principal_id is service_principal in sdk-go
+account service-principal-secrets create: classic-only: request field lifetime has type string in the classic SDK and duration in sdk-go
+account service-principal-secrets delete: modular
+account service-principal-secrets list: modular
 account service-principals-v2 create: modular
 account service-principals-v2 delete: modular
 account service-principals-v2 get: modular
@@ -195,10 +196,10 @@ account storage delete: modular
 account storage get: modular
 account storage list: classic-only: the override hook in overrides.go has no modular counterpart
 account storage-credentials create: modular
-account storage-credentials delete: classic-only: path parameter storage_credential_name is name_arg in sdk-go
-account storage-credentials get: classic-only: path parameter storage_credential_name is name_arg in sdk-go
+account storage-credentials delete: modular
+account storage-credentials get: modular
 account storage-credentials list: modular
-account storage-credentials update: classic-only: path parameter storage_credential_name is name_arg in sdk-go
+account storage-credentials update: modular
 account usage-dashboards create: modular
 account usage-dashboards get: modular
 account users-v2 create: modular
@@ -217,11 +218,11 @@ account workspace-assignment list: modular
 account workspace-assignment update: modular
 account workspace-network-configuration get-workspace-network-option-rpc: modular
 account workspace-network-configuration update-workspace-network-option-rpc: modular
-account workspaces create: classic-only: the command waits for a state, which the modular path doesn't do yet
+account workspaces create: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 account workspaces delete: modular
 account workspaces get: modular
 account workspaces list: classic-only: the override hook in overrides.go has no modular counterpart
-account workspaces update: classic-only: path parameter account_id is customer_facing_workspace.account_id in sdk-go
+account workspaces update: classic-only: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 agent-bricks cancel-optimize: modular
 agent-bricks create-custom-llm: modular
 agent-bricks delete-custom-llm: modular
@@ -259,10 +260,10 @@ agent-kit pop-session-item: modular
 agent-kit revoke-memory-store-permission: modular
 agent-kit revoke-session-store-permission: modular
 agent-kit search-memories: modular
-agent-kit update-memory-store: classic-only: path parameter name is managed_memory_store.name in sdk-go
-agent-kit update-memory: classic-only: path parameter name is managed_memory_entry.name in sdk-go
-agent-kit update-session-store: classic-only: path parameter name is session_store.name in sdk-go
-agent-kit update-session: classic-only: path parameter name is session.name in sdk-go
+agent-kit update-memory-store: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+agent-kit update-memory: classic-only: path parameter name is managed_memory_entry.name in sdk-go, which flag --name also sets
+agent-kit update-session-store: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+agent-kit update-session: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 ai-functions ai-classify: modular
 ai-functions ai-decide: modular
 ai-functions ai-extract: modular
@@ -277,10 +278,10 @@ ai-gateway create-model-provider-service: modular
 ai-gateway create-model-service: modular
 ai-gateway create-skill: modular
 ai-gateway delete-mcp-service-user-mapped-credential: modular
-ai-gateway delete-mcp-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway delete-model-provider-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway delete-model-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway delete-skill: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
+ai-gateway delete-mcp-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway delete-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway delete-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway delete-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
 ai-gateway finalize-skill: modular
 ai-gateway get-mcp-service-user-mapped-credential: modular
 ai-gateway get-mcp-service: modular
@@ -291,10 +292,10 @@ ai-gateway list-mcp-services: modular
 ai-gateway list-model-provider-services: modular
 ai-gateway list-model-services: modular
 ai-gateway list-skills: modular
-ai-gateway update-mcp-service: classic-only: path parameter name is mcp_service.name in sdk-go
-ai-gateway update-model-provider-service: classic-only: path parameter name is model_provider_service.name in sdk-go
-ai-gateway update-model-service: classic-only: path parameter name is model_service.name in sdk-go
-ai-gateway update-skill: classic-only: path parameter name is skill.name in sdk-go
+ai-gateway update-mcp-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway update-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway update-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway update-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
 ai-search create-endpoint: modular
 ai-search create-index: modular
 ai-search delete-endpoint: modular
@@ -303,11 +304,12 @@ ai-search get-endpoint: modular
 ai-search get-index: modular
 ai-search list-endpoints: modular
 ai-search list-indexes: modular
-ai-search query-index: classic-only: request field score_threshold has type float64 in the classic SDK and float32 in sdk-go
+ai-search metrics-endpoint: classic-only: flag --granularity is a duration, which the modular path doesn't parse yet
+ai-search query-index: classic-only: the items of request field query_vector are float32s in sdk-go, which round some values, such as 0.30000001 to 0.3, and refuse others, such as 1e39
 ai-search remove-data: modular
 ai-search scan-index: modular
 ai-search sync-index: modular
-ai-search update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go
+ai-search update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go, which flag --name also sets
 ai-search upsert-data: modular
 alerts create: modular
 alerts delete: modular
@@ -319,16 +321,16 @@ alerts-legacy delete: classic-only: no sdk-go method for DELETE /api/2.0/preview
 alerts-legacy get: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts/{}
 alerts-legacy list: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts
 alerts-legacy update: classic-only: no sdk-go method for PUT /api/2.0/preview/sql/alerts/{}
-alerts-v2 create-alert: classic-only: positional argument evaluation: request field evaluation has type non-scalar in the classic SDK and object in sdk-go
+alerts-v2 create-alert: modular
 alerts-v2 get-alert: modular
 alerts-v2 list-alerts: modular
 alerts-v2 trash-alert: modular
-alerts-v2 update-alert: classic-only: path parameter id is alert.id in sdk-go
-apps create-space: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+alerts-v2 update-alert: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+apps create-space: modular
 apps create-update: classic-only: the override hook in overrides.go has no modular counterpart
 apps create: classic-only: the override hook in overrides.go has no modular counterpart
 apps delete-app-thumbnail: modular
-apps delete-space: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+apps delete-space: modular
 apps delete: classic-only: the override hook in overrides.go has no modular counterpart
 apps deploy: classic-only: the override hook in overrides.go has no modular counterpart
 apps get-app-deployment-scan-finding: modular
@@ -343,19 +345,20 @@ apps list-app-deployment-scan-findings: modular
 apps list-deployments: classic-only: the override hook in overrides.go has no modular counterpart
 apps list-spaces: modular
 apps list: classic-only: the override hook in overrides.go has no modular counterpart
+apps rollback: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 apps set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/apps/{}
 apps start: classic-only: the override hook in overrides.go has no modular counterpart
 apps stop: classic-only: the override hook in overrides.go has no modular counterpart
-apps update-app-deployment-scan-finding: classic-only: path parameter name is app_deployment_scan_finding.name in sdk-go
+apps update-app-deployment-scan-finding: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 apps update-app-thumbnail: modular
 apps update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/apps/{}
-apps update-space: classic-only: path parameter name is space.name in sdk-go
+apps update-space: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 apps update: classic-only: the override hook in git_flags.go has no modular counterpart
-apps-settings create-custom-template: classic-only: positional argument manifest: request field manifest has type non-scalar in the classic SDK and object in sdk-go
+apps-settings create-custom-template: modular
 apps-settings delete-custom-template: modular
 apps-settings get-custom-template: modular
 apps-settings list-custom-templates: modular
-apps-settings update-custom-template: classic-only: path parameter name is template.name in sdk-go
+apps-settings update-custom-template: modular
 artifact-allowlists get: modular
 artifact-allowlists update: modular
 assume-group create-restricted-sharing-group: modular
@@ -378,28 +381,28 @@ bundle-deployments list-resources: classic-only: no sdk-go method for GET /api/2
 bundle-deployments list-versions: classic-only: no sdk-go method for GET /api/2.0/bundle/{=deployments/*}/versions
 bundle-deployments update-deployment: classic-only: no sdk-go method for PATCH /api/2.0/bundle/{=deployments/*}
 bundle-deployments update-operation: classic-only: no sdk-go method for PATCH /api/2.0/bundle/{=deployments/*/versions/*/operations/*}
-catalogs create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
-catalogs delete: classic-only: path parameter name is name_arg in sdk-go
-catalogs get: classic-only: path parameter name is name_arg in sdk-go
+catalogs create: modular
+catalogs delete: modular
+catalogs get: modular
 catalogs list: classic-only: the override hook in overrides.go has no modular counterpart
-catalogs update: classic-only: path parameter name is name_arg in sdk-go
+catalogs update: classic-only: request field enable_predictive_optimization has type enum in the classic SDK and string in sdk-go
 clean-room-asset-revisions get: modular
 clean-room-asset-revisions list: modular
 clean-room-assets create-clean-room-asset-review: modular
-clean-room-assets create: classic-only: path parameter clean_room_name is asset.clean_room_name in sdk-go
+clean-room-assets create: classic-only: path parameter clean_room_name is asset.clean_room_name in sdk-go, which flag --clean-room-name also sets
 clean-room-assets delete: modular
 clean-room-assets get: modular
 clean-room-assets list: modular
-clean-room-assets update: classic-only: path parameter asset_type is asset.asset_type in sdk-go
-clean-room-auto-approval-rules create: classic-only: path parameter clean_room_name is auto_approval_rule.clean_room_name in sdk-go
+clean-room-assets update: modular
+clean-room-auto-approval-rules create: modular
 clean-room-auto-approval-rules delete: modular
 clean-room-auto-approval-rules get: modular
 clean-room-auto-approval-rules list: modular
-clean-room-auto-approval-rules update: classic-only: path parameter clean_room_name is auto_approval_rule.clean_room_name in sdk-go
+clean-room-auto-approval-rules update: classic-only: flag --author-collaborator-alias sets a member of a oneof
 clean-room-task-runs list-clean-room-task-runs-handler: modular
 clean-room-task-runs list: modular
 clean-rooms create-output-catalog: modular
-clean-rooms create: classic-only: the command waits for a state, which the modular path doesn't do yet
+clean-rooms create: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 clean-rooms delete: modular
 clean-rooms get: modular
 clean-rooms list: modular
@@ -414,9 +417,9 @@ cluster-policies list: modular
 cluster-policies set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/cluster-policies/{}
 cluster-policies update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/cluster-policies/{}
 clusters change-owner: modular
-clusters create: classic-only: the command waits for a state, which the modular path doesn't do yet
-clusters delete: classic-only: the command waits for a state, which the modular path doesn't do yet
-clusters edit: classic-only: the command waits for a state, which the modular path doesn't do yet
+clusters create: classic-only: flag --num-workers sets a member of a oneof
+clusters delete: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
+clusters edit: classic-only: flag --num-workers sets a member of a oneof
 clusters events: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/clusters/{}/permissionLevels
 clusters get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/clusters/{}
@@ -426,14 +429,14 @@ clusters list-zones: modular
 clusters list: classic-only: the override hook in overrides.go has no modular counterpart
 clusters permanent-delete: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters pin: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
-clusters resize: classic-only: the command waits for a state, which the modular path doesn't do yet
-clusters restart: classic-only: the command waits for a state, which the modular path doesn't do yet
+clusters resize: classic-only: flag --num-workers sets a member of a oneof
+clusters restart: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/clusters/{}
 clusters spark-versions: classic-only: the override hook in overrides.go has no modular counterpart
-clusters start: classic-only: the command waits for a state, which the modular path doesn't do yet
+clusters start: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters unpin: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/clusters/{}
-clusters update: classic-only: the command waits for a state, which the modular path doesn't do yet
+clusters update: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 compute-migrations approve-migration-execution: modular
 compute-migrations approve-migration-translation: modular
 compute-migrations cancel-migration: modular
@@ -444,10 +447,10 @@ compute-migrations list: modular
 compute-migrations reject-migration-execution: modular
 compute-migrations reject-migration-translation: modular
 connections create: modular
-connections delete: classic-only: path parameter name is name_arg in sdk-go
-connections get: classic-only: path parameter name is name_arg in sdk-go
+connections delete: modular
+connections get: modular
 connections list: modular
-connections update: classic-only: path parameter name is name_arg in sdk-go
+connections update: modular
 consumer-fulfillments get: modular
 consumer-fulfillments list: modular
 consumer-installations create: modular
@@ -456,9 +459,9 @@ consumer-installations list-listing-installations: modular
 consumer-installations list: modular
 consumer-installations update: modular
 consumer-listings batch-get: modular
-consumer-listings get: classic-only: the ListingSummaryNameToIdMap prompt reads summary.name from a nested message, which the modular path doesn't do yet
+consumer-listings get: modular
 consumer-listings list: modular
-consumer-listings search: classic-only: the ListingSummaryNameToIdMap prompt reads summary.name from a nested message, which the modular path doesn't do yet
+consumer-listings search: modular
 consumer-personalization-requests create: modular
 consumer-personalization-requests get: modular
 consumer-personalization-requests list: modular
@@ -486,10 +489,10 @@ data-classification create-catalog-config: modular
 data-classification delete-catalog-config: modular
 data-classification get-catalog-config: modular
 data-classification rescan-catalog: modular
-data-classification update-catalog-config: classic-only: path parameter name is catalog_config.name in sdk-go
+data-classification update-catalog-config: classic-only: path parameter name is catalog_config.name in sdk-go, which flag --name also sets
 data-quality cancel-refresh: modular
 data-quality create-monitor: modular
-data-quality create-refresh: classic-only: path parameter object_type is refresh.object_type in sdk-go
+data-quality create-refresh: modular
 data-quality delete-monitor: modular
 data-quality delete-refresh: modular
 data-quality get-monitor: modular
@@ -501,7 +504,7 @@ data-quality update-refresh: classic-only: positional argument update_mask: requ
 data-sources list: classic-only: no sdk-go method for GET /api/2.0/preview/sql/data_sources
 database create-database-catalog: modular
 database create-database-instance-role: modular
-database create-database-instance: classic-only: the command waits for a state, which the modular path doesn't do yet
+database create-database-instance: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 database create-database-table: modular
 database create-synced-database-table: modular
 database delete-database-catalog: modular
@@ -520,31 +523,31 @@ database list-database-catalogs: modular
 database list-database-instance-roles: modular
 database list-database-instances: modular
 database list-synced-database-tables: modular
-database update-database-catalog: classic-only: path parameter name is database_catalog.name in sdk-go
-database update-database-instance: classic-only: path parameter name is database_instance.name in sdk-go
-database update-synced-database-table: classic-only: path parameter name is synced_table.name in sdk-go
+database update-database-catalog: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+database update-database-instance: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+database update-synced-database-table: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 domains create-domain: modular
 domains delete-domain: modular
 domains get-domain: modular
 domains list-domains: modular
-domains update-domain: classic-only: path parameter name is domain.name in sdk-go
+domains update-domain: classic-only: path parameter name is domain.name in sdk-go, which flag --name also sets
 entity-tag-assignments create: modular
 entity-tag-assignments delete: modular
 entity-tag-assignments get: modular
 entity-tag-assignments list: modular
-entity-tag-assignments update: classic-only: path parameter entity_type is tag_assignment.entity_type in sdk-go
-environments create-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+entity-tag-assignments update: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+environments create-workspace-base-environment: modular
 environments delete-workspace-base-environment: modular
 environments get-default-workspace-base-environment: modular
 environments get-operation: modular
 environments get-workspace-base-environment: modular
 environments list-workspace-base-environments: modular
-environments refresh-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-environments update-default-workspace-base-environment: classic-only: path parameter name is default_workspace_base_environment.name in sdk-go
-environments update-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+environments refresh-workspace-base-environment: modular
+environments update-default-workspace-base-environment: classic-only: path parameter name is default_workspace_base_environment.name in sdk-go, which flag --name also sets
+environments update-workspace-base-environment: modular
 experiments cancel-issue-detection-run: modular
 experiments create-experiment: modular
-experiments create-issue: classic-only: flag --last-seen-time is a timestamp, which the modular path doesn't parse yet
+experiments create-issue: modular
 experiments create-logged-model: modular
 experiments create-run: modular
 experiments delete-experiment: modular
@@ -586,35 +589,35 @@ experiments set-logged-model-tags: modular
 experiments set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/experiments/{}
 experiments set-tag: modular
 experiments update-experiment: modular
-experiments update-issue: classic-only: path parameter name is issue.name in sdk-go
+experiments update-issue: classic-only: path parameter name is issue.name in sdk-go, which flag --name also sets
 experiments update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/experiments/{}
 experiments update-run: modular
-external-lineage create-external-lineage-relationship: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
+external-lineage create-external-lineage-relationship: modular
 external-lineage delete-external-lineage-relationship: modular
 external-lineage list-external-lineage-relationships: modular
 external-lineage update-external-lineage-relationship: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 external-locations create: modular
-external-locations delete: classic-only: path parameter name is name_arg in sdk-go
-external-locations get: classic-only: path parameter name is name_arg in sdk-go
+external-locations delete: modular
+external-locations get: modular
 external-locations list: classic-only: the override hook in overrides.go has no modular counterpart
-external-locations update: classic-only: path parameter name is name_arg in sdk-go
+external-locations update: modular
 external-metadata create-external-metadata: modular
 external-metadata delete-external-metadata: modular
 external-metadata get-external-metadata: modular
 external-metadata list-external-metadata: modular
-external-metadata update-external-metadata: classic-only: path parameter name is external_metadata.name in sdk-go
-feature-engineering backfill-features: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-feature-engineering cancel-operation: modular
+external-metadata update-external-metadata: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+feature-engineering backfill-features: modular
+feature-engineering cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
 feature-engineering create-feature-spec: modular
-feature-engineering create-feature: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
-feature-engineering create-kafka-config: classic-only: positional argument subscription_mode: request field subscription_mode has type non-scalar in the classic SDK and object in sdk-go
-feature-engineering create-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+feature-engineering create-feature: modular
+feature-engineering create-kafka-config: modular
+feature-engineering create-materialization-set: modular
 feature-engineering create-materialized-feature: modular
-feature-engineering create-stream: classic-only: positional argument source_config: request field source_config has type non-scalar in the classic SDK and object in sdk-go
+feature-engineering create-stream: modular
 feature-engineering delete-feature-spec: modular
 feature-engineering delete-feature: modular
 feature-engineering delete-kafka-config: modular
-feature-engineering delete-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+feature-engineering delete-materialization-set: modular
 feature-engineering delete-materialized-feature: modular
 feature-engineering delete-stream: modular
 feature-engineering get-feature-spec: modular
@@ -628,29 +631,29 @@ feature-engineering list-features: modular
 feature-engineering list-kafka-configs: modular
 feature-engineering list-materialized-features: modular
 feature-engineering list-streams: modular
-feature-engineering purge-feature-entities: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-feature-engineering trigger-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-feature-engineering update-feature: classic-only: path parameter full_name is feature.full_name in sdk-go
-feature-engineering update-kafka-config: classic-only: path parameter name is kafka_config.name in sdk-go
-feature-engineering update-materialization-set: classic-only: path parameter materialization_set_id is materialization_set.materialization_set_id in sdk-go
-feature-engineering update-materialized-feature: classic-only: path parameter materialized_feature_id is materialized_feature.materialized_feature_id in sdk-go
-feature-engineering update-stream: classic-only: path parameter name is stream.name in sdk-go
+feature-engineering purge-feature-entities: modular
+feature-engineering trigger-materialization-set: modular
+feature-engineering update-feature: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+feature-engineering update-kafka-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+feature-engineering update-materialization-set: classic-only: path parameter materialization_set_id is materialization_set.materialization_set_id in sdk-go, which flag --materialization-set-id also sets
+feature-engineering update-materialized-feature: classic-only: path parameter materialized_feature_id is materialized_feature.materialized_feature_id in sdk-go, which flag --materialized-feature-id also sets
+feature-engineering update-stream: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 feature-store create-online-store: modular
 feature-store delete-online-store: modular
 feature-store delete-online-table: modular
 feature-store get-online-store: modular
 feature-store list-online-stores: modular
 feature-store publish-table: modular
-feature-store update-online-store: classic-only: path parameter name is online_store.name in sdk-go
-forecasting create-experiment: classic-only: the command waits for a state, which the modular path doesn't do yet
+feature-store update-online-store: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+forecasting create-experiment: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 forecasting get-experiment: modular
 functions create: modular
-functions delete: classic-only: path parameter name is full_name_arg in sdk-go
-functions get: classic-only: path parameter name is full_name_arg in sdk-go
+functions delete: modular
+functions get: modular
 functions list: modular
-functions update: classic-only: path parameter name is full_name_arg in sdk-go
+functions update: modular
 genie create-message-comment: modular
-genie create-message: classic-only: the command waits for a state, which the modular path doesn't do yet
+genie create-message: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 genie create-space: modular
 genie delete-conversation-message: modular
 genie delete-conversation: modular
@@ -676,18 +679,18 @@ genie list-conversations: modular
 genie list-message-comments: modular
 genie list-spaces: modular
 genie send-message-feedback: modular
-genie start-conversation: classic-only: the command waits for a state, which the modular path doesn't do yet
+genie start-conversation: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 genie trash-space: modular
 genie update-space: modular
-genie-agents create-genie-agent: classic-only: positional argument definition: request field definition has type non-scalar in the classic SDK and object in sdk-go
+genie-agents create-genie-agent: modular
 genie-agents delete-genie-agent: modular
 genie-agents get-genie-agent: modular
 genie-agents list-genie-agents: modular
-genie-agents update-genie-agent: classic-only: path parameter name is genie_agent.name in sdk-go
+genie-agents update-genie-agent: classic-only: path parameter name is genie_agent.name in sdk-go, which flag --name also sets
 genie-migrate add-files: modular
-genie-migrate cancel-operation: modular
-genie-migrate convert-project-files: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-genie-migrate create: classic-only: positional argument project_config: request field project_config has type non-scalar in the classic SDK and object in sdk-go
+genie-migrate cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
+genie-migrate convert-project-files: modular
+genie-migrate create: modular
 genie-migrate delete: modular
 genie-migrate get-file: modular
 genie-migrate get-operation: modular
@@ -697,22 +700,22 @@ genie-migrate list: modular
 genie-migrate remove-files: modular
 genie-migrate review-project-files: modular
 genie-migrate unreview-project-files: modular
-genie-migrate update: classic-only: path parameter name is project.name in sdk-go
+genie-migrate update: classic-only: path parameter name is project.name in sdk-go, which flag --name also sets
 git-credentials create: modular
-git-credentials delete: classic-only: path parameter credential_id is id in sdk-go
-git-credentials get: classic-only: path parameter credential_id is id in sdk-go
+git-credentials delete: modular
+git-credentials get: modular
 git-credentials list: modular
-git-credentials update: classic-only: path parameter credential_id is id in sdk-go
-global-init-scripts create: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
+git-credentials update: modular
+global-init-scripts create: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
 global-init-scripts delete: modular
 global-init-scripts get: classic-only: response field script isn't in sdk-go's globalinitscripts/v2.GlobalInitScriptDetails
 global-init-scripts list: modular
-global-init-scripts update: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
-grants get-effective: classic-only: path parameter full_name is securable_full_name in sdk-go
-grants get: classic-only: path parameter full_name is securable_full_name in sdk-go
-grants list-effective: classic-only: response field effective_privilege_assignments[*].privileges[*].inherited_from_type is an enum in the classic SDK and string in sdk-go
+global-init-scripts update: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+grants get-effective: modular
+grants get: modular
+grants list-effective: modular
 grants list: modular
-grants update: classic-only: path parameter full_name is securable_full_name in sdk-go
+grants update: modular
 groups-v2 create: modular
 groups-v2 delete: modular
 groups-v2 get: modular
@@ -733,31 +736,39 @@ instance-profiles edit: modular
 instance-profiles list: classic-only: the override hook in overrides.go has no modular counterpart
 instance-profiles remove: modular
 ip-access-lists create: modular
-ip-access-lists delete: classic-only: path parameter ip_access_list_id is list_id in sdk-go
-ip-access-lists get: classic-only: path parameter ip_access_list_id is list_id in sdk-go
+ip-access-lists delete: modular
+ip-access-lists get: modular
 ip-access-lists list: classic-only: the override hook in overrides.go has no modular counterpart
-ip-access-lists replace: classic-only: path parameter ip_access_list_id is list_id in sdk-go
-ip-access-lists update: classic-only: path parameter ip_access_list_id is list_id in sdk-go
+ip-access-lists replace: modular
+ip-access-lists update: modular
 jobs cancel-all-runs: modular
-jobs cancel-run: classic-only: the command waits for a state, which the modular path doesn't do yet
-jobs create: classic-only: request field git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
-jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
-jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
+jobs cancel-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
+jobs create: modular
+jobs delete-run: modular
+jobs delete: modular
+jobs export-run: modular
 jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}/permissionLevels
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
-jobs get-run-output: classic-only: response field metadata.git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs get-run: classic-only: response field git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs get: classic-only: response field settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
+jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
+jobs get: classic-only: the classic SDK's Jobs.Get merges every page of the job's tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
-jobs list: classic-only: the override hook in overrides.go has no modular counterpart
-jobs repair-run: classic-only: the command waits for a state, which the modular path doesn't do yet
-jobs reset: classic-only: request field new_settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs run-now: classic-only: the command waits for a state, which the modular path doesn't do yet
+jobs list: modular
+jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
+jobs reset: modular
+jobs run-now: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
-jobs submit: classic-only: the command waits for a state, which the modular path doesn't do yet
+jobs submit: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
-jobs update: classic-only: request field new_settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs update: modular
+knowledge create-asset-link: modular
+knowledge create-page: modular
+knowledge delete-asset-link: modular
+knowledge delete-page: modular
+knowledge get-asset-link: modular
+knowledge get-page: modular
+knowledge list-pages: modular
+knowledge update-page: classic-only: path parameter name is page.name in sdk-go, which flag --name also sets
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
 knowledge-assistants create-knowledge-source: modular
@@ -775,12 +786,12 @@ knowledge-assistants list-knowledge-sources: modular
 knowledge-assistants set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/knowledge-assistants/{}
 knowledge-assistants sync-knowledge-sources: modular
 knowledge-assistants update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-knowledge-assistants update-knowledge-assistant: classic-only: path parameter name is knowledge_assistant.name in sdk-go
+knowledge-assistants update-knowledge-assistant: classic-only: path parameter name is knowledge_assistant.name in sdk-go, which flag --name also sets
 knowledge-assistants update-knowledge-source: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 knowledge-assistants update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/knowledge-assistants/{}
-lakeview create-schedule: classic-only: path parameter dashboard_id is schedule.dashboard_id in sdk-go
-lakeview create-subscription: classic-only: path parameter dashboard_id is subscription.dashboard_id in sdk-go
-lakeview create: classic-only: request field etag isn't in sdk-go's lakeview/v1.DashboardCreate
+lakeview create-schedule: classic-only: request field etag isn't in sdk-go's lakeview/v1.ScheduleCreate
+lakeview create-subscription: classic-only: request field etag isn't in sdk-go's lakeview/v1.SubscriptionCreate
+lakeview create: classic-only: the override hook in overrides.go has no modular counterpart
 lakeview delete-schedule: modular
 lakeview delete-subscription: modular
 lakeview get-published: modular
@@ -795,13 +806,13 @@ lakeview publish: classic-only: the override hook in overrides.go has no modular
 lakeview revert: modular
 lakeview trash: modular
 lakeview unpublish: modular
-lakeview update-schedule: classic-only: path parameter dashboard_id is schedule.dashboard_id in sdk-go
-lakeview update: classic-only: path parameter dashboard_id is dashboard.dashboard_id in sdk-go
+lakeview update-schedule: modular
+lakeview update: modular
 lakeview-embedded get-published-dashboard-token-info: modular
-lakewatch create-datasource: classic-only: positional argument schedule: request field schedule has type non-scalar in the classic SDK and object in sdk-go
+lakewatch create-datasource: modular
 lakewatch create-parser-version: modular
 lakewatch create-parser: modular
-lakewatch create-rule: classic-only: flag --suppress-until-time is a timestamp, which the modular path doesn't parse yet
+lakewatch create-rule: modular
 lakewatch delete-datasource: modular
 lakewatch delete-parser-version: modular
 lakewatch delete-parser: modular
@@ -810,6 +821,7 @@ lakewatch get-alert-config: modular
 lakewatch get-builtin-parser-version: modular
 lakewatch get-builtin-parser: modular
 lakewatch get-common-config: modular
+lakewatch get-content-library-rule: modular
 lakewatch get-datasource-config: modular
 lakewatch get-datasource: modular
 lakewatch get-parser-version: modular
@@ -818,16 +830,17 @@ lakewatch get-rule-config: modular
 lakewatch get-rule: modular
 lakewatch list-builtin-parser-versions: modular
 lakewatch list-builtin-parsers: modular
+lakewatch list-content-library-rules: modular
 lakewatch list-datasources: modular
 lakewatch list-parser-versions: modular
 lakewatch list-parsers: modular
 lakewatch list-rules: modular
-lakewatch update-alert-config: classic-only: path parameter name is alert_config.name in sdk-go
-lakewatch update-common-config: classic-only: path parameter name is common_config.name in sdk-go
-lakewatch update-datasource-config: classic-only: path parameter name is datasource_config.name in sdk-go
-lakewatch update-datasource: classic-only: path parameter name is datasource.name in sdk-go
-lakewatch update-rule-config: classic-only: path parameter name is rule_config.name in sdk-go
-lakewatch update-rule: classic-only: path parameter name is rule.name in sdk-go
+lakewatch update-alert-config: classic-only: path parameter name is alert_config.name in sdk-go, which flag --name also sets
+lakewatch update-common-config: classic-only: path parameter name is common_config.name in sdk-go, which flag --name also sets
+lakewatch update-datasource-config: classic-only: path parameter name is datasource_config.name in sdk-go, which flag --name also sets
+lakewatch update-datasource: classic-only: path parameter name is datasource.name in sdk-go, which flag --name also sets
+lakewatch update-rule-config: classic-only: path parameter name is rule_config.name in sdk-go, which flag --name also sets
+lakewatch update-rule: classic-only: path parameter name is rule.name in sdk-go, which flag --name also sets
 libraries all-cluster-statuses: modular
 libraries cluster-status: classic-only: sdk-go's method has no iterator, and its response isn't one list of items
 libraries install: modular
@@ -885,17 +898,17 @@ model-registry update-model-version: modular
 model-registry update-model: modular
 model-registry update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/registered-models/{}
 model-registry update-webhook: modular
-model-versions delete: classic-only: path parameter full_name is full_name_arg in sdk-go
-model-versions get-by-alias: classic-only: path parameter full_name is full_name_arg in sdk-go
-model-versions get: classic-only: path parameter full_name is full_name_arg in sdk-go
-model-versions list: classic-only: path parameter full_name is full_name_arg in sdk-go
-model-versions update: classic-only: path parameter full_name is full_name_arg in sdk-go
+model-versions delete: modular
+model-versions get-by-alias: modular
+model-versions get: modular
+model-versions list: modular
+model-versions update: modular
 notification-destinations create: modular
 notification-destinations delete: modular
 notification-destinations get: modular
 notification-destinations list: modular
 notification-destinations update: modular
-online-tables create: classic-only: the command waits for a state, which the modular path doesn't do yet
+online-tables create: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 online-tables delete: modular
 online-tables get: modular
 permission-migration migrate-permissions: modular
@@ -904,22 +917,23 @@ permissions get: modular
 permissions set: modular
 permissions update: modular
 pipelines apply-environment: modular
-pipelines clone: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-pipelines create: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines clone: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+pipelines create: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines delete: modular
 pipelines get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}/permissionLevels
 pipelines get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}
-pipelines get-update: classic-only: response field update.config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-pipelines get: classic-only: response field spec.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines get-update: classic-only: response field update.config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+pipelines get: classic-only: response field spec.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+pipelines list-graph-elements: modular
 pipelines list-pipeline-events: modular
 pipelines list-pipelines: modular
-pipelines list-updates: classic-only: response field updates[*].config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines list-updates: classic-only: response field updates[*].config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/pipelines/{}
-pipelines start-update: modular
+pipelines start-update: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
-pipelines update: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-policies create-policy: classic-only: positional argument to_principals: request field to_principals has type non-scalar in the classic SDK and array in sdk-go
+pipelines update: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+policies create-policy: modular
 policies delete-policy: modular
 policies get-policy: modular
 policies list-policies: modular
@@ -928,35 +942,35 @@ policy-compliance-for-clusters cancel-pending-cluster-enforcement: modular
 policy-compliance-for-clusters enforce-compliance: modular
 policy-compliance-for-clusters get-compliance: modular
 policy-compliance-for-clusters list-compliance: modular
-policy-compliance-for-jobs enforce-compliance: classic-only: response field settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+policy-compliance-for-jobs enforce-compliance: modular
 policy-compliance-for-jobs get-compliance: modular
 policy-compliance-for-jobs list-compliance: modular
 policy-families get: modular
 policy-families list: modular
-postgres acknowledge-assessment-warnings: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres assess-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres acknowledge-assessment-warnings: modular
+postgres assess-migration: modular
 postgres create-branch: classic-only: the override hook in overrides.go has no modular counterpart
-postgres create-catalog: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-cdf-config: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-data-api: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-database: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-endpoint: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-project: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres create-catalog: modular
+postgres create-cdf-config: modular
+postgres create-data-api: modular
+postgres create-database: modular
+postgres create-endpoint: modular
+postgres create-migration: modular
+postgres create-project: modular
 postgres create-role: classic-only: the override hook in overrides.go has no modular counterpart
-postgres create-snapshot: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-synced-table: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-branch: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-catalog: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-cdf-config: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-data-api: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-database: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-endpoint: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-project: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-role: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-snapshot: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-synced-table: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres create-snapshot: modular
+postgres create-synced-table: modular
+postgres delete-branch: modular
+postgres delete-catalog: modular
+postgres delete-cdf-config: modular
+postgres delete-data-api: modular
+postgres delete-database: modular
+postgres delete-endpoint: modular
+postgres delete-migration: modular
+postgres delete-project: modular
+postgres delete-role: modular
+postgres delete-snapshot: modular
+postgres delete-synced-table: modular
 postgres generate-database-credential: classic-only: flag --expire-time sets a member of a oneof
 postgres get-assessment: modular
 postgres get-branch: modular
@@ -984,18 +998,19 @@ postgres list-projects: modular
 postgres list-roles: modular
 postgres list-snapshots: modular
 postgres reveal-role-password: modular
-postgres start-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres undelete-branch: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres undelete-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres undelete-project: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres update-branch: classic-only: path parameter name is branch.name in sdk-go
-postgres update-data-api: classic-only: path parameter name is data_api.name in sdk-go
-postgres update-database: classic-only: path parameter name is database.name in sdk-go
-postgres update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go
-postgres update-migration: classic-only: path parameter name is migration.name in sdk-go
-postgres update-project: classic-only: path parameter name is project.name in sdk-go
-postgres update-role: classic-only: path parameter name is role.name in sdk-go
-postgres update-snapshot-schedule: classic-only: path parameter name is snapshot_schedule.name in sdk-go
+postgres start-migration: modular
+postgres undelete-branch: modular
+postgres undelete-migration: modular
+postgres undelete-project: modular
+postgres update-branch: classic-only: path parameter name is branch.name in sdk-go, which flag --name also sets
+postgres update-data-api: classic-only: path parameter name is data_api.name in sdk-go, which flag --name also sets
+postgres update-database: classic-only: path parameter name is database.name in sdk-go, which flag --name also sets
+postgres update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go, which flag --name also sets
+postgres update-migration: classic-only: path parameter name is migration.name in sdk-go, which flag --name also sets
+postgres update-project: classic-only: path parameter name is project.name in sdk-go, which flag --name also sets
+postgres update-role: classic-only: path parameter name is role.name in sdk-go, which flag --name also sets
+postgres update-snapshot-schedule: classic-only: path parameter name is snapshot_schedule.name in sdk-go, which flag --name also sets
+postgres update-synced-table: classic-only: path parameter name is synced_table.name in sdk-go, which flag --name also sets
 provider-exchange-filters create: modular
 provider-exchange-filters delete: modular
 provider-exchange-filters list: modular
@@ -1014,8 +1029,8 @@ provider-files delete: modular
 provider-files get: modular
 provider-files list: modular
 provider-listings create: modular
-provider-listings delete: classic-only: the ListingSummaryNameToIdMap prompt reads summary.name from a nested message, which the modular path doesn't do yet
-provider-listings get: classic-only: the ListingSummaryNameToIdMap prompt reads summary.name from a nested message, which the modular path doesn't do yet
+provider-listings delete: modular
+provider-listings get: modular
 provider-listings list: modular
 provider-listings update: modular
 provider-personalization-requests list: modular
@@ -1030,12 +1045,13 @@ provider-providers get: modular
 provider-providers list: modular
 provider-providers update: modular
 providers create: modular
-providers delete: classic-only: path parameter name is name_arg in sdk-go
-providers get: classic-only: path parameter name is name_arg in sdk-go
-providers list-provider-share-assets: classic-only: path parameter provider_name is provider_name_arg in sdk-go
-providers list-shares: classic-only: path parameter name is provider_name_arg in sdk-go
+providers delete: modular
+providers get: modular
+providers list-provider-share-asset-global-distribution-statuses: modular
+providers list-provider-share-assets: modular
+providers list-shares: modular
 providers list: modular
-providers update: classic-only: path parameter name is name_arg in sdk-go
+providers update: modular
 quality-monitor-v2 create-quality-monitor: classic-only: no sdk-go method for POST /api/2.0/quality-monitors
 quality-monitor-v2 delete-quality-monitor: classic-only: no sdk-go method for DELETE /api/2.0/quality-monitors/{}/{}
 quality-monitor-v2 get-quality-monitor: classic-only: no sdk-go method for GET /api/2.0/quality-monitors/{}/{}
@@ -1081,15 +1097,15 @@ recipients get: modular
 recipients list: modular
 recipients rotate-token: modular
 recipients share-permissions: modular
-recipients update: classic-only: path parameter name is name_arg in sdk-go
+recipients update: modular
 redash-config get-config: classic-only: no sdk-go method for GET /api/2.0/redash-v2/config
 registered-models create: modular
-registered-models delete-alias: classic-only: path parameter full_name is full_name_arg in sdk-go
-registered-models delete: classic-only: path parameter full_name is full_name_arg in sdk-go
-registered-models get: classic-only: path parameter full_name is full_name_arg in sdk-go
-registered-models list: classic-only: request field max_results has type int in the classic SDK and int64 in sdk-go
-registered-models set-alias: classic-only: path parameter full_name is full_name_arg in sdk-go
-registered-models update: classic-only: path parameter full_name is full_name_arg in sdk-go
+registered-models delete-alias: modular
+registered-models delete: modular
+registered-models get: modular
+registered-models list: modular
+registered-models set-alias: modular
+registered-models update: modular
 repos create: classic-only: the override hook in overrides.go has no modular counterpart
 repos delete: classic-only: the override hook in overrides.go has no modular counterpart
 repos get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/repos/{}/permissionLevels
@@ -1119,11 +1135,11 @@ sandbox rename-path: modular
 sandbox start-sandbox: modular
 sandbox stop-sandbox: modular
 sandbox update-sandbox: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-schemas create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
-schemas delete: classic-only: path parameter full_name is full_name_arg in sdk-go
-schemas get: classic-only: path parameter full_name is full_name_arg in sdk-go
+schemas create: modular
+schemas delete: modular
+schemas get: modular
 schemas list: classic-only: the override hook in overrides.go has no modular counterpart
-schemas update: classic-only: path parameter full_name is full_name_arg in sdk-go
+schemas update: classic-only: request field enable_predictive_optimization has type enum in the classic SDK and string in sdk-go
 secrets create-scope: modular
 secrets delete-acl: modular
 secrets delete-scope: modular
@@ -1134,20 +1150,20 @@ secrets list-acls: modular
 secrets list-scopes: classic-only: the override hook in overrides.go has no modular counterpart
 secrets list-secrets: classic-only: the override hook in overrides.go has no modular counterpart
 secrets put-acl: modular
-secrets-uc create-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
+secrets-uc create-secret: modular
 secrets-uc delete-secret: modular
 secrets-uc get-secret: modular
 secrets-uc list-secrets: modular
-secrets-uc update-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
+secrets-uc update-secret: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 serverless-compute-service create-compute-policy: modular
 serverless-compute-service delete-compute-policy: modular
 serverless-compute-service get-compute-policy: modular
 serverless-compute-service list-compute-policies: modular
 serverless-compute-service list: modular
-serverless-compute-service update-compute-policy: classic-only: path parameter compute_policy_id is compute_policy.compute_policy_id in sdk-go
-service-principal-secrets-proxy create: classic-only: path parameter service_principal_id is service_principal in sdk-go
-service-principal-secrets-proxy delete: classic-only: path parameter service_principal_id is service_principal in sdk-go
-service-principal-secrets-proxy list: classic-only: path parameter service_principal_id is service_principal in sdk-go
+serverless-compute-service update-compute-policy: classic-only: path parameter compute_policy_id is compute_policy.compute_policy_id in sdk-go, which flag --compute-policy-id also sets
+service-principal-secrets-proxy create: classic-only: request field lifetime has type string in the classic SDK and duration in sdk-go
+service-principal-secrets-proxy delete: modular
+service-principal-secrets-proxy list: modular
 service-principals-v2 create: modular
 service-principals-v2 delete: modular
 service-principals-v2 get: modular
@@ -1155,27 +1171,27 @@ service-principals-v2 list: modular
 service-principals-v2 patch: modular
 service-principals-v2 update: modular
 serving-endpoints build-logs: modular
-serving-endpoints create-provisioned-throughput-endpoint: classic-only: the command waits for a state, which the modular path doesn't do yet
-serving-endpoints create: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints create-provisioned-throughput-endpoint: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
+serving-endpoints create: classic-only: request field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints delete: modular
 serving-endpoints export-metrics: classic-only: the response is a byte stream
 serving-endpoints get-open-api: classic-only: the response is a byte stream
 serving-endpoints get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/serving-endpoints/{}/permissionLevels
 serving-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/serving-endpoints/{}
-serving-endpoints get: classic-only: response field ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints get: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints http-request: classic-only: the response is a byte stream
-serving-endpoints list: classic-only: response field endpoints[*].ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints list: modular
 serving-endpoints logs: modular
-serving-endpoints patch-telemetry-config: classic-only: response field ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints patch-telemetry-config: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints patch: modular
-serving-endpoints put-ai-gateway: classic-only: request field rate_limits[*].key is an enum in the classic SDK and string in sdk-go
-serving-endpoints put: classic-only: request field rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints put-ai-gateway: modular
+serving-endpoints put: modular
 serving-endpoints query: classic-only: sdk-go's modelservingquery/v1.QueryEndpointResponse has no JSON methods
 serving-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/serving-endpoints/{}
-serving-endpoints update-config: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints update-config: classic-only: request field served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints update-notifications: modular
 serving-endpoints update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/serving-endpoints/{}
-serving-endpoints update-provisioned-throughput-endpoint-config: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints update-provisioned-throughput-endpoint-config: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 settings aibi-dashboard-embedding-access-policy delete: classic-only: no sdk-go method for DELETE /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
 settings aibi-dashboard-embedding-access-policy get: classic-only: no sdk-go method for GET /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
 settings aibi-dashboard-embedding-access-policy update: classic-only: no sdk-go method for PATCH /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
@@ -1218,13 +1234,16 @@ settings restrict-workspace-admins update: classic-only: no sdk-go method for PA
 settings sql-results-download delete: classic-only: no sdk-go method for DELETE /api/2.0/settings/types/sql_results_download/names/default
 settings sql-results-download get: classic-only: no sdk-go method for GET /api/2.0/settings/types/sql_results_download/names/default
 settings sql-results-download update: classic-only: no sdk-go method for PATCH /api/2.0/settings/types/sql_results_download/names/default
-shares create: classic-only: response field objects[*].data_object_type is an enum in the classic SDK and string in sdk-go
+shares create: modular
 shares delete: modular
-shares get: classic-only: response field objects[*].data_object_type is an enum in the classic SDK and string in sdk-go
-shares list-shares: classic-only: response field shares[*].objects[*].data_object_type is an enum in the classic SDK and string in sdk-go
+shares get: modular
+shares list-asset-global-distribution-statuses: modular
+shares list-share-global-distribution-regions: modular
+shares list-shares: modular
+shares refresh-global-distribution: modular
 shares share-permissions: modular
 shares update-permissions: modular
-shares update: classic-only: path parameter name is name_arg in sdk-go
+shares update: modular
 software-artifacts delete-software-artifact-version: modular
 software-artifacts delete-software-artifact: modular
 software-artifacts get-software-artifact-version: modular
@@ -1232,18 +1251,18 @@ software-artifacts get-software-artifact: modular
 software-artifacts list-software-artifact-versions: modular
 software-artifacts list-software-artifacts: modular
 software-artifacts resolve-software-artifact-version: modular
-software-artifacts update-software-artifact: classic-only: path parameter name is software_artifact.name in sdk-go
+software-artifacts update-software-artifact: classic-only: path parameter name is software_artifact.name in sdk-go, which flag --name also sets
 statement-execution-v2 cancel-statement: modular
 statement-execution-v2 execute-statement: modular
 statement-execution-v2 get-result-data: modular
 statement-execution-v2 get-statement-result: modular
 storage-credentials create: modular
-storage-credentials delete: classic-only: path parameter name is name_arg in sdk-go
-storage-credentials get: classic-only: path parameter name is name_arg in sdk-go
+storage-credentials delete: modular
+storage-credentials get: modular
 storage-credentials list: classic-only: the override hook in overrides.go has no modular counterpart
-storage-credentials update: classic-only: path parameter name is name_arg in sdk-go
+storage-credentials update: modular
 storage-credentials validate: classic-only: flag --storage-credential-name sets a member of a oneof
-supervisor-agents create-example: classic-only: positional argument guidelines: request field guidelines has type non-scalar in the classic SDK and array in sdk-go
+supervisor-agents create-example: modular
 supervisor-agents create-supervisor-agent: modular
 supervisor-agents create-tool: modular
 supervisor-agents delete-example: modular
@@ -1260,25 +1279,25 @@ supervisor-agents list-tools: modular
 supervisor-agents set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/supervisor-agents/{}
 supervisor-agents update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 supervisor-agents update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/supervisor-agents/{}
-supervisor-agents update-supervisor-agent: classic-only: path parameter name is supervisor_agent.name in sdk-go
-supervisor-agents update-tool: classic-only: path parameter name is tool.name in sdk-go
-system-schemas disable: classic-only: path parameter schema_name is schema in sdk-go
-system-schemas enable: classic-only: path parameter schema_name is schema in sdk-go
+supervisor-agents update-supervisor-agent: classic-only: path parameter name is supervisor_agent.name in sdk-go, which flag --name also sets
+supervisor-agents update-tool: classic-only: path parameter name is tool.name in sdk-go, which flag --name also sets
+system-schemas disable: modular
+system-schemas enable: modular
 system-schemas list: modular
 table-constraints create: modular
-table-constraints delete: classic-only: path parameter full_name is full_name_arg in sdk-go
-tables create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
-tables delete: classic-only: path parameter full_name is full_name_arg in sdk-go
-tables exists: classic-only: path parameter full_name is full_name_arg in sdk-go
-tables get: classic-only: path parameter full_name is full_name_arg in sdk-go
+table-constraints delete: modular
+tables create: modular
+tables delete: modular
+tables exists: modular
+tables get: modular
 tables list-summaries: modular
 tables list: classic-only: the override hook in overrides.go has no modular counterpart
-tables update: classic-only: path parameter full_name is full_name_arg in sdk-go
+tables update: modular
 tag-policies create-tag-policy: modular
 tag-policies delete-tag-policy: modular
 tag-policies get-tag-policy: modular
 tag-policies list-tag-policies: modular
-tag-policies update-tag-policy: classic-only: path parameter tag_key is tag_policy.tag_key in sdk-go
+tag-policies update-tag-policy: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 temporary-path-credentials generate-temporary-path-credentials: modular
 temporary-table-credentials generate-temporary-table-credentials: modular
 temporary-volume-credentials generate-temporary-volume-credentials: modular
@@ -1290,7 +1309,7 @@ token-management get: modular
 token-management list: classic-only: the override hook in overrides.go has no modular counterpart
 token-management set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/authorization/tokens
 token-management update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/authorization/tokens
-token-management update-token-management: classic-only: path parameter token_id is token.token_id in sdk-go
+token-management update-token-management: modular
 tokens create: modular
 tokens delete: modular
 tokens list: classic-only: the override hook in overrides.go has no modular counterpart
@@ -1305,74 +1324,75 @@ users-v2 patch: modular
 users-v2 set-permissions: modular
 users-v2 update-permissions: modular
 users-v2 update: modular
-vector-search-endpoints create-endpoint: classic-only: the command waits for a state, which the modular path doesn't do yet
-vector-search-endpoints delete-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
-vector-search-endpoints get-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
+vector-search-endpoints create-endpoint: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
+vector-search-endpoints delete-endpoint: modular
+vector-search-endpoints get-endpoint: modular
 vector-search-endpoints get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}/permissionLevels
 vector-search-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}
 vector-search-endpoints list-endpoints: modular
-vector-search-endpoints patch-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
-vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time has type string in the classic SDK and timestamp in sdk-go
+vector-search-endpoints patch-endpoint: modular
+vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time is a string in the classic SDK, which sends the text as given, and a timestamp in sdk-go, which sends it in UTC with 0, 3, 6 or 9 fractional digits
 vector-search-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/vector-search-endpoints/{}
-vector-search-endpoints start-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
-vector-search-endpoints stop-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
-vector-search-endpoints update-endpoint-budget-policy: classic-only: path parameter endpoint_name is name in sdk-go
-vector-search-endpoints update-endpoint-custom-tags: classic-only: path parameter endpoint_name is name in sdk-go
+vector-search-endpoints start-endpoint: modular
+vector-search-endpoints stop-endpoint: modular
+vector-search-endpoints update-endpoint-budget-policy: modular
+vector-search-endpoints update-endpoint-custom-tags: modular
 vector-search-endpoints update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/vector-search-endpoints/{}
 vector-search-indexes create-index: modular
-vector-search-indexes delete-data-vector-index: classic-only: path parameter index_name is name in sdk-go
-vector-search-indexes delete-index: classic-only: path parameter index_name is name in sdk-go
-vector-search-indexes get-index: classic-only: path parameter index_name is name in sdk-go
+vector-search-indexes delete-data-vector-index: modular
+vector-search-indexes delete-index: modular
+vector-search-indexes get-index: modular
 vector-search-indexes list-indexes: modular
-vector-search-indexes query-index: classic-only: path parameter index_name is name in sdk-go
-vector-search-indexes query-next-page: classic-only: path parameter index_name is name in sdk-go
-vector-search-indexes scan-index: classic-only: path parameter index_name is name in sdk-go
-vector-search-indexes sync-index: classic-only: path parameter index_name is name in sdk-go
-vector-search-indexes upsert-data-vector-index: classic-only: path parameter index_name is name in sdk-go
+vector-search-indexes query-index: classic-only: the items of request field query_vector are float32s in sdk-go, which round some values, such as 0.30000001 to 0.3, and refuse others, such as 1e39
+vector-search-indexes query-next-page: modular
+vector-search-indexes scan-index: modular
+vector-search-indexes sync-index: modular
+vector-search-indexes upsert-data-vector-index: modular
 volumes create: modular
-volumes delete: classic-only: path parameter name is full_name_arg in sdk-go
+volumes delete: modular
 volumes list: modular
-volumes read: classic-only: path parameter name is full_name_arg in sdk-go
-volumes update: classic-only: path parameter name is full_name_arg in sdk-go
+volumes read: modular
+volumes update: modular
 warehouses create-default-warehouse-override: modular
-warehouses create: classic-only: the command waits for a state, which the modular path doesn't do yet
-warehouses delete-default-warehouse-override: classic-only: the EndpointInfoNameToIdMap prompt's list method: request field run_as_user_id has type int in the classic SDK and int64 in sdk-go
-warehouses delete: classic-only: the EndpointInfoNameToIdMap prompt's list method: request field run_as_user_id has type int in the classic SDK and int64 in sdk-go
-warehouses edit: classic-only: the command waits for a state, which the modular path doesn't do yet
-warehouses get-default-warehouse-override: classic-only: the EndpointInfoNameToIdMap prompt's list method: request field run_as_user_id has type int in the classic SDK and int64 in sdk-go
+warehouses create: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
+warehouses delete-default-warehouse-override: modular
+warehouses delete: modular
+warehouses edit: classic-only: cli.json gives no failure states or poll binding for the wait
+warehouses get-default-warehouse-override: modular
 warehouses get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/warehouses/{}/permissionLevels
 warehouses get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/warehouses/{}
 warehouses get-workspace-warehouse-config: modular
-warehouses get: classic-only: the EndpointInfoNameToIdMap prompt's list method: request field run_as_user_id has type int in the classic SDK and int64 in sdk-go
+warehouses get: modular
 warehouses list-default-warehouse-overrides: modular
 warehouses list: classic-only: the override hook in overrides.go has no modular counterpart
 warehouses set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/warehouses/{}
 warehouses set-workspace-warehouse-config: modular
-warehouses start: classic-only: the command waits for a state, which the modular path doesn't do yet
-warehouses stop: classic-only: the command waits for a state, which the modular path doesn't do yet
-warehouses update-default-warehouse-override: classic-only: path parameter name is default_warehouse_override.name in sdk-go
+warehouses start: classic-only: cli.json gives no failure states or poll binding for the wait
+warehouses stop: classic-only: cli.json gives no failure states or poll binding for the wait
+warehouses update-default-warehouse-override: classic-only: path parameter name is default_warehouse_override.name in sdk-go, which flag --name also sets
 warehouses update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/warehouses/{}
-workspace delete: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
+workspace delete: modular
 workspace export: classic-only: the override hook in overrides.go has no modular counterpart
-workspace get-permission-levels: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
-workspace get-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
+workspace get-permission-levels: modular
+workspace get-permissions: modular
 workspace get-status: modular
 workspace import: classic-only: the override hook in overrides.go has no modular counterpart
 workspace list: classic-only: the override hook in overrides.go has no modular counterpart
-workspace mkdirs: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
-workspace set-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
-workspace update-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
-workspace-bindings get-bindings: classic-only: path parameter securable_name is securable_full_name in sdk-go
-workspace-bindings get: classic-only: path parameter name is catalog_name in sdk-go
-workspace-bindings update-bindings: classic-only: path parameter securable_name is securable_full_name in sdk-go
-workspace-bindings update: classic-only: path parameter name is catalog_name in sdk-go
+workspace mkdirs: modular
+workspace set-permissions: modular
+workspace update-permissions: modular
+workspace-bindings get-bindings: modular
+workspace-bindings get: modular
+workspace-bindings update-bindings: modular
+workspace-bindings update: modular
 workspace-conf get-status: classic-only: no sdk-go method for GET /api/2.0/workspace-conf
 workspace-conf set-status: classic-only: no sdk-go method for PATCH /api/2.0/workspace-conf
 workspace-entity-tag-assignments create-tag-assignment: modular
 workspace-entity-tag-assignments delete-tag-assignment: modular
 workspace-entity-tag-assignments get-tag-assignment: modular
 workspace-entity-tag-assignments list-tag-assignments: modular
-workspace-entity-tag-assignments update-tag-assignment: classic-only: path parameter entity_type is tag_assignment.entity_type in sdk-go
+workspace-entity-tag-assignments update-tag-assignment: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+workspace-files-v2 list-objects: modular
 workspace-iam-v2 create-direct-group-member-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 create-group-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/groups
 workspace-iam-v2 create-service-principal-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/service-principals
@@ -1390,6 +1410,8 @@ workspace-iam-v2 get-external-group-proxy: classic-only: no sdk-go method for GE
 workspace-iam-v2 get-external-service-principal-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=external-service-principals/*}
 workspace-iam-v2 get-external-user-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=external-users/*}
 workspace-iam-v2 get-group-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=groups/*}
+workspace-iam-v2 get-me-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me}
+workspace-iam-v2 get-me-transitive-parent-group-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me/transitive-parent-groups/*}
 workspace-iam-v2 get-service-principal-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=service-principals/*}
 workspace-iam-v2 get-user-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=users/*}
 workspace-iam-v2 get-workspace-access-detail-local: classic-only: no sdk-go method for GET /api/2.0/identity/{=workspace-access-details/*}
@@ -1398,6 +1420,7 @@ workspace-iam-v2 get-workspace-assignment-proxy: classic-only: no sdk-go method 
 workspace-iam-v2 get-workspace-identity-detail: classic-only: no sdk-go method for GET /api/2.0/identity/{=principals/*/workspace-identity-detail}
 workspace-iam-v2 list-direct-group-members-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 list-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/groups
+workspace-iam-v2 list-me-transitive-parent-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me}/transitive-parent-groups
 workspace-iam-v2 list-service-principals-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/service-principals
 workspace-iam-v2 list-transitive-parent-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=principals/*}/transitive-parent-groups
 workspace-iam-v2 list-users-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/users
@@ -1415,3 +1438,14 @@ workspace-iam-v2 update-workspace-identity-detail: classic-only: no sdk-go metho
 workspace-settings-v2 get-public-workspace-setting: modular
 workspace-settings-v2 list-workspace-settings-metadata: modular
 workspace-settings-v2 patch-public-workspace-setting: modular
+zero-ops create-zero-ops-agent: modular
+zero-ops delete-zero-ops-agent: modular
+zero-ops get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/zero-ops-agents/{}/permissionLevels
+zero-ops get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/zero-ops-agents/{}
+zero-ops get-zero-ops-agent-notification-subscription: modular
+zero-ops get-zero-ops-agent: modular
+zero-ops list-zero-ops-agents: modular
+zero-ops set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/zero-ops-agents/{}
+zero-ops update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/zero-ops-agents/{}
+zero-ops update-zero-ops-agent-notification-subscription: classic-only: path parameter name is zero_ops_agent_notification_subscription.name in sdk-go, which flag --name also sets
+zero-ops update-zero-ops-agent: classic-only: path parameter name is zero_ops_agent.name in sdk-go, which flag --name also sets

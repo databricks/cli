@@ -1,0 +1,8 @@
+trace $CLI vector-search-endpoints update-endpoint-custom-tags search \
+    --json '{"custom_tags": [{"key": "team", "value": "support"}, {"key": "test"}]}'
+
+title "Recorded requests"
+trace print_requests.py --get //vector-search/endpoints
+
+title "The endpoint retains the tags"
+$CLI vector-search-endpoints get-endpoint search | jq '.custom_tags'

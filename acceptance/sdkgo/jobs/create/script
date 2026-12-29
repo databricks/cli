@@ -1,0 +1,31 @@
+# trace_create creates a job from the --json value $2 and masks the ID it prints as $1.
+trace_create() {
+    trace $CLI jobs create --json "$2" | tee job.json.tmp
+    add_repl "$(jq -r .job_id job.json.tmp)" "$1"
+    rm job.json.tmp
+}
+
+title "a git provider that the classic enum lists"
+trace_create LISTED_JOB_ID '{"name": "listed", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}'
+
+# The classic enum lists only gitHub, while the API reference calls git_provider case
+# insensitive.
+title "a git provider that the classic enum doesn't list"
+trace_create UNLISTED_JOB_ID '{"name": "unlisted", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "github", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}'
+
+# The classic job lacks max_retries and notification_settings.alert_on_last_attempt,
+# which the classic task has.
+title "an unknown field in --json warns"
+trace_create UNKNOWN_JOB_ID '{"name": "unknown", "max_retries": 1, "notification_settings": {"alert_on_last_attempt": true, "no_alert_for_skipped_runs": true}, "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}, "tasks": [{"task_key": "main", "max_retries": 2, "notification_settings": {"alert_on_last_attempt": true}, "notebook_task": {"notebook_path": "notebooks/main"}}]}'
+
+# KD-14: a git source without its required git_provider.
+title "a git source without a provider"
+trace musterr $CLI jobs create --json '{"name": "no-provider", "git_source": {"git_url": "https://github.com/databricks/cli", "git_branch": "main"}}'
+
+title "without --json"
+trace musterr $CLI jobs create
+
+# KD-14: the legacy command sends "git_provider": "" for the git source without a
+# provider, which the modular command leaves out.
+title "Recorded requests"
+trace print_requests.py //jobs/create &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

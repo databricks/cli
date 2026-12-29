@@ -1,0 +1,16 @@
+
+=== Names that are read back
+["resources.jobs.a\"b",[[2,15,1]]]
+["resources.jobs.a'b",[[2,13,1]]]
+["resources.jobs.a,b",[[2,19,1]]]
+["resources.jobs.daily job",[[2,11,1]]]
+["resources.jobs.x]",[[2,17,1]]]
+["resources.jobs.ünï",[[2,23,1]]]
+
+=== reports[
+Error: failed to load locations: failed to parse python location: invalid path: resources.jobs.reports[
+
+
+=== foo[bar]
+Error: failed to load locations: failed to parse python location: invalid path: resources.jobs.foo[bar]
+

@@ -1,0 +1,13 @@
+{
+  "plan": {
+    "resources.vector_search_endpoints.my_endpoint": {
+      "action": "update",
+      "changes": {
+        "target_qps": {
+          "action": "update",
+          "remote": 2
+        }
+      }
+    }
+  }
+}

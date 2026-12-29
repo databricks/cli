@@ -1,0 +1,4 @@
+trace $CLI instance-profiles remove arn:aws:iam::123456789012:instance-profile/first
+
+title "Recorded requests"
+trace print_requests.py --get //instance-profiles

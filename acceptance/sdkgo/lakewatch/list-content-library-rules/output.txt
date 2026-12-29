@@ -1,0 +1,49 @@
+
+>>> [CLI] lakewatch list-content-library-rules --page-size 1 -o json
+[
+  {
+    "content_resource_id": "[UUID][0]",
+    "display_name": "Audit login",
+    "name": "content-library/rules/[UUID][0]",
+    "resource": "audit_login",
+    "rule_type": "SCHEDULED",
+    "severity": "Informational"
+  },
+  {
+    "content_resource_id": "[UUID][1]",
+    "display_name": "Audit logout",
+    "name": "content-library/rules/[UUID][1]",
+    "resource": "audit_logout",
+    "rule_type": "SCHEDULED",
+    "severity": "Informational"
+  }
+]
+
+>>> musterr [CLI] lakewatch list-content-library-rules --page-token invalid
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/content-library/rules",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/content-library/rules",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/content-library/rules",
+  "q": {
+    "page_token": "invalid"
+  }
+}

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: both file_path and serialized_space are set; specify only one
   in databricks.yml:11:9
 

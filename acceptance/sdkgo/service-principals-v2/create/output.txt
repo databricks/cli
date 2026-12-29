@@ -1,0 +1,109 @@
+
+=== create with flags
+
+>>> [CLI] service-principals-v2 create --display-name flags --application-id [UUID][0] --external-id ext-1 --active | tee LOG.flags
+{
+  "active": true,
+  "applicationId": "[UUID][0]",
+  "displayName": "flags",
+  "externalId": "ext-1",
+  "id": "[FLAGS_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+  ]
+}
+
+=== create with --json, without an application ID
+
+>>> [CLI] service-principals-v2 create --json '{"displayName": "json", "entitlements": [{"value": "allow-cluster-create"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a", "primary": true}]}' | tee LOG.json
+{
+  "applicationId": "[UUID][1]",
+  "displayName": "json",
+  "entitlements": [
+    {
+      "value": "allow-cluster-create"
+    }
+  ],
+  "id": "[JSON_ID]",
+  "roles": [
+    {
+      "primary": true,
+      "value": "arn:aws:iam::123456789012:instance-profile/a"
+    }
+  ],
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+  ]
+}
+
+=== --active=false
+
+>>> [CLI] service-principals-v2 create --display-name inactive --active=false | tee LOG.inactive
+{
+  "applicationId": "[UUID][2]",
+  "displayName": "inactive",
+  "id": "[INACTIVE_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+  ]
+}
+
+=== --json sets its keys over the flags, a false value included
+
+>>> [CLI] service-principals-v2 create --display-name from-flag --active --json '{"displayName": "from-json", "active": false}' | tee LOG.from-json
+{
+  "active": false,
+  "applicationId": "[UUID][3]",
+  "displayName": "from-json",
+  "id": "[FROM_JSON_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "active": true,
+    "applicationId": "[UUID][0]",
+    "displayName": "flags",
+    "externalId": "ext-1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "displayName": "json",
+    "entitlements": [
+      {
+        "value": "allow-cluster-create"
+      }
+    ],
+    "roles": [
+      {
+        "primary": true,
+        "value": "arn:aws:iam::123456789012:instance-profile/a"
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "displayName": "inactive"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "active": false,
+    "displayName": "from-json"
+  }
+}

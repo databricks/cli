@@ -1,0 +1,34 @@
+
+>>> [CLI] experiments list-artifacts --run-id "[HEX_ID]" --path data
+[
+  {
+    "file_size": 7,
+    "path": "data/input.txt"
+  },
+  {
+    "is_dir": true,
+    "path": "data/models"
+  }
+]
+
+>>> musterr [CLI] experiments list-artifacts --run-id missing
+Error: Run missing not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/artifacts/list",
+  "q": {
+    "path": "data",
+    "run_id": "[HEX_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/artifacts/list",
+  "q": {
+    "run_id": "missing"
+  }
+}

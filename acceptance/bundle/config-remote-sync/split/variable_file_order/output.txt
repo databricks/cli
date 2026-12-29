@@ -25,7 +25,7 @@ Resource: resources.jobs.file_order_job
 -            notebook_path: /Users/${var.aaa_dir}/aaa
 +            notebook_path: /Users/${var.aaa_dir}/renamed
 
->>> grep -c var.aaa_dir databricks.yml
+>>> grep -c 'var.aaa_dir' databricks.yml
 1
 
 >>> [CLI] bundle destroy --auto-approve

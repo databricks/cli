@@ -1,0 +1,7 @@
+trace $CLI bundle deploy
+
+# Emptied grants stay in the plan while they are in state, to remove the deployed grant; with the
+# schema depending on them, that is a cycle only the state shows.
+grep -v REMOVE_GRANTS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#EMPTY_GRANTS#' ''
+trace musterr $CLI bundle deploy

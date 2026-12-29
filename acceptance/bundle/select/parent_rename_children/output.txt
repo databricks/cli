@@ -1,0 +1,126 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created catalogs.catalog1
+Created schemas.schema1
+Created schemas.schema2
+Created volumes.volume1
+Created volumes.volume2
+Created volumes.volume3
+Files: 2 uploaded, 0 deleted
+Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Renaming schema1 moves volume1 and volume2, so selecting only schema1 is refused
+
+>>> update_file.py databricks.yml "name: myschema1" "name: myschema1_renamed"
+
+>>> musterr [CLI] bundle plan --select schemas.schema1
+Error: renaming schemas.schema1 moves volumes.volume1, volumes.volume2 with it, but --select leaves them out; add them to --select, or deploy without --select
+
+
+>>> musterr [CLI] bundle deploy --select schemas.schema1 --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Error: renaming schemas.schema1 moves volumes.volume1, volumes.volume2 with it, but --select leaves them out; add them to --select, or deploy without --select
+
+Files: 2 uploaded, 0 deleted
+
+=== Selecting volume1 plans the rename too, which moves volume2
+
+>>> musterr [CLI] bundle deploy --select volumes.volume1 --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Error: renaming schemas.schema1 moves volumes.volume2 with it, but --select leaves it out; add it to --select, or deploy without --select
+
+Files: 0 uploaded, 0 deleted
+
+=== Deploying a saved full plan with --select schemas.schema1 is refused too
+
+>>> musterr [CLI] bundle deploy --plan plan.json --select schemas.schema1 --auto-approve
+Error: plan.json: renaming schemas.schema1 moves volumes.volume1, volumes.volume2 with it, but --select leaves them out; add them to --select, or deploy without --select
+
+
+=== A plan narrowed when it was made is refused without --select at deploy
+
+>>> musterr [CLI] bundle deploy --plan plan.json --auto-approve
+Error: plan.json: renaming schemas.schema1 moves volumes.volume2 with it, but the plan leaves it out; make the plan again with it in --select, or without --select
+
+
+>>> print_requests.py //unity-catalog
+
+=== Selecting the schema and its volumes renames schema1 and records them at their new IDs; volume3 is not needed
+
+>>> [CLI] bundle deploy --select schemas.schema1,volumes.volume1,volumes.volume2 --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated schemas.schema1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 3 unchanged, 2 not selected
+
+>>> print_requests.py //unity-catalog
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/schemas/test_catalog_[UNIQUE_NAME].myschema1",
+  "body": {
+    "comment": "",
+    "new_name": "myschema1_renamed"
+  }
+}
+
+>>> read_state.py volumes volume1 id
+volumes volume1 id='test_catalog_[UNIQUE_NAME].myschema1_renamed.myvolume'
+
+>>> read_state.py volumes volume2 id
+volumes volume2 id='test_catalog_[UNIQUE_NAME].myschema1_renamed.myvolume2'
+
+>>> read_state.py volumes volume3 id
+volumes volume3 id='test_catalog_[UNIQUE_NAME].myschema2.myvolume3'
+
+=== Removing volume1 from the config then deletes it
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  delete resources.volumes.volume1
+Deleted volumes.volume1
+Updated volumes.volume3
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 1 deleted, 4 unchanged
+
+>>> print_requests.py //unity-catalog
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/volumes/test_catalog_[UNIQUE_NAME].myschema1_renamed.myvolume"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/volumes/test_catalog_[UNIQUE_NAME].myschema2.myvolume3",
+  "body": {
+    "comment": "next to myschema1_renamed"
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.catalog1
+  delete resources.schemas.schema1
+  delete resources.schemas.schema2
+  delete resources.volumes.volume2
+  delete resources.volumes.volume3
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1
+  delete resources.schemas.schema2
+
+This action will result in the deletion of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  delete resources.volumes.volume2
+  delete resources.volumes.volume3
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 5 deleted

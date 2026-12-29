@@ -1,0 +1,37 @@
+
+>>> [CLI] users-v2 update [SETUP_USER_ID] --user-name renamed@example.com --display-name Renamed --active
+
+>>> [CLI] users-v2 update [SETUP_USER_ID] --json '{"userName": "json@example.com", "active": false, "name": {"familyName": "Json"}}'
+
+=== the user after the updates
+{
+  "userName": "json@example.com",
+  "active": false,
+  "name": {
+    "familyName": "Json"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py //scim/v2/Users
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
+  "body": {
+    "active": true,
+    "displayName": "Renamed",
+    "userName": "renamed@example.com"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
+  "body": {
+    "active": false,
+    "name": {
+      "familyName": "Json"
+    },
+    "userName": "json@example.com"
+  }
+}

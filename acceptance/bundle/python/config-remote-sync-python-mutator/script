@@ -1,0 +1,26 @@
+trace uv run $UV_ARGS -q $CLI bundle deploy
+# Without a sync snapshot (sync: {paths: []}), read_id.py runs bundle validate, which loads databricks-bundles.
+job_id="$(uv run $UV_ARGS -q read_id.py yaml_job)"
+
+# The mutator sets max_concurrent_runs, the task's timeout_seconds, the list in
+# email_notifications.on_failure and notification_settings. description and the rest of
+# email_notifications are YAML's alone.
+# Removing task b removes it from YAML: the mutator only changes the tasks it is given.
+title "Edit the job remotely"
+edit_resource.py jobs $job_id <<PYEOF
+r["description"] = "edited remotely"
+r["max_concurrent_runs"] = 6
+r["tasks"][0]["timeout_seconds"] = 20
+r["tasks"] = [t for t in r["tasks"] if t["task_key"] != "b"]
+r["email_notifications"]["on_success"] = ["b@example.com"]
+r["email_notifications"]["on_failure"] = ["c@example.com", "d@example.com"]
+r["notification_settings"]["no_alert_for_canceled_runs"] = True
+PYEOF
+
+# Run as the workspace UI runs it: the user sees only what the payload and the saved files say.
+title "Sync the job"
+cp databricks.yml databricks.yml.backup
+cp mutators.py mutators.py.backup
+trace uv run $UV_ARGS -q $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$job_id" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
+trace diff.py databricks.yml.backup databricks.yml
+trace diff.py mutators.py.backup mutators.py

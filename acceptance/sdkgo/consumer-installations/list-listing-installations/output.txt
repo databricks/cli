@@ -1,0 +1,72 @@
+
+>>> [CLI] consumer-installations list-listing-installations [UUID][0]
+[
+  {
+    "catalog_name": "nyc_taxi",
+    "id": "[UUID][1]",
+    "installed_on": [UNIX_TIME_MILLIS][0],
+    "listing_id": "[UUID][0]",
+    "listing_name": "NYC Taxi Trips",
+    "status": "INSTALLED"
+  },
+  {
+    "catalog_name": "nyc_taxi_copy",
+    "id": "[UUID][2]",
+    "installed_on": [UNIX_TIME_MILLIS][1],
+    "listing_id": "[UUID][0]",
+    "listing_name": "NYC Taxi Trips",
+    "status": "INSTALLED"
+  }
+]
+
+>>> [CLI] consumer-installations list-listing-installations [UUID][0] --page-size 1
+[
+  {
+    "catalog_name": "nyc_taxi",
+    "id": "[UUID][1]",
+    "installed_on": [UNIX_TIME_MILLIS][0],
+    "listing_id": "[UUID][0]",
+    "listing_name": "NYC Taxi Trips",
+    "status": "INSTALLED"
+  },
+  {
+    "catalog_name": "nyc_taxi_copy",
+    "id": "[UUID][2]",
+    "installed_on": [UNIX_TIME_MILLIS][1],
+    "listing_id": "[UUID][0]",
+    "listing_name": "NYC Taxi Trips",
+    "status": "INSTALLED"
+  }
+]
+
+=== A missing listing
+
+>>> musterr [CLI] consumer-installations list-listing-installations [MISSING_ID]
+Error: Listing [MISSING_ID] has been removed by the provider. This operation cannot be performed.
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/installations"
+}

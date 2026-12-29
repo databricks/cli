@@ -1,0 +1,5 @@
+trace $CLI policy-families list
+trace $CLI policy-families list --max-results 1
+
+title "Recorded requests"
+trace print_requests.py --get //policy-families

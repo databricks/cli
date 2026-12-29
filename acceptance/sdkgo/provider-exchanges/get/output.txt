@@ -1,0 +1,44 @@
+
+>>> [CLI] provider-exchanges get [UUID][0]
+{
+  "exchange": {
+    "comment": "Listings for our partners",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "filters": [
+      {
+        "created_at": [UNIX_TIME_MILLIS][1],
+        "created_by": "[USERNAME]",
+        "exchange_id": "[UUID][0]",
+        "filter_type": "GLOBAL_METASTORE_ID",
+        "filter_value": "aws:us-west-2:[UUID][1]",
+        "id": "[UUID][2]",
+        "name": "partner-metastore",
+        "updated_at": [UNIX_TIME_MILLIS][1],
+        "updated_by": "[USERNAME]"
+      }
+    ],
+    "id": "[UUID][0]",
+    "linked_listings": [
+      {
+        "created_at": [UNIX_TIME_MILLIS][2],
+        "created_by": "[USERNAME]",
+        "exchange_id": "[UUID][0]",
+        "exchange_name": "partners",
+        "id": "[UUID][3]",
+        "listing_id": "weather-listing"
+      }
+    ],
+    "name": "partners",
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-exchange/exchanges/[UUID][0]"
+}

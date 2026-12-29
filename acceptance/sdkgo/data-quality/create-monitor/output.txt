@@ -1,0 +1,102 @@
+
+>>> [CLI] data-quality create-monitor --json "{
+  "object_type": "table",
+  "object_id": "[UUID][0]",
+  "data_profiling_config": {
+    "output_schema_id": "[UUID][1]",
+    "snapshot": {},
+    "slicing_exprs": ["region", "amount > 100"]
+  }
+}"
+{
+  "data_profiling_config": {
+    "dashboard_id": "[UUID][2]",
+    "monitor_version": 1,
+    "output_schema_id": "[UUID][1]",
+    "slicing_exprs": [
+      "region",
+      "amount \u003e 100"
+    ],
+    "snapshot": {},
+    "status": "DATA_PROFILING_STATUS_ACTIVE"
+  },
+  "object_id": "[UUID][0]",
+  "object_type": "table"
+}
+
+>>> [CLI] data-quality create-monitor --json "{
+  "object_type": "schema",
+  "object_id": "[UUID][1]",
+  "anomaly_detection_config": {"excluded_table_full_names": ["main.sales.staging"]}
+}"
+{
+  "anomaly_detection_config": {
+    "excluded_table_full_names": [
+      "main.sales.staging"
+    ]
+  },
+  "object_id": "[UUID][1]",
+  "object_type": "schema"
+}
+
+=== A duplicate monitor
+
+>>> musterr [CLI] data-quality create-monitor --json "{
+  "object_type": "table",
+  "object_id": "[UUID][0]",
+  "data_profiling_config": {
+    "output_schema_id": "[UUID][1]",
+    "snapshot": {},
+    "slicing_exprs": ["region", "amount > 100"]
+  }
+}"
+Error: Monitor already exists for table/[UUID][0]
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-quality
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors",
+  "body": {
+    "data_profiling_config": {
+      "output_schema_id": "[UUID][1]",
+      "slicing_exprs": [
+        "region",
+        "amount > 100"
+      ],
+      "snapshot": {}
+    },
+    "object_id": "[UUID][0]",
+    "object_type": "table"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors",
+  "body": {
+    "anomaly_detection_config": {
+      "excluded_table_full_names": [
+        "main.sales.staging"
+      ]
+    },
+    "object_id": "[UUID][1]",
+    "object_type": "schema"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors",
+  "body": {
+    "data_profiling_config": {
+      "output_schema_id": "[UUID][1]",
+      "slicing_exprs": [
+        "region",
+        "amount > 100"
+      ],
+      "snapshot": {}
+    },
+    "object_id": "[UUID][0]",
+    "object_type": "table"
+  }
+}

@@ -23,6 +23,12 @@ backend_defaults:
   # https://github.com/databricks/cli/issues/6986
   - field: properties['owner']
     values: ["root"]
+  # See custom_max_retention_hours in catalogs.yml.
+  - field: custom_max_retention_hours
 # Assigned by the backend and kept across renames: lets the plan find a schema renamed outside the
 # bundle or by an interrupted deploy (see InternalIDField).
 internal_id_field: schema_id
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: created_at
+  - field: created_by

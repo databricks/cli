@@ -1,0 +1,1 @@
+Using the modular Go SDK for service-principals-v2 commands

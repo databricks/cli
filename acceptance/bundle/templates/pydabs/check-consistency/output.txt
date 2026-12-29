@@ -17,7 +17,7 @@ To get started, refer to the project README.md file and the documentation at htt
 
 >>> uv pip install --quiet [DATABRICKS_BUNDLES_WHEEL]
 
->>> [CLI] bundle validate --output json
+>>> [CLI] bundle validate --output json | jq "pick(.resources)" > ../enable_pydabs=yes
 == Collecting resources into ./enable_pydabs=no
 
 >>> [CLI] bundle init pydabs --config-file ./input.json
@@ -37,6 +37,6 @@ To get started, refer to the project README.md file and the documentation at htt
 
 >>> uv pip install --quiet [DATABRICKS_BUNDLES_WHEEL]
 
->>> [CLI] bundle validate --output json
+>>> [CLI] bundle validate --output json | jq "pick(.resources)" > ../enable_pydabs=no
 
->>> diff -Naur enable_pydabs=yes enable_pydabs=no
+>>> diff -Naur enable_pydabs=yes enable_pydabs=no || diff_status=$?

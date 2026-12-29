@@ -86,3 +86,17 @@ func httpTransport(ctx context.Context) func(*config.Config) http.RoundTripper {
 	newTransport, _ := ctx.Value(httpTransportKey{}).(func(*config.Config) http.RoundTripper)
 	return newTransport
 }
+
+type withoutGlobalLoggerKey struct{}
+
+// WithoutGlobalLogger keeps [Tree.Execute] from mutating process-global loggers
+// (slog.SetDefault and the standard log package) so parallel in-process CLI runs
+// do not race.
+func WithoutGlobalLogger(ctx context.Context) context.Context {
+	return context.WithValue(ctx, withoutGlobalLoggerKey{}, true)
+}
+
+func withoutGlobalLogger(ctx context.Context) bool {
+	v, _ := ctx.Value(withoutGlobalLoggerKey{}).(bool)
+	return v
+}

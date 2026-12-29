@@ -1,0 +1,6 @@
+#ADD_JOB#resources:
+#ADD_JOB#  jobs:
+#ADD_JOB#    foo:
+#ADD_JOB#      name: foo
+bundle:
+  name: test-bundle

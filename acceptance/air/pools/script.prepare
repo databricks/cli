@@ -1,0 +1,4 @@
+# pool_calls prints the pool API calls made since it last ran.
+pool_calls() {
+    trace print_requests.py --get --oneline //api/2.0/ai-training
+}

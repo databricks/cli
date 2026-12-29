@@ -1,0 +1,14 @@
+{
+  "name": "describe-me",
+  "catalog": "main",
+  "schema": "sales",
+  "serverless": true,
+  "channel": "CURRENT",
+  "root_path": "/Workspace/Users/me/sales",
+  "libraries": [
+    {"glob": {"include": "/Workspace/Users/me/sales/transformations/**"}},
+    {"file": {"path": "/Workspace/Users/me/sales/extra.py"}},
+    {"notebook": {"path": "/Workspace/Users/me/sales/legacy"}},
+    {"jar": "dbfs:/lib.jar"}
+  ]
+}

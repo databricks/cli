@@ -9,6 +9,23 @@ from codegen.code_builder import CodeBuilder
 from codegen.jsonschema import Property, Schema, is_experimental_stage
 from codegen.packages import is_resource
 
+# Classes whose empty object is itself a choice: an empty one is sent as {} instead of
+# being dropped like an unset field.
+KEEP_WHEN_EMPTY = {
+    "ml.ExternalTrigger",
+    "ml.RollingWindow",
+    "ml.SawtoothWindow",
+    "ml.StreamingMode",
+    "ml.TableTrigger",
+}
+
+# Preserve [] only where omission leaves the workspace value unchanged.
+# Do not add CLI-native lists (permissions, grants, depends_on): YAML drops [] for them.
+KEEP_EMPTY_LIST = {
+    "resources.App.user_api_scopes",
+    "resources.Cluster.libraries",
+}
+
 
 @dataclass
 class GeneratedType:
@@ -121,6 +138,7 @@ class GeneratedDataclass:
     extends: list[GeneratedType]
     experimental: bool
     deprecated: bool
+    keep_when_empty: bool = False
 
 
 def generate_field(
@@ -268,6 +286,8 @@ def generate_dataclass(
     for name, prop in schema.properties.items():
         is_required = name in schema.required
         field = generate_field(namespace, name, prop, is_required=is_required)
+        if f"{schema_name}.{name}" in KEEP_EMPTY_LIST:
+            field = replace(field, default_factory="UnsetList")
 
         fields.append(field)
 
@@ -287,6 +307,7 @@ def generate_dataclass(
         extends=extends,
         experimental=is_experimental_stage(schema.stage),
         deprecated=schema.deprecated or False,
+        keep_when_empty=schema_name in KEEP_WHEN_EMPTY,
     )
 
 
@@ -442,6 +463,9 @@ def get_code(generated: GeneratedDataclass) -> str:
     b = CodeBuilder()
 
     _append_dataclass(b, generated)
+
+    if generated.keep_when_empty:
+        b.indent().append("_keep_when_empty: ClassVar[bool] = True").newline().newline()
 
     for field in generated.fields:
         _append_field(b, field)

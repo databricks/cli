@@ -1,0 +1,13 @@
+Cloud = true
+RecordRequests = false
+
+# Dashboards, genie spaces and alerts are only in the current wheel.
+EnvMatrix.PYDAB_VERSION = ["current"]
+
+Ignore = [
+    "requirements-latest.txt",
+    "*/databricks.yml",
+    "*/requirements-latest.txt",
+    "*/.databricks",
+    "*/__pycache__",
+]

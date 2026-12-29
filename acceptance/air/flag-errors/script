@@ -1,0 +1,37 @@
+# A flag error, an extra argument or an unknown subcommand of the model commands. Each case
+# writes stdout and stderr to their own out files, which are compared, so an error on the
+# wrong stream fails the test. In JSON mode the error is the INVALID_ARGS envelope on stdout
+# and nothing on stderr. In text mode it is root's error and usage on stderr.
+
+title "serve: -o json before an unknown flag"
+musterr $CLI air serve -f serve.yaml -o json --replicas 2 --dry-run > out.serve-json-unknown-flag.stdout.txt 2> out.serve-json-unknown-flag.stderr.txt
+
+title "serve: -o json before a bad value"
+musterr $CLI air serve -f serve.yaml -o json --timeout soon --dry-run > out.serve-json-bad-value.stdout.txt 2> out.serve-json-bad-value.stderr.txt
+
+title "serve: DATABRICKS_OUTPUT_FORMAT=json with an unknown flag"
+DATABRICKS_OUTPUT_FORMAT=json musterr $CLI air serve -f serve.yaml --replicas 2 --dry-run > out.serve-env-json.stdout.txt 2> out.serve-env-json.stderr.txt
+
+title "serve: text mode, unknown flag"
+musterr $CLI air serve -f serve.yaml --replicas 2 --dry-run > out.serve-text-unknown-flag.stdout.txt 2> out.serve-text-unknown-flag.stderr.txt
+
+title "serve: -o json after an unknown flag is not read yet, so text"
+musterr $CLI air serve -f serve.yaml --replicas 2 -o json > out.serve-json-after-flag.stdout.txt 2> out.serve-json-after-flag.stderr.txt
+
+title "register: -o json before an unknown flag"
+musterr $CLI air models register --uc-model main.serving.m -o json --replicas 2 > out.register-json-unknown-flag.stdout.txt 2> out.register-json-unknown-flag.stderr.txt
+
+title "serve: extra argument in JSON mode"
+musterr $CLI air serve extra -o json --dry-run > out.serve-json-extra-arg.stdout.txt 2> out.serve-json-extra-arg.stderr.txt
+
+title "register: extra argument in JSON mode"
+musterr $CLI air models register extra -o json > out.register-json-extra-arg.stdout.txt 2> out.register-json-extra-arg.stderr.txt
+
+title "serve: extra argument in text mode"
+musterr $CLI air serve extra --dry-run > out.serve-text-extra-arg.stdout.txt 2> out.serve-text-extra-arg.stderr.txt
+
+title "models: unknown subcommand in JSON mode"
+musterr $CLI air models registr -o json > out.models-json-typo.stdout.txt 2> out.models-json-typo.stderr.txt
+
+title "models: unknown subcommand in text mode"
+musterr $CLI air models registr > out.models-text-typo.stdout.txt 2> out.models-text-typo.stderr.txt

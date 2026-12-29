@@ -1,8 +1,8 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 # Empty privileges never converge (the backend drops principals with none), so reject early.
-musterr trace $CLI bundle validate
+trace musterr $CLI bundle validate
 
 # Deploy must abort at validation: no securable is created, so no partial deploy.
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace print_requests.py //unity-catalog

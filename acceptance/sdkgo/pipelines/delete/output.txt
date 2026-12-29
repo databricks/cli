@@ -1,0 +1,42 @@
+
+=== a pipeline that exists
+
+>>> [CLI] pipelines delete [UUID][0]
+
+=== the flags go in the query
+
+>>> [CLI] pipelines delete [UUID][1] --cascade --force
+
+=== a pipeline that's already deleted
+
+>>> musterr [CLI] pipelines delete [UUID][0]
+Error: Not Found
+
+=== without an ID, the command loads the names for a prompt, which needs a terminal
+
+>>> musterr [CLI] pipelines delete
+Error: expected to have The ID of the pipeline to delete
+
+=== Recorded requests
+
+>>> print_requests.py --get //pipelines
+{
+  "method": "DELETE",
+  "path": "/api/2.0/pipelines/[UUID][0]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/pipelines/[UUID][1]",
+  "q": {
+    "cascade": "true",
+    "force": "true"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/pipelines/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines"
+}

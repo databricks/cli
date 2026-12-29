@@ -21,7 +21,7 @@ Updated jobs.removed_run_as
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 7 unchanged
 
->>> [CLI] jobs get [REMOVED_RUN_AS_ID]
+>>> [CLI] jobs get "$(read_id.py removed_run_as)" | jq .settings.run_as
 {
   "user_name": "first-user@example.com"
 }
@@ -30,7 +30,7 @@ Resources: 0 created, 1 changed, 0 deleted, 7 unchanged
 
 === Change run_as remotely
 
->>> [CLI] jobs set-permissions [TRANSFERRED_OWNER_ID] --json {"access_control_list": [{"user_name": "new-owner@example.com", "permission_level": "IS_OWNER"}]}
+>>> [CLI] jobs set-permissions "$(read_id.py transferred_owner)" --json '{"access_control_list": [{"user_name": "new-owner@example.com", "permission_level": "IS_OWNER"}]}' > /dev/null
 
 === Detect and save changes
 

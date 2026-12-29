@@ -181,8 +181,8 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *ser
 	start := time.Now()
 	endpoint, err := create(ctx)
 	if err != nil {
-		// Endpoint names are chosen by the bundle and unique in the workspace. WaitAfterCreate waits
-		// for a recovered endpoint as it does for one the first request created.
+		// Endpoint names are chosen by the bundle and unique in the workspace. The framework waits
+		// for a recovered endpoint to settle as it does for one the first request created.
 		endpoint, err = recoverCreate(ctx, createRecovery[serving.ServingEndpointDetailed, *serving.ServingEndpointDetailed]{
 			name:  "serving endpoint " + config.Name,
 			start: start,
@@ -192,16 +192,17 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *ser
 			createTime: func(found *serving.ServingEndpointDetailed) (time.Time, bool) {
 				return unixMilliTime(found.CreationTimestamp)
 			},
-			alreadyExists:   isAlreadyExists,
-			createdByCaller: nil,
-			use:             useFound[serving.ServingEndpointDetailed],
-			create:          repeatCreate(create),
+			alreadyExists: IsAlreadyExists,
+			createdBy:     nil,
+			use:           useFound[serving.ServingEndpointDetailed],
+			create:        repeatCreate(create),
 		}, err)
 		if err != nil {
 			return "", nil, err
 		}
 	}
 
+	Pending(ctx)
 	return endpoint.Name, nil, nil
 }
 
@@ -214,12 +215,21 @@ func (r *ResourceModelServingEndpoint) waitForEndpointReady(ctx context.Context,
 	return newModelServingEndpointRemote(details), nil
 }
 
-func (r *ResourceModelServingEndpoint) WaitAfterCreate(ctx context.Context, id string, config *serving.CreateServingEndpoint) (*ModelServingEndpointRemote, error) {
-	return r.waitForEndpointReady(ctx, config.Name)
-}
-
-func (r *ResourceModelServingEndpoint) WaitAfterUpdate(ctx context.Context, id string, config *serving.CreateServingEndpoint) (*ModelServingEndpointRemote, error) {
-	return r.waitForEndpointReady(ctx, config.Name)
+// Status reports an endpoint whose config is still being applied as pending. One whose last config
+// update failed or was canceled serves an older config than the one recorded.
+func (*ResourceModelServingEndpoint) Status(_ context.Context, remote *ModelServingEndpointRemote) (ResourceStatus, error) {
+	details := remote.EndpointDetails
+	if details == nil || details.State == nil {
+		return StatusPending, nil
+	}
+	switch details.State.ConfigUpdate {
+	case serving.EndpointStateConfigUpdateNotUpdating:
+		return StatusReady, nil
+	case serving.EndpointStateConfigUpdateUpdateFailed, serving.EndpointStateConfigUpdateUpdateCanceled:
+		return StatusFailed, fmt.Errorf("serving endpoint %s: config update is %s", details.Name, details.State.ConfigUpdate)
+	default:
+		return StatusPending, nil
+	}
 }
 
 func (r *ResourceModelServingEndpoint) updateAiGateway(ctx context.Context, id string, aiGateway *serving.AiGatewayConfig) error {
@@ -414,6 +424,9 @@ func (r *ResourceModelServingEndpoint) DoUpdate(ctx context.Context, id string, 
 		}
 	}
 
+	// Some changes (config, AI gateway) start an update of the endpoint, which the next change
+	// would have to wait for.
+	Pending(ctx)
 	return nil, nil
 }
 

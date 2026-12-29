@@ -16,6 +16,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "auto_stop_mins": 10,
     "cluster_size": "2X-Small",
     "enable_photon": true,
+    "enable_serverless_compute": true,
     "max_num_clusters": 1,
     "name": "[UNIQUE_NAME]",
     "spot_instance_policy": "COST_OPTIMIZED"
@@ -27,12 +28,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "body": {}
 }
 
->>> [CLI] warehouses get [WAREHOUSE_ID]
+>>> [CLI] warehouses get "[WAREHOUSE_ID]" | jq '.state'
 "STOPPED"
 
 === Edit a field with started=false: Edit restarts the warehouse, so a Stop must follow
 
->>> update_file.py databricks.yml auto_stop_mins: 10 auto_stop_mins: 20
+>>> update_file.py databricks.yml "auto_stop_mins: 10" "auto_stop_mins: 20"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -48,6 +49,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
     "auto_stop_mins": 20,
     "cluster_size": "2X-Small",
     "enable_photon": true,
+    "enable_serverless_compute": true,
     "max_num_clusters": 1,
     "name": "[UNIQUE_NAME]",
     "spot_instance_policy": "COST_OPTIMIZED"
@@ -59,7 +61,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "body": {}
 }
 
->>> [CLI] warehouses get [WAREHOUSE_ID]
+>>> [CLI] warehouses get "[WAREHOUSE_ID]" | jq '.state'
 "STOPPED"
 
 >>> [CLI] bundle destroy --auto-approve

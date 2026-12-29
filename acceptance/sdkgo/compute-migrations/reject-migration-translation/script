@@ -1,0 +1,13 @@
+translate_job
+rm -f "$OUT_REQUESTS"
+
+trace $CLI compute-migrations reject-migration-translation $ID 'Keep the cluster size.' --etag $ETAG
+
+title "The agent revises the translation before the next get"
+state $ID
+
+title "The rejection reason can come from --json"
+trace $CLI compute-migrations reject-migration-translation $ID --json '{"rejection_reason": "Use a smaller node type."}'
+
+title "Recorded requests"
+trace print_requests.py //compute-migrations

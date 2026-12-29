@@ -5,6 +5,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// The generator gives no flag to fields .codegen/cli.json marks is_computed, such as
+// dashboard.parent_path.
+func createOverride(cmd *cobra.Command, req *dashboards.CreateDashboardRequest) {
+	cmd.Flags().StringVar(&req.Dashboard.ParentPath, "parent-path", req.Dashboard.ParentPath, `The workspace path of the folder containing the dashboard.`)
+}
+
 func publishOverride(cmd *cobra.Command, req *dashboards.PublishRequest) {
 	originalRunE := cmd.RunE
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -15,5 +21,6 @@ func publishOverride(cmd *cobra.Command, req *dashboards.PublishRequest) {
 }
 
 func init() {
+	createOverrides = append(createOverrides, createOverride)
 	publishOverrides = append(publishOverrides, publishOverride)
 }

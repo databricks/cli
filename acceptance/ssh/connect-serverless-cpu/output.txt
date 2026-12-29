@@ -27,6 +27,7 @@
             "keepDetachedProcesses": "false",
             "maxClients": "10",
             "secretScopeName": "[USERNAME]-[CPU_CONN]-ssh-tunnel-keys",
+            "serverTimeout": "24h0m0s",
             "serverless": "true",
             "sessionId": "[CPU_CONN]",
             "shutdownDelay": "10m0s",

@@ -1,0 +1,14 @@
+
+>>> [CLI] metastores update-assignment 1234567890123456 --default-catalog-name main --metastore-id [UUID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/workspaces
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/workspaces/1234567890123456/metastore",
+  "body": {
+    "default_catalog_name": "main",
+    "metastore_id": "[UUID]"
+  }
+}

@@ -37,6 +37,7 @@ Available raw skill directories (new-ref):
   "last_version": "1.31.0",
   "attempts": 1,
   "last_attempt": "[LAST_ATTEMPT]",
+  "last_run": "[LAST_RUN]",
   "consented": true,
   "id": "treatment-machine"
 }
@@ -57,6 +58,7 @@ c 2.0.0
 >>> auto_install_state
 {
   "last_version": "1.31.0",
+  "last_run": "[LAST_RUN]",
   "consented": true,
   "id": "treatment-machine"
 }

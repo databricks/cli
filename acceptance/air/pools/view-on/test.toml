@@ -1,0 +1,89 @@
+# A backend with the workload view on. Each pool's workloads come from one
+# page here.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools"
+Response.Body = '''
+{
+  "accelerator_pools": [
+    {"name": "accelerator-pools/pool-8xh100-alpha", "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 16}},
+    {"name": "accelerator-pools/pool-1xa10-beta", "spec": {"accelerator_type": "GPU_1xA10", "accelerator_count": 4}},
+    {"name": "accelerator-pools/pool-1xh100-gamma", "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 2}}
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "GPU Pool does not exist."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-8xh100-alpha",
+  "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 16},
+  "status": {"usage": {"used_accelerator_count": 16, "idle_accelerator_count": 0}}
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xa10-beta"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-1xa10-beta",
+  "spec": {"accelerator_type": "GPU_1xA10", "accelerator_count": 4},
+  "status": {"usage": {"used_accelerator_count": 3, "idle_accelerator_count": 1}}
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-1xh100-gamma",
+  "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 2},
+  "status": {"usage": {"used_accelerator_count": 0, "idle_accelerator_count": 2}}
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}/workloads"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "GPU Pool does not exist."}'
+
+# The server sends the queue (PENDING) first, in the order the scheduler tries
+# it, then the rest. Paging is covered by unit tests. A notebook session has no
+# priority. Start times are left out, as STARTED counts from them to now;
+# view-on-times covers them in JSON.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"
+Response.Body = '''
+{
+  "accelerator_pool_workloads": [
+    {"job_run_id":"8850","task_run_id":"9850","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"HIGH"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
+    {"metadata":{"creator_name":"cara@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8}},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"notebook_id":"4113"},
+    {"job_run_id":"8846","task_run_id":"9846","metadata":{"creator_name":"dan@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"PREEMPTABLE"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
+    {"job_run_id":"8841","task_run_id":"9841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","job":{"run_page_url":"https://test.cloud.databricks.com/jobs/runs/8841"},"mlflow":{"experiment_id":"4410","run_id":"0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"}}},
+    {"job_run_id":"8839","task_run_id":"9839","metadata":{"creator_name":"erin@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING_SENT"}}
+  ]
+}
+'''
+
+# One page without a queue. The state of the last row is not known to the CLI
+# today and is shown as UNKNOWN.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xa10-beta/workloads"
+Response.Body = '''
+{
+  "accelerator_pool_workloads": [
+    {"job_run_id":"8790","task_run_id":"9790","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_1xA10","accelerator_count":1},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING"}},
+    {"metadata":{"creator_name":"cara@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_1xA10","accelerator_count":1}},"status":{"state":"TRAINING_WORKFLOW_STATE_TERMINATION_REQUESTED"},"notebook_id":"7002"},
+    {"metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_1xA10","accelerator_count":1},"priority_class":"HIGH"},"status":{"state":"TRAINING_WORKFLOW_STATE_UNSPECIFIED"}}
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma/workloads"
+Response.Body = '{}'

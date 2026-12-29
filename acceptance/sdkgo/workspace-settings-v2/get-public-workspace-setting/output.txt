@@ -1,0 +1,25 @@
+
+>>> [CLI] workspace-settings-v2 get-public-workspace-setting port_fwd_serverless_enabled
+{
+  "effective_boolean_val": {
+    "value": true
+  },
+  "name": "port_fwd_serverless_enabled"
+}
+
+=== a setting that doesn't exist
+
+>>> musterr [CLI] workspace-settings-v2 get-public-workspace-setting missing_setting
+Error: Setting missing_setting does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //settings
+{
+  "method": "GET",
+  "path": "/api/2.1/settings/port_fwd_serverless_enabled"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/settings/missing_setting"
+}

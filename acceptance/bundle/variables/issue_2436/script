@@ -1,1 +1,57 @@
-$CLI bundle validate -o json
+fields='permissions|\.(spark_version|num_workers|spark_conf.*|task_key|job_cluster_key|max_retries|python_file|notebook_path) ='
+
+title "Target overrides merge into the variable's default"
+trace $CLI bundle validate -o json | gron.py | grep -E "json\.(permissions|resources\.(cluster_policies|clusters|jobs\.job_[a-z]+\.tasks))" | grep -E "$fields|definition"
+
+title "Target overrides merge into the value from the variables file"
+trace $CLI bundle validate -o json -t from_file | gron.py | grep -E "json\.resources\.(clusters|jobs\.job_(one|two)\.tasks)" | grep -E "$fields"
+
+title "Variable origins still name the variables file and the target default for inlined variables"
+trace $CLI bundle summary -o json --include-locations -t from_file | gron.py | grep -E '__variable_origins\.(cluster|job_tasks)\.winner\.kind'
+trace $CLI bundle summary -o json --include-locations -t target_default | gron.py | grep -E '__variable_origins\.cluster\.winner\.kind'
+
+title "Target overrides merge into the target's own variable default"
+trace $CLI bundle validate -o json -t target_default | gron.py | grep -E "json\.resources\.clusters" | grep -E "$fields"
+
+title "Target override of another kind than the variable's value"
+trace musterr $CLI bundle validate -t wrong_kind
+
+cd errors
+for target in reference sensitive required lookup scalar_in_file; do
+  title "Target override of a value set to a complex variable: $target"
+  trace musterr $CLI bundle validate -t $target
+done
+
+title "The error for a scalar complex variable does not show its value"
+trace musterr $CLI bundle validate -t scalar_default 2>&1 | contains.py '!would-be-secret-value'
+
+for dir in inferred_sensitive inferred_sensitive_in_target; do
+  cd ../$dir
+  title "Target override of a value set to a variable that a secret's value makes sensitive: $dir"
+  trace musterr $CLI bundle validate
+done
+
+cd ../value_in_warning
+title "Warnings about the merged value of a complex variable do not show the value"
+trace $CLI bundle validate 2>&1 | contains.py '!would-be-secret-number'
+rm -rf .databricks
+
+cd ../sensitive_via_variable
+title "An inlined value that makes another inlined variable sensitive is rejected, and neither output shows it"
+trace musterr $CLI bundle validate 2>&1 | contains.py '!yaml-only-secret-value'
+trace musterr $CLI bundle validate -o json 2>&1 | contains.py '!yaml-only-secret-value' > /dev/null
+
+cd ..
+for dir in python experimental_python experimental; do
+  cd python_reference/$dir
+  title "A reference that may enable Python counts as Python: $dir"
+  trace musterr $CLI bundle validate
+  rm -rf .databricks
+  cd ../..
+done
+
+cd python_reference/no_python
+title "Without Python the override merges"
+trace $CLI bundle validate -o json | gron.py | grep -E 'json\.resources\.clusters\.c\.(num_workers|autotermination_minutes) ='
+rm -rf .databricks
+cd ../..

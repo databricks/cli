@@ -1,0 +1,26 @@
+
+=== a timeout names what the wait last saw and the logs of its version
+
+>>> musterr [CLI] air serve -f serve.yaml --watch --timeout 1s
+Serving version 3 of main.models.qwen on endpoint qwen-chat
+Error: air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going. Last seen: endpoint NOT_READY, IN_PROGRESS. Version 3 of main.models.qwen: Deploying served entities.
+To read the service logs, run:
+  databricks serving-endpoints logs qwen-chat qwen-3
+To read the build logs, run:
+  databricks serving-endpoints build-logs qwen-chat qwen-3
+To continue, run:
+  databricks air serve -f [TEST_TMP_DIR]/serve.yaml --model-version 3 --watch --timeout 1h0m0s
+
+=== a timeout names what the wait last saw and the logs of its version (json)
+
+>>> musterr [CLI] air serve -f serve.yaml --watch --timeout 1s -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "TIMEOUT",
+    "kind": "TRANSIENT",
+    "message": "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going. Last seen: endpoint NOT_READY, IN_PROGRESS. Version 3 of main.models.qwen: Deploying served entities.\nTo read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3\nTo continue, run:\n  databricks air serve -f [TEST_TMP_DIR]/serve.yaml --model-version 3 --watch --timeout 1h0m0s -o json",
+    "retryable": true
+  }
+}

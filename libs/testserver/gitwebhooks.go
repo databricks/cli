@@ -31,14 +31,7 @@ type fakeWebhookTrigger struct {
 const gitWebhooksPageSize = 1
 
 func gitWebhooksBadRequest(message string) Response {
-	return gitWebhooksError(400, "BAD_REQUEST", message)
-}
-
-func gitWebhooksError(statusCode int, errorCode, message string) Response {
-	return Response{
-		StatusCode: statusCode,
-		Body:       map[string]string{"error_code": errorCode, "message": message},
-	}
+	return apiError(400, "BAD_REQUEST", message)
 }
 
 // GitWebhooksUpsert updates the trigger with the same repository, bundle path and target,
@@ -57,10 +50,8 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 	me := s.MeUser(req.Token).UserName
 	if deployAs := config.DabsDeploy.DeployAs; deployAs != nil {
 		if deployAs.UserEmail != "" && deployAs.UserEmail != me {
-			return Response{StatusCode: 403, Body: map[string]string{
-				"error_code": "PERMISSION_DENIED",
-				"message":    "deploy_as.user_email must be your own email. To deploy as another identity, use a service principal you have the Service Principal User role on.",
-			}}
+			return apiError(403, "PERMISSION_DENIED",
+				"deploy_as.user_email must be your own email. To deploy as another identity, use a service principal you have the Service Principal User role on.")
 		}
 		// The service stores the caller, which reads show as an unset deploy_as.
 		if deployAs.UserEmail == me || deployAs.ServicePrincipalClientID == me {
@@ -83,11 +74,11 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 		}
 	}
 	if webhookID == "" {
-		webhookID = nextUUID()
+		webhookID = s.nextUUID()
 	}
 	isNew := triggerID == ""
 	if isNew {
-		triggerID = nextUUID()
+		triggerID = s.nextUUID()
 	}
 
 	// The service lets only a trigger's creator or a workspace admin change it, and the fake's
@@ -95,7 +86,7 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 	creator := s.MeUser(req.Token).UserName
 	existing, ok := s.GitWebhookTriggers[triggerID]
 	if ok && existing.creator != creator {
-		return gitWebhooksError(403, "PERMISSION_DENIED", "Only the trigger's creator or a workspace admin can change or delete it")
+		return apiError(403, "PERMISSION_DENIED", "Only the trigger's creator or a workspace admin can change or delete it")
 	}
 	var attempts []gitwebhooks.AutoDeployAttempt
 	if ok {
@@ -112,18 +103,18 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 	// A new trigger deploys the branch's head right away. The fake has no runner, so the
 	// attempt stays queued.
 	if isNew {
-		attemptID := nextUUID()
+		attemptID := s.nextUUID()
 		attempts = []gitwebhooks.AutoDeployAttempt{{
 			Name:          trigger.Name + "/attempts/" + attemptID,
 			TriggerID:     triggerID,
 			AttemptID:     attemptID,
 			AttemptStatus: "ATTEMPT_STATUS_QUEUED",
-			CreateTime:    nextTimestamp(),
+			CreateTime:    s.nextTimestamp(),
 			RepoURL:       trigger.RepoURL,
 			GitProvider:   trigger.GitProvider,
 			TriggerConfig: &stored,
 			// The service names the runner job of every DABs attempt, from when it is queued.
-			DabsResult: &gitwebhooks.DabsAttemptResult{JobID: nextID()},
+			DabsResult: &gitwebhooks.DabsAttemptResult{JobID: s.nextID()},
 		}}
 	}
 	s.GitWebhookTriggers[triggerID] = &fakeWebhookTrigger{webhookID: webhookID, trigger: trigger, creator: creator, attempts: attempts}
@@ -151,7 +142,7 @@ func (s *FakeWorkspace) GitWebhooksDelete(req Request) Response {
 		}
 		// The same check as the upsert's: the fake's callers are not admins.
 		if t.creator != caller {
-			return gitWebhooksError(403, "PERMISSION_DENIED", "Only the trigger's creator or a workspace admin can change or delete it")
+			return apiError(403, "PERMISSION_DENIED", "Only the trigger's creator or a workspace admin can change or delete it")
 		}
 		delete(s.GitWebhookTriggers, id)
 	}
@@ -183,13 +174,13 @@ func (s *FakeWorkspace) GitWebhooksList(req Request) Response {
 	query := req.URL.Query()
 	terms, err := parseGitWebhooksFilter(query.Get("filter"))
 	if err != nil {
-		return gitWebhooksError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	offset := 0
 	if token := query.Get("page_token"); token != "" {
 		offset, err = strconv.Atoi(token)
 		if err != nil || offset < 0 {
-			return gitWebhooksError(400, "INVALID_PARAMETER_VALUE", "invalid page_token")
+			return apiError(400, "INVALID_PARAMETER_VALUE", "invalid page_token")
 		}
 	}
 	caller := s.MeUser(req.Token).UserName
@@ -221,7 +212,7 @@ func (s *FakeWorkspace) GitWebhooksListAttempts(req Request) Response {
 		var err error
 		offset, err = strconv.Atoi(token)
 		if err != nil || offset < 0 {
-			return gitWebhooksError(400, "INVALID_PARAMETER_VALUE", "invalid page_token")
+			return apiError(400, "INVALID_PARAMETER_VALUE", "invalid page_token")
 		}
 	}
 
@@ -263,11 +254,11 @@ func (s *FakeWorkspace) GitWebhooksPush(req Request) Response {
 			t.attempts[i].AttemptStatus = "ATTEMPT_STATUS_SUPERSEDED"
 		}
 	}
-	attempt.AttemptID = nextUUID()
+	attempt.AttemptID = s.nextUUID()
 	attempt.Name = t.trigger.Name + "/attempts/" + attempt.AttemptID
 	attempt.TriggerID = triggerID
-	attempt.CreateTime = nextTimestamp()
-	attempt.CompleteTime = nextTimestamp()
+	attempt.CreateTime = s.nextTimestamp()
+	attempt.CompleteTime = s.nextTimestamp()
 	attempt.RepoURL = t.trigger.RepoURL
 	attempt.GitProvider = t.trigger.GitProvider
 	attempt.TriggerConfig = t.trigger.TriggerConfig
@@ -288,16 +279,24 @@ func (s *FakeWorkspace) GitWebhooksGetAttempt(triggerID, attemptID string) Respo
 			return Response{Body: attempt}
 		}
 	}
-	return gitWebhooksError(404, "NOT_FOUND", fmt.Sprintf("Auto-deploy attempt 'webhook-triggers/%s/attempts/%s' does not exist", triggerID, attemptID))
+	return apiError(404, "NOT_FOUND", fmt.Sprintf("Auto-deploy attempt 'webhook-triggers/%s/attempts/%s' does not exist", triggerID, attemptID))
 }
 
 func gitWebhookTriggerNotFound(triggerID string) Response {
-	return gitWebhooksError(404, "NOT_FOUND", fmt.Sprintf("Webhook trigger 'webhook-triggers/%s' does not exist", triggerID))
+	return apiError(404, "NOT_FOUND", fmt.Sprintf("Webhook trigger 'webhook-triggers/%s' does not exist", triggerID))
 }
 
-// parseGitWebhooksFilter parses the subset of AIP-160 that the service supports: `field = value`
-// terms joined by AND, each field at most once, with values in double quotes.
+// parseGitWebhooksFilter accepts only fields in gitWebhookFilterFields.
 func parseGitWebhooksFilter(filter string) (map[string]string, error) {
+	return parseEqualityFilter(filter, gitWebhookFilterFields)
+}
+
+// parseEqualityFilter parses the AIP-160 subset shared by webhooks and pages.
+// Each allowed field can appear once in a series of field = "value" terms joined by AND.
+func parseEqualityFilter[T any](
+	filter string,
+	fields map[string]T,
+) (map[string]string, error) {
 	terms := map[string]string{}
 	rest := filter
 	for rest != "" {
@@ -305,13 +304,13 @@ func parseGitWebhooksFilter(filter string) (map[string]string, error) {
 		if !ok {
 			return nil, fmt.Errorf("unsupported filter term: %s", rest)
 		}
-		if _, ok := gitWebhookFilterFields[field]; !ok {
+		if _, ok := fields[field]; !ok {
 			return nil, fmt.Errorf("unsupported filter field: %s", field)
 		}
 		if _, ok := terms[field]; ok {
 			return nil, fmt.Errorf("filter field %s appears more than once", field)
 		}
-		value, after, err := readGitWebhooksFilterString(after)
+		value, after, err := readFilterString(after)
 		if err != nil {
 			return nil, err
 		}
@@ -327,9 +326,9 @@ func parseGitWebhooksFilter(filter string) (map[string]string, error) {
 	return terms, nil
 }
 
-// readGitWebhooksFilterString reads the quoted string at the start of s, which takes only \" and \\
+// readFilterString reads the quoted string at the start of s, which takes only \" and \\
 // as escapes, and returns it with the rest of s.
-func readGitWebhooksFilterString(s string) (string, string, error) {
+func readFilterString(s string) (string, string, error) {
 	if !strings.HasPrefix(s, `"`) {
 		return "", "", fmt.Errorf("filter value is not a quoted string: %s", s)
 	}

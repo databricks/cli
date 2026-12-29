@@ -37,7 +37,7 @@ func Connect(ctx context.Context, opts ConnectOptions, retryConfig RetryConfig) 
 
 	// If retries are disabled, go directly to interactive session
 	if retryConfig.MaxRetries <= 0 {
-		return execv.Execv(execv.Options{
+		return execv.Execv(ctx, execv.Options{
 			Args: args,
 			Env:  env,
 		})

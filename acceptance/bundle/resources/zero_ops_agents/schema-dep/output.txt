@@ -1,0 +1,78 @@
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.zero_ops_agents.agent1
+{
+  "depends_on": [
+    {
+      "node": "resources.catalogs.team",
+      "label": "${resources.catalogs.team.name}"
+    },
+    {
+      "node": "resources.schemas.in_team",
+      "label": "${resources.schemas.in_team.name}"
+    },
+    {
+      "node": "resources.schemas.monitored",
+      "label": "${resources.schemas.monitored.name}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "automatic_maintenance": {
+        "mode": "NO_AUTOMATIC_MAINTENANCE"
+      },
+      "display_name": "my-agent",
+      "run_as": {
+        "user_name": "[USERNAME]"
+      },
+      "scope": {
+        "include": [
+          {
+            "schema": "[MONITORED_ID]"
+          },
+          {
+            "schema": "[TEAM_ID].in_team"
+          }
+        ]
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created catalogs.team
+Created schemas.in_team
+Created schemas.monitored
+Created zero_ops_agents.agent1
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //zero-ops
+{
+  "method": "POST",
+  "path": "/api/zero-ops/v1/agents",
+  "body": {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "display_name": "my-agent",
+    "run_as": {
+      "user_name": "[USERNAME]"
+    },
+    "scope": {
+      "include": [
+        {
+          "schema": "[MONITORED_ID]"
+        },
+        {
+          "schema": "[TEAM_ID].in_team"
+        }
+      ]
+    }
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged

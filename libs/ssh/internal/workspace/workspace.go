@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
+	"time"
 
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -41,7 +44,36 @@ type WorkspaceMetadata struct {
 	// EnvironmentVersion and Accelerator. Metadata written before these fields existed lacks
 	// it, so a reconnect can tell an unrecorded environment from an empty value such as CPU.
 	EnvironmentRecorded bool `json:"environment_recorded,omitempty"`
+	// AcceleratorPoolID records the pool the server's run reports. Empty when no pool was requested.
+	AcceleratorPoolID string `json:"accelerator_pool_id,omitempty"`
+	// AcceleratorPoolRecorded is set when AcceleratorPoolID can be trusted: by serverless servers
+	// started without a pool, and by those whose run confirmed the requested pool. Metadata from
+	// before the field existed lacks it.
+	AcceleratorPoolRecorded bool `json:"accelerator_pool_recorded,omitempty"`
+	// JobRunID is the run that started the server. Set by servers started with a pool, so a connect
+	// can tell the server it just submitted from one an earlier connection left behind.
+	JobRunID int64 `json:"job_run_id,omitempty"`
+	// MaxClients, ShutdownDelay and ServerTimeout record the lifecycle settings the server's job was
+	// submitted with, so a reconnect that asks for different ones can say that the running server keeps
+	// its own. ShutdownDelay and ServerTimeout are in nanoseconds.
+	MaxClients    int           `json:"max_clients,omitempty"`
+	ShutdownDelay time.Duration `json:"shutdown_delay,omitempty"`
+	ServerTimeout time.Duration `json:"server_timeout,omitempty"`
+	// LifecycleRecorded is set by servers that record the three fields above. Metadata written before
+	// they existed lacks it, so a reconnect can tell an unrecorded setting from a zero shutdown delay.
+	LifecycleRecorded bool `json:"lifecycle_recorded,omitempty"`
 }
+
+// MetadataNotFoundError reports that the session's metadata file does not exist in the
+// workspace, so no server has published its metadata yet. Only the metadata file download
+// returns it: a not found error from another call, such as the current user lookup, does not
+// mean that. The message is the wrapped error's.
+type MetadataNotFoundError struct {
+	Err error
+}
+
+func (e *MetadataNotFoundError) Error() string { return e.Err.Error() }
+func (e *MetadataNotFoundError) Unwrap() error { return e.Err }
 
 // GetWorkspaceHomeDir returns the current user's workspace home folder.
 func GetWorkspaceHomeDir(ctx context.Context, client *databricks.WorkspaceClient) (string, error) {
@@ -90,7 +122,11 @@ func GetWorkspaceMetadata(ctx context.Context, client *databricks.WorkspaceClien
 
 	content, err := client.Workspace.Download(ctx, metadataPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to download metadata file: %w", err)
+		err = fmt.Errorf("failed to download metadata file: %w", err)
+		if errors.Is(err, apierr.ErrNotFound) {
+			return nil, &MetadataNotFoundError{Err: err}
+		}
+		return nil, err
 	}
 	defer content.Close()
 

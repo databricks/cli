@@ -29,6 +29,25 @@ func PtrVar[T PtrValue](fs *pflag.FlagSet, p **T, name, usage string) {
 	fs.Var(v, name, usage)
 }
 
+// IntPtrVar defines a flag that sets the int64 field *p as PtrVar does, with the type of
+// pflag's int flag, for a field that the classic SDK holds in an int: its help and type
+// are then the classic flag's. The CLI is built only for 64-bit platforms, where an int
+// parses as an int64 does.
+func IntPtrVar(fs *pflag.FlagSet, p **int64, name, usage string) {
+	v := &Ptr[int64]{p: p}
+	v.flag = pflagValue(&v.value)
+	fs.Var(intPtr{v}, name, usage)
+}
+
+// intPtr is the flag of IntPtrVar.
+type intPtr struct {
+	*Ptr[int64]
+}
+
+func (intPtr) Type() string {
+	return "int"
+}
+
 // pflagValue returns pflag's own flag value of type T, bound to p.
 func pflagValue[T PtrValue](p *T) pflag.Value {
 	// pflag doesn't export its value types, so its flag is defined on a scratch flag set.

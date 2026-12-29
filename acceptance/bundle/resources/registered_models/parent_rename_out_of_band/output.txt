@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename the schema out of band. UC moves the model with it
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-renamed-[UNIQUE_NAME]" | jq '{full_name}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME]"
 }
@@ -37,6 +37,7 @@ API error_code: RESOURCE_ALREADY_EXISTS
 API message: Routine or Model 'mymodel' already exists
 
 Files: 3 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 >>> print_requests.py //unity-catalog
 {
@@ -49,7 +50,7 @@ Files: 3 uploaded, 0 deleted
   }
 }
 
->>> [CLI] registered-models get main.test-schema-renamed-[UNIQUE_NAME].mymodel
+>>> [CLI] registered-models get "main.test-schema-renamed-[UNIQUE_NAME].mymodel" | jq '{full_name}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mymodel"
 }

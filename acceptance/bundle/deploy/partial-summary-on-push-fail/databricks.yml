@@ -1,7 +1,11 @@
 bundle:
   name: test-bundle
 
-resources:
-  jobs:
-    my_job:
-      name: my-job
+sync:
+  exclude:
+    - LOG.*
+
+resources: # REMOVE_RESOURCES
+  jobs: # REMOVE_RESOURCES
+    my_job: # REMOVE_RESOURCES
+      name: my-job # REMOVE_RESOURCES

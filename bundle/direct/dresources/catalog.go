@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"time"
 
@@ -81,12 +80,10 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 				return r.client.Catalogs.GetByName(ctx, config.Name)
 			},
 			createTime:    func(found *catalog.CatalogInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.CatalogInfo) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.CatalogInfo],
-			create: repeatCreate(create),
+			alreadyExists: IsAlreadyExists,
+			createdBy:     func(found *catalog.CatalogInfo) string { return found.CreatedBy },
+			use:           useFound[catalog.CatalogInfo],
+			create:        repeatCreate(create),
 		}, err)
 	}
 	if err != nil || response == nil {
@@ -96,14 +93,19 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 		return response.Name, response, nil
 	}
 
-	// UC only accepts isolation_mode on update, so a configured value takes a second call.
+	// UC only accepts isolation_mode on update, so a configured value takes a second call. The
+	// catalog is recorded without it first, so a failed or killed call leaves only it to set.
+	created := response
+	partial := *config
+	partial.IsolationMode = ""
+	Progress(ctx, created.Name, &partial, "setting isolation_mode")
 	response, err = r.client.Catalogs.Update(ctx, catalog.UpdateCatalog{
 		Comment:                      "",
 		CustomMaxRetentionHours:      0,
 		EnablePredictiveOptimization: "",
 		IsolationMode:                config.IsolationMode,
 		ManagedEncryptionSettings:    nil,
-		Name:                         response.Name,
+		Name:                         created.Name,
 		NewName:                      "",
 		Options:                      nil,
 		Owner:                        "",
@@ -111,20 +113,13 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 		ForceSendFields:              nil,
 	})
 	if err != nil {
-		// The catalog exists but is not in state, so the next deploy fails with "already
-		// exists"; name the cause here since the caller only knows a create failed.
-		return "", nil, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err)
+		return "", nil, err
 	}
 	return response.Name, response, nil
 }
 
 // See schemaForceSend. Verified against a real workspace: {"comment": ""} clears it.
-//
-// CustomMaxRetentionHours is force-sent here even though schemaForceSend deliberately omits it:
-// that omission was for parity with the removed Terraform engine, which does not apply to catalogs
-// anyway. Verified against a real workspace: {"custom_max_retention_hours": 0} clears it (an empty PATCH is otherwise
-// rejected with "Nothing to update").
-var catalogForceSend = []string{"Comment", "CustomMaxRetentionHours"}
+var catalogForceSend = []string{"Comment"}
 
 // DoUpdate updates the catalog in place and returns remote state.
 func (r *ResourceCatalog) DoUpdate(ctx context.Context, id string, config *CatalogState, _ *PlanEntry) (*catalog.CatalogInfo, error) {

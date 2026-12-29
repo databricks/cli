@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,21 +17,21 @@ import (
 // different index while still rendering the same screen.
 func TestSelectBaseline_CtrlJ(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewSelectOrdered(t, []cmdio.Tuple{
+	tm := newSelectOrdered(t, []cmdio.Tuple{
 		{Name: "alpha", Id: "a"},
 		{Name: "beta", Id: "b"},
 		{Name: "gamma", Id: "g"},
 	}, "Pick one")
-	tm.WaitFor("Pick one")
-	tm.WaitFor("alpha")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("alpha")
 	tm.Golden("01-initial")
 
-	tm.Type(termtest.KeyDown)
+	tm.Type(termemu.KeyDown)
 	tm.Golden("02-after-down")
 
-	tm.Type(termtest.KeyCtrlJ)
+	tm.Type(termemu.KeyCtrlJ)
 
 	id, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, "b", id, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "b", id, "snapshot:\n%s", tm.Snapshot().Text())
 }

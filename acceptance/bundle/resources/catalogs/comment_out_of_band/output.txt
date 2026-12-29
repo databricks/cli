@@ -12,7 +12,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The remote comment is drift, so the plan updates the catalog
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | nostamp | jq '.plan[].changes' | normalize_uc_payload.py
 {
   "comment": {
     "action": "update",
@@ -35,7 +35,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === The comment is gone
 
->>> [CLI] api get /api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME]
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME]" | jq '.comment'
 ""
 
 === Redeploy is a no-op
@@ -59,8 +59,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   "method": "PATCH",
   "path": "/api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME]",
   "body": {
-    "comment": "",
-    "custom_max_retention_hours": 0
+    "comment": ""
   }
 }
 

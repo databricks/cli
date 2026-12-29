@@ -47,3 +47,19 @@ WAITING_FOR_RESOURCES     1.0s
 INITIALIZING              1.0s
 SETTING_UP_TABLES         1.0s
 RUNNING                   1m 25s
+
+=== Run pipeline with JSON output
+
+>>> [CLI] pipelines run -o json > out.run.json
+Recommendation: This command runs the last deployed version of the code
+
+If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
+
+Update URL: [DATABRICKS_URL]/pipelines/[UUID]/updates/test-update-123
+
+[TIMESTAMP] update_progress  "Update test-update-123 is COMPLETED."
+[TIMESTAMP] update_progress  "Update test-update-123 is RUNNING."
+[TIMESTAMP] update_progress  "Update test-update-123 is SETTING_UP_TABLES."
+[TIMESTAMP] update_progress  "Update test-update-123 is INITIALIZING."
+[TIMESTAMP] update_progress  "Update test-update-123 is WAITING_FOR_RESOURCES."
+[TIMESTAMP] update_progress  "Update test-update-123 is CREATED."

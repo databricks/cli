@@ -1,0 +1,49 @@
+# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+sethome home
+
+# Agent config dirs can also be moved by environment variables. Point them all
+# at the fixture HOME, so the developer's own agents are not detected and
+# nothing is written outside it.
+unset CLAUDE_CONFIG_DIR PI_CODING_AGENT_DIR GEMINI_CLI_HOME GOOSE_PATH_ROOT
+export XDG_CONFIG_HOME="${USERPROFILE:-$HOME}/.config"
+export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
+
+# Agents are also detected by their CLI binary on PATH, so drop every PATH entry
+# that holds one; otherwise the developer's own agents would join the run. That
+# can drop /usr/bin (and /bin on a merged-/usr system), so resolve the commands
+# the script runs first.
+mkdir_bin=$(command -v mkdir)
+exts=""
+if [ -n "${PATHEXT:-}" ]; then exts=$(printf '%s' "$PATHEXT" | tr ';' ':'); fi
+filtered_path=""
+IFS=:
+for dir in $PATH; do
+  keep=1
+  for bin in claude cursor-agent codex opencode copilot pi gemini goose kiro; do
+    if [ -x "$dir/$bin" ]; then keep=; fi
+    for ext in $exts; do
+      if [ -f "$dir/$bin$ext" ]; then keep=; fi
+    done
+  done
+  if [ -n "$keep" ]; then filtered_path="$filtered_path:$dir"; fi
+done
+unset IFS
+export PATH="${filtered_path#:}"
+
+# Create Cursor's config dir so `aitools install` detects an agent and opens
+# the agent picker instead of failing before prompting.
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.cursor"
+
+testdir=$(pwd)
+cd "${USERPROFILE:-$HOME}"
+
+title "interactive install in HOME skips the scope prompt and opens the global agent picker"
+trace ptytest --timeout 20s -- $CLI aitools install <<'TAPE'
+wait "Select agents to set up (global scope)"
+wait-not "Where should skills be installed?"
+snapshot global-agent-picker
+signal KILL
+expect-signal KILL
+TAPE
+
+cd "$testdir"

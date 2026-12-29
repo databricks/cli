@@ -1,7 +1,7 @@
 
 === Outside the bundle, create an endpoint with the name the bundle uses, but of another endpoint_type
 
->>> [CLI] vector-search-endpoints create-endpoint vs-endpoint-[UNIQUE_NAME] STORAGE_OPTIMIZED --no-wait
+>>> [CLI] vector-search-endpoints create-endpoint "vs-endpoint-[UNIQUE_NAME]" STORAGE_OPTIMIZED --no-wait | jq '{name, endpoint_type}'
 {
   "name": "vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STORAGE_OPTIMIZED"
@@ -20,5 +20,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate vector_search_endpoints.my_endpoint
+  ~ endpoint_type: "STANDARD" (remote: "STORAGE_OPTIMIZED", forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged

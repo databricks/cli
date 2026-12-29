@@ -39,9 +39,10 @@ func migrateState(db *Database) error {
 }
 
 // migrations maps source version to the function that migrates to version+1.
-// Version 0 means state_version was absent in old state files; treat same as 1.
 var migrations = map[int]func(*Database) error{
-	0: migrateV1ToV2,
+	// Version 0 means state_version was absent in old state files, which use the version 1
+	// format. migrateV1ToV2 must run only once: a second pass reads its output as the old format.
+	0: func(*Database) error { return nil },
 	1: migrateV1ToV2,
 	// Version 3 adds feature flags; existing states need no data changes.
 	2: func(*Database) error { return nil },

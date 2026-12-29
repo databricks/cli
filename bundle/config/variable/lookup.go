@@ -30,6 +30,8 @@ type Lookup struct {
 
 	ServicePrincipal string `json:"service_principal,omitempty"`
 
+	UsagePolicy string `json:"usage_policy,omitempty"`
+
 	Warehouse string `json:"warehouse,omitempty"`
 }
 
@@ -76,6 +78,9 @@ func (l *Lookup) constructResolver() (resolver, error) {
 	}
 	if l.ServicePrincipal != "" {
 		resolvers = append(resolvers, resolveServicePrincipal{name: l.ServicePrincipal})
+	}
+	if l.UsagePolicy != "" {
+		resolvers = append(resolvers, resolveUsagePolicy{name: l.UsagePolicy})
 	}
 	if l.Warehouse != "" {
 		resolvers = append(resolvers, resolveWarehouse{name: l.Warehouse})

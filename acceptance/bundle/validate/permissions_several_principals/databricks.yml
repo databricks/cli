@@ -1,0 +1,20 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    my_job:
+      name: my-job
+      permissions:
+        - user_name: other@databricks.com
+          service_principal_name: 00000000-0000-0000-0000-000000000001
+          group_name: other-group
+          level: CAN_VIEW
+
+targets:
+  resource: {}
+  top_level:
+    permissions:
+      - service_principal_name: 00000000-0000-0000-0000-000000000002
+        group_name: top-group
+        level: CAN_VIEW

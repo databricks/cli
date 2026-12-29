@@ -1,0 +1,20 @@
+
+>>> [CLI] provider-providers get [UUID]
+{
+  "provider": {
+    "business_contact_email": "business@acme.test",
+    "description": "Weather data",
+    "id": "[UUID]",
+    "name": "acme",
+    "privacy_policy_link": "https://acme.test/privacy",
+    "term_of_service_link": "https://acme.test/terms"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/providers/[UUID]"
+}

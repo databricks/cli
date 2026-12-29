@@ -1,1 +1,6 @@
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+{
+  "error_code": "UNAUTHENTICATED",
+  "message": "cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in"
+}
+Exit code: 1

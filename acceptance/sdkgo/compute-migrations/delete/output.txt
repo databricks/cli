@@ -1,0 +1,85 @@
+
+=== An etag that isn't the migration's
+
+>>> musterr [CLI] compute-migrations delete [UUID][0] --etag 7
+Error: The etag does not match the current version of migration [UUID][0]
+
+>>> [CLI] compute-migrations delete [UUID][0] --etag 1
+{
+  "asset_type": "JOB",
+  "asset_uri": "jobs/123",
+  "create_time": "[TIMESTAMP]",
+  "etag": "1",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID][0]",
+  "state": "PLANNING_PENDING",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    }
+  ]
+}
+
+=== The migration is gone
+
+>>> musterr [CLI] compute-migrations get [UUID][0]
+Error: Migration [UUID][0] does not exist
+
+=== A create that repeats its request ID still returns it
+
+>>> [CLI] compute-migrations create JOB jobs/123 --request-id [UUID][1]
+{
+  "asset_type": "JOB",
+  "asset_uri": "jobs/123",
+  "create_time": "[TIMESTAMP]",
+  "etag": "1",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID][0]",
+  "state": "PLANNING_PENDING",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //compute-migrations
+{
+  "method": "DELETE",
+  "path": "/api/compute-migrations/v1/migrations/[UUID][0]",
+  "q": {
+    "etag": "7"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/compute-migrations/v1/migrations/[UUID][0]",
+  "q": {
+    "etag": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/compute-migrations/v1/migrations/[UUID][0]"
+}
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations",
+  "q": {
+    "request_id": "[UUID][1]"
+  },
+  "body": {
+    "asset_type": "JOB",
+    "asset_uri": "jobs/123"
+  }
+}

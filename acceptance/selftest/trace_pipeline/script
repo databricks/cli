@@ -1,0 +1,42 @@
+title "The header is the whole line, with variables expanded"
+name=world
+trace echo "hello $name" | tr a-z A-Z # shout it
+
+title "Quoted text and command substitutions are printed as written"
+trace echo 'x|$name' "$(echo sub)" | tr '|' '+'
+
+title "Loop variables expand on each iteration"
+for x in a b; do
+    trace echo "$x"
+done
+
+title "A variable set later on the line is printed as written"
+trace printf 'a\nb\n' | while read -r l; do echo "line $l"; done
+
+title "Continued lines"
+trace echo continued \
+    | tr a-z A-Z
+
+title "Headers never enter a pipe or an output file"
+trace echo merged 2>&1 | contains.py '!>>>'
+trace echo to-file > out.file.txt 2>&1
+cat out.file.txt
+
+title "Helper functions"
+shout() {
+    trace echo "$@" | tr a-z A-Z
+}
+shout one two
+
+title "A command path with = is a command, not an assignment"
+mkdir -p a=b
+printf '#!/bin/sh\necho from a=b\n' > a=b/hello
+chmod +x a=b/hello
+trace ./a=b/hello
+trace musterr ./a=b/missing
+rm -r a=b
+
+title "trace keeps the caller's BASH_REMATCH"
+[[ abc =~ (b) ]]
+trace VAR=1 true
+echo "${BASH_REMATCH[1]}"

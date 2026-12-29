@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle
+
+experimental:
+  deployment_history: true
+
+resources:
+  pipelines:
+    ingest:
+      name: ingest_raw
+      libraries:
+        - file:
+            path: ./transform.py

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,24 +27,24 @@ func TestPromptBaseline_UTF8(t *testing.T) {
 		t.Skip("bubbletea localereader mangles UTF-8 over non-console input on Windows")
 	}
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Name",
 	})
-	tm.WaitFor("Name")
+	tm.WaitForScreen("Name")
 	tm.Golden("01-empty")
 
 	tm.Type("café")
 	tm.Golden("02-after-typing")
 
-	tm.Type(termtest.KeyBackspace)
+	tm.Type(termemu.KeyBackspace)
 	tm.Golden("03-after-backspace")
 
 	tm.Type("é")
 	tm.Golden("04-restored")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	v, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, "café", v, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "café", v, "snapshot:\n%s", tm.Snapshot().Text())
 }

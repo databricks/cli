@@ -1,0 +1,30 @@
+
+>>> [CLI] bundle validate -o json | jq '{
+  job: .resources.jobs.my_job | {description, tags, task_description: .tasks[0].description, base_parameters: .tasks[0].notebook_task.base_parameters},
+  pipeline: .resources.pipelines.my_pipeline | {catalog, target, storage},
+  app: .resources.apps.my_app | {description},
+  app_without_description: .resources.apps.app_without_description | {description}
+}'
+{
+  "job": {
+    "description": null,
+    "tags": {
+      "team": ""
+    },
+    "task_description": null,
+    "base_parameters": {
+      "p": ""
+    }
+  },
+  "pipeline": {
+    "catalog": null,
+    "target": null,
+    "storage": null
+  },
+  "app": {
+    "description": ""
+  },
+  "app_without_description": {
+    "description": ""
+  }
+}

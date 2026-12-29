@@ -1,0 +1,41 @@
+
+=== Deploy a cluster with a library
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created clusters.mycluster
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a library that sets no known type
+
+>>> musterr [CLI] bundle plan
+Warning: unknown field: wheel
+  at resources.clusters.mycluster.libraries[0]
+  in databricks.yml:12:11
+
+Error: library type is required
+  at resources.clusters.mycluster.libraries[0]
+  in databricks.yml:12:11
+
+Set one of whl, jar, pypi, maven, cran or requirements
+
+
+>>> [CLI] bundle destroy --auto-approve
+Warning: unknown field: wheel
+  at resources.clusters.mycluster.libraries[0]
+  in databricks.yml:12:11
+
+Warning: library type is required
+  at resources.clusters.mycluster.libraries[0]
+  in databricks.yml:12:11
+
+Set one of whl, jar, pypi, maven, cran or requirements
+
+The following resources will be deleted:
+  delete resources.clusters.mycluster
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

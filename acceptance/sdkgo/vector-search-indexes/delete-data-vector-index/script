@@ -1,0 +1,12 @@
+populate_index
+rm -f "$OUT_REQUESTS"
+
+# The classic command requires --json but cannot set a query field with it.
+trace musterr $CLI vector-search-indexes delete-data-vector-index main.default.docs \
+    --json '{"primary_keys": ["a", "c"]}'
+
+title "Recorded requests"
+trace print_requests.py --get //vector-search/indexes
+
+title "Remaining rows"
+$CLI vector-search-indexes get-index main.default.docs | jq '.status.indexed_row_count'

@@ -54,17 +54,89 @@ var containerNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustC
 
 var secretTemplateRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^\{\{secrets/([^/{}]+)/([^/{}]+)\}\}$`) })
 
+var inlineEnvVarNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`) })
+
+// Delivery modes for env_variables_delivery.
+const (
+	// envDeliverySidecar is the default: the plain set goes to the launcher's
+	// env_vars.json only.
+	envDeliverySidecar = "sidecar"
+	// envDeliveryJobsAPI additionally sends the plain set in the submitted
+	// run's Jobs payload.
+	envDeliveryJobsAPI = "jobs_api"
+)
+
+// Inline-delivery limits the launcher sidecar does not enforce: the Jobs
+// environment-variables entry caps 20 variables and 512-character values, and
+// the backend adds ENABLE_V1_SP_API to the plain set itself, leaving 19.
+// Names follow the runtime's Linux env convention.
+const (
+	maxInlineEnvVars           = 19
+	maxInlineEnvVarNameLength  = 63
+	maxInlineEnvVarValueLength = 512
+)
+
+// deliversEnvVariablesInline reports whether the plain set also rides the Jobs
+// payload: the scheduler reads AI Runtime native ingress only from task env,
+// which the sidecar alone cannot provide.
+func (c *runConfig) deliversEnvVariablesInline() bool {
+	return c.EnvVariablesDelivery == envDeliveryJobsAPI
+}
+
+// validateInlineEnvVariables enforces the stricter limits of Jobs-API delivery,
+// which the sidecar path does not have: variable count, name convention, and
+// value length, plus no whole {{secrets/...}} value, which the backend would
+// read as an inline secret instead of the secret sidecar.
+func validateInlineEnvVariables(vars map[string]string) error {
+	if len(vars) > maxInlineEnvVars {
+		return fmt.Errorf("env_variables: jobs_api delivery allows at most %d variables (the backend adds ENABLE_V1_SP_API itself), got %d; remove some variables or set env_variables_delivery: sidecar (the default), which has no such limits", maxInlineEnvVars, len(vars))
+	}
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		if len(name) > maxInlineEnvVarNameLength || !inlineEnvVarNameRe().MatchString(name) {
+			return fmt.Errorf("env_variables.%s: jobs_api-delivered variable names must match ^[A-Z][A-Z0-9_]*$ with at most %d characters; rename it or set env_variables_delivery: sidecar (the default), which has no such limits", name, maxInlineEnvVarNameLength)
+		}
+		if len(vars[name]) > maxInlineEnvVarValueLength {
+			return fmt.Errorf("env_variables.%s: jobs_api-delivered variable values must be at most %d characters, got %d; shorten it or set env_variables_delivery: sidecar (the default), which has no such limits", name, maxInlineEnvVarValueLength, len(vars[name]))
+		}
+		if secretTemplateRe().MatchString(vars[name]) {
+			return fmt.Errorf("env_variables.%s: a jobs_api-delivered value cannot be a {{secrets/...}} reference; use secrets: instead, or set env_variables_delivery: sidecar (the default), which has no such limits", name)
+		}
+	}
+	return nil
+}
+
+// aiRuntimeIngressEnvVar is the variable AI Runtime native ingress keys off.
+// The scheduler reads it only from Jobs-API-delivered env, so this name is
+// referenced solely by envIngressDeliveryWarning.
+const aiRuntimeIngressEnvVar = "ENABLE_AIR_MODEL_SERVER"
+
+// envIngressDeliveryWarning returns a warning when the config sets
+// ENABLE_AIR_MODEL_SERVER=true while env_variables keep using the default
+// sidecar delivery, which the scheduler does not read for native ingress; ""
+// otherwise.
+func envIngressDeliveryWarning(cfg *runConfig) string {
+	if cfg.deliversEnvVariablesInline() {
+		return ""
+	}
+	value, ok := cfg.EnvVariables[aiRuntimeIngressEnvVar]
+	if !ok || !strings.EqualFold(strings.TrimSpace(value), "true") {
+		return ""
+	}
+	return "Warning: ENABLE_AIR_MODEL_SERVER=true does not enable AI Runtime native ingress while env variables are delivered via the launcher sidecar; set env_variables_delivery: jobs_api to send them through the Jobs API."
+}
+
 // runConfig is the top-level run YAML schema: experiment_name + compute /
 // environment / code_source plus the command and run options.
 type runConfig struct {
-	ExperimentName string             `yaml:"experiment_name" help:"Name of the experiment. Becomes the Jobs API task key: max 100 characters, alphanumerics, hyphens, and underscores only." required:"yes" group:"Workload"`
-	Compute        *computeConfig     `yaml:"compute" help:"Which accelerators to run on and how many." required:"yes" group:"Workload"`
-	Environment    *environmentConfig `yaml:"environment" help:"Python dependencies, runtime version, or a Unity Catalog image for a single-command run." group:"Workload"`
-	Command        *string            `yaml:"command" help:"Shell command that starts the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source." required:"unless containers is set" group:"Workload"`
-	Containers     []containerConfig  `yaml:"containers" help:"Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command." group:"Workload"`
-	EnvVariables   map[string]string  `yaml:"env_variables" help:"Plain environment variables, as NAME: value. A name here cannot also appear in secrets." group:"Workload"`
-	Secrets        map[string]string  `yaml:"secrets" help:"Environment variables sourced from secrets, as NAME: scope/key." group:"Workload"`
-	CodeSource     *codeSourceConfig  `yaml:"code_source" help:"Local code to upload and make available to the run." group:"Workload"`
+	ExperimentName       string             `yaml:"experiment_name" help:"Name of the experiment. Becomes the Jobs API task key: max 100 characters, alphanumerics, hyphens, and underscores only." required:"yes" group:"Workload"`
+	Compute              *computeConfig     `yaml:"compute" help:"Which accelerators to run on and how many." required:"yes" group:"Workload"`
+	Environment          *environmentConfig `yaml:"environment" help:"Python dependencies, runtime version, or a Unity Catalog image for a single-command run." group:"Workload"`
+	Command              *string            `yaml:"command" shell:"yes" help:"Shell command run with bash -euo pipefail to start the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source." required:"unless containers is set" group:"Workload"`
+	Containers           []containerConfig  `yaml:"containers" help:"Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command." group:"Workload"`
+	EnvVariables         map[string]string  `yaml:"env_variables" help:"Plain environment variables, as NAME: value. A name here cannot also appear in secrets." group:"Workload"`
+	EnvVariablesDelivery string             `yaml:"env_variables_delivery" help:"Delivery path for plain env_variables. 'sidecar' (default) writes them to the launcher's env_vars.json only; 'jobs_api' also sends them in the submitted run's Jobs payload, which AI Runtime native ingress requires. Jobs-API delivery enforces inline limits: at most 19 variables, names matching ^[A-Z][A-Z0-9_]*$ (at most 63 characters), and values of at most 512 characters." hidden:"yes" group:"Workload"`
+	Secrets              map[string]string  `yaml:"secrets" help:"Environment variables sourced from secrets, as NAME: scope/key." group:"Workload"`
+	CodeSource           *codeSourceConfig  `yaml:"code_source" help:"Local code to upload and make available to the run." group:"Workload"`
 	// MaxRetries defaults to 3 when unset; default-filling is a normalization
 	// concern handled at launch, so a nil pointer is left as-is here.
 	MaxRetries                *int           `yaml:"max_retries" help:"How many times to retry a failed run. Must be >= 0. Defaults to 3 when unset." group:"Execution"`
@@ -80,154 +152,260 @@ type runConfig struct {
 
 	// artifactYAML is the source-derived config serialized for upload after overrides.
 	artifactYAML []byte
+	// interactive is set by `air ssh` only, never from YAML: it runs the task as an
+	// interactive session the user connects to.
+	interactive *interactiveSettings
 }
 
 // validate runs structural validation over the whole config, returning the first
 // failure. Fields are checked in declaration order to keep error output stable.
 func (c *runConfig) validate() error {
-	if err := validateExperimentName(c.ExperimentName); err != nil {
-		return err
-	}
+	return c.validateFor(false)
+}
 
-	if c.Compute == nil {
-		return errors.New("compute: section is required")
-	}
-	if err := c.Compute.validate(); err != nil {
-		return err
-	}
+// validateFor validates c; sshSession validates it for `air ssh`. A user command or containers are
+// refused there: the session's only command is the no-op setup script makeInteractive adds, and
+// commands run over SSH.
+func (c *runConfig) validateFor(sshSession bool) error {
+	var first error
+	c.checkFields(sshSession, nil, func(err error) bool {
+		first = err
+		return false
+	})
+	return first
+}
 
-	if c.Environment != nil {
-		if err := c.Environment.validate(); err != nil {
-			return err
+// checkFields runs the same rules for submission and dry-run. report returns
+// whether to continue after an error. Dry-run marks inputs it could not decode
+// or whose missing value is already explained by an unknown-field diagnostic.
+func (c *runConfig) checkFields(sshSession bool, unavailable map[string]bool, report func(error) bool) {
+	if !unavailable["experiment_name"] {
+		if err := validateExperimentName(c.ExperimentName); err != nil && !report(err) {
+			return
 		}
 	}
 
-	if c.Command == nil && len(c.Containers) == 0 {
-		return errors.New("command is required when containers is not set")
-	}
-	if c.Command != nil && len(c.Containers) > 0 {
-		return errors.New("command and containers are mutually exclusive; set only one")
-	}
-	if c.Command != nil {
-		if err := validateCommand(*c.Command); err != nil {
-			return err
-		}
-	}
-	if len(c.Containers) > 0 {
-		if c.Environment != nil && c.Environment.UnityCatalogImage != "" {
-			return errors.New("environment.unity_catalog_image cannot be used with containers; set unity_catalog_image on every container")
-		}
-		if err := c.validateContainers(); err != nil {
-			return err
+	nodeCount := 0
+	if !unavailable["compute"] {
+		if c.Compute == nil {
+			if !report(errors.New("compute: section is required")) {
+				return
+			}
+		} else {
+			var keepGoing bool
+			nodeCount, keepGoing = c.Compute.checkFields(unavailable, report)
+			if !keepGoing {
+				return
+			}
 		}
 	}
 
-	if err := validateSecretRefs(c.Secrets); err != nil {
-		return err
+	if !unavailable["environment"] && c.Environment != nil {
+		if err := c.Environment.validate(); err != nil && !report(err) {
+			return
+		}
+	}
+
+	if sshSession && c.Command != nil {
+		if !report(errors.New("command cannot be used with air ssh: the run starts no command, and you run commands over SSH")) {
+			return
+		}
+	}
+	if sshSession && len(c.Containers) > 0 {
+		if !report(errors.New("containers cannot be used with air ssh: the run starts no command, and you run commands over SSH")) {
+			return
+		}
+	}
+	// Before the range checks below, so an air ssh config gets the refusal rather than a range
+	// error for a field it can't use at all.
+	if sshSession {
+		if err := refuseSSHRunFields(c); err != nil && !report(err) {
+			return
+		}
+	}
+	if !unavailable["command"] && !unavailable["containers"] {
+		switch {
+		case !sshSession && c.Command == nil && len(c.Containers) == 0:
+			if !report(errors.New("command is required when containers is not set")) {
+				return
+			}
+		case c.Command != nil && len(c.Containers) > 0:
+			if !report(errors.New("command and containers are mutually exclusive; set only one")) {
+				return
+			}
+		}
+	}
+	if !unavailable["command"] && c.Command != nil {
+		if err := validateCommand(*c.Command); err != nil && !report(err) {
+			return
+		}
+	}
+	if !unavailable["containers"] && len(c.Containers) > 0 {
+		if !unavailable["environment"] && c.Environment != nil && c.Environment.UnityCatalogImage != "" {
+			if !report(errors.New("environment.unity_catalog_image cannot be used with containers; set unity_catalog_image on every container")) {
+				return
+			}
+		}
+		if !c.checkContainers(nodeCount, unavailable, report) {
+			return
+		}
+	}
+
+	if !unavailable["secrets"] && !checkSecretRefs(c.Secrets, report) {
+		return
 	}
 
 	// A name can't be both a plain env var and a secret: the precedence would be
 	// ambiguous and could leak the secret. Sorted for a stable error.
-	for _, name := range slices.Sorted(maps.Keys(c.EnvVariables)) {
-		if _, ok := c.Secrets[name]; ok {
-			return fmt.Errorf("%q is set in both env_variables and secrets; remove it from one", name)
+	if !unavailable["env_variables"] && !unavailable["secrets"] {
+		for _, name := range slices.Sorted(maps.Keys(c.EnvVariables)) {
+			if _, ok := c.Secrets[name]; ok && !report(fmt.Errorf("%q is set in both env_variables and secrets; remove it from one", name)) {
+				return
+			}
 		}
 	}
 
-	if c.CodeSource != nil {
-		if err := c.CodeSource.validate(); err != nil {
-			return err
+	if !unavailable["env_variables_delivery"] {
+		// An unknown delivery value would silently fall back to the sidecar.
+		switch c.EnvVariablesDelivery {
+		case "", envDeliverySidecar:
+		case envDeliveryJobsAPI:
+			// Jobs-API delivery carries limits the sidecar path does not have; checking
+			// here rejects it for --dry-run too.
+			if !unavailable["env_variables"] {
+				if err := validateInlineEnvVariables(c.EnvVariables); err != nil && !report(err) {
+					return
+				}
+			}
+		default:
+			if !report(fmt.Errorf("env_variables_delivery must be 'sidecar' or 'jobs_api', got %q", c.EnvVariablesDelivery)) {
+				return
+			}
 		}
 	}
 
-	if c.MaxRetries != nil && *c.MaxRetries < 0 {
-		return fmt.Errorf("max_retries must be >= 0, got %d", *c.MaxRetries)
+	if !unavailable["code_source"] && c.CodeSource != nil {
+		if err := c.CodeSource.validate(unavailable); err != nil && !report(err) {
+			return
+		}
 	}
 
-	if c.TimeoutMinutes != nil && *c.TimeoutMinutes < 1 {
-		return fmt.Errorf("timeout_minutes must be >= 1, got %d", *c.TimeoutMinutes)
+	if !unavailable["max_retries"] && c.MaxRetries != nil && *c.MaxRetries < 0 {
+		if !report(fmt.Errorf("max_retries must be >= 0, got %d", *c.MaxRetries)) {
+			return
+		}
 	}
 
-	if c.IdempotencyToken != nil {
+	if !unavailable["timeout_minutes"] && c.TimeoutMinutes != nil && *c.TimeoutMinutes < 1 {
+		if !report(fmt.Errorf("timeout_minutes must be >= 1, got %d", *c.TimeoutMinutes)) {
+			return
+		}
+	}
+
+	if !unavailable["idempotency_token"] && c.IdempotencyToken != nil {
 		v := strings.TrimSpace(*c.IdempotencyToken)
-		if v == "" {
-			return errors.New("idempotency_token cannot be empty")
-		}
-		if len(v) > 64 {
-			return errors.New("idempotency_token must be 64 characters or less")
+		switch {
+		case v == "":
+			if !report(errors.New("idempotency_token cannot be empty")) {
+				return
+			}
+		case len(v) > 64:
+			if !report(errors.New("idempotency_token must be 64 characters or less")) {
+				return
+			}
 		}
 	}
 
-	if c.MLflowRunName != nil {
+	if !unavailable["mlflow_run_name"] && c.MLflowRunName != nil {
 		v := strings.TrimSpace(*c.MLflowRunName)
-		if v == "" {
-			return errors.New("mlflow_run_name cannot be empty")
-		}
-		if len(v) > 100 {
-			return fmt.Errorf("mlflow_run_name must be 100 characters or less (got %d)", len(v))
-		}
-		if !taskKeyRe().MatchString(v) {
-			return fmt.Errorf("invalid mlflow_run_name %q: only alphanumeric characters, hyphens, and underscores are allowed", v)
+		switch {
+		case v == "":
+			if !report(errors.New("mlflow_run_name cannot be empty")) {
+				return
+			}
+		case len(v) > 100:
+			if !report(fmt.Errorf("mlflow_run_name must be 100 characters or less (got %d)", len(v))) {
+				return
+			}
+		case !taskKeyRe().MatchString(v):
+			if !report(fmt.Errorf("invalid mlflow_run_name %q: only alphanumeric characters, hyphens, and underscores are allowed", v)) {
+				return
+			}
 		}
 	}
 
-	if c.MLflowExperimentDirectory != nil {
+	if !unavailable["mlflow_experiment_directory"] && c.MLflowExperimentDirectory != nil {
 		v := strings.TrimSpace(*c.MLflowExperimentDirectory)
-		if v == "" {
-			return errors.New("mlflow_experiment_directory cannot be empty")
-		}
+		switch {
+		case v == "":
+			if !report(errors.New("mlflow_experiment_directory cannot be empty")) {
+				return
+			}
 		// MLflow experiments live under the workspace tree.
-		if !strings.HasPrefix(v, "/Workspace") {
-			return fmt.Errorf("mlflow_experiment_directory must start with '/Workspace', got: %s", v)
+		case !strings.HasPrefix(v, "/Workspace"):
+			if !report(fmt.Errorf("mlflow_experiment_directory must start with '/Workspace', got: %s", v)) {
+				return
+			}
 		}
 	}
 
-	if c.MLflowArtifactLocation != nil {
+	if !unavailable["mlflow_artifact_location"] && c.MLflowArtifactLocation != nil {
 		v := strings.TrimSpace(*c.MLflowArtifactLocation)
-		if v == "" {
-			return errors.New("mlflow_artifact_location cannot be empty")
-		}
 		if strings.HasPrefix(v, "/Volumes/") {
 			v = "dbfs:" + v
 		}
-		if !strings.HasPrefix(v, "dbfs:/") {
-			return fmt.Errorf("mlflow_artifact_location must be a dbfs: URI, got: %s", v)
+		switch {
+		case v == "":
+			if !report(errors.New("mlflow_artifact_location cannot be empty")) {
+				return
+			}
+		case !strings.HasPrefix(v, "dbfs:/"):
+			if !report(fmt.Errorf("mlflow_artifact_location must be a dbfs: URI, got: %s", v)) {
+				return
+			}
+		default:
+			*c.MLflowArtifactLocation = v
 		}
-		*c.MLflowArtifactLocation = v
 	}
 
-	for i := range c.Permissions {
-		if err := c.Permissions[i].validate(); err != nil {
-			return err
+	if !unavailable["permissions"] {
+		for i := range c.Permissions {
+			if err := c.Permissions[i].validate(); err != nil && !report(err) {
+				return
+			}
 		}
 	}
 
 	// A usage policy is given by name or id, never both; the name resolves to an
 	// id at launch.
-	if c.UsagePolicyName != nil && c.UsagePolicyID != nil {
-		return errors.New("usage_policy_name and usage_policy_id are mutually exclusive; set only one")
+	if !unavailable["usage_policy_name"] && !unavailable["usage_policy_id"] && c.UsagePolicyName != nil && c.UsagePolicyID != nil {
+		if !report(errors.New("usage_policy_name and usage_policy_id are mutually exclusive; set only one")) {
+			return
+		}
 	}
-	if c.UsagePolicyName != nil {
+	if !unavailable["usage_policy_name"] && c.UsagePolicyName != nil {
 		v := strings.TrimSpace(*c.UsagePolicyName)
-		if v == "" {
-			return errors.New("usage_policy_name must not be empty")
-		}
+		switch {
+		case v == "":
+			if !report(errors.New("usage_policy_name must not be empty")) {
+				return
+			}
 		// 127 matches the server-side max_length on the policy name filter.
-		if len(v) > 127 {
-			return fmt.Errorf("usage_policy_name must be at most 127 characters, got %d", len(v))
+		case len(v) > 127:
+			if !report(fmt.Errorf("usage_policy_name must be at most 127 characters, got %d", len(v))) {
+				return
+			}
 		}
 	}
-	if c.UsagePolicyID != nil {
+	if !unavailable["usage_policy_id"] && c.UsagePolicyID != nil {
 		v := strings.TrimSpace(*c.UsagePolicyID)
-		if v == "" {
-			return errors.New("usage_policy_id must not be empty")
-		}
-		if !uuidRe().MatchString(v) {
-			return fmt.Errorf("usage_policy_id must be a UUID (for example, '12345678-90ab-cdef-1234-567890abcdef'), got: %s. To assign a policy by name instead, use usage_policy_name", v)
+		switch {
+		case v == "":
+			report(errors.New("usage_policy_id must not be empty"))
+		case !uuidRe().MatchString(v):
+			report(fmt.Errorf("usage_policy_id must be a UUID (for example, '12345678-90ab-cdef-1234-567890abcdef'), got: %s. To assign a policy by name instead, use usage_policy_name", v))
 		}
 	}
-
-	return nil
 }
 
 // containerConfig is one rank-partitioned ContainerSpec. command is uploaded
@@ -236,7 +414,7 @@ func (c *runConfig) validate() error {
 // field yet.
 type containerConfig struct {
 	Name                 string                               `yaml:"name" help:"Unique container name: 1–32 lowercase letters, digits, or hyphens; start with a letter and end with a letter or digit." required:"yes"`
-	Command              *string                              `yaml:"command" help:"Shell command run on every rank assigned to this container." required:"yes"`
+	Command              *string                              `yaml:"command" help:"Shell command run with bash -euo pipefail on every rank assigned to this container." required:"yes"`
 	Ranks                []int                                `yaml:"ranks" help:"Zero-based node ranks assigned to this container." required:"yes"`
 	UnityCatalogImage    string                               `yaml:"unity_catalog_image" help:"Unity Catalog image as <catalog>.<schema>.<image>:<tag>." required:"yes"`
 	EnvironmentVariables *containerEnvironmentVariablesConfig `yaml:"environment_variables" help:"Environment variables scoped to this container."`
@@ -247,67 +425,89 @@ type containerEnvironmentVariablesConfig struct {
 	Files     []string          `yaml:"files" help:"Environment files. Not yet supported for containers by the CLI sidecar path."`
 }
 
-func (c *runConfig) validateContainers() error {
-	g, err := parseGPUType(c.Compute.AcceleratorType)
-	if err != nil {
-		return err
-	}
-	perNode, err := gpusPerNode(g)
-	if err != nil {
-		return err
-	}
-	nodeCount := c.Compute.NumAccelerators / perNode
-	owners := make([]string, nodeCount)
+func (c *runConfig) checkContainers(nodeCount int, unavailable map[string]bool, report func(error) bool) bool {
+	owners := map[int]string{}
 	names := map[string]struct{}{}
+	ranksValid := true
 
 	for i := range c.Containers {
 		container := &c.Containers[i]
 		prefix := fmt.Sprintf("containers[%d]", i)
-		if !containerNameRe().MatchString(container.Name) {
-			return fmt.Errorf("%s.name must start with a lowercase letter, contain only lowercase letters, digits, or '-', end with a letter or digit, and be at most 32 characters, got %q", prefix, container.Name)
+		if unavailable[prefix] {
+			// This container may own a rank missing from the decoded entries.
+			ranksValid = false
+			continue
 		}
-		if _, exists := names[container.Name]; exists {
-			return fmt.Errorf("%s.name %q is duplicated; container names must be unique", prefix, container.Name)
+		if container.Name != "" || !unavailable[prefix+".name"] {
+			if !containerNameRe().MatchString(container.Name) {
+				if !report(fmt.Errorf("%s.name must start with a lowercase letter, contain only lowercase letters, digits, or '-', end with a letter or digit, and be at most 32 characters, got %q", prefix, container.Name)) {
+					return false
+				}
+			} else {
+				if _, exists := names[container.Name]; exists && !report(fmt.Errorf("%s.name %q is duplicated; container names must be unique", prefix, container.Name)) {
+					return false
+				}
+				names[container.Name] = struct{}{}
+			}
 		}
-		names[container.Name] = struct{}{}
 		if container.Command == nil {
-			return fmt.Errorf("%s.command is required", prefix)
-		}
-		if err := validateCommand(*container.Command); err != nil {
-			return fmt.Errorf("%s.command: %w", prefix, err)
+			if !unavailable[prefix+".command"] && !report(fmt.Errorf("%s.command is required", prefix)) {
+				return false
+			}
+		} else if err := validateCommand(*container.Command); err != nil && !report(fmt.Errorf("%s.command: %w", prefix, err)) {
+			return false
 		}
 		if len(container.Ranks) == 0 {
-			return fmt.Errorf("%s.ranks must contain at least one rank", prefix)
+			ranksValid = false
+			if !unavailable[prefix+".ranks"] && !report(fmt.Errorf("%s.ranks must contain at least one rank", prefix)) {
+				return false
+			}
 		}
-		if !unityCatalogImageRe().MatchString(container.UnityCatalogImage) {
-			return fmt.Errorf("%s.unity_catalog_image must be in the format '<catalog>.<schema>.<image>:<tag>', got %q", prefix, container.UnityCatalogImage)
+		if container.UnityCatalogImage != "" || !unavailable[prefix+".unity_catalog_image"] {
+			if !unityCatalogImageRe().MatchString(container.UnityCatalogImage) && !report(fmt.Errorf("%s.unity_catalog_image must be in the format '<catalog>.<schema>.<image>:<tag>', got %q", prefix, container.UnityCatalogImage)) {
+				return false
+			}
 		}
 		if container.EnvironmentVariables != nil {
-			if len(container.EnvironmentVariables.Files) > 0 {
-				return fmt.Errorf("%s.environment_variables.files is not supported while container environment variables use workspace sidecars; use environment_variables.variables", prefix)
+			if len(container.EnvironmentVariables.Files) > 0 && !report(fmt.Errorf("%s.environment_variables.files is not supported while container environment variables use workspace sidecars; use environment_variables.variables", prefix)) {
+				return false
 			}
-			for name, value := range container.EnvironmentVariables.Variables {
-				if strings.HasPrefix(value, "{{secrets/") && !secretTemplateRe().MatchString(value) {
-					return fmt.Errorf("%s.environment_variables.variables.%s has an invalid secret reference %q; expected {{secrets/<scope>/<key>}}", prefix, name, value)
+			for _, name := range slices.Sorted(maps.Keys(container.EnvironmentVariables.Variables)) {
+				value := container.EnvironmentVariables.Variables[name]
+				if strings.HasPrefix(value, "{{secrets/") && !secretTemplateRe().MatchString(value) && !report(fmt.Errorf("%s.environment_variables.variables.%s has an invalid secret reference %q; expected {{secrets/<scope>/<key>}}", prefix, name, value)) {
+					return false
 				}
 			}
 		}
 		for _, rank := range container.Ranks {
-			if rank < 0 || rank >= nodeCount {
-				return fmt.Errorf("%s.ranks contains %d, but valid ranks for this compute are 0 through %d", prefix, rank, nodeCount-1)
+			switch owner, exists := owners[rank]; {
+			case nodeCount > 0 && (rank < 0 || rank >= nodeCount):
+				ranksValid = false
+				if !report(fmt.Errorf("%s.ranks contains %d, but valid ranks for this compute are 0 through %d", prefix, rank, nodeCount-1)) {
+					return false
+				}
+			case rank < 0:
+				if !report(fmt.Errorf("%s.ranks contains %d, but ranks must be nonnegative", prefix, rank)) {
+					return false
+				}
+			case exists:
+				ranksValid = false
+				if !report(fmt.Errorf("rank %d is assigned to both containers %q and %q", rank, owner, container.Name)) {
+					return false
+				}
+			default:
+				owners[rank] = container.Name
 			}
-			if owners[rank] != "" {
-				return fmt.Errorf("rank %d is assigned to both containers %q and %q", rank, owners[rank], container.Name)
-			}
-			owners[rank] = container.Name
 		}
 	}
-	for rank, owner := range owners {
-		if owner == "" {
-			return fmt.Errorf("rank %d is not assigned to a container; containers.ranks must partition ranks 0 through %d exactly once", rank, nodeCount-1)
+	if ranksValid && len(owners) < nodeCount {
+		for rank := range nodeCount {
+			if _, exists := owners[rank]; !exists {
+				return report(fmt.Errorf("rank %d is not assigned to a container; containers.ranks must partition ranks 0 through %d exactly once", rank, nodeCount-1))
+			}
 		}
 	}
-	return nil
+	return true
 }
 
 // validateExperimentName enforces the Databricks Jobs API task_key constraints:
@@ -338,18 +538,23 @@ func validateCommand(v string) error {
 	return nil
 }
 
-// validateSecretRefs checks that secret references use the "scope/key" format.
-func validateSecretRefs(secrets map[string]string) error {
-	for varName, ref := range secrets {
+// checkSecretRefs checks that secret references use the "scope/key" format.
+func checkSecretRefs(secrets map[string]string, report func(error) bool) bool {
+	for _, varName := range slices.Sorted(maps.Keys(secrets)) {
+		ref := secrets[varName]
 		parts := strings.Split(ref, "/")
-		if len(parts) != 2 {
-			return fmt.Errorf("invalid secret reference %q for variable %q: expected format 'scope/key' (e.g., my_scope/hf_token)", ref, varName)
-		}
-		if parts[0] == "" || parts[1] == "" {
-			return fmt.Errorf("invalid secret reference %q for variable %q: scope and key cannot be empty", ref, varName)
+		switch {
+		case len(parts) != 2:
+			if !report(fmt.Errorf("invalid secret reference %q for variable %q: expected format 'scope/key' (e.g., my_scope/hf_token)", ref, varName)) {
+				return false
+			}
+		case parts[0] == "" || parts[1] == "":
+			if !report(fmt.Errorf("invalid secret reference %q for variable %q: scope and key cannot be empty", ref, varName)) {
+				return false
+			}
 		}
 	}
-	return nil
+	return true
 }
 
 // environmentConfig is the `environment` block: dependencies and runtime image
@@ -433,7 +638,7 @@ type codeSourceConfig struct {
 	LegacySnapshot *snapshotSourceConfig `yaml:"snapshot,omitempty" hidden:"yes"`
 }
 
-func (c *codeSourceConfig) validate() error {
+func (c *codeSourceConfig) validate(unavailable map[string]bool) error {
 	if c.Type != nil && strings.TrimSpace(*c.Type) == "" {
 		return errors.New("code_source.type cannot be empty; omit it to use snapshot")
 	}
@@ -451,9 +656,12 @@ func (c *codeSourceConfig) validate() error {
 		prefix = "code_source.snapshot"
 	}
 	if snapshot == nil {
+		if unavailable["code_source.root_path"] {
+			return nil
+		}
 		return errors.New("code_source requires snapshot configuration with root_path")
 	}
-	if err := snapshot.validate(prefix); err != nil {
+	if err := snapshot.validate(prefix, unavailable[prefix+".root_path"]); err != nil {
 		return err
 	}
 
@@ -464,14 +672,14 @@ func (c *codeSourceConfig) validate() error {
 
 // snapshotSourceConfig describes a local directory to tar and upload.
 type snapshotSourceConfig struct {
-	RootPath     string   `yaml:"root_path" help:"Root of the code source to archive. A git-pinned subdirectory packages only that subtree." required:"when code_source is set"`
+	RootPath     string   `yaml:"root_path" help:"Code directory to archive, with relative paths resolved from the workload YAML's directory. A git-pinned subdirectory packages only that subtree." required:"when code_source is set"`
 	RemoteVolume *string  `yaml:"remote_volume" help:"Volume to upload the archive to. Must start with /Volumes/."`
 	Git          *gitRef  `yaml:"git" help:"Pin the snapshot to a specific git revision."`
 	IncludePaths []string `yaml:"include_paths" help:"Restrict the archive to these paths, relative to root_path and without \"..\". Omit to include everything."`
 }
 
-func (s *snapshotSourceConfig) validate(prefix string) error {
-	if strings.TrimSpace(s.RootPath) == "" {
+func (s *snapshotSourceConfig) validate(prefix string, missingRootReported bool) error {
+	if strings.TrimSpace(s.RootPath) == "" && !missingRootReported {
 		return fmt.Errorf("%s.root_path cannot be empty", prefix)
 	}
 
@@ -644,6 +852,8 @@ var configTypeNames = map[reflect.Type]string{
 type configField struct {
 	path     string
 	typeName string
+	// goType is the field's Go type, which decides what its YAML value may be.
+	goType   reflect.Type
 	required string
 	help     string
 	// group is the help heading the field is listed under; empty means "Fields".
@@ -654,6 +864,8 @@ type configField struct {
 	// freeForm marks a user-keyed map (parameters/secrets/env_variables): no
 	// children, yet any sub-path into it is valid.
 	freeForm bool
+	// shell marks a shell command, which an --override keeps as written.
+	shell    bool
 	children []configField // nil for a leaf
 }
 
@@ -662,7 +874,7 @@ type configField struct {
 func configSchema() configField {
 	return configField{
 		path: configHelpRoot,
-		help: `Workload YAML schema. For details on a field, pass its path to -h, for example:
+		help: `Workload YAML schema. For a field's full description and any documented constraints, pass its path to -h as shown below.
 
     databricks air run -h config.compute.accelerator_type
 
@@ -712,8 +924,10 @@ func schemaHelp(schema func() configField, commandPath string, agentSkill bool, 
 		if computeOptions != nil {
 			options = computeOptions(c, args, field)
 		}
+		hint := root.NewSkillsHelpHint(c)
+		hint.WriteStderr(c)
 		renderConfigField(c.OutOrStdout(), commandPath, field, options, agentSkill)
-		root.WriteSkillsHint(c)
+		hint.WriteFooter(c)
 	}
 }
 
@@ -861,12 +1075,14 @@ func describeStruct(t reflect.Type, prefix string) []configField {
 		field := configField{
 			path:     prefix + "." + name,
 			typeName: configTypeName(f.Type),
+			goType:   f.Type,
 			required: f.Tag.Get("required"),
 			help:     f.Tag.Get("help"),
 			group:    f.Tag.Get("group"),
 			docs:     f.Tag.Get("docs"),
 			hidden:   f.Tag.Get("hidden") == "yes",
 			freeForm: freeFormConfigFields[name],
+			shell:    f.Tag.Get("shell") == "yes",
 		}
 		if nested := underlyingConfigStruct(f.Type); nested != nil && !field.freeForm {
 			field.children = describeStruct(nested, field.path)
@@ -936,13 +1152,13 @@ func renderConfigField(w io.Writer, command string, f configField, computeOption
 	showDocs := true
 	if fieldUsesComputeOptions(f.path) && computeOptions != nil {
 		showDocs = len(computeOptions) == 0
-		heading := "Supported accelerator types:"
+		heading := "Supported accelerator types in this workspace:"
 		if f.path == "config.compute.num_accelerators" {
-			heading = "Supported num_accelerators by accelerator type:"
+			heading = "Supported num_accelerators by accelerator type in this workspace:"
 		}
 		fmt.Fprintf(w, "\n  %s\n", heading)
 		if len(computeOptions) == 0 {
-			fmt.Fprintln(w, "    No accelerator types are currently available for AI Runtime in this workspace.")
+			fmt.Fprintln(w, "    No accelerator types are supported for AI Runtime in this workspace.")
 		}
 		for _, option := range computeOptions {
 			description := formatPerNodeAcceleratorCount(option)
@@ -1047,7 +1263,7 @@ var configDocsBases = []struct{ cloud, base, markdownSuffix string }{
 
 // configFieldGroupOrder lists help headings from most to least commonly needed.
 // Ungrouped fields come first; unlisted groups follow in declaration order.
-var configFieldGroupOrder = []string{"", "Workload", "Execution", "MLflow tracking", "Access and cost attribution", "Provisioned capacity (optional)"}
+var configFieldGroupOrder = []string{"", "Workload", "Execution", "MLflow tracking", "Access and cost attribution", "GPU Pools (optional)"}
 
 // groupFieldsRequiredFirst returns the visible fields under one heading, with
 // required fields first so a reader sees what every config must set.

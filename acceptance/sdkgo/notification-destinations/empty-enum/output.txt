@@ -1,0 +1,6 @@
+
+>>> [CLI] notification-destinations get empty -o json \
+    &> out.get.[SDK].txt
+
+>>> [CLI] notification-destinations create --json "{"config":{"service_now":{"url":"https://now.test/task","table_scope":""}}}" \
+    &> out.create.[SDK].txt

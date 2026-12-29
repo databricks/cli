@@ -1,6 +1,9 @@
 package execv
 
-import "os"
+import (
+	"context"
+	"os"
+)
 
 // Options specifies the configuration for process replacement.
 type Options struct {
@@ -27,6 +30,24 @@ type Options struct {
 	windowsExit func(status int)
 }
 
+// beforeHandOffKey is the context key of the function that WithBeforeHandOff
+// puts in the context.
+type beforeHandOffKey struct{}
+
+// WithBeforeHandOff returns ctx with fn, which Execv runs right before it hands
+// the process to the command. The caller's code after the command never runs
+// then, so fn is its last chance to write output of its own.
+func WithBeforeHandOff(ctx context.Context, fn func()) context.Context {
+	return context.WithValue(ctx, beforeHandOffKey{}, fn)
+}
+
+// runBeforeHandOff runs the function WithBeforeHandOff put in ctx, if any.
+func runBeforeHandOff(ctx context.Context) {
+	if fn, ok := ctx.Value(beforeHandOffKey{}).(func()); ok {
+		fn()
+	}
+}
+
 // Execv replaces the current process with the specified command.
 //
 // On Unix systems (Linux, macOS), this uses the execve syscall which
@@ -36,9 +57,11 @@ type Options struct {
 // On Windows, which doesn't have an equivalent syscall, this function
 // creates a child process, waits for it to complete, and exits with
 // the child's exit code to emulate Unix behavior.
-func Execv(opts Options) error {
+//
+// Right before the hand-off it runs the function set by WithBeforeHandOff.
+func Execv(ctx context.Context, opts Options) error {
 	if opts.windowsExit == nil {
 		opts.windowsExit = os.Exit
 	}
-	return execv(opts)
+	return execv(ctx, opts)
 }

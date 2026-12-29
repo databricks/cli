@@ -1,0 +1,24 @@
+bundle:
+  name: lookup-usage-policy
+
+variables:
+  usage_policy_id:
+    lookup:
+      usage_policy: "$TEST_USAGE_POLICY_NAME"
+
+resources:
+  pipelines:
+    my_pipeline:
+      name: my_pipeline
+      serverless: true
+      usage_policy_id: ${var.usage_policy_id}
+
+targets:
+  default:
+    default: true
+
+  not_found:
+    variables:
+      usage_policy_id:
+        lookup:
+          usage_policy: "$TEST_USAGE_POLICY_PREFIX"

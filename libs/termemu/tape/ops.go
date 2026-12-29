@@ -3,10 +3,7 @@ package tape
 import (
 	"os"
 	"regexp"
-	"strings"
 	"time"
-
-	"github.com/databricks/cli/libs/termemu"
 )
 
 // op is one parsed command. The runner switches on the concrete type.
@@ -24,25 +21,38 @@ type base struct {
 
 func (b base) source() base { return b }
 
-// writeOp sends data to the program repeat times. type and key both use it.
-type writeOp struct {
+// typeOp writes text to the program verbatim.
+type typeOp struct {
 	base
-	data   []byte
+	text string
+}
+
+// keyOp presses a named key repeat times.
+type keyOp struct {
+	base
+	name   string
 	repeat int
 }
 
-// waitOp waits until the screen matches m, or stops matching when negate is set.
+type eofOp struct {
+	base
+}
+
+// waitOp waits until the screen contains text, or matches re when re is set, or
+// stops containing text when negate is set.
 type waitOp struct {
 	base
-	m       matcher
+	text    string
+	re      *regexp.Regexp
+	history bool // search the scrollback too
 	negate  bool
-	timeout time.Duration // zero means Options.WaitTimeout
+	timeout time.Duration // zero means the default
 }
 
 type settleOp struct {
 	base
-	window time.Duration // zero means Options.SettleWindow
-	max    time.Duration // zero means Options.SettleMax
+	window time.Duration // zero means the default
+	max    time.Duration // zero means the default
 }
 
 type snapshotOp struct {
@@ -69,37 +79,18 @@ type sleepOp struct {
 
 type waitExitOp struct {
 	base
-	timeout time.Duration // zero means Options.ExitTimeout
+	timeout time.Duration // zero means the default
 }
 
 type expectExitOp struct {
 	base
 	code    int
-	timeout time.Duration // zero means Options.ExitTimeout
+	timeout time.Duration // zero means the default
 }
 
 type expectSignalOp struct {
 	base
 	sig     os.Signal
 	name    string
-	timeout time.Duration // zero means Options.ExitTimeout
-}
-
-// matcher is what wait, wait-not and wait-regex look for. Exactly one of text
-// and re is used; re is set for wait-regex.
-type matcher struct {
-	text    string
-	re      *regexp.Regexp
-	history bool // search the scrollback too
-}
-
-func (m matcher) match(s *termemu.Snapshot) bool {
-	hay := s.Text()
-	if m.history {
-		hay = s.TextWithScrollback()
-	}
-	if m.re != nil {
-		return m.re.MatchString(hay)
-	}
-	return strings.Contains(hay, m.text)
+	timeout time.Duration // zero means the default
 }

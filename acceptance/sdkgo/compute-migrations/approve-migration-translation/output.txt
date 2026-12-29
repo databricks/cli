@@ -1,0 +1,65 @@
+
+=== An etag that isn't the migration's
+
+>>> musterr [CLI] compute-migrations approve-migration-translation [UUID] --etag 1
+Error: The etag does not match the current version of migration [UUID]
+
+>>> [CLI] compute-migrations approve-migration-translation [UUID] --etag 2 --additional-feedback 'Keep the node type.'
+{
+  "asset_type": "JOB",
+  "asset_uri": "jobs/123",
+  "create_time": "[TIMESTAMP]",
+  "etag": "3",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID]",
+  "state": "MIGRATION_REVIEW",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "TRANSLATION_READY",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "MIGRATION_REVIEW",
+      "transition_time": "[TIMESTAMP]",
+      "user_comment": "Keep the node type."
+    }
+  ]
+}
+
+=== The translation is no longer in review
+
+>>> musterr [CLI] compute-migrations approve-migration-translation [UUID] --json '{"additional_feedback": "Approve again."}'
+Error: Migration [UUID] is in MIGRATION_REVIEW, not in TRANSLATION_READY
+
+=== Recorded requests
+
+>>> print_requests.py //compute-migrations
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]/approveTranslation",
+  "body": {
+    "etag": "1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]/approveTranslation",
+  "body": {
+    "additional_feedback": "Keep the node type.",
+    "etag": "2"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]/approveTranslation",
+  "body": {
+    "additional_feedback": "Approve again."
+  }
+}

@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Each task references its own patched wheel
 
->>> print_requests.py //api/2.2/jobs/create
+>>> print_requests.py //api/2.2/jobs/create | jq '.body.tasks[] | {task_key, whl: .libraries[].whl}'
 {
   "task_key": "TestTask",
   "whl": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1+1577836800000000000-py3-none-any.whl"
@@ -20,6 +20,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Both patched wheels are in the cache
 
->>> find.py .databricks/.*whl
+>>> find.py '.databricks/.*whl'
 .databricks/bundle/default/patched_wheels/my_test_code_my_test_code/my_test_code-0.0.1+1577836800000000000-py3-none-any.whl
 .databricks/bundle/default/patched_wheels/my_test_code_my_test_code/my_test_code-0.0.1+1577836800000000000-py310-none-any.whl

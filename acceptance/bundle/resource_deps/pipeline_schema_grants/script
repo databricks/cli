@@ -1,0 +1,6 @@
+title "A pipeline that refers to a schema waits for the schema's grants"
+trace $CLI bundle plan -o json | plan_filter.py | gron.py | grep depends_on
+
+title "An explicit lifecycle.depends_on on the grants does not duplicate the edge"
+update_file.py databricks.yml '#ADD_DEPENDS_ON#' ''
+trace $CLI bundle plan -o json | plan_filter.py resources.pipelines.my_pipeline | gron.py | grep depends_on

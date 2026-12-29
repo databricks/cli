@@ -1,0 +1,9 @@
+$CLI external-metadata create-external-metadata orders POSTGRESQL TABLE > LOG.orders
+$CLI external-metadata create-external-metadata sales TABLEAU DASHBOARD > LOG.sales
+rm -f "$OUT_REQUESTS"
+
+trace $CLI external-metadata list-external-metadata --page-size 1 -o json
+trace $CLI external-metadata list-external-metadata --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //external-metadata

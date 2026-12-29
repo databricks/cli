@@ -1,0 +1,11 @@
+MSYS_NO_PATHCONV=1 $CLI ai-functions create-batch ai_extract /Volumes/main/default/batch/in.jsonl /Volumes/main/default/batch/output/ > LOG.batch
+NAME=$(jq -r .name LOG.batch)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-functions cancel-batch $NAME
+
+title "The batch is canceled"
+$CLI ai-functions get-batch $NAME | gron.py | grep status
+
+title "Recorded requests"
+trace print_requests.py --get //ai-functions

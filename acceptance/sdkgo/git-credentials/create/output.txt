@@ -1,0 +1,62 @@
+
+>>> [CLI] git-credentials create gitHub --git-username developer \
+    --git-email dev@example.test --name primary --personal-access-token example
+{
+  "credential_id": [CREDENTIAL_ID][0],
+  "git_email": "dev@example.test",
+  "git_provider": "gitHub",
+  "git_username": "developer",
+  "is_default_for_provider": true,
+  "name": "primary"
+}
+
+>>> [CLI] git-credentials create --json '{
+    "git_provider":"gitHub",
+    "git_email":"build@example.test",
+    "name":"build",
+    "is_default_for_provider":false,
+    "personal_access_token":"sample"
+}'
+{
+  "credential_id": [CREDENTIAL_ID][1],
+  "git_email": "build@example.test",
+  "git_provider": "gitHub",
+  "is_default_for_provider": false,
+  "name": "build"
+}
+
+>>> musterr [CLI] git-credentials create --json '{}'
+Error: A Git provider is required.
+
+=== Recorded requests
+
+>>> print_requests.py --get //git-credentials
+{
+  "method": "POST",
+  "path": "/api/2.0/git-credentials",
+  "body": {
+    "git_email": "dev@example.test",
+    "git_provider": "gitHub",
+    "git_username": "developer",
+    "name": "primary",
+    "personal_access_token": "example"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/git-credentials",
+  "body": {
+    "git_email": "build@example.test",
+    "git_provider": "gitHub",
+    "is_default_for_provider": false,
+    "name": "build",
+    "personal_access_token": "sample"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/git-credentials",
+  "body": {
+    "git_provider": ""
+  }
+}

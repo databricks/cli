@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -76,11 +77,14 @@ func TestStartDefaultSizeAndTerm(t *testing.T) {
 	assert.Equal(t, 40, rows)
 }
 
-func TestStartScrubsAgentVariables(t *testing.T) {
-	t.Setenv("CLAUDECODE", "1")
-	s := startSession(t, []string{"/bin/sh", "-c", `echo agent=[${CLAUDECODE-unset}]`}, ptyterm.Options{})
+// With no Env, the child sees the PTY's size in COLUMNS and LINES, not the
+// size the shell exported for its own window.
+func TestStartSetsColumnsAndLinesToTheSize(t *testing.T) {
+	t.Setenv("COLUMNS", "80")
+	t.Setenv("LINES", "24")
+	s := startSession(t, []string{"/bin/sh", "-c", "echo size=$COLUMNS:$LINES"}, ptyterm.Options{Cols: 100, Rows: 30})
 
-	waitForText(t, s, "agent=[unset]")
+	waitForText(t, s, "size=100:30")
 }
 
 // Start appends TERM to the caller's Env. The caller's slice may have room after
@@ -275,17 +279,29 @@ func TestStdoutRedirectKeepsStdoutOffScreen(t *testing.T) {
 
 func TestRawLogAndRawTailSeeEveryByte(t *testing.T) {
 	var log bytes.Buffer
-	script := `printf '\033[31mred\033[0m\n'; i=0; while [ $i -lt 2000 ]; do echo line$i; i=$((i+1)); done; echo END`
+	// stty -onlcr keeps the kernel from adding '\r' before '\n', so the stream is
+	// exactly what the child wrote. With ONLCR on, XNU can emit "\r\r\n": its
+	// ttyoutput queues the '\r' before the '\n', and when the output queue is full
+	// ttwrite retries the '\n', which queues the '\r' again.
+	// https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/tty.c
+	script := `stty -onlcr; printf '\033[31mred\033[0m\n'; i=0; while [ $i -lt 2000 ]; do echo line$i; i=$((i+1)); done; echo END`
 	s := startSession(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{RawLog: &log})
 
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
-	assert.Contains(t, log.String(), "\x1b[31mred")
-	assert.Contains(t, log.String(), "line1999\r\nEND\r\n")
 
-	tail := s.RawTail()
-	assert.LessOrEqual(t, len(tail), 4<<10)
-	assert.True(t, strings.HasSuffix(string(tail), "END\r\n"), "tail: %q", tail)
+	var want strings.Builder
+	want.WriteString("\x1b[31mred\x1b[0m\n")
+	for i := range 2000 {
+		fmt.Fprintf(&want, "line%d\n", i)
+	}
+	want.WriteString("END\n")
+	assert.Equal(t, want.String(), log.String())
+
+	// The output is well over RawTailSize, so the tail is exactly its last
+	// RawTailSize bytes.
+	w := want.String()
+	assert.Equal(t, w[len(w)-ptyterm.RawTailSize:], string(s.RawTail()))
 }
 
 // A child that exits after a wait's deadline must not pass for one that exited in
@@ -604,12 +620,14 @@ func TestCloseDoesNotWaitOutGraceWhenChildHonorsSIGTERM(t *testing.T) {
 // The child closes its terminal descriptors, so the PTY reports EOF at once,
 // but its TERM handler takes 0.3 s. Close must wait for the child to exit, not
 // for the PTY to end, so the child dies of TERM rather than of the KILL that
-// follows the grace period. The handler uses a fractional sleep, which GNU,
-// BSD and macOS sleep all accept.
+// follows the grace period. The child is a Go helper rather than a shell trap:
+// macOS sh sometimes did not finish the trap within the grace period, so the
+// test failed with the KILL status although Close waited correctly.
 func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
-	skipUnlessLinuxOrDarwin(t)
-	script := `trap 'sleep 0.3; trap - TERM; kill -TERM $$' TERM; echo ready; exec 0<&- 1>&- 2>&-; while :; do sleep 100 & wait; done`
-	s := startSession(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{})
+	// exec makes the helper the process Close waits for; without it Close would
+	// return as soon as sh exits.
+	helper := "PTYTERM_HELPER=slow-term exec '" + os.Args[0] + "' -test.run='^TestHelperSlowTERMHandler$'"
+	s := startSession(t, []string{"/bin/sh", "-c", helper}, ptyterm.Options{})
 	waitForText(t, s, "ready")
 
 	began := time.Now()
@@ -623,6 +641,27 @@ func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
 	assert.Equal(t, syscall.SIGTERM, status.Signal)
 }
 
+// TestHelperSlowTERMHandler is the child for the test above. It runs only when
+// re-executed with PTYTERM_HELPER=slow-term. Once its TERM handler is done it
+// restores the default disposition and sends itself TERM, so it dies of TERM.
+func TestHelperSlowTERMHandler(t *testing.T) {
+	if os.Getenv("PTYTERM_HELPER") != "slow-term" {
+		t.Skip("helper process, run by TestCloseWaitsForChildAfterTERMNotForPTYEOF")
+	}
+	terms := make(chan os.Signal, 1)
+	signal.Notify(terms, syscall.SIGTERM)
+	fmt.Println("ready")
+	for fd := range 3 {
+		_ = syscall.Close(fd)
+	}
+	<-terms
+	time.Sleep(300 * time.Millisecond)
+	signal.Reset(syscall.SIGTERM)
+	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	// The TERM ends the process; this only keeps the helper from reporting.
+	time.Sleep(time.Minute)
+}
+
 // The leader exits on TERM at once, while a member is still in its TERM handler.
 // Close sent TERM while the leader ran, and the member's handler then writes the
 // marker. Close does not signal the group once the leader is reaped, so the member
@@ -632,8 +671,8 @@ func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
 func TestCloseDoesNotKillMembersAfterLeaderExits(t *testing.T) {
 	skipUnlessLinuxOrDarwin(t)
 	marker := filepath.Join(t.TempDir(), "marker")
-	script := fmt.Sprintf(`(trap '' HUP; trap "sleep 0.3; echo done > '%s'; exit 0" TERM; echo member-ready; while :; do sleep 0.05 & wait; done) & exec sleep 100`, marker)
-	s := startSession(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{})
+	member := "PTYTERM_HELPER=slow-member PTYTERM_MARKER='" + marker + "' '" + os.Args[0] + "' -test.run='^TestHelperSlowTERMMember$'"
+	s := startSession(t, []string{"/bin/sh", "-c", member + " & exec sleep 100"}, ptyterm.Options{})
 	waitForText(t, s, "member-ready")
 
 	require.NoError(t, s.Close())
@@ -641,6 +680,24 @@ func TestCloseDoesNotKillMembersAfterLeaderExits(t *testing.T) {
 		data, err := os.ReadFile(marker)
 		return err == nil && string(data) == "done\n"
 	}, 5*time.Second, 10*time.Millisecond, "the member must finish its TERM handler, not be KILLed")
+}
+
+// TestHelperSlowTERMMember is the member for the test above. It runs only when
+// re-executed with PTYTERM_HELPER=slow-member. It is a Go helper rather than a
+// shell trap for the reason given at TestCloseWaitsForChildAfterTERMNotForPTYEOF.
+func TestHelperSlowTERMMember(t *testing.T) {
+	if os.Getenv("PTYTERM_HELPER") != "slow-member" {
+		t.Skip("helper process, run by TestCloseDoesNotKillMembersAfterLeaderExits")
+	}
+	signal.Ignore(syscall.SIGHUP)
+	terms := make(chan os.Signal, 1)
+	signal.Notify(terms, syscall.SIGTERM)
+	fmt.Println("member-ready")
+	<-terms
+	time.Sleep(300 * time.Millisecond)
+	if err := os.WriteFile(os.Getenv("PTYTERM_MARKER"), []byte("done\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Cancellation kills the whole process group, as Signal(os.Kill) does. The

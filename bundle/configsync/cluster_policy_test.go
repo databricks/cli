@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/clusterpolicy"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/configsync"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -136,6 +138,16 @@ func TestFilterClusterPolicyValuesFiltersPolicyAppliedValues(t *testing.T) {
 			config:     map[string]any{"min_workers": int64(0), "max_workers": int64(4)},
 			remote:     map[string]any{"min_workers": int64(0), "max_workers": int64(8)},
 			want:       map[string]any{"min_workers": int64(0), "max_workers": int64(8)},
+		},
+		{
+			// A version picked in the UI looks like the one auto: resolves to; keep it.
+			name:          "version under an auto: default kept",
+			wantLookup:    true,
+			attribute:     "spark_version",
+			definition:    `{"spark_version":{"type":"unlimited","defaultValue":"auto:latest-lts"}}`,
+			remote:        "18.x-scala2.13",
+			applyDefaults: true,
+			want:          "18.x-scala2.13",
 		},
 		{
 			name:          "default dropped with apply flag",
@@ -490,6 +502,61 @@ func TestFilterClusterPolicyValuesDropsPolicyValueAtDottedLeaf(t *testing.T) {
 	assert.Empty(t, changes)
 }
 
+// The Jobs API adds the single-node settings to a job cluster spec only when it has a policy
+// (https://github.com/databricks/cli/issues/9573), so only there are they not written back.
+func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlyWithPolicy(t *testing.T) {
+	sparkConf := map[string]any{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"}
+	for _, location := range []string{"task", "shared", "for_each"} {
+		for _, withPolicy := range []bool{true, false} {
+			name := location + "/without policy"
+			if withPolicy {
+				name = location + "/with policy"
+			}
+			t.Run(name, func(t *testing.T) {
+				config := map[string]any{}
+				remote := map[string]any{"spark_conf": sparkConf, "custom_tags": map[string]any{"ResourceClass": "SingleNode"}}
+				if withPolicy {
+					config["policy_id"] = "policy"
+					remote["policy_id"] = "policy"
+					remote["custom_tags"] = map[string]any{"CostCenter": "from-policy", "ResourceClass": "SingleNode"}
+				}
+				key, prefix, configRoot := policyClusterLocation(location, config)
+				_, _, remoteRoot := policyClusterLocation(location, remote)
+				remoteState := typedPolicyResource(t, location, remoteRoot)
+				changes := deployplan.Changes{}
+				for _, field := range []string{"spark_conf", "custom_tags"} {
+					value, err := structaccess.GetByString(remoteState, prefix+field)
+					require.NoError(t, err)
+					changes[prefix+field] = &deployplan.ChangeDesc{Action: deployplan.Update, Remote: value}
+					if withPolicy {
+						changes[prefix+field] = &deployplan.ChangeDesc{Action: deployplan.Skip, Reason: deployplan.ReasonSetByPolicy, Remote: value}
+					}
+				}
+				b := policyTestBundle(t, key, configRoot)
+				client := mocks.NewMockWorkspaceClient(t)
+				b.SetWorkpaceClient(client.WorkspaceClient)
+				if withPolicy {
+					client.GetMockClusterPoliciesAPI().EXPECT().GetByPolicyId(mock.Anything, "policy").
+						Return(&compute.Policy{Definition: `{"custom_tags.CostCenter":{"type":"fixed","value":"from-policy"}}`}, nil).Once()
+				}
+
+				entry := &deployplan.PlanEntry{RemoteState: remoteState, Changes: changes}
+				filtered, skipped, err := filterPolicyTestChanges(t, b, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{key: entry}})
+				require.NoError(t, err)
+				assert.Empty(t, skipped)
+				if withPolicy {
+					assert.Empty(t, filtered)
+					return
+				}
+				assert.Equal(t, configsync.Changes{key: {
+					prefix + "spark_conf":  {Operation: configsync.OperationAdd, Value: sparkConf},
+					prefix + "custom_tags": {Operation: configsync.OperationAdd, Value: map[string]any{"ResourceClass": "SingleNode"}},
+				}}, filtered)
+			})
+		}
+	}
+}
+
 func TestFilterClusterPolicyValuesKeepsCompleteLogConfigurationWhenStorageChanges(t *testing.T) {
 	key, prefix, config := policyClusterLocation("task", map[string]any{
 		"policy_id": "policy", "apply_policy_default_values": true,
@@ -711,7 +778,8 @@ func filterPolicyTestChanges(t *testing.T, b *bundle.Bundle, plan *deployplan.Pl
 	}
 	before, err := json.Marshal(inputs)
 	require.NoError(t, err)
-	filtered, skipped, filterErr := configsync.FilterClusterPolicyValues(t.Context(), b, plan, changes)
+	policies := clusterpolicy.NewLoader(b.WorkspaceClient(t.Context()).ClusterPolicies)
+	filtered, skipped, filterErr := configsync.FilterClusterPolicyValues(t.Context(), b, plan, policies, changes)
 	after, err := json.Marshal(inputs)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after), "policy filtering must not mutate the plan or input changes")

@@ -1,0 +1,12 @@
+create_run
+$CLI experiments create-run --experiment-id "$EXP" --run-name second \
+    --start-time 1600000001000 > LOG.second
+$CLI experiments delete-run "$RUN"
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments search-runs --json "{
+  \"experiment_ids\":[\"$EXP\"], \"run_view_type\":\"ALL\", \"max_results\":1
+}"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

@@ -1,0 +1,4 @@
+# file_info_ids projects a list of files to their IDs.
+file_info_ids() {
+    jq -c '[.file_infos[].id]'
+}

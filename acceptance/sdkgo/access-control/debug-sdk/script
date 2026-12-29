@@ -1,0 +1,4 @@
+# KD-17: the line of the --debug log that names the SDK of the command, which it logs
+# before it fails for want of --json.
+title "the SDK that --debug logs"
+musterr $CLI access-control check-policy --debug 2>&1 | grep -o 'Using the .* Go SDK for access-control commands' &> out.log.$DATABRICKS_CLI_GO_SDK.txt

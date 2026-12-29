@@ -1,0 +1,10 @@
+# Two batches, so a page size of 1 lists them over two pages.
+MSYS_NO_PATHCONV=1 $CLI ai-functions create-batch ai_extract /Volumes/main/default/batch/first.jsonl /Volumes/main/default/batch/output/ > LOG.first
+MSYS_NO_PATHCONV=1 $CLI ai-functions create-batch ai_classify /Volumes/main/default/batch/second.jsonl /Volumes/main/default/batch/output/ > LOG.second
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-functions list-batches
+trace $CLI ai-functions list-batches --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //ai-functions

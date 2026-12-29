@@ -1,0 +1,11 @@
+create_model
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments log-logged-model-params "$MODEL" \
+    --json '{"params":[{"key":"depth","value":"3"}]}'
+trace musterr $CLI experiments log-logged-model-params "$MODEL" \
+    --json '{"params":[{"key":"depth","value":"4"}]}'
+trace $CLI experiments get-logged-model "$MODEL" | logged_model_param_fields
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

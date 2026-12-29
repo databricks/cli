@@ -9,7 +9,8 @@ import (
 
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,14 +18,14 @@ import (
 // runConfirm runs a Confirm field through RunHuhField with a theme that
 // records the background huh last resolved it for. The form's program asks
 // the terminal for its background (OSC 11), and the responder answers it.
-func runConfirm(t *testing.T, responder *termtest.Responder) (*termtest.Term[bool], *atomic.Bool) {
+func runConfirm(t *testing.T, responder *cmdiotest.Responder) (*cmdiotest.Program[bool], *atomic.Bool) {
 	t.Helper()
 	var dark atomic.Bool
 	theme := huh.ThemeFunc(func(isDark bool) *huh.Styles {
 		dark.Store(isDark)
 		return huh.ThemeBase(isDark)
 	})
-	tm := termtest.RunWith(t, termtest.Options{Responder: responder, StdinTTY: true}, func(ctx context.Context) (bool, error) {
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: responder, StdinTTY: true}, func(ctx context.Context) (bool, error) {
 		// Enter picks the button for the current value, so it starts on Yes.
 		yes := true
 		err := cmdio.RunHuhField(ctx, huh.NewConfirm().Title("Continue?").Value(&yes).WithTheme(theme))
@@ -57,14 +58,14 @@ func TestHuhField_ThemeFollowsBackground(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			responder := &termtest.Responder{Replies: map[string]string{"OSC 11": tt.reply}}
+			responder := &cmdiotest.Responder{Replies: map[string]string{"OSC 11": tt.reply}}
 			tm, dark := runConfirm(t, responder)
-			tm.WaitFor("Continue?")
+			tm.WaitForScreen("Continue?")
 			// The first frame can be drawn before the background query is
 			// written; the replies that must land before Enter are its answer.
 			waitForQuery(t, tm, "OSC 11")
 			tm.WaitForReplies()
-			tm.Type(termtest.KeyEnter)
+			tm.Type(termemu.KeyEnter)
 			yes, err := tm.Result()
 			require.NoError(t, err, "raw output: %q", tm.Raw())
 			assert.True(t, yes)
@@ -80,15 +81,15 @@ func TestHuhField_ThemeFollowsBackground(t *testing.T) {
 func TestHuhField_QuitWaitsForReplies(t *testing.T) {
 	t.Parallel()
 	skipLeftoverOnWindows(t)
-	tm := termtest.RunWith(t, termtest.Options{Responder: slowTerminal, CaptureLeftover: true, StdinTTY: true}, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: slowTerminal, CaptureLeftover: true, StdinTTY: true}, func(ctx context.Context) (string, error) {
 		var value string
 		err := cmdio.RunHuhField(ctx, huh.NewInput().Title("Name").Value(&value))
 		return value, err
 	})
-	tm.WaitFor("Name")
+	tm.WaitForScreen("Name")
 	tm.Type("ab")
-	tm.WaitFor("ab")
-	tm.Type(termtest.KeyEnter)
+	tm.WaitForScreen("ab")
+	tm.Type(termemu.KeyEnter)
 	v, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
 	assert.Equal(t, "ab", v)
@@ -102,7 +103,7 @@ func TestHuhField_QuitWaitsForReplies(t *testing.T) {
 
 // waitForQuery waits until the program has sent the terminal query named q
 // (as SnapshotQueries lists it).
-func waitForQuery[T any](t *testing.T, tm *termtest.Term[T], q string) {
+func waitForQuery[T any](t *testing.T, tm *cmdiotest.Program[T], q string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for !strings.Contains(tm.SnapshotQueries(), q) {
@@ -119,16 +120,16 @@ func waitForQuery[T any](t *testing.T, tm *termtest.Term[T], q string) {
 // v2.0.3's ThemeCharm picks for a dark background.
 func TestHuhField_UnthemedSelectReadableOnDark(t *testing.T) {
 	t.Parallel()
-	responder := &termtest.Responder{Replies: map[string]string{"OSC 11": "\x1b]11;rgb:0000/0000/0000\x1b\\"}}
-	tm := termtest.RunWith(t, termtest.Options{Responder: responder, StdinTTY: true}, func(ctx context.Context) (string, error) {
+	responder := &cmdiotest.Responder{Replies: map[string]string{"OSC 11": "\x1b]11;rgb:0000/0000/0000\x1b\\"}}
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: responder, StdinTTY: true}, func(ctx context.Context) (string, error) {
 		var picked string
 		err := cmdio.RunHuhField(ctx, huh.NewSelect[string]().Title("Pick one").Options(huh.NewOptions("alpha", "beta")...).Value(&picked))
 		return picked, err
 	})
-	tm.WaitFor("beta")
+	tm.WaitForScreen("beta")
 	waitForQuery(t, tm, "OSC 11")
 	tm.WaitForReplies()
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	picked, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
 	assert.Equal(t, "alpha", picked)

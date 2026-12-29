@@ -9,7 +9,7 @@ Created model_serving_endpoints.my_endpoint.permissions
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] serving-endpoints get mse-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get "mse-endpoint-[UNIQUE_NAME]" | jq '{name, creator}'
 {
   "name": "mse-endpoint-[UNIQUE_NAME]",
   "creator": "[USERNAME]"
@@ -17,15 +17,15 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Delete and recreate remotely with the same name
 
->>> [CLI] serving-endpoints delete mse-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints delete "mse-endpoint-[UNIQUE_NAME]"
 
->>> [CLI] serving-endpoints create mse-endpoint-[UNIQUE_NAME] --no-wait
+>>> [CLI] serving-endpoints create "mse-endpoint-[UNIQUE_NAME]" --no-wait | jq '{name, creator}'
 {
   "name": "mse-endpoint-[UNIQUE_NAME]",
   "creator": "[USERNAME]"
 }
 
->>> [CLI] serving-endpoints get mse-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get "mse-endpoint-[UNIQUE_NAME]" | jq '{name, creator}'
 {
   "name": "mse-endpoint-[UNIQUE_NAME]",
   "creator": "[USERNAME]"
@@ -35,7 +35,7 @@ Remote recreated endpoint id: [REMOTE_RECREATED_ENDPOINT_ID]
 
 === Plan after out-of-band recreate
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update model_serving_endpoints.my_endpoint.permissions
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
@@ -46,7 +46,7 @@ Updated model_serving_endpoints.my_endpoint.permissions
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] serving-endpoints get mse-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get "mse-endpoint-[UNIQUE_NAME]" | jq '{name, creator}'
 {
   "name": "mse-endpoint-[UNIQUE_NAME]",
   "creator": "[USERNAME]"
@@ -54,7 +54,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === After deploy the permissions are recorded under the new endpoint id, so the plan is clean
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

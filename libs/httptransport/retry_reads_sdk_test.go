@@ -3,8 +3,10 @@ package httptransport
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -141,4 +143,151 @@ func TestRetryReadsGivesUpBeforeContextDeadline(t *testing.T) {
 	require.True(t, ok, "want an API error, got %v", err)
 	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
 	assert.Equal(t, int32(1), received.Load())
+}
+
+func TestRetryReadsLeavesTheSDKItsRetries(t *testing.T) {
+	// The transport passes these errors through because the SDK retries them itself
+	// (sdkRetries). If the SDK stops retrying one, the read fails here instead of passing.
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{
+			name:   "504 deadline exceeded",
+			status: http.StatusGatewayTimeout,
+			body:   `{"error_code": "DEADLINE_EXCEEDED", "message": "deadline exceeded"}`,
+		},
+		{
+			name:   "500 REQUEST_LIMIT_EXCEEDED",
+			status: http.StatusInternalServerError,
+			body:   `{"error_code": "REQUEST_LIMIT_EXCEEDED", "message": "REQUEST_LIMIT_EXCEEDED: too many requests"}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "3600000")
+			var received atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if received.Add(1) == 1 {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(tc.body))
+					return
+				}
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			t.Cleanup(srv.Close)
+			// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+			testutil.CleanupEnvironment(t)
+			cfg := &config.Config{
+				Host:          srv.URL,
+				Token:         "token",
+				HTTPTransport: http.DefaultTransport.(*http.Transport).Clone(),
+				HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+					return nil, nil
+				},
+			}
+			RetryReads(cfg)
+			c, err := client.New(cfg)
+			require.NoError(t, err)
+
+			// The transport's pause is an hour, so only the SDK's retry can make this pass in time.
+			require.NoError(t, get(ctx, c))
+			assert.Equal(t, int32(2), received.Load())
+		})
+	}
+}
+
+func TestRetryReadsHandsOverASlowBodyToTheSDK(t *testing.T) {
+	// The JSON body trickles in over 2s, past the SDK's 1s inactivity timeout, though every byte
+	// comes quickly. The SDK extends the timeout only while it reads the body itself, so reading
+	// ahead for too long ends in "context canceled" instead of the response.
+	body := `{"v": "` + strings.Repeat("x", 12) + `"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		for i := range len(body) {
+			time.Sleep(2 * time.Second / time.Duration(len(body)))
+			_, _ = w.Write([]byte{body[i]})
+			w.(http.Flusher).Flush()
+		}
+	}))
+	t.Cleanup(srv.Close)
+	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+	testutil.CleanupEnvironment(t)
+	cfg := &config.Config{
+		Host:               srv.URL,
+		Token:              "token",
+		HTTPTimeoutSeconds: 1,
+		HTTPTransport:      http.DefaultTransport.(*http.Transport).Clone(),
+		HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+			return nil, nil
+		},
+	}
+	RetryReads(cfg)
+	c, err := client.New(cfg)
+	require.NoError(t, err)
+
+	var out map[string]any
+	require.NoError(t, c.Do(t.Context(), http.MethodGet, "/api/2.0/x", nil, nil, nil, &out))
+	assert.Equal(t, strings.Repeat("x", 12), out["v"])
+}
+
+func TestRetryReadsLeavesACutOffBodyInsideRetryWithToIt(t *testing.T) {
+	// The transport skips its retries inside retry.With, so retry.With must see the cut-off body
+	// as transient and retry it itself.
+	for _, tc := range []struct {
+		name  string
+		reset bool
+	}{
+		{
+			name: "connection closed",
+		},
+		{
+			name:  "connection reset",
+			reset: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			var received atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if received.Add(1) == 1 {
+					w.Header().Set("Content-Type", "application/json")
+					w.Header().Set("Content-Length", "100")
+					_, _ = w.Write([]byte(`{"a": `))
+					// Close the connection with the body unfinished.
+					conn, _, err := http.NewResponseController(w).Hijack()
+					if err == nil {
+						if tc.reset {
+							// Send a TCP reset instead of a FIN.
+							_ = conn.(*net.TCPConn).SetLinger(0)
+						}
+						conn.Close()
+					}
+					return
+				}
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			t.Cleanup(srv.Close)
+			// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+			testutil.CleanupEnvironment(t)
+			cfg := &config.Config{
+				Host:          srv.URL,
+				Token:         "token",
+				HTTPTransport: http.DefaultTransport.(*http.Transport).Clone(),
+				HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+					return nil, nil
+				},
+			}
+			RetryReads(cfg)
+			c, err := client.New(cfg)
+			require.NoError(t, err)
+
+			_, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+				return struct{}{}, get(ctx, c)
+			})
+			require.NoError(t, err)
+			assert.Equal(t, int32(2), received.Load())
+		})
+	}
 }

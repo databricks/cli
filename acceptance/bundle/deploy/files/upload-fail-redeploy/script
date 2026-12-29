@@ -1,0 +1,12 @@
+# A 403 is not retried, so the fault on b.py's only upload fails the deploy.
+fault.py "POST /api/2.0/workspace-files/import-file/**/files/b.py" 403 0 1 PERMISSION_DENIED
+
+trace musterr $CLI bundle deploy
+
+# The failure cancels the uploads not yet started, and which ones those are varies from run to
+# run, so only b.py's attempt is asserted.
+print_file_writes | contains.py "default/files/b.py" > LOG.failed_deploy
+
+title "The failed deploy saved no sync snapshot, so the redeploy uploads every file again"
+trace $CLI bundle deploy
+trace print_file_writes

@@ -1,0 +1,48 @@
+
+>>> [CLI] account service-principals-v2 create --display-name etl --application-id app-1 --external-id ext-1 --id 1234 --active
+{
+  "account_id": "abc-123",
+  "active": true,
+  "applicationId": "app-1",
+  "displayName": "etl",
+  "externalId": "ext-1",
+  "id": "1234"
+}
+
+>>> [CLI] account service-principals-v2 create --json '{"displayName": "reporting", "active": false, "roles": [{"value": "account_admin"}]}'
+{
+  "account_id": "abc-123",
+  "active": true,
+  "applicationId": "app-1",
+  "displayName": "etl",
+  "externalId": "ext-1",
+  "id": "1234"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/ServicePrincipals",
+  "body": {
+    "active": true,
+    "applicationId": "app-1",
+    "displayName": "etl",
+    "externalId": "ext-1",
+    "id": "1234"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/ServicePrincipals",
+  "body": {
+    "active": false,
+    "displayName": "reporting",
+    "roles": [
+      {
+        "value": "account_admin"
+      }
+    ]
+  }
+}

@@ -79,11 +79,13 @@ const (
 	// Generating or persisting the local SSH key pair failed.
 	SshTunnelErrorCategoryKeyGenerationFailed SshTunnelErrorCategory = "KEY_GENERATION_FAILED"
 
-	// Uploading the SSH tunnel binaries to the workspace failed.
+	// Uploading the SSH tunnel binaries to the workspace failed. SshTunnelEvent.BinaryUploadStep
+	// says which step failed and SshTunnelEvent.BinaryUploadError what kind of error it hit.
 	SshTunnelErrorCategoryBinaryUploadFailed SshTunnelErrorCategory = "BINARY_UPLOAD_FAILED"
 
 	// The SSH server never became reachable: the bootstrap job failed to start, died, or
-	// its metadata never appeared before the timeout.
+	// its metadata never appeared before the timeout. SshTunnelEvent.ServerStartFailure says
+	// which step failed.
 	SshTunnelErrorCategoryServerStartTimeout SshTunnelErrorCategory = "SERVER_START_TIMEOUT"
 
 	// An administrator turned off port forwarding to serverless compute
@@ -157,6 +159,115 @@ const (
 	SshTunnelExtensionInstallFailureOther SshTunnelExtensionInstallFailure = "OTHER"
 )
 
+// SshTunnelBinaryUploadStep is the step of the binary upload that failed. Set only on
+// BINARY_UPLOAD_FAILED events.
+type SshTunnelBinaryUploadStep string
+
+const (
+	// Resolving the user's home folder in the workspace, which the binaries are uploaded under.
+	SshTunnelBinaryUploadStepWorkspaceDir SshTunnelBinaryUploadStep = "WORKSPACE_DIR"
+
+	// Building the HTTP/1.1 upload client or the workspace files client.
+	SshTunnelBinaryUploadStepClientSetup SshTunnelBinaryUploadStep = "CLIENT_SETUP"
+
+	// Checking whether the binary is already in the workspace.
+	SshTunnelBinaryUploadStepStat SshTunnelBinaryUploadStep = "STAT"
+
+	// Creating the workspace folder for the release.
+	SshTunnelBinaryUploadStepMkdir SshTunnelBinaryUploadStep = "MKDIR"
+
+	// Getting the release archive: from GitHub, then PyPI, or from --releases-dir.
+	SshTunnelBinaryUploadStepDownload SshTunnelBinaryUploadStep = "DOWNLOAD"
+
+	// Uploading the archive to the workspace (workspace-files import-file).
+	SshTunnelBinaryUploadStepUpload SshTunnelBinaryUploadStep = "UPLOAD"
+)
+
+// SshTunnelBinaryUploadError is a coarse class of the error the failed binary upload step hit.
+// Only the class is recorded: the error text names paths, users and hosts. Set only on
+// BINARY_UPLOAD_FAILED events.
+//
+// A DOWNLOAD failure can carry both the GitHub and the PyPI error. The class then describes the
+// GitHub error, unless only the PyPI one matches a class.
+type SshTunnelBinaryUploadError string
+
+const (
+	// The workspace refused to create another object in the folder
+	// (MAX_CHILD_NODE_SIZE_EXCEEDED). The API reports it as a 403, but it is a storage limit
+	// rather than a missing permission.
+	SshTunnelBinaryUploadErrorChildNodeLimit SshTunnelBinaryUploadError = "CHILD_NODE_LIMIT"
+
+	// The API answered 401 or 403, or the workspace denied access to the path.
+	SshTunnelBinaryUploadErrorPermissionDenied SshTunnelBinaryUploadError = "PERMISSION_DENIED"
+
+	// The API, or something on the way to it, answered 413.
+	SshTunnelBinaryUploadErrorRequestTooLarge SshTunnelBinaryUploadError = "REQUEST_TOO_LARGE"
+
+	// The API answered with a 5xx status.
+	SshTunnelBinaryUploadErrorServerError SshTunnelBinaryUploadError = "SERVER_ERROR"
+
+	// The API answered with any other error status.
+	SshTunnelBinaryUploadErrorHTTPError SshTunnelBinaryUploadError = "HTTP_ERROR"
+
+	// TLS certificate verification failed, typically a TLS-inspecting corporate proxy.
+	SshTunnelBinaryUploadErrorTLS SshTunnelBinaryUploadError = "TLS"
+
+	// The HTTP proxy refused the CONNECT, for example with 407 or 403.
+	SshTunnelBinaryUploadErrorProxyRefused SshTunnelBinaryUploadError = "PROXY_REFUSED"
+
+	// The host could not be reached: DNS, dial, or a proxy that could not reach it. Reported once
+	// the CLI stopped retrying.
+	SshTunnelBinaryUploadErrorNetwork SshTunnelBinaryUploadError = "NETWORK"
+
+	// The connection was reset, or an HTTP/2 stream was reset, typically by a network
+	// intermediary enforcing a request-body size limit.
+	SshTunnelBinaryUploadErrorConnectionReset SshTunnelBinaryUploadError = "CONNECTION_RESET"
+
+	// A deadline passed or a network operation timed out.
+	SshTunnelBinaryUploadErrorTimeout SshTunnelBinaryUploadError = "TIMEOUT"
+
+	// None of the above, for example an HTTP status from GitHub or PyPI, or a missing archive in
+	// --releases-dir.
+	SshTunnelBinaryUploadErrorOther SshTunnelBinaryUploadError = "OTHER"
+)
+
+// SshTunnelServerStartFailure is the step of getting the SSH server running that failed. It tells
+// compute that was slow to start or had no capacity apart from a bootstrap run that died and from
+// a server that ran but never answered. Set only on SERVER_START_TIMEOUT events.
+type SshTunnelServerStartFailure string
+
+const (
+	// The --base-environment value could not be resolved or validated.
+	SshTunnelServerStartFailureBaseEnvironmentFailed SshTunnelServerStartFailure = "BASE_ENVIRONMENT_FAILED"
+
+	// Looking up the server failed in a way that says nothing about whether one is running
+	// (offline, a deadline, or an unexpected error such as an auth error). Either the lookup for
+	// an already running server failed, so no new one was submitted, or the last lookup after
+	// a submit failed when the wait for the new server ended.
+	SshTunnelServerStartFailureLookupFailed SshTunnelServerStartFailure = "LOOKUP_FAILED"
+
+	// Preparing the workspace content directory, uploading the bootstrap notebook or submitting
+	// the bootstrap job failed.
+	SshTunnelServerStartFailureSubmitFailed SshTunnelServerStartFailure = "SUBMIT_FAILED"
+
+	// The status of the submitted bootstrap run could not be read.
+	SshTunnelServerStartFailureRunStatusFailed SshTunnelServerStartFailure = "RUN_STATUS_FAILED"
+
+	// The bootstrap task did not reach RUNNING within the task startup timeout: compute was slow
+	// to provision or had no capacity.
+	SshTunnelServerStartFailureTaskStartTimeout SshTunnelServerStartFailure = "TASK_START_TIMEOUT"
+
+	// The bootstrap run terminated before its task reached RUNNING.
+	SshTunnelServerStartFailureRunFailedBeforeStart SshTunnelServerStartFailure = "RUN_FAILED_BEFORE_START"
+
+	// The bootstrap run terminated after its task reached RUNNING, before the server answered.
+	SshTunnelServerStartFailureRunFailedAfterStart SshTunnelServerStartFailure = "RUN_FAILED_AFTER_START"
+
+	// The bootstrap task was running, but the server published no acceptable metadata or did
+	// not pass its health check before the timeout.
+	SshTunnelServerStartFailureServerNotReady SshTunnelServerStartFailure = "SERVER_NOT_READY"
+)
+
 // SshTunnelEvent is emitted when a user establishes an SSH tunnel connection
 // via the Databricks CLI.
 //
@@ -225,6 +336,16 @@ type SshTunnelEvent struct {
 	// IDE_SSH_EXTENSION_INSTALL_FAILED, so omitempty: an absent value means "not an install
 	// failure". Every such event sets a value, falling back to OTHER.
 	SshExtensionInstallFailure SshTunnelExtensionInstallFailure `json:"ssh_extension_install_failure,omitempty"`
+
+	// Which step of the binary upload failed, and the class of the error it hit. Set only when
+	// ErrorCategory is BINARY_UPLOAD_FAILED, so omitempty: an absent value means "not an upload
+	// failure". Every such event sets both, and the class falls back to OTHER.
+	BinaryUploadStep  SshTunnelBinaryUploadStep  `json:"binary_upload_step,omitempty"`
+	BinaryUploadError SshTunnelBinaryUploadError `json:"binary_upload_error,omitempty"`
+
+	// Which step of getting the SSH server running failed. Set only when ErrorCategory is
+	// SERVER_START_TIMEOUT, so omitempty: an absent value means "not a server start failure".
+	ServerStartFailure SshTunnelServerStartFailure `json:"server_start_failure,omitempty"`
 
 	// The local ssh client on PATH, probed when the event is logged. Omitted when nothing
 	// could be learned about it.

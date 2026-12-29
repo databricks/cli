@@ -17,3 +17,8 @@ trace $CLI secrets create-scope --scope-backend-type AZURE_KEYVAULT --json '{
   "scope": "xxxxxxxx-xxx",
   "scope_backend_type": "AZURE_KEYVAULT"
 }'
+
+# Content after a stray closing brace is rejected instead of being silently dropped, so no scope is created.
+trace musterr $CLI secrets create-scope --json '{"scope": "stray-brace"}} {"scope_backend_type": "AZURE_KEYVAULT"}'
+
+trace $CLI secrets list-scopes -o json | jq -c 'sort_by(.name)[] | {name, backend_type}'

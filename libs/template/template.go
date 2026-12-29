@@ -24,6 +24,7 @@ type Template struct {
 type TemplateName string
 
 const (
+	AirBasic                  TemplateName = "air-basic"
 	DefaultPython             TemplateName = "default-python"
 	DefaultMinimal            TemplateName = "default-minimal"
 	DefaultScala              TemplateName = "default-scala"
@@ -44,6 +45,13 @@ const (
 const appKitDescription = "Databricks App with AppKit (TypeScript)"
 
 var databricksTemplates = []Template{
+	{
+		name:        AirBasic,
+		hidden:      true,
+		description: "A starter AI Runtime workload",
+		Reader:      &builtinReader{name: string(AirBasic)},
+		Writer:      &writerWithFullTelemetry{name: AirBasic},
+	},
 	{
 		name:        DefaultPython,
 		description: "The default Python template for Notebooks and Lakeflow",
@@ -71,7 +79,6 @@ var databricksTemplates = []Template{
 	},
 	{
 		name:        LakeflowPipelines,
-		hidden:      true,
 		description: "The default template for Lakeflow Spark Declarative Pipelines",
 		Reader:      &builtinReader{name: string(LakeflowPipelines)},
 		Writer:      &writerWithFullTelemetry{name: LakeflowPipelines},

@@ -1,0 +1,6 @@
+# The runner clears the color variables and ptytest sets TERM from --term, so the decisions and the env block are stable.
+trace ptytest --svg -- $CLI selftest tui profile --query-background <<'TAPE'
+wait "WT_SESSION="
+snapshot profile
+expect-exit 0
+TAPE

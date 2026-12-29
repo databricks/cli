@@ -1,0 +1,1 @@
+* Run `postgres` commands on the modular Go SDK with `DATABRICKS_CLI_GO_SDK=modular`, except for `create-branch`, `create-role`, `generate-database-credential`, and all `update-*` commands. The classic SDK remains the default. ([#9397](https://github.com/databricks/cli/pull/9397))

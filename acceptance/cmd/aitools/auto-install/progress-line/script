@@ -15,3 +15,21 @@ title "a fast install: no line while it runs"
 $CLI current-user me > LOG.stdout-fast 2> LOG.stderr-fast
 trace cat LOG.stdout-fast
 trace cat LOG.stderr-fast
+
+# An installed machine checks for updates daily (see the upgrade case); a slow
+# check that gives no agent new tools ends its line with the outcome.
+use_home check-home
+gate true
+$CLI aitools auto-install enable > /dev/null 2>&1
+$CLI current-user me > /dev/null 2>&1
+end_day_wait last_run
+
+title "a slow check that finds nothing new: the line ends with the outcome"
+DATABRICKS_SKILLS_REF=slow-check-ref $CLI current-user me > /dev/null 2> LOG.stderr-check
+trace cat LOG.stderr-check
+
+end_day_wait last_run
+
+title "a slow check that fails: the line ends with the outcome"
+DATABRICKS_SKILLS_REF=slow-broken-ref $CLI current-user me > /dev/null 2> LOG.stderr-broken
+trace cat LOG.stderr-broken

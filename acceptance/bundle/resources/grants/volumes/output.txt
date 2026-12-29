@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan1.json
 
 >>> [CLI] bundle deploy
 Bundle "schema-grants-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/schema-grants-[UNIQUE_NAME]/default
@@ -10,9 +10,9 @@ Created volumes.grants_volume.grants
 Files: 3 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.deploy1.requests.json
 
->>> [CLI] grants get volume main.schema_grants_[UNIQUE_NAME].volume_name
+>>> [CLI] grants get volume main.schema_grants_[UNIQUE_NAME].volume_name | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -25,7 +25,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   ]
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | normalize_uc_payload.py effective_predictive_optimization_flag enable_predictive_optimization metastore_id schema_id updated_at updated_by volume_id > out.plan2.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-grants-[UNIQUE_NAME]/default/files...
@@ -33,9 +33,9 @@ Updated volumes.grants_volume.grants
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.deploy2.requests.json
 
->>> [CLI] grants get volume main.schema_grants_[UNIQUE_NAME].volume_name
+>>> [CLI] grants get volume main.schema_grants_[UNIQUE_NAME].volume_name | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -66,4 +66,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 2 deleted
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.destroy.requests.json

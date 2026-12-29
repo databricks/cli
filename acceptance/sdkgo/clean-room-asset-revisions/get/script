@@ -1,0 +1,10 @@
+add_notebook_revisions
+ETAG=$(jq -r .notebook.etag LOG.create)
+
+trace $CLI clean-room-asset-revisions get cr NOTEBOOK_FILE analysis $ETAG
+
+title "An etag that names no revision"
+trace musterr $CLI clean-room-asset-revisions get cr NOTEBOOK_FILE analysis no-such-etag
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

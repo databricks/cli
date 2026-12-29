@@ -1,7 +1,7 @@
 
 === Outside the bundle, create an endpoint with the name the bundle uses
 
->>> [CLI] vector-search-endpoints create-endpoint vs-endpoint-[UNIQUE_NAME] STANDARD --no-wait
+>>> [CLI] vector-search-endpoints create-endpoint "vs-endpoint-[UNIQUE_NAME]" STANDARD --no-wait | jq '{name, endpoint_type}'
 {
   "name": "vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STANDARD"
@@ -20,6 +20,7 @@ API error_code: ALREADY_EXISTS
 API message: AI Search endpoint vs-endpoint-[UNIQUE_NAME] already exists. Please try again with a different endpoint name.
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === The same deploy, but its create request fails with a 504 that the backend did not apply: deploy takes the endpoint
 
@@ -50,5 +51,5 @@ Destroy: 1 deleted
 >>> print_requests.py --summary //vector-search/endpoints
 DELETE /api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]
 
->>> musterr [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> musterr [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]"
 Error: Resource vectorsearch.EndpointInfo not found: vs-endpoint-[UNIQUE_NAME]

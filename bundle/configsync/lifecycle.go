@@ -34,7 +34,7 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 		return nil, err
 	}
 	resourceType := config.GetResourceTypeFromKey(resourceKey)
-	backendDefault := cd.New == nil && cd.Remote != nil && !isJobRunAsPath(resourceKey+"."+fieldPath)
+	backendDefault := cd.New == nil && cd.Remote != nil && !isSyncedBackendDefault(resourceKey+"."+fieldPath)
 	newValue, err := normalizeValue(cd.New)
 	if err != nil {
 		return nil, fmt.Errorf("failed to normalize config value: %w", err)

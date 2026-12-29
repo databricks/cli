@@ -1,0 +1,22 @@
+
+>>> [CLI] account budgets get-budget-spend-status accounts/abc-123/budget-spend-statuses/budget-1
+{
+  "alert_spend_statuses": [
+    {
+      "percent_consumed": "42.5",
+      "scope_type": "ACCOUNT",
+      "spend": "42.50",
+      "threshold": "100.00",
+      "time_period": "MONTH"
+    }
+  ],
+  "name": "accounts/abc-123/budget-spend-statuses/budget-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.1/accounts/abc-123/budget-spend-statuses/budget-1"
+}

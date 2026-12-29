@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -62,7 +64,12 @@ func resolvePositionalArg(ctx context.Context, arg string, profiler profile.Prof
 func resolveHostToProfile(ctx context.Context, host string, profiler profile.Profiler) (string, error) {
 	// A URL copied from the browser names the workspace (?o=) or account (?a=),
 	// which tells apart the profiles of a host shared by several workspaces.
-	params := auth.ExtractHostQueryParams(host)
+	params := hostQueryParams(host)
+	if hasUnparsedWorkspaceID(host) || hasUnparsedAccountID(host) {
+		// Without the ID it names, the URL would match the profiles of every
+		// workspace or account of the host.
+		return "", fmt.Errorf("cannot read the workspace or account ID in %q. Pass each ID once (?o= takes a number), or pass a profile name", host)
+	}
 	if params.WorkspaceID == profile.WorkspaceIDNone {
 		params.WorkspaceID = ""
 	}
@@ -127,23 +134,31 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 // its URL from the browser still carries ?o=. A profile with an account_id and
 // no workspace_id is an account profile and doesn't match a workspace ID when
 // another profile of the host records one; otherwise it may be a workspace
-// profile with a leftover account_id.
+// profile with a leftover account_id. A profile whose host URL names a
+// workspace or account that can't be read (hasUnparsedWorkspaceID,
+// hasUnparsedAccountID) records some other one, so it is not kept as a
+// profile that records none.
 func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profile.Profiles {
 	if params.WorkspaceID != "" {
 		workspaceID := func(p profile.Profile) string { return comparableWorkspaceID(p, params.WorkspaceID) }
+		// A host URL with a workspace that can't be read records one too, so an
+		// account profile next to it isn't taken for the only match.
 		anyRecorded := false
 		for _, p := range profiles {
-			anyRecorded = anyRecorded || workspaceID(p) != ""
+			anyRecorded = anyRecorded || workspaceID(p) != "" || hasUnparsedWorkspaceID(p.Host)
 		}
 		profiles = filterByID(profiles, params.WorkspaceID, workspaceID,
 			func(p profile.Profile) bool {
-				return workspaceID(p) == "" && (profileHostParams(p).AccountID == "" || !anyRecorded)
+				recordsAccount := profileHostParams(p).AccountID != "" || hasUnparsedAccountID(p.Host)
+				return workspaceID(p) == "" && !hasUnparsedWorkspaceID(p.Host) && (!recordsAccount || !anyRecorded)
 			})
 	}
 	if params.AccountID != "" {
 		profiles = filterByID(profiles, params.AccountID,
 			func(p profile.Profile) string { return profileHostParams(p).AccountID },
-			func(p profile.Profile) bool { return profileHostParams(p).AccountID == "" })
+			func(p profile.Profile) bool {
+				return profileHostParams(p).AccountID == "" && !hasUnparsedAccountID(p.Host)
+			})
 	}
 	return profiles
 }
@@ -152,7 +167,7 @@ func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profi
 // carries (host = https://...?o=123) when the profile has no explicit field.
 // The workspace_id sentinel "none" records no workspace.
 func profileHostParams(p profile.Profile) auth.HostParams {
-	fromHost := auth.ExtractHostQueryParams(p.Host)
+	fromHost := hostQueryParams(p.Host)
 	ids := auth.HostParams{
 		Host:        fromHost.Host,
 		WorkspaceID: cmp.Or(p.WorkspaceID, fromHost.WorkspaceID),
@@ -173,6 +188,46 @@ func comparableWorkspaceID(p profile.Profile, urlID string) string {
 		return ""
 	}
 	return id
+}
+
+// hostQueryParams returns the IDs in host's query, with host trimmed as login
+// trims it (?o=123/ names 123) and read as an https URL when it has no scheme
+// (10.0.0.1:8080/?o=123), as login checks it.
+func hostQueryParams(host string) auth.HostParams {
+	return auth.ExtractHostQueryParams(withHTTPSScheme(trimLoginHost(host)))
+}
+
+// hasUnparsedWorkspaceID reports whether host's query names a workspace that
+// hostQueryParams drops, such as a non-numeric or badly escaped ?o=, or one
+// behind an empty first value (?o=&o=123).
+func hasUnparsedWorkspaceID(host string) bool {
+	return hostQueryParams(host).WorkspaceID == "" && hasQueryValue(host, "o", "w", "workspace_id")
+}
+
+// hasUnparsedAccountID is hasUnparsedWorkspaceID for the account ID.
+func hasUnparsedAccountID(host string) bool {
+	return hostQueryParams(host).AccountID == "" && hasQueryValue(host, "a", "account_id")
+}
+
+// hasQueryValue reports whether host's query has a non-empty value for one of
+// keys. It scans the pairs by hand: url.ParseQuery fails on a bad escape in
+// any pair, and Values.Get reads only the first value of a key.
+func hasQueryValue(host string, keys ...string) bool {
+	host, _, _ = strings.Cut(trimLoginHost(host), "#")
+	_, query, ok := strings.Cut(host, "?")
+	if !ok {
+		return false
+	}
+	for pair := range strings.SplitSeq(query, "&") {
+		key, value, _ := strings.Cut(pair, "=")
+		if unescaped, err := url.QueryUnescape(key); err == nil {
+			key = unescaped
+		}
+		if value != "" && slices.Contains(keys, key) {
+			return true
+		}
+	}
+	return false
 }
 
 func isNumericID(id string) bool {

@@ -28,12 +28,6 @@ const deleteIndexTimeout = 15 * time.Minute
 // deleteIndexTimeout: if nightlies still hit the race, raise it then.
 const pendingDeletionTimeout = time.Minute
 
-// createIndexTimeout caps the wait for an index to become ready after creation.
-// Delta sync indexes do an initial sync from the source table, which can stretch
-// out for large tables. Matches the terraform provider's defaultIndexProvisionTimeout.
-// https://github.com/databricks/terraform-provider-databricks/blob/c79d82d9582ab6670468bbff303199906d47905f/vectorsearch/resource_vector_search_index.go#L19
-const createIndexTimeout = 75 * time.Minute
-
 // VectorSearchIndexState tracks the UUID of the endpoint the index is attached
 // to. Without it the planner cannot tell that an index pointing at a deleted
 // and recreated endpoint (same name, different UUID) has been orphaned — the
@@ -140,6 +134,8 @@ func (r *ResourceVectorSearchIndex) DoCreate(ctx context.Context, config *Vector
 		return "", nil, err
 	}
 	config.EndpointUuid = endpointUuid
+	// A delta sync index then does its initial sync from the source table.
+	Pending(ctx)
 	return config.Name, &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: endpointUuid}, nil
 }
 
@@ -189,29 +185,33 @@ func (r *ResourceVectorSearchIndex) DoDelete(ctx context.Context, id string, _ *
 	return r.client.VectorSearchIndexes.DeleteIndexByIndexName(ctx, id)
 }
 
-// WaitAfterCreate polls GetIndex until Status.Ready=true. CreateIndex returns
-// immediately with metadata of an index whose embedding pipeline is still
-// provisioning; queries against an index that isn't ready fail. Blocking here
-// lets dependent resources (and the next plan) see a usable index.
-func (r *ResourceVectorSearchIndex) WaitAfterCreate(ctx context.Context, id string, config *VectorSearchIndexState) (*VectorSearchIndexRemote, error) {
-	index, err := retries.Poll(ctx, createIndexTimeout, func() (*vectorsearch.VectorIndex, *retries.Err) {
-		idx, getErr := r.client.VectorSearchIndexes.GetIndexByIndexName(ctx, id)
-		if getErr != nil {
-			return nil, retries.Halt(getErr)
-		}
-		if idx.Status == nil || !idx.Status.Ready {
-			msg := "index is still provisioning"
-			if idx.Status != nil && idx.Status.Message != "" {
-				msg = idx.Status.Message
-			}
-			return nil, retries.Continues(msg)
-		}
-		return idx, nil
-	})
-	if err != nil {
-		return nil, err
+// Status reports an index that is not ready as pending: CreateIndex returns immediately with metadata of
+// an index whose embedding pipeline is still provisioning, and queries against an index that isn't
+// ready fail. An index whose initial sync failed stays not ready until someone fixes the source and
+// triggers a sync, so it has failed rather than pending.
+func (*ResourceVectorSearchIndex) Status(_ context.Context, remote *VectorSearchIndexRemote) (ResourceStatus, error) {
+	status := remote.Status
+	switch {
+	case status != nil && status.DetailedState == vectorsearch.IndexStatusOfflineFailed:
+		return StatusFailed, indexFailedError(remote.Name, status)
+	case status == nil || !status.Ready:
+		return StatusPending, nil
+	default:
+		return StatusReady, nil
 	}
-	return &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: config.EndpointUuid}, nil
+}
+
+// indexFailedError reports a failed index. The reason is in failed_status when the
+// backend fills it, otherwise only in status.message.
+func indexFailedError(id string, status *vectorsearch.VectorIndexStatus) error {
+	msg := status.Message
+	if status.FailedStatus != nil && status.FailedStatus.ErrorMessage != "" {
+		msg = status.FailedStatus.ErrorMessage
+	}
+	if msg == "" {
+		return fmt.Errorf("vector search index %s is %s", id, status.DetailedState)
+	}
+	return fmt.Errorf("vector search index %s is %s: %s", id, status.DetailedState, msg)
 }
 
 // WaitAfterDelete polls GetIndex until the index is gone. The DELETE call is

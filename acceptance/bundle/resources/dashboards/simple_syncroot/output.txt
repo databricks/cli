@@ -1,7 +1,7 @@
 
 >>> [CLI] bundle deploy -qq
 
->>> retry [CLI] lakeview get [DASHBOARD_ID]
+>>> retry [CLI] lakeview get [DASHBOARD_ID] | jq '{lifecycle_state, parent_path, path, serialized_dashboard}'
 {
   "lifecycle_state": "ACTIVE",
   "parent_path": "/Users/[USERNAME]",

@@ -1,0 +1,11 @@
+bundle:
+  name: test-bundle
+
+resources:
+  catalogs:
+    my_catalog:
+      name: main
+  schemas:
+    my_schema:
+      name: my_schema
+      catalog_name: main

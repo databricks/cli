@@ -1,0 +1,22 @@
+bundle:
+  name: test-bundle
+
+resources:
+  model_serving_endpoints:
+    endpoint1:
+      name: test-endpoint
+      config:
+        served_entities:
+          - name: prod
+            external_model:
+              name: gpt-4o-mini
+              provider: openai
+              task: llm/v1/chat
+              openai_config:
+                openai_api_key: "{{secrets/test-scope/openai-key}}"
+      tags:
+        - key: team
+          value: one
+      ai_gateway:
+        usage_tracking_config:
+          enabled: false

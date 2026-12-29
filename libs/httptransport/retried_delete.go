@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/databricks/cli/libs/log"
@@ -14,8 +15,9 @@ import (
 	"github.com/databricks/databricks-sdk-go/common"
 )
 
-// RetriedDelete wraps base so that a DELETE answered with 404 succeeds when an earlier attempt of
-// the same DELETE may have been applied without the client seeing the response.
+// RetriedDelete wraps base so that a delete answered with 404 succeeds when an earlier attempt of
+// the same delete may have been applied without the client seeing the response. A delete is a
+// DELETE, or one of the POSTs in postDeletes.
 //
 // The SDK retries a DELETE on its own after a lost connection, a 429, a 503, and other statuses
 // whose message it treats as transient (such as a 500 "deadline exceeded"). When the backend
@@ -68,14 +70,21 @@ func Unwrap(rt http.RoundTripper) http.RoundTripper {
 		return &readRetrier{cfg: t.cfg, base: Unwrap(t.base)}
 	case *retriedDeleteTransport:
 		return t.base
+	case *resourceKeyTransport:
+		// A nil base is the default transport picked per request; keep it nil for the caller.
+		base := Unwrap(t.base)
+		if base == nil {
+			return nil
+		}
+		return &resourceKeyTransport{base: base}
 	}
 	return rt
 }
 
-// notApplied reports whether a DELETE attempt certainly did not reach the backend: it failed to
-// connect, directly or to the HTTPS_PROXY, or was throttled. Such an attempt neither marks the URL nor clears an earlier attempt's
-// mark. A 503 is not among them: the gateway also answers 503 when the backend dropped the
-// connection after it got the request.
+// notApplied reports whether a write attempt certainly did not reach the backend: it failed to
+// connect, directly or to the HTTPS_PROXY, or was throttled. Such an attempt neither marks the
+// URL nor clears an earlier attempt's mark. A 503 is not among them: the gateway also answers 503
+// when the backend dropped the connection after it got the request.
 func notApplied(resp *http.Response, err error) bool {
 	if err != nil {
 		opErr, ok := errors.AsType[*net.OpError](err)
@@ -103,6 +112,35 @@ func isRetriable(ctx context.Context, resp *http.Response, body []byte) bool {
 	return ok && apiErr.IsRetriable(ctx)
 }
 
+// postDeletes are the deletes sent as a POST, with the target in the body. Both answer a missing
+// target with 404.
+var postDeletes = []string{"/api/2.0/workspace/delete", "/api/2.2/jobs/delete"}
+
+// isDelete reports whether req deletes something: a DELETE, or a POST in postDeletes.
+func isDelete(req *http.Request) bool {
+	return req.Method == http.MethodDelete || (req.Method == http.MethodPost && slices.Contains(postDeletes, req.URL.Path))
+}
+
+// deleteKey identifies the target of the delete req: its URL, and for a POST also its body, which
+// names the target. A POST whose body can't be read again is keyed by its URL alone; the SDK
+// repeats only requests whose body it can replay.
+func deleteKey(req *http.Request) (string, error) {
+	key := req.URL.String()
+	if req.Method == http.MethodDelete || req.GetBody == nil {
+		return key, nil
+	}
+	body, err := req.GetBody()
+	if err != nil {
+		return "", err
+	}
+	defer body.Close()
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return "", err
+	}
+	return key + "\n" + string(data), nil
+}
+
 func (t *retriedDeleteTransport) isUncertain(key string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -124,11 +162,14 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 	if base == nil {
 		base = HealthChecked(t.insecureSkipVerify())
 	}
-	if req.Method != http.MethodDelete {
+	if !isDelete(req) {
 		return base.RoundTrip(req)
 	}
 
-	key := req.URL.String()
+	key, err := deleteKey(req)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := base.RoundTrip(req)
 	if notApplied(resp, err) {
 		return resp, err
@@ -161,7 +202,14 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 		return resp, nil
 	}
 
+	return deletedResponse(req, resp), nil
+}
+
+// deletedResponse is the answer to the delete req, whose retry resp found the target gone: a
+// success, since an earlier attempt may have deleted it before its response was lost.
+func deletedResponse(req *http.Request, resp *http.Response) *http.Response {
 	log.Debugf(req.Context(), "treating 404 on a retried DELETE %s as success: an earlier attempt may have deleted it", req.URL.Path)
+	resp.Body.Close()
 	body := []byte("{}")
 	return &http.Response{
 		Status:        "200 OK",
@@ -173,5 +221,5 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 		Body:          io.NopCloser(bytes.NewReader(body)),
 		ContentLength: int64(len(body)),
 		Request:       req,
-	}, nil
+	}
 }

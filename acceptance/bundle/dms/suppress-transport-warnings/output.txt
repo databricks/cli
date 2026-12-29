@@ -1,3 +1,4 @@
+Warn: Could not check whether this workspace records deployment history, so this unbind records it only if the bundle already did: checking enrollments: Internal error
 Warn: Could not enable deployment history for this deploy: failed to create deployment: 
 Warn: Could not enable deployment history for this deploy: failed to create deployment version: operations.resource_key must have a known resource type
 Warn: Failed to complete deployment history version: Internal error

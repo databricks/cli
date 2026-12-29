@@ -1,0 +1,12 @@
+# As with --profile in other commands, a profile without a host uses the host
+# from DATABRICKS_HOST.
+setup_empty_home
+export DATABRICKS_HOST="$DATABRICKS_HOST_ORIG"
+
+cat > "./home/.databrickscfg" <<ENDCFG
+[m2m]
+client_id = test-client-id
+client_secret = test-client-secret-value
+ENDCFG
+
+trace $CLI auth token --profile m2m --experimental-all-auth-types --output text

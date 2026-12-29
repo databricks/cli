@@ -1,0 +1,38 @@
+bundle:
+  name: job_cluster_key_other_job
+
+resources:
+  jobs:
+    # Uses a local wheel on a job cluster with a compatible DBR version.
+    wheel:
+      name: wheel
+      job_clusters:
+        - job_cluster_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 1
+      tasks:
+        - task_key: wheel
+          job_cluster_key: main
+          python_wheel_task:
+            package_name: my_package
+            entry_point: main
+          libraries:
+            - whl: ./dist/*.whl
+
+    # A different job whose job cluster has the same key and an old DBR version,
+    # but which uses no local libraries.
+    legacy:
+      name: legacy
+      job_clusters:
+        - job_cluster_key: main
+          new_cluster:
+            spark_version: 12.2.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 1
+      tasks:
+        - task_key: notebook
+          job_cluster_key: main
+          notebook_task:
+            notebook_path: /Shared/notebook

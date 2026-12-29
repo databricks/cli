@@ -31,6 +31,17 @@ Linux release archives built from the same checkout.
 The private client key remains on the local machine. Public-key entries expire
 after 24 hours and are renewed during connection setup. The sandbox's persistent
 HOME stores its server key and public-key entries, allowing reuse after restart.
+Sandbox client and host authentication use ECDSA P-384. Existing Ed25519
+sandbox keys and host pins are preserved in separate namespaces.
+
+After upgrading the CLI, existing native SSH aliases require a one-time migration.
+Connections through an old alias return a migration hint. Rerun
+`databricks sandbox ssh-setup SANDBOX_ID --name my-sandbox --profile my-workspace --overwrite`
+with the explicit sandbox ID and the same alias and profile, not the saved default.
+Keep `--releases-dir` if the original setup used it.
+Direct `databricks sandbox ssh SANDBOX_ID` automatically uses P-384 and needs no
+manual migration.
+
 Each proxy invocation starts and cleans up its own remote server command. The server waits up to two minutes for its first connection and exits when its
 SSH session ends. The CLI renews the WebSocket and command-output stream every
 25 minutes before their route lifetime limits. If a forwarding connection drops

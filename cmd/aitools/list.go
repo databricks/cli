@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
@@ -153,11 +154,16 @@ func defaultListSkills(cmd *cobra.Command, scope string) error {
 // returns the structured listOutput. scope=="" loads both scopes; "global"
 // or "project" loads only that scope.
 func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
+	globalState, projectState := loadListScopeStates(ctx, scope)
+
 	// The listing names one release, so it resolves against the newest
-	// release of the scopes it shows.
-	scopes := []string{installer.ScopeGlobal, installer.ScopeProject}
-	if scope != "" {
-		scopes = []string{scope}
+	// release of the scopes whose install state actually belongs to them.
+	var scopes []string
+	if globalState != nil {
+		scopes = append(scopes, installer.ScopeGlobal)
+	}
+	if projectState != nil {
+		scopes = append(scopes, installer.ScopeProject)
 	}
 	rel, err := installer.ResolveInstalledRelease(ctx, scopes...)
 	if err != nil {
@@ -170,9 +176,6 @@ func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
 	if err != nil {
 		return listOutput{}, fmt.Errorf("failed to fetch manifest: %w", err)
 	}
-
-	globalState := loadStateForScope(ctx, scope, installer.ScopeProject, installer.GlobalSkillsDir, "global")
-	projectState := loadStateForScope(ctx, scope, installer.ScopeGlobal, installer.ProjectSkillsDir, "project")
 
 	names := slices.Sorted(maps.Keys(manifest.Skills))
 
@@ -326,18 +329,35 @@ func agentHasSkillsInScope(ctx context.Context, a *agents.Agent, scope string) b
 	return false
 }
 
-// loadStateForScope returns the install state for the named scope when the
-// scope filter allows it. excludeScope is the scope value that means "skip
-// loading this one" (so passing ScopeProject to the global loader skips
-// global when --scope=project).
-func loadStateForScope(ctx context.Context, scopeFilter, excludeScope string, dirFn func(context.Context) (string, error), label string) *installer.InstallState {
-	if scopeFilter == excludeScope {
-		return nil
+// loadListScopeStates loads the global and project install states allowed by
+// scope. When both directories resolve to the same directory (in the home
+// directory), the single state file is loaded once and attributed by
+// state.Scope.
+func loadListScopeStates(ctx context.Context, scope string) (globalState, projectState *installer.InstallState) {
+	globalDir, gErr := installer.GlobalSkillsDir(ctx)
+	projectDir, pErr := installer.ProjectSkillsDir(ctx)
+	if gErr == nil && pErr == nil && mcp.SamePath(globalDir, projectDir) {
+		state := loadStateForDir(ctx, globalDir, "global")
+		g, p := splitSharedState(state)
+		if scope != installer.ScopeProject {
+			globalState = g
+		}
+		if scope != installer.ScopeGlobal {
+			projectState = p
+		}
+		return globalState, projectState
 	}
-	dir, err := dirFn(ctx)
-	if err != nil {
-		return nil
+
+	if scope != installer.ScopeProject && gErr == nil {
+		globalState = loadStateForDir(ctx, globalDir, "global")
 	}
+	if scope != installer.ScopeGlobal && pErr == nil {
+		projectState = loadStateForDir(ctx, projectDir, "project")
+	}
+	return globalState, projectState
+}
+
+func loadStateForDir(ctx context.Context, dir, label string) *installer.InstallState {
 	state, err := installer.LoadState(dir)
 	if err != nil {
 		log.Debugf(ctx, "Could not load %s install state: %v", label, err)

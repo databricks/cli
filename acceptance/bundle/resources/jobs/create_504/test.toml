@@ -1,0 +1,8 @@
+# Faults are injected through the testserver.
+Cloud = false
+RecordRequests = true
+EnvMatrix.READPLAN = []
+# Recovery looks for the deployment and version that deployment history stamps on the job.
+EnvMatrix.DMS = ["true"]
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+SuppressLines.warn_retry = ""

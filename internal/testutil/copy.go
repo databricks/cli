@@ -5,13 +5,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
 // CopyDirectory copies the contents of a directory to another directory.
 // The destination directory is created if it does not exist.
-func CopyDirectory(t TestingT, src, dst string) {
+func CopyDirectory(t testing.TB, src, dst string) {
 	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -31,7 +32,7 @@ func CopyDirectory(t TestingT, src, dst string) {
 	require.NoError(t, err)
 }
 
-func CopyFile(t TestingT, src, dst string) {
+func CopyFile(t testing.TB, src, dst string) {
 	srcF, err := os.Open(src)
 	require.NoError(t, err)
 	defer srcF.Close()

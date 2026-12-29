@@ -9,8 +9,7 @@
   "method": "PATCH",
   "path": "/api/2.1/unity-catalog/schemas/main.consumer",
   "body": {
-    "comment": "refers to main.referent",
-    "custom_max_retention_hours": 0
+    "comment": "refers to main.referent"
   }
 }
 {

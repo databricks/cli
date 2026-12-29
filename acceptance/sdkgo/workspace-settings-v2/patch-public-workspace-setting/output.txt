@@ -1,0 +1,59 @@
+
+>>> [CLI] workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"name": "port_fwd_serverless_enabled", "boolean_val": {"value": false}}'
+{
+  "boolean_val": {
+    "value": false
+  },
+  "effective_boolean_val": {
+    "value": false
+  },
+  "name": "port_fwd_serverless_enabled"
+}
+
+>>> [CLI] workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"boolean_val": {"value": true}}'
+{
+  "boolean_val": {
+    "value": true
+  },
+  "effective_boolean_val": {
+    "value": true
+  },
+  "name": "port_fwd_serverless_enabled"
+}
+
+=== a setting that holds only default values
+
+>>> musterr [CLI] workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"boolean_val": {"value": false}}'
+Error: Field 'setting' is required and must contain at least one subfield with a non-default value!
+
+=== Recorded requests
+
+>>> print_requests.py --get //settings
+{
+  "method": "PATCH",
+  "path": "/api/2.1/settings/port_fwd_serverless_enabled",
+  "body": {
+    "boolean_val": {
+      "value": false
+    },
+    "name": "port_fwd_serverless_enabled"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/settings/port_fwd_serverless_enabled",
+  "body": {
+    "boolean_val": {
+      "value": true
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/settings/port_fwd_serverless_enabled",
+  "body": {
+    "boolean_val": {
+      "value": false
+    }
+  }
+}

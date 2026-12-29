@@ -1,0 +1,24 @@
+bundle:
+  name: test-bundle
+
+include:
+  - extra.yml
+
+# In development mode, schema names get a per-user prefix. The volume refers to its
+# schema by the unprefixed name; the capture makes it a reference to the schema, so
+# it follows the prefix.
+resources:
+  schemas:
+    schema_a:
+      catalog_name: main
+      name: same
+  volumes:
+    my_volume:
+      catalog_name: main
+      schema_name: same
+      name: myvolume
+      volume_type: MANAGED
+
+targets:
+  dev:
+    mode: development

@@ -1,10 +1,9 @@
 package testserver
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
 	"strconv"
@@ -14,33 +13,30 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-// Generate 32 character hex string for dashboard ID
-func generateDashboardId() (string, error) {
-	randomBytes := make([]byte, 16)
-	_, err := rand.Read(randomBytes)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(randomBytes), nil
-}
-
 // Transform the serialized dashboard to mimic remote behavior.
 func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSchema string) string {
+	decoder := json.NewDecoder(strings.NewReader(serializedDashboard))
+	decoder.UseNumber()
 	var dashboardContent map[string]any
-	err := json.Unmarshal([]byte(serializedDashboard), &dashboardContent)
-	if err != nil {
+	if decoder.Decode(&dashboardContent) != nil {
+		return serializedDashboard
+	}
+	var trailing any
+	if decoder.Decode(&trailing) != io.EOF {
 		return serializedDashboard
 	}
 
 	// Track whether we modify the parsed content below.
 	mutated := false
 
-	// Add pageType to each page in the pages array (as of June 2025, this is an undocumented Lakeview API behavior)
+	// Lakeview's undocumented page default applies only when pageType is absent.
 	if pages, ok := dashboardContent["pages"].([]any); ok {
 		for _, page := range pages {
 			if pageMap, ok := page.(map[string]any); ok {
-				pageMap["pageType"] = "PAGE_TYPE_CANVAS"
-				mutated = true
+				if _, exists := pageMap["pageType"]; !exists {
+					pageMap["pageType"] = "PAGE_TYPE_CANVAS"
+					mutated = true
+				}
 			}
 		}
 	}
@@ -119,7 +115,7 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 	}
 
 	var err error
-	dashboard.DashboardId, err = generateDashboardId()
+	dashboard.DashboardId, err = s.randomHexID()
 	if err != nil {
 		return Response{
 			StatusCode: 500,
@@ -144,16 +140,11 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 
 	workspacePath := path.Join("/Workspace", dashboard.Path)
 	if _, exists := s.files[workspacePath]; exists {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body: map[string]string{
-				"error_code": "ALREADY_EXISTS",
-				"message":    fmt.Sprintf("A node with name '%s' already exists under the specified parent", dashboard.DisplayName),
-			},
-		}
+		return apiError(http.StatusConflict, "ALREADY_EXISTS",
+			fmt.Sprintf("A node with name '%s' already exists under the specified parent", dashboard.DisplayName))
 	}
 
-	dashboard.CreateTime = nextTimestamp()
+	dashboard.CreateTime = s.nextTimestamp()
 	dashboard.UpdateTime = dashboard.CreateTime
 
 	inputSerializedDashboard := dashboard.SerializedDashboard
@@ -208,6 +199,15 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		}
 	}
 	updated := *dashboard
+	if updateReq.Etag != "" && updateReq.Etag != dashboard.Etag {
+		return Response{
+			StatusCode: http.StatusConflict,
+			Body: map[string]string{
+				"error_code": "ABORTED",
+				"message":    "The dashboard was modified. Fetch it again before updating.",
+			},
+		}
+	}
 	if resp, ok := updated.bumpEtag(); !ok {
 		return resp
 	}
@@ -232,7 +232,7 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		updated.SerializedDashboard = transformSerializedDashboard(updateReq.SerializedDashboard, datasetCatalog, datasetSchema)
 	}
 	updated.WarehouseId = updateReq.WarehouseId
-	updated.UpdateTime = nextTimestamp()
+	updated.UpdateTime = s.nextTimestamp()
 
 	// Write stages a stale value: like a real backend, the first read after an update
 	// returns the pre-update value. Tests that read right after an update wait for the
@@ -266,7 +266,7 @@ func (s *FakeWorkspace) DashboardPublish(req Request) Response {
 		WarehouseId:        dashboard.WarehouseId,
 		DisplayName:        dashboard.DisplayName,
 		EmbedCredentials:   publishReq.EmbedCredentials,
-		RevisionCreateTime: nextTimestamp(),
+		RevisionCreateTime: s.nextTimestamp(),
 		ForceSendFields:    []string{"EmbedCredentials"},
 	}
 
@@ -302,13 +302,8 @@ func (s *FakeWorkspace) DashboardTrash(req Request) Response {
 	}
 	// The cloud answers a trash of an already-trashed dashboard with 404 NOT_FOUND (AWS, 2026-12).
 	if dashboard.LifecycleState == dashboards.LifecycleStateTrashed {
-		return Response{
-			StatusCode: 404,
-			Body: map[string]string{
-				"error_code": "NOT_FOUND",
-				"message":    fmt.Sprintf("dashboard [dashboards/%s] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]", dashboardId),
-			},
-		}
+		return apiError(404, "NOT_FOUND",
+			fmt.Sprintf("dashboard [dashboards/%s] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]", dashboardId))
 	}
 
 	// The dashboard is marked as trashed and moved to the trash, which frees its path.
@@ -363,6 +358,38 @@ func (s *FakeWorkspace) DashboardGetPublished(req Request) Response {
 	return Response{
 		Body: publishedDashboard,
 	}
+}
+
+// DashboardGetPublishedTokenInfo returns what an application needs to mint a token that
+// views only the published dashboard. The permission set and the scopes are assumed,
+// since the API doesn't document their values.
+func (s *FakeWorkspace) DashboardGetPublishedTokenInfo(req Request) Response {
+	defer s.LockUnlock()()
+
+	dashboardId := req.Vars["dashboard_id"]
+	if _, ok := s.PublishedDashboards[dashboardId]; !ok {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"message": fmt.Sprintf("Unable to find published dashboard [%s]", dashboardId),
+			},
+		}
+	}
+
+	response := dashboards.GetPublishedDashboardTokenInfoResponse{
+		AuthorizationDetails: []dashboards.AuthorizationDetails{{
+			Type:         "workspace_rule_set",
+			ResourceName: fmt.Sprintf("workspaces/%d/dashboards/%s", TestWorkspaceID, dashboardId),
+			GrantRules:   []dashboards.AuthorizationDetailsGrantRule{{PermissionSet: "dashboards.viewer"}},
+		}},
+		Scope: "dashboards.genie dashboards.lakeview",
+	}
+	// The claim is present when either value is: the format leaves the other one empty.
+	query := req.URL.Query()
+	if externalValue, viewerID := query.Get("external_value"), query.Get("external_viewer_id"); externalValue != "" || viewerID != "" {
+		response.CustomClaim = fmt.Sprintf("urn:aibi:external_data:%s:%s:%s", externalValue, viewerID, dashboardId)
+	}
+	return Response{Body: response}
 }
 
 // moveDashboardFile moves the workspace file of dashboard dashboardId from oldPath to newPath, or
@@ -443,7 +470,7 @@ func (s *FakeWorkspace) WorkspaceImportOverDashboard(filePath string, body []byt
 	}
 	updated.InputSerializedDashboard = string(body)
 	updated.SerializedDashboard = transformSerializedDashboard(string(body), "", "")
-	updated.UpdateTime = nextTimestamp()
+	updated.UpdateTime = s.nextTimestamp()
 	s.Dashboards.Write(updated.DashboardId, &updated)
 
 	entry.Data = []byte(updated.SerializedDashboard)

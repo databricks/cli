@@ -11,7 +11,7 @@ Created apps.mykey
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests > out.requests.json
 
 >>> [CLI] bundle summary
 Name: test-bundle
@@ -31,6 +31,7 @@ Resources:
 
 >>> [CLI] bundle plan
 update apps.mykey
+  ~ description: "my_app_description" → "MY_APP_DESCRIPTION"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -40,7 +41,7 @@ Updated apps.mykey
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests >> out.requests.json
 
 >>> [CLI] bundle summary
 Name: test-bundle
@@ -60,6 +61,7 @@ Resources:
 
 >>> [CLI] bundle plan
 recreate apps.mykey
+  ~ name: "myappname" → "mynewappname" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
@@ -81,7 +83,7 @@ Recreated apps.mykey
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests >> out.requests.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
@@ -106,4 +108,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> print_requests
+>>> print_requests >> out.requests.json

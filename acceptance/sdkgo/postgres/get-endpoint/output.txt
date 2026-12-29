@@ -1,0 +1,44 @@
+
+>>> [CLI] postgres get-endpoint "projects/proj-1/branches/production/endpoints/replica"
+{
+  "create_time": "[TIMESTAMP]",
+  "endpoint_id": "replica",
+  "name": "projects/proj-1/branches/production/endpoints/replica",
+  "parent": "projects/proj-1/branches/production",
+  "spec": {
+    "endpoint_type": "ENDPOINT_TYPE_READ_ONLY"
+  },
+  "status": {
+    "current_state": "ACTIVE",
+    "disabled": false,
+    "endpoint_id": "replica",
+    "endpoint_type": "ENDPOINT_TYPE_READ_ONLY",
+    "group": {
+      "enable_readable_secondaries": true,
+      "max": 1,
+      "min": 1
+    },
+    "hosts": {
+      "host": "[ENDPOINT_UID].database.us-east-1.cloud.databricks.com",
+      "read_only_host": "[ENDPOINT_UID].database.us-east-1.cloud.databricks.com"
+    },
+    "settings": {}
+  },
+  "uid": "[ENDPOINT_UID]",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] postgres get-endpoint "projects/proj-1/branches/production/endpoints/missing"
+Error: endpoint id not found [TraceId: [UUID]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints/replica"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints/missing"
+}

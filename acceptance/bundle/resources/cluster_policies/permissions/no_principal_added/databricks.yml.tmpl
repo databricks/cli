@@ -1,0 +1,12 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  cluster_policies:
+    mypolicy:
+      name: mypolicy-$UNIQUE_NAME
+      definition: '{}'
+      permissions:
+        #ADD_PERMISSION#- level: CAN_USE
+        - level: CAN_USE
+          group_name: users

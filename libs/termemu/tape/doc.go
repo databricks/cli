@@ -1,9 +1,13 @@
 // Package tape parses and runs tape scripts: line-oriented scripts that type
 // into a terminal program, wait for what it shows, and check how it exits.
 //
-// Layering: tape imports only termemu and the standard library. The program is
-// reached through the Terminal interface, so the PTY implementation is supplied
-// by the caller, and results go to a Sink, which the caller also supplies.
+// Layering: tape parses a script and runs each command as one call on a
+// driver.Driver, which owns the rules that decide when a step has happened (see
+// package driver). The Runner adds what a tape has and a Go test does not: the
+// snapshots it emits to a Sink, the steps shown with each snapshot, the exit
+// lines, and the failure report. The program is reached through driver.Terminal,
+// so the PTY implementation is supplied by the caller, and results go to a Sink,
+// which the caller also supplies.
 //
 // Grammar: one command per line. Blank lines are ignored. Words are separated
 // by spaces or tabs. A '#' that starts a word begins a comment that runs to the
@@ -32,75 +36,45 @@
 // Durations use Go syntax (500ms, 10s). A settle's --max must be longer than its
 // window, since the maximum ends the settle before the window can, and without
 // --max its bound is 5s or twice the window, whichever is larger. A snapshot
-// without NAME is named 01, 02, ... in the order of the
-// unnamed snapshots; names must be unique. Trailing spaces are dropped from a
-// wait or wait-not text, because rows are read without them: wait "$ " looks
-// for "$". A text that is empty after that is an error. The regexp of
-// wait-regex is used as written.
+// without NAME is named 01, 02, ... in the order of the unnamed snapshots; names
+// must be unique. Trailing spaces are dropped from a wait or wait-not text, because
+// rows are read without them: wait "$ " looks for "$". A text that is empty after
+// that is an error. The regexp of wait-regex is used as written.
 //
-// Semantics. wait matches the visible screen because that is what a user sees
-// now; text that scrolled away minutes ago would make a pass meaningless. Use
-// --history for output that may already have scrolled off. A wait returns at
-// the first boundary frame whose text matches. A boundary frame is one that no
-// write, flush or resize has changed for FrameGap (20ms by default), with no
-// trailing run held back. An identical redraw counts as a change. A program
-// draws each frame in several writes, so the text can appear on a half-drawn
-// frame, and the gap lets the frame finish before it is read. The gap is
-// shorter than a spinner's period, so waiting for text that is already shown
-// costs one gap, not a period. A frame that is still changing is never matched,
-// not even the first one the wait looks at. A program that writes more often
-// than FrameGap and never leaves a gap has no boundary frame. Printable text at
-// the end of a write is held for the hold gap (20ms), so the first boundary
-// after such a write is FrameGap plus the hold gap later, and a program that
-// never leaves that quiet stretch has no boundary either. After NoFrameTimeout
-// (2s) the wait fails with a "no frame boundary" error. A program that exits
-// before the text matches ends the wait at once: once it has exited and its
-// output is drained, the final frame is judged once, and the wait fails with the
-// exit status. snapshot --now does not wait for a boundary: it flushes the held
-// grapheme and captures the screen then. A snapshot after the wait takes its own
-// capture and settles first, so it can show a later frame than the one the wait
-// matched. wait-not and wait-regex follow the same rule.
+// wait matches the visible screen, because that is what a user sees now; use
+// --history for output that may already have scrolled off. A snapshot after a wait
+// takes its own capture and settles first, so it can show a later frame than the
+// one the wait matched. Nothing is captured at the end of the tape; take an
+// explicit snapshot before expect-exit to see the final screen. If the tape never
+// waits for the exit, the runner waits for it at the end, as wait-exit does.
 //
-// type writes its text at once. Some CLI prompts discard input that arrives in
-// a short window after the question is printed: the auto-install question does
-// so for 300ms (typedAheadWindow in cmd/aitools). A wait for the question's
-// text is not enough there, because it returns after one frame gap. Put a
-// settle longer than that window between the wait and the type, such as
-// settle 1s: the default 300ms settle can return inside the window, so it does
-// not clear it. A key sends bytes through the terminal, so in cooked mode
-// Ctrl-C becomes SIGINT for the foreground group, while signal INT sends the
-// signal directly regardless of mode. If the tape never waits for the exit, the
-// runner waits for it at the end, and a program still running after the exit
-// timeout is killed and the run fails. Nothing is captured at the end of the
-// tape; take an explicit snapshot before expect-exit to see the final screen.
+// The timing of each command (what counts as a frame, how long a wait or settle
+// may run, and what a drain after an exit does) is the driver's, and the runner
+// does not add to it. Its tests are in package driver. The runner owns what a
+// failure reports: the screen taken at the failure, the note for a truncated drain,
+// and the kill of a program whose exit wait timed out or whose run's context ended.
+// Those are in package tape's runner tests.
 //
-// Exit and output. The exit status is reported at an exit command, at the
-// implicit wait at the end of the tape, or in a failure report when the program
-// had already exited. A program still running when a wait fails reports no
-// status. The output that follows the exit is drained under the Terminal's own
-// bounds, not the exit timeout. When the drain gives up, the status is reported
-// first and a note follows it. The note does not fail the run.
+// Type writes its text at once. Some CLI prompts discard input that arrives in a
+// short window after the question is printed: the auto-install question does so
+// for 300ms (typedAheadWindow in cmd/aitools). A wait for the question's text is
+// not enough there, because it returns after one frame gap. Put a settle longer
+// than that window between the wait and the type, such as settle 1s: the default
+// 300ms settle can return inside the window, so it does not clear it.
 //
-// Timing. Printable text at the end of the output is held until the output has
-// been silent for 20 ms (the session's hold gap). The frame that shows it is a
-// boundary one FrameGap, also 20 ms, after that flush. So a wait on a prompt
-// that has no newline returns about 40 ms after the prompt is written, if the
-// program then stays silent. When the PTY ends (EOF or EIO) the run is flushed
-// at once, and the wait returns one FrameGap after that. The Esc delay, 100 ms
-// after a lone Esc, is a third constant with another purpose: it reduces the
-// chance that the program reads the Esc and the next bytes in one read, which
-// bubbletea would decode as Alt-modified keys. It does not prevent that read.
-// The three defaults are independent.
+// A key sends bytes through the terminal, so in cooked mode Ctrl-C becomes SIGINT
+// for the foreground group, while signal INT sends the signal directly regardless
+// of mode.
 //
 // Replacements. The screen shows the program's output as the program drew it, so
-// a wait or snapshot sees the raw values. The acceptance harness replaces the
-// text of the golden after the run, so the golden shows placeholders. The runner
-// does nothing for this.
+// a wait or snapshot sees the raw values. The acceptance harness replaces the text
+// of the golden after the run, so the golden shows placeholders. The runner does
+// nothing for this.
 //
-// Ownership. The runner drives a Terminal but never closes it: whoever started
-// the program closes it. When the runner gives up on the program, because an
-// exit wait ran out of time or the run's context ended, it kills the program
-// and waits up to two seconds for the exit and its output, so the failure
-// report shows the final screen. A run whose context ends stops before its next
-// command.
+// Ownership. The runner drives a Terminal but never closes it: whoever started the
+// program closes it. When the run gives up on the program, because an exit wait ran
+// out of time or the run's context ended, it kills the program and waits up to two
+// seconds for the exit and its output, so the failure report shows the final screen
+// and a program that ignores the kill cannot hold the run open. A run whose context
+// ends stops before its next command.
 package tape

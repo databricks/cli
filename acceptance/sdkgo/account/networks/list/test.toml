@@ -1,0 +1,9 @@
+# The second network leaves its name, workspace and status out.
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/networks"
+Response.Body = '''
+[
+  {"network_id": "network-1", "network_name": "network", "account_id": "abc-123", "workspace_id": 1234, "vpc_id": "vpc-1", "vpc_status": "VALIDATED", "subnet_ids": ["subnet-1", "subnet-2"], "security_group_ids": ["sg-1"], "creation_time": 1600000000000},
+  {"network_id": "network-2"}
+]
+'''

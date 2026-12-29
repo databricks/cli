@@ -1,0 +1,4 @@
+# provider_ids projects a batch get response to the IDs of its providers.
+provider_ids() {
+    jq -c '[.providers[].id]'
+}

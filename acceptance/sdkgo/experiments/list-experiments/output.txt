@@ -1,0 +1,81 @@
+
+>>> [CLI] experiments list-experiments --view-type ALL --max-results 1
+[
+  {
+    "artifact_location": "dbfs:/databricks/mlflow-tracking/[ID][0]",
+    "experiment_id": "[ID][0]",
+    "lifecycle_stage": "active",
+    "name": "/Shared/testing",
+    "tags": [
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.experiment.sourceName",
+        "value": "/Shared/testing"
+      },
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.ownerEmail",
+        "value": "[USERNAME]"
+      },
+      {
+        "key": "mlflow.experimentType",
+        "value": "MLFLOW_EXPERIMENT"
+      }
+    ]
+  },
+  {
+    "artifact_location": "dbfs:/databricks/mlflow-tracking/[ID][1]",
+    "experiment_id": "[ID][1]",
+    "lifecycle_stage": "deleted",
+    "name": "/Shared/training",
+    "tags": [
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.experiment.sourceName",
+        "value": "/Shared/training"
+      },
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.ownerEmail",
+        "value": "[USERNAME]"
+      },
+      {
+        "key": "mlflow.experimentType",
+        "value": "MLFLOW_EXPERIMENT"
+      }
+    ]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/list",
+  "q": {
+    "max_results": "1",
+    "view_type": "ALL"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/list",
+  "q": {
+    "max_results": "1",
+    "page_token": "1",
+    "view_type": "ALL"
+  }
+}

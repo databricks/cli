@@ -1,0 +1,83 @@
+
+>>> [CLI] tag-policies list-tag-policies
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "id": "[UUID][0]",
+    "tag_key": "audited",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Sales region",
+    "id": "[UUID][1]",
+    "tag_key": "region",
+    "update_time": "[TIMESTAMP]",
+    "values": [
+      {
+        "name": "east"
+      },
+      {
+        "name": "west"
+      }
+    ]
+  }
+]
+
+>>> [CLI] tag-policies list-tag-policies --page-size 1 -o json
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "id": "[UUID][0]",
+    "tag_key": "audited",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Sales region",
+    "id": "[UUID][1]",
+    "tag_key": "region",
+    "update_time": "[TIMESTAMP]",
+    "values": [
+      {
+        "name": "east"
+      },
+      {
+        "name": "west"
+      }
+    ]
+  }
+]
+
+>>> musterr [CLI] tag-policies list-tag-policies --page-token invalid
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //tag-policies
+{
+  "method": "GET",
+  "path": "/api/2.1/tag-policies"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/tag-policies",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/tag-policies",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/tag-policies",
+  "q": {
+    "page_token": "invalid"
+  }
+}

@@ -8,14 +8,19 @@ import (
 )
 
 const (
-	// MaxAttempts is how many failed attempts one CLI version gets. A new
-	// version starts over. A source that stays broken costs one bounded wait
-	// (see installTimeout in cmd/aitools) per attempt.
+	// MaxAttempts is how many failed attempts a run cycle gets before waiting
+	// CheckInterval (or until a newer CLI version runs). A source that stays
+	// broken costs one bounded wait (see installTimeout in cmd/aitools) per
+	// attempt.
 	MaxAttempts = 3
 
-	// firstRetryDelay is the wait after the first failed attempt of a
-	// version before the next one. It doubles with each failed attempt, so
-	// the last of MaxAttempts comes about 15 minutes after the first.
+	// CheckInterval is how long a settled run or an exhausted retry cycle waits
+	// before auto-install runs again on the same CLI version.
+	CheckInterval = 24 * time.Hour
+
+	// firstRetryDelay is the wait after the first failed attempt before the
+	// next one. It doubles with each failed attempt, so the last of
+	// MaxAttempts comes about 15 minutes after the first.
 	firstRetryDelay = 5 * time.Minute
 
 	// HoldoutPercent is the share of machines (by Bucket) that never
@@ -131,9 +136,9 @@ func Decide(in Inputs) Reason {
 	// change in the user's home.
 	case in.RootInUserHome:
 		return ReasonRootInUserHome
-	case in.State.LastVersion == in.Version && in.State.Attempts >= MaxAttempts && (!in.AgreedNow || !in.State.gateLookupFailed(in.Version)):
+	case in.State.inCycle(in.Version, in.Now) && in.State.Attempts >= MaxAttempts && (!in.AgreedNow || !in.State.gateLookupFailed(in.Version)):
 		return ReasonRetriesExhausted
-	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow:
+	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow && (in.State.inCycle(in.Version, in.Now) || in.CI || in.EnvOptOut || in.State.Consent() == ConsentOptedOut):
 		return ReasonAlreadyRan
 	// A newer CLI already ran here, e.g. an IDE ships its own older CLI next
 	// to the user's: alternating between the two must not run on every
@@ -154,7 +159,7 @@ func Decide(in Inputs) Reason {
 	// Attempts > 0 is load-bearing: with AgreedNow, a settled version
 	// (Attempts == 0) gets past ReasonAlreadyRan, and retryDue shifts by
 	// Attempts-1, which panics when negative.
-	case in.State.LastVersion == in.Version && in.State.Attempts > 0 && !retryDue(in.State, in.Now):
+	case in.State.inCycle(in.Version, in.Now) && in.State.Attempts > 0 && !retryDue(in.State, in.Now):
 		return ReasonRetryNotDue
 	case !in.GateOn:
 		return ReasonGateOff
@@ -164,14 +169,33 @@ func Decide(in Inputs) Reason {
 	return ReasonRun
 }
 
+// inCycle reports whether s records an active or settled cycle for version
+// whose daily cooldown has not elapsed at now.
+func (s State) inCycle(version string, now time.Time) bool {
+	return s.LastVersion == version && !waited(s.lastActivity(), now, CheckInterval)
+}
+
+// lastActivity returns when the last failed attempt or settled run occurred.
+func (s State) lastActivity() time.Time {
+	if !s.LastAttempt.IsZero() {
+		return s.LastAttempt
+	}
+	return s.LastRun
+}
+
+// waited reports whether at least d has passed since ref at now. A zero ref
+// (a state written by an older CLI) is due because now.Sub(time.Time{})
+// saturates at ~292 years. A ref in the future (the clock was set back) is
+// due, so the wait does not stretch until the clock catches up.
+func waited(ref, now time.Time, d time.Duration) bool {
+	since := now.Sub(ref)
+	return since < 0 || since >= d
+}
+
 // retryDue reports whether the wait after the failed attempts of s is over at
-// now: firstRetryDelay after the first, doubling with each one after it. A
-// state without State.LastAttempt (one an older CLI wrote) is due. So is one
-// whose last attempt is later than now: the clock was set back, and the wait
-// would otherwise last until the clock caught up.
+// now: firstRetryDelay after the first, doubling with each one after it.
 func retryDue(s State, now time.Time) bool {
-	since := now.Sub(s.LastAttempt)
-	return since < 0 || since >= firstRetryDelay<<(s.Attempts-1)
+	return waited(s.LastAttempt, now, firstRetryDelay<<(s.Attempts-1))
 }
 
 // gateLookupFailed reports whether s records a run for version whose gate

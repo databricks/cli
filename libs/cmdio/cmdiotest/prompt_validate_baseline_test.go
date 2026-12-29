@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,7 +16,7 @@ import (
 // indicator glyph reflects the result, and Enter is blocked while invalid.
 func TestPromptBaseline_Validate(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace host",
 		Validate: func(s string) error {
 			if !strings.Contains(s, "://") {
@@ -25,32 +25,32 @@ func TestPromptBaseline_Validate(t *testing.T) {
 			return nil
 		},
 	})
-	tm.WaitFor("Workspace host")
+	tm.WaitForScreen("Workspace host")
 	tm.Golden("01-empty")
 
 	tm.Type("abc")
 	tm.Golden("02-invalid-typing")
 
-	tm.Type(termtest.KeyBackspace)
-	tm.Type(termtest.KeyBackspace)
-	tm.Type(termtest.KeyBackspace)
+	tm.Type(termemu.KeyBackspace)
+	tm.Type(termemu.KeyBackspace)
+	tm.Type(termemu.KeyBackspace)
 	tm.Golden("03-cleared")
 
 	tm.Type("https://example.com")
 	tm.Golden("04-valid")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	v, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, "https://example.com", v, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "https://example.com", v, "snapshot:\n%s", tm.Snapshot().Text())
 }
 
 // TestPromptBaseline_ValidateEnterBeforeEdit pins that Enter on an untouched
 // prompt flips the glyph to "✗" along with the error line.
 func TestPromptBaseline_ValidateEnterBeforeEdit(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace host",
 		Validate: func(s string) error {
 			if s == "" {
@@ -59,11 +59,11 @@ func TestPromptBaseline_ValidateEnterBeforeEdit(t *testing.T) {
 			return nil
 		},
 	})
-	tm.WaitFor("Workspace host")
-	tm.Type(termtest.KeyEnter)
+	tm.WaitForScreen("Workspace host")
+	tm.Type(termemu.KeyEnter)
 	tm.Golden("01-enter")
 
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	require.Error(t, err)
 	assert.EqualError(t, err, "^C")
@@ -73,7 +73,7 @@ func TestPromptBaseline_ValidateEnterBeforeEdit(t *testing.T) {
 // whose input already passes Validate shows "✔".
 func TestPromptBaseline_ValidateValidBeforeEdit(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace host",
 		Validate: func(s string) error {
 			if strings.Contains(s, " ") {
@@ -82,10 +82,10 @@ func TestPromptBaseline_ValidateValidBeforeEdit(t *testing.T) {
 			return nil
 		},
 	})
-	tm.WaitFor("Workspace host")
+	tm.WaitForScreen("Workspace host")
 	tm.Golden("01-initial")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	v, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
 	assert.Empty(t, v)
@@ -95,7 +95,7 @@ func TestPromptBaseline_ValidateValidBeforeEdit(t *testing.T) {
 // leave the buffer unchanged do not flip the blank glyph to "✗".
 func TestPromptBaseline_ValidateNonEditKeysKeepBlankGlyph(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace host",
 		Validate: func(s string) error {
 			if s == "" {
@@ -104,8 +104,8 @@ func TestPromptBaseline_ValidateNonEditKeysKeepBlankGlyph(t *testing.T) {
 			return nil
 		},
 	})
-	tm.WaitFor("Workspace host")
-	tm.Type(termtest.KeyLeft + termtest.KeyRight + termtest.KeyBackspace + termtest.KeyCtrlC)
+	tm.WaitForScreen("Workspace host")
+	tm.Type(termemu.KeyLeft + termemu.KeyRight + termemu.KeyBackspace + termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 	// The prompt line is erased on exit, so check every rendered frame.
@@ -117,7 +117,7 @@ func TestPromptBaseline_ValidateNonEditKeysKeepBlankGlyph(t *testing.T) {
 // treated as an edit.
 func TestPromptBaseline_ValidateEmptyPasteKeepsBlankGlyph(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace host",
 		Validate: func(s string) error {
 			if s == "" {
@@ -126,8 +126,8 @@ func TestPromptBaseline_ValidateEmptyPasteKeepsBlankGlyph(t *testing.T) {
 			return nil
 		},
 	})
-	tm.WaitFor("Workspace host")
-	tm.Type("\x1b[200~\x1b[201~" + termtest.KeyCtrlC)
+	tm.WaitForScreen("Workspace host")
+	tm.Type("\x1b[200~\x1b[201~" + termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 	assert.NotContains(t, tm.Raw(), "✗")

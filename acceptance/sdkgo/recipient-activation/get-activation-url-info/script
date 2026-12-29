@@ -1,0 +1,17 @@
+setup_activation_token
+rm -f "$OUT_REQUESTS"
+
+trace $CLI recipient-activation get-activation-url-info $ACTIVATION_TOKEN
+
+# KD-30: the "?" of the activation URL in the path that the error names.
+title "a whole activation link, which names no API, as on dogfood"
+# The recorded path shows the link's "//" as "/", since the fake's router redirects a path
+# that isn't clean and records the request it was redirected to.
+trace musterr $CLI recipient-activation get-activation-url-info "$ACTIVATION_URL" &> out.link.$DATABRICKS_CLI_GO_SDK.txt
+
+title "a token that names no activation link"
+trace musterr $CLI recipient-activation get-activation-url-info unknown-token
+
+# KD-30: the "?" of the activation URL in the path.
+title "Recorded requests"
+trace print_requests.py --get //data_sharing_activation_info &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

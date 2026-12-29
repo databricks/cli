@@ -41,6 +41,16 @@ func TestConfigFiles(t *testing.T) {
 func TestGetResourceConfig(t *testing.T) {
 	assert.NotEmpty(t, GetResourceConfig("volumes").RecreateOnChanges)
 	assert.Empty(t, GetResourceConfig("nonexistent").RecreateOnChanges)
+	assert.True(t, GetResourceConfig("dashboards").RequireEtag)
+	assert.True(t, GetResourceConfig("genie_agents").RequireEtag)
+	assert.False(t, GetResourceConfig("genie_spaces").RequireEtag)
+	assert.False(t, GetResourceConfig("dashboards.permissions").RequireEtag)
+}
+
+func TestImportOnPlanOptIn(t *testing.T) {
+	for resourceType := range SupportedResources {
+		assert.Equal(t, strings.HasSuffix(resourceType, ".grants"), GetResourceConfig(resourceType).ImportOnPlan, resourceType)
+	}
 }
 
 // TestSubResourceConfig checks that grants.yml and permissions.yml apply to the grants and
@@ -197,8 +207,9 @@ func TestResourcesYMLActionCategoriesExclusive(t *testing.T) {
 }
 
 // TestResourcesYMLRemoteAdditionGates validates every ignore_remote_additions rule against
-// the resource's state type: the field pattern must resolve, and so must the when_set gate
-// relative to it. Without this a typo produces a rule that silently never matches.
+// the resource's state type: the field pattern must resolve, and so must the when_set gate and
+// the backend_defaults relative to it. Without this a typo produces a rule that silently never
+// matches.
 func TestResourcesYMLRemoteAdditionGates(t *testing.T) {
 	for resourceType, rc := range MustLoadConfig().Resources {
 		adapter, err := NewAdapter(SupportedResources[resourceType], resourceType, nil)
@@ -217,6 +228,17 @@ func TestResourcesYMLRemoteAdditionGates(t *testing.T) {
 			require.NoError(t, err)
 			assert.NoError(t, structaccess.ValidatePattern(adapter.StateType(), gate),
 				"%s: ignore_remote_additions when_set %q does not resolve under %q", resourceType, rule.WhenSet, field.String())
+
+			if len(rule.BackendDefaults) > 0 {
+				assert.Equal(t, "policy_id", rule.WhenSet.String(),
+					"%s: ignore_remote_additions %q: only a policy_id gate reads backend_defaults", resourceType, field.String())
+			}
+			for _, nested := range rule.BackendDefaults {
+				pattern, err := structpath.ParsePattern(joinPattern(field, nested.Field.String()))
+				require.NoError(t, err)
+				assert.NoError(t, structaccess.ValidatePattern(adapter.StateType(), pattern),
+					"%s: ignore_remote_additions backend_defaults %q does not resolve under %q", resourceType, nested.Field.String(), field.String())
+			}
 		}
 	}
 }

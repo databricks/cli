@@ -1,0 +1,73 @@
+
+>>> musterr [CLI] bundle validate
+Error: resource key "a.b" must not contain "." or "["
+  at resources.jobs['a.b']
+  in databricks.yml:23:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "c[0]" must not contain "." or "["
+  at resources.jobs['c[0]']
+  in databricks.yml:29:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "p.q" must not contain "." or "["
+  at resources.pipelines['p.q']
+  in databricks.yml:33:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:37:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "s.x" must not contain "." or "["
+  at resources.schemas['s.x']
+  in databricks.yml:41:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Name: dotted_key
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/dotted_key/default
+
+Found 5 errors
+
+>>> musterr [CLI] bundle deploy
+Error: resource key "a.b" must not contain "." or "["
+  at resources.jobs['a.b']
+  in databricks.yml:23:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "c[0]" must not contain "." or "["
+  at resources.jobs['c[0]']
+  in databricks.yml:29:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "p.q" must not contain "." or "["
+  at resources.pipelines['p.q']
+  in databricks.yml:33:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:37:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "s.x" must not contain "." or "["
+  at resources.schemas['s.x']
+  in databricks.yml:41:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+
+>>> print_requests.py //api

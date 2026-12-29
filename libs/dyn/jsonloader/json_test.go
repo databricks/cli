@@ -106,6 +106,73 @@ func TestJsonMapWithoutBraces(t *testing.T) {
 	assert.ErrorContains(t, err, "error decoding JSON at")
 }
 
+func TestJsonLoaderTrailingContent(t *testing.T) {
+	for _, input := range []string{
+		`{"a": 1} x`,
+		`{"a": 1}}`,
+		`{"a": 1}} {"b": 2}`,
+		`[1]]`,
+		`[1]] [2]`,
+		`{"a": 1} {"b": 2}`,
+	} {
+		_, err := LoadJSON([]byte(input), "(inline)")
+		assert.ErrorContains(t, err, "unexpected additional content", input)
+	}
+}
+
+func TestJsonLoaderTrailingContentLocation(t *testing.T) {
+	for _, tc := range []struct {
+		input    string
+		location string
+	}{
+		{
+			input:    `{"a": 1}}`,
+			location: "(inline):1:9",
+		},
+		{
+			input:    `{"a": 1}   ]`,
+			location: "(inline):1:12",
+		},
+		{
+			input:    "{\"a\": 1}\n\n  x",
+			location: "(inline):3:3",
+		},
+		{
+			input:    "{\"a\": 1}\r\n} {\"b\": 2}",
+			location: "(inline):2:1",
+		},
+		{
+			input:    `{"a": 1} {"b": 2}`,
+			location: "(inline):1:10",
+		},
+		{
+			input:    `1}`,
+			location: "(inline):1:2",
+		},
+		{
+			input:    `"x"]`,
+			location: "(inline):1:4",
+		},
+		{
+			input:    `{"a": 1},`,
+			location: "(inline):1:9",
+		},
+		{
+			input:    `[1]:`,
+			location: "(inline):1:4",
+		},
+	} {
+		_, err := LoadJSON([]byte(tc.input), "(inline)")
+		assert.EqualError(t, err, "error decoding JSON at "+tc.location+": unexpected additional content", tc.input)
+	}
+}
+
+func TestJsonLoaderTrailingWhitespace(t *testing.T) {
+	v, err := LoadJSON([]byte("{\"a\": 1}\n \t\n"), "(inline)")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"a": int64(1)}, v.AsAny())
+}
+
 const validInline = `["job_id", 123]`
 
 func TestJsonValidInline(t *testing.T) {

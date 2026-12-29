@@ -1,0 +1,52 @@
+
+=== a job whose cluster no longer matches its policy
+
+>>> [CLI] policy-compliance-for-jobs get-compliance [JOB_A_ID]
+{
+  "is_compliant": false,
+  "violations": {
+    "job_clusters[main].new_cluster.spark_version": "Validation failed for spark_version must be 16.4.x-scala2.12 (is \"15.4.x-scala2.12\")"
+  }
+}
+
+=== a job that complies
+
+>>> [CLI] policy-compliance-for-jobs get-compliance [JOB_B_ID]
+{
+  "is_compliant": true
+}
+
+=== a job that doesn't exist
+
+>>> musterr [CLI] policy-compliance-for-jobs get-compliance 1
+Error: Job 1 does not exist.
+
+=== a job ID that isn't an integer
+
+>>> musterr [CLI] policy-compliance-for-jobs get-compliance abc
+Error: invalid JOB_ID: abc
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/jobs
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/jobs/get-compliance",
+  "q": {
+    "job_id": "[JOB_A_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/jobs/get-compliance",
+  "q": {
+    "job_id": "[JOB_B_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/jobs/get-compliance",
+  "q": {
+    "job_id": "1"
+  }
+}

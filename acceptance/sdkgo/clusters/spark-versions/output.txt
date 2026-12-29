@@ -1,0 +1,29 @@
+
+>>> [CLI] clusters spark-versions
+15.4.x-scala2.12  15.4 LTS (includes Apache Spark 3.5.0, Scala 2.12)
+16.0.x-scala2.12  
+
+>>> [CLI] clusters spark-versions -o json
+{
+  "versions": [
+    {
+      "key": "15.4.x-scala2.12",
+      "name": "15.4 LTS (includes Apache Spark 3.5.0, Scala 2.12)"
+    },
+    {
+      "key": "16.0.x-scala2.12"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //clusters
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/spark-versions"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/spark-versions"
+}

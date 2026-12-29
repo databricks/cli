@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -288,7 +289,8 @@ func TestMain(m *testing.M) {
 		_ = child.Run()
 	case roleHoldingChild:
 		if path := os.Getenv(helperPIDFileEnv); path != "" {
-			_ = os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o600)
+			// Atomic, so the test never reads a partly written PID.
+			_ = atomicfile.Write(path, []byte(strconv.Itoa(os.Getpid())), 0o600)
 		}
 		time.Sleep(holdingChildSleep)
 	case roleNoisy:
@@ -310,23 +312,52 @@ func TestRunCommandStopsWrapperThatHoldsOutput(t *testing.T) {
 			pidFile := filepath.Join(t.TempDir(), "pid")
 			t.Setenv(helperPIDFileEnv, pidFile)
 
-			const timeout = 500 * time.Millisecond
-			ctx, cancel := context.WithTimeout(t.Context(), timeout)
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 
-			start := time.Now()
-			_, err := runCommand(ctx, os.Args[0], combined)
-			elapsed := time.Since(start)
+			errc := make(chan error, 1)
+			go func() {
+				_, err := runCommand(ctx, os.Args[0], combined)
+				errc <- err
+			}()
 
-			assert.Error(t, err)
-			assert.Less(t, elapsed, holdingChildSleep/2, "the child kept the run open past the timeout")
+			// Cancel only once the holding child runs. A run canceled earlier never starts the
+			// child, and on a loaded Windows runner starting the launcher and its child can take
+			// longer than a fixed timeout.
+			pid := waitForPID(t, pidFile, errc)
+			cancel()
 
-			b, err := os.ReadFile(pidFile)
-			require.NoError(t, err)
-			pid, err := strconv.Atoi(string(b))
-			require.NoError(t, err)
+			// The run stops within probeWaitDelay of the cancellation, even though the child
+			// keeps the output open. The margin is for slow runners.
+			select {
+			case err := <-errc:
+				assert.Error(t, err)
+			case <-time.After(5 * probeWaitDelay):
+				t.Fatal("the child kept the run open past the cancellation")
+			}
 			assertDescendantStopped(t, pid)
 		})
+	}
+}
+
+// waitForPID returns the PID the holding child writes to path. It fails the test if the run
+// that errc reports on ends first, since the child will then never start.
+func waitForPID(t *testing.T, path string, errc <-chan error) int {
+	t.Helper()
+	deadline := time.After(holdingChildSleep / 2)
+	for {
+		if b, err := os.ReadFile(path); err == nil {
+			pid, err := strconv.Atoi(string(b))
+			require.NoError(t, err)
+			return pid
+		}
+		select {
+		case err := <-errc:
+			t.Fatalf("the run ended before the holding child started: %v", err)
+		case <-deadline:
+			t.Fatal("the holding child did not start")
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
 }
 

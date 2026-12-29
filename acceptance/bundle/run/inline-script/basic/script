@@ -2,10 +2,10 @@ trace $CLI bundle run -- echo "hello, world"
 
 # The CLI should not parse the --help flag and should try to run it as an executable
 # instead.
-musterr trace $CLI bundle run -- --help
+trace musterr $CLI bundle run -- --help
 
 # The error message should include the exit code.
-musterr trace $CLI bundle run -- bash -c "exit 5"
+trace musterr $CLI bundle run -- bash -c "exit 5"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 # stderr should also be passed through.

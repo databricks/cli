@@ -1,0 +1,5 @@
+trace MSYS_NO_PATHCONV=1 $CLI agent-bricks create-custom-llm support-bot 'Answer support questions.' --agent-artifact-path /Volumes/main/default/artifacts
+trace $CLI agent-bricks create-custom-llm --json '{"name": "json-bot", "instructions": "Answer briefly.", "guidelines": ["Be polite."], "datasets": [{"table": {"table_path": "main.default.questions", "request_col": "question", "response_col": "answer"}}]}'
+
+title "Recorded requests"
+trace print_requests.py --get //custom-llms

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,20 +21,20 @@ func TestSelectBaseline_LongDescriptions(t *testing.T) {
 		{Name: "x", Id: "yet-another-long-identifier-with-quite-a-bit-of-text-bbbbbbbbbbbbbbbbbbbbbbbbbbb"},
 	}
 
-	tm := termtest.NewSelectOrdered(t, items, "Pick a resource")
-	tm.WaitFor("Pick a resource")
-	tm.WaitFor("short")
+	tm := newSelectOrdered(t, items, "Pick a resource")
+	tm.WaitForScreen("Pick a resource")
+	tm.WaitForScreen("short")
 	tm.Golden("01-initial")
 
-	tm.Type(termtest.KeyDown)
+	tm.Type(termemu.KeyDown)
 	tm.Golden("02-second-active")
 
-	tm.Type(termtest.KeyDown)
+	tm.Type(termemu.KeyDown)
 	tm.Golden("03-third-active")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	id, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, items[2].Id, id, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, items[2].Id, id, "snapshot:\n%s", tm.Snapshot().Text())
 }

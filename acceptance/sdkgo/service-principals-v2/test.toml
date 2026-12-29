@@ -1,0 +1,6 @@
+# Each command runs once on each Go SDK. A case that sends and prints the same on both
+# shares output.txt; a known difference of libs/sdkgo/KNOWN_DIFFERENCES.md writes its
+# output to out.<name>.legacy.txt and out.<name>.modular.txt instead.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

@@ -1,0 +1,46 @@
+
+>>> [CLI] compute-migrations cancel-migration [UUID] --cancellation-reason 'No longer needed.'
+{
+  "asset_type": "JOB",
+  "asset_uri": "jobs/123",
+  "create_time": "[TIMESTAMP]",
+  "etag": "2",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID]",
+  "state": "CANCELLED",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "CANCELLED",
+      "transition_time": "[TIMESTAMP]",
+      "user_comment": "No longer needed."
+    }
+  ]
+}
+
+=== A migration that ended can't be canceled
+
+>>> musterr [CLI] compute-migrations cancel-migration [UUID]
+Error: Migration [UUID] already ended in CANCELLED
+
+=== Recorded requests
+
+>>> print_requests.py //compute-migrations
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]/cancel",
+  "body": {
+    "cancellation_reason": "No longer needed."
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]/cancel",
+  "body": {}
+}

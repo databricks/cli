@@ -1,0 +1,6 @@
+# A Files API error on a UC Volume prints as other API errors do, with the auth details after a 403.
+title "403 with a message"
+trace musterr $CLI fs cat dbfs:/Volumes/main/default/vol/denied.txt
+
+title "403 without a body"
+trace musterr $CLI fs cat dbfs:/Volumes/main/default/vol/no-body.txt

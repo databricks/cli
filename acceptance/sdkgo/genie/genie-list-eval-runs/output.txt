@@ -1,0 +1,57 @@
+
+>>> [CLI] genie genie-list-eval-runs "[SPACE_ID]" --page-size 1
+{
+  "eval_runs": [
+    {
+      "created_timestamp": [UNIX_TIME_MILLIS][0],
+      "eval_run_id": "[GENIE_ID]",
+      "eval_run_status": "DONE",
+      "last_updated_timestamp": [UNIX_TIME_MILLIS][1],
+      "num_done": 1,
+      "num_questions": 1,
+      "run_by_user": [USERID]
+    }
+  ],
+  "next_page_token": "1"
+}
+
+>>> [CLI] genie genie-list-eval-runs "[SPACE_ID]" --page-token 1
+{
+  "eval_runs": [
+    {
+      "created_timestamp": [UNIX_TIME_MILLIS][2],
+      "eval_run_id": "[EVAL_RUN_ID]",
+      "eval_run_status": "DONE",
+      "last_updated_timestamp": [UNIX_TIME_MILLIS][3],
+      "num_correct": 1,
+      "num_done": 2,
+      "num_questions": 2,
+      "run_by_user": [USERID]
+    }
+  ]
+}
+
+>>> musterr [CLI] genie genie-list-eval-runs missing
+Error: Genie space not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/eval-runs",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/eval-runs",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/missing/eval-runs"
+}

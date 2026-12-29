@@ -83,7 +83,7 @@ func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKe
 		nodes := node.AsSlice()
 		if len(nodes) == 0 {
 			// The remote ACL has no direct entries left, so the change covers the whole list.
-			if changeDesc.Action != deployplan.Skip {
+			if changeDesc.CallsBackend() {
 				for selector := range declared {
 					changes.set(parentKey, "permissions"+selector, &ConfigChangeDesc{Operation: OperationRemove})
 				}
@@ -214,7 +214,7 @@ func permissionsReadSkip(resourceKey string, err error) SkippedChange {
 func unreadPermissionsAdapters(b *bundle.Bundle, plan *deployplan.Plan) map[string]*dresources.Adapter {
 	result := make(map[string]*dresources.Adapter)
 	for resourceKey, entry := range plan.Plan {
-		if isPermissionsOrGrantsSubResource(resourceKey) || !entry.Action.KeepsID() {
+		if isPermissionsOrGrantsSubResource(resourceKey) || !entry.KeepsID() {
 			continue
 		}
 		permissionsKey := resourceKey + ".permissions"

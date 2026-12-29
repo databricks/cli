@@ -149,18 +149,19 @@ func isLocalStateStale(local, remote io.Reader) bool {
 	return localState.Seq < remoteState.Seq
 }
 
-func validateRemoteStateCompatibility(remote io.Reader) error {
+// validateRemoteStateCompatibility parses the remote state and checks that this CLI can use it.
+func validateRemoteStateCompatibility(remote io.Reader) (*DeploymentState, error) {
 	state, err := loadState(remote)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// If the remote state version is greater than the CLI version, we can't proceed.
 	if state.Version > DeploymentStateVersion {
-		return fmt.Errorf("remote deployment state is incompatible with the current version of the CLI, please upgrade to at least %s", state.CliVersion)
+		return nil, fmt.Errorf("remote deployment state is incompatible with the current version of the CLI, please upgrade to at least %s", state.CliVersion)
 	}
 
-	return nil
+	return state, nil
 }
 
 func loadState(r io.Reader) (*DeploymentState, error) {

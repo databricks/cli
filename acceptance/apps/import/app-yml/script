@@ -17,6 +17,6 @@ if [ -f out/app.yml ]; then
 fi
 
 title "App config the bundle deploys (app.yml, if kept, is uploaded with the source)"
-withdir out trace $CLI bundle validate -o json | jq '.resources.apps.app.config'
+trace withdir out $CLI bundle validate -o json | jq '.resources.apps.app.config'
 
 rm -rf out

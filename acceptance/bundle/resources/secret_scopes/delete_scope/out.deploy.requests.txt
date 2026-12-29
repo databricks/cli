@@ -1,5 +1,3 @@
-
->>> print_requests.py ^//api/2.0/bundle ^//import-file/ ^//workspace/ ^//telemetry-ext
 {
   "method": "POST",
   "path": "/api/2.0/secrets/scopes/delete",
