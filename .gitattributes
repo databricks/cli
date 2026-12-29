@@ -165,6 +165,7 @@ cmd/workspace/llm-proxy-partner-powered-workspace/llm-proxy-partner-powered-work
 cmd/workspace/materialized-features/materialized-features.go linguist-generated=true
 cmd/workspace/metastores/climod.go linguist-generated=true
 cmd/workspace/metastores/metastores.go linguist-generated=true
+cmd/workspace/model-registry/climod.go linguist-generated=true
 cmd/workspace/model-registry/model-registry.go linguist-generated=true
 cmd/workspace/model-versions/climod.go linguist-generated=true
 cmd/workspace/model-versions/model-versions.go linguist-generated=true

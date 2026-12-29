@@ -97,6 +97,8 @@ github.com/databricks/sdk-go/lakeview v0.14.0 h1:u6F5LG3qt0k0xlY3H5cCtX23LNJUaTG
 github.com/databricks/sdk-go/lakeview v0.14.0/go.mod h1:wQkZzO2iA3OwguOibY4xtDpyAXWnscALtSoLOjgXcNQ=
 github.com/databricks/sdk-go/marketplaces v0.13.0 h1:2zGH7JaMZ3K8W8vHN+lACqF/pCVu7sV2jpyPSJuqHZU=
 github.com/databricks/sdk-go/marketplaces v0.13.0/go.mod h1:KbJhFC9QbVh0ICrcrC8FvumK+s4jptxhQzzczvMY1UY=
+github.com/databricks/sdk-go/modelregistry v0.12.0 h1:nKuwztbB3x6JOjMXYgQ/cNeF1tBpRIY9TA6SdaZEs58=
+github.com/databricks/sdk-go/modelregistry v0.12.0/go.mod h1:8LlRp4UVZ57A5qNQadY8eXBp+rDdtcGWc8OSt2JzG/I=
 github.com/databricks/sdk-go/networking v0.18.0 h1:112omp+IY2D6alw9wXPAQdcdyFSD7Iv7R3M/S1pDTw4=
 github.com/databricks/sdk-go/networking v0.18.0/go.mod h1:mUbNzOLiWnZC+KcQgbkEKquXEK490P4c1cMpeiFgoZ4=
 github.com/databricks/sdk-go/notificationdestinations v0.13.0 h1:rrvnRxjUU33DLenlxreseUyW/zeZRWys7L43dJ6kFKc=

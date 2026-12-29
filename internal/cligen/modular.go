@@ -65,6 +65,7 @@ var modularGroups = map[string]bool{
 	"jobs":                                        true,
 	"lakeview-embedded":                           true,
 	"metastores":                                  true,
+	"model-registry":                              true,
 	"model-versions":                              true,
 	"notification-destinations":                   true,
 	"online-tables":                               true,
