@@ -375,10 +375,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      unlike its stated reason means the note is wrong. Check that the log
      shows the fault fired or the variant ran, not a "Disabled via ..."
      skip.
-   - Check its width: with the entry lifted, run in the same mode a case it
-     matches but its reason does not cover, such as a sibling key or the
-     same key with the mode off. A pass means the entry is too wide and
-     hides coverage.
+   - Check its width: with the entry lifted, run a case it matches but its
+     reason does not cover: a sibling key in the entry's mode, or the same
+     key with the mode off (a local run for an exclusion whose reason is
+     cloud-only). A pass means the entry is too wide and hides coverage.
    - When an entry keys on less than what decides the failure (a request
      path when the variant or config decides), run each item once per
      variant and config. An item that passes in one hides coverage there.
