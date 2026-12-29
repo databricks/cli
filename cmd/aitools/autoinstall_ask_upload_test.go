@@ -218,7 +218,7 @@ func TestAskAtLoginUploadsWithTheSavedProfile(t *testing.T) {
 			input, wantEvents := tc.input, tc.wantEvents
 			if input == "" {
 				input = "y\n"
-				wantEvents = []string{"consent AUTH_LOGIN_QUESTION CONSENTED UNKNOWN", "install AUTO_FIRST_RUN", "auto-install INSTALLED"}
+				wantEvents = []string{"consent AUTH_LOGIN_QUESTION CONSENTED UNKNOWN", "install AUTO_FIRST_RUN"}
 			}
 
 			run, err := runLoginStandIn(t, input, false)
@@ -375,7 +375,7 @@ func TestAskAtLoginInterruptedDoesNotWaitForTheUploadConfig(t *testing.T) {
 
 	AskAtLogin(cmd, "test")
 
-	assert.Equal(t, os.Interrupt, loginAnswerOf(cmd.Context()).sig)
+	assert.Equal(t, os.Interrupt, loginAnswerOf(cmd.Context()).Signal)
 	assert.Equal(t, []protos.DatabricksCliLog{
 		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
 	}, telemetry.BufferedEvents(ctx))

@@ -119,8 +119,8 @@ func record(s *consent.State, version string, attempts int, id string, now time.
 }
 
 // RecordGateFailure records a failed gate lookup for version at now. It uses
-// up the day's retry budget without setting LastAttempt, so an explicit "yes"
-// at login still retries immediately while other runs wait CheckInterval.
+// up the day's retry budget without starting an attempt, so no automatic run
+// looks the gate up again until CheckInterval has passed.
 func RecordGateFailure(ctx context.Context, version, id string, now time.Time) error {
 	return consent.UpdateState(ctx, func(s *consent.State) {
 		record(s, version, MaxAttempts, id, time.Time{})
@@ -147,6 +147,17 @@ func MarkInstalling(ctx context.Context, pluginAgents []string) error {
 	return consent.UpdateState(ctx, func(s *consent.State) {
 		s.Installing = true
 		s.PluginAgents = pluginAgents
+	})
+}
+
+// ClearInstalling clears State.Installing, State.PluginAgents and
+// State.InstallStateDigest once the install after a yes at login finished,
+// without settling a version: that install is no run of auto-install.
+func ClearInstalling(ctx context.Context) error {
+	return consent.UpdateState(ctx, func(s *consent.State) {
+		s.Installing = false
+		s.PluginAgents = nil
+		s.InstallStateDigest = ""
 	})
 }
 
