@@ -12,35 +12,43 @@ import (
 
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/databricks-sdk-go/useragent"
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
-// maxBatchBytes is the payload limit the CLI sets on the SDK unary client, just
-// under the 10 MiB service limit. It counts the JSON array brackets and commas.
-const maxBatchBytes = 10*1024*1024 - 64*1024
+const (
+	// maxBatchBytes is the payload limit the CLI sets on the SDK unary client, just
+	// under the 10 MiB service limit. It counts the JSON array brackets and commas.
+	maxBatchBytes = 10*1024*1024 - 64*1024
+	// unaryRecoveryRetries is the SDK default, set explicitly so the retry lines
+	// can name the maximum number of attempts.
+	unaryRecoveryRetries = 4
+)
 
 // IngestUnary writes rows with the SDK unary client, packed into batches as
 // large as maxBatchBytes allows and sent one after another. It tries later batches
 // after exit code 15 or one exit 17. It stops after two consecutive exit 17s
 // or any other failure. Each batch is all-or-nothing, and SDK retries can
-// result in duplicate writes. It returns the number of batches written.
-// For multi-batch input, onBatchError reports each failed batch as it fails.
-// insecureSkipVerify turns off TLS certificate checks for the Zerobus endpoint,
-// as the profile's skip_verify does for the workspace host.
-func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
+// result in duplicate writes. It returns the number of batches written and
+// ranges that may have been written more than once. For multi-batch input,
+// onBatchError reports each failed batch as it fails. logRetry reports each
+// retry attempt. insecureSkipVerify turns off TLS certificate checks for the
+// Zerobus endpoint, as the profile's skip_verify does for the workspace host.
+// The SDK sends the CLI user agent from ctx after its own, as the token request does.
+func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, []DuplicateRange, error) {
 	batches := splitBatches(rows, maxBatchBytes)
-	attempts := &attemptTracker{TokenSource: tokens}
-	client, err := sdk.New(endpoint, workspaceURL, sdk.WithTLSConfig(attempts.tlsConfig(insecureSkipVerify)))
+	attempts := &attemptTracker{TokenSource: tokens, logRetry: logRetry}
+	client, err := sdk.New(endpoint, workspaceURL, sdk.WithTLSConfig(attempts.tlsConfig(insecureSkipVerify)), sdk.WithApplicationName(useragent.FromContext(ctx)))
 	if err != nil {
-		return 0, setupError(ctx, err, len(rows))
+		return 0, nil, setupError(ctx, err, len(rows))
 	}
 	defer client.Close()
 	defer tokens.deleteRejected(ctx)
-	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
+	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryRecoveryRetries(unaryRecoveryRetries), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
 	if err != nil {
-		return 0, setupError(ctx, err, len(rows))
+		return 0, nil, setupError(ctx, err, len(rows))
 	}
 
 	return writeBatches(ctx, unary, attempts, endpoint, batches, onBatchError)
@@ -62,15 +70,24 @@ func setupError(ctx context.Context, err error, total int) error {
 // attempts of the current batch did: how many got headers and so went on to
 // send the batch, and how many the server then rejected on auth. It also
 // records whether a TLS connection to the endpoint was ever made: without one,
-// no batch was sent.
+// no batch was sent. It counts the attempts of the current batch and reports
+// each retry through logRetry.
 type attemptTracker struct {
 	*TokenSource
 	connected atomic.Bool
 	sent      atomic.Int32
 	rejected  atomic.Int32
+	attempt   atomic.Int32
+	batch     int
+	batches   int
+	logRetry  func(string)
 }
 
 func (a *attemptTracker) GetHeaders(ctx context.Context, tableName string) (map[string]string, error) {
+	attempt := int(a.attempt.Add(1))
+	if attempt > 1 {
+		a.logRetry(fmt.Sprintf("batch %d of %d: attempt %d of %d", a.batch, a.batches, attempt, unaryRecoveryRetries+1))
+	}
 	headers, err := a.TokenSource.GetHeaders(ctx, tableName)
 	if err == nil {
 		a.sent.Add(1)
@@ -98,15 +115,22 @@ func (a *attemptTracker) tlsConfig(insecureSkipVerify bool) *tls.Config {
 	}
 }
 
-func (a *attemptTracker) startBatch() {
+func (a *attemptTracker) startBatch(batch int) {
 	a.sent.Store(0)
 	a.rejected.Store(0)
+	a.attempt.Store(0)
+	a.batch = batch
 }
 
 // earlierAttemptSent reports whether an attempt of the current batch got
 // headers and was not rejected on auth, so it may have written the batch.
 func (a *attemptTracker) earlierAttemptSent() bool {
 	return a.sent.Load()-a.rejected.Load() > 0
+}
+
+// mayBeDuplicated reports whether two attempts may have written the batch.
+func (a *attemptTracker) mayBeDuplicated() bool {
+	return a.connected.Load() && a.sent.Load()-a.rejected.Load() >= 2
 }
 
 // recordsWriter is the part of the SDK unary client that writeBatches uses, so
@@ -118,7 +142,7 @@ type recordsWriter interface {
 // writeBatches validates every record before sending any batch. It reports each
 // failure through onBatchError. It stops after two consecutive exit 17s or a
 // failure other than exit 15 or 17. It returns the number of batches written.
-func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTracker, endpoint string, batches [][][]byte, onBatchError func(string)) (int, error) {
+func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTracker, endpoint string, batches [][][]byte, onBatchError func(string)) (int, []DuplicateRange, error) {
 	totalRecords := 0
 	for _, batch := range batches {
 		totalRecords += len(batch)
@@ -129,11 +153,11 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 			record++
 			if len(row)+2 > maxBatchBytes {
 				err := fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix record %d, then run the command again", record, len(row)+2, maxBatchBytes, record)
-				return 0, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
+				return 0, nil, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
 			}
 			if !utf8.Valid(row) {
 				err := fmt.Errorf("no records written: record %d is not valid UTF-8. Fix record %d, then run the command again", record, record)
-				return 0, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
+				return 0, nil, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
 			}
 		}
 	}
@@ -141,8 +165,10 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 	var failures []BatchFailure
 	writtenBatches, recordOffset, attemptedBatches, previousCode := 0, 0, 0, 0
 	interrupted := false
+	var maybeDuplicated []DuplicateRange
+	attempts.batches = len(batches)
 	for i, batch := range batches {
-		attempts.startBatch()
+		attempts.startBatch(i + 1)
 		attemptedBatches = i + 1
 		firstRecord := recordOffset + 1
 		lastRecord := recordOffset + len(batch)
@@ -152,8 +178,11 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 			log.Debugf(ctx, "zerobus: batch %d of %d failed: %v", i+1, len(batches), err)
 			f := describeFailure(ctx, err, attempts, endpoint, writtenBatches, firstRecord-1, len(batch))
 			interrupted = f.interrupted
+			if attempts.mayBeDuplicated() && f.outcome == BatchUnknown {
+				maybeDuplicated = append(maybeDuplicated, DuplicateRange{First: firstRecord, Last: lastRecord, Batch: i + 1})
+			}
 			if len(batches) == 1 {
-				return 0, failureError(f, err, totalRecords)
+				return 0, maybeDuplicated, failureError(f, err, totalRecords, maybeDuplicated)
 			}
 			failure := BatchFailure{
 				Batch: i + 1, First: firstRecord, Last: lastRecord, Code: f.code,
@@ -171,10 +200,13 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 			continue
 		}
 		previousCode = 0
+		if attempts.mayBeDuplicated() {
+			maybeDuplicated = append(maybeDuplicated, DuplicateRange{First: firstRecord, Last: lastRecord, Batch: i + 1})
+		}
 		writtenBatches++
 	}
 	if len(failures) == 0 {
-		return writtenBatches, nil
+		return writtenBatches, maybeDuplicated, nil
 	}
 
 	notSent := len(batches) - attemptedBatches
@@ -185,15 +217,16 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 	}
 	exitCode := batchFailuresExitCode(failures, writtenBatches, interrupted)
 	batchErr := &BatchesError{
-		Failures:     failures,
-		Written:      writtenBatches,
-		Total:        len(batches),
-		TotalRecords: totalRecords,
-		NotSent:      notSent,
-		NotSentFirst: notSentFirst,
-		NotSentLast:  notSentLast,
+		Failures:        failures,
+		Written:         writtenBatches,
+		Total:           len(batches),
+		TotalRecords:    totalRecords,
+		MaybeDuplicated: maybeDuplicated,
+		NotSent:         notSent,
+		NotSentFirst:    notSentFirst,
+		NotSentLast:     notSentLast,
 	}
-	return writtenBatches, WithExit(exitCode, batchErr)
+	return writtenBatches, maybeDuplicated, WithExit(exitCode, batchErr)
 }
 
 // stopsBatches reports whether a failure ends the run. Exit 15 continues;
@@ -336,10 +369,8 @@ func describeFailure(ctx context.Context, err error, attempts *attemptTracker, e
 		}
 		return f
 	}
-	// The last attempt got no token, but the SDK retried an earlier attempt
-	// that may have written the batch. A server rejection keeps its outcome: the
-	// same body is rejected the same way, so an earlier attempt was rejected
-	// too or not processed.
+	// The last attempt got no token, but an earlier attempt may have written
+	// the batch.
 	if isTokenErr && attempts.earlierAttemptSent() {
 		f.outcome = BatchUnknown
 	}
@@ -444,7 +475,7 @@ func validationMessage(err *sdk.ValidationError, recordOffset, count int) (strin
 
 // failureError reports the outcome and next step for a single failed batch.
 // An unknown outcome requires checking the table before sending again.
-func failureError(f batchFailure, err error, total int) error {
+func failureError(f batchFailure, err error, total int, maybeDuplicated []DuplicateRange) error {
 	var msg string
 	if f.outcome == BatchUnknown {
 		msg = recordRange(1, total) + " failed, so " + plural(total, "it", "they") + " may or may not have been written"
@@ -469,7 +500,7 @@ func failureError(f batchFailure, err error, total int) error {
 	}
 
 	return &WriteError{
-		Progress: WriteProgress{Failed: total, Total: total, Outcome: f.outcome},
+		Progress: WriteProgress{Failed: total, Total: total, Outcome: f.outcome, MaybeDuplicated: maybeDuplicated},
 		Err:      WithExit(f.code, &messageError{message: msg, err: err}),
 	}
 }

@@ -27,7 +27,7 @@ func TestWriteBatchesSignalExitCode(t *testing.T) {
 				cancel:   func() { cancel(&process.InterruptError{Signal: sig}) },
 			}
 			var lines []string
-			written, err := writeBatches(ctx, writer, attempts, testEndpoint, [][][]byte{{[]byte(`{}`)}, {[]byte(`{}`)}, {[]byte(`{}`)}}, func(line string) {
+			written, _, err := writeBatches(ctx, writer, attempts, testEndpoint, [][][]byte{{[]byte(`{}`)}, {[]byte(`{}`)}, {[]byte(`{}`)}}, func(line string) {
 				lines = append(lines, line)
 			})
 			require.Equal(t, 1, written)
@@ -53,7 +53,7 @@ func TestSingleBatchSignalExitCode(t *testing.T) {
 			cancel(&process.InterruptError{Signal: sig})
 			attempts := newTestTracker(true)
 			writer := &failingWriter{attempts: attempts, failAt: 0, err: context.Canceled, cancelAt: -1}
-			_, err := writeBatches(ctx, writer, attempts, testEndpoint, [][][]byte{{[]byte(`{}`)}}, func(string) {})
+			_, _, err := writeBatches(ctx, writer, attempts, testEndpoint, [][][]byte{{[]byte(`{}`)}}, func(string) {})
 			exitErr, ok := errors.AsType[*ExitError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, 128+int(sig), exitErr.Code)
