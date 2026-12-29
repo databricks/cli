@@ -278,7 +278,7 @@ func withExitStatus(err error) error {
 
 func run(cmd *cobra.Command, args []string, path, records, format string) error {
 	ctx := cmd.Context()
-	cfg := cmdctx.ConfigUsed(ctx)
+	cfg := cmdctx.WorkspaceClient(ctx).Config
 	table := args[0]
 	if err := zb.ValidateTable(table); err != nil {
 		return zb.WithExit(zb.ExitInvalidInput, err)
