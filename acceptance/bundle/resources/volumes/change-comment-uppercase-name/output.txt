@@ -28,8 +28,8 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] volumes read "main.myschema_[UNIQUE_NAME].myvolume" | jq .comment
-"COMMENT2"
+>>> [CLI] volumes read "main.myschema_[UNIQUE_NAME].myvolume" | gron.py | grep comment
+json.comment = "COMMENT2";
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
