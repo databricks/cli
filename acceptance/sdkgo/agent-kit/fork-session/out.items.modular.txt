@@ -1,0 +1,16 @@
+[
+  {
+    "content": "I prefer green tea.",
+    "role": "user"
+  }
+]
+[
+  {
+    "content": "Got it.",
+    "role": "assistant"
+  },
+  {
+    "content": "I prefer green tea.",
+    "role": "user"
+  }
+]

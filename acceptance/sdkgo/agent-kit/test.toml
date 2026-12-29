@@ -1,2 +1,6 @@
+# Each command runs once on each Go SDK. Both runs share output.txt.
+# Differences in libs/sdkgo/KNOWN_DIFFERENCES.md have separate outputs in
+# out.<name>.legacy.txt and out.<name>.modular.txt.
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
