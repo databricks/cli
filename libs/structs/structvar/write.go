@@ -162,9 +162,10 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 			sv.Refs = withoutRefs(sv.Refs, path)
 			sv.Locations = sv.Locations.With(path, nil)
 			shifted = true
-			reflect.Copy(v.Slice(last.index, n), v.Slice(last.index+1, n))
-			v.Index(n - 1).SetZero()
-			v.SetLen(n - 1)
+			// A new backing array, as copies of this StructVar may share the old one.
+			rest := reflect.MakeSlice(v.Type(), 0, n-1)
+			rest = reflect.AppendSlice(rest, v.Slice(0, last.index))
+			v.Set(reflect.AppendSlice(rest, v.Slice(last.index+1, n)))
 			for i := last.index + 1; i < n; i++ {
 				sv.MoveMetadata(structpath.NewIndex(path.Parent(), i), structpath.NewIndex(path.Parent(), i-1))
 			}

@@ -623,3 +623,15 @@ func TestSetRejectsANumberTheFieldCannotHold(t *testing.T) {
 	require.NoError(t, sv.Set(structpath.MustParsePath("count"), 7.0))
 	assert.Equal(t, int32(7), c.Count)
 }
+
+func TestDeleteLeavesACopyOfTheSequenceUnchanged(t *testing.T) {
+	var c struct {
+		Nums []int `json:"nums"`
+	}
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader("nums: [1, 2, 3]\n"), &c)
+	require.NoError(t, err)
+	saved := c
+	require.NoError(t, sv.Delete(structpath.MustParsePath("nums[0]")))
+	assert.Equal(t, []int{2, 3}, c.Nums)
+	assert.Equal(t, []int{1, 2, 3}, saved.Nums)
+}
