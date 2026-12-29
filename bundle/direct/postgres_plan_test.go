@@ -163,6 +163,27 @@ func TestPostgresNestedRepair(t *testing.T) {
 			updates:  []string{"default_endpoint_settings.autoscaling_limit_max_cu", "default_endpoint_settings.autoscaling_limit_min_cu", "default_endpoint_settings.suspend_timeout_duration"},
 		},
 		{
+			name:     "endpoint group retains enabled readable secondaries",
+			resource: "postgres_endpoints",
+			old:      `{"group":{"min":1,"max":1,"enable_readable_secondaries":true}}`,
+			desired:  `{"group":{"min":2,"max":2,"enable_readable_secondaries":true}}`,
+			updates:  []string{"group.enable_readable_secondaries", "group.max", "group.min"},
+		},
+		{
+			name:     "endpoint group retains explicitly disabled readable secondaries",
+			resource: "postgres_endpoints",
+			old:      `{"group":{"min":1,"max":1,"enable_readable_secondaries":false}}`,
+			desired:  `{"group":{"min":2,"max":2,"enable_readable_secondaries":false}}`,
+			updates:  []string{"group.enable_readable_secondaries", "group.max", "group.min"},
+		},
+		{
+			name:     "endpoint group leaves omitted readable secondaries unowned",
+			resource: "postgres_endpoints",
+			old:      `{"group":{"min":1,"max":1}}`,
+			desired:  `{"group":{"min":2,"max":2}}`,
+			updates:  []string{"group.max", "group.min"},
+		},
+		{
 			name:     "changed role attribute retains false siblings",
 			resource: "postgres_roles",
 			old:      `{"attributes":{"createdb":false,"createrole":false,"bypassrls":false}}`,
@@ -288,4 +309,74 @@ func TestPostgresRoleRepairRequest(t *testing.T) {
 	comparable, err = adapter.RemapState(remote)
 	require.NoError(t, err)
 	assert.Equal(t, deployplan.Skip, getMaxAction(postgresPlanChanges(t, adapter, desired, desired, comparable)))
+}
+
+func TestPostgresEndpointGroupRepairRequest(t *testing.T) {
+	tests := []struct {
+		name    string
+		old     string
+		desired string
+		mask    string
+	}{
+		{
+			name:    "true",
+			old:     `{"group":{"min":1,"max":1,"enable_readable_secondaries":true}}`,
+			desired: `{"group":{"min":2,"max":2,"enable_readable_secondaries":true}}`,
+			mask:    "spec.group.enable_readable_secondaries,spec.group.max,spec.group.min",
+		},
+		{
+			name:    "false",
+			old:     `{"group":{"min":1,"max":1,"enable_readable_secondaries":false}}`,
+			desired: `{"group":{"min":2,"max":2,"enable_readable_secondaries":false}}`,
+			mask:    "spec.group.enable_readable_secondaries,spec.group.max,spec.group.min",
+		},
+		{
+			name:    "omitted",
+			old:     `{"group":{"min":1,"max":1}}`,
+			desired: `{"group":{"min":2,"max":2}}`,
+			mask:    "spec.group.max,spec.group.min",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := testserver.New(t)
+			testserver.AddDefaultHandlers(server)
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+			require.NoError(t, err)
+			adapter, err := dresources.NewAdapter(dresources.SupportedResources["postgres_endpoints"], "postgres_endpoints", client)
+			require.NoError(t, err)
+			const id = "projects/p/branches/b/endpoints/e"
+			requests := make(chan testserver.Request, 1)
+			seed := true
+			server.RequestCallback = func(req *testserver.Request) {
+				if seed {
+					defer req.Workspace.LockUnlock()()
+					req.Workspace.PostgresProjects["projects/p"] = postgres.Project{Name: "projects/p", ProjectId: "p"}
+					req.Workspace.PostgresBranches["projects/p/branches/b"] = postgres.Branch{Name: "projects/p/branches/b", BranchId: "b", Parent: "projects/p"}
+					req.Workspace.PostgresEndpoints[id] = postgres.Endpoint{Name: id, Status: &postgres.EndpointStatus{}}
+					seed = false
+				}
+				if req.Method == http.MethodPatch {
+					requests <- *req
+				}
+			}
+			old := postgresPlanState(t, adapter, tt.old)
+			desired := postgresPlanState(t, adapter, tt.desired)
+			remote, err := adapter.DoRead(t.Context(), id)
+			require.NoError(t, err)
+			comparable, err := adapter.RemapState(remote)
+			require.NoError(t, err)
+			changes := postgresPlanChanges(t, adapter, old, desired, comparable)
+			_, err = adapter.DoUpdate(t.Context(), id, desired, &deployplan.PlanEntry{Changes: changes})
+			require.NoError(t, err)
+			require.Len(t, requests, 1)
+			req := <-requests
+			assert.Equal(t, tt.mask, req.URL.Query().Get("update_mask"))
+			remote, err = adapter.DoRead(t.Context(), id)
+			require.NoError(t, err)
+			comparable, err = adapter.RemapState(remote)
+			require.NoError(t, err)
+			assert.Equal(t, deployplan.Skip, getMaxAction(postgresPlanChanges(t, adapter, desired, desired, comparable)))
+		})
+	}
 }

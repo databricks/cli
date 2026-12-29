@@ -18,13 +18,13 @@ func isPostgresSpec(state any) bool {
 	return false
 }
 
-// A missing remote Project/Role object needs sibling changes when a local child
+// A missing remote Postgres object needs sibling changes when a local child
 // edit would narrow the mask and leave configured siblings unowned.
 func expandPostgresRepairChanges(localDiff, remoteDiff []structdiff.Change) ([]structdiff.Change, error) {
 	var result []structdiff.Change
 	for _, ch := range remoteDiff {
 		switch ch.New.(type) {
-		case postgres.ProjectDefaultEndpointSettings, postgres.RoleAttributes:
+		case postgres.ProjectDefaultEndpointSettings, postgres.RoleAttributes, postgres.EndpointGroupSpec:
 			if ch.Old == nil && slices.ContainsFunc(localDiff, func(local structdiff.Change) bool {
 				return local.Path.Len() > ch.Path.Len() && local.Path.HasPrefix(ch.Path)
 			}) {
