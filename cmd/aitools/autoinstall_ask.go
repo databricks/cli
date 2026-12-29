@@ -331,7 +331,7 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 func decline(ctx context.Context) (previous consent.Status, stored bool) {
 	previous, err := consent.Decline(ctx)
 	if err != nil {
-		// This process honors the answer anyway (see consent.Declined),
+		// This execution honors the answer anyway (see consent.Declined),
 		// and the question is not asked again.
 		log.Warnf(ctx, "Could not save the answer: %v", err)
 		cmdio.LogString(ctx, skippedNotice)

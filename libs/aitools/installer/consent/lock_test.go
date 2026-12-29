@@ -3,6 +3,7 @@ package consent
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -133,15 +134,21 @@ func TestSetConsentWithoutLocks(t *testing.T) {
 }
 
 func TestChildEnvCarriesTheRefusal(t *testing.T) {
-	t.Cleanup(ResetDeclined)
-
+	home := t.TempDir()
+	// Make storing the opt-out fail (a file where .databricks would be created).
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".databricks"), []byte("not a dir"), 0o600))
+	ctx := WithDeclineRecord(env.WithUserHomeDir(t.Context(), home))
 	environ := []string{"HOME=/home/user"}
-	assert.Equal(t, environ, ChildEnv(environ))
+	assert.Equal(t, environ, ChildEnv(ctx, environ))
 
 	// A CLI child started after a "no" must not install either, even when
 	// the opt-out could not be stored.
-	declined.Store(true)
-	assert.Equal(t, []string{"HOME=/home/user", EnvVar + "=false"}, ChildEnv(environ))
+	_, err := Decline(ctx)
+	require.Error(t, err)
+	assert.Equal(t, []string{"HOME=/home/user", EnvVar + "=false"}, ChildEnv(ctx, environ))
+
+	// Another execution has a record of its own.
+	assert.Equal(t, environ, ChildEnv(WithDeclineRecord(ctx), environ))
 }
 
 func TestLockExcludesRuns(t *testing.T) {

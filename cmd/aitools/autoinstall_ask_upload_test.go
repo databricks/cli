@@ -18,7 +18,6 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/telemetry"
@@ -115,7 +114,6 @@ type loginRun struct {
 // wires it, with input on a terminal, and returns what it printed and its
 // error.
 func runLoginStandIn(t *testing.T, input string, stdinPiped bool) (loginRun, error) {
-	t.Cleanup(consent.ResetDeclined)
 	wireAutoInstall(t)
 	cli := root.NewTree(t.Context())
 	cli.Add(newLoginStandIn())
