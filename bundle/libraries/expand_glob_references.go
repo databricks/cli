@@ -281,7 +281,8 @@ func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		var err error
 		for _, expander := range expanders {
 			v, err = dyn.MapByPattern(v, expander.pattern, func(p dyn.Path, lv dyn.Value) (dyn.Value, error) {
-				// A key with no value, as left when every entry is commented out, is an empty list.
+				// A task libraries or environment dependencies key with no value, as left when
+				// every entry is commented out, has nothing to expand.
 				if lv.Kind() == dyn.KindNil {
 					return lv, nil
 				}
