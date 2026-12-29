@@ -1,4 +1,13 @@
 
+>>> [CLI] bundle validate
+Name: escaped-literal-in-referenced-value
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default
+
+Validation OK!
+
 === The plan resolves the reference, then lists the literal it put in as a reference still to resolve (vars)
 
 >>> [CLI] bundle plan -o json | plan_filter.py resources.jobs.b
@@ -31,13 +40,8 @@
   }
 }
 
-=== Deploy fails on the literal
-
->>> musterr [CLI] bundle deploy
-Bundle "escaped-literal-in-referenced-value" path: /Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default/files...
+=== Deploy fails on the literal in b; c, where the reference is the whole value, is created
 Created jobs.a
+Created jobs.c
 Error: cannot create resources.jobs.b: cannot resolve "${param}": internal error: param: missing entry in the plan
-
-Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

@@ -12,3 +12,8 @@ resources:
     b:
       name: b
       description: "like a: ${resources.jobs.a.description}"
+
+    # The same reference as the whole value.
+    c:
+      name: c
+      description: ${resources.jobs.a.description}
