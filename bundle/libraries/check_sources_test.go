@@ -8,7 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +20,7 @@ func TestCheckSources(t *testing.T) {
 
 	b := &bundle.Bundle{SyncRootPath: dir}
 	loc := diag.Location{File: "databricks.yml", Line: 3, Column: 5}
-	field := dyn.MustPathFromString("resources.jobs.job.tasks[0].ai_runtime_task.code_source_path")
+	field := structpath.MustParsePath("resources.jobs.job.tasks[0].ai_runtime_task.code_source_path")
 	libs := map[string][]LocationToUpdate{
 		filepath.Join(dir, "code.tgz"):    nil,
 		filepath.Join(dir, "missing.whl"): {{location: loc, configPath: field}, {configPath: field}, {}},

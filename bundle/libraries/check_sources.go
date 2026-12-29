@@ -10,7 +10,6 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 )
 
 // CheckSources reports the libraries to upload that the upload could not read: missing
@@ -48,11 +47,11 @@ func (c *checkSources) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				d.Locations = append(d.Locations, l.location)
 			}
 			configPath := configPathOfSource(l.configPath)
-			if len(configPath) == 0 || seen[configPath.String()] {
+			if configPath == nil || seen[configPath.String()] {
 				continue
 			}
 			seen[configPath.String()] = true
-			d.Paths = append(d.Paths, dyn.ToStructPath(configPath))
+			d.Paths = append(d.Paths, configPath)
 		}
 		diags = diags.Append(d)
 	}
