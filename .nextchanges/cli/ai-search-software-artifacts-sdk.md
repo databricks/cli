@@ -1,0 +1,1 @@
+* Support `DATABRICKS_CLI_GO_SDK=modular` for `ai-search` and `software-artifacts` except `metrics-endpoint`, `query-index`, `update-endpoint` and `update-software-artifact`. The classic SDK remains the default. ([#9416](https://github.com/databricks/cli/pull/9416))

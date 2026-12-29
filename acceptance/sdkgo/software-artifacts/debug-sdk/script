@@ -1,0 +1,9 @@
+# KD-17: the line of the --debug log that names the SDK of the command.
+title "the SDK that --debug logs"
+$CLI software-artifacts list-software-artifacts "$SCHEMA" --debug 2>&1 | \
+    print_sdk_selection.py > out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "the default SDK"
+env -u DATABRICKS_CLI_GO_SDK $CLI software-artifacts list-software-artifacts "$SCHEMA" \
+    --debug 2>&1 | contains.py 'Using the legacy Go SDK for software-artifacts commands' \
+    &> LOG.unset

@@ -19,6 +19,7 @@ require (
 	github.com/databricks/databricks-sdk-go v0.215.0 // Apache-2.0
 	github.com/databricks/sdk-go/accessmanagement v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.19.0 // Apache-2.0
+	github.com/databricks/sdk-go/aisearch v0.19.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/authentication v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/cleanrooms v0.15.0 // Apache-2.0
@@ -42,6 +43,7 @@ require (
 	github.com/databricks/sdk-go/scim v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/settings v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/sharing v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/softwareartifacts v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/statementexecution v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/catalogs v0.13.0 // Apache-2.0
