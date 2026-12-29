@@ -18,10 +18,12 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	zb "github.com/databricks/cli/libs/zerobus"
-	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -69,15 +71,48 @@ func TestTokenHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
 	assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
 }
 
-func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
-	// A profile without workspace_id gets the ID from the host at authentication
-	// time, so the other-workspace guard only applies when the ID is known. With
-	// no ID the run must reach the input read and fail there with exit 15.
-	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "")
-	exitErr, ok := errors.AsType[*zb.ExitError](err)
-	require.True(t, ok, "%v", err)
-	assert.Equal(t, 15, exitErr.Code)
-	assert.ErrorContains(t, err, "no records to ingest")
+func TestRunTakesWorkspaceIDFromEndpoint(t *testing.T) {
+	// The profile's workspace_id differs from the endpoint. Ingest doesn't read it:
+	// the token request and the write use the workspace ID in zerobus_endpoint.
+	// The upper-case scheme checks that the https check ignores case.
+	endpoint := "HTTPS://1234.zerobus.us-west-2.cloud.databricks.test"
+	var gotHeader, gotResource string
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Get(auth.WorkspaceIDHeader)
+		assert.NoError(t, r.ParseForm())
+		gotResource = r.PostForm.Get("resource")
+		_, _ = fmt.Fprint(w, `{"access_token":"tok"}`)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	profile := fmt.Sprintf("[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 5678\nclient_id = id\nclient_secret = secret\nzerobus_endpoint = %s\n", srv.URL, srv.URL, endpoint)
+	require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+	original := ingestUnary
+	t.Cleanup(func() { ingestUnary = original })
+	called := false
+	ingestUnary = func(ctx context.Context, gotEndpoint, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
+		called = true
+		assert.Equal(t, endpoint, gotEndpoint)
+		assert.Equal(t, "1234", tokens.WorkspaceID)
+		_, err := tokens.Token(ctx)
+		return 1, err
+	}
+	cli := root.NewTree(t.Context())
+	cli.Add(Spec)
+	cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+	cli.SetOut(&bytes.Buffer{})
+	cli.SetErr(&bytes.Buffer{})
+	err := cli.Execute(t.Context(), []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--records", `{"id":1}`})
+	require.NoError(t, err)
+	require.True(t, called)
+	assert.Equal(t, "1234", gotHeader)
+	assert.Equal(t, "api://databricks/workspaces/1234/zerobusDirectWriteApi", gotResource)
 }
 
 type failingOutput struct{ err error }
@@ -88,16 +123,10 @@ func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
 	printErr := errors.New("output closed")
 	mux := http.NewServeMux()
-	var srv *httptest.Server
-	mux.HandleFunc("GET /oidc/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"token_endpoint":%q}`, srv.URL+"/oidc/v1/token")
-	})
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprint(w, `{"access_token":"tok","token_type":"Bearer","expires_in":3600}`)
+		_, _ = fmt.Fprint(w, `{"access_token":"tok"}`)
 	})
-	srv = httptest.NewServer(mux)
+	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
 	testutil.CleanupEnvironment(t)
@@ -248,24 +277,140 @@ func TestRunIngestResult(t *testing.T) {
 	}
 }
 
-// newRunCommand writes profile P with zerobus_endpoint and returns an ingest
-// command with a service principal client and the records set as --records.
-func newRunCommand(t *testing.T, records string) *cobra.Command {
+func TestResolveClientSetsConfigUsed(t *testing.T) {
+	testutil.CleanupEnvironment(t)
 	path := filepath.Join(t.TempDir(), "databrickscfg")
-	// The upper-case scheme checks that the https check ignores case.
-	require.NoError(t, os.WriteFile(path, []byte("[P]\nzerobus_endpoint = HTTPS://1234.zerobus.us-west-2.cloud.databricks.test\n"), 0o600))
-	w := &databricks.WorkspaceClient{Config: &config.Config{
-		ConfigFile:   path,
-		Profile:      "P",
-		Host:         "https://ws.test",
-		ClientID:     "id",
-		ClientSecret: "secret",
-	}}
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\ntoken = x\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
 	cmd := &cobra.Command{Use: "ingest"}
-	ingestSpec.Build(t.Context(), cmd)
-	require.NoError(t, cmd.Flags().Set("records", records))
-	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), w))
-	return cmd
+	cmd.Flags().String("profile", "", "")
+	require.NoError(t, cmd.Flags().Set("profile", "P"))
+	cmd.SetContext(t.Context())
+
+	require.NoError(t, resolveClient(cmd))
+	// The root error path and telemetry read the config from the context; without it they lose the profile and host.
+	cfg := cmdctx.ConfigUsed(cmd.Context())
+	assert.Equal(t, "P", cfg.Profile)
+	assert.Equal(t, "https://ws.test", cfg.Host)
+	// Root's error path adds the account console note only with a workspace client on the context.
+	assert.Same(t, cfg, cmdctx.WorkspaceClient(cmd.Context()).Config)
+	transport := cfg.HTTPTransport
+	require.NotNil(t, transport)
+	assert.Nil(t, httptransport.ConfiguredTransport(transport))
+}
+
+func TestResolveClientUsesIsolatedContext(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	// The process environment points to another profile P; an isolated context must not see it.
+	processPath := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(processPath, []byte("[P]\nhost = https://process.test\ntoken = process\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", processPath)
+	isolatedPath := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(isolatedPath, []byte("[P]\nhost = https://ws.test\ntoken = isolated\n"), 0o600))
+
+	var seen []string
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		seen = append(seen, r.Method+" "+r.URL.Scheme+"://"+r.URL.Host+r.URL.Path)
+		body, code := `{}`, http.StatusNotFound
+		if r.URL.Path == "/oidc/v1/token" {
+			body, code = `{"access_token":"tok"}`, http.StatusOK
+		}
+		return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+	ctx := env.WithEnv(t.Context(), map[string]string{"DATABRICKS_CONFIG_FILE": isolatedPath})
+	ctx = httptransport.WithTransport(ctx, rt)
+
+	cmd := &cobra.Command{Use: "ingest"}
+	cmd.Flags().String("profile", "", "")
+	require.NoError(t, cmd.Flags().Set("profile", "P"))
+	cmd.SetContext(ctx)
+	require.NoError(t, resolveClient(cmd))
+
+	cfg := cmdctx.ConfigUsed(cmd.Context())
+	assert.Equal(t, "https://ws.test", cfg.Host)
+	assert.Equal(t, isolatedPath, cfg.ConfigFile)
+	assert.Equal(t, "isolated", cfg.Token)
+	// The token request takes the config's transport, so it goes through the context transport too.
+	s := &zb.TokenSource{Host: cfg.Host, WorkspaceID: "1", Table: "c.s.t", Creds: zb.Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: tokenHTTPClient(cfg)}
+	_, err := s.Token(cmd.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"POST https://ws.test/oidc/v1/token"}, seen)
+}
+
+func TestResolveClientMakesNoRequests(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	// An M2M profile: a workspace client would mint a workspace token for it and
+	// fetch the host metadata.
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	var seen []string
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"account_id":"a"}`)), Request: r}, nil
+	})
+	cmd := &cobra.Command{Use: "ingest"}
+	cmd.Flags().String("profile", "", "")
+	require.NoError(t, cmd.Flags().Set("profile", "P"))
+	cmd.SetContext(httptransport.WithTransport(t.Context(), rt))
+	require.NoError(t, resolveClient(cmd))
+
+	assert.Empty(t, seen)
+	cfg := cmdctx.ConfigUsed(cmd.Context())
+	assert.Empty(t, cfg.AccountID)
+	_, _, err := profileCredentials(cfg)
+	require.NoError(t, err)
+}
+
+func TestProfileWithAccountIDIsNotRefused(t *testing.T) {
+	// Ingest reads the workspace ID from zerobus_endpoint, so a profile with an
+	// account_id and no workspace_id is not an account-only profile.
+	for name, workspaceID := range map[string]string{
+		"workspace_id none": "none",
+		"no workspace_id":   "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := &config.Config{
+				Profile:      "P",
+				Host:         "https://ws.test",
+				AccountID:    "account",
+				WorkspaceID:  workspaceID,
+				ClientID:     "id",
+				ClientSecret: "secret",
+			}
+			creds, _, err := profileCredentials(cfg)
+			require.NoError(t, err)
+			assert.Equal(t, zb.Credentials{ClientID: "id", ClientSecret: "secret"}, creds)
+		})
+	}
+}
+
+func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
+	for name, workspaceID := range map[string]string{
+		"workspace_id none": "none",
+		"no workspace_id":   "",
+		"real workspace_id": "1234",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := &config.Config{
+				Profile:      "ACCOUNT",
+				Host:         "https://accounts.example.test",
+				AccountID:    "account",
+				WorkspaceID:  workspaceID,
+				ClientID:     "id",
+				ClientSecret: "secret",
+			}
+			_, _, err := profileCredentials(cfg)
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "error %v has no exit code", err)
+			assert.Equal(t, zb.ExitConfig, exitErr.Code)
+			assert.ErrorContains(t, err, "profile ACCOUNT is for the account console, not a workspace")
+			assert.ErrorContains(t, err, "Pass --profile with a workspace profile")
+			assert.NotContains(t, err.Error(), "set workspace_id")
+		})
+	}
 }
 
 func TestIngestRejectsRepeatedInputFlagsBeforeAuth(t *testing.T) {

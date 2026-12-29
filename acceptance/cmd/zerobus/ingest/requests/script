@@ -1,0 +1,12 @@
+sethome "./home"
+envsubst < "./home/.databrickscfg.tmpl" > "./home/.databrickscfg"
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+
+# The fake server has no Zerobus endpoint, so the write fails with exit 17 after
+# the CLI dialed the endpoint.
+title "a run reaches the Zerobus endpoint, though the host metadata has an account_id and no workspace_id"
+trace musterr $CLI zerobus ingest main.default.events --records '{"id": 1}' --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "the only request to the workspace host is the table token request"
+trace print_requests.py --get

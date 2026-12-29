@@ -12,10 +12,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/diag"
+	envlib "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -140,14 +145,19 @@ Exit codes:
   0   all records written
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
-      valid (not https, no numeric workspace ID first, or for another workspace
-      than the profile's workspace_id)
+      valid (not https, or no numeric workspace ID first); the profile can't
+      be loaded, is for the account console, or is a service principal profile
+      with no host (and DATABRICKS_HOST is not set); --target or --environment
+      is set, or the command runs in a bundle directory without --profile
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
-  13  Zerobus reports that the service principal may not write to the table;
-      the command stops and does not send later batches
-  14  the table does not exist (after the token was issued); the command stops
-      and does not send later batches
+  12  the service principal's client ID or secret was rejected; the command
+      stops and does not send later batches
+  13  the token request was denied (no grant on the table, or no such table),
+      or Zerobus rejected the request for the table; the command stops and
+      does not send later batches
+  14  Zerobus reports that the table does not exist (rare: after a token was
+      issued); the command stops and does not send later batches
   15  invalid input found before sending (parse error, unknown extension or
       --format, size or UTF-8 pre-check) stops the command with no records
       written; a batch rejected by the server for its records was not written,
@@ -159,13 +169,15 @@ Exit codes:
       and does not send later batches. A service failure may or may not have
       written that batch, while a token failure was not sent
 
+Exit code 12 means no batch was confirmed written.
+
 Examples:
 
   databricks zerobus ingest main.default.events --records '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
   databricks zerobus ingest main.default.events --path events.jsonl -p SERVICE_PRINCIPAL
   cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRINCIPAL`
 	cmd.Args = cobra.ExactArgs(1)
-	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
 		if path.repeated {
 			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--path is given more than once. Pass one file with --path, or join the records into one file")))
 		}
@@ -178,7 +190,7 @@ Examples:
 		if path.value == "-" {
 			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--path takes a file path. To read records from stdin, omit --path")))
 		}
-		return root.MustWorkspaceClient(cmd, args)
+		return withExitStatus(resolveClient(cmd))
 	}
 	cmd.Flags().Var(&path, "path", "Read records from this file")
 	cmd.Flags().Var(&records, "records", "Records as an inline JSON object, array, or JSON Lines")
@@ -188,6 +200,71 @@ Examples:
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return withExitStatus(run(cmd, args, path.value, records.value, format.value))
 	}
+}
+
+// resolveClient loads the profile without authenticating it and without network
+// calls. root.MustWorkspaceClient authenticates first, so a user login or a wrong
+// service principal secret would fail there with a generic error, before run can
+// choose the exit code. The Zerobus token is minted in run, where a rejected secret
+// gets exit 12.
+func resolveClient(cmd *cobra.Command) error {
+	ctx := logdiag.InitContext(cmd.Context())
+	cmd.SetContext(ctx)
+
+	cfg := &config.Config{}
+	profileFlag := cmd.Flag("profile")
+	hasProfileFlag := profileFlag != nil && profileFlag.Value.String() != ""
+	if hasProfileFlag {
+		cfg.Profile = profileFlag.Value.String()
+		// As in root: an explicit profile wins over auth variables in the environment.
+		cfg.Loaders = databrickscfg.ProfileAuthLoaders
+	} else {
+		auth.NormalizeDatabricksConfigFromEnv(ctx, cfg)
+	}
+	root.ResolveDefaultProfile(ctx, cfg)
+
+	for _, name := range []string{"target", "environment"} {
+		if flag := cmd.Flag(name); flag != nil && flag.Value.String() != "" {
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("--%s is not supported: databricks zerobus ingest doesn't use bundle targets. Remove the flag", name))
+		}
+	}
+	if !hasProfileFlag {
+		// An invalid DATABRICKS_BUNDLE_ROOT is a configuration error. Name the
+		// variable, so the user doesn't read it as a bundle in the directory.
+		if _, diags := bundle.TryGetRoot(ctx); diags.HasError() {
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("%s. Fix %s to point to a bundle directory, or unset it", diags[0].Summary, env.RootVariable))
+		}
+	}
+	// Other commands in a bundle directory use the bundle's workspace; refuse so
+	// ingest doesn't silently use another one.
+	if !hasProfileFlag && bundle.TryLoad(ctx) != nil {
+		return zb.WithExit(zb.ExitConfig, errors.New("databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, even if DATABRICKS_CONFIG_PROFILE is set, or run it outside the bundle directory"))
+	}
+	if logdiag.HasError(ctx) {
+		return root.ErrAlreadyPrinted
+	}
+
+	if rt := httptransport.FromContext(ctx); rt != nil {
+		cfg.HTTPTransport = rt
+	}
+	envlib.ApplyIsolated(ctx, cfg)
+	httptransport.RetryReads(cfg)
+	// Ingest takes the workspace ID from zerobus_endpoint, so it needs no host
+	// metadata. Skipping the fetch saves a request.
+	cfg.HostMetadataResolver = func(context.Context, string) (*config.HostMetadata, error) {
+		return nil, nil
+	}
+	// EnsureResolved only loads and validates the config. A workspace client would
+	// also mint a workspace OAuth token that ingest never uses.
+	if err := cfg.EnsureResolved(); err != nil {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. Check the profile with `databricks auth profiles`, fix it in ~/.databrickscfg, or unset conflicting DATABRICKS_* variables", err))
+	}
+	// Root's error path adds the account console note when the context has a
+	// workspace client. Ingest calls no workspace API, so the client holds only
+	// the config.
+	ctx = cmdctx.SetConfigUsed(cmdctx.SetWorkspaceClient(ctx, &databricks.WorkspaceClient{Config: cfg}), cfg)
+	cmd.SetContext(ctx)
+	return nil
 }
 
 // withExitStatus gives err the exit code that the zerobus package chose, so the
@@ -201,19 +278,19 @@ func withExitStatus(err error) error {
 
 func run(cmd *cobra.Command, args []string, path, records, format string) error {
 	ctx := cmd.Context()
-	w := cmdctx.WorkspaceClient(ctx)
+	cfg := cmdctx.WorkspaceClient(ctx).Config
 	table := args[0]
 	if err := zb.ValidateTable(table); err != nil {
 		return zb.WithExit(zb.ExitInvalidInput, err)
 	}
 
-	creds, credentialsSource, err := profileCredentials(w)
+	creds, credentialsSource, err := profileCredentials(cfg)
 	if err != nil {
 		return err
 	}
 
-	endpoint := profileValue(ctx, w.Config, "zerobus_endpoint")
-	profile := w.Config.Profile
+	endpoint := profileValue(ctx, cfg, "zerobus_endpoint")
+	profile := cfg.Profile
 	if endpoint == "" {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the profile %s has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it. Find the workspace ID and region at %s", profile, endpointDocsURL))
 	}
@@ -229,9 +306,6 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	workspaceID, ok := zb.WorkspaceIDFromEndpoint(endpoint)
 	if !ok {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s does not start with a numeric workspace ID. Set zerobus_endpoint in the profile %s to https://<workspace-id>.zerobus.<region>.<cloud domain>", endpoint, profile))
-	}
-	if w.Config.WorkspaceID != "" && workspaceID != w.Config.WorkspaceID {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s is for workspace %s, but the profile %s is for workspace %s. Set zerobus_endpoint in the profile %s to the endpoint for its workspace", endpoint, workspaceID, profile, w.Config.WorkspaceID, profile))
 	}
 
 	if err := validateInputFormat(path, format, cmd.Flags().Changed("format")); err != nil {
@@ -252,8 +326,8 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	}
 
 	start := time.Now()
-	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config)}
-	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
+	tokens := &zb.TokenSource{Host: cfg.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(cfg)}
+	batches, err := ingestUnary(ctx, endpoint, cfg.Host, tokens, rows, cfg.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
 	// A *zb.BatchesError does not unwrap to its causes, so it gets the hint only
@@ -282,11 +356,22 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 }
 
 // profileCredentials returns the service principal of the current OAuth M2M
-// profile, and where it came from. It refuses credentials set in environment
-// variables and profiles that are not OAuth M2M (exit 11): Zerobus needs a token
-// scoped to the table, and only the client-credentials grant can issue one today.
-func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, error) {
-	cfg := w.Config
+// profile, and where it came from. It refuses an account console profile or a
+// profile with no host (exit 10), credentials set in environment variables (exit
+// 11), and any other kind of profile, such as a user login from
+// `databricks auth login` (exit 11): Zerobus needs a token scoped to the table,
+// and only the client-credentials grant can issue one today.
+func profileCredentials(cfg *config.Config) (zb.Credentials, string, error) {
+	// An account console host serves no workspace, whatever workspace_id says.
+	// Root's error path adds a note that names the host.
+	if auth.IsClassicAccountHost(cfg.CanonicalHostName()) {
+		name := "the current configuration"
+		if cfg.Profile != "" {
+			name = "profile " + cfg.Profile
+		}
+		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
+			"%s is for the account console, not a workspace. Pass --profile with a workspace profile", name))
+	}
 	if cfg.ClientID != "" && cfg.ClientSecret != "" {
 		// Credentials from the environment are refused: the command reads the
 		// service principal from the profile, so a stray variable can't pick it.
@@ -309,6 +394,10 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 				"databricks zerobus ingest reads the service principal from a profile, but the environment sets %s. "+
 					"Unset %s, and pass a profile that has client_id and client_secret with --profile", strings.Join(fromEnv, " and "), pronoun))
 		}
+		if cfg.Host == "" {
+			return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
+				"profile %s has a client ID and secret, but no host. Add host = https://<workspace-url> to %s", cfg.Profile, cfg.Profile))
+		}
 		return zb.Credentials{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret}, "profile " + cfg.Profile, nil
 	}
 
@@ -316,15 +405,21 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 	if cfg.Profile != "" {
 		name = "profile " + cfg.Profile
 	}
+	// Only authentication sets the auth type that the message names. A profile is
+	// authenticated only here, when it is refused: for an M2M profile it would mint
+	// a workspace token that ingest never uses.
+	_ = cfg.GetTokenSource()
 	authType := cfg.AuthType
 	if authType == "" {
 		authType = "an unknown auth type"
 	}
-	example := "  [SERVICE_PRINCIPAL]\n  host             = " + cfg.Host + "\n"
-	if cfg.WorkspaceID != "" {
-		example += "  workspace_id     = " + cfg.WorkspaceID + "\n"
+	// An empty host would leave the example without a value, so it shows the placeholder.
+	host := cfg.Host
+	if host == "" {
+		host = "https://<workspace-url>"
 	}
-	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
+	example := "  [SERVICE_PRINCIPAL]\n  host             = " + host + "\n" +
+		"  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
 		"  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
 	return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 		"databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and %s uses %s. "+
