@@ -37,10 +37,10 @@ func (s *FakeWorkspace) TablesCreate(req Request) Response {
 		StorageLocation:  createRequest.StorageLocation,
 		Columns:          createRequest.Columns,
 		Properties:       createRequest.Properties,
-		TableId:          nextUUID(),
+		TableId:          s.nextUUID(),
 		MetastoreId:      TestMetastore.MetastoreId,
 		Owner:            s.CurrentUser().UserName,
-		CreatedAt:        nowMilli(),
+		CreatedAt:        s.nowMilli(),
 		CreatedBy:        s.CurrentUser().UserName,
 		UpdatedBy:        s.CurrentUser().UserName,
 	}
@@ -121,7 +121,7 @@ func (s *FakeWorkspace) TablesUpdate(req Request, fullName string) Response {
 	}
 
 	applyUpdatedFields(&table, updateRequest, fields)
-	table.UpdatedAt = nowMilli()
+	table.UpdatedAt = s.nowMilli()
 	table.UpdatedBy = s.CurrentUser().UserName
 
 	s.putTable(table)
@@ -139,6 +139,7 @@ func (s *FakeWorkspace) TablesDelete(fullName string) Response {
 	delete(s.Tables, key)
 	// UC drops a table's grants with it, so a recreated table starts with none.
 	delete(s.Grants, grantsKey("table", table.FullName))
+	s.changeMetadata("table", table.FullName, "", false)
 	return Response{}
 }
 

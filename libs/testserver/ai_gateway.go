@@ -112,7 +112,7 @@ func (s *FakeWorkspace) SkillsCreate(req Request) Response {
 	skill := catalog.Skill{
 		Name:           "skills/" + key,
 		Comment:        input.Comment,
-		CreateTime:     nowTime(),
+		CreateTime:     nowTime(s),
 		CreatedBy:      user,
 		UpdatedBy:      user,
 		EffectiveOwner: user,
@@ -160,7 +160,7 @@ func (s *FakeWorkspace) SkillsFinalize(name string) Response {
 
 	skill.BundleName = metadata.Name
 	skill.Description = metadata.Description
-	skill.FinalizeTime = nowTime()
+	skill.FinalizeTime = nowTime(s)
 	skill.UpdateTime = skill.FinalizeTime
 	skill.UpdatedBy = s.CurrentUser().UserName
 	s.Skills[name] = skill

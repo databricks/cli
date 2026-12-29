@@ -8,7 +8,7 @@
 === Plan migrates the terraform state in memory and plans the new ACL
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 create apps.reference_app
 
 update secret_scopes.foo.permissions

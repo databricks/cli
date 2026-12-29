@@ -83,8 +83,11 @@ func ValueEquals(policyValue, value any) bool {
 // element does not mean value equals the element's value. The policy language's
 // log-delivery aliases are translated, and indexed rules take precedence over wildcards.
 // https://docs.databricks.com/aws/en/admin/clusters/policy-definition
+//
+// Unlike PolicyValueType, a DATA_SECURITY_MODE_AUTO default does not supply the mode the
+// backend picked for it: config-remote-sync, which uses this, keeps such a mode.
 func (d Definition) IsPolicyValue(path *structpath.PathNode, value any, applyDefaults bool) bool {
-	_, ok := d.PolicyValueType(path, value, applyDefaults)
+	_, ok := d.element(path, applyDefaults).policyValueType(attributeOf(path), value, applyDefaults, false)
 	return ok
 }
 
@@ -94,26 +97,83 @@ const (
 	ValueTypeDefault = "default"
 )
 
-// PolicyValueType is IsPolicyValue that also says which kind of element determines the
-// value: ValueTypeFixed or ValueTypeDefault.
+// PolicyValueType is IsPolicyValue for the plan, which also says which kind of element
+// determines the value: ValueTypeFixed or ValueTypeDefault. Any mode the backend picks for
+// DATA_SECURITY_MODE_AUTO counts as the policy's.
 func (d Definition) PolicyValueType(path *structpath.PathNode, value any, applyDefaults bool) (string, bool) {
+	return d.element(path, applyDefaults).policyValueType(attributeOf(path), value, applyDefaults, true)
+}
+
+// ConflictsWithFixedValue reports whether the attribute at path has a fixed element whose
+// value is not value. The backend rejects such a value on a new cluster, but changing a
+// policy does not rewrite existing job settings, so a job can keep a value an earlier version
+// of the policy fixed.
+func (d Definition) ConflictsWithFixedValue(path *structpath.PathNode, value any, applyDefaults bool) bool {
+	element := d.element(path, applyDefaults)
+	return element.Type == "fixed" && !attributeValueEquals(attributeOf(path), element.Value, value, true)
+}
+
+// IsDataSecurityModeAlias reports whether a cluster reporting the access mode reported has
+// the mode configured, which the backend stores under another name: DATA_SECURITY_MODE_STANDARD
+// as USER_ISOLATION, DATA_SECURITY_MODE_DEDICATED as SINGLE_USER, and, when auto is set,
+// DATA_SECURITY_MODE_AUTO as either.
+// https://docs.databricks.com/api/workspace/clusters/create#data_security_mode
+func IsDataSecurityModeAlias(configured, reported string, auto bool) bool {
+	switch configured {
+	case "DATA_SECURITY_MODE_STANDARD":
+		return reported == "USER_ISOLATION"
+	case "DATA_SECURITY_MODE_DEDICATED":
+		return reported == "SINGLE_USER"
+	case "DATA_SECURITY_MODE_AUTO":
+		return auto && (reported == "SINGLE_USER" || reported == "USER_ISOLATION")
+	}
+	return false
+}
+
+// attributeValueEquals is ValueEquals that also matches a cluster's data_security_mode
+// against the alias the policy names.
+func attributeValueEquals(attribute string, policyValue, value any, auto bool) bool {
+	if ValueEquals(policyValue, value) {
+		return true
+	}
+	if attribute != "data_security_mode" {
+		return false
+	}
+	configured, _ := policyValue.(string)
+	reported, _ := value.(string)
+	return IsDataSecurityModeAlias(configured, reported, auto)
+}
+
+func attributeOf(path *structpath.PathNode) string {
+	indexed, _ := attributes(path)
+	return indexed
+}
+
+// ElementChanged reports whether d has another element for the attribute at path than
+// previous, an earlier definition of the same policy.
+func (d Definition) ElementChanged(path *structpath.PathNode, applyDefaults bool, previous Definition) bool {
+	return !reflect.DeepEqual(d.element(path, applyDefaults), previous.element(path, applyDefaults))
+}
+
+// element returns the element that applies to the attribute at path, or the zero Element.
+func (d Definition) element(path *structpath.PathNode, applyDefaults bool) Element {
 	indexed, wildcard := attributes(path)
 	if indexed == "cluster_log_conf.s3.region" {
-		return d["cluster_log_conf.region"].policyValueType(value, applyDefaults)
+		return d["cluster_log_conf.region"]
 	}
 	if storage, ok := strings.CutPrefix(indexed, "cluster_log_conf."); ok && strings.HasSuffix(storage, ".destination") {
 		storage = strings.ToUpper(strings.TrimSuffix(storage, ".destination"))
 		logType := d["cluster_log_conf.type"].EffectiveValue(applyDefaults)
 		if !ValueEquals(logType, storage) {
-			return "", false
+			return Element{}
 		}
-		return d["cluster_log_conf.path"].policyValueType(value, applyDefaults)
+		return d["cluster_log_conf.path"]
 	}
 	element, ok := d[indexed]
 	if !ok {
 		element = d[wildcard]
 	}
-	return element.policyValueType(value, applyDefaults)
+	return element
 }
 
 // ResolvesSparkVersion reports whether the policy supplies a spark_version such as
@@ -133,12 +193,12 @@ func (d Definition) ResolvesSparkVersion(applyDefaults bool) (string, bool) {
 	return ValueTypeDefault, true
 }
 
-func (e Element) policyValueType(value any, applyDefaults bool) (string, bool) {
+func (e Element) policyValueType(attribute string, value any, applyDefaults, auto bool) (string, bool) {
 	if e.Type == "fixed" {
 		return ValueTypeFixed, true
 	}
 	expected := e.EffectiveValue(applyDefaults)
-	if expected != nil && ValueEquals(expected, value) {
+	if expected != nil && attributeValueEquals(attribute, expected, value, auto) {
 		return ValueTypeDefault, true
 	}
 	return "", false

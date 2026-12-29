@@ -1,0 +1,19 @@
+# Resource keys with characters that the path syntax quotes. Plans and state files
+# write them unquoted (resources.jobs.daily job) and read them back.
+bundle:
+  name: resource-key-special-chars
+
+resources:
+  jobs:
+    "daily job":
+      name: space
+    "a'b":
+      name: single-quote
+    'a"b':
+      name: double-quote
+    "x]":
+      name: close-bracket
+    "a,b":
+      name: comma
+    "ünï":
+      name: unicode

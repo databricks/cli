@@ -1,21 +1,27 @@
 
 === with --no-wait, the command starts the operation and gets it once, still running
 
->>> [CLI] environments update-workspace-base-environment workspace-base-environments/env-nowait "Renamed env" --no-wait
+>>> MSYS_NO_PATHCONV=1 [CLI] environments update-workspace-base-environment \
+    workspace-base-environments/env-nowait "Renamed env" --filepath /Workspace/new.yml \
+    --no-wait
 {
   "done": false,
   "metadata": {
     "@type": "type.googleapis.com/databricks.environments.v1.WorkspaceBaseEnvironmentOperationMetadata"
   },
-  "name": "operations/op-nowait"
+  "name": "operations/env-nowait"
 }
 
 === without --no-wait, the command waits for the operation and prints the environment
 
->>> [CLI] environments update-workspace-base-environment workspace-base-environments/env-wait "Renamed env"
+>>> MSYS_NO_PATHCONV=1 [CLI] environments update-workspace-base-environment \
+    workspace-base-environments/env-wait "Renamed env" --filepath /Workspace/new.yml
 {
+  "base_environment_type": "CPU",
   "display_name": "Renamed env",
-  "name": "workspace-base-environments/env-wait"
+  "filepath": "/Workspace/new.yml",
+  "name": "workspace-base-environments/env-wait",
+  "status": "CREATED"
 }
 
 === Recorded requests
@@ -25,21 +31,27 @@
   "method": "PATCH",
   "path": "/api/environments/v1/workspace-base-environments/env-nowait",
   "body": {
-    "display_name": "Renamed env"
+    "display_name": "Renamed env",
+    "filepath": "/Workspace/new.yml"
   }
 }
 {
   "method": "GET",
-  "path": "/api/environments/v1/operations/op-nowait"
+  "path": "/api/environments/v1/operations/env-nowait"
 }
 {
   "method": "PATCH",
   "path": "/api/environments/v1/workspace-base-environments/env-wait",
   "body": {
-    "display_name": "Renamed env"
+    "display_name": "Renamed env",
+    "filepath": "/Workspace/new.yml"
   }
 }
 {
   "method": "GET",
-  "path": "/api/environments/v1/operations/op-wait"
+  "path": "/api/environments/v1/operations/env-wait"
+}
+{
+  "method": "GET",
+  "path": "/api/environments/v1/operations/env-wait"
 }

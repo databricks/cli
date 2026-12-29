@@ -8,7 +8,7 @@
 === Summary migrates the terraform state in memory and plans it
 
 >>> [CLI] bundle summary
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Name: test-bundle-[UNIQUE_NAME]
 Target: default
 Workspace:
@@ -27,7 +27,7 @@ Resources:
 === Deploy migrates to direct, creates the app and adds its service principal to the job permissions
 
 >>> [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Migrated 2 resources to direct deployment engine.

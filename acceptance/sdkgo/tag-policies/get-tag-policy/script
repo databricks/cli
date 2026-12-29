@@ -1,0 +1,8 @@
+$CLI tag-policies create-tag-policy --json "$POLICY" > LOG.policy
+rm -f "$OUT_REQUESTS"
+
+trace $CLI tag-policies get-tag-policy region
+trace musterr $CLI tag-policies get-tag-policy Region
+
+title "Recorded requests"
+trace print_requests.py --get //tag-policies

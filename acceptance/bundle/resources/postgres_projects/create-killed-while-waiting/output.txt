@@ -23,41 +23,26 @@ Exit code: [KILLED]
   }
 }
 
-=== Badness: nothing records the project, so the next deploy creates it again and fails
+=== The next deploy finds the project recorded, so it creates nothing
 
 >>> [CLI] bundle plan
-create postgres_projects.my_project
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
-Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
-
->>> musterr [CLI] bundle deploy --force-lock
+>>> [CLI] bundle deploy --force-lock
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: cannot create resources.postgres_projects.my_project: A project with this resource name already exists in the workspace. (400 BAD_REQUEST)
-
-Endpoint: POST [DATABRICKS_URL]/api/2.0/postgres/projects?project_id=test-pg-proj
-HTTP Status: 400 Bad Request
-API error_code: BAD_REQUEST
-API message: A project with this resource name already exists in the workspace.
-
 Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //postgres/projects
-{
-  "method": "POST",
-  "path": "/api/2.0/postgres/projects",
-  "q": {
-    "project_id": "test-pg-proj"
-  },
-  "body": {
-    "spec": {
-      "display_name": "Test Postgres Project",
-      "pg_version": 16
-    }
-  }
-}
 
 >>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Destroy: 0 deleted
+Destroy: 1 deleted

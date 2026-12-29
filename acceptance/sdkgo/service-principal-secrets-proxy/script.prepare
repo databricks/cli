@@ -1,0 +1,6 @@
+$CLI service-principals-v2 create --json '{"displayName": "reports"}' > LOG.sp
+SP=$(jq -r .id LOG.sp)
+add_repl "$SP" SP_ID
+$CLI service-principal-secrets-proxy create "$SP" --json '{
+  "lifetime": "3600s", "scopes": ["sql"]
+}' > LOG.secret

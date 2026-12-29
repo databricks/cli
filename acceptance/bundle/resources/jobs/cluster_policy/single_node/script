@@ -1,0 +1,44 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+# Masks the policy ID, which plan JSON prints in reason_details.
+read_id.py my_policy > LOG.policy_id
+
+title "Settings the backend derives from is_single_node are not drift at any cluster-spec location"
+trace $CLI bundle plan
+
+# Only the cluster fields under test are printed: a whole plan entry also holds skips that
+# differ per cloud, such as aws_attributes.
+title "They are set_by_policy: the backend adds them because the spec has a policy"
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_conf|custom_tags")))'
+
+title "A second deploy does not update the job, and the plan stays clean"
+trace $CLI bundle deploy
+trace $CLI bundle plan
+
+title "Still drift: a declared spark_conf key and tag, and single-node settings on a job cluster without a policy"
+job_id=$(read_id.py my_job)
+edit_resource.py jobs $job_id <<'EOF'
+for task in r["tasks"]:
+    if task["task_key"] == "task_cluster":
+        task["new_cluster"]["spark_conf"]["spark.sql.shuffle.partitions"] = "16"
+        task["new_cluster"]["custom_tags"]["team"] = "ml"
+for cluster in r["job_clusters"]:
+    if cluster["job_cluster_key"] == "no_policy":
+        cluster["new_cluster"]["num_workers"] = 0
+        cluster["new_cluster"]["spark_conf"] = {"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"}
+        cluster["new_cluster"]["custom_tags"] = {"ResourceClass": "SingleNode"}
+EOF
+trace $CLI bundle plan
+
+title "config-remote-sync writes back the out-of-band edits, not the single-node settings the policy brings"
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$job_id" | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

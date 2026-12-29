@@ -2,7 +2,7 @@
 === Deploy with bundle.engine: direct and an empty terraform state — migrate (0 resources)
 
 >>> [CLI] bundle deploy 2>&1 | contains.py 'Migrated 0 resources to direct deployment engine.'
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 0 resources to direct deployment engine.

@@ -61,6 +61,9 @@ var (
 	DebugSandbox     bool
 )
 
+// InvariantCoverage is the dir TestInvariant writes its field-op coverage to, "" for none.
+var InvariantCoverage string
+
 // In order to debug CLI running under acceptance test, search for TestInprocessMode and update
 // the test name there, e.g. "bundle/variables/empty".
 // Then install your breakpoints and click "debug test" near TestInprocessMode in VSCODE.
@@ -83,6 +86,7 @@ func init() {
 	flag.BoolVar(&NoRepl, "norepl", false, "Do not apply any replacements (for debugging)")
 	flag.BoolVar(&Tail, "tail", false, "Log output of script in real time. Use with -v to see the logs: -tail -v")
 	flag.BoolVar(&Forcerun, "forcerun", false, "Force running the specified tests, ignore all reasons to skip")
+	flag.StringVar(&InvariantCoverage, "invariantcoverage", "", "Write the field operations TestInvariant's plans apply to fields.tsv and summary.txt in this dir; plans before every deploy")
 	flag.BoolVar(&LogRequests, "logrequests", false, "Log request and responses from testserver")
 	flag.BoolVar(&LogConfig, "logconfig", false, "Log merged for each test case")
 	flag.StringVar(&UseVersion, "useversion", "", "Download previously released version of CLI and use it to run the tests")
@@ -848,6 +852,22 @@ func runTest(t *testing.T,
 		t.Log("no fault runs: the test renders a terminal with ptytest")
 		return
 	}
+	runFaultRuns(t, config, clean, faultCount, runParallel, func(t *testing.T, fault *testserver.RequestFault) *internal.FaultRun {
+		// The fault runs' coverage goes to a throwaway directory: in the clean run's directory it
+		// would count the error paths of faults, and without one a CLI built with -cover warns
+		// "GOCOVERDIR not set" into the output.
+		faultCoverDir := ""
+		if coverDir != "" {
+			faultCoverDir = t.TempDir()
+		}
+		return runTestOnce(t, dir, variant, faultCoverDir, faultRepls.Clone(), config, customEnv, envFilters, sharedProxyURL, runCtx, fixtures, fault)
+	})
+}
+
+// runFaultRuns runs the fault runs of a test that passed its clean run, as subtests fault_1,
+// fault_2, ...: faultCount of them (-1 for all), drawn from the requests of clean. run runs the
+// test once with the fault and returns its request faults. TestAccept and TestInvariant share it.
+func runFaultRuns(t *testing.T, config internal.TestConfig, clean *internal.FaultRun, faultCount int, parallel bool, run func(t *testing.T, fault *testserver.RequestFault) *internal.FaultRun) {
 	faults, err := internal.DrawFaults(t, config, clean, faultCount)
 	if errors.Is(err, internal.ErrNoFaults) {
 		t.Log(err)
@@ -856,7 +876,7 @@ func runTest(t *testing.T,
 	require.NoError(t, err)
 	for i, fault := range faults {
 		t.Run(fmt.Sprintf("fault_%d", i+1), func(t *testing.T) {
-			if runParallel {
+			if parallel {
 				t.Parallel()
 			}
 			// With -fault, the only fault run is fault_1. Naming it leaves out the test dirs nested in
@@ -864,15 +884,8 @@ func runTest(t *testing.T,
 			rerun := t.Name()[:strings.LastIndex(t.Name(), "/")] + "/fault_1"
 			t.Logf("Failing %s #%d with %s. Rerun: go test ./acceptance -run %s -fault %s",
 				fault.Request, fault.Occurrence, fault.Kind, shellQuote(exactRunPattern(rerun)), shellQuote(internal.FormatFault(fault)))
-			// The fault runs' coverage goes to a throwaway directory: in the clean run's directory it
-			// would count the error paths of faults, and without one a CLI built with -cover warns
-			// "GOCOVERDIR not set" into the output.
-			faultCoverDir := ""
-			if coverDir != "" {
-				faultCoverDir = t.TempDir()
-			}
-			run := runTestOnce(t, dir, variant, faultCoverDir, faultRepls.Clone(), config, customEnv, envFilters, sharedProxyURL, runCtx, fixtures, &fault)
-			if !t.Failed() && run.Fired() == nil {
+			result := run(t, &fault)
+			if !t.Failed() && result.Fired() == nil {
 				// A rerun with -fault must reproduce the fault, or it passes without testing it.
 				if internal.FaultFlag != "" {
 					t.Error("The fault matched no request: -fault names no request of this test, or the test made other requests than in the run that printed it")

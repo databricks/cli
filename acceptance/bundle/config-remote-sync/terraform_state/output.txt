@@ -6,7 +6,7 @@
 === config-remote-sync migrates the terraform state in memory and detects the remote change
 
 >>> [CLI] bundle config-remote-sync
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.test_job
@@ -22,7 +22,7 @@ Resource: resources.jobs.test_job
 === Saving writes the remote change into the config
 
 >>> [CLI] bundle config-remote-sync --save
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.test_job
@@ -47,7 +47,7 @@ resources:
 === Cleanup
 
 >>> [CLI] bundle destroy --auto-approve
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 The following resources will be deleted:
   delete resources.jobs.test_job
 

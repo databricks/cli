@@ -1,0 +1,163 @@
+
+=== the most recent update with a graph is used, after updates without one
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID]
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+
+Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
+
+Graph of pipeline [PIPELINE_ID] in update update-2:
+Name                        Type               Private  Reads from
+main.finance.daily_revenue  table              no       main.sales.daily_revenue
+main.sales.customer_ltv     materialized view  no       main.sales.customers, orders_enriched
+main.sales.customers        streaming table    no       main.sales.customers_raw
+main.sales.customers_raw    streaming table    no       -
+main.sales.daily_revenue    materialized view  no       orders_enriched
+main.sales.orders_archive   materialized view  no       -
+main.sales.orders_clean     streaming table    no       main.sales.orders_archive, main.sales.orders_raw
+main.sales.orders_raw       streaming table    no       -
+main.sales.returns          unknown            no       -
+orders_enriched             view               yes      main.sales.customers, main.sales.orders_clean
+orders_events               kafka sink         -        main.sales.orders_clean
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-4/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-2/graph/elements"
+}
+
+=== json output names the chosen and skipped updates; warnings stay on stderr
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --output json > LOG.fallback.json 2> LOG.fallback.stderr
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+
+Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
+
+json.update_id = "update-2";
+json.skipped_updates[0].update_id = "update-4";
+json.skipped_updates[0].reason = "GRAPH_NOT_READY";
+json.skipped_updates[1].update_id = "update-3";
+json.skipped_updates[1].reason = "GRAPH_NOT_READY";
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-4/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-2/graph/elements"
+}
+
+=== --last-run skips dry runs
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --last-run | contains.py "in update update-2:" > LOG.last-run
+Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
+
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-2/graph/elements"
+}
+
+=== the graph of a given update; only text output reads the update for the dry run mark
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-1 | contains.py "in update update-1:" > LOG.explicit-update
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-1/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-1"
+}
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-1 --output json | gron.py | grep '^json.update_id'
+json.update_id = "update-1";
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-1/graph/elements"
+}
+
+=== elements are read from every page; the flow between two datasets is on the second
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] far_target --update-id update-paged --output json | jq -c '{nodes: [.nodes[] | {name, depth}], edges}'
+{"nodes":[{"name":"far_target","depth":0},{"name":"far_source","depth":-1}],"edges":[{"source":"far_source","target":"far_target","target_kind":"dataset","flow":"far_target"}]}
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-paged/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-paged/graph/elements",
+  "q": {
+    "page_token": "1000"
+  }
+}
+
+=== invalid flags fail before any request
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] --update-id=
+Error: --update-id must not be empty
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] --last-run --update-id update-1
+Error: if any flags in the group [last-run update-id] are set none of the others can be; [last-run update-id] were all set
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] --list
+Error: --list needs a SELECTOR; without one, the pipeline is shown as a table
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] orders_clean --list --output json
+Error: --list only applies to text output
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] --var foo=bar
+Error: --var needs a pipeline of the project; pass its KEY instead of a PIPELINE_ID
+
+=== a disabled API fails at once instead of trying older updates
+
+>>> musterr [CLI] experimental pipelines graph [DISABLED_PIPELINE_ID]
+Error: the pipeline graph API is not enabled for this workspace (Private Preview): API is disabled
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[DISABLED_PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[DISABLED_PIPELINE_ID]/updates/update-4/graph/elements"
+}

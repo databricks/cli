@@ -39,6 +39,9 @@ type ServerOptions struct {
 	MaxClients int
 	// Delay before shutting down the server when there are no active connections
 	ShutdownDelay time.Duration
+	// ServerTimeout is the maximum lifetime the job was submitted with. Recorded in metadata.json
+	// only: the Jobs run timeout enforces it.
+	ServerTimeout time.Duration
 	// The cluster ID that the client started this server on (required for Driver Proxy connections)
 	ClusterID string
 	// SessionID is the unique identifier for the session (cluster ID for dedicated clusters, connection name for serverless).
@@ -123,6 +126,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		AcceleratorPoolID:       acceleratorPoolID,
 		AcceleratorPoolRecorded: acceleratorPoolRecorded,
 		JobRunID:                jobRunID,
+		MaxClients:              opts.MaxClients,
+		ShutdownDelay:           opts.ShutdownDelay,
+		ServerTimeout:           opts.ServerTimeout,
+		LifecycleRecorded:       true,
 	}
 	err = workspace.SaveWorkspaceMetadata(ctx, client, wsHome, opts.Version, opts.SessionID, metadata)
 	if err != nil {

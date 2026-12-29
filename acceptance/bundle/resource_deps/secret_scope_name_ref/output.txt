@@ -1,0 +1,40 @@
+
+>>> [CLI] bundle validate -o json | jq '.resources.secret_scopes'
+{
+  "scope": {
+    "name": "${resources.jobs.foo.name}-scope"
+  }
+}
+
+>>> plan_filter.py resources.secret_scopes.scope < out.plan.json
+{
+  "action": "create",
+  "new_state": {
+    "value": {
+      "scope": "${resources.jobs.foo.name}-scope"
+    }
+  }
+}
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.bar
+Created jobs.foo
+Created secret_scopes.scope
+Files: 2 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --sort //jobs/create //secrets/scopes | jq '{path, name: (.body.name // .body.scope)}'
+{
+  "path": "/api/2.0/secrets/scopes/create",
+  "name": "${resources.jobs.foo.name}-scope"
+}
+{
+  "path": "/api/2.2/jobs/create",
+  "name": "my-job"
+}
+{
+  "path": "/api/2.2/jobs/create",
+  "name": "my-job-bar"
+}

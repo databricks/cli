@@ -4,7 +4,7 @@
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate
 
 >>> [CLI] bundle plan
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> print_requests.py --get //api/2.1/unity-catalog/schemas | jq '.headers["User-Agent"][0]' | contains.py '!tf-provider'
@@ -15,7 +15,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === A resources.json with a lower serial does not win: the terraform state still migrates
 
 >>> [CLI] bundle plan
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A resources.json with a higher serial wins: the direct state is authoritative, no migration

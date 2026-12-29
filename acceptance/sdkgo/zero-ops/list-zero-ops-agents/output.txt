@@ -1,0 +1,89 @@
+
+>>> [CLI] zero-ops list-zero-ops-agents
+[
+  {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "create_time": "[TIMESTAMP]",
+    "display_name": "daily",
+    "name": "agents/daily",
+    "run_as": {
+      "user_name": "[USERNAME]"
+    },
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "create_time": "[TIMESTAMP]",
+    "display_name": "weekly",
+    "name": "agents/weekly",
+    "run_as": {
+      "user_name": "[USERNAME]"
+    },
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] zero-ops list-zero-ops-agents --page-size 1 -o json
+[
+  {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "create_time": "[TIMESTAMP]",
+    "display_name": "daily",
+    "name": "agents/daily",
+    "run_as": {
+      "user_name": "[USERNAME]"
+    },
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "create_time": "[TIMESTAMP]",
+    "display_name": "weekly",
+    "name": "agents/weekly",
+    "run_as": {
+      "user_name": "[USERNAME]"
+    },
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> musterr [CLI] zero-ops list-zero-ops-agents --page-size -1
+Error: Invalid page_size
+
+=== Recorded requests
+
+>>> print_requests.py --get //zero-ops
+{
+  "method": "GET",
+  "path": "/api/zero-ops/v1/agents"
+}
+{
+  "method": "GET",
+  "path": "/api/zero-ops/v1/agents",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/zero-ops/v1/agents",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/zero-ops/v1/agents",
+  "q": {
+    "page_size": "-1"
+  }
+}

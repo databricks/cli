@@ -1,0 +1,47 @@
+[
+  {
+    "name": "primary",
+    "is_default_for_provider": true
+  },
+  {
+    "name": "secondary",
+    "is_default_for_provider": false
+  }
+]
+
+>>> [CLI] git-credentials delete "[CREDENTIAL_ID]" --principal-id [USERID]
+[
+  {
+    "name": "secondary",
+    "is_default_for_provider": true
+  }
+]
+
+>>> musterr [CLI] git-credentials delete "[CREDENTIAL_ID]" --principal-id [USERID]
+Error: Git credential [CREDENTIAL_ID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //git-credentials
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]",
+  "q": {
+    "principal_id": "[USERID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]",
+  "q": {
+    "principal_id": "[USERID]"
+  }
+}

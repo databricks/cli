@@ -1,0 +1,2 @@
+# The check is in the CLI, not in databricks-bundles: one wheel is enough.
+EnvMatrix.PYDAB_VERSION = ["current"]

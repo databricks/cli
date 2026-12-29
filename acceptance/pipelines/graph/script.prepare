@@ -1,0 +1,9 @@
+# The fake server only records graphs of a pipeline it knows.
+PIPELINE_ID=$($CLI pipelines create --json '{"name": "graph-test"}' 2> LOG.create | jq -r .pipeline_id)
+add_repl $PIPELINE_ID PIPELINE_ID
+
+# record_graph UPDATE_ID JSON [PIPELINE_ID] records JSON (inline, or @FILE) as
+# the graph of the update, as the pipeline does when the update finishes.
+record_graph() {
+    MSYS_NO_PATHCONV=1 $CLI api post "/__testserver/pipelines/${3:-$PIPELINE_ID}/updates/$1/graph" --json "$2" >> LOG.record_graph
+}

@@ -1,0 +1,136 @@
+
+>>> [CLI] queries create --json "{"query": {
+  "display_name": "Order count",
+  "query_text": "SELECT count(*) AS orders FROM orders",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+  "catalog": "main", "schema": "sales",
+  "run_as_mode": "VIEWER", "tags": ["daily", "sales"]
+}}"
+{
+  "catalog": "main",
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Order count",
+  "id": "[UUID][0]",
+  "last_modifier_user_name": "[USERNAME]",
+  "lifecycle_state": "ACTIVE",
+  "owner_user_name": "[USERNAME]",
+  "query_text": "SELECT count(*) AS orders FROM orders",
+  "run_as_mode": "VIEWER",
+  "schema": "sales",
+  "tags": [
+    "daily",
+    "sales"
+  ],
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+=== a duplicate name
+
+>>> musterr [CLI] queries create --json "{"query": {
+  "display_name": "Order count",
+  "query_text": "SELECT count(*) AS orders FROM orders",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+  "catalog": "main", "schema": "sales",
+  "run_as_mode": "VIEWER", "tags": ["daily", "sales"]
+}}"
+Error: Display name "Order count" already exists.
+
+>>> [CLI] queries create --auto-resolve-display-name --json "{"query": {
+  "display_name": "Order count",
+  "query_text": "SELECT count(*) AS orders FROM orders",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+  "catalog": "main", "schema": "sales",
+  "run_as_mode": "VIEWER", "tags": ["daily", "sales"]
+}}"
+{
+  "catalog": "main",
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Order count (1)",
+  "id": "[UUID][1]",
+  "last_modifier_user_name": "[USERNAME]",
+  "lifecycle_state": "ACTIVE",
+  "owner_user_name": "[USERNAME]",
+  "query_text": "SELECT count(*) AS orders FROM orders",
+  "run_as_mode": "VIEWER",
+  "schema": "sales",
+  "tags": [
+    "daily",
+    "sales"
+  ],
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+=== missing query text
+
+>>> musterr [CLI] queries create --json '{"query": {"display_name": "Empty"}}'
+Error: A query requires a display name and query text.
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/queries
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/queries",
+  "body": {
+    "query": {
+      "catalog": "main",
+      "display_name": "Order count",
+      "query_text": "SELECT count(*) AS orders FROM orders",
+      "run_as_mode": "VIEWER",
+      "schema": "sales",
+      "tags": [
+        "daily",
+        "sales"
+      ],
+      "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/queries",
+  "body": {
+    "query": {
+      "catalog": "main",
+      "display_name": "Order count",
+      "query_text": "SELECT count(*) AS orders FROM orders",
+      "run_as_mode": "VIEWER",
+      "schema": "sales",
+      "tags": [
+        "daily",
+        "sales"
+      ],
+      "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/queries",
+  "body": {
+    "auto_resolve_display_name": true,
+    "query": {
+      "catalog": "main",
+      "display_name": "Order count",
+      "query_text": "SELECT count(*) AS orders FROM orders",
+      "run_as_mode": "VIEWER",
+      "schema": "sales",
+      "tags": [
+        "daily",
+        "sales"
+      ],
+      "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/queries",
+  "body": {
+    "query": {
+      "display_name": "Empty"
+    }
+  }
+}

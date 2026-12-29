@@ -75,7 +75,7 @@ func (r *ResourceDatabaseCatalog) recoverFailedCreate(ctx context.Context, name 
 			return &foundDatabaseCatalog{catalog: dbCatalog, createdAt: createdAt}, nil
 		},
 		createTime:    func(found *foundDatabaseCatalog) (time.Time, bool) { return unixMilliTime(found.createdAt) },
-		alreadyExists: isAlreadyExists,
+		alreadyExists: IsAlreadyExists,
 		// The creator is not checked yet, unlike for postgres catalogs: a cloud test has not
 		// confirmed that the Unity Catalog catalog names the deployer for database catalogs.
 		createdBy: nil,

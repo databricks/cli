@@ -1,0 +1,10 @@
+create_credential --principal-id 1000012345
+create_secondary_credential
+
+$CLI git-credentials list -o json | credential_default_fields
+trace $CLI git-credentials delete "$ID" --principal-id 1000012345
+$CLI git-credentials list -o json | credential_default_fields
+trace musterr $CLI git-credentials delete "$ID" --principal-id 1000012345
+
+title "Recorded requests"
+trace print_requests.py --get //git-credentials

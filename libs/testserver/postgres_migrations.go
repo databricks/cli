@@ -34,7 +34,7 @@ func createPostgresMigration(req Request) any {
 		}
 		m.EffectiveTargetDatabase = cmp.Or(m.TargetDatabase, m.SourceDatabase)
 	}
-	now := nowTime()
+	now := nowTime(req.Workspace)
 	migration := postgres.Migration{
 		Name:             name,
 		SourceConnection: input.SourceConnection,
@@ -68,12 +68,12 @@ func assessPostgresMigration(req Request) any {
 	name := strings.TrimSuffix(postgresName(req), "/assess")
 	migration, ok := s.PostgresMigrations[name]
 	if !ok {
-		return postgresNotFoundResponse("migration")
+		return postgresNotFoundResponse(req.Workspace, "migration")
 	}
 
-	now := nowTime()
+	now := nowTime(req.Workspace)
 	assessment := postgres.Assessment{
-		Name:         name + "/assessments/" + nextUUID(),
+		Name:         name + "/assessments/" + req.Workspace.nextUUID(),
 		CreateTime:   now,
 		CompleteTime: now,
 		State:        postgres.AssessmentStateAssessmentStateReady,
@@ -101,7 +101,7 @@ func listPostgresAssessments(req Request) any {
 
 	parent := strings.TrimSuffix(postgresName(req), "/assessments")
 	if _, ok := s.PostgresMigrations[parent]; !ok {
-		return postgresNotFoundResponse("migration")
+		return postgresNotFoundResponse(req.Workspace, "migration")
 	}
 	items := listChildren(s.PostgresAssessments, parent+"/assessments/")
 	slices.SortFunc(items, func(a, b postgres.Assessment) int {

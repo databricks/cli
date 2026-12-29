@@ -1,0 +1,13 @@
+create_model
+create_webhook
+$CLI model-registry create-webhook --model-name forecast --json '{
+    "events": ["COMMENT_CREATED"],
+    "http_url_spec": {"url": "https://hooks.example.test/comments"}
+}' > LOG.comments
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry list-webhooks --max-results 1
+trace $CLI model-registry list-webhooks --model-name forecast
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

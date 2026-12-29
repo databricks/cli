@@ -7,7 +7,7 @@
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -q
 Warn: migration to direct: secret_scopes.foo: name differs between config ("test-scope-[UNIQUE_NAME]-renamed") and terraform state ("test-scope-[UNIQUE_NAME]"); this resource will be recreated.
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 recreate secret_scopes.foo
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
@@ -16,7 +16,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle deploy
 Warn: migration to direct: secret_scopes.foo: name differs between config ("test-scope-[UNIQUE_NAME]-renamed") and terraform state ("test-scope-[UNIQUE_NAME]"); this resource will be recreated.
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Migrated 1 resource to direct deployment engine.

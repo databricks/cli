@@ -12,13 +12,13 @@
 === Plan runs on the direct engine (state migrated in memory), so the direct-only resource is planned
 
 >>> [CLI] bundle plan
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 create instance_pools.pool
 
 Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json | nostamp | gron.py | grep instance_pools
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 json.plan.resources.instance_pools.pool.action = "create";
 json.plan.resources.instance_pools.pool.new_state.value.idle_instance_autotermination_minutes = 60;
 json.plan.resources.instance_pools.pool.new_state.value.instance_pool_name = "My Pool";
@@ -36,7 +36,7 @@ ID                   Type  Language  Path
 === Deploy commits the migration and creates the direct-only resource
 
 >>> [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 1 resource to direct deployment engine.

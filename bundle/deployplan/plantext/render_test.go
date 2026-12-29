@@ -1071,12 +1071,26 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 				"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},
 			},
 		},
+		// Both kinds of state-only change: one the workspace already has, and a dropped
+		// lifecycle.started.
+		"resources.apps.a": {
+			Action:    deployplan.Update,
+			StateOnly: true,
+			Changes: deployplan.Changes{
+				"description":       {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet, Old: "old", New: "new", Remote: "new"},
+				"lifecycle.started": {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonStartedOmitted, Old: true},
+			},
+		},
 	}}
 
 	lines, err := planLines(plan, SkippedFields)
 
 	require.NoError(t, err)
-	assert.Equal(t, `<bold>update</> <bold>jobs.etl</>
+	assert.Equal(t, `<faint>update apps.a</> <gray>(state only)</>
+<faint>    description:</> <faint>"old" → "new"</> <gray>(state only: remote_already_set)</>
+<faint>    lifecycle.started:</> <faint>true</> <gray>(state only: started_omitted)</>
+
+<bold>update</> <bold>jobs.etl</>
   <yellow>~</> <faint>description:</> "a"<faint> → </>"b"
 <faint>    email_notifications:</> <gray>(remote: </><faint>{}</><gray>, skipped: empty)</>
 <faint>    name:</> <faint>"old" → "new"</> <gray>(skipped: remote_already_set)</>

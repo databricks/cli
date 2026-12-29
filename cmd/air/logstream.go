@@ -58,14 +58,28 @@ const waitingForComputeStatus = "Waiting for accelerator compute capacity to bec
 // pending when AIR does not provide a current status message.
 const waitingForWorkloadStatus = "Waiting for the latest workload status..."
 
-// normalizeStatusMessage returns the payload of a "STATUS:<payload>" message,
-// normalized for display (trailing "." stripped, "..." suffix added), or "" for
-// any other type or an empty/absent message.
 func normalizeStatusMessage(raw string) string {
+	headline, details := normalizeStatusMessageParts(raw)
+	return joinStatusMessage(headline, details, " ")
+}
+
+// A line break separates the backend's opaque details from the headline.
+func normalizeStatusMessageParts(raw string) (string, string) {
 	messageType, payload, ok := strings.Cut(raw, ":")
 	if !ok || !strings.EqualFold(strings.TrimSpace(messageType), statusMessageType) {
-		return ""
+		return "", ""
 	}
+	// Split before stripping control characters: stripControl drops the line break too.
+	headline, details, _ := strings.Cut(payload, "\n")
+	headline = normalizeStatusHeadline(headline)
+	// Do not promote detail text to a status when its headline is missing.
+	if headline == "" {
+		return "", ""
+	}
+	return headline, normalizeStatusDetails(details)
+}
+
+func normalizeStatusHeadline(payload string) string {
 	// The text reaches a terminal: drop escape sequences and control characters.
 	payload = strings.TrimSpace(stripControl(payload))
 	payload = strings.TrimRight(payload, ".")
@@ -77,6 +91,23 @@ func normalizeStatusMessage(raw string) string {
 		return waitingForComputeStatus
 	}
 	return payload + "..."
+}
+
+// normalizeStatusDetails strips each detail line like the headline, since details reach a
+// terminal too. Only the line breaks between detail lines survive.
+func normalizeStatusDetails(details string) string {
+	lines := strings.Split(details, "\n")
+	for i, line := range lines {
+		lines[i] = stripControl(line)
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+func joinStatusMessage(headline, details, separator string) string {
+	if details == "" {
+		return headline
+	}
+	return headline + separator + details
 }
 
 // retryCheckInterval is the wait between status/log polls. A var so tests can
@@ -479,7 +510,8 @@ type bricklensStreamer struct {
 	// log byte reaches stdout.
 	onFirstLog func()
 	// updateSpinner, when set, refreshes the waiting-spinner text each poll.
-	updateSpinner func(string)
+	updateSpinner    func(string)
+	multilineSpinner bool
 	// summary tracks whether the last emitted lines are an execution summary,
 	// from any attempt; tailComplete limits the rule to single-attempt runs.
 	// summarySeenAt is when that summary ended the stream.
@@ -606,41 +638,59 @@ func (st *bricklensStreamer) summaryIsFromAttempt(attempt int) bool {
 	return true
 }
 
+// Details need their own row to stay visible on narrow terminals.
+func layoutWaitingSpinnerText(headline, details string) string {
+	return joinStatusMessage(headline, details, "\n")
+}
+
 // waitingSpinnerText returns the waiting-spinner text: the server-set STATUS
 // message if present, else a neutral message for a run or task that appears
 // pending, else the default "waiting for run to start".
 func (st *bricklensStreamer) waitingSpinnerText() string {
-	if msg := st.serverStatusMessage(); msg != "" {
-		return msg
+	headline, details := st.serverStatusMessage()
+	if headline == "" {
+		if st.status.appearsPending() {
+			headline = waitingForWorkloadStatus
+		} else {
+			headline = fmt.Sprintf("Waiting for run to start (node %d)...", st.req.node)
+		}
 	}
-	if st.status.appearsPending() {
-		return waitingForWorkloadStatus
+	if st.multilineSpinner {
+		return layoutWaitingSpinnerText(headline, details)
 	}
-	return fmt.Sprintf("Waiting for run to start (node %d)...", st.req.node)
+	return joinStatusMessage(headline, details, " ")
 }
 
-// serverStatusMessage returns the run's server-set STATUS message (normalized for
-// display), or "" if unavailable. The message lives on the latest task run's
+// serverStatusMessage returns the run's server-set STATUS headline and details,
+// or empty strings if unavailable. The message lives on the latest task run's
 // output, re-resolved each call so a retry's new task run is picked up.
-// Best-effort: any fetch failure logs at debug and returns "".
-func (st *bricklensStreamer) serverStatusMessage() string {
+// Best-effort: any fetch failure logs at debug and returns empty strings.
+func (st *bricklensStreamer) serverStatusMessage() (string, string) {
 	run, err := st.w.Jobs.GetRun(st.ctx, jobs.GetRunRequest{RunId: st.req.runID})
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	msg, _ := runStatusMessage(st.ctx, st.w, run)
-	return msg
+	headline, details, _ := runStatusMessageParts(st.ctx, st.w, run)
+	return headline, details
 }
 
 // runStatusMessage returns run's server-set STATUS message (normalized for display), or "" if it
 // has none. The message lives on the latest task run's output, so a retry's new task run is
 // picked up.
 func runStatusMessage(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) (string, error) {
+	headline, details, err := runStatusMessageParts(ctx, w, run)
+	return joinStatusMessage(headline, details, " "), err
+}
+
+// runStatusMessageParts is runStatusMessage with the headline and details kept apart, for
+// displays that give the details their own row.
+func runStatusMessageParts(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) (string, string, error) {
 	out, err := latestTaskOutput(ctx, w, run.Tasks)
 	if err != nil || out == nil {
-		return "", err
+		return "", "", err
 	}
-	return normalizeStatusMessage(out.StatusMessage), nil
+	headline, details := normalizeStatusMessageParts(out.StatusMessage)
+	return headline, details, nil
 }
 
 // logWaitingStatus prints a waiting status as a plain stderr line, for terminals
@@ -695,6 +745,8 @@ func (st *bricklensStreamer) run() (bool, error) {
 		// instead; the caller only calls updateSpinner when the text changes.
 		if cmdio.GetInteractiveMode(st.ctx) == cmdio.InteractiveModeNone {
 			st.updateSpinner = st.logWaitingStatus
+		} else {
+			st.multilineSpinner = true
 		}
 	}
 

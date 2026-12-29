@@ -40,7 +40,7 @@ func (s *FakeWorkspace) ModelProviderServicesCreate(req Request) Response {
 	ms.UpdatedBy = s.CurrentUser().UserName
 	ms.EffectiveOwner = s.CurrentUser().UserName
 	ms.MetastoreId = TestMetastore.MetastoreId
-	ms.CreateTime = sdktime.New(time.Unix(0, nowNano()).UTC())
+	ms.CreateTime = sdktime.New(time.Unix(0, s.nowNano()).UTC())
 
 	s.ModelProviderServices[key] = ms
 	return Response{

@@ -142,9 +142,15 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 
 // waitCreated waits for the create operation of a branch that a create request returned.
 func (r *ResourcePostgresBranch) waitCreated(ctx context.Context, req postgres.CreateBranchRequest, config *PostgresBranchState, waiter postgres.CreateBranchOperationInterface) (*PostgresBranchRemote, error) {
+	// Recorded before the wait when the bundle chose the id, so a deploy that fails or is killed
+	// during it leaves the resource tracked; otherwise the backend assigns the id, and there is
+	// nothing to record until the operation returns it.
+	if req.BranchId != "" {
+		Progress(ctx, req.Parent+"/branches/"+req.BranchId, config, "waiting for its create operation")
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.BranchId, req.Parent+"/branches/"+req.BranchId, config, err)
+		return nil, err
 	}
 	return makePostgresBranchRemote(result), nil
 }
@@ -199,8 +205,8 @@ func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name st
 
 // useRecoveredBranch returns the branch recoverFailedCreate found, once it is READY.
 //
-// The wait is inline rather than in WaitAfterCreate, like the wait for the create operation on the
-// success path: a WaitAfterCreate would read every created branch once more. Once the branch is
+// The wait is inline, like the wait for the create operation on the success path, rather than a
+// Status, which would make the framework read every created branch once more. Once the branch is
 // known to be ours, it is returned even when the wait ends early, so that state records it and the
 // next deploy does not fail with ALREADY_EXISTS.
 func (r *ResourcePostgresBranch) useRecoveredBranch(ctx context.Context, branch *postgres.Branch, createErr error) (*PostgresBranchRemote, error) {

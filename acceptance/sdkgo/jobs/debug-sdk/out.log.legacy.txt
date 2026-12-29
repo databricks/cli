@@ -3,5 +3,6 @@ create: Using the legacy Go SDK for jobs commands
 delete: Using the legacy Go SDK for jobs commands
 delete-run: Using the legacy Go SDK for jobs commands
 export-run: Using the legacy Go SDK for jobs commands
+list: Using the legacy Go SDK for jobs commands
 reset: Using the legacy Go SDK for jobs commands
 update: Using the legacy Go SDK for jobs commands

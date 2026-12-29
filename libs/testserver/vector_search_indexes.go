@@ -96,9 +96,8 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 		PrimaryKey:            createReq.PrimaryKey,
 		DeltaSyncIndexSpec:    remapDeltaSyncSpec(createReq.DeltaSyncIndexSpec),
 		DirectAccessIndexSpec: createReq.DirectAccessIndexSpec,
-		Status: &vectorsearch.VectorIndexStatus{
-			Ready: true,
-		},
+		// Ready from the first read after the create (see MapGetSettled).
+		Status:       &vectorsearch.VectorIndexStatus{},
 		EndpointUuid: endpoint.Id,
 		rows:         make(map[string]map[string]any),
 		pages:        make(map[string]vectorsearch.QueryVectorIndexResponse),

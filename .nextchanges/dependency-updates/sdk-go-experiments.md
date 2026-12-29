@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/experiments` v0.18.0 for `experiments` commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#9391](https://github.com/databricks/cli/pull/9391), [#9585](https://github.com/databricks/cli/pull/9585))

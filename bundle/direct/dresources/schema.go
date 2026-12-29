@@ -78,7 +78,7 @@ func (r *ResourceSchema) DoCreate(ctx context.Context, config *SchemaState) (str
 				return r.client.Schemas.GetByFullName(ctx, fullName)
 			},
 			createTime:    func(found *catalog.SchemaInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
+			alreadyExists: IsAlreadyExists,
 			createdBy:     func(found *catalog.SchemaInfo) string { return found.CreatedBy },
 			use:           useFound[catalog.SchemaInfo],
 			create:        repeatCreate(create),

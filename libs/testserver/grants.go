@@ -179,12 +179,13 @@ func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string
 		})
 	}
 
+	sortIfRecorded(s, assignments, func(a catalog.PrivilegeAssignment) string { return a.Principal })
 	s.Grants[key] = assignments
 
 	if securableType == "schema" {
 		schema, ok := s.Schemas[fullName]
 		if ok {
-			schema.UpdatedAt = nowMilli()
+			schema.UpdatedAt = s.nowMilli()
 			schema.UpdatedBy = s.CurrentUser().UserName
 			s.Schemas[fullName] = schema
 		}

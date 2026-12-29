@@ -1,0 +1,26 @@
+
+=== a secret belongs to one principal
+
+>>> musterr [CLI] service-principal-secrets-proxy delete "[OTHER_SP_ID]" "[UUID]"
+Error: Secret not found.
+
+>>> [CLI] service-principal-secrets-proxy delete "[SP_ID]" "[UUID]"
+
+>>> musterr [CLI] service-principal-secrets-proxy delete "[SP_ID]" "[UUID]"
+Error: Secret not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //credentials/secrets
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/servicePrincipals/[OTHER_SP_ID]/credentials/secrets/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/servicePrincipals/[SP_ID]/credentials/secrets/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/servicePrincipals/[SP_ID]/credentials/secrets/[UUID]"
+}

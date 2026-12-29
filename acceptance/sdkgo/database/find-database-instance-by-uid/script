@@ -1,0 +1,11 @@
+INSTANCE_UID=$(gron.py LOG.instance | grep '^json.uid = ' | cut -d'"' -f2)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database find-database-instance-by-uid --uid "$INSTANCE_UID"
+
+title "A missing instance"
+trace musterr $CLI database find-database-instance-by-uid \
+    --uid 00000000-0000-0000-0000-000000000000
+
+title "Recorded requests"
+trace print_requests.py --get //database

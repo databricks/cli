@@ -56,7 +56,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		Options:      createRequest.Options,
 		Properties:   createRequest.Properties,
 		FullName:     createRequest.Name,
-		CreatedAt:    nowMilli(),
+		CreatedAt:    s.nowMilli(),
 		CreatedBy:    s.CurrentUser().UserName,
 		UpdatedBy:    s.CurrentUser().UserName,
 		MetastoreId:  TestMetastore.MetastoreId,
@@ -141,11 +141,12 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 		// Delete the old entry and create with new name
 		delete(s.Catalogs, name)
 		s.moveGrants("catalog", name, updateRequest.NewName)
+		s.changeMetadata("catalog", name, updateRequest.NewName, true)
 		s.moveCatalogChildren(name, updateRequest.NewName)
 		name = updateRequest.NewName
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 	existing.EffectivePredictiveOptimizationFlag = catalogPredictiveOptimization(existing)
 
@@ -242,7 +243,9 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	delete(s.Catalogs, name)
 	delete(s.CatalogConfigs, name)
 	delete(s.Grants, grantsKey("catalog", name))
-	if req.URL.Query().Get("force") == "true" {
+	force := req.URL.Query().Get("force") == "true"
+	s.changeMetadata("catalog", name, "", force)
+	if force {
 		for key, schema := range s.Schemas {
 			if strings.EqualFold(schema.CatalogName, name) {
 				delete(s.Schemas, key)

@@ -1,5 +1,6 @@
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
 
 # Experiment and detection run IDs come from the same numeric sequence.
 [[Repls]]

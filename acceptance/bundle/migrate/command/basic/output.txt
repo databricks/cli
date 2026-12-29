@@ -4,6 +4,7 @@ Error: This command migrates the existing Terraform state file (terraform.tfstat
 
 New bundles use the direct engine automatically, no migration is needed.
 
+
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate -t dev
 
 >>> [CLI] bundle deployment migrate 2>&1 | contains.py 'Migrated 3 resources'

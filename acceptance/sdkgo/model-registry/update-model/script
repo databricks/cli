@@ -1,0 +1,15 @@
+create_version
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry update-model forecast --description "Weekly demand"
+trace musterr $CLI model-registry update-model forecast
+trace musterr $CLI model-registry update-model --json \
+    '{"name": "forecast", "description": ""}'
+trace musterr $CLI model-registry update-model missing --description "Weekly demand"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
+
+trace $CLI model-registry get-model forecast \
+    | jq '.registered_model_databricks.description'
+rm -f "$OUT_REQUESTS"

@@ -79,8 +79,11 @@ func DisableRetries(cfg *httpclient.ClientConfig) {
 // RetryReads: nil if RetryReads wrapped none and picks the default per request. It is for clients
 // that build a transport of their own when the config sets none.
 func ConfiguredTransport(rt http.RoundTripper) http.RoundTripper {
-	if r, ok := rt.(*readRetrier); ok {
-		return r.base
+	switch t := rt.(type) {
+	case *readRetrier:
+		return ConfiguredTransport(t.base)
+	case *resourceKeyTransport:
+		return ConfiguredTransport(t.base)
 	}
 	return rt
 }

@@ -1,0 +1,36 @@
+create_clean_room cr
+
+trace $CLI clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "author_collaborator_alias": "author",
+        "runner_collaborator_alias": "runner"
+    }
+}'
+
+trace $CLI clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "clean_room_name": "cr",
+        "author_scope": "ANY_AUTHOR",
+        "runner_collaborator_alias": "author"
+    }
+}'
+
+title "A rule cannot select an author and a scope together"
+trace musterr $CLI clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "author_collaborator_alias": "author",
+        "author_scope": "ANY_AUTHOR",
+        "runner_collaborator_alias": "runner"
+    }
+}'
+
+title "An unknown author scope"
+trace musterr $CLI clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "author_scope": "SOME_OTHER_SCOPE",
+        "runner_collaborator_alias": "runner"
+    }
+}'
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

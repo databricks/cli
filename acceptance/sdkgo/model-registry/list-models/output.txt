@@ -1,0 +1,50 @@
+
+>>> [CLI] model-registry list-models --max-results 1
+[
+  {
+    "name": "churn"
+  },
+  {
+    "description": "Daily demand",
+    "latest_versions": [
+      {
+        "current_stage": "None",
+        "name": "forecast",
+        "source": "dbfs:/runs/first",
+        "status": "READY",
+        "version": "1"
+      }
+    ],
+    "name": "forecast"
+  }
+]
+
+>>> [CLI] model-registry list-models --limit 1 -o json
+[
+  {
+    "name": "churn"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/registered-models/list",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/registered-models/list",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/registered-models/list"
+}
