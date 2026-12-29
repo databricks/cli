@@ -93,6 +93,10 @@ github.com/databricks/sdk-go/files v0.18.0 h1:S1FLq8Ayi+PFjN0KGbCNPuyKqJI+0O1BmI
 github.com/databricks/sdk-go/files v0.18.0/go.mod h1:qZwjI6t+FYaLtM84Orlnhb1mbQYwed/8IR5q5EY0ZxQ=
 github.com/databricks/sdk-go/jobs v0.28.0 h1:OXLef2LStehs+Dv5q3PC9jdhUOEPjiS1EMQnbBvmpFo=
 github.com/databricks/sdk-go/jobs v0.28.0/go.mod h1:jQkopS8ADIazmR9cX4om+/38QREZUzX2YumUoH6Tbco=
+github.com/databricks/sdk-go/knowledge v0.11.0 h1:aUAVv5kGKJPvaa/cLOXKo3g3Su0E8kFZ+z/N5f3Dr1c=
+github.com/databricks/sdk-go/knowledge v0.11.0/go.mod h1:siXwfixe+j7U1ysls/Eo6yVityuNsl3NVjGNR/nWslg=
+github.com/databricks/sdk-go/knowledgeassistants v0.12.0 h1:8XqTaCHpKrMa5cmaU1JjX7nLNPTiMZf67kg7uvF4Nfc=
+github.com/databricks/sdk-go/knowledgeassistants v0.12.0/go.mod h1:PwcGAK1ZY0V7qNclCOPZmftYV3nnvusdzaQ+HC/PALQ=
 github.com/databricks/sdk-go/lakeview v0.14.0 h1:u6F5LG3qt0k0xlY3H5cCtX23LNJUaTGaBo2Fijwv2hA=
 github.com/databricks/sdk-go/lakeview v0.14.0/go.mod h1:wQkZzO2iA3OwguOibY4xtDpyAXWnscALtSoLOjgXcNQ=
 github.com/databricks/sdk-go/marketplaces v0.13.0 h1:2zGH7JaMZ3K8W8vHN+lACqF/pCVu7sV2jpyPSJuqHZU=
@@ -119,6 +123,8 @@ github.com/databricks/sdk-go/sharing v0.17.0 h1:VH7EJcGpXAWLwiSNzm0YgqapD5jIi1oQ
 github.com/databricks/sdk-go/sharing v0.17.0/go.mod h1:RFk42BSO4SQmGbuAAN3i3kHQOy3jxU/AH9TveD/0RmY=
 github.com/databricks/sdk-go/statementexecution v0.15.0 h1:Qs/+K5biiOGedUl1bNkoJTrffJM+lhmgDjf2pALczPk=
 github.com/databricks/sdk-go/statementexecution v0.15.0/go.mod h1:o1w+oGQdmlHxk4YwrU5uvdvg7eGIG8HRlWs4/FYvta8=
+github.com/databricks/sdk-go/supervisoragents v0.13.0 h1:MajtaOQ/Q9F+s1jKh4hQCCwsHxDhkvzPKNLaxPKKtUk=
+github.com/databricks/sdk-go/supervisoragents v0.13.0/go.mod h1:qxZS0xpRIK0psEGQUKf5QnXZyE1R7m5GSRtkIOh5XFc=
 github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 h1:eGn6X8fXzEC5BDoF/raox9fDSN7OHJOu0o+jcGwBxiM=
 github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0/go.mod h1:LtD/nZIy20Q6xO2PhTcQ5aBYuktrh5P0IkL5EJFkgs8=
 github.com/databricks/sdk-go/uc/catalogs v0.13.0 h1:MayTbh8cXUfLB4JNTx6xyBkIa87CxKSyFLy4Vmj609k=
