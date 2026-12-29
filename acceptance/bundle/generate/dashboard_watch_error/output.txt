@@ -6,10 +6,11 @@ Created dashboards.test_dashboard
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> fault.py GET /api/2.0/workspace/get-status 404 0 1000 RESOURCE_DOES_NOT_EXIST
+>>> fault.py "GET /api/2.0/workspace/get-status" 404 0 1000 RESOURCE_DOES_NOT_EXIST
 
->>> fault.py GET /api/2.0/lakeview/dashboards/* 404 3 1 RESOURCE_DOES_NOT_EXIST
->>> musterr [CLI] bundle generate dashboard --resource test_dashboard --watch --force
+>>> fault.py "GET /api/2.0/lakeview/dashboards/*" 404 3 1 RESOURCE_DOES_NOT_EXIST
+
+>>> musterr [CLI] bundle generate dashboard --resource test_dashboard --watch --force 2>&1 | grep -E "^(>>> |Writing|Error)"
 Writing dashboard to dash.lvdash.json
 Error: Fault injected by test. (404 RESOURCE_DOES_NOT_EXIST)
 

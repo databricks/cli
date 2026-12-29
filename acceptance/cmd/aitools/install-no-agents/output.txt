@@ -1,7 +1,7 @@
 
 === no agent found: the run fails and the message suggests --path
 
->>> [CLI] aitools install
+>>> musterr [CLI] aitools install
 No supported coding agents found on PATH.
 
 Supported: Claude Code, Cursor, Codex CLI, OpenCode, GitHub Copilot, Antigravity, Pi, Gemini CLI, Goose, Kiro.
@@ -13,7 +13,7 @@ Exit code: 1
 
 === --skills-only: the --path command keeps --skills and --experimental, not --skills-only or --scope
 
->>> [CLI] aitools install --skills-only --skills databricks-test --scope project --experimental
+>>> musterr [CLI] aitools install --skills-only --skills databricks-test --scope project --experimental
 No supported coding agent config directories found.
 
 Supported: Claude Code, Cursor, Codex CLI, OpenCode, GitHub Copilot, Antigravity, Pi, Gemini CLI, Goose, Kiro.

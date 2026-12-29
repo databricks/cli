@@ -31,9 +31,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename the model: it is renamed in place, not recreated
 
->>> update_file.py databricks.yml name: mymodel name: mymodel2
+>>> update_file.py databricks.yml "name: mymodel" "name: mymodel2"
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | tee .databricks/plan.json | jq .plan | normalize_uc_payload.py created_at updated_at updated_by metastore_id browse_only effective_predictive_optimization_flag storage_location
 {
   "resources.registered_models.model1": {
     "depends_on": [
@@ -110,7 +110,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg .databricks/plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated registered_models.model1
 Files: 1 uploaded, 0 deleted
@@ -128,7 +128,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] registered-models get main.test-schema-[UNIQUE_NAME].mymodel2
+>>> [CLI] registered-models get "main.test-schema-[UNIQUE_NAME].mymodel2" | jq '{full_name, created_at}'
 {
   "full_name": "main.test-schema-[UNIQUE_NAME].mymodel2",
   "created_at": [MODEL_CREATED_AT]
@@ -136,9 +136,9 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === Rename the model and change its comment in one deploy: both go in one PATCH
 
->>> update_file.py databricks.yml name: mymodel2 name: mymodel3
+>>> update_file.py databricks.yml "name: mymodel2" "name: mymodel3"
 
->>> update_file.py databricks.yml comment: c1 comment: c2
+>>> update_file.py databricks.yml "comment: c1" "comment: c2"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -158,7 +158,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] registered-models get main.test-schema-[UNIQUE_NAME].mymodel3
+>>> [CLI] registered-models get "main.test-schema-[UNIQUE_NAME].mymodel3" | jq '{full_name, comment, created_at}'
 {
   "full_name": "main.test-schema-[UNIQUE_NAME].mymodel3",
   "comment": "c2",
@@ -169,7 +169,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-
 
->>> update_file.py databricks.yml comment: c2 comment: c3
+>>> update_file.py databricks.yml "comment: c2" "comment: c3"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -198,7 +198,7 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] registered-models get main.test-schema-renamed-[UNIQUE_NAME].mymodel3
+>>> [CLI] registered-models get "main.test-schema-renamed-[UNIQUE_NAME].mymodel3" | jq '{full_name, comment, created_at}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mymodel3",
   "comment": "c3",
@@ -207,7 +207,7 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 === The state tracks the new name and the plan is a no-op
 
->>> [CLI] bundle summary --output json
+>>> [CLI] bundle summary --output json | jq '.resources | map_values(map_values(.id))'
 {
   "registered_models": {
     "model1": "main.test-schema-renamed-[UNIQUE_NAME].mymodel3"

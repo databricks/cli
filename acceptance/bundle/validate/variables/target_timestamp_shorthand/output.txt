@@ -1,10 +1,10 @@
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | gron.py | grep '^json\.variables\.x\.'
 json.variables.x.default = "2020-01-02";
 json.variables.x.value = "2020-01-02";
 
 === environments
 
->>> [CLI] bundle validate -t dev -o json
+>>> withdir environments [CLI] bundle validate -t dev -o json | gron.py | grep '^json\.variables\.x\.'
 json.variables.x.default = "2020-01-02";
 json.variables.x.value = "2020-01-02";

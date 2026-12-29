@@ -1,0 +1,4 @@
+Badness = "A job key declared in YAML and again in Python fails with 'unexpected updated resources: [{jobs my_job}]', without a path or a location. Expected: the error two YAML files get, 'multiple resources or scripts have been defined with the same key: my_job', with the YAML and the Python location."
+
+# validate does not deploy.
+EnvMatrix.DMS = []

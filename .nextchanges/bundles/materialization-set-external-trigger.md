@@ -1,1 +1,0 @@
-* Recreate and recompute all members of a materialization set when adding or removing `external_trigger: {}` on an existing member, including sets deployed by older CLI versions. Deployments with `--auto-approve` recreate the set without prompting. ([#8985](https://github.com/databricks/cli/pull/8985))

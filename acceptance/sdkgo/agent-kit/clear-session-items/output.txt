@@ -1,0 +1,17 @@
+
+>>> [CLI] agent-kit clear-session-items "session-stores/support/sessions/chat"
+{}
+[]
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:clear",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items"
+}

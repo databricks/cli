@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //custom-llms
 {
   "method": "PATCH",
   "path": "/api/2.0/custom-llms/[UUID]",

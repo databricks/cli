@@ -1,7 +1,7 @@
 
 === create a catalog, with flags
 
->>> [CLI] catalogs create mycatalog --comment from flags --custom-max-retention-hours 240 --storage-root s3://bucket/root
+>>> [CLI] catalogs create mycatalog --comment "from flags" --custom-max-retention-hours 240 --storage-root s3://bucket/root
 {
   "catalog_type": "MANAGED_CATALOG",
   "comment": "from flags",
@@ -15,7 +15,7 @@
   },
   "full_name": "mycatalog",
   "isolation_mode": "OPEN",
-  "metastore_id": "[UUID][0]",
+  "metastore_id": "[UUID]",
   "name": "mycatalog",
   "owner": "[USERNAME]",
   "storage_root": "s3://bucket/root",
@@ -25,7 +25,7 @@
 
 === --json
 
->>> [CLI] catalogs create --json {"name": "fromjson", "comment": "from json", "options": {"o": "1"}, "properties": {"k": "v"}}
+>>> [CLI] catalogs create --json '{"name": "fromjson", "comment": "from json", "options": {"o": "1"}, "properties": {"k": "v"}}'
 {
   "catalog_type": "MANAGED_CATALOG",
   "comment": "from json",
@@ -38,7 +38,7 @@
   },
   "full_name": "fromjson",
   "isolation_mode": "OPEN",
-  "metastore_id": "[UUID][1]",
+  "metastore_id": "[UUID]",
   "name": "fromjson",
   "options": {
     "o": "1"
@@ -53,7 +53,7 @@
 
 === --json sets its keys over the flags
 
->>> [CLI] catalogs create --comment from flags --storage-root s3://bucket/root --json {"name": "both", "comment": "from json"}
+>>> [CLI] catalogs create --comment "from flags" --storage-root s3://bucket/root --json '{"name": "both", "comment": "from json"}'
 {
   "catalog_type": "MANAGED_CATALOG",
   "comment": "from json",
@@ -66,7 +66,7 @@
   },
   "full_name": "both",
   "isolation_mode": "OPEN",
-  "metastore_id": "[UUID][2]",
+  "metastore_id": "[UUID]",
   "name": "both",
   "owner": "[USERNAME]",
   "storage_root": "s3://bucket/root",
@@ -76,7 +76,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] catalogs create --json {"name": "unknown", "not_a_field": true}
+>>> [CLI] catalogs create --json '{"name": "unknown", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:22
 
@@ -91,7 +91,7 @@ Warning: unknown field: not_a_field
   },
   "full_name": "unknown",
   "isolation_mode": "OPEN",
-  "metastore_id": "[UUID][3]",
+  "metastore_id": "[UUID]",
   "name": "unknown",
   "owner": "[USERNAME]",
   "updated_at": [UNIX_TIME_MILLIS][3],

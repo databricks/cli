@@ -6,8 +6,9 @@ package permissions
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"accessmanagement/v1.AccessControlRequest": {Fields: map[string]*sdkgo.Field{
@@ -18,13 +19,9 @@ var climodMapping = sdkgo.Mapping{
 		}},
 		"accessmanagement/v1.SetObjectPermissionsRequest": {Fields: map[string]*sdkgo.Field{
 			"access_control_list": {Go: "AccessControlList", Type: "array", Items: "object", Ref: "accessmanagement/v1.AccessControlRequest"},
-			"request_object_id":   {Go: "RequestObjectId", Pointer: true, Type: "string"},
-			"request_object_type": {Go: "RequestObjectType", Pointer: true, Type: "string"},
 		}},
 		"accessmanagement/v1.UpdateObjectPermissionsRequest": {Fields: map[string]*sdkgo.Field{
 			"access_control_list": {Go: "AccessControlList", Type: "array", Items: "object", Ref: "accessmanagement/v1.AccessControlRequest"},
-			"request_object_id":   {Go: "RequestObjectId", Pointer: true, Type: "string"},
-			"request_object_type": {Go: "RequestObjectType", Pointer: true, Type: "string"},
 		}},
 	},
 	Enums: map[string]*sdkgo.Enum{

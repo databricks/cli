@@ -1,8 +1,10 @@
 
 === a response
 
+>>> [CLI] cluster-policies get a-policy -o json &> out.get.[SDK].txt
+
 === --json
 
->>> [CLI] cluster-policies create --json {"name": "libraries", "libraries": [{"maven": {"repo": "r"}}, {"pypi": {}}, {"cran": {}}]}
+>>> [CLI] cluster-policies create --json '{"name": "libraries", "libraries": [{"maven": {"repo": "r"}}, {"pypi": {}}, {"cran": {}}]}' > LOG.create
 
 === Recorded requests

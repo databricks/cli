@@ -1,0 +1,41 @@
+
+=== Outside the bundle, another identity creates an app with the name the bundle uses
+
+>>> as-test-sp [CLI] apps create "app-504-foreign" --no-compute --no-wait | jq '{name, creator}'
+{
+  "name": "app-504-foreign",
+  "creator": "[TEST_SP_APPLICATION_ID]"
+}
+
+=== Deploy fails: the name is taken
+
+>>> musterr [CLI] bundle deploy
+Bundle "app-504-foreign" path: /Workspace/Users/[USERNAME]/.bundle/app-504-foreign/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-504-foreign/default/files...
+Error: cannot create resources.apps.myapp: Failed to create app app-504-foreign. An app with the same name already exists. (409 ALREADY_EXISTS)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/apps?no_compute=true
+HTTP Status: 409 Conflict
+API error_code: ALREADY_EXISTS
+API message: Failed to create app app-504-foreign. An app with the same name already exists.
+
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+=== The same deploy, but its create request fails with a 504 that the backend did not apply: deploy still fails
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-504-foreign/default/files...
+Error: cannot create resources.apps.myapp: app app-504-foreign exists but was created by [TEST_SP_APPLICATION_ID], not by the deploying identity [USERNAME]: Fault injected by test. (504 DEADLINE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/apps?no_compute=true
+HTTP Status: 504 Gateway Timeout
+API error_code: DEADLINE_EXCEEDED
+API message: Fault injected by test.
+
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py --get --summary //api/2.0/apps
+POST /api/2.0/apps no_compute=true
+GET /api/2.0/apps/app-504-foreign

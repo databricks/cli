@@ -40,6 +40,7 @@ var requestObjectTypeToObjectType = map[string]string{
 	"database-instances":      "database-instances",
 	"database-projects":       "database-projects",
 	"alertsv2":                "alertv2",
+	"zero-ops-agents":         "zero-ops-agent",
 }
 
 // permissionsRequestObjectType returns the request object type that a permissions
@@ -89,6 +90,7 @@ func permissionsObjectType(requestObjectType, objectId string) string {
 var permissionLevelsByObjectType = map[string][]iam.PermissionLevel{
 	"cluster":        {"CAN_MANAGE", "CAN_RESTART", "CAN_ATTACH_TO", "CAN_VIEW"},
 	"cluster-policy": {"CAN_USE"},
+	"directory":      {"CAN_READ", "CAN_RUN", "CAN_EDIT", "CAN_MANAGE"},
 	"instance-pool":  {"CAN_MANAGE", "CAN_ATTACH_TO"},
 	"job":            {"CAN_VIEW", "CAN_MANAGE_RUN", "CAN_MANAGE", "IS_OWNER"},
 	"passwords":      {"CAN_USE"},
@@ -250,6 +252,12 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	// permissionsObjectMissing; permissionsParentExists covers types where only
 	// GET fails.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
+		if requestObjectType == "zero-ops-agents" {
+			return Response{
+				StatusCode: 403,
+				Body:       map[string]string{"error_code": "PERMISSION_DENIED", "message": "Cannot read agent permissions"},
+			}
+		}
 		return Response{
 			StatusCode: 404,
 			Body:       map[string]string{"message": fmt.Sprintf("%s %s not found.", requestObjectType, objectId)},
@@ -284,6 +292,9 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 // that fallback to keep their "empty ACL on miss" behavior.
 func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId string) bool {
 	switch requestObjectType {
+	case "zero-ops-agents":
+		_, exists := s.ZeroOpsAgents[objectId]
+		return exists
 	case "vector-search-endpoints":
 		for _, ep := range s.VectorSearchEndpoints {
 			if ep.Id == objectId {
@@ -455,11 +466,12 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 	return update, nil
 }
 
-// aclResponse converts an ACL entry of a request to the entry that the API returns.
-func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
+// aclResponse converts an ACL entry of a request to the entry that the API returns. Call
+// with s.mu held.
+func (s *FakeWorkspace) aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
 	display := acl.UserName
 	if display == "" {
-		display = acl.ServicePrincipalName
+		display = s.servicePrincipalDisplayName(acl.ServicePrincipalName)
 	}
 
 	response := iam.AccessControlResponse{
@@ -477,6 +489,20 @@ func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
 		}}
 	}
 	return response
+}
+
+// servicePrincipalDisplayName returns the display name of the service principal with the
+// given application ID: its app's service principal name, as dogfood shows it on a job
+// permission that a PUT or a PATCH sets (read 2026-12-18), or the application ID of one
+// that no app has. Other objects' permissions were not read and are assumed to show it
+// the same way. Call with s.mu held.
+func (s *FakeWorkspace) servicePrincipalDisplayName(applicationId string) string {
+	for _, app := range s.Apps {
+		if app.ServicePrincipalClientId == applicationId {
+			return app.ServicePrincipalName
+		}
+	}
+	return applicationId
 }
 
 func (s *FakeWorkspace) SetPermissions(req Request) any {
@@ -499,7 +525,7 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	// Replace the ACL with the request's.
 	existingPermissions.AccessControlList = nil
 	for _, acl := range update.request.AccessControlList {
-		upsertACL(&existingPermissions, aclResponse(acl))
+		upsertACL(&existingPermissions, s.aclResponse(acl))
 	}
 	addDefaultPermissions(&existingPermissions, requestObjectType)
 
@@ -638,6 +664,16 @@ func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.Ob
 			return &response
 		}
 	}
+
+	// Only a workspace admin can change the owner of a pipeline. Unlike the rule for jobs, this
+	// refuses the owner too, as the backend refused a pipeline's owner that isn't an admin. The
+	// primary identity is treated as an admin.
+	if update.requestObjectType == "pipelines" && isGuestToken(token) &&
+		aclOwner(permissions) != s.objectOwner(update.requestObjectType, update.objectId) {
+		response := apiError(403, permissionDeniedErrorCode,
+			"Only admins can change pipeline owners. Please contact your Databricks administrator")
+		return &response
+	}
 	return nil
 }
 
@@ -663,7 +699,7 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 		minOwners = 1
 	}
 	for _, acl := range update.request.AccessControlList {
-		upsertACL(&permissions, withInheritedPermissions(permissions, aclResponse(acl)))
+		upsertACL(&permissions, withInheritedPermissions(permissions, s.aclResponse(acl)))
 	}
 	// Dogfood lists a principal that a PATCH adds before the entries that are only
 	// inherited, such as a job's or a pipeline's admins (read 2026-12-17). An alert's
@@ -697,7 +733,7 @@ func (s *FakeWorkspace) creatorOwner(requestObjectType, objectId string) []iam.A
 	if _, err := uuid.Parse(creator); err == nil {
 		acl = iam.AccessControlRequest{ServicePrincipalName: creator, PermissionLevel: "IS_OWNER"}
 	}
-	return []iam.AccessControlResponse{aclResponse(acl)}
+	return []iam.AccessControlResponse{s.aclResponse(acl)}
 }
 
 // withInheritedPermissions adds to a PATCH's entry the permissions that its principal

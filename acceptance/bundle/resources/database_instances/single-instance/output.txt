@@ -27,7 +27,7 @@ Created database_instances.my_database
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] database get-database-instance test-db-instance-single-[UNIQUE_NAME]
+>>> [CLI] database get-database-instance "test-db-instance-single-[UNIQUE_NAME]" | database_instance_fields
 {
   "capacity": "CU_1",
   "creation_time": "[TIMESTAMP]",

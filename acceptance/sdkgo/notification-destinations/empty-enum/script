@@ -1,0 +1,8 @@
+# KD-14. Empty enum values can disappear from requests and responses.
+trace $CLI notification-destinations get empty -o json \
+    &> out.get.$DATABRICKS_CLI_GO_SDK.txt
+body='{"config":{"service_now":{"url":"https://now.test/task","table_scope":""}}}'
+trace $CLI notification-destinations create --json "$body" \
+    &> out.create.$DATABRICKS_CLI_GO_SDK.txt
+print_requests.py --get --oneline //notification-destinations \
+    > out.requests.$DATABRICKS_CLI_GO_SDK.txt

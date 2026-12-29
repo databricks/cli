@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate --var a=one -o json
+>>> [CLI] bundle validate --var a=one -o json | jq .variables
 {
   "a": {
     "default": "hello",

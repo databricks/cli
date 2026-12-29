@@ -7,6 +7,8 @@ stable_output_fields:
   # backend-assigned at creation and immutable; see the stable_output_fields doc
   # in config.go and ES-2202624.
   - field: name
+  # Assigned by the backend at creation and kept on update.
+  - field: create_time
 recreate_on_changes:
   # parent and role_id are immutable (together they form the hierarchical name).
   - field: parent

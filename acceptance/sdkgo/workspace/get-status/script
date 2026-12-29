@@ -1,0 +1,7 @@
+create_directory
+
+trace MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Shared/SDK tests"
+trace MSYS_NO_PATHCONV=1 musterr $CLI workspace get-status /Shared/missing
+
+title "Recorded requests"
+trace print_requests.py --get //workspace/

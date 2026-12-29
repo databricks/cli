@@ -7,7 +7,7 @@
   }
 }
 
->>> [CLI] account metastores create --json {"metastore_info": {"name": "metastore"}}
+>>> [CLI] account metastores create --json '{"metastore_info": {"name": "metastore"}}'
 {
   "metastore_info": {
     "metastore_id": "metastore-1",
@@ -24,3 +24,5 @@
 }
 
 === Recorded requests
+
+>>> print_requests.py --get //accounts/ //.well-known/databricks-config &> out.requests.[SDK].txt

@@ -1,0 +1,1 @@
+{"headers": {"User-Agent": ["cli/[CLI_VERSION] sdk-go-core/[SDK_GO_VERSION] sdk-go-notificationdestinations/[SDK_GO_VERSION] go/[GO_VERSION] os/[OS] cmd/notification-destinations_list cmd-exec-id/[UUID] interactive/none sdk-feature/pagination auth/pat"]}, "method": "GET", "path": "/api/2.0/notification-destinations"}

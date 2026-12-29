@@ -1,0 +1,12 @@
+$CLI recipients create buyer TOKEN --comment "Sales team" > LOG.buyer
+URL=$(jq -r .activation_url LOG.buyer)
+$CLI recipient-activation retrieve-token "${URL##*\?}" > LOG.profile
+$CLI recipients create partner OIDC_FEDERATION > LOG.partner
+rm -f "$OUT_REQUESTS"
+
+trace $CLI recipients rotate-token buyer 3600
+trace $CLI recipients rotate-token buyer --json '{"existing_token_expire_in_seconds":0}'
+trace musterr $CLI recipients rotate-token partner 0
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/recipients

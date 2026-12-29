@@ -1,7 +1,7 @@
 
 === a workspace without interactive sessions fails before any upload or secret scope
 
->>> [CLI] air ssh -f valid.yaml
+>>> musterr [CLI] air ssh -f valid.yaml
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: air ssh is not enabled for this workspace. It is an experimental feature; ask your Databricks account team about access
 

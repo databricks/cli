@@ -1,6 +1,0 @@
-
->>> [CLI] account access-control update-rule-set --json {"account_id": "other-456", "name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "rule_set": {"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "etag": "e1"}}
-{
-  "etag": "e2",
-  "name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default"
-}

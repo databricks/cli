@@ -10,6 +10,57 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMaterializedFeaturesDeleteKeepsOtherSetMembers(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "test-token")
+	w.MaterializationSets["set"] = ml.MaterializationSet{
+		MaterializationSetId: "set",
+		MaterializedFeatures: []ml.MaterializedFeature{
+			{
+				FeatureName:           "main.sales.amount",
+				MaterializedFeatureId: "amount",
+			},
+			{
+				FeatureName:           "main.sales.quantity",
+				MaterializedFeatureId: "quantity",
+			},
+		},
+	}
+
+	require.Zero(t, w.MaterializedFeaturesDelete("quantity").StatusCode)
+	missing := w.MaterializedFeaturesGet("quantity")
+	assert.Equal(t, http.StatusNotFound, missing.StatusCode)
+	assert.Equal(t, missing, w.MaterializedFeaturesDelete("quantity"))
+	assert.Zero(t, w.MaterializedFeaturesGet("amount").StatusCode)
+}
+
+func TestMaterializedFeaturesDeletePreservesPairOnTeardownFailure(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "test-token")
+	const name = "main.sales.teardown_fails"
+	w.MaterializationSets["set"] = ml.MaterializationSet{
+		MaterializationSetId: "set",
+		MaterializedFeatures: []ml.MaterializedFeature{
+			{
+				FeatureName:           name,
+				MaterializedFeatureId: "offline",
+			},
+			{
+				FeatureName:           name,
+				MaterializedFeatureId: "online",
+				IsOnline:              true,
+			},
+		},
+	}
+
+	response := w.MaterializedFeaturesDelete("offline")
+	assert.Equal(t, http.StatusInternalServerError, response.StatusCode)
+	body, ok := response.Body.(map[string]string)
+	require.True(t, ok)
+	assert.Equal(t, "INTERNAL_ERROR", body["error_code"])
+	assert.Contains(t, body["message"], "Failed to delete materialized feature 'offline'")
+	assert.Zero(t, w.MaterializedFeaturesGet("offline").StatusCode)
+	assert.Zero(t, w.MaterializedFeaturesGet("online").StatusCode)
+}
+
 func TestMaterializationSetRejectsExternalTriggerChangesBeforeRemovingMembers(t *testing.T) {
 	for _, test := range []struct {
 		name     string

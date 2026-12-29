@@ -1,7 +1,7 @@
 
 === a plain 404 with a pool id is not read as "view off"
 
->>> [CLI] air pools get pool-8xh100-alpha -o json
+>>> musterr [CLI] air pools get pool-8xh100-alpha -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

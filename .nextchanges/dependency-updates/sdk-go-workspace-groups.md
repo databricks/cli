@@ -1,1 +1,0 @@
-* Add `github.com/databricks/sdk-go/clusters` v0.15.0, `lakeview` v0.13.0, `notificationdestinations` v0.12.0, `settings` v0.12.0, `sharing` v0.16.0, `statementexecution` v0.14.0 and `uc/resourcequotas` v0.11.0, used with `DATABRICKS_CLI_GO_SDK=modular`. ([#8865](https://github.com/databricks/cli/pull/8865), [#9241](https://github.com/databricks/cli/pull/9241))

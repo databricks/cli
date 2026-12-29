@@ -1,0 +1,17 @@
+
+>>> [CLI] knowledge delete-page "pages/[UUID]"
+
+>>> musterr [CLI] knowledge delete-page "pages/[UUID]"
+Error: pages/[UUID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge
+{
+  "method": "DELETE",
+  "path": "/api/2.0/knowledge/pages/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/knowledge/pages/[UUID]"
+}

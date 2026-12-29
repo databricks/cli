@@ -56,10 +56,10 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		Options:      createRequest.Options,
 		Properties:   createRequest.Properties,
 		FullName:     createRequest.Name,
-		CreatedAt:    nowMilli(),
+		CreatedAt:    s.nowMilli(),
 		CreatedBy:    s.CurrentUser().UserName,
 		UpdatedBy:    s.CurrentUser().UserName,
-		MetastoreId:  nextUUID(),
+		MetastoreId:  TestMetastore.MetastoreId,
 		Owner:        s.CurrentUser().UserName,
 		CatalogType:  catalog.CatalogTypeManagedCatalog,
 		// UC defaults a new catalog to OPEN; isolation_mode is only settable on update.
@@ -140,11 +140,13 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 		// Delete the old entry and create with new name
 		delete(s.Catalogs, name)
+		s.moveGrants("catalog", name, updateRequest.NewName)
+		s.changeMetadata("catalog", name, updateRequest.NewName, true)
 		s.moveCatalogChildren(name, updateRequest.NewName)
 		name = updateRequest.NewName
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 	existing.EffectivePredictiveOptimizationFlag = catalogPredictiveOptimization(existing)
 
@@ -163,9 +165,16 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// moveCatalogChildren mirrors UC, where the schemas, tables, volumes, functions, connections, registered models and secrets of a renamed catalog move with it.
+// moveCatalogChildren moves a renamed catalog's classification config, schemas,
+// tables, volumes, functions, connections, registered models and secrets with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
+	if config, ok := s.CatalogConfigs[oldCatalogName]; ok {
+		delete(s.CatalogConfigs, oldCatalogName)
+		config.Name = "catalogs/" + newCatalogName + "/config"
+		s.CatalogConfigs[newCatalogName] = config
+	}
 	s.moveConnections(oldCatalogName+".", newCatalogName+".")
+	s.moveGrantsUnder(oldCatalogName+".", newCatalogName+".")
 	for key, schema := range s.Schemas {
 		if !strings.EqualFold(schema.CatalogName, oldCatalogName) {
 			continue
@@ -193,7 +202,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		delete(s.Tables, key)
 		table.CatalogName = newCatalogName
 		table.FullName = newCatalogName + "." + table.SchemaName + "." + table.Name
-		s.Tables[strings.ToLower(table.FullName)] = table
+		s.putTable(table)
 	}
 	for key, function := range s.Functions {
 		if !strings.EqualFold(function.CatalogName, oldCatalogName) {
@@ -222,7 +231,9 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 	}
 }
 
-// CatalogsDelete mirrors UC, where deleting a catalog with force deletes its schemas, tables, volumes, functions, connections, registered models and secrets too.
+// CatalogsDelete always removes the catalog's classification config. With force it
+// also removes schemas, tables, volumes, functions, connections, registered models
+// and secrets.
 func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -230,7 +241,11 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Catalogs, name)
-	if req.URL.Query().Get("force") == "true" {
+	delete(s.CatalogConfigs, name)
+	delete(s.Grants, grantsKey("catalog", name))
+	force := req.URL.Query().Get("force") == "true"
+	s.changeMetadata("catalog", name, "", force)
+	if force {
 		for key, schema := range s.Schemas {
 			if strings.EqualFold(schema.CatalogName, name) {
 				delete(s.Schemas, key)
@@ -252,6 +267,7 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 			}
 		}
 		s.deleteConnections(name + ".")
+		s.deleteGrantsUnder(name + ".")
 		for key, model := range s.RegisteredModels {
 			if strings.EqualFold(model.CatalogName, name) {
 				delete(s.RegisteredModels, key)

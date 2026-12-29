@@ -1,0 +1,79 @@
+
+>>> [CLI] lakewatch create-datasource --json "$(datasource_body audit)" \
+  --compute-mode DS_COMPUTE_STANDARD --description "Audit logs"
+{
+  "autoloader": {
+    "format": "AUTOLOADER_FORMAT_JSONL",
+    "location": "/Volumes/main/logs/events/audit",
+    "raw_table": {
+      "table_name": "audit_raw"
+    }
+  },
+  "catalog_name": "main",
+  "compute_mode": "DS_COMPUTE_STANDARD",
+  "create_time": "[TIMESTAMP]",
+  "datasource_id": "[UUID][0]",
+  "datasource_name": "audit",
+  "description": "Audit logs",
+  "effective_catalog_name": "main",
+  "effective_datasource_name": "audit",
+  "effective_run_as_principal": "[USERNAME]",
+  "effective_schema_name": "logs",
+  "etag": "[UUID][1]",
+  "name": "datasources/[UUID][0]",
+  "schedule": {
+    "at_least_every": "15m"
+  },
+  "schema_name": "logs",
+  "update_time": "[TIMESTAMP]",
+  "version": 1
+}
+
+>>> musterr [CLI] lakewatch create-datasource --json "$(datasource_body audit)"
+Error: audit already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "POST",
+  "path": "/api/2.0/lakewatch/datasources",
+  "body": {
+    "autoloader": {
+      "format": "AUTOLOADER_FORMAT_JSONL",
+      "location": "/Volumes/main/logs/events/audit",
+      "raw_table": {
+        "table_name": "audit_raw"
+      }
+    },
+    "catalog_name": "main",
+    "compute_mode": "DS_COMPUTE_STANDARD",
+    "datasource_name": "audit",
+    "description": "Audit logs",
+    "schedule": {
+      "at_least_every": "15m"
+    },
+    "schema_name": "logs",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lakewatch/datasources",
+  "body": {
+    "autoloader": {
+      "format": "AUTOLOADER_FORMAT_JSONL",
+      "location": "/Volumes/main/logs/events/audit",
+      "raw_table": {
+        "table_name": "audit_raw"
+      }
+    },
+    "catalog_name": "main",
+    "datasource_name": "audit",
+    "schedule": {
+      "at_least_every": "15m"
+    },
+    "schema_name": "logs",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}

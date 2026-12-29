@@ -1,0 +1,39 @@
+
+>>> [CLI] postgres list-cdf-configs "projects/proj-1/branches/production/databases/appdb" --page-size 1
+[
+  {
+    "catalog": "main",
+    "cdf_config_id": "archive",
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1/branches/production/databases/appdb/cdf-configs/archive",
+    "postgres_schema": "archive",
+    "schema": "history"
+  },
+  {
+    "catalog": "main",
+    "cdf_config_id": "events",
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1/branches/production/databases/appdb/cdf-configs/events",
+    "postgres_schema": "public",
+    "schema": "replica"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/cdf-configs",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/cdf-configs",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

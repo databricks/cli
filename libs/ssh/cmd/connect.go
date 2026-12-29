@@ -55,6 +55,7 @@ Open a specific folder in the IDE and the shell:
 	var clusterID string
 	var connectionName string
 	var accelerator string
+	var acceleratorPoolID string
 	var proxyMode bool
 	var ide string
 	var folder string
@@ -86,6 +87,9 @@ Open a specific folder in the IDE and the shell:
 
 	cmd.Flags().StringVar(&connectionName, "name", "", "Connection name to reuse across sessions (serverless only)")
 	cmd.Flags().StringVar(&accelerator, "accelerator", "", "Serverless GPU accelerator type, for example GPU_1xA10 or GPU_8xH100; the workspace decides which types and environment versions are available (list them with 'databricks air run -h config.compute.accelerator_type')")
+	// Private preview: not listed in help.
+	cmd.Flags().StringVar(&acceleratorPoolID, "accelerator-pool-id", "", "GPU pool for serverless GPU compute, or ON_DEMAND")
+	cmd.Flags().MarkHidden("accelerator-pool-id")
 	cmd.Flags().StringVar(&ide, "ide", "", "Open remote IDE window (vscode or cursor)")
 	cmd.Flags().StringVar(&folder, "folder", "", "Absolute path of the remote folder to open in the IDE and start the interactive shell in (default: your workspace home folder, /Workspace/Users/<user>/)")
 	cmd.Flags().StringVar(&usagePolicyID, "usage-policy-id", "", "Usage policy ID for the serverless SSH server job (serverless only)")
@@ -170,7 +174,7 @@ Open a specific folder in the IDE and the shell:
 		ctx := cmd.Context()
 		wsClient := cmdctx.WorkspaceClient(ctx)
 		if connectionName == "" && clusterID == "" && !proxyMode {
-			connectionName = client.GenerateDefaultConnectionName(wsClient.Config.Host, accelerator, baseEnvironment, environmentVersion)
+			connectionName = client.GenerateDefaultConnectionName(wsClient.Config.Host, accelerator, baseEnvironment, environmentVersion, acceleratorPoolID)
 		}
 		// Serverless GPU compute can take much longer to provision than CPU compute,
 		// so allow extra time for the SSH server job to start.
@@ -183,6 +187,7 @@ Open a specific folder in the IDE and the shell:
 			ClusterID:             clusterID,
 			ConnectionName:        connectionName,
 			Accelerator:           accelerator,
+			AcceleratorPoolID:     acceleratorPoolID,
 			ProxyMode:             proxyMode,
 			IDE:                   ide,
 			Folder:                folder,
@@ -209,6 +214,9 @@ Open a specific folder in the IDE and the shell:
 			UsagePolicyID:         usagePolicyID,
 			KeepDetachedProcesses: keepDetachedProcesses,
 			StartupDeadline:       startupDeadline,
+			MaxClientsSet:         cmd.Flags().Changed("max-clients"),
+			ShutdownDelaySet:      cmd.Flags().Changed("shutdown-delay"),
+			ServerTimeoutSet:      cmd.Flags().Changed("server-timeout"),
 		}
 		if err := opts.Validate(); err != nil {
 			return err

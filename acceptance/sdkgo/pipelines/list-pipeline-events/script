@@ -10,10 +10,10 @@ trace $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='ERROR'" 
 title "each page after the first sends only max_results and the token"
 trace $CLI pipelines list-pipeline-events $PIPELINE_ID --max-results 1
 
-# Both SDKs send the filter again with the next page's token, and the API's reference says
-# that a request with page_token fails when it sets any field but max_results.
+# The API accepts the filter both SDKs repeat with the next page's token.
 title "a filter that more than a page of events matches"
-trace musterr $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='INFO'" --max-results 1
+trace $CLI pipelines list-pipeline-events $PIPELINE_ID \
+    --filter "level='INFO'" --max-results 1
 
 title "a pipeline that doesn't exist"
 trace musterr $CLI pipelines list-pipeline-events 00000000-0000-0000-0000-000000000000

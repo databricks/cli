@@ -937,6 +937,20 @@ func TestStripNamePrefix(t *testing.T) {
 			want:   "my_dash",
 		},
 		{
+			name:   "zero ops agent display_name with prefix",
+			path:   "resources.zero_ops_agents.my_agent.display_name",
+			value:  "[dev user] my_agent",
+			prefix: "[dev user] ",
+			want:   "my_agent",
+		},
+		{
+			name:   "zero ops agent display_name without prefix",
+			path:   "resources.zero_ops_agents.my_agent.display_name",
+			value:  "my_agent",
+			prefix: "[dev user] ",
+			want:   "my_agent",
+		},
+		{
 			name:   "name does not start with prefix",
 			path:   "resources.jobs.my_job.name",
 			value:  "my_job",

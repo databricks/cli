@@ -33,7 +33,7 @@ claude
 
 === the CLI records the pinned 0.2.10, not the version Claude Code installed
 
->>> jq .plugins .claude/plugins/installed_plugins.json
+>>> jq '.plugins' .claude/plugins/installed_plugins.json
 {
   "databricks@claude-plugins-official": [
     {
@@ -43,7 +43,7 @@ claude
   ]
 }
 
->>> jq {release, plugins} .databricks/aitools/skills/.state.json
+>>> jq '{release, plugins}' .databricks/aitools/skills/.state.json
 {
   "release": "v0.2.10",
   "plugins": {
@@ -62,7 +62,7 @@ claude
 Databricks skills and plugins:
   Plugin (Claude Code, global, user scope): v0.2.18
 
->>> [CLI] aitools list --output json
+>>> [CLI] aitools list --output json | claude_plugin_installed
 {
   "global": {
     "delivery": "plugin",

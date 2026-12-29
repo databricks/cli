@@ -1,0 +1,10 @@
+setup_tool
+$CLI supervisor-agents create-tool "$AGENT" invoicing \
+    --json '{"tool_type":"app","app":{"name":"invoice-viewer"}}' > LOG.app
+rm -f "$OUT_REQUESTS"
+
+trace $CLI supervisor-agents list-tools "$AGENT" --page-size 1
+trace musterr $CLI supervisor-agents list-tools "supervisor-agents/$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //supervisor-agents

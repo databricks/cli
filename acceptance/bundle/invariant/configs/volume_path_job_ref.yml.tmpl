@@ -8,13 +8,13 @@ bundle:
 resources:
   jobs:
     foo:
-      name: test-job-foo-$UNIQUE_NAME
+      name: test-job-foo-$UNIQUE_NAME # CHANGE_TO: test-job-foo2-$UNIQUE_NAME
 
     process:
       name: test-job-process-$UNIQUE_NAME
       parameters:
         - name: data_path
-          default: ${resources.volumes.data.volume_path}
+          default: ${resources.volumes.data.volume_path} # CHANGE_TO: /Volumes/main/default/other
 
   volumes:
     data:

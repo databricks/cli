@@ -1,1 +1,0 @@
-* `pipelines run --no-wait` no longer says the update completed successfully while it is still running, and `pipelines run -o json` prints only the run output as one JSON document instead of three. ([#9165](https://github.com/databricks/cli/pull/9165))

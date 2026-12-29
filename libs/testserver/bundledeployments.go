@@ -133,7 +133,7 @@ func (s *FakeWorkspace) CreateDeployment(req Request) Response {
 				"a deployment already exists under "+dep.InitialParentPath)
 		}
 	} else {
-		objectID = nextTreenodeID()
+		objectID = s.nextTreenodeID()
 		s.files[nodePath] = FileEntry{
 			Info: workspace.ObjectInfo{
 				// The service registers its own node type, which get-status reports back;
@@ -400,7 +400,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	version.Name = "deployments/" + deploymentID + "/versions/" + versionID
 	version.VersionId = versionID
 	version.Status = bundledeployments.VersionStatusVersionStatusInProgress
-	version.CreateTime = sdktime.New(time.Unix(0, nowNano()).UTC())
+	version.CreateTime = sdktime.New(time.Unix(0, s.nowNano()).UTC())
 	d.Versions[versionID] = &version
 
 	// The deployment's git provenance is derived from the version that carried it; the rest of

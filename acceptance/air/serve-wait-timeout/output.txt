@@ -1,7 +1,7 @@
 
 === a timeout names what the wait last saw and the logs of its version
 
->>> [CLI] air serve -f serve.yaml --watch --timeout 1s
+>>> musterr [CLI] air serve -f serve.yaml --watch --timeout 1s
 Serving version 3 of main.models.qwen on endpoint qwen-chat
 Error: air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going. Last seen: endpoint NOT_READY, IN_PROGRESS. Version 3 of main.models.qwen: Deploying served entities.
 To read the service logs, run:
@@ -13,7 +13,7 @@ To continue, run:
 
 === a timeout names what the wait last saw and the logs of its version (json)
 
->>> [CLI] air serve -f serve.yaml --watch --timeout 1s -o json
+>>> musterr [CLI] air serve -f serve.yaml --watch --timeout 1s -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '{workspace: .workspace, tasks: .resources.jobs.my_job.tasks}'
 {
   "workspace": {
     "artifact_path": "${resources.internal_immutable_snapshots.immutable.full_path}/artifacts",

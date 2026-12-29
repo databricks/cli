@@ -33,10 +33,10 @@ hello.txt
 
 === List a file, then a missing path
 
->>> [CLI] sandbox fs ls [TEST_SANDBOX_ID]:/tmp/sandbox-fs-[UNIQUE_NAME]/hello.txt
+>>> musterr [CLI] sandbox fs ls [TEST_SANDBOX_ID]:/tmp/sandbox-fs-[UNIQUE_NAME]/hello.txt
 Error: not a directory: /tmp/sandbox-fs-[UNIQUE_NAME]/hello.txt
 
->>> [CLI] sandbox fs ls [TEST_SANDBOX_ID]:/tmp/sandbox-fs-[UNIQUE_NAME]/missing
+>>> musterr [CLI] sandbox fs ls [TEST_SANDBOX_ID]:/tmp/sandbox-fs-[UNIQUE_NAME]/missing
 Error: no such directory: /tmp/sandbox-fs-[UNIQUE_NAME]/missing
 
 === Complete the entries of a directory, then a partial name

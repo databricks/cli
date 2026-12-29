@@ -1,0 +1,61 @@
+
+>>> [CLI] experiments detect-issues "experiments/[ID][0]" --idempotency-token batch1 \
+    --filter-string "trace.status = 'ERROR'" --sql-warehouse-id abc123
+{
+  "issue_detection_run": {
+    "job_run_id": "[ID][1]",
+    "name": "experiments/[ID][0]/issue-detection-runs/[ID][1]",
+    "start_time": "[TIMESTAMP]",
+    "state": "ISSUE_DETECTION_RUN_STATE_RUNNING"
+  }
+}
+
+>>> [CLI] experiments detect-issues "experiments/[ID][0]" --idempotency-token batch1 \
+    --filter-string "trace.status = 'ERROR'" --sql-warehouse-id abc123
+{
+  "issue_detection_run": {
+    "job_run_id": "[ID][1]",
+    "name": "experiments/[ID][0]/issue-detection-runs/[ID][1]",
+    "start_time": "[TIMESTAMP]",
+    "state": "ISSUE_DETECTION_RUN_STATE_RUNNING"
+  }
+}
+
+>>> [CLI] experiments delete-experiment "[ID][0]"
+
+>>> musterr [CLI] experiments detect-issues "experiments/[ID][0]"
+Error: Experiment [ID][0] not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID][0]/issues:detect",
+  "body": {
+    "filter_string": "trace.status = 'ERROR'",
+    "idempotency_token": "batch1",
+    "sql_warehouse_id": "abc123"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID][0]/issues:detect",
+  "body": {
+    "filter_string": "trace.status = 'ERROR'",
+    "idempotency_token": "batch1",
+    "sql_warehouse_id": "abc123"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/delete",
+  "body": {
+    "experiment_id": "[ID][0]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID][0]/issues:detect",
+  "body": {}
+}

@@ -1,0 +1,20 @@
+bundle:
+  name: test-mse-add-config-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+resources:
+  model_serving_endpoints:
+    my_endpoint:
+      name: test-endpoint-$UNIQUE_NAME
+      #ADD_CONFIG#config:
+      #ADD_CONFIG#  served_entities:
+      #ADD_CONFIG#    - name: llama
+      #ADD_CONFIG#      entity_name: system.ai.llama_v3_2_1b_instruct
+      #ADD_CONFIG#      entity_version: "1"
+      #ADD_CONFIG#      workload_size: Small
+      #ADD_CONFIG#      scale_to_zero_enabled: true
+      tags:
+        - key: team
+          value: ml

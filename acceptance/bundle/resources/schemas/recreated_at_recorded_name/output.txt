@@ -10,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out of band, drop the schema and create it again under the same name
 
->>> [CLI] schemas delete main.test-schema-[UNIQUE_NAME] --force
+>>> [CLI] schemas delete "main.test-schema-[UNIQUE_NAME]" --force
 
 === The new schema has another schema_id: the bundle does not take it for its own, and deploy fails on its name
 
@@ -50,7 +50,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> [CLI] bundle deployment unbind schema1
 
->>> [CLI] bundle deployment bind schema1 main.test-schema-[UNIQUE_NAME] --auto-approve
+>>> [CLI] bundle deployment bind schema1 "main.test-schema-[UNIQUE_NAME]" --auto-approve
 Successfully bound schema with an id 'main.test-schema-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 

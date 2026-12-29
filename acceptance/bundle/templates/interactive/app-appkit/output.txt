@@ -1,5 +1,5 @@
 
->>> ptytest --svg --size 160x40 -- [CLI] bundle init app-appkit --config-file input.json --output-dir project
+>>> ptytest --svg --size 160x40 -- [CLI] bundle init app-appkit --config-file input.json --output-dir project <<'TAPE'
 --- snapshot: project-name (160x40) ---
 
 ◆ Create a new Databricks AppKit project

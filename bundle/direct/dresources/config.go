@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -60,7 +61,11 @@ func (c *ResourceLifecycleConfig) ProvidedIDRules() []FieldRule {
 // IsBackendDefault reports whether remote, the remote value at path, matches any of
 // the backend-default rules (and the rule's allowed values, if specified).
 func (c *ResourceLifecycleConfig) IsBackendDefault(path *structpath.PathNode, remote any) bool {
-	for _, rule := range c.BackendDefaults {
+	return isBackendDefault(c.BackendDefaults, path, remote)
+}
+
+func isBackendDefault(rules []BackendDefaultRule, path *structpath.PathNode, remote any) bool {
+	for _, rule := range rules {
 		if !path.HasPatternPrefix(rule.Field) {
 			continue
 		}
@@ -95,24 +100,44 @@ func matchesAllowedValue(remote any, values []json.RawMessage) bool {
 // coming back set from the remote is an addition by the backend, not drift.
 //
 // When WhenSet is a cluster spec's policy_id, the planner checks such a field against the
-// policy: it is skipped as set_by_policy when the policy or backend_defaults supply every
-// value in it, and reported as an update otherwise, such as a value a removed policy element
-// left behind. It stays remote_addition, unchecked, when the policy cannot be checked: the
-// policy cannot be read, its ID is a reference to a policy this deploy creates, or the field
-// is libraries, which a policy lists outside its definition.
+// policy: against the definition this deploy leaves on a bundle policy, including one this
+// deploy creates, and against the workspace's copy of any other. It is skipped as
+// set_by_policy when the policy, the resource's backend_defaults or the rule's own
+// BackendDefaults supply every value in it, and reported as an update otherwise, such as a
+// value a removed policy element left behind. It stays remote_addition, unchecked, when the
+// policy cannot be read, or the field is libraries, which a policy lists outside its
+// definition.
 //
 // Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
-// path within that object, relative to it, whose value gates the rule.
+// path within that object, relative to it, whose value gates the rule. BackendDefaults holds
+// the values the backend adds to the object only while WhenSet is set, with fields relative
+// to the object; only a policy_id gate reads them.
 type RemoteAdditionRule struct {
-	Field   *structpath.PatternNode `yaml:"field"`
-	WhenSet *structpath.PathNode    `yaml:"when_set"`
+	Field           *structpath.PatternNode `yaml:"field"`
+	WhenSet         *structpath.PathNode    `yaml:"when_set"`
+	BackendDefaults []BackendDefaultRule    `yaml:"backend_defaults,omitempty"`
+}
+
+// IsBackendDefault reports whether remote, the remote value at relPath within the object, is
+// one of the rule's BackendDefaults.
+func (r RemoteAdditionRule) IsBackendDefault(relPath *structpath.PathNode, remote any) bool {
+	return isBackendDefault(r.BackendDefaults, relPath, remote)
 }
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
 type ResourceLifecycleConfig struct {
+	// RequireEtag protects unacknowledged remote edits and requires DoReadEtag,
+	// persisted deployment etags, and conditional updates using the planned etag.
+	RequireEtag bool `yaml:"require_etag,omitempty"`
+
 	// ImportOnPlan adopts existing update-only resources on the first deployment using
 	// IDFromState. Requires DoUpdate and forbids DoDelete and InternalIDField.
 	ImportOnPlan bool `yaml:"import_on_plan,omitempty"`
+
+	// SettleTimeout bounds how long the framework waits for the resource to leave a pending or
+	// deleting Status, in place of the framework's default. Set from how long the backend is known
+	// to take, so a resource stuck there fails its deploy sooner.
+	SettleTimeout time.Duration `yaml:"settle_timeout,omitempty"`
 
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).
 	IgnoreRemoteChanges []FieldRule `yaml:"ignore_remote_changes,omitempty"`
@@ -127,7 +152,14 @@ type ResourceLifecycleConfig struct {
 	// if this field matches. That lookup needs IDFromState and DoUpdateWithID; a resource whose ID
 	// never changes (a postgres project) has neither: the field is only recorded, and refreshed when
 	// the remote one differs (see staleInternalID).
+	// It also counts as a stable output (StableOutputFields) without being listed there.
 	InternalIDField string `yaml:"internal_id_field,omitempty"`
+
+	// NameField: the state field holding the resource's ID, a name the bundle chooses and the API
+	// keeps unique (an app's name). When a create is rejected because the name is taken, the
+	// framework reads the resource there, and if its Status says it is being deleted, waits for it
+	// to be gone and creates it again. Requires Status.
+	NameField string `yaml:"name_field,omitempty"`
 
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.
 	RecreateOnChanges []FieldRule `yaml:"recreate_on_changes,omitempty"`
@@ -161,6 +193,11 @@ type ResourceLifecycleConfig struct {
 	// NormalizeSlash: string field patterns the UC API strips trailing slashes from.
 	// A change is skipped when local and remote differ only by trailing slashes.
 	NormalizeSlash []FieldRule `yaml:"normalize_slash,omitempty"`
+
+	// NormalizeCase: string field patterns the backend stores in a canonical case
+	// (e.g. upper-case enums like a pipeline's channel/edition). A change is skipped
+	// when local and remote differ only by case.
+	NormalizeCase []FieldRule `yaml:"normalize_case,omitempty"`
 
 	// IgnoreRemoteAdditions: objects whose fields the backend may add to when a gate field
 	// is set. A field that is absent from both old and new state but present in the remote
@@ -227,15 +264,19 @@ const (
 )
 
 var empty = ResourceLifecycleConfig{
+	RequireEtag:           false,
 	ImportOnPlan:          false,
+	SettleTimeout:         0,
 	IgnoreRemoteChanges:   nil,
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",
+	NameField:             "",
 	RecreateOnChanges:     nil,
 	ProvidedIDFields:      nil,
 	UpdatableIDFields:     nil,
 	ParentIDFields:        nil,
 	NormalizeSlash:        nil,
+	NormalizeCase:         nil,
 	IgnoreRemoteAdditions: nil,
 	BackendDefaults:       nil,
 	StableOutputFields:    nil,

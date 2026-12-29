@@ -13,8 +13,10 @@ trace_create LISTED_JOB_ID '{"name": "listed", "git_source": {"git_url": "https:
 title "a git provider that the classic enum doesn't list"
 trace_create UNLISTED_JOB_ID '{"name": "unlisted", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "github", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}'
 
+# The classic job lacks max_retries and notification_settings.alert_on_last_attempt,
+# which the classic task has.
 title "an unknown field in --json warns"
-trace_create UNKNOWN_JOB_ID '{"name": "unknown", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}}'
+trace_create UNKNOWN_JOB_ID '{"name": "unknown", "max_retries": 1, "notification_settings": {"alert_on_last_attempt": true, "no_alert_for_skipped_runs": true}, "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}, "tasks": [{"task_key": "main", "max_retries": 2, "notification_settings": {"alert_on_last_attempt": true}, "notebook_task": {"notebook_path": "notebooks/main"}}]}'
 
 # KD-14: a git source without its required git_provider.
 title "a git source without a provider"

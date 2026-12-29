@@ -1,0 +1,63 @@
+
+>>> [CLI] model-registry transition-stage forecast 1 Production false
+{
+  "model_version_databricks": {
+    "current_stage": "Production",
+    "name": "forecast",
+    "source": "dbfs:/runs/first",
+    "status": "READY",
+    "version": "1"
+  }
+}
+
+>>> [CLI] model-registry transition-stage forecast 2 Production true --comment "Promote"
+{
+  "model_version_databricks": {
+    "current_stage": "Production",
+    "name": "forecast",
+    "source": "dbfs:/runs/second",
+    "status": "READY",
+    "version": "2"
+  }
+}
+
+>>> musterr [CLI] model-registry transition-stage forecast 2 Invalid false
+Error: Invalid stage: Invalid
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/databricks/model-versions/transition-stage",
+  "body": {
+    "archive_existing_versions": false,
+    "name": "forecast",
+    "stage": "Production",
+    "version": "1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/databricks/model-versions/transition-stage",
+  "body": {
+    "archive_existing_versions": true,
+    "comment": "Promote",
+    "name": "forecast",
+    "stage": "Production",
+    "version": "2"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/databricks/model-versions/transition-stage",
+  "body": {
+    "archive_existing_versions": false,
+    "name": "forecast",
+    "stage": "Invalid",
+    "version": "2"
+  }
+}
+
+>>> [CLI] model-registry get-model-version forecast 1 | jq '.model_version.current_stage'
+"Archived"

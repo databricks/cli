@@ -5,10 +5,10 @@ resources:
   external_locations:
     test_location:
       name: test_location_$UNIQUE_NAME
-      url: s3://test-bucket/path
+      url: s3://test-bucket/path # CHANGE_TO: s3://test-bucket/path2
       credential_name: test_storage_credential
-      comment: "Test external location from DABs" # CAN_REMOVE
+      comment: "Test external location from DABs" # CAN_REMOVE # CHANGE_TO: Changed location comment
       grants:
         - principal: account users
           privileges:
-            - READ_FILES
+            - READ_FILES # ADD: - WRITE_FILES

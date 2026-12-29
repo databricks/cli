@@ -1,0 +1,84 @@
+
+>>> [CLI] genie genie-get-eval-result-details "[SPACE_ID]" "[EVAL_RUN_ID]" "[GENIE_ID][0]"
+{
+  "actual_response": [
+    {
+      "response": "SELECT 2",
+      "response_type": "SQL",
+      "sql_execution_result": {
+        "manifest": {
+          "schema": {
+            "columns": [
+              {
+                "name": "2"
+              }
+            ]
+          },
+          "total_chunk_count": 1
+        },
+        "result": {
+          "data_array": [
+            [
+              "2"
+            ]
+          ]
+        },
+        "statement_id": "statement-3",
+        "status": {
+          "state": "SUCCEEDED"
+        }
+      }
+    }
+  ],
+  "assessment": "BAD",
+  "benchmark_question_id": "[GENIE_ID][1]",
+  "eval_run_status": "DONE",
+  "expected_response": [
+    {
+      "response": "SELECT 1",
+      "response_type": "SQL",
+      "sql_execution_result": {
+        "manifest": {
+          "schema": {
+            "columns": [
+              {
+                "name": "1"
+              }
+            ]
+          },
+          "total_chunk_count": 1
+        },
+        "result": {
+          "data_array": [
+            [
+              "1"
+            ]
+          ]
+        },
+        "statement_id": "statement-4",
+        "status": {
+          "state": "SUCCEEDED"
+        }
+      }
+    }
+  ],
+  "result_id": "[GENIE_ID][0]",
+  "space_id": "[SPACE_ID]"
+}
+
+=== The result belongs to a different run
+
+>>> musterr [CLI] genie genie-get-eval-result-details "[SPACE_ID]" "[GENIE_ID][2]" "[GENIE_ID][0]"
+Error: Genie evaluation result not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/eval-runs/[EVAL_RUN_ID]/results/[GENIE_ID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/eval-runs/[GENIE_ID][2]/results/[GENIE_ID][0]"
+}

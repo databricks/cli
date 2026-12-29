@@ -1,0 +1,9 @@
+create_version
+$CLI model-registry create-model churn > LOG.churn
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry list-models --max-results 1
+trace $CLI model-registry list-models --limit 1 -o json
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

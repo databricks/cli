@@ -171,7 +171,7 @@ func fetchDescribeResult(ctx context.Context, target pipelineTarget) (describeRe
 			// The ID only adds ?w= to the URL, so describe goes on without it.
 			log.Warnf(ctx, "Could not determine workspace ID: %v", err)
 		}
-		pipeline.URL, err = workspaceurls.BuildResourceURL(w.Config.Host, "pipelines", pipelineId, workspaceID)
+		pipeline.URL, err = workspaceurls.NewResolver(nil).BuildResourceURL(ctx, w.Config.Host, "pipelines", pipelineId, workspaceID)
 		if err != nil {
 			return describeResult{}, err
 		}

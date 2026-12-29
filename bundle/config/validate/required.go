@@ -29,21 +29,12 @@ func (f *required) Name() string {
 func warnForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
-	// Generate prefix tree for all required fields.
-	trie := &dyn.TrieNode{}
-	for k := range generated.RequiredFields {
-		pattern, err := dyn.NewPatternFromString(k)
-		if err != nil {
-			return diag.FromErr(fmt.Errorf("invalid pattern %q for required field validation: %w", k, err))
-		}
-
-		err = trie.Insert(pattern)
-		if err != nil {
-			return diag.FromErr(fmt.Errorf("failed to insert pattern %q into trie: %w", k, err))
-		}
+	trie, err := requiredTrie()
+	if err != nil {
+		return diag.FromErr(err)
 	}
 
-	err := dyn.WalkReadOnly(b.Config.Value(), func(p dyn.Path, v dyn.Value) error {
+	err = dyn.WalkReadOnly(b.Config.Value(), func(p dyn.Path, v dyn.Value) error {
 		// If the path is not found in the prefix tree, we do not need to validate any required
 		// fields in it.
 		pattern, ok := trie.SearchPath(p)
@@ -147,6 +138,23 @@ func errorForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 			Locations: warehouseIdLocations,
 			Paths:     warehouseIdPaths,
 		})
+	}
+
+	agents := b.Config.Value().Get("resources").Get("zero_ops_agents")
+	for key := range b.Config.Resources.ZeroOpsAgents {
+		maintenance := agents.Get(key).Get("automatic_maintenance")
+		if ref, ok := maintenance.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+			continue
+		}
+		if isMissingOrEmptyString(maintenance.Get("mode")) {
+			path := structpath.NewPath(nil, "resources", "zero_ops_agents", key)
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   "automatic_maintenance.mode is required",
+				Locations: b.Config.GetLocationsOf(path),
+				Paths:     []*structpath.PathNode{path},
+			})
+		}
 	}
 
 	// sql_warehouses.name is optional in the SDK (json:"name,omitempty") but required

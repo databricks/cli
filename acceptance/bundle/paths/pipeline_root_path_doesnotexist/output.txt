@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: stat foo/bar/doesnotexist: no such file or directory
 
 Name: test-bundle

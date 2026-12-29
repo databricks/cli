@@ -1,0 +1,9 @@
+setup_query
+rm -f "$OUT_REQUESTS"
+
+trace $CLI queries delete "$ID"
+trace $CLI queries get "$ID" | gron.py | grep lifecycle_state
+trace musterr $CLI queries delete missing
+
+title "Recorded requests"
+trace print_requests.py --get //sql/queries

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdctx"
@@ -40,7 +41,7 @@ func TestBuildWorkspaceURLPathBasedResources(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.resourceType+"/"+tt.id, func(t *testing.T) {
-			got, err := workspaceurls.BuildResourceURL("https://myworkspace.databricks.com", tt.resourceType, tt.id, "")
+			got, err := workspaceurls.NewResolver(nil).BuildResourceURL(t.Context(), "https://myworkspace.databricks.com", tt.resourceType, tt.id, "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, got)
 		})
@@ -67,7 +68,7 @@ func TestBuildWorkspaceURLNotebooks(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.host, func(t *testing.T) {
-			got, err := workspaceurls.BuildResourceURL(tt.host, "notebooks", tt.id, "")
+			got, err := workspaceurls.NewResolver(nil).BuildResourceURL(t.Context(), tt.host, "notebooks", tt.id, "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, got)
 		})
@@ -75,38 +76,38 @@ func TestBuildWorkspaceURLNotebooks(t *testing.T) {
 }
 
 func TestBuildWorkspaceURLUnknownResourceType(t *testing.T) {
-	_, err := workspaceurls.BuildResourceURL("https://myworkspace.databricks.com", "unknown", "123", "")
+	_, err := workspaceurls.NewResolver(nil).BuildResourceURL(t.Context(), "https://myworkspace.databricks.com", "unknown", "123", "")
 	assert.ErrorContains(t, err, "unknown resource type \"unknown\"")
-	assert.ErrorContains(t, err, "alerts, apps, catalogs, cluster_policies, clusters, dashboards, database_catalogs, database_instances, experiments, feature_specs, features, genie_agents, genie_spaces, instance_pools, jobs, mcp_services, model_provider_services, model_services, model_serving_endpoints, models, notebooks, pipelines, postgres_catalogs, postgres_synced_tables, quality_monitors, queries, registered_models, schemas, secrets, synced_database_tables, vector_search_endpoints, vector_search_indexes, volumes, warehouses")
+	assert.ErrorContains(t, err, strings.Join(workspaceurls.ResourceTypes(), ", "))
 }
 
 func TestBuildWorkspaceURLHostWithTrailingSlash(t *testing.T) {
-	got, err := workspaceurls.BuildResourceURL("https://myworkspace.databricks.com/", "jobs", "123", "")
+	got, err := workspaceurls.NewResolver(nil).BuildResourceURL(t.Context(), "https://myworkspace.databricks.com/", "jobs", "123", "")
 	require.NoError(t, err)
 	assert.Equal(t, "https://myworkspace.databricks.com/jobs/123", got)
 }
 
 func TestBuildWorkspaceURLWithWorkspaceID(t *testing.T) {
-	got, err := workspaceurls.BuildResourceURL("https://myworkspace.databricks.com", "jobs", "123", "123456")
+	got, err := workspaceurls.NewResolver(nil).BuildResourceURL(t.Context(), "https://myworkspace.databricks.com", "jobs", "123", "123456")
 	require.NoError(t, err)
 	assert.Equal(t, "https://myworkspace.databricks.com/jobs/123?w=123456", got)
 }
 
 func TestBuildWorkspaceURLWithWorkspaceIDInHostname(t *testing.T) {
-	got, err := workspaceurls.BuildResourceURL("https://adb-123456.azuredatabricks.net", "jobs", "123", "123456")
+	got, err := workspaceurls.NewResolver(nil).BuildResourceURL(t.Context(), "https://adb-123456.azuredatabricks.net", "jobs", "123", "123456")
 	require.NoError(t, err)
 	// Workspace ID is already in the hostname, so ?w= should not be appended.
 	assert.Equal(t, "https://adb-123456.azuredatabricks.net/jobs/123", got)
 }
 
 func TestBuildWorkspaceURLWithWorkspaceIDInVanityHostname(t *testing.T) {
-	got, err := workspaceurls.BuildResourceURL("https://workspace-123456.example.com", "jobs", "123", "123456")
+	got, err := workspaceurls.NewResolver(nil).BuildResourceURL(t.Context(), "https://workspace-123456.example.com", "jobs", "123", "123456")
 	require.NoError(t, err)
 	assert.Equal(t, "https://workspace-123456.example.com/jobs/123?w=123456", got)
 }
 
 func TestBuildWorkspaceURLNotebookWithWorkspaceID(t *testing.T) {
-	got, err := workspaceurls.BuildResourceURL("https://myworkspace.databricks.test", "notebooks", "12345", "789")
+	got, err := workspaceurls.NewResolver(nil).BuildResourceURL(t.Context(), "https://myworkspace.databricks.test", "notebooks", "12345", "789")
 	require.NoError(t, err)
 	assert.Equal(t, "https://myworkspace.databricks.test/editor/notebooks/12345?w=789", got)
 }
@@ -139,7 +140,14 @@ func TestWorkspaceOpenCommandCompletion(t *testing.T) {
 		"models",
 		"notebooks",
 		"pipelines",
+		"postgres_branches",
 		"postgres_catalogs",
+		"postgres_databases",
+		"postgres_endpoints",
+		"postgres_projects",
+		"postgres_roles",
+		"postgres_snapshot_schedules",
+		"postgres_snapshots",
 		"postgres_synced_tables",
 		"quality_monitors",
 		"queries",
@@ -165,7 +173,8 @@ func TestWorkspaceOpenCommandCompletionSecondArg(t *testing.T) {
 func TestWorkspaceOpenCommandHelpText(t *testing.T) {
 	cmd := newWorkspaceOpenCommand()
 
-	assert.Contains(t, cmd.Long, "Supported resource types: alerts, apps, catalogs, cluster_policies, clusters, dashboards, database_catalogs, database_instances, experiments, feature_specs, features, genie_agents, genie_spaces, instance_pools, jobs, mcp_services, model_provider_services, model_services, model_serving_endpoints, models, notebooks, pipelines, postgres_catalogs, postgres_synced_tables, quality_monitors, queries, registered_models, schemas, secrets, synced_database_tables, vector_search_endpoints, vector_search_indexes, volumes, warehouses.")
+	assert.Contains(t, cmd.Long, "Supported resource types: "+strings.Join(workspaceurls.ResourceTypes(), ", ")+".")
+	assert.Contains(t, cmd.Long, "Project and branch UIDs are resolved")
 	assert.Contains(t, cmd.Long, "databricks experimental open jobs 123456789")
 	assert.Contains(t, cmd.Long, "databricks experimental open notebooks /Users/user@example.com/my-notebook")
 	assert.Contains(t, cmd.Long, "databricks experimental open registered_models catalog.schema.my_model")

@@ -1,0 +1,9 @@
+# The same two secrets in YAML fail validation, see bundle/resources/secrets/validate-no-plain-text
+# and bundle/resources/secrets/validate-no-plain-text-default.
+trace uv run $UV_ARGS -q $CLI bundle validate
+
+# The two secrets are created in parallel: keep the deploy output out of the golden and sort the requests.
+trace uv run $UV_ARGS -q $CLI bundle deploy &> LOG.deploy
+trace print_requests.py --sort //unity-catalog/secrets
+
+rm -fr .databricks __pycache__

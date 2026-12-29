@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources
 {
   "pipelines": {
     "bar": {
@@ -48,7 +48,7 @@ Created pipelines.foo
 Files: 1 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> jq -s [.[] | select(.path=="/api/2.0/pipelines" and .method=="POST") | .body.name] | sort [OUTPUT_DIR]/out.requests.txt
+>>> jq -s '[.[] | select(.path=="/api/2.0/pipelines" and .method=="POST") | .body.name] | sort' "[OUTPUT_DIR]/out.requests.txt"
 [
   "pbar pfoo pfoo",
   "pbaz [UUID] [UUID]",

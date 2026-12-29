@@ -31,7 +31,7 @@ Error: error decoding JSON at (inline):1:8: invalid character ',' looking for be
 
 === --json @file is the body of a POST
 
->>> [CLI] api post /api/2.0/test/echo --json @body.json
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/test/echo --json @body.json
 {
   "ok": true
 }
@@ -60,7 +60,7 @@ Error: --json field "tags" for a GET request is an array, but query parameters c
 
 === --json @- reads the body from stdin
 
->>> [CLI] api post /api/2.0/test/echo --json @-
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/test/echo --json @- <<< '{"a": 1}'
 {
   "ok": true
 }
@@ -79,7 +79,7 @@ Error: error decoding JSON at (stdin):1:8: invalid character ',' looking for beg
 
 === --json on a GET whose path already has a query string adds to it
 
->>> [CLI] api get /api/2.0/test/echo?a=1 --json {"b": 2}
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/test/echo?a=1" --json '{"b": 2}'
 {
   "ok": true
 }
@@ -96,7 +96,7 @@ Error: error decoding JSON at (stdin):1:8: invalid character ',' looking for beg
 
 === --json scalars on a GET: null is dropped, other zero values are kept
 
->>> [CLI] api get /api/2.0/test/echo --json {"flag": true, "off": false, "n": 0, "empty": "", "none": null}
+>>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/test/echo --json '{"flag": true, "off": false, "n": 0, "empty": "", "none": null}'
 {
   "ok": true
 }
@@ -115,7 +115,7 @@ Error: error decoding JSON at (stdin):1:8: invalid character ',' looking for beg
 
 === --json that is not an object is sent verbatim on a POST
 
->>> [CLI] api post /api/2.0/test/echo --json [1, 2]
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/test/echo --json '[1, 2]'
 {
   "ok": true
 }

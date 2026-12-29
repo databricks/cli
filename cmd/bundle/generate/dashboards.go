@@ -440,6 +440,9 @@ func filterDashboards(ref resources.Reference) bool {
 
 // dashboardResourceCompletion executes to autocomplete the argument to the resource flag.
 func dashboardResourceCompletion(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	ctx := logdiag.InitContext(cmd.Context())
+	cmd.SetContext(ctx)
+
 	b := root.MustConfigureBundle(cmd)
 	if logdiag.HasError(cmd.Context()) {
 		return nil, cobra.ShellCompDirectiveError

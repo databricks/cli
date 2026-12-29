@@ -1,11 +1,11 @@
 
->>> [CLI] external-locations create myloc s3://bucket/path mycred --comment setup --read-only --skip-validation
+>>> [CLI] external-locations create myloc s3://bucket/path mycred --comment "setup" --read-only --skip-validation
 {
   "comment": "setup",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
   "credential_name": "mycred",
-  "metastore_id": "[UUID][0]",
+  "metastore_id": "[UUID]",
   "name": "myloc",
   "owner": "[USERNAME]",
   "read_only": true,
@@ -14,13 +14,13 @@
   "url": "s3://bucket/path"
 }
 
->>> [CLI] external-locations create --json {"name": "fromjson", "url": "s3://bucket/other", "credential_name": "mycred", "fallback": true}
+>>> [CLI] external-locations create --json '{"name": "fromjson", "url": "s3://bucket/other", "credential_name": "mycred", "fallback": true}'
 {
   "created_at": [UNIX_TIME_MILLIS][1],
   "created_by": "[USERNAME]",
   "credential_name": "mycred",
   "fallback": true,
-  "metastore_id": "[UUID][1]",
+  "metastore_id": "[UUID]",
   "name": "fromjson",
   "owner": "[USERNAME]",
   "updated_at": [UNIX_TIME_MILLIS][1],

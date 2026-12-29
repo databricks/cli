@@ -6,11 +6,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/gorilla/websocket"
@@ -272,34 +274,80 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 	}
 }
 
-// Before ssh starts, a node out of the session's range fails with the count; no answer leaves the
-// node to the server.
-func TestCheckNode(t *testing.T) {
+// ChooseNode is asked only when the session's server reports more than one node. Otherwise the
+// node stays as it was: a single-node answer checks it, and no answer leaves it to the server.
+func TestResolveNode(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		status  int
-		body    string
-		node    int
-		wantErr string
+		name      string
+		status    int
+		body      string
+		node      int
+		noChoose  bool
+		chooseErr error
+		asked     int
+		want      int
+		wantErr   string
 	}{
 		{
-			name:   "in range",
+			name:   "single-node session",
 			status: http.StatusOK,
-			body:   `{"resume_version":2,"node_count":2}`,
-			node:   1,
+			body:   `{"resume_version":2}`,
 		},
 		{
+			name:   "multi-node session",
+			status: http.StatusOK,
+			body:   `{"resume_version":2,"node_count":3}`,
+			asked:  3,
+			want:   2,
+		},
+		{
+			name:   "no answer keeps the node",
+			status: http.StatusNotFound,
+			body:   "not found",
+			node:   2,
+			want:   2,
+		},
+		{
+			// --node, with no picker.
+			name:     "--node in range",
+			status:   http.StatusOK,
+			body:     `{"resume_version":2,"node_count":3}`,
+			node:     2,
+			noChoose: true,
+			want:     2,
+		},
+		{
+			name:     "--node out of range",
+			status:   http.StatusOK,
+			body:     `{"resume_version":2,"node_count":2}`,
+			node:     2,
+			noChoose: true,
+			wantErr:  "node 2 is not in this session, which has nodes 0 to 1",
+		},
+		{
+			// A Ctrl-C at the picker ends the connect with the picker's error.
+			name:      "picker interrupted",
+			status:    http.StatusOK,
+			body:      `{"resume_version":2,"node_count":3}`,
+			asked:     3,
+			chooseErr: cmdio.ErrCtrlC,
+			wantErr:   cmdio.ErrCtrlC.Error(),
+		},
+		{
+			// The picked node is checked like --node.
 			name:    "out of range",
 			status:  http.StatusOK,
 			body:    `{"resume_version":2,"node_count":2}`,
 			node:    2,
+			asked:   2,
 			wantErr: "node 2 is not in this session, which has nodes 0 to 1",
 		},
 		{
-			name:   "no answer",
-			status: http.StatusNotFound,
-			body:   "not found",
-			node:   2,
+			name:    "single-node answer checks the node",
+			status:  http.StatusOK,
+			body:    `{"resume_version":2}`,
+			node:    2,
+			wantErr: "node 2 is not in this session, which has only node 0",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -312,12 +360,28 @@ func TestCheckNode(t *testing.T) {
 			defer server.Close()
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 			require.NoError(t, err)
-			err = checkNode(t.Context(), client, "cluster", 7772, ClientOptions{Node: tc.node})
-			if tc.wantErr == "" {
-				assert.NoError(t, err)
-			} else {
-				assert.EqualError(t, err, tc.wantErr)
+			asked := 0
+			opts := ClientOptions{Node: tc.node}
+			if !tc.noChoose {
+				opts.ChooseNode = func(_ context.Context, nodeCount int) (int, error) {
+					asked = nodeCount
+					return 2, tc.chooseErr
+				}
 			}
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
+			node, err := resolveNode(ctx, client, "cluster", 7772, opts)
+			// With a chooser and no node count, the user hears that the session went to node 0.
+			if tc.status != http.StatusOK && !tc.noChoose {
+				assert.Contains(t, stderr.String(), "Couldn't read this session's node count; connecting to node 0.")
+			}
+			assert.Equal(t, tc.asked, asked)
+			if tc.wantErr != "" {
+				assert.EqualError(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, node)
 		})
 	}
 }

@@ -1,0 +1,19 @@
+{
+  "pages": [
+    {
+      "name": "test_page",
+      "displayName": "Initial Page"
+    }
+  ],
+  "datasets": [
+    {
+      "name": "test_dataset",
+      "displayName": "Test Dataset",
+      "queryLines": [
+        "SELECT 1\n"
+      ],
+      "catalog": "authored_catalog",
+      "schema": "authored_schema"
+    }
+  ]
+}

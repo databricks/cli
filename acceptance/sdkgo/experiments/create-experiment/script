@@ -1,0 +1,10 @@
+trace $CLI experiments create-experiment --json '{
+  "name":"/Shared/training",
+  "artifact_location":"dbfs:/training",
+  "tags":[{"key":"team","value":"search"}]
+}'
+
+trace musterr $CLI experiments create-experiment --json '{"name":"/Shared/training"}'
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

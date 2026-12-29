@@ -1,7 +1,7 @@
 
 === resource entry
 
->>> [CLI] bundle validate -o json -t resource
+>>> [CLI] bundle validate -o json -t resource | gron.py | grep permissions
 Warning: permission names more than one principal
   at resources.jobs.my_job.permissions[0]
   in databricks.yml:9:11
@@ -15,18 +15,18 @@ json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
 
 === top-level entry
 
->>> [CLI] bundle validate -o json -t top_level
-Warning: permission names more than one principal
-  at permissions[0]
-  in databricks.yml:18:9
-
-Resource permissions use only one of them. Use one entry per principal.
-
+>>> [CLI] bundle validate -o json -t top_level | gron.py | grep permissions
 Warning: permission names more than one principal
   at resources.jobs.my_job.permissions[0]
   in databricks.yml:9:11
 
 Only user_name is used; service_principal_name, group_name ignored. Use one entry per principal.
+
+Warning: permission names more than one principal
+  at permissions[0]
+  in databricks.yml:18:9
+
+Resource permissions use only one of them. Use one entry per principal.
 
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.

@@ -1,0 +1,8 @@
+setup_pg_database
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-database "$PG_DATABASE"
+trace musterr $CLI postgres get-database "$PG_BRANCH/databases/missing"
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

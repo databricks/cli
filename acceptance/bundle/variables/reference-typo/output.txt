@@ -1,7 +1,7 @@
 
 === Typo of a defined variable: single suggestion
 
->>> [CLI] bundle validate
+>>> withdir single musterr [CLI] bundle validate
 Error: reference does not exist: ${var.hst}
 
 did you mean:
@@ -17,7 +17,7 @@ Found 1 error
 
 === Typo close to two defined variables: multiple suggestions
 
->>> [CLI] bundle validate
+>>> withdir multiple musterr [CLI] bundle validate
 Error: reference does not exist: ${var.hst}
 
 did you mean one of:
@@ -34,7 +34,7 @@ Found 1 error
 
 === Typo in a non-variable reference (workspace field): multiple suggestions
 
->>> [CLI] bundle validate
+>>> withdir non-var-multiple musterr [CLI] bundle validate
 Error: reference does not exist: ${workspace.stot_path}
 
 did you mean one of:
@@ -51,7 +51,7 @@ Found 1 error
 
 === Nested complex variable with multiple typos: only the first is reported
 
->>> [CLI] bundle validate
+>>> withdir multiple-typos musterr [CLI] bundle validate
 Error: reference does not exist: ${var.cluster.spark_versio}
 
 did you mean:
@@ -67,7 +67,7 @@ Found 1 error
 
 === Two typos in one reference: lookup fails at the outermost key
 
->>> [CLI] bundle validate
+>>> withdir double-nested-typo musterr [CLI] bundle validate
 Error: reference does not exist: ${var.clustr.spark_versio}
 
 did you mean:
@@ -83,7 +83,7 @@ Found 1 error
 
 === Two typos in one reference, outermost close to two variables: multiple suggestions
 
->>> [CLI] bundle validate
+>>> withdir double-nested-typo-multiple musterr [CLI] bundle validate
 Error: reference does not exist: ${var.clustr.spark_versio}
 
 did you mean one of:
@@ -100,7 +100,7 @@ Found 1 error
 
 === Volume schema and catalog references missing resources
 
->>> [CLI] bundle validate
+>>> withdir volume-missing-resources musterr [CLI] bundle validate
 Error: volume "ingest" field "schema_name": reference does not exist: ${schemas.test.name}
   at resources.volumes.ingest.schema_name
   in databricks.yml:12:20

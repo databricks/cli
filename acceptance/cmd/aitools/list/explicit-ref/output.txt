@@ -1,5 +1,5 @@
 
->>> [CLI] aitools list --output json
+>>> [CLI] aitools list --output json | list_fields
 {
   "release": "test-ref",
   "skills": [
@@ -24,7 +24,7 @@
 
 === Only the skills manifest reaches the mock server: no latest-release lookup
 
->>> print_requests.py --get ^//telemetry-ext ^//.well-known
+>>> print_requests.py --get '^//telemetry-ext' '^//.well-known'
 {
   "method": "GET",
   "path": "/test-ref/manifest.json"

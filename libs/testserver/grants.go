@@ -21,8 +21,64 @@ var notImpliedByAllPrivileges = map[catalog.Privilege]bool{
 	catalog.PrivilegeExternalUseLocation: true,
 }
 
+// grantsKey lowercases the full name, since UC finds a securable by any case of its name.
 func grantsKey(securableType, fullName string) string {
-	return strings.ToUpper(securableType) + ":" + fullName
+	return strings.ToUpper(securableType) + ":" + strings.ToLower(fullName)
+}
+
+// moveGrants re-keys the grants of a renamed securable, which UC keeps. The caller must
+// hold the lock.
+func (s *FakeWorkspace) moveGrants(securableType, oldFullName, newFullName string) {
+	if grants, ok := s.Grants[grantsKey(securableType, oldFullName)]; ok {
+		delete(s.Grants, grantsKey(securableType, oldFullName))
+		s.Grants[grantsKey(securableType, newFullName)] = grants
+	}
+}
+
+// childSecurableTypes are the grant securable types of the items that a catalog's or
+// schema's rename or forced delete moves or deletes. The other types, such as external
+// locations, have no parent, even when their name holds a period.
+var childSecurableTypes = map[string]bool{
+	"SCHEMA":     true,
+	"TABLE":      true,
+	"VOLUME":     true,
+	"FUNCTION":   true,
+	"CONNECTION": true,
+	"SECRET":     true,
+}
+
+// childGrantUnder reports whether a grants key belongs to a child securable whose
+// lowercased full name starts with prefix, and returns its type and full name.
+func childGrantUnder(key, prefix string) (string, string, bool) {
+	securableType, fullName, _ := strings.Cut(key, ":")
+	return securableType, fullName, childSecurableTypes[securableType] && strings.HasPrefix(fullName, prefix)
+}
+
+// moveGrantsUnder re-keys the grants of the child securables whose full name starts with
+// oldPrefix, such as "main." for a catalog's children, to newPrefix, as UC keeps them when
+// it renames their parent. The caller must hold the lock.
+func (s *FakeWorkspace) moveGrantsUnder(oldPrefix, newPrefix string) {
+	oldPrefix = strings.ToLower(oldPrefix)
+	// Collect the keys first: a rename that only changes case maps a key onto itself, which
+	// a range over the map could then visit again.
+	for _, key := range slices.Collect(maps.Keys(s.Grants)) {
+		if securableType, fullName, ok := childGrantUnder(key, oldPrefix); ok {
+			grants := s.Grants[key]
+			delete(s.Grants, key)
+			s.Grants[grantsKey(securableType, newPrefix+fullName[len(oldPrefix):])] = grants
+		}
+	}
+}
+
+// deleteGrantsUnder deletes the grants of the child securables whose full name starts with
+// prefix, as moveGrantsUnder matches them, since UC drops them with their parent. The
+// caller must hold the lock.
+func (s *FakeWorkspace) deleteGrantsUnder(prefix string) {
+	for key := range s.Grants {
+		if _, _, ok := childGrantUnder(key, strings.ToLower(prefix)); ok {
+			delete(s.Grants, key)
+		}
+	}
 }
 
 func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string) Response {
@@ -123,12 +179,13 @@ func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string
 		})
 	}
 
+	sortIfRecorded(s, assignments, func(a catalog.PrivilegeAssignment) string { return a.Principal })
 	s.Grants[key] = assignments
 
 	if securableType == "schema" {
 		schema, ok := s.Schemas[fullName]
 		if ok {
-			schema.UpdatedAt = nowMilli()
+			schema.UpdatedAt = s.nowMilli()
 			schema.UpdatedBy = s.CurrentUser().UserName
 			s.Schemas[fullName] = schema
 		}
@@ -204,11 +261,11 @@ func (s *FakeWorkspace) GrantsGet(_ Request, securableType, fullName string) Res
 func (s *FakeWorkspace) GrantsListEffective(req Request, securableType, fullName string) Response {
 	switch strings.ToUpper(securableType) {
 	case "CATALOG":
-		if response := MapGetUC(s, s.Catalogs, fullName, "Catalog"); response.StatusCode != 0 {
+		if response := MapGetUC(s, s.Catalogs, fullName, "Catalog", "CATALOG_DOES_NOT_EXIST"); response.StatusCode != 0 {
 			return response
 		}
 	case "SCHEMA":
-		if response := MapGetUC(s, s.Schemas, fullName, "Schema"); response.StatusCode != 0 {
+		if response := MapGetUC(s, s.Schemas, fullName, "Schema", "SCHEMA_DOES_NOT_EXIST"); response.StatusCode != 0 {
 			return response
 		}
 	}

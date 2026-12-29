@@ -8,7 +8,7 @@ Created clusters.cluster3
 Files: 1 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //clusters/create
+>>> print_requests.py //clusters/create | jq -s 'sort_by(.body.cluster_name)[]'
 {
   "method": "POST",
   "path": "/api/2.1/clusters/create",

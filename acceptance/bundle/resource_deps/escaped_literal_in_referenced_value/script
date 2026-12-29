@@ -1,0 +1,12 @@
+trace $CLI bundle validate
+
+title "The plan resolves the reference, then lists the literal it put in as a reference still to resolve (vars)"
+trace $CLI bundle plan -o json | plan_filter.py resources.jobs.b
+
+title "Deploy fails on the literal in b; c, where the reference is the whole value, is created"
+# b and c are deployed in parallel: keep the result lines, sorted. Full output in LOG.deploy.
+musterr $CLI bundle deploy > LOG.deploy 2>&1
+grep -E '^(Created|Error|Resources)' LOG.deploy | sort_lines.py
+# --nostamp: under deployment-history recording the job payload carries the DMS deployment
+# stamp; drop it so the assertion is the same whether or not recording is on.
+trace print_requests.py //jobs --sort --nostamp

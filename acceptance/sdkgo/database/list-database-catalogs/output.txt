@@ -1,0 +1,31 @@
+
+>>> musterr [CLI] database list-database-catalogs orders
+Error: List Database Catalogs is not yet implemented.
+
+>>> musterr [CLI] database list-database-catalogs orders --page-size 1 -o json
+Error: List Database Catalogs is not yet implemented.
+
+>>> musterr [CLI] database list-database-catalogs orders --page-token bad
+Error: List Database Catalogs is not yet implemented.
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/catalogs"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/catalogs",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/catalogs",
+  "q": {
+    "page_token": "bad"
+  }
+}

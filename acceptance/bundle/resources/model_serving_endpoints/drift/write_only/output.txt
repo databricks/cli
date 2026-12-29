@@ -10,12 +10,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan is a no-op despite write-only secret and burst_scaling_enabled not round-tripping
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === The write-only fields are skipped as input_only (confirms the matched rules)
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | nostamp | jq '.plan[].changes'
 {
   "config.served_entities[0].burst_scaling_enabled": {
     "action": "skip",

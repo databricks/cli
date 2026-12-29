@@ -1,24 +1,31 @@
 
 === a git provider that the classic enum lists
 
->>> [CLI] jobs create --json {"name": "listed", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}
+>>> [CLI] jobs create --json "{"name": "listed", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}" | tee job.json.tmp
 {
   "job_id": [LISTED_JOB_ID]
 }
 
 === a git provider that the classic enum doesn't list
 
->>> [CLI] jobs create --json {"name": "unlisted", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "github", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}
+>>> [CLI] jobs create --json "{"name": "unlisted", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "github", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}" | tee job.json.tmp
 {
   "job_id": [UNLISTED_JOB_ID]
 }
 
 === an unknown field in --json warns
 
->>> [CLI] jobs create --json {"name": "unknown", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}}
+>>> [CLI] jobs create --json "{"name": "unknown", "max_retries": 1, "notification_settings": {"alert_on_last_attempt": true, "no_alert_for_skipped_runs": true}, "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}, "tasks": [{"task_key": "main", "max_retries": 2, "notification_settings": {"alert_on_last_attempt": true}, "notebook_task": {"notebook_path": "notebooks/main"}}]}" | tee job.json.tmp
+Warning: unknown field: max_retries
+  in (inline):1:22
+
+Warning: unknown field: alert_on_last_attempt
+  at notification_settings
+  in (inline):1:66
+
 Warning: unknown field: not_a_field
   at git_source
-  in (inline):1:111
+  in (inline):1:222
 
 {
   "job_id": [UNKNOWN_JOB_ID]
@@ -26,7 +33,7 @@ Warning: unknown field: not_a_field
 
 === a git source without a provider
 
->>> musterr [CLI] jobs create --json {"name": "no-provider", "git_source": {"git_url": "https://github.com/databricks/cli", "git_branch": "main"}}
+>>> musterr [CLI] jobs create --json '{"name": "no-provider", "git_source": {"git_url": "https://github.com/databricks/cli", "git_branch": "main"}}'
 Error: git_source.git_provider must be one of: github,gitlab,bitbucketcloud,gitlabenterpriseedition,bitbucketserver,azuredevopsservices,githubenterprise,awscodecommit
 
 === without --json
@@ -35,3 +42,5 @@ Error: git_source.git_provider must be one of: github,gitlab,bitbucketcloud,gitl
 Error: please provide command input in JSON format by specifying the --json flag
 
 === Recorded requests
+
+>>> print_requests.py //jobs/create &> out.requests.[SDK].txt

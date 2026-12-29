@@ -1,9 +1,0 @@
-
->>> print_requests.py --get //accounts/
-{
-  "method": "POST",
-  "path": "/api/2.0/accounts/other-456/scim/v2/Groups",
-  "body": {
-    "displayName": "group"
-  }
-}

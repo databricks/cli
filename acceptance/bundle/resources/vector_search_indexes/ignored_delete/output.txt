@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === A denied delete removes state without polling the surviving index
 
->>> fault.py DELETE /api/2.0/vector-search/indexes/* 403 0 1 PERMISSION_DENIED
+>>> fault.py "DELETE /api/2.0/vector-search/indexes/*" 403 0 1 PERMISSION_DENIED
 
 >>> print_requests.py --get //vector-search/indexes
 {
@@ -23,10 +23,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/vector-search/indexes/[MY_INDEX_ID]"
 }
 
->>> print_state.py
+>>> print_state.py | gron.py | grep __id__
 json.state.resources.vector_search_endpoints.my_endpoint.__id__ = "vs-endpoint-[UNIQUE_NAME]";
 
->>> [CLI] vector-search-indexes get-index [MY_INDEX_ID]
+>>> [CLI] vector-search-indexes get-index "[MY_INDEX_ID]" | index_fields
 {
   "name": "[MY_INDEX_ID]",
   "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",

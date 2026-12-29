@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan."resources.jobs.viaref".new_state.value.trigger'
 {
   "file_arrival": {
     "url": "s3://bucket/path"

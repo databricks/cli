@@ -1,0 +1,28 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+# Masks the resource IDs; plan JSON prints the policy ID in reason_details.
+replace_ids.py
+job_id=$(read_id.py my_job)
+
+title "The job is checked against the definition the backend computes from the family and the overrides"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("custom_tags")))'
+
+title "Renaming the policy keeps its definition, so the job is not updated"
+update_file.py databricks.yml "name: test-policy-" "name: test-policy-renamed-"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+
+title "Changing the overrides: the job's old tag is reported, and one deploy replaces it"
+update_file.py databricks.yml from-override from-new-override
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI jobs get "$job_id" | jq '.settings.job_clusters[0].new_cluster.custom_tags'
+trace $CLI bundle plan

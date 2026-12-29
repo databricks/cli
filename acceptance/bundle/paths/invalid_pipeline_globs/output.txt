@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate --output json
+>>> musterr [CLI] bundle validate --output json | jq 'pick(.resources)'
 Error: notebook non-existent/*.ipynb not found
 
 {

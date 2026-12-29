@@ -1,0 +1,11 @@
+create_model
+$CLI experiments create-experiment --json '{"name":"/Shared/testing"}' > LOG.second
+$CLI experiments create-logged-model "$(jq -er .experiment_id LOG.second)" \
+    --name excluded > LOG.excluded
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments search-logged-models \
+    --json "{\"experiment_ids\":[\"$EXP\"],\"max_results\":5}"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

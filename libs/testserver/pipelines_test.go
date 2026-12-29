@@ -180,6 +180,7 @@ func TestPipelineEventsQuery(t *testing.T) {
 		updateIds = append(updateIds, response.Body.(pipelines.StartUpdateResponse).UpdateId)
 	}
 	firstTimestamp := workspace.PipelineEventLog[pipelineId][0].Timestamp
+	const infoAscToken = "filter=level%3D%27INFO%27&offset=1&order_by=timestamp+asc"
 
 	tests := []struct {
 		name          string
@@ -187,6 +188,7 @@ func TestPipelineEventsQuery(t *testing.T) {
 		wantUpdateIds []string
 		wantNextToken string
 		wantStatus    int
+		wantMessage   string
 	}{
 		{
 			name:          "no query lists the most recent first",
@@ -230,7 +232,36 @@ func TestPipelineEventsQuery(t *testing.T) {
 				"max_results": {"1"},
 			},
 			wantUpdateIds: []string{updateIds[0]},
-			wantNextToken: "filter=level%3D%27INFO%27&offset=1&order_by=timestamp+asc",
+			wantNextToken: infoAscToken,
+		},
+		{
+			name: "the next page repeats the filter and order_by",
+			query: url.Values{
+				"page_token": {infoAscToken},
+				"filter":     {"level='INFO'"},
+				"order_by":   {"timestamp asc"},
+			},
+			wantUpdateIds: []string{updateIds[1]},
+		},
+		{
+			name: "the next page changes the filter",
+			query: url.Values{
+				"page_token": {infoAscToken},
+				"filter":     {"level='ERROR'"},
+			},
+			wantStatus: 400,
+			wantMessage: "When providing a page token and a filter, " +
+				"the filter must match the filter represented by the page token.",
+		},
+		{
+			name: "the next page changes order_by",
+			query: url.Values{
+				"page_token": {infoAscToken},
+				"order_by":   {"timestamp desc"},
+			},
+			wantStatus: 400,
+			wantMessage: "page_token is mutually exclusive with all fields " +
+				"in this request except max_results",
 		},
 		{
 			name: "a page reads its order_by from the token",
@@ -250,12 +281,12 @@ func TestPipelineEventsQuery(t *testing.T) {
 			wantUpdateIds: []string{updateIds[0]},
 		},
 		{
-			name:       "page_token with filter",
+			name:       "the next page adds a filter",
 			query:      url.Values{"page_token": {"offset=1"}, "filter": {"level='INFO'"}},
 			wantStatus: 400,
 		},
 		{
-			name:       "page_token with order_by",
+			name:       "the next page adds order_by",
 			query:      url.Values{"page_token": {"offset=1"}, "order_by": {"timestamp asc"}},
 			wantStatus: 400,
 		},
@@ -284,7 +315,11 @@ func TestPipelineEventsQuery(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			response := listPipelineEvents(workspace, pipelineId, tt.query)
 			if tt.wantStatus != 0 {
-				assert.Equal(t, tt.wantStatus, response.StatusCode)
+				require.Equal(t, tt.wantStatus, response.StatusCode)
+				if tt.wantMessage != "" {
+					body := response.Body.(map[string]string)
+					assert.Equal(t, tt.wantMessage, body["message"])
+				}
 				return
 			}
 			require.Zero(t, response.StatusCode)

@@ -1,0 +1,21 @@
+setup_tag
+rm -f "$OUT_REQUESTS"
+
+trace $CLI entity-tag-assignments get catalogs sales region
+trace musterr $CLI entity-tag-assignments get catalogs sales Region
+
+title "tags follow a catalog rename"
+$CLI catalogs update sales --new-name SalesData > LOG.rename
+trace $CLI entity-tag-assignments get catalogs SalesData region
+trace musterr $CLI entity-tag-assignments get catalogs sales region
+
+title "a recreated catalog has no tags"
+$CLI catalogs delete SalesData
+$CLI catalogs create SalesData > LOG.recreated
+trace musterr $CLI entity-tag-assignments get catalogs SalesData region
+
+$CLI entity-tag-assignments create SalesData region catalogs --tag-value east > LOG.new
+trace $CLI entity-tag-assignments get catalogs salesdata region
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/entity-tag-assignments

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"strconv"
@@ -157,6 +158,10 @@ const computeNodeUnavailableMessage = "Couldn't connect to compute node"
 //     during the wake-up handshake window. We do NOT broaden to all of class 57:
 //     57P01/57P02 are admin shutdowns (debatable) and 57014 is query_canceled.
 //   - internal_error (XX000) with computeNodeUnavailableMessage.
+//   - io.EOF and io.ErrUnexpectedEOF: the server closed the connection during
+//     the TLS or startup handshake (pgx reports "tls error: EOF" or "failed
+//     to receive message: unexpected EOF"). Lakebase does this intermittently;
+//     no query has been sent yet, so retrying is safe.
 //
 // Not retryable: auth errors (28xxx), permission errors (42501),
 // context cancellation/deadlines, anything after Query has been issued
@@ -178,6 +183,10 @@ func isRetryableConnectError(err error) bool {
 		default:
 			return false
 		}
+	}
+
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
 	}
 
 	if connectErr, ok := errors.AsType[*pgconn.ConnectError](err); ok {

@@ -6,13 +6,3 @@ Response.Body = '''
   "permissions": ["USER"]
 }
 '''
-
-# KD-21: the modular command sends --json's account_id in the path.
-[[Server]]
-Pattern = "PUT /api/2.0/accounts/other/workspaces/1234/permissionassignments/principals/5678"
-Response.Body = '''
-{
-  "principal": {"principal_id": 5678, "display_name": "Someone", "user_name": "someone@example.com"},
-  "permissions": ["USER"]
-}
-'''

@@ -1,0 +1,18 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# Each request with its method, path (ids masked) and the resource it names ("-" for none), sorted,
+# as nodes deploy in parallel.
+requests() {
+	print_requests.py --get | jq -r '"\(.method) \(.path | gsub("/[0-9]{6,}"; "/[ID]")) \(.headers["X-Databricks-Bundle-Resource"][0] // "-")"' | sort
+}
+
+title "With the debug option, the requests of each resource name it and the others name none"
+trace DATABRICKS_BUNDLE_DEBUG_RESOURCE_HEADER=1 $CLI bundle deploy
+requests
+trace DATABRICKS_BUNDLE_DEBUG_RESOURCE_HEADER=1 $CLI bundle destroy --auto-approve
+requests
+
+title "Without it, no request names a resource"
+trace $CLI bundle deploy
+trace $CLI bundle destroy --auto-approve
+print_requests.py --get | jq -r 'select(.headers["X-Databricks-Bundle-Resource"]) | .path'
