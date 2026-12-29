@@ -1,10 +1,11 @@
 package structdiff
 
 import (
-	"github.com/databricks/cli/libs/structs/structinfo"
 	"maps"
 	"reflect"
 	"slices"
+
+	"github.com/databricks/cli/libs/structs/structinfo"
 
 	"github.com/databricks/cli/libs/structs/structtag"
 )
