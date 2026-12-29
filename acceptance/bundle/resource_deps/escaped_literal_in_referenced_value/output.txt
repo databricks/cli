@@ -45,3 +45,41 @@ Created jobs.a
 Created jobs.c
 Error: cannot create resources.jobs.b: cannot resolve "${param}": internal error: param: missing entry in the plan
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //jobs --sort --nostamp
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/create",
+  "body": {
+    "deployment": {
+      "kind": "BUNDLE",
+      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default/state/metadata.json"
+    },
+    "description": "run with ${param}",
+    "edit_mode": "UI_LOCKED",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "a",
+    "queue": {
+      "enabled": true
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/create",
+  "body": {
+    "deployment": {
+      "kind": "BUNDLE",
+      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default/state/metadata.json"
+    },
+    "description": "run with ${param}",
+    "edit_mode": "UI_LOCKED",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "c",
+    "queue": {
+      "enabled": true
+    }
+  }
+}
