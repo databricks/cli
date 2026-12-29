@@ -1,0 +1,37 @@
+
+=== Deploy an endpoint without a config
+
+>>> [CLI] bundle deploy
+Bundle "test-mse-add-config-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-[UNIQUE_NAME]/default/files...
+Created model_serving_endpoints.my_endpoint
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a config without auto_capture_config, the only block in it with immutable fields
+
+>>> update_file.py databricks.yml "#ADD_CONFIG#" ""
+
+>>> [CLI] bundle plan
+recreate model_serving_endpoints.my_endpoint
+  + config: (forces recreate)
+      + {served_entities: [{entity_name: "system.ai.llama_v3_2_1b_instruct", entity_version: "1", name: "llama", scale_to_zero_enabled: true, workload_size: "Small"}]}
+
+Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -o json | jq '.plan[] | {action, config_change: (.changes.config | {action, reason})}'
+{
+  "action": "recreate",
+  "config_change": {
+    "action": "recreate",
+    "reason": "immutable"
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.model_serving_endpoints.my_endpoint
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
