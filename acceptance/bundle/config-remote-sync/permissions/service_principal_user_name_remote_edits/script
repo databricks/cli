@@ -10,35 +10,35 @@ same_key_id=$(read_id.py same_key)
 ambiguous_id=$(read_id.py ambiguous)
 
 title "Raise the permission remotely and sync it under user_name"
-$CLI permissions set jobs "$editable_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_MANAGE","service_principal_name":"'"$principal"'"}]}' >/dev/null
+$CLI permissions set jobs "$editable_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_MANAGE","service_principal_name":"'"$principal"'"}]}' >> LOG.permissions_set
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$editable_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
 trace $CLI bundle plan
 
 title "Remove the permission remotely and sync the removal"
-$CLI permissions set jobs "$editable_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}]}' >/dev/null
+$CLI permissions set jobs "$editable_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}]}' >> LOG.permissions_set
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$editable_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
 trace $CLI bundle plan
 
 title "Sync remote edits to duplicate same-key permissions"
-$CLI permissions set jobs "$same_key_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_VIEW","user_name":"same@example.test"}]}' >/dev/null
+$CLI permissions set jobs "$same_key_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_VIEW","user_name":"same@example.test"}]}' >> LOG.permissions_set
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$same_key_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
-$CLI permissions set jobs "$same_key_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}]}' >/dev/null
+$CLI permissions set jobs "$same_key_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}]}' >> LOG.permissions_set
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$same_key_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
 
 title "Sync remote edits to duplicate cross-key permissions"
-$CLI permissions set jobs "$ambiguous_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_VIEW","service_principal_name":"'"$principal"'"}]}' >/dev/null
+$CLI permissions set jobs "$ambiguous_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_VIEW","service_principal_name":"'"$principal"'"}]}' >> LOG.permissions_set
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$ambiguous_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
-$CLI permissions set jobs "$ambiguous_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}]}' >/dev/null
+$CLI permissions set jobs "$ambiguous_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}]}' >> LOG.permissions_set
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$ambiguous_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
