@@ -1,0 +1,8 @@
+setup_subscription
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakeview get-subscription "$dashboard" "$schedule" "$subscription"
+trace musterr $CLI lakeview get-subscription "$dashboard" "$schedule" missing
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

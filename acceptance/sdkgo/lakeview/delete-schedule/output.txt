@@ -1,0 +1,30 @@
+
+>>> musterr [CLI] lakeview delete-schedule "[SALES_ID]" "[DAILY_ID]" --etag stale
+Error: Schedule etag does not match
+
+>>> [CLI] lakeview delete-schedule "[SALES_ID]" "[DAILY_ID]" --etag "1"
+
+>>> musterr [CLI] lakeview get-subscription "[SALES_ID]" "[DAILY_ID]" "[OWNER_ID]"
+Error: Resource dashboards.Schedule not found: [DAILY_ID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]",
+  "q": {
+    "etag": "stale"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]",
+  "q": {
+    "etag": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]/subscriptions/[OWNER_ID]"
+}

@@ -1,0 +1,21 @@
+
+>>> [CLI] forecasting get-experiment "[EXPERIMENT_ID]"
+{
+  "experiment_id": "[EXPERIMENT_ID]",
+  "state": "SUCCEEDED"
+}
+
+>>> musterr [CLI] forecasting get-experiment 404
+Error: Resource ml.ForecastingExperiment not found: 404
+
+=== Recorded requests
+
+>>> print_requests.py --get //automl
+{
+  "method": "GET",
+  "path": "/api/2.0/automl/get-forecasting-experiment/[EXPERIMENT_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/automl/get-forecasting-experiment/404"
+}

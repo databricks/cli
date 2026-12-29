@@ -1,0 +1,16 @@
+create_project ORDERS
+new_project=$project
+setup_files
+convert_file
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie-migrate get "$new_project"
+
+title "The source dialect and target framework stay locked after conversion"
+trace $CLI genie-migrate get "$project"
+
+title "Missing project"
+trace musterr $CLI genie-migrate get projects/missing
+
+title "Recorded requests"
+trace print_requests.py --get //migrations

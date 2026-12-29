@@ -1,0 +1,9 @@
+publish_dashboard
+$CLI lakeview update "$dashboard" --display-name Draft > LOG.update
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakeview get-published "$dashboard"
+trace musterr $CLI lakeview get-published missing
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

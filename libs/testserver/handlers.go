@@ -224,6 +224,8 @@ func snapshotNotFound(contentPath string) Response {
 }
 
 func AddDefaultHandlers(server *Server) {
+	addGenieMigrateHandlers(server)
+
 	server.Handle("POST", "/api/2.0/domains", createDomain)
 	server.Handle("GET", "/api/2.0/domains", listDomains)
 	server.Handle("GET", "/api/2.0/domains/{id}", domainByID)
@@ -298,6 +300,10 @@ func AddDefaultHandlers(server *Server) {
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
 		returnExportInfo := req.URL.Query().Get("return_export_info") == "true"
 		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo, returnExportInfo)
+	})
+
+	server.Handle("GET", "/api/3.0/workspace/list", func(req Request) any {
+		return req.Workspace.WorkspaceListObjects(req)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/list", func(req Request) any {
@@ -734,6 +740,17 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Dashboards:
+	addDashboardScheduleHandlers(server)
+	const dashboardsPath = "/api/2.0/lakeview/dashboards"
+	server.Handle("GET", dashboardsPath, func(req Request) any {
+		return req.Workspace.DashboardList(req)
+	})
+	server.Handle("POST", dashboardsPath+"/migrate", func(req Request) any {
+		return req.Workspace.DashboardMigrate(req)
+	})
+	server.Handle("POST", dashboardsPath+"/{dashboard_id}/revert", func(req Request) any {
+		return req.Workspace.DashboardRevert(req)
+	})
 	server.Handle("GET", "/api/2.0/lakeview/dashboards/{dashboard_id}", func(req Request) any {
 		return req.Workspace.DashboardGet(req)
 	})
@@ -2639,6 +2656,14 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/libraries/cluster-status", func(req Request) any {
 		return req.Workspace.LibrariesClusterStatus(req, req.URL.Query().Get("cluster_id"))
+	})
+
+	const automl = "/api/2.0/automl/"
+	server.Handle("POST", automl+"create-forecasting-experiment", func(req Request) any {
+		return req.Workspace.ForecastCreate(req)
+	})
+	server.Handle("GET", automl+"get-forecasting-experiment/{id}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.Forecasts, req.Vars["id"])
 	})
 
 	addExperimentHandlers(server)

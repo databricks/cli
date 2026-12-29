@@ -1,0 +1,46 @@
+config='{
+  "source_dialect": "SOURCE_DIALECT_SNOWFLAKE",
+  "target_framework": "TARGET_FRAMEWORK_SQL",
+  "destination_location": {"workspace": {"path": "/Workspace/Shared/converted"}}
+}'
+sources='{"sources": [
+  {"workspace": {"path": "/Workspace/Shared/sales.sql"}},
+  {"workspace": {"path": "/Workspace/Shared/orders.sql"}}
+]}'
+
+create_project() {
+    $CLI genie-migrate create --folder "folders/${2:-123}" \
+        --json "{\"display_name\":\"$1\",\"project_config\":$config}" > LOG.project
+    project=$(jq -r .name LOG.project)
+    add_repl "${project#projects/}" "$1_ID"
+}
+
+import_sources() {
+    MSYS_NO_PATHCONV=1 $CLI workspace mkdirs /Workspace/Shared/converted
+    for name in sales orders; do
+        MSYS_NO_PATHCONV=1 $CLI workspace import "/Workspace/Shared/$name.sql" \
+            --format RAW --content U0VMRUNUIDE=
+    done
+}
+
+read_files() {
+    file=$(jq -r '.files[0].name' LOG.files)
+    other=$(jq -r '.files[1].name' LOG.files)
+    add_repl "${file##*/}" SALES_FILE_ID
+    add_repl "${other##*/}" ORDERS_FILE_ID
+    add_repl "$(jq -r '.files[0].source.workspace.object_id' LOG.files)" SALES_OBJECT_ID
+    add_repl "$(jq -r '.files[1].source.workspace.object_id' LOG.files)" ORDERS_OBJECT_ID
+    selection="{\"names\":[\"$file\"]}"
+}
+
+setup_files() {
+    create_project SALES
+    import_sources
+    $CLI genie-migrate add-files "$project" --json "$sources" > LOG.files
+    read_files
+}
+
+convert_file() {
+    $CLI genie-migrate convert-project-files "$project" \
+        --json "$selection" > LOG.convert
+}

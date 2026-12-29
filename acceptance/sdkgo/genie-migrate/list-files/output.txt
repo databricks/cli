@@ -1,0 +1,67 @@
+
+>>> [CLI] genie-migrate list-files "projects/[EMPTY_ID]"
+[
+  
+]
+
+>>> [CLI] genie-migrate list-files "projects/[SALES_ID]" --page-size 1
+[
+  {
+    "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
+    "source": {
+      "workspace": {
+        "object_id": [SALES_OBJECT_ID],
+        "path": "/Workspace/Shared/sales.sql"
+      }
+    }
+  },
+  {
+    "name": "projects/[SALES_ID]/files/[ORDERS_FILE_ID]",
+    "source": {
+      "workspace": {
+        "object_id": [ORDERS_OBJECT_ID],
+        "path": "/Workspace/Shared/orders.sql"
+      }
+    }
+  }
+]
+
+>>> [CLI] genie-migrate list-files "projects/[SALES_ID]" --limit 1
+[
+  {
+    "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
+    "source": {
+      "workspace": {
+        "object_id": [SALES_OBJECT_ID],
+        "path": "/Workspace/Shared/sales.sql"
+      }
+    }
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //migrations
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[EMPTY_ID]/files"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]/files"
+}

@@ -1,0 +1,32 @@
+
+=== Legacy dashboard migration is no longer supported
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] lakeview migrate "[UUID]" \
+    --display-name Migrated --parent-path /Shared --update-parameter-syntax
+Error: Legacy dashboard migration is no longer supported
+
+=== An existing Lakeview dashboard cannot be migrated
+
+>>> musterr [CLI] lakeview migrate "[SALES_ID]"
+Error: Source is already a Lakeview dashboard
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "POST",
+  "path": "/api/2.0/lakeview/dashboards/migrate",
+  "body": {
+    "display_name": "Migrated",
+    "parent_path": "/Shared",
+    "source_dashboard_id": "[UUID]",
+    "update_parameter_syntax": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lakeview/dashboards/migrate",
+  "body": {
+    "source_dashboard_id": "[SALES_ID]"
+  }
+}

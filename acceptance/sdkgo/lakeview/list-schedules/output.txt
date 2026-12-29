@@ -1,0 +1,70 @@
+
+>>> [CLI] lakeview list-schedules "[SALES_ID]" --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "cron_schedule": {
+      "quartz_cron_expression": "0 0 9 * * ?",
+      "timezone_id": "UTC"
+    },
+    "dashboard_id": "[SALES_ID]",
+    "display_name": "DAILY",
+    "etag": "1",
+    "pause_status": "UNPAUSED",
+    "schedule_id": "[DAILY_ID]",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "cron_schedule": {
+      "quartz_cron_expression": "0 0 9 * * ?",
+      "timezone_id": "UTC"
+    },
+    "dashboard_id": "[SALES_ID]",
+    "display_name": "MORNING",
+    "etag": "1",
+    "pause_status": "UNPAUSED",
+    "schedule_id": "[MORNING_ID]",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] lakeview list-schedules "[SALES_ID]" --limit 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "cron_schedule": {
+      "quartz_cron_expression": "0 0 9 * * ?",
+      "timezone_id": "UTC"
+    },
+    "dashboard_id": "[SALES_ID]",
+    "display_name": "DAILY",
+    "etag": "1",
+    "pause_status": "UNPAUSED",
+    "schedule_id": "[DAILY_ID]",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules"
+}

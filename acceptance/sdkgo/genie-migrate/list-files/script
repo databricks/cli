@@ -1,0 +1,11 @@
+create_project EMPTY
+empty_project=$project
+setup_files
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie-migrate list-files "$empty_project"
+trace $CLI genie-migrate list-files "$project" --page-size 1
+trace $CLI genie-migrate list-files "$project" --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //migrations

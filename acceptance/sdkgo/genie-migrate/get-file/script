@@ -1,0 +1,8 @@
+setup_files
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie-migrate get-file "$file"
+trace musterr $CLI genie-migrate get-file "$project/files/missing"
+
+title "Recorded requests"
+trace print_requests.py --get //migrations

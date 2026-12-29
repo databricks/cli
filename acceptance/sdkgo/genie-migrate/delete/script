@@ -1,0 +1,8 @@
+create_project SALES
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie-migrate delete "$project"
+trace musterr $CLI genie-migrate delete "$project"
+
+title "Recorded requests"
+trace print_requests.py --get //migrations

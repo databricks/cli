@@ -365,3 +365,23 @@ func searchExperiments(req Request, body ml.SearchExperiments) Response {
 		Experiments: page, NextPageToken: token,
 	}}
 }
+
+func (s *FakeWorkspace) ForecastCreate(req Request) Response {
+	var experiment ml.CreateForecastingExperimentRequest
+	if err := json.Unmarshal(req.Body, &experiment); err != nil {
+		return apiError(400, "MALFORMED_REQUEST", err.Error())
+	}
+	if experiment.TrainDataPath == "" || experiment.TargetColumn == "" ||
+		experiment.TimeColumn == "" || experiment.ForecastGranularity == "" ||
+		experiment.ForecastHorizon <= 0 {
+		return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid forecasting inputs")
+	}
+
+	defer s.LockUnlock()()
+	id := strconv.FormatInt(s.nextID(), 10)
+	s.Forecasts[id] = ml.ForecastingExperiment{
+		ExperimentId: id,
+		State:        ml.ForecastingExperimentStateSucceeded,
+	}
+	return Response{Body: ml.CreateForecastingExperimentResponse{ExperimentId: id}}
+}

@@ -1,0 +1,60 @@
+
+>>> [CLI] genie-migrate get "projects/[ORDERS_ID]"
+{
+  "create_time": "[TIMESTAMP]",
+  "display_name": "ORDERS",
+  "folder": "folders/123",
+  "name": "projects/[ORDERS_ID]",
+  "project_config": {
+    "destination_location": {
+      "workspace": {
+        "path": "/Workspace/Shared/converted"
+      }
+    },
+    "source_dialect": "SOURCE_DIALECT_SNOWFLAKE",
+    "target_framework": "TARGET_FRAMEWORK_SQL"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+=== The source dialect and target framework stay locked after conversion
+
+>>> [CLI] genie-migrate get "projects/[SALES_ID]"
+{
+  "changes_locked": true,
+  "create_time": "[TIMESTAMP]",
+  "display_name": "SALES",
+  "folder": "folders/123",
+  "name": "projects/[SALES_ID]",
+  "project_config": {
+    "destination_location": {
+      "workspace": {
+        "path": "/Workspace/Shared/converted"
+      }
+    },
+    "source_dialect": "SOURCE_DIALECT_SNOWFLAKE",
+    "target_framework": "TARGET_FRAMEWORK_SQL"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Missing project
+
+>>> musterr [CLI] genie-migrate get projects/missing
+Error: Resource geniemigrate.Project not found: projects/missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //migrations
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[ORDERS_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[SALES_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/missing"
+}

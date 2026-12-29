@@ -1,0 +1,11 @@
+publish_dashboard --embed-credentials
+create_schedule DAILY
+create_subscription 1000012345 OWNER
+create_subscription 1000012346 ANALYST
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakeview list-subscriptions "$dashboard" "$schedule" --page-size 1
+trace $CLI lakeview list-subscriptions "$dashboard" "$schedule" --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

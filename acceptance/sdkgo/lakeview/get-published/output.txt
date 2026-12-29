@@ -1,0 +1,23 @@
+
+>>> [CLI] lakeview get-published "[SALES_ID]"
+{
+  "display_name": "SALES",
+  "embed_credentials": false,
+  "revision_create_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> musterr [CLI] lakeview get-published missing
+Error: Unable to find published dashboard [missing]
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/published"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/missing/published"
+}
