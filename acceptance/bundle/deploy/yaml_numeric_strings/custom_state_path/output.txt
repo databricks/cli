@@ -1,0 +1,23 @@
+
+=== deploy with the name quoted as earlier versions formatted 2024.10 and a custom state path
+
+>>> [CLI] bundle deploy
+Bundle "2024.1" path: /Workspace/Users/[USERNAME]/.bundle/2024.1/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/2024.1/default/files...
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== the state under the old default root is found on a fresh checkout
+
+>>> musterr [CLI] bundle plan
+Error: this bundle is deployed at a workspace path that unquoted numbers no longer lead to
+  in databricks.yml:2:9
+
+Earlier CLI versions keep this bundle's state at /Workspace/Users/[USERNAME]/.bundle/2024.1/default/control. This version keeps unquoted numbers as written, so it looks for the state at /Workspace/Users/[USERNAME]/.bundle/2024.10/default/control, where there is none, and would deploy every resource again.
+
+The unquoted numbers in the path:
+  bundle.name: 2024.10, which earlier versions read as "2024.1"
+
+To keep using the existing deployment, quote each number as earlier versions read it: "2024.1".
+

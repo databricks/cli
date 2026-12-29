@@ -157,6 +157,11 @@ func PullResourcesState(ctx context.Context, b *bundle.Bundle, alwaysPull Always
 		return nil
 	}
 
+	CheckLegacyStatePath(ctx, b, states)
+	if logdiag.HasError(ctx) {
+		return nil
+	}
+
 	var winner *StateDesc
 
 	if len(states) == 0 {

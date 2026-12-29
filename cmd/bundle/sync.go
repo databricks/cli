@@ -8,10 +8,12 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/files"
+	"github.com/databricks/cli/bundle/statemgmt"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/spf13/cobra"
 )
@@ -79,6 +81,12 @@ Use 'databricks bundle deploy' for full resource deployment.`,
 			return err
 		}
 		ctx := cmd.Context()
+
+		// Sync reads no state, so check here that the root it writes to is the deployed one.
+		statemgmt.CheckLegacyStatePath(ctx, b, nil)
+		if logdiag.HasError(ctx) {
+			return root.ErrAlreadyPrinted
+		}
 
 		opts, err := f.syncOptionsFromBundle(ctx, root.OutputType(cmd), cmd.OutOrStdout(), b)
 		if err != nil {

@@ -1,0 +1,12 @@
+title "deploy in development mode with the schema name quoted as earlier versions formatted 007"
+update_file.py databricks.yml 'name: 007' 'name: "7"'
+trace $CLI bundle deploy
+trace $CLI schemas list main -o json | jq -r '.[].name' | grep 7
+update_file.py databricks.yml 'name: "7"' 'name: 007'
+
+title "the prefix is added after loading, and the unquoted number would still rename the schema"
+trace musterr $CLI bundle plan
+
+title "quoted as earlier versions read it, the schema stays as it is"
+update_file.py databricks.yml 'name: 007' 'name: "7"'
+trace $CLI bundle plan

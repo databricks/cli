@@ -1,13 +1,19 @@
-title "deploy with the variable quoted as the number 2.10 is interpolated"
+title "deploy with the variable quoted as earlier versions interpolated 2.10"
 update_file.py databricks.yml 'default: 2.10' 'default: "2.1"'
 trace $CLI bundle deploy
 trace $CLI bundle summary -o json | gron.py | grep 'workspace.root_path'
 update_file.py databricks.yml 'default: "2.1"' 'default: 2.10'
 
-title "the unquoted number deploys to the same root on a fresh checkout"
+title "on a fresh checkout the unquoted number would move the deployed bundle"
 rm -rf .databricks
-trace $CLI bundle summary -o json | gron.py | grep 'workspace.root_path'
+trace musterr $CLI bundle plan
+
+title "quoted as earlier versions read it, the bundle stays where it is deployed"
+update_file.py databricks.yml 'default: 2.10' 'default: "2.1"'
 trace $CLI bundle plan
+
+title "an unquoted number with no deployment yet is used as written"
+update_file.py databricks.yml 'default: "2.1"' 'default: 3.10'
+rm -rf .databricks
 trace $CLI bundle deploy
-trace $CLI jobs list -o json | jq -r '.[].settings.name'
 trace MSYS_NO_PATHCONV=1 $CLI workspace list "/Workspace/Users/$CURRENT_USER_NAME/.bundle/root-path-var" -o json | jq -c '.[] | .path'

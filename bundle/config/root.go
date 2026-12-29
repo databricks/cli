@@ -47,7 +47,11 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 	// Where each variable value came from, and the default or lookup a target override set.
 	// Kept out of value so this metadata never enters the tree __locations is built from.
 	variableProvenance map[string]variable.Provenance
-	targetOverrides    map[string]variable.Provenance
+
+	// legacyNumberTexts are the unquoted numbers of the loaded files whose text differs from
+	// the text earlier CLI versions used for them (see LegacyNumberText).
+	legacyNumberTexts []LegacyNumberText
+	targetOverrides   map[string]variable.Provenance
 
 	// Contains user defined variables
 	Variables map[string]*variable.Variable `json:"variables,omitempty"`
@@ -151,6 +155,9 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", filepath.ToSlash(path), err))
 	}
 
+	// Normalization turns numbers in string fields into strings, so collect them before.
+	r.legacyNumberTexts = collectLegacyNumberTexts(v)
+
 	// Normalize dynamic configuration tree according to configuration type.
 	v, normalizeDiags := convert.Normalize(r, v)
 	diags = diags.Extend(normalizeDiags)
@@ -192,11 +199,13 @@ func (r *Root) updateWithDynamicValue(nv dyn.Value) error {
 	depth := r.depth
 	provenance := r.variableProvenance
 	targetOverrides := r.targetOverrides
+	legacyNumberTexts := r.legacyNumberTexts
 
 	defer func() {
 		r.depth = depth
 		r.variableProvenance = provenance
 		r.targetOverrides = targetOverrides
+		r.legacyNumberTexts = legacyNumberTexts
 	}()
 
 	// Convert normalized configuration tree to typed configuration.
@@ -329,9 +338,14 @@ func (r *Root) InitializeVariables(vars []string) error {
 
 func (r *Root) Merge(other *Root) error {
 	// Merge dynamic configuration values.
-	return r.Mutate(func(root dyn.Value) (dyn.Value, error) {
+	err := r.Mutate(func(root dyn.Value) (dyn.Value, error) {
 		return merge.Merge(root, other.value)
 	})
+	if err != nil {
+		return err
+	}
+	r.legacyNumberTexts = append(r.legacyNumberTexts, other.legacyNumberTexts...)
+	return nil
 }
 
 func mergeField(rv, ov dyn.Value, name string) (dyn.Value, error) {
