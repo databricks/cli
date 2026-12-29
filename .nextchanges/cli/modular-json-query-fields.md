@@ -1,1 +1,0 @@
-* With `DATABRICKS_CLI_GO_SDK=modular`, `--json` now warns `unknown field: <name>` and leaves out fields that the request sends in its query, as on the classic SDK. ([#8851](https://github.com/databricks/cli/pull/8851))

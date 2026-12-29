@@ -1,1 +1,0 @@
-* Quote keys and strings that YAML would read as a number, bool or null (such as a job named `2024`) in the configuration that `bundle generate` and related commands write. ([#9564](https://github.com/databricks/cli/pull/9564))

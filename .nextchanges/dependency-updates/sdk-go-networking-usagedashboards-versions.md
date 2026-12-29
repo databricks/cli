@@ -1,1 +1,0 @@
-* Update `github.com/databricks/sdk-go/networking` from v0.18.0 to v0.20.0 and `usagedashboards` from v0.12.0 to v0.13.0. CLI v1.33.0 shipped v0.18.0 and v0.12.0, though its notes named v0.16.0 and v0.11.0. ([#9277](https://github.com/databricks/cli/pull/9277), [#9283](https://github.com/databricks/cli/pull/9283), [#9585](https://github.com/databricks/cli/pull/9585))

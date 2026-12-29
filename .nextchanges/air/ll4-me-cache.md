@@ -1,1 +1,0 @@
-* `databricks air run` launches faster: it reuses the cached user name for a credential for 30 minutes and scans a snapshot code source once for its local checks. ([#7963](https://github.com/databricks/cli/pull/7963), [#9317](https://github.com/databricks/cli/pull/9317))

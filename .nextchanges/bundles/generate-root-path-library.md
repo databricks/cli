@@ -1,1 +1,0 @@
-* Fix `bundle generate pipeline` for notebook or file libraries inside the pipeline's `root_path`: they now point into the downloaded `root_path` tree, and same-named files in different folders no longer clash. ([#9324](https://github.com/databricks/cli/pull/9324))

@@ -1,1 +1,0 @@
-* Reject two different local files with the same name that `bundle deploy` would upload to the same remote path, such as `code_source_path` archives or wheels that differ in pip extras; before, one overwrote the other. ([#9435](https://github.com/databricks/cli/pull/9435))

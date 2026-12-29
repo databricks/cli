@@ -1,1 +1,0 @@
-* Add `github.com/databricks/sdk-go/uc/connections` v0.17.0, `uc/externallocations` v0.13.0 and `uc/onlinetables` v0.12.0 for `DATABRICKS_CLI_GO_SDK=modular`. ([#9363](https://github.com/databricks/cli/pull/9363), [#9585](https://github.com/databricks/cli/pull/9585))

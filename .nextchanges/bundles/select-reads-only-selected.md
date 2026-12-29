@@ -1,1 +1,0 @@
-* `bundle plan --select` and `bundle deploy --select` now read only the selected resources and their dependencies instead of every resource in the bundle. ([#9392](https://github.com/databricks/cli/pull/9392))

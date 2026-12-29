@@ -1,1 +1,0 @@
-* `databricks completion install` and `uninstall` now edit the file that a symlinked shell rc file (such as `~/.zshrc`) points to instead of replacing the link, and refuse a broken link. ([#9304](https://github.com/databricks/cli/pull/9304))

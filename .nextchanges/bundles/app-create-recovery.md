@@ -1,1 +1,0 @@
-* `bundle deploy` now recovers when the create of an app, external location, job run or materialization set times out or loses its response after the backend applied it, instead of failing. ([#8776](https://github.com/databricks/cli/pull/8776), [#8781](https://github.com/databricks/cli/pull/8781), [#9524](https://github.com/databricks/cli/pull/9524))

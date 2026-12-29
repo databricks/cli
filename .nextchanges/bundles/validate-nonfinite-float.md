@@ -1,1 +1,0 @@
-* Reject infinite and NaN numbers (`.inf`, `.nan`, `float("inf")`) in bundle configuration with an error at their location, instead of failing `bundle validate -o json`, `plan` and `deploy` without saying where. ([#9529](https://github.com/databricks/cli/pull/9529))

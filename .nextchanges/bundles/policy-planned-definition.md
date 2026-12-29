@@ -1,1 +1,0 @@
-* Removing an element from a bundle-managed cluster policy now also removes the value it left on the bundle's jobs and clusters in the same deploy. ([#9357](https://github.com/databricks/cli/pull/9357))

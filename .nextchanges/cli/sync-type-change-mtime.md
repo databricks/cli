@@ -1,1 +1,0 @@
-* `databricks sync` and `bundle deploy` no longer delete a remote file without uploading the new one when it changes between notebook and plain file without a new modification time. ([#9336](https://github.com/databricks/cli/pull/9336))

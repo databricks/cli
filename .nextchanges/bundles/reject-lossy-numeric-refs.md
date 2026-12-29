@@ -1,1 +1,0 @@
-* Fail `bundle plan` and `bundle deploy` when a reference resolves to a number that doesn't fit its integer field (such as `1.9` for `max_concurrent_runs`), instead of deploying a truncated value. ([#6922](https://github.com/databricks/cli/pull/6922))
