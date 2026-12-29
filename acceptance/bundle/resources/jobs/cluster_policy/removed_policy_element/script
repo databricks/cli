@@ -6,7 +6,7 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
-# Masks the resource IDs, which plan JSON prints in reason_details.
+# Masks the resource IDs; plan JSON prints the policy ID in reason_details.
 replace_ids.py
 job_id=$(read_id.py my_job)
 
