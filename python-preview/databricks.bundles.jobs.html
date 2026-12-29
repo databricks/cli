@@ -1273,6 +1273,17 @@ If omitted, the cluster can be used for both notebooks and jobs.</p>
 <dt class="sig sig-object py" id="databricks.bundles.jobs.Compute">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">Compute</span></span><a class="headerlink" href="#databricks.bundles.jobs.Compute" title="Link to this definition">¶</a></dt>
 <dd><dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.Compute.accelerator_pool_id">
+<span class="sig-name descname"><span class="pre">accelerator_pool_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.Compute.accelerator_pool_id" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] ID of the GPU Pool to run on, <cite>AUTO</cite> to let AI Runtime pick an accessible pool for the
+accelerator type, or <cite>ON_DEMAND</cite> for on-demand capacity. Requires <cite>hardware_accelerator</cite>; a
+named pool must be accessible in the workspace and support that accelerator type. An invalid
+or inaccessible pool, or <cite>AUTO</cite> with no usable pool, fails the run rather than falling back
+to on-demand capacity.
+When omitted, the notebook’s or workspace’s GPU pool setting applies.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.Compute.hardware_accelerator">
 <span class="sig-name descname"><span class="pre">hardware_accelerator</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.HardwareAcceleratorType" title="databricks.bundles.jobs._models.hardware_accelerator_type.HardwareAcceleratorType"><span class="pre">HardwareAcceleratorType</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.Compute.hardware_accelerator" title="Link to this definition">¶</a></dt>
 <dd><p>[Public Preview] Hardware accelerator configuration for Serverless GPU workloads.</p>
@@ -1322,6 +1333,16 @@ For example, <cite>GPU_8xH100</cite> with <cite>accelerator_count: 16</cite> all
 <dd><p>Hardware accelerator type (for example, <cite>GPU_1xA10</cite> or <cite>GPU_8xH100</cite>).
 The number of accelerators per node is encoded in the enum value —
 <cite>GPU_8xH100</cite> means 8 H100 GPUs per node.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.ComputeSpec.accelerator_pool_id">
+<span class="sig-name descname"><span class="pre">accelerator_pool_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.ComputeSpec.accelerator_pool_id" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible
+in the workspace and support the requested accelerator type. An invalid or
+inaccessible pool is rejected and the workload will not fall back to on-demand
+capacity.
+When omitted, the workspace’s default capacity selection applies.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -2691,11 +2712,9 @@ that need to specify hardware accelerator requirements for AI compute workloads.
 <dl class="py class">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">IncrementalRefreshConfig</span></span><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig" title="Link to this definition">¶</a></dt>
-<dd><p>Configuration for Power BI incremental refresh applied to all IMPORT mode tables.
+<dd><p>Configuration for Power BI incremental refresh on IMPORT mode tables.
 When set, IMPORT tables with incremental_refresh_datetime_column will use
-date-based partitioning for incremental imports instead of full refreshes.
-The refresh windows and mode are shared across all tables; the partition
-column is specified per-table on PowerBiTable.</p>
+date-based partitioning for incremental imports instead of full refreshes.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.archive_window_granularity">
 <span class="sig-name descname"><span class="pre">archive_window_granularity</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.RefreshGranularity" title="databricks.bundles.jobs._models.refresh_granularity.RefreshGranularity"><span class="pre">RefreshGranularity</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.archive_window_granularity" title="Link to this definition">¶</a></dt>
@@ -4414,7 +4433,7 @@ options (refresh_selection, full_refresh_selection) to determine the final set o
 <dt class="sig sig-object py" id="databricks.bundles.jobs.PowerBiTable.detect_data_changes_column">
 <span class="sig-name descname"><span class="pre">detect_data_changes_column</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.PowerBiTable.detect_data_changes_column" title="Link to this definition">¶</a></dt>
 <dd><p>[Public Preview] The column used for Power BI’s “detect data changes” polling expression
-on this table. When the task’s IncrementalRefreshConfig.detect_data_changes
+on this table. When the effective IncrementalRefreshConfig.detect_data_changes
 is true, Power BI evaluates MAX(this_column) per partition and skips
 partitions whose value hasn’t changed since the previous refresh.
 Falls back to incremental_refresh_datetime_column when unset, which is
@@ -4429,8 +4448,7 @@ last_modified_at).</p>
 <span class="sig-name descname"><span class="pre">incremental_refresh_datetime_column</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.PowerBiTable.incremental_refresh_datetime_column" title="Link to this definition">¶</a></dt>
 <dd><p>[Public Preview] The datetime column used for incremental refresh partitioning on this table.
 e.g., “order_date”, “updated_at”
-Only applicable when the task has incremental_refresh_config set and
-this table uses IMPORT storage mode.</p>
+Only applicable when an incremental refresh policy is set and this table uses IMPORT mode.</p>
 </dd></dl>
 
 <dl class="py attribute">
