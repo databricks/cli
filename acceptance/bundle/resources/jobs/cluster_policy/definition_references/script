@@ -1,0 +1,34 @@
+envsubst '$UNIQUE_NAME $DEFAULT_SPARK_VERSION $NODE_TYPE_ID' < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+read_id.py my_policy > /dev/null
+read_id.py helper > /dev/null
+job_id=$(read_id.py my_job)
+
+title "The policy supplied both tags, with its references resolved"
+trace $CLI jobs get "$job_id" | jq -S '.settings.job_clusters[0].new_cluster.custom_tags'
+
+title "With both references resolved at plan time, the tags come from the policy"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("custom_tags"))) | map_values({action, reason, reason_details})'
+
+title "The remote reference now names a job this deploy creates, so the plan does not know the new default"
+update_file.py databricks.yml '#ADD_HELPER2#' ''
+update_file.py databricks.yml 'resources.jobs.helper.id' 'resources.jobs.helper2.id'
+# The text plan would print the policy definition cut off inside the old job ID, which no
+# mask matches, so this records each resource's action instead.
+trace $CLI bundle plan -o json | jq -S '.plan | map_values(.action)'
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("custom_tags"))) | map_values({action, reason, reason_details})'
+
+title "One deploy gives the job the new default"
+trace $CLI bundle deploy
+read_id.py helper2 > /dev/null
+trace $CLI jobs get "$job_id" | jq -S '.settings.job_clusters[0].new_cluster.custom_tags'
+trace $CLI bundle plan

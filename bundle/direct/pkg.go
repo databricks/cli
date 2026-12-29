@@ -56,8 +56,10 @@ type DeploymentBundle struct {
 	RemoteStateCache sync.Map
 	StateCache       structvar.Cache
 
-	// ClusterPolicies caches the cluster policies CalculatePlan read, so that later steps of
-	// the same command (config-remote-sync) see the same definitions without reading again.
+	// ClusterPolicies caches the cluster policies CalculatePlan read from the workspace, the
+	// ones the bundle doesn't manage, so that later steps of the same command
+	// (config-remote-sync) don't read them again. The plan checks the bundle's own policies
+	// against their planned definitions, so config-remote-sync reads those itself.
 	ClusterPolicies *clusterpolicy.Loader
 
 	// SkipClusterPolicyWarnings stops CalculatePlan from warning about a cluster policy it

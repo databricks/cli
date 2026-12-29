@@ -1,0 +1,8 @@
+title "The plan resolves the reference, then lists the literal it put in as a reference still to resolve (vars)"
+trace $CLI bundle plan -o json | plan_filter.py resources.jobs.b
+
+title "Deploy resolves the literal as a reference: b gets a's name"
+trace $CLI bundle deploy
+# --nostamp: under deployment-history recording the job payload carries the DMS deployment
+# stamp; drop it so the assertion is the same whether or not recording is on.
+trace print_requests.py //jobs --sort --nostamp

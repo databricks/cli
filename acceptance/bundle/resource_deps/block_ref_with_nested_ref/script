@@ -1,0 +1,18 @@
+envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle validate
+trace $CLI bundle deploy
+replace_ids.py
+
+title "a gets the ID of upstream, b gets the text of the reference"
+trace $CLI jobs get $(read_id.py a) | jq '.settings.tasks[0].condition_task'
+trace $CLI jobs get $(read_id.py b) | jq '.settings.tasks[0].condition_task'
+
+title "The next plan of the unchanged bundle updates b"
+trace $CLI bundle plan

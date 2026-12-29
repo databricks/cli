@@ -27,7 +27,8 @@ const clusterPolicyGate = "policy_id"
 // policy cannot be read is left out entirely and reported as skipped: its changes may
 // pair with each other (e.g. autoscale -> num_workers), so a partial result is unsafe.
 //
-// policies is the loader the plan read policies with, so both see the same definitions.
+// policies is the plan's loader: a policy the bundle doesn't manage is read once for both.
+// The plan doesn't read the bundle's own policies, so they are read here.
 func FilterClusterPolicyValues(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, policies *clusterpolicy.Loader, changes Changes) (Changes, []SkippedChange, error) {
 	lookupPolicy := func(id string) (clusterpolicy.Definition, error) {
 		return policies.Get(ctx, id)
