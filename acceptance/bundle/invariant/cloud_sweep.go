@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/libs/env"
 )
 
 // A cloud run of the suites leaves objects behind when a bug creates something no state records or
@@ -293,16 +294,18 @@ func listMatching(ctx context.Context, api SweepAPI, t, substr string, match fun
 // has the subtest's unique name. A leftover fails the subtest.
 func sweepSubtest(v Variant, plan interruptedPlan) {
 	t := v.T()
-	types := []string{}
+	// Not nil, which Sweep takes for every type: a plan without resources leaves the bundle's files.
+	types := make([]string, 0, len(plan.Plan))
 	for key := range plan.Plan {
 		if rt := resourceType(key); rt != "" && !slices.Contains(types, rt) {
 			types = append(types, rt)
 		}
 	}
 	marker := v.UniqueName()
-	dryRun := os.Getenv(CloudDryRunEnv) != ""
 	// The subtest's context is canceled before its cleanups run.
-	counts, err := Sweep(context.Background(), CLIAPI{V: v}, types, marker, func(name string) bool { return strings.Contains(name, marker) }, dryRun, 30*time.Minute, t.Logf)
+	ctx := context.WithoutCancel(t.Context())
+	dryRun := env.Get(ctx, CloudDryRunEnv) != ""
+	counts, err := Sweep(ctx, CLIAPI{V: v}, types, marker, func(name string) bool { return strings.Contains(name, marker) }, dryRun, 30*time.Minute, t.Logf)
 	if err != nil {
 		t.Errorf("%s", err)
 		return

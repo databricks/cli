@@ -23,6 +23,7 @@ import (
 	// Each suite registers itself in its package's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/auto-migrate"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/cloud_sweep"
+
 	// Each config with hooks registers them in its file's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/configs"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"

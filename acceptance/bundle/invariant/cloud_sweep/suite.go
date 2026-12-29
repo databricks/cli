@@ -4,7 +4,6 @@
 package cloudsweep
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -32,7 +31,7 @@ func run(v invariant.Variant) {
 	_, _, _ = v.RunCLI("bundle", "deploy", "--auto-approve")
 
 	marker := v.UniqueName()
-	counts, err := invariant.Sweep(context.Background(), invariant.CLIAPI{V: v}, nil, marker, func(name string) bool { return strings.Contains(name, marker) }, false, time.Minute, t.Logf)
+	counts, err := invariant.Sweep(t.Context(), invariant.CLIAPI{V: v}, nil, marker, func(name string) bool { return strings.Contains(name, marker) }, false, time.Minute, t.Logf)
 	require.NoError(t, err)
 	assert.Empty(t, counts.Leftovers)
 	var snapshot any

@@ -23,7 +23,7 @@ func TestCloudSweepersCoverEveryResourceType(t *testing.T) {
 		}
 		_, swept := cloudSweepers[typ]
 		_, skipped := CloudSkipped[typ]
-		assert.Truef(t, swept != skipped, "%s needs a sweeper in cloudSweepers or a reason in CloudSkipped, not both", typ)
+		assert.NotEqualf(t, swept, skipped, "%s needs a sweeper in cloudSweepers or a reason in CloudSkipped, not both", typ)
 	}
 	for typ := range CloudSkipped {
 		assert.Contains(t, dresources.SupportedResources, typ)

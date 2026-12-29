@@ -106,7 +106,7 @@ func startCloudBatch(t *testing.T, marker string) {
 	t.Logf("preflight: %v", record.Preflight)
 	t.Cleanup(func() {
 		// t.Context() is canceled before the cleanups run.
-		counts, err := invariant.Sweep(context.Background(), api, nil, marker, func(name string) bool { return true }, dryRun, 40*time.Minute, t.Logf)
+		counts, err := invariant.Sweep(context.WithoutCancel(t.Context()), api, nil, marker, func(name string) bool { return true }, dryRun, 40*time.Minute, t.Logf)
 		record.Sweep = &counts
 		if err != nil {
 			record.Error = err.Error()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"path"
 	"strconv"
@@ -18,9 +19,7 @@ func listPaged(listPath, field, nameField, idField string, query url.Values) fun
 	return func(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
 		var found []SweptObject
 		q := url.Values{}
-		for k, v := range query {
-			q[k] = v
-		}
+		maps.Copy(q, query)
 		for {
 			var page map[string]json.RawMessage
 			if err := api.Do(ctx, "GET", listPath, q, nil, &page); err != nil {
