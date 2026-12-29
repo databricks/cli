@@ -14,7 +14,7 @@ for QUIET in normal q qq; do
     fi
 
     title "A denied delete removes state without polling the surviving index"
-    envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
+    grep -v REMOVE_INDEX databricks.yml > tmp.yml && mv tmp.yml databricks.yml
     trace fault.py "DELETE /api/2.0/vector-search/indexes/*" 403 0 1 PERMISSION_DENIED
     rm -f "$OUT_REQUESTS"
     deploy_args=(--auto-approve)
