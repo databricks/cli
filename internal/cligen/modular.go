@@ -60,6 +60,8 @@ var modularGroups = map[string]bool{
 	"experiments":                                 true,
 	"external-locations":                          true,
 	"functions":                                   true,
+	"genie":                                       true,
+	"genie-agents":                                true,
 	"grants":                                      true,
 	"groups-v2":                                   true,
 	"jobs":                                        true,
