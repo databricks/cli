@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -160,6 +161,8 @@ func TestCreateRecoversByBinding(t *testing.T) {
 		staleID bool
 		// noUser leaves the deploying identity unknown.
 		noUser bool
+		// wantID is the ID recorded in the state, "foo" when empty.
+		wantID string
 
 		wantErr     string
 		wantCreates int
@@ -175,6 +178,16 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: 1,
 			wantUpdates: 1,
 			wantSize:    2,
+		},
+		{
+			// As a create that succeeded records it; UC, for one, lowercases a schema's name.
+			name:        "records the ID the backend gives the resource it binds",
+			stored:      &recoverBoundRemote{Name: "FOO", Size: 2, CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			wantCreates: 1,
+			wantSize:    2,
+			wantID:      "FOO",
 		},
 		{
 			name:        "binds without an update when the resource matches the config",
@@ -463,7 +476,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 				return
 			}
 			require.True(t, ok)
-			assert.Equal(t, "foo", entry.ID)
+			assert.Equal(t, cmp.Or(tt.wantID, "foo"), entry.ID)
 			var recorded recoverBoundState
 			require.NoError(t, json.Unmarshal(entry.State, &recorded))
 			assert.Equal(t, tt.wantSize, recorded.Size)

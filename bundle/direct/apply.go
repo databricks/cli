@@ -290,6 +290,16 @@ func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start 
 // it is recorded without the diff, which the next deploy applies.
 func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, newState, remote any, createErr error) error {
 	name := d.Adapter.Name(newState)
+	// The ID as a create that succeeded records it: the backend's, which may differ in case from
+	// the config's (UC lowercases a schema's name).
+	found, err := d.Adapter.RemapState(remote)
+	if err != nil {
+		return fmt.Errorf("interpreting remote state id=%q: %w", name, err)
+	}
+	id := d.Adapter.Name(found)
+	if id == "" {
+		return fmt.Errorf("internal error: no id for %s found after the failed create request", name)
+	}
 	waited := true
 	if status, _ := d.Adapter.Status(ctx, remote); status != dresources.StatusReady {
 		// A recreate the read already shows is known before the wait.
@@ -304,8 +314,8 @@ func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, n
 		settled, settledWaited, err := d.settle(ctx, name, remote, "its creation")
 		if err != nil {
 			// Ours by the lookup: untracked, it would make every later create fail, and destroy skip it.
-			if saveErr := d.saveState(ctx, db, name, newState, d.DependsOn, unsettled); saveErr != nil {
-				return fmt.Errorf("saving state id=%s: %w", name, saveErr)
+			if saveErr := d.saveState(ctx, db, id, newState, d.DependsOn, unsettled); saveErr != nil {
+				return fmt.Errorf("saving state id=%s: %w", id, saveErr)
 			}
 			return fmt.Errorf("waiting for %s, which a failed create request created: %w", name, err)
 		}
@@ -324,15 +334,15 @@ func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, n
 	}
 
 	// Info, not Warn: the deploy got the resource it asked for, so there is nothing to act on.
-	log.Infof(ctx, "using %s, created despite the failed create request: %s", name, strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
-	err := d.SetRemoteState(remote)
+	log.Infof(ctx, "using %s, created despite the failed create request: %s", id, strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
+	err = d.SetRemoteState(remote)
 	if err != nil {
 		return err
 	}
 	// Recorded before the update, so the resource stays tracked if the update fails.
-	err = d.saveState(ctx, db, name, newState, d.DependsOn, remote)
+	err = d.saveState(ctx, db, id, newState, d.DependsOn, remote)
 	if err != nil {
-		return fmt.Errorf("saving state id=%s: %w", name, err)
+		return fmt.Errorf("saving state id=%s: %w", id, err)
 	}
 	if !waited {
 		d.createNotWaited = true
@@ -341,7 +351,7 @@ func (d *DeploymentUnit) bind(ctx context.Context, db *dstate.DeploymentState, n
 	if getMaxAction(changes) == deployplan.Skip {
 		return nil
 	}
-	return d.Update(ctx, db, name, newState, &deployplan.PlanEntry{
+	return d.Update(ctx, db, id, newState, &deployplan.PlanEntry{
 		Changes:     changes,
 		RemoteState: remote,
 	})
@@ -411,10 +421,23 @@ func (d *DeploymentUnit) notTaken(ctx context.Context, db *dstate.DeploymentStat
 // the bundle's after all: one the plan found missing by a temporary 404, or one renamed back.
 func (d *DeploymentUnit) dropStaleName(ctx context.Context, db *dstate.DeploymentState, newState any, createErr error) error {
 	id := db.GetResourceID(d.ResourceKey)
-	// With an internal ID, the entry tells ours from what holds the name (see internal_id_field):
-	// the plan neither updates nor deletes another object there, and finds ours if it moved.
-	if d.Adapter.ResourceConfig().NameField == "" || d.Adapter.HasInternalID() || id == "" || id != d.Adapter.Name(newState) {
+	if d.Adapter.ResourceConfig().NameField == "" || id == "" || id != d.Adapter.Name(newState) {
 		return createErr
+	}
+	if d.Adapter.HasInternalID() {
+		// An entry with an internal ID tells ours from what holds the name (see internal_id_field):
+		// the plan neither updates nor deletes another object there, and finds ours if it moved.
+		saved, err := d.loadPersistedState(db)
+		if err != nil {
+			return fmt.Errorf("%w (%w)", createErr, err)
+		}
+		internalID, err := d.Adapter.InternalID(saved)
+		if err != nil {
+			return fmt.Errorf("%w (%w)", createErr, err)
+		}
+		if internalID != "" {
+			return createErr
+		}
 	}
 	if err := db.DeleteState(ctx, d.ResourceKey, false); err != nil {
 		return fmt.Errorf("%w (%w)", createErr, err)
