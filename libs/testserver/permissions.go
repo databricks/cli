@@ -10,6 +10,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -466,9 +467,11 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 	return update, nil
 }
 
-// aclResponse converts an ACL entry of a request to the entry that the API returns. Call
-// with s.mu held.
+// aclResponse converts an ACL entry of a request to the entry that the API returns. The
+// permissions API returns service principal grants under service_principal_name.
+// Call with s.mu held.
 func (s *FakeWorkspace) aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
+	acl.UserName, acl.ServicePrincipalName = iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
 	display := acl.UserName
 	if display == "" {
 		display = s.servicePrincipalDisplayName(acl.ServicePrincipalName)
