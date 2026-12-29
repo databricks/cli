@@ -96,3 +96,27 @@ func TestGraphSelectorWalks(t *testing.T) {
 		})
 	}
 }
+
+// The tree and list views write the server's dataset names directly, not through cmdio.
+func TestGraphTextViewsEscapeControlCharacters(t *testing.T) {
+	const name = "main.s.a\x1b]0;pwned\x07\x1b[31m\nx"
+	const escaped = `main.s.a\u001b]0;pwned\u0007\u001b[31m\nx`
+	g := buildPipelineGraph("p", "u\x1b[2J", []pipelines.GraphElement{
+		datasetElement("b", pipelines.DatasetTypeView),
+		datasetElement(name, pipelines.DatasetTypeView),
+		flowElement(name, name, "b"),
+		flowElement("b", "b", name),
+	})
+	start := mustFindNode(t, g, "b")
+	s := newGraphSelection(start, []graphWalk{{}})
+
+	var tree strings.Builder
+	require.NoError(t, s.directions[0].writeTree(&tree, start, ""))
+	var list strings.Builder
+	require.NoError(t, writeSelectionList(&list, s, ""))
+	for _, out := range []string{tree.String(), list.String()} {
+		assert.NotContains(t, out, "\x1b")
+		assert.Contains(t, out, escaped)
+	}
+	assert.Equal(t, `Graph of pipeline p in update u\u001b[2J:`, graphHeader(g))
+}
