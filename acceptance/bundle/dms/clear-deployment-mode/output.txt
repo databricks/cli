@@ -166,7 +166,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/files...
-Warn: Could not enable deployment history for this deploy: failed to update deployment: deployment_mode is not a recognized value
+Warn: Could not update the deployment's metadata (deployment_mode); this deploy keeps the previous values: deployment_mode is not a recognized value
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
@@ -182,11 +182,50 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
     "deployment_mode": ""
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
+  "q": {
+    "version_id": "3"
+  },
+  "body": {
+    "cli_version": "[CLI_VERSION]",
+    "operations": [
+      {
+        "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+        "resource_key": "jobs.foo"
+      }
+    ],
+    "previous_version_id": "2",
+    "version_type": "VERSION_TYPE_DEPLOY"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/jobs.foo",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "",
+    "resource_id": "[JOB_ID]",
+    "sequence_id": 0,
+    "state": "{\"state\":{\"deployment\":{\"deployment_id\":\"[DEPLOYMENT_ID]\",\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/state/metadata.json\",\"version_id\":\"3\"},\"description\":\"first\",\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"foo-[UNIQUE_NAME]\",\"queue\":{\"enabled\":true}}}",
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete",
+  "body": {
+    "completion_reason": "VERSION_COMPLETE_SUCCESS"
+  }
+}
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | jq -S '{deployment_mode, last_version_id, target_name}'
 {
   "deployment_mode": "DEPLOYMENT_MODE_DEVELOPMENT",
-  "last_version_id": "2",
+  "last_version_id": "3",
   "target_name": "dev"
 }
 
@@ -207,7 +246,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/files...
-Warn: Could not enable deployment history for this deploy: failed to update deployment: deployment_mode is not a recognized value
+Warn: Could not update the deployment's metadata (deployment_mode); this deploy keeps the previous values: deployment_mode is not a recognized value
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
@@ -223,11 +262,50 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
     "deployment_mode": ""
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
+  "q": {
+    "version_id": "4"
+  },
+  "body": {
+    "cli_version": "[CLI_VERSION]",
+    "operations": [
+      {
+        "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+        "resource_key": "jobs.foo"
+      }
+    ],
+    "previous_version_id": "3",
+    "version_type": "VERSION_TYPE_DEPLOY"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/4/operations/jobs.foo",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "",
+    "resource_id": "[JOB_ID]",
+    "sequence_id": 0,
+    "state": "{\"state\":{\"deployment\":{\"deployment_id\":\"[DEPLOYMENT_ID]\",\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/state/metadata.json\",\"version_id\":\"4\"},\"description\":\"second\",\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"foo-[UNIQUE_NAME]\",\"queue\":{\"enabled\":true}}}",
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/4/complete",
+  "body": {
+    "completion_reason": "VERSION_COMPLETE_SUCCESS"
+  }
+}
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | jq -S '{deployment_mode, last_version_id, target_name}'
 {
   "deployment_mode": "DEPLOYMENT_MODE_DEVELOPMENT",
-  "last_version_id": "2",
+  "last_version_id": "4",
   "target_name": "dev"
 }
 
