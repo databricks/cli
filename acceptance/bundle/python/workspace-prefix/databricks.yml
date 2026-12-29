@@ -1,0 +1,17 @@
+bundle:
+  name: workspace-prefix
+
+sync: {paths: []} # don't need to copy files
+
+python:
+  resources:
+    - "resources:load_resources"
+
+resources:
+  jobs:
+    yaml_job:
+      tasks:
+        - task_key: t
+          existing_cluster_id: 0000-000000-test
+          spark_python_task:
+            python_file: /Workspace${workspace.file_path}/yaml.py

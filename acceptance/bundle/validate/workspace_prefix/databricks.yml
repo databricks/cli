@@ -1,0 +1,47 @@
+bundle:
+  name: workspace-prefix
+
+variables:
+  in_default:
+    default: /Workspace${workspace.file_path}/from_default.py
+  root_ref:
+    default: ${workspace.root_path}
+  from_outside:
+    default: ${workspace.file_path}/from_outside_default.py
+
+resources:
+  jobs:
+    job:
+      tasks:
+        - task_key: t
+          existing_cluster_id: 0000-000000-test
+          spark_python_task:
+            python_file: /Workspace/${workspace.file_path}/main.py
+            parameters:
+              - /Workspace/${workspace.root_path}/root_slash
+              - /Workspace${workspace.root_path}/root_no_slash
+              - /Workspace/${workspace.file_path}/file_slash
+              - /Workspace${workspace.file_path}/file_no_slash
+              - /Workspace/${workspace.artifact_path}/artifact_slash
+              - /Workspace${workspace.artifact_path}/artifact_no_slash
+              - /Workspace/${workspace.state_path}/state_slash
+              - /Workspace${workspace.state_path}/state_no_slash
+              - /Workspace/${workspace.resource_path}/resource_slash
+              - /Workspace${workspace.resource_path}/resource_no_slash
+              - --in=/Workspace/${workspace.file_path}/a --out=/Workspace${workspace.artifact_path}/b
+              - ${workspace.file_path}/plain
+              - /Workspace/Workspace/literal
+              - /Workspace$${workspace.file_path}/escaped
+              - ${var.in_default}
+              - /Workspace${var.root_ref}/through_variable
+        - task_key: outside
+          existing_cluster_id: 0000-000000-test
+          spark_python_task:
+            python_file: ${var.from_outside}
+
+targets:
+  default:
+    default: true
+
+  # Assigns from_outside from .databricks/bundle/from_file/variable-overrides.json.
+  from_file: {}

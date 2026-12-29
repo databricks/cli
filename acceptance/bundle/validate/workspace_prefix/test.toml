@@ -1,0 +1,2 @@
+# The CLI writes it into the committed .databricks directory.
+Ignore = [".databricks/.gitignore"]

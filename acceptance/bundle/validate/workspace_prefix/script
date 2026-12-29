@@ -1,0 +1,29 @@
+paths() {
+  gron.py | grep -E 'json\.(workspace\.[a-z_]+_path|resources\.jobs\.job\.tasks\[[0-9]\]\.spark_python_task\.)' | grep -v current_user
+}
+
+outside() {
+  gron.py | grep -F 'tasks[0].spark_python_task.python_file'
+}
+
+title "References to each workspace path in resource strings and variables"
+trace $CLI bundle validate -o json | paths
+
+title "A value passed with --var"
+trace $CLI bundle validate -o json --var 'from_outside=/Workspace${workspace.file_path}/from_var.py' 2>/dev/null | outside
+
+title "A value passed in an environment variable"
+trace BUNDLE_VAR_from_outside='/Workspace${workspace.file_path}/from_env.py' $CLI bundle validate -o json 2>/dev/null | outside
+
+title "A value from the variables file"
+trace $CLI bundle validate -o json -t from_file 2>/dev/null | outside
+
+cd workspace_paths
+for target in file_path_slash file_path_no_slash root_without_prefix override; do
+  title "The workspace paths themselves: target $target"
+  trace $CLI bundle validate -o json -t $target | paths
+done
+
+title "The workspace paths themselves: target artifact_path_on_volume"
+# Fails because the test server has no such volume; the paths are printed anyway.
+trace musterr $CLI bundle validate -o json -t artifact_path_on_volume | paths
