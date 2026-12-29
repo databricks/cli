@@ -479,11 +479,9 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 			case errors.Is(err, root.ErrAlreadyPrinted):
 				cmd.PrintErrln(workspaceWarning, "Check the bundle configuration errors above.")
 			default:
-				// The SDK wraps the cause with configuration details.
-				for cause := errors.Unwrap(err); cause != nil; cause = errors.Unwrap(err) {
-					err = cause
-				}
 				detail, _, _ := strings.Cut(err.Error(), "\n")
+				// The SDK appends a config dump after the failure message.
+				detail, _, _ = strings.Cut(detail, ". Config: ")
 				cmd.PrintErrln(workspaceWarning, truncate(stripControl(detail), 200))
 			}
 			return nil

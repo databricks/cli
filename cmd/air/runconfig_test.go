@@ -1414,6 +1414,49 @@ func TestRunCommandHelpUnifiedHostLoginHint(t *testing.T) {
 	assert.Contains(t, errOut.String(), "databricks auth login --host "+server.URL+" --account-id test-account")
 }
 
+func TestRunCommandHelpOAuthDiscoveryError(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /.well-known/databricks-config", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, "{}")
+	})
+	mux.HandleFunc("GET /oidc/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = fmt.Fprintln(w, "<!DOCTYPE HTML>")
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	testutil.CleanupEnvironment(t)
+	home := t.TempDir()
+	t.Chdir(home)
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DATABRICKS_AUTH_STORAGE", "plaintext")
+	t.Setenv("DATABRICKS_CONFIG_PROFILE", "expired-workspace")
+	configFile := filepath.Join(home, ".databrickscfg")
+	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
+	require.NoError(t, os.WriteFile(configFile,
+		[]byte("[expired-workspace]\nhost = "+server.URL+"\nauth_type = databricks-cli\n"), 0o600))
+	tokenDir := filepath.Join(home, ".databricks")
+	require.NoError(t, os.MkdirAll(tokenDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(tokenDir, "token-cache.json"),
+		[]byte(`{"version":1,"tokens":{"expired-workspace":{"access_token":"test","token_type":"Bearer","refresh_token":"test","expiry":"2020-01-01T00:00:00Z"}}}`), 0o600))
+
+	var out, errOut strings.Builder
+	cmd := newRunCommand(true)
+	cmd.SetContext(t.Context())
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs([]string{"-h", "config.compute.accelerator_type"})
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, out.String(), "config.compute.accelerator_type")
+	assert.NotContains(t, out.String(), "Warning:")
+	assert.Contains(t, errOut.String(), "fetching OAuth endpoints: failed to get OAuth endpoints: http 404")
+	assert.NotContains(t, errOut.String(), "Config:")
+}
+
 // Plain -h must fall back to command help. A detached command has no parent to
 // inherit a help function from, so this also covers that nil case.
 func TestRunCommandHelp_NoConfigPath(t *testing.T) {

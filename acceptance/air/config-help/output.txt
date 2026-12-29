@@ -307,7 +307,7 @@ config.compute.accelerator_type
 === accelerator help with an unknown profile
 
 >>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_CONFIG_FILE=offline.databrickscfg [CLI] air run -h config.compute.accelerator_type -p no-such-profile > help.stdout 2> help.stderr
-Warning: couldn't resolve a workspace to list available accelerator types. offline.databrickscfg has no no-such-profile profile configured
+Warning: couldn't resolve a workspace to list available accelerator types. resolve: offline.databrickscfg has no no-such-profile profile configured
 config.compute.accelerator_type
   Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
 
