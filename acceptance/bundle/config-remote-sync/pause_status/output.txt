@@ -4,17 +4,22 @@ Created jobs.anchor_job
 Created jobs.merge_key_job
 Created jobs.o'brien
 Created jobs.override_job
+Created jobs.shared_override_job
 Created jobs.ui_schedule_job
 Created jobs.unset_job
 Created jobs.var_job
 Files: 2 uploaded, 0 deleted
-Resources: 7 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 
 === Resume all jobs in the UI and save
-Detected changes in 7 resource(s):
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.anchor_job unapplied, listed below with their reasons.
+Left some changes to resources.jobs.shared_override_job unapplied, listed below with their reasons.
+Left some changes to resources.jobs.unset_job unapplied, listed below with their reasons.
+Detected changes in 8 resource(s):
 
 Resource: resources.jobs.anchor_job
-  schedule.pause_status: replace
+  schedule.pause_status: skip (writing it would also change other targets)
 
 Resource: resources.jobs.merge_key_job
   schedule.pause_status: add
@@ -25,11 +30,14 @@ Resource: resources.jobs.o'brien
 Resource: resources.jobs.override_job
   schedule.pause_status: replace
 
+Resource: resources.jobs.shared_override_job
+  schedule.pause_status: skip (the mapping it would be written to is shared through a YAML anchor)
+
 Resource: resources.jobs.ui_schedule_job
   schedule: add
 
 Resource: resources.jobs.unset_job
-  trigger.pause_status: add
+  trigger.pause_status: skip (writing it would also change other targets)
 
 Resource: resources.jobs.var_job
   schedule.pause_status: replace
@@ -37,10 +45,9 @@ Resource: resources.jobs.var_job
 
 
 === Pause all jobs in the UI again and save
-Detected changes in 7 resource(s):
-
-Resource: resources.jobs.anchor_job
-  schedule.pause_status: replace
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.ui_schedule_job unapplied, listed below with their reasons.
+Detected changes in 5 resource(s):
 
 Resource: resources.jobs.merge_key_job
   schedule.pause_status: replace
@@ -52,10 +59,7 @@ Resource: resources.jobs.override_job
   schedule.pause_status: replace
 
 Resource: resources.jobs.ui_schedule_job
-  schedule.pause_status: replace
-
-Resource: resources.jobs.unset_job
-  trigger.pause_status: replace
+  schedule.pause_status: skip (writing it would also change other targets)
 
 Resource: resources.jobs.var_job
   schedule.pause_status: replace
@@ -67,31 +71,18 @@ Resource: resources.jobs.var_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -38,4 +38,5 @@
-           table_names:
-             - samples.nyctaxi.trips
-+        pause_status: PAUSED
-       tasks:
-         - task_key: main
-@@ -54,5 +55,5 @@
-       schedule:
-         quartz_cron_expression: "0 0 0 1 1 ?"
--        pause_status: ${var.pause_status}
-+        pause_status: PAUSED
-       tasks:
-         - task_key: main
-@@ -64,4 +65,8 @@
+@@ -72,4 +72,8 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/notebook
 +      schedule:
-+        pause_status: PAUSED
++        pause_status: UNPAUSED
 +        quartz_cron_expression: 0 0 0 1 1 ?
 +        timezone_id: UTC
 
  targets:
-@@ -79,4 +84,13 @@
-           schedule: &anchor_schedule
-             timezone_id: UTC
+@@ -90,4 +94,13 @@
+           schedule: &shared_schedule
+             pause_status: PAUSED
 +        merge_key_job:
 +          schedule:
 +            pause_status: PAUSED
@@ -111,17 +102,19 @@ anchor_job: schedule PAUSED
 merge_key_job: schedule PAUSED
 o'brien: schedule PAUSED
 override_job: schedule PAUSED
-ui_schedule_job: schedule PAUSED
+shared_override_job: schedule PAUSED
+ui_schedule_job: schedule UNPAUSED
 unset_job: trigger PAUSED
 var_job: schedule PAUSED
 
 >>> [CLI] bundle validate -t prod -o json | jq -r '.resources.jobs | to_entries[] | .key as $job | .value | to_entries[] | select(.key == "schedule" or .key == "trigger" or .key == "continuous") | "\($job): \(.key) \(.value.pause_status)"'
-anchor_job: schedule PAUSED
+anchor_job: schedule UNPAUSED
 merge_key_job: schedule UNPAUSED
 o'brien: schedule UNPAUSED
 override_job: schedule UNPAUSED
-ui_schedule_job: schedule PAUSED
-unset_job: trigger PAUSED
+shared_override_job: schedule PAUSED
+ui_schedule_job: schedule UNPAUSED
+unset_job: trigger UNPAUSED
 var_job: schedule UNPAUSED
 
 >>> [CLI] bundle destroy --auto-approve
@@ -130,10 +123,11 @@ The following resources will be deleted:
   delete resources.jobs.merge_key_job
   delete resources.jobs.o'brien
   delete resources.jobs.override_job
+  delete resources.jobs.shared_override_job
   delete resources.jobs.ui_schedule_job
   delete resources.jobs.unset_job
   delete resources.jobs.var_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 
-Destroy: 7 deleted
+Destroy: 8 deleted
