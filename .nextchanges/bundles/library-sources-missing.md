@@ -1,0 +1,1 @@
+* Fix `bundle deploy` deleting the uploaded libraries that deployed jobs still use before failing on a library file it can't read (a missing `code_source_path`, a directory, or a file removed after `bundle plan`); it now fails before deleting anything. ([#9558](https://github.com/databricks/cli/pull/9558))

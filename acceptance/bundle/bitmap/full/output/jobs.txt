@@ -1409,3 +1409,5 @@
 5564 resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
 5565 resources.jobs.*.tasks[*].power_bi_task.tables[*].detect_data_changes_column
 5566 resources.jobs.*.tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+5632 resources.jobs.*.tasks[*].compute.accelerator_pool_id
+5633 resources.jobs.*.tasks[*].for_each_task.task.compute.accelerator_pool_id

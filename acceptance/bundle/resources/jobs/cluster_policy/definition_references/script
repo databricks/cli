@@ -6,8 +6,7 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
-read_id.py my_policy > /dev/null
-read_id.py helper > /dev/null
+replace_ids.py
 job_id=$(read_id.py my_job)
 
 title "The policy supplied both tags, with its references resolved"
@@ -29,6 +28,6 @@ trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
 
 title "One deploy gives the job the new default"
 trace $CLI bundle deploy
-read_id.py helper2 > /dev/null
+replace_ids.py
 trace $CLI jobs get "$job_id" | jq -S '.settings.job_clusters[0].new_cluster.custom_tags'
 trace $CLI bundle plan
