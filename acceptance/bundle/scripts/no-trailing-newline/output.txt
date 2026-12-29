@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> [CLI] bundle validate 2>&1 | show_control.py
 Executing 'preinit' script
 line 1
 line 2
