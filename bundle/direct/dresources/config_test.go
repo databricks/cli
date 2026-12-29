@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -264,4 +265,45 @@ func TestProvidedIDRulesIncludeParentIDFields(t *testing.T) {
 		fields = append(fields, rule.Field.String())
 	}
 	assert.ElementsMatch(t, []string{"catalog_name", "schema_name"}, fields)
+}
+
+// The single-node settings are backend defaults only while the remote spec reads back with
+// is_single_node: an unset flag, an explicit false (as the backend returns it) and an unknown
+// remote spec all leave them the user's.
+func TestRemoteAdditionRuleBackendDefaultsWhenSet(t *testing.T) {
+	var rule RemoteAdditionRule
+	for _, r := range GetResourceConfig("jobs").IgnoreRemoteAdditions {
+		if r.Field.String() == "job_clusters[*].new_cluster" {
+			rule = r
+		}
+	}
+	require.NotNil(t, rule.BackendDefaultsWhenSet)
+	path := structpath.MustParsePath("spark_conf['spark.databricks.cluster.profile']")
+
+	for _, tt := range []struct {
+		name       string
+		remoteSpec any
+		want       bool
+	}{
+		{
+			name:       "single node",
+			remoteSpec: &compute.ClusterSpec{IsSingleNode: true},
+			want:       true,
+		},
+		{
+			name:       "is_single_node explicitly false",
+			remoteSpec: &compute.ClusterSpec{IsSingleNode: false, ForceSendFields: []string{"IsSingleNode"}},
+		},
+		{
+			name:       "is_single_node unset",
+			remoteSpec: &compute.ClusterSpec{},
+		},
+		{
+			name: "remote spec unknown",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, rule.IsBackendDefault(path, "singleNode", tt.remoteSpec))
+		})
+	}
 }
