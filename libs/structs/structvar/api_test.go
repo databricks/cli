@@ -581,3 +581,32 @@ func TestFailedMergeBelowAMissingEntryAddsNothing(t *testing.T) {
 	assert.ErrorContains(t, sv.Merge(structpath.MustParsePath("tasks[0].bogus"), src), `no field "bogus"`)
 	assert.Empty(t, c.Tasks)
 }
+
+func TestMergedSequenceLocationsSkipAnElementSetByCode(t *testing.T) {
+	type lib struct {
+		Whl string `json:"whl,omitempty"`
+	}
+	type task struct {
+		Key       string `json:"task_key,omitempty"`
+		Libraries []lib  `json:"libraries,omitempty"`
+	}
+	var c struct {
+		Tasks []task `json:"tasks"`
+	}
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader("tasks:\n  - task_key: a\n    libraries: [{whl: p}]\n  - task_key: a\n    libraries: [{whl: q}]\n"), &c)
+	require.NoError(t, err)
+	qLocation := sv.View().Lookup(structpath.MustParsePath("tasks[1].libraries[0]")).Location()
+
+	// Code appends a library to the first task, then the two tasks are merged.
+	require.NoError(t, sv.Set(structpath.MustParsePath("tasks[0].libraries[1]"), lib{Whl: "code"}))
+	c.Tasks[0].Libraries = append(c.Tasks[0].Libraries, c.Tasks[1].Libraries...)
+	c.Tasks = c.Tasks[:1]
+	sv.UpdateSequence(structpath.MustParsePath("tasks"), [][]int{{0, 1}})
+
+	libs := sv.View().Lookup(structpath.MustParsePath("tasks[0].libraries"))
+	var locations []string
+	for _, l := range libs.Sequence() {
+		locations = append(locations, l.Location().String())
+	}
+	assert.Equal(t, []string{"f.yml:3:17", ":0:0", qLocation.String()}, locations)
+}
