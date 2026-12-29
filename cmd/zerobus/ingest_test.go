@@ -1,0 +1,462 @@
+package zerobus
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
+	zb "github.com/databricks/cli/libs/zerobus"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestTokenHTTPClientUsesProfileTransport(t *testing.T) {
+	for seconds, want := range map[int]time.Duration{
+		// Unset uses the SDK default.
+		0:  60 * time.Second,
+		30: 30 * time.Second,
+	} {
+		var seen *http.Request
+		cfg := &config.Config{
+			HTTPTimeoutSeconds: seconds,
+			HTTPTransport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				seen = r
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"access_token":"tok"}`))}, nil
+			}),
+		}
+		hc := tokenHTTPClient(cfg)
+		assert.Equal(t, want, hc.Timeout)
+
+		s := &zb.TokenSource{Host: "https://ws.test", WorkspaceID: "1", Table: "c.s.t", Creds: zb.Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: hc}
+		_, err := s.Token(t.Context())
+		require.NoError(t, err)
+		require.NotNil(t, seen)
+		assert.Equal(t, "https://ws.test/oidc/v1/token", seen.URL.String())
+		// The authenticated workspace client would add a bearer token; the mint must not.
+		assert.Equal(t, "Basic "+base64.StdEncoding.EncodeToString([]byte("id:secret")), seen.Header.Get("Authorization"))
+	}
+}
+
+func TestTokenHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
+	hc := tokenHTTPClient(&config.Config{InsecureSkipVerify: true})
+	transport, ok := hc.Transport.(*http.Transport)
+	require.True(t, ok)
+	require.NotNil(t, transport.TLSClientConfig)
+	assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
+}
+
+func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
+	// A profile without workspace_id gets the ID from the host at authentication
+	// time, so the other-workspace guard only applies when the ID is known. With
+	// no ID the run must reach the input read and fail there with exit 15.
+	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "")
+	exitErr, ok := errors.AsType[*zb.ExitError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, 15, exitErr.Code)
+	assert.ErrorContains(t, err, "no records to ingest")
+}
+
+type failingOutput struct{ err error }
+
+func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
+
+func TestRunIngestResult(t *testing.T) {
+	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
+	printErr := errors.New("output closed")
+	mux := http.NewServeMux()
+	var srv *httptest.Server
+	mux.HandleFunc("GET /oidc/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"token_endpoint":%q}`, srv.URL+"/oidc/v1/token")
+	})
+	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"access_token":"tok","token_type":"Bearer","expires_in":3600}`)
+	})
+	srv = httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	profile := fmt.Sprintf("[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\nzerobus_endpoint = %s\n", srv.URL, srv.URL, endpoint)
+	for name, tc := range map[string]struct {
+		writeErr           error
+		exitCode           int
+		hint               bool
+		json               bool
+		printErr           bool
+		insecureSkipVerify bool
+	}{
+		"not found passes through without a hint": {
+			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
+			exitCode: 14,
+		},
+		"unavailable endpoint gets a hint": {
+			writeErr: zb.WithExit(17, status.Error(codes.Unavailable, "unavailable")),
+			exitCode: 17,
+			hint:     true,
+		},
+		"throttling gets no endpoint hint": {
+			writeErr: zb.WithExit(17, status.Error(codes.ResourceExhausted, "throttled")),
+			exitCode: 17,
+		},
+		"token error gets no endpoint hint": {
+			writeErr: zb.WithExit(17, &zb.TokenError{StatusCode: 503}),
+			exitCode: 17,
+		},
+		"text success": {},
+		"skip_verify reaches the SDK client": {
+			insecureSkipVerify: true,
+		},
+		"JSON success": {
+			json: true,
+		},
+		"printing fails after the write": {
+			exitCode: 1,
+			printErr: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := profile
+			if tc.insecureSkipVerify {
+				cfg += "skip_verify = true\n"
+			}
+			path := filepath.Join(t.TempDir(), "databrickscfg")
+			require.NoError(t, os.WriteFile(path, []byte(cfg), 0o600))
+			t.Setenv("DATABRICKS_CONFIG_FILE", path)
+			original := ingestUnary
+			t.Cleanup(func() { ingestUnary = original })
+			called := false
+			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool) error {
+				assert.Equal(t, tc.insecureSkipVerify, insecureSkipVerify)
+				called = true
+				assert.Equal(t, endpoint, gotEndpoint)
+				assert.Equal(t, srv.URL, host)
+				assert.Equal(t, "main.default.events", tokens.Table)
+				token, err := tokens.Token(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, "tok", token)
+				assert.Equal(t, []json.RawMessage{json.RawMessage(`{"id":1}`)}, rows)
+				return tc.writeErr
+			}
+			var out bytes.Buffer
+			cli := root.NewTree(t.Context())
+			cli.Add(Spec)
+			cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+			cli.SetOut(&out)
+			cli.SetErr(io.Discard)
+			if tc.printErr {
+				cli.SetOut(failingOutput{err: printErr})
+			}
+			args := []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--records", `{"id":1}`}
+			if tc.json {
+				args = append(args, "-o", "json")
+			}
+			err := cli.Execute(t.Context(), args)
+			require.True(t, called, "%v", err)
+			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
+			if tc.writeErr != nil {
+				assert.ErrorIs(t, err, tc.writeErr)
+				if tc.hint {
+					assert.ErrorContains(t, err, "Check zerobus_endpoint in the profile P. "+zb.EndpointFormatHint())
+				} else {
+					assert.EqualError(t, err, tc.writeErr.Error())
+				}
+			} else if tc.printErr {
+				assert.ErrorIs(t, err, printErr)
+				assert.ErrorContains(t, err, "records were written")
+			} else {
+				require.NoError(t, err)
+				if tc.json {
+					var result map[string]any
+					require.NoError(t, json.Unmarshal(out.Bytes(), &result))
+					ms, ok := result["ingest_ms"].(float64)
+					require.True(t, ok)
+					assert.GreaterOrEqual(t, ms, float64(0))
+					delete(result, "ingest_ms")
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10)}, result)
+				} else {
+					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in [0-9]+ ms\.\n$`, out.String())
+				}
+			}
+		})
+	}
+}
+
+// newRunCommand writes profile P with zerobus_endpoint and returns an ingest
+// command with a service principal client and the records set as --records.
+func newRunCommand(t *testing.T, records string) *cobra.Command {
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	// The upper-case scheme checks that the https check ignores case.
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nzerobus_endpoint = HTTPS://1234.zerobus.us-west-2.cloud.databricks.test\n"), 0o600))
+	w := &databricks.WorkspaceClient{Config: &config.Config{
+		ConfigFile:   path,
+		Profile:      "P",
+		Host:         "https://ws.test",
+		ClientID:     "id",
+		ClientSecret: "secret",
+	}}
+	cmd := &cobra.Command{Use: "ingest"}
+	ingestSpec.Build(t.Context(), cmd)
+	require.NoError(t, cmd.Flags().Set("records", records))
+	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), w))
+	return cmd
+}
+
+func TestIngestRejectsRepeatedInputFlagsBeforeAuth(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		calls++
+	}))
+	t.Cleanup(srv.Close)
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	profile := fmt.Sprintf("[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nclient_id = id\nclient_secret = secret\n", srv.URL, srv.URL)
+	require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		message string
+	}{
+		{
+			name:    "path",
+			args:    []string{"--path", "a.json", "--path", "b.json"},
+			message: "--path is given more than once. Pass one file with --path, or join the records into one file",
+		},
+		{
+			name:    "records",
+			args:    []string{"--records", `{"id":1}`, "--records", `{"id":2}`},
+			message: "--records is given more than once. Pass all records in one --records value",
+		},
+		{
+			name:    "format",
+			args:    []string{"--format", "json", "--format", "json"},
+			message: "--format is given more than once. Pass --format once",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := root.NewTree(t.Context())
+			cli.Add(Spec)
+			cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+			cli.SetOut(io.Discard)
+			cli.SetErr(io.Discard)
+			args := append([]string{"zerobus", "ingest", "main.default.events", "--profile", "P"}, tc.args...)
+			err := cli.Execute(t.Context(), args)
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, zb.ExitInvalidInput, exitErr.Code)
+			assert.Equal(t, 15, root.ExitStatus(err))
+			assert.EqualError(t, err, tc.message)
+			assert.Zero(t, calls)
+		})
+	}
+}
+
+func TestIngestRejectsDashPathBeforeAuth(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		calls++
+	}))
+	t.Cleanup(srv.Close)
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	profile := fmt.Sprintf("[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nclient_id = id\nclient_secret = secret\n", srv.URL, srv.URL)
+	require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	for _, format := range [][]string{nil, {"--format", "json"}} {
+		cli := root.NewTree(t.Context())
+		cli.Add(Spec)
+		cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+		cli.SetOut(io.Discard)
+		cli.SetErr(io.Discard)
+		cli.SetIn(strings.NewReader(`{"stdin":1}`))
+		args := []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--path", "-"}
+		err := cli.Execute(t.Context(), append(args, format...))
+		exitErr, ok := errors.AsType[*zb.ExitError](err)
+		require.True(t, ok, "%v", err)
+		assert.Equal(t, zb.ExitInvalidInput, exitErr.Code)
+		assert.Equal(t, 15, root.ExitStatus(err))
+		assert.EqualError(t, err, "--path takes a file path. To read records from stdin, omit --path")
+		assert.Zero(t, calls)
+	}
+}
+
+func TestOpenInputDashFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("-", []byte(`{"file":1}`), 0o600))
+	cmd := &cobra.Command{}
+	ingestSpec.Build(t.Context(), cmd)
+	require.NoError(t, cmd.Flags().Set("path", "./-"))
+	in, err := openInput(cmd, "./-", "")
+	require.NoError(t, err)
+	defer in.Close()
+	got, err := io.ReadAll(in)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"file":1}`, string(got))
+}
+
+func TestValidateInputFormat(t *testing.T) {
+	for name, tc := range map[string]struct {
+		path      string
+		format    string
+		formatSet bool
+		wantError string
+	}{
+		"inline or stdin": {},
+		"dash file with explicit json": {
+			path:      "./-",
+			format:    "json",
+			formatSet: true,
+		},
+		"json extension": {
+			path: "rows.json",
+		},
+		"jsonl extension": {
+			path: "rows.jsonl",
+		},
+		"ndjson extension": {
+			path: "rows.ndjson",
+		},
+		"uppercase extension": {
+			path: "rows.JSON",
+		},
+		"unknown extension": {
+			path:      "rows.csv",
+			wantError: "Set --format to json",
+		},
+		"missing extension": {
+			path:      "rows",
+			wantError: "Set --format to json",
+		},
+		"explicit json overrides extension": {
+			path:      "rows.csv",
+			format:    "json",
+			formatSet: true,
+		},
+		"unsupported format": {
+			format:    "csv",
+			formatSet: true,
+			wantError: "only supported value",
+		},
+		"empty format": {
+			formatSet: true,
+			wantError: "only supported value",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := validateInputFormat(tc.path, tc.format, tc.formatSet)
+			if tc.wantError == "" {
+				require.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tc.wantError)
+			}
+		})
+	}
+}
+
+func TestOpenInput(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rows.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"file":1}`), 0o600))
+	for name, tc := range map[string]struct {
+		flag      string
+		value     string
+		want      string
+		wantError string
+	}{
+		"stdin by default": {
+			want: `{"stdin":1}`,
+		},
+		"inline records": {
+			flag:  "records",
+			value: `{"inline":1}`,
+			want:  `{"inline":1}`,
+		},
+		"file": {
+			flag:  "path",
+			value: path,
+			want:  `{"file":1}`,
+		},
+		"empty records": {
+			flag:      "records",
+			wantError: "the --records value is empty",
+		},
+		"empty path": {
+			flag:      "path",
+			wantError: "the --path value is empty",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := &cobra.Command{}
+			ingestSpec.Build(t.Context(), cmd)
+			cmd.SetIn(strings.NewReader(`{"stdin":1}`))
+			var path, records string
+			if tc.flag != "" {
+				require.NoError(t, cmd.Flags().Set(tc.flag, tc.value))
+				if tc.flag == "path" {
+					path = tc.value
+				} else {
+					records = tc.value
+				}
+			}
+			in, err := openInput(cmd, path, records)
+			if tc.wantError != "" {
+				assert.ErrorContains(t, err, tc.wantError)
+				return
+			}
+			require.NoError(t, err)
+			defer in.Close()
+			got, err := io.ReadAll(in)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, string(got))
+		})
+	}
+}
+
+func TestIngestTemplateRecordCount(t *testing.T) {
+	for _, tc := range []struct {
+		count int
+		want  string
+	}{
+		{
+			count: 1,
+			want:  "Ingested 1 record (0 bytes) into t in 0 ms.\n",
+		},
+		{
+			count: 2,
+			want:  "Ingested 2 records (0 bytes) into t in 0 ms.\n",
+		},
+	} {
+		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+		require.NoError(t, cmdio.RenderWithTemplate(ctx, ingestResult{Records: tc.count, Table: "t"}, "", ingestTemplate))
+		assert.Equal(t, tc.want, out.String())
+	}
+}
