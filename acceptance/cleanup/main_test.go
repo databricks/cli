@@ -235,9 +235,10 @@ func TestCleanAppsGivesUpWhenTheSweepTimesOut(t *testing.T) {
 	assert.Positive(t, f.deletes["bar-ci123xabc"])
 }
 
-// fakeWorkspace serves the current user and workspace listings for cleanBundles.
-// listStatus answers the listing of a directory with that status (200 lists no
-// children); a directory it doesn't name is missing.
+// newFakeWorkspace serves the current user and workspace listings for
+// cleanBundles. listStatus gives each directory a sequence of statuses for its
+// successive listings, the last one repeating; 200 lists no children. A
+// directory it doesn't name is missing.
 func newFakeWorkspace(t *testing.T, listStatus map[string][]int) (*databricks.WorkspaceClient, map[string]int) {
 	var mu sync.Mutex
 	lists := map[string]int{}
