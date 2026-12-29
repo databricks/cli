@@ -302,6 +302,11 @@ func graphHeader(g *pipelineGraph) string {
 	return fmt.Sprintf("Graph of pipeline %s in update %s%s:", textutil.EscapeControlOneLine(g.PipelineId), textutil.EscapeControlOneLine(g.UpdateId), dryRun)
 }
 
+// selectionHeader starts the text output of a selection.
+func selectionHeader(g *pipelineGraph, start *graphNode) string {
+	return fmt.Sprintf("%s\n\nSelected: %s (%s)\n", graphHeader(g), start.shownName(), start.shownType())
+}
+
 // shownName and shownType are the node's name and type as the tree and list views print them,
 // which they write directly rather than through cmdio. Both are the server's text.
 func (n *graphNode) shownName() string { return textutil.EscapeControlOneLine(n.Name) }
@@ -415,7 +420,7 @@ and a larger one as a list; --list always lists it.
 		}
 
 		out := cmd.OutOrStdout()
-		fmt.Fprintf(out, "%s\n\nSelected: %s (%s)\n", graphHeader(g), start.shownName(), start.shownType())
+		fmt.Fprint(out, selectionHeader(g, start))
 		if list || len(s.firstVisit) > maxGraphTreeNodes {
 			fmt.Fprintln(out)
 			return writeSelectionList(out, s, noSelectionMessage(s.directions))
