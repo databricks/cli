@@ -14,6 +14,8 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
 
 // AsWritten runs before variables are resolved: the defaults, the rules that write bundle.* and
@@ -882,17 +884,52 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 	var diags diag.Diagnostics
 	r := &b.Config
 
-	// rewrite resources.jobs.*.tasks[*].new_cluster: rewriteInstancePool
+	// rewrite resources.clusters.*: rewriteInstancePool
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
+		e0 := r.Resources.Clusters[k0]
+		if e0 == nil {
+			continue
+		}
+		if r.Resources.Clusters[k0] != nil {
+			rewriteInstancePool(&r.Resources.Clusters[k0].ClusterSpec)
+		}
+	}
+
+	// check resources.model_serving_endpoints.*.config: checkServedModels
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
+		e0 := r.Resources.ModelServingEndpoints[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.CreateServingEndpoint.Config != nil {
+			if d := checkServedModels(e0.CreateServingEndpoint.Config, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config")); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config"), d))
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// rewrite resources.model_serving_endpoints.*.config: rewriteServedModelsToEntities
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
+		e0 := r.Resources.ModelServingEndpoints[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.CreateServingEndpoint.Config != nil {
+			rewriteServedModelsToEntities(e0.CreateServingEndpoint.Config)
+		}
+	}
+
+	// set resources.jobs.*.job_clusters: merge
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
 			continue
 		}
-		for k1 := range e0.JobSettings.Tasks {
-			e1 := &e0.JobSettings.Tasks[k1]
-			if e1.NewCluster != nil {
-				rewriteInstancePool(e1.NewCluster)
-			}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters"), e0.JobSettings.JobClusters, func(e jobs.JobCluster) string { return e.JobClusterKey }, "job_cluster_key", stringKey("job_cluster_key"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
 		}
 	}
 
@@ -907,17 +944,6 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 			if e1.NewCluster != nil {
 				rewriteInstancePool(e1.NewCluster)
 			}
-		}
-	}
-
-	// rewrite resources.clusters.*: rewriteInstancePool
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Clusters)) {
-		e0 := r.Resources.Clusters[k0]
-		if e0 == nil {
-			continue
-		}
-		if r.Resources.Clusters[k0] != nil {
-			rewriteInstancePool(&r.Resources.Clusters[k0].ClusterSpec)
 		}
 	}
 
@@ -951,30 +977,50 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 
-	// check resources.model_serving_endpoints.*.config: checkServedModels
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
-		e0 := r.Resources.ModelServingEndpoints[k0]
+	// set resources.jobs.*.parameters: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
 		if e0 == nil {
 			continue
 		}
-		if e0.CreateServingEndpoint.Config != nil {
-			if d := checkServedModels(e0.CreateServingEndpoint.Config, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config")); len(d) > 0 {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "model_serving_endpoints", k0, "config"), d))
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "parameters"), e0.JobSettings.Parameters, func(e jobs.JobParameterDefinition) string { return e.Name }, "name", stringKey("name"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.jobs.*.tasks: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "tasks"), e0.JobSettings.Tasks, func(e jobs.Task) string { return e.TaskKey }, "task_key", stringKey("task_key"), true); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// rewrite resources.jobs.*.tasks[*].new_cluster: rewriteInstancePool
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.NewCluster != nil {
+				rewriteInstancePool(e1.NewCluster)
 			}
 		}
 	}
-	if diags.HasError() {
-		return diags
-	}
 
-	// rewrite resources.model_serving_endpoints.*.config: rewriteServedModelsToEntities
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
-		e0 := r.Resources.ModelServingEndpoints[k0]
+	// set resources.pipelines.*.clusters: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
 		if e0 == nil {
 			continue
 		}
-		if e0.CreateServingEndpoint.Config != nil {
-			rewriteServedModelsToEntities(e0.CreateServingEndpoint.Config)
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "pipelines", k0, "clusters"), e0.CreatePipeline.Clusters, func(e pipelines.PipelineCluster) string { return lowercaseOnly(e.Label) }, "label", lowercaseKey, false); err != nil {
+			return diags.Extend(diag.FromErr(err))
 		}
 	}
 
@@ -2475,6 +2521,58 @@ func Engine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check checkEngineFromEnv
 	if !slices.Contains([]string{"summary", "run"}, b.Command) {
 		diags = diags.Extend(located(r, checkEngineFromEnv(env.Get(ctx, "DATABRICKS_BUNDLE_ENGINE"), rawBundleEngine)))
+	}
+	return diags
+}
+
+// Merges runs only the rules that compute what //spec:entry Merges names, and those they need. Each
+// rule runs after the values it reads.
+func Merges(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// set resources.jobs.*.job_clusters: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters"), e0.JobSettings.JobClusters, func(e jobs.JobCluster) string { return e.JobClusterKey }, "job_cluster_key", stringKey("job_cluster_key"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.jobs.*.parameters: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "parameters"), e0.JobSettings.Parameters, func(e jobs.JobParameterDefinition) string { return e.Name }, "name", stringKey("name"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.jobs.*.tasks: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "tasks"), e0.JobSettings.Tasks, func(e jobs.Task) string { return e.TaskKey }, "task_key", stringKey("task_key"), true); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.pipelines.*.clusters: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "pipelines", k0, "clusters"), e0.CreatePipeline.Clusters, func(e pipelines.PipelineCluster) string { return lowercaseOnly(e.Label) }, "label", lowercaseKey, false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
 	}
 	return diags
 }

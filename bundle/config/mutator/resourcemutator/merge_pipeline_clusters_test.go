@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/rules"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -42,7 +42,7 @@ func TestMergePipelineClusters(t *testing.T) {
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), b, resourcemutator.MergePipelineClusters())
+	diags := bundle.Apply(t.Context(), b, bundle.RulesStep("rules.Merges", rules.Merges))
 	assert.NoError(t, diags.Error())
 
 	p := b.Config.Resources.Pipelines["foo"]
@@ -86,7 +86,7 @@ func TestMergePipelineClustersCaseInsensitive(t *testing.T) {
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), b, resourcemutator.MergePipelineClusters())
+	diags := bundle.Apply(t.Context(), b, bundle.RulesStep("rules.Merges", rules.Merges))
 	assert.NoError(t, diags.Error())
 
 	p := b.Config.Resources.Pipelines["foo"]
@@ -107,7 +107,7 @@ func TestMergePipelineClustersNilPipelines(t *testing.T) {
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), b, resourcemutator.MergePipelineClusters())
+	diags := bundle.Apply(t.Context(), b, bundle.RulesStep("rules.Merges", rules.Merges))
 	assert.NoError(t, diags.Error())
 }
 
@@ -120,6 +120,6 @@ func TestMergePipelineClustersEmptyPipelines(t *testing.T) {
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), b, resourcemutator.MergePipelineClusters())
+	diags := bundle.Apply(t.Context(), b, bundle.RulesStep("rules.Merges", rules.Merges))
 	assert.NoError(t, diags.Error())
 }

@@ -3,6 +3,8 @@ package resourcemutator
 import (
 	"context"
 
+	"github.com/databricks/cli/bundle/config/rules"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 )
@@ -21,10 +23,7 @@ func MergeKeyedLists(ctx context.Context, cfg *config.Root) (*config.Root, error
 	// Applied directly rather than through bundle.ApplyContext: their diagnostics are
 	// the caller's to report, not the command's.
 	for _, m := range []bundle.Mutator{
-		MergeJobClusters(),
-		MergeJobParameters(),
-		MergeJobTasks(),
-		MergePipelineClusters(),
+		bundle.RulesStep("rules.Merges", rules.Merges),
 		MergeApps(),
 		MergeGrants(),
 	} {

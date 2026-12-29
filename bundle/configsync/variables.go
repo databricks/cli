@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config/rules"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
@@ -155,10 +157,7 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unsel
 	// Keyed sequences merge in the initialize phase, which this reload skips. Without
 	// them an element merged from several definitions there would be split here.
 	bundle.ApplySeqContext(ctx, fresh,
-		resourcemutator.MergeJobClusters(),
-		resourcemutator.MergeJobParameters(),
-		resourcemutator.MergeJobTasks(),
-		resourcemutator.MergePipelineClusters(),
+		bundle.RulesStep("rules.Merges", rules.Merges),
 		resourcemutator.MergeApps(),
 	)
 
