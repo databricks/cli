@@ -27,6 +27,10 @@ const (
 	servicePrincipalManagerRole = "roles/servicePrincipal.manager"
 )
 
+// ErrServicePrincipalAccountID is reported when role grants are planned or applied
+// without an account ID to address the rule sets by.
+var ErrServicePrincipalAccountID = errors.New("service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile")
+
 type ServicePrincipalGrant struct {
 	Principal string `json:"principal"`
 	CanUse    bool   `json:"can_use"`
@@ -110,7 +114,7 @@ func (*ResourceServicePrincipalPermissions) KeyedSlices() map[string]any {
 
 func (r *ResourceServicePrincipalPermissions) ruleSetName(appID string) (string, error) {
 	if r.client.Config.AccountID == "" {
-		return "", errors.New("service principal permissions require workspace.account_id or DATABRICKS_ACCOUNT_ID")
+		return "", ErrServicePrincipalAccountID
 	}
 	return fmt.Sprintf("accounts/%s/servicePrincipals/%s/ruleSets/default", r.client.Config.AccountID, appID), nil
 }

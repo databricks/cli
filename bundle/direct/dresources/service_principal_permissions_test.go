@@ -212,9 +212,9 @@ func TestServicePrincipalPermissionsAccountID(t *testing.T) {
 	r := &ResourceServicePrincipalPermissions{client: m.WorkspaceClient}
 	state := &ServicePrincipalPermissionsState{ApplicationID: "app"}
 	_, _, err := r.DoCreate(t.Context(), state)
-	require.ErrorContains(t, err, "workspace.account_id or DATABRICKS_ACCOUNT_ID")
+	require.ErrorIs(t, err, ErrServicePrincipalAccountID)
 	_, _, err = r.DoUpdateWithID(t.Context(), "old", state, nil)
-	require.ErrorContains(t, err, "workspace.account_id or DATABRICKS_ACCOUNT_ID")
+	require.ErrorIs(t, err, ErrServicePrincipalAccountID)
 
 	const storedID = "accounts/account/servicePrincipals/app/ruleSets/default"
 	api := m.GetMockAccountAccessControlProxyAPI()

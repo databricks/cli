@@ -28,7 +28,7 @@ func CheckServicePrincipalAccountID(ctx context.Context, b *bundle.Bundle, plan 
 			continue
 		}
 		if entry.Action == deployplan.Create || entry.Action == deployplan.Update || entry.Action == deployplan.Recreate {
-			logdiag.LogError(ctx, errors.New("service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile"))
+			logdiag.LogError(ctx, dresources.ErrServicePrincipalAccountID)
 			return
 		}
 	}
