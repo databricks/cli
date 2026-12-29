@@ -85,3 +85,13 @@ func TestKnownGapExplicitZeroCountDoesNothing(t *testing.T) {
 		})
 	}
 }
+
+// xterm: a wide glyph that ends at the right margin leaves the cursor on the
+// last column, column 3, with the wrap pending. cvt sets the pending wrap but
+// leaves the cursor on the glyph's first cell, so a cursor report or a relative
+// move starts one column to the left.
+func TestKnownGapWideGlyphAtMarginLeavesCursorOnFirstCell(t *testing.T) {
+	snap := feed(t, 4, 1, "ab世")
+	assert.Equal(t, "ab世", snap.Text())
+	assert.Equal(t, Position{Col: 2, Row: 0}, snap.Cursor)
+}
