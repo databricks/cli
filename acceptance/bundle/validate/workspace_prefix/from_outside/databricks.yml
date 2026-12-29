@@ -4,6 +4,8 @@ bundle:
 variables:
   from_outside:
     default: ${workspace.file_path}/from_default.py
+  from_outside_slash:
+    default: ${workspace.file_path}/from_default_slash.py
 
 resources:
   jobs:
@@ -13,10 +15,14 @@ resources:
           existing_cluster_id: 0000-000000-test
           spark_python_task:
             python_file: ${var.from_outside}
+        - task_key: t_slash
+          existing_cluster_id: 0000-000000-test
+          spark_python_task:
+            python_file: ${var.from_outside_slash}
 
 targets:
   default:
     default: true
 
-  # Assigns from_outside from .databricks/bundle/from_file/variable-overrides.json.
+  # Assigns from_outside and from_outside_slash from .databricks/bundle/from_file/variable-overrides.json.
   from_file: {}

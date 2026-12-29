@@ -32,3 +32,4 @@ resources:
               - /Workspace$${workspace.file_path}/escaped
               - ${var.in_default}
               - /Workspace${var.root_ref}/through_variable
+              - /Workspace/${var.root_ref}/through_variable_slash

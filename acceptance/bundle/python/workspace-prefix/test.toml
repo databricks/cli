@@ -1,3 +1,3 @@
-Badness = "python_job's python_file comes out as /Workspace/Workspace/Users/[USERNAME]/...; it should be /Workspace/Users/[USERNAME]/..., as yaml_job's is."
+Badness = "python_job's python_file values come out as /Workspace/Workspace/Users/[USERNAME]/... and, with a slash before the reference, /Workspace//Workspace/Users/[USERNAME]/...; both should be /Workspace/Users/[USERNAME]/..., as yaml_job's is."
 
 Ignore = ["__pycache__"]

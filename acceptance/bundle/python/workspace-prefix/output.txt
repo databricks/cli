@@ -7,4 +7,5 @@ Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${work
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 json.resources.jobs.python_job.tasks[0].spark_python_task.python_file = "/Workspace/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/python.py";
+json.resources.jobs.python_job.tasks[1].spark_python_task.python_file = "/Workspace//Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/python_slash.py";
 json.resources.jobs.yaml_job.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/yaml.py";
