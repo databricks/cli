@@ -72,10 +72,14 @@ const (
 	// (not yet visible), and a deleted synced table stays in DELETING instead of
 	// disappearing (so the direct engine's post-delete poll has a teardown to wait out).
 	EventualConsistencyTokenPrefix = "dbapi3"
-	UserID                         = "1000012345"
-	TestDefaultClusterId           = "0123-456789-cluster0"
-	TestDefaultWarehouseId         = "8ec9edc1-db0c-40df-af8d-7580020fe61e"
-	TestDefaultInstancePoolId      = "0123-456789-pool0"
+	// IdentityFederatedTokenPrefix identifies workspaces that simulate identity-federated
+	// ones: a service principal rename through the workspace SCIM endpoint is accepted
+	// but not applied, since display names are managed at the account level.
+	IdentityFederatedTokenPrefix = "dbapi7"
+	UserID                       = "1000012345"
+	TestDefaultClusterId         = "0123-456789-cluster0"
+	TestDefaultWarehouseId       = "8ec9edc1-db0c-40df-af8d-7580020fe61e"
+	TestDefaultInstancePoolId    = "0123-456789-pool0"
 )
 
 var TestUser = iam.User{

@@ -52,3 +52,24 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== A rename is applied
+
+>>> update_file.py databricks.yml 'display_name: test-sp2' 'display_name: test-sp2-renamed'
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Updated service_principals.sp2
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] service-principals-v2 get "[SP2_ID]" | sp_fields
+{
+  "displayName": "test-sp2-renamed",
+  "active": true,
+  "entitlements": [
+    {
+      "value": "allow-cluster-create"
+    }
+  ]
+}

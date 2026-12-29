@@ -33,6 +33,12 @@ var scimResourceTypes = map[string]struct {
 // filter address its attributes by name.
 type scimResource = map[string]any
 
+// isIdentityFederatedToken reports whether the token's workspace simulates an
+// identity-federated one (see IdentityFederatedTokenPrefix).
+func isIdentityFederatedToken(token string) bool {
+	return strings.HasPrefix(token, IdentityFederatedTokenPrefix)
+}
+
 // scimError is a SCIM error response, whose status is a string.
 func scimError(statusCode int, scimType, detail string) Response {
 	body := map[string]any{
@@ -354,11 +360,11 @@ func (s *FakeWorkspace) SCIMPatch(resourceType string, req Request) Response {
 
 	patched := maps.Clone(resource)
 	for _, operation := range request.Operations {
-		// Identity-federated workspaces accept a service principal rename through the
-		// workspace SCIM endpoint without applying it, since display names are managed
-		// at the account level. The bundle verifies the rename after the update and
-		// fails the deploy when the workspace ignored it.
-		if resourceType == "ServicePrincipals" && strings.EqualFold(operation.Path, "displayName") {
+		// An identity-federated workspace accepts a service principal rename through the
+		// workspace SCIM endpoint without applying it, since display names are managed at
+		// the account level. The bundle verifies the rename after the update and fails the
+		// deploy when the workspace ignored it.
+		if isIdentityFederatedToken(req.Token) && resourceType == "ServicePrincipals" && strings.EqualFold(operation.Path, "displayName") {
 			continue
 		}
 		if errResponse := applySCIMPatchOperation(patched, operation); errResponse != nil {

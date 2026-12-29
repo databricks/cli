@@ -25,3 +25,8 @@ trace $CLI service-principals-v2 get "$SP_ID" | sp_fields
 
 title "Plan shows no changes after the redeploy"
 trace $CLI bundle plan
+
+title "A rename is applied"
+trace update_file.py databricks.yml 'display_name: test-sp2' 'display_name: test-sp2-renamed'
+trace $CLI bundle deploy
+trace $CLI service-principals-v2 get "$SP2_ID" | sp_fields
