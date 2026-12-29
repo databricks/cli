@@ -36,7 +36,7 @@ type undo struct {
 	value *StructVar
 }
 
-// PlanOverride compares dst with src like merge.Override and reports the differences
+// PlanOverride compares dst with src and reports the differences
 // to the visitor. Applying the plan replaces dst with src, except that values unchanged
 // in src keep their locations in dst, and values whose deletion the visitor undid are kept.
 func PlanOverride(dst, src View, visitor OverrideVisitor) (*OverridePlan, error) {
