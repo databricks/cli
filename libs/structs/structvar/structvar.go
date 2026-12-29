@@ -107,7 +107,9 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 				return fmt.Errorf("cannot set %s to %T: %w", pathNode.String(), value, err)
 			}
 
-			newValue := ReplaceRef(refValue, reference, valueStr)
+			// refValue is in escaped form and valueStr is literal text, so escape it:
+			// a "${...}" it holds must not be read as a reference left to resolve.
+			newValue := ReplaceRef(refValue, reference, Escape(valueStr))
 
 			// The struct gets the unescaped form ("$${x}" -> "${x}"), since that is what
 			// is sent to the API. sv.Refs keeps the escaped form so the still-pending
