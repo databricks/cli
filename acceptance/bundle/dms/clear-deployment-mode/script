@@ -1,0 +1,43 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# show_record prints what the service holds for the deployment and the version the job is stamped
+# with.
+show_record() {
+    trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments get-deployment "deployments/${deployment_id}" -o json | jq -S '{deployment_mode, last_version_id, target_name}'
+    job_id=$(jq -r '.state["resources.jobs.foo"].__id__' .databricks/bundle/dev/resources.json)
+    add_repl "$job_id" JOB_ID
+    trace $CLI jobs get "$job_id" | jq -S '{name: .settings.name, deployment: .settings.deployment}'
+}
+
+title "Deploy target dev without a mode: the deployment is created with no deployment_mode"
+trace $CLI bundle deploy
+trace print_requests.py --dms //api/2.0/bundle
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-clear-mode-${UNIQUE_NAME}/dev/state/resources.deployment.json" | jq -r .object_id)
+add_repl "$deployment_id" DEPLOYMENT_ID
+show_record
+
+title "Add mode: development to target dev: the update sets DEPLOYMENT_MODE_DEVELOPMENT"
+trace update_file.py databricks.yml "    default: true" "    default: true
+    mode: development"
+trace $CLI bundle deploy
+trace print_requests.py --dms //api/2.0/bundle
+show_record
+
+title "Remove mode from target dev: the update sends an empty deployment_mode to clear it"
+trace update_file.py databricks.yml "    mode: development
+" ""
+trace $CLI bundle deploy
+trace print_requests.py --dms //api/2.0/bundle
+show_record
+
+title "Change the job: the next deploy sends the same update, so it records no version either"
+trace update_file.py databricks.yml "description: first" "description: second"
+trace $CLI bundle deploy
+trace print_requests.py --dms //api/2.0/bundle
+show_record
