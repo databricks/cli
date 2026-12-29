@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -359,9 +360,9 @@ func TestCheckNameIsNotIDSkipsNamesThatCannotBeIDs(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	named := &sdk.Sandbox{Name: "sandboxes/other-sandbox-1"}
 
-	// The lookup server fails the test on any request: these names can't be
-	// a single path segment, so they must not be looked up.
-	for _, name := range []string{"my box", "team/box", "..", "box?x"} {
+	// The lookup server fails the test on any request: the API accepts none
+	// of these as an ID, so they must not be looked up.
+	for _, name := range []string{"My_Project", "my_box", "1box", "box-", "my box", "team/box", "..", "box?x", "a" + strings.Repeat("b", 63), "abcdef12-3456-7890-abcd-ef1234567890"} {
 		t.Run(name, func(t *testing.T) {
 			assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusOK), name, named))
 		})

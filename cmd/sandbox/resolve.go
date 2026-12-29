@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
+	"sync"
 	"unicode"
+	"uuid"
 
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -112,13 +115,31 @@ func checkCachedName(ctx context.Context, profile, name string, sb *sdk.Sandbox)
 	return fmt.Errorf("the local cache maps %q to sandbox %s, which %s — run `databricks sandbox list` to refresh the cache, or pass sandboxes/<id>", name, sandboxResourceID(sb), now)
 }
 
+// sandboxIDFormat is the format the API requires of sandbox IDs (see
+// CreateSandboxRequest.SandboxId in the SDK).
+var sandboxIDFormat = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+})
+
+// couldBeSandboxID reports whether the API would accept s as a sandbox ID:
+// sandboxIDFormat, and not shaped like a UUID.
+func couldBeSandboxID(s string) bool {
+	if !sandboxIDFormat().MatchString(s) {
+		return false
+	}
+	_, err := uuid.Parse(s)
+	return err != nil
+}
+
 // checkNameIsNotID returns an error when name, which resolved through the
 // cache to sb, is also the ID of another sandbox on the server. The cache
 // resolves names before IDs it hasn't seen, so the user may have meant that
 // other sandbox; delete can't guess which one.
 func checkNameIsNotID(ctx context.Context, api *sandboxAPI, name string, sb *sdk.Sandbox) error {
-	if err := validateSandboxID(name); err != nil {
-		return nil //nolint:nilerr // a name that can't be an ID names only sb
+	if !couldBeSandboxID(name) {
+		// No sandbox can have this ID, so the name names only sb. Looking it
+		// up could only fail, and would block deleting by such a name.
+		return nil
 	}
 	_, err := api.get(ctx, name)
 	switch {
