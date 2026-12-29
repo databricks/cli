@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -262,9 +263,8 @@ func TestNormalizeMessageUnsupportedType(t *testing.T) {
 	}
 }
 
-// TestParseJSONMatchesClassic checks the errors of malformed input against a golden that
-// records what the classic --json path, jsonloader.LoadJSON, returned when it was written.
-// Don't regenerate it to accept a difference: -update writes what parseJSON returns.
+// TestParseJSONMatchesClassic checks the errors of malformed input against the ones of the
+// classic --json flag (flags.JsonFlag.Validate).
 func TestParseJSONMatchesClassic(t *testing.T) {
 	inputs := []string{
 		``, ` `, "\n", `{`, `[`, `{"a"`, `{"a":`, `{"a": 1`, `{"a": 1,`, `[1`, `[1,`, `nul`, `-`, `"abc`,
@@ -277,17 +277,24 @@ func TestParseJSONMatchesClassic(t *testing.T) {
 		"{\n  \"a\": 1,\n  \"b\": 1e999\n}", `1e999`, `-1e999`,
 		"{\r\n  \"a\": [1, 2,\r\n  \"b\"\r\n  }\r\n}",
 	}
-	var out strings.Builder
-	ran := 0
 	for _, input := range inputs {
 		t.Run(input, func(t *testing.T) {
-			_, err := parseJSON(&jsonSource{name: "(inline)", data: []byte(input)})
-			require.Error(t, err)
-			fmt.Fprintf(&out, "%q\n  %s\n", input, err)
-			ran++
+			var flag flags.JsonFlag
+			source := "(inline)"
+			if input == "" {
+				// The flag rejects an empty inline value; an empty file has the same contents.
+				source = filepath.Join(t.TempDir(), "empty.json")
+				require.NoError(t, os.WriteFile(source, nil, 0o644))
+				require.NoError(t, flag.Set("@"+source))
+			} else {
+				require.NoError(t, flag.Set(input))
+			}
+			want := flag.Validate()
+			require.Error(t, want)
+			_, err := parseJSON(&jsonSource{name: source, data: []byte(input)})
+			assert.EqualError(t, err, want.Error())
 		})
 	}
-	checkGolden(t, "parse_json_errors", out.String(), ran == len(inputs))
 }
 
 // writeNormalizeCase writes the result of one case: the value, with the Go type of each
@@ -326,10 +333,16 @@ func renderValue(v any) string {
 	case nil:
 		return "nil"
 	case map[string]any:
+		if v == nil {
+			return fmt.Sprintf("%#v", v)
+		}
 		for _, k := range slices.Sorted(maps.Keys(v)) {
 			parts = append(parts, fmt.Sprintf("%q: %s", k, renderValue(v[k])))
 		}
 	case []any:
+		if v == nil {
+			return fmt.Sprintf("%#v", v)
+		}
 		for _, e := range v {
 			parts = append(parts, renderValue(e))
 		}
