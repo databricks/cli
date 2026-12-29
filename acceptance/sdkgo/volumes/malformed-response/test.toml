@@ -1,0 +1,33 @@
+# The legacy report includes volatile HTTP headers.
+[[Repls]]
+Old = '(Date|Traceparent|User-Agent): [^\n]+'
+New = '$1: (redacted)'
+
+[[Repls]]
+Old = 'Host: \n'
+New = "Host:\n"
+
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/volumes/c.s.shape"
+Response.Body = '[]'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/volumes/c.s.encryption"
+Response.Body = '{"encryption_details":[]}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "POST /api/2.1/unity-catalog/volumes"
+Response.Body = '{"browse_only":1}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "PATCH /api/2.1/unity-catalog/volumes/c.s.files"
+Response.Body = '{"created_at":1.5}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/volumes"
+Response.Body = '{"volumes":{}}'
+Response.Headers = { "Content-Type" = ["application/json"] }

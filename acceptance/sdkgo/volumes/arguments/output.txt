@@ -1,0 +1,96 @@
+
+=== Missing positional arguments
+
+>>> musterr [CLI] volumes create
+Error: accepts 4 arg(s), received 0
+
+Usage:
+  databricks volumes create CATALOG_NAME SCHEMA_NAME NAME VOLUME_TYPE [flags]
+
+Flags:
+      --comment string            The comment attached to the volume.
+  -h, --help[=true|false]         help for create
+      --json JSON                 either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --storage-location string   The cloud storage URL where the files of the volume are stored.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> musterr [CLI] volumes list
+Error: accepts 2 arg(s), received 0
+
+Usage:
+  databricks volumes list CATALOG_NAME SCHEMA_NAME [flags]
+
+Flags:
+  -h, --help[=true|false]             help for list
+      --include-browse[=true|false]   Whether to include volumes for which the principal can only access selective metadata through the BROWSE privilege.
+      --limit int                     Maximum number of results to return.
+      --max-results int               Maximum number of volumes to return (page length).
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== Commands without a request body reject --json
+
+>>> musterr [CLI] volumes read main.default.files --json "{"unknown":true,"name":null}"
+Error: unknown flag: --json
+
+Usage:
+  databricks volumes read NAME [flags]
+
+Flags:
+  -h, --help[=true|false]             help for read
+      --include-browse[=true|false]   Whether to include volumes for which the principal can only access selective metadata through the BROWSE privilege.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> musterr [CLI] volumes delete main.default.files --json "{"unknown":true,"name":null}"
+Error: unknown flag: --json
+
+Usage:
+  databricks volumes delete NAME [flags]
+
+Flags:
+  -h, --help[=true|false]   help for delete
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> musterr [CLI] volumes list main default --json "{"unknown":true,"name":null}"
+Error: unknown flag: --json
+
+Usage:
+  databricks volumes list CATALOG_NAME SCHEMA_NAME [flags]
+
+Flags:
+  -h, --help[=true|false]             help for list
+      --include-browse[=true|false]   Whether to include volumes for which the principal can only access selective metadata through the BROWSE privilege.
+      --limit int                     Maximum number of results to return.
+      --max-results int               Maximum number of volumes to return (page length).
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> test ! -e "[OUTPUT_DIR]/out.requests.txt"

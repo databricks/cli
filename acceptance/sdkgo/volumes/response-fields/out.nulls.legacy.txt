@@ -1,0 +1,11 @@
+{
+  "browse_only": false,
+  "comment": "",
+  "created_at": 0,
+  "encryption_details": {
+    "sse_encryption_details": {
+      "aws_kms_key_arn": ""
+    }
+  },
+  "name": "nulls"
+}

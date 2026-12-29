@@ -1,0 +1,5 @@
+
+>>> "[CLI] volumes read c.s.name -o json" 9>&2
+{
+  "name": "{\"unexpected\":true}"
+}

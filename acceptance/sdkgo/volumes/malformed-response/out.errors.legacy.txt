@@ -1,0 +1,104 @@
+
+>>> musterr [CLI] volumes read c.s.shape
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go value of type map[string]jsontext.Value. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.1/unity-catalog/volumes/c.s.shape
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 2
+< * Content-Type: application/json
+< * Date: (redacted)
+< null
+```
+
+>>> musterr [CLI] volumes read c.s.encryption
+Error: failed to unmarshal response body: json: cannot unmarshal string into Go value of type map[string]jsontext.Value. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.1/unity-catalog/volumes/c.s.encryption
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 25
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "encryption_details": null
+< }
+```
+
+>>> musterr [CLI] volumes create c s files MANAGED
+Error: failed to unmarshal response body: json: cannot unmarshal string into Go value of type bool. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+POST /api/2.1/unity-catalog/volumes
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Content-Type: application/json
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+> {
+>   "catalog_name": "c",
+>   "name": "files",
+>   "schema_name": "s",
+>   "volume_type": "MANAGED"
+> }
+< HTTP/1.1 200 OK
+< * Content-Length: 17
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "browse_only": 1
+< }
+```
+
+>>> musterr [CLI] volumes update c.s.files --comment updated
+Error: failed to unmarshal response body: json: cannot unmarshal string into Go value of type int64. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+PATCH /api/2.1/unity-catalog/volumes/c.s.files
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Content-Type: application/json
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+> {
+>   "comment": "updated"
+> }
+< HTTP/1.1 200 OK
+< * Content-Length: 18
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "created_at": 1.5
+< }
+```
+
+>>> musterr [CLI] volumes list c s
+Error: failed to unmarshal response body: json: cannot unmarshal string into Go value of type []catalog.VolumeInfo. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.1/unity-catalog/volumes?catalog_name=c&schema_name=s
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 14
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "volumes": {}
+< }
+```

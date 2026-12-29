@@ -1,0 +1,16 @@
+
+>>> [CLI] volumes read c.s.encrypted -o json
+{
+  "encryption_details": {
+    "sse_encryption_details": {
+      "aws_kms_key_arn": "key"
+    }
+  }
+}
+
+>>> [CLI] volumes list c s -o json
+[
+  {
+    "name": "b"
+  }
+]

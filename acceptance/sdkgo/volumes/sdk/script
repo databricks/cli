@@ -1,0 +1,7 @@
+# KD-17. The debug log names the selected SDK.
+$CLI volumes list c s --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for volumes commands' \
+        > out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-7. The User-Agent names the SDK modules that sent the request.
+print_requests.py --get //unity-catalog/volumes > out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,20 @@
+# A typed response cannot carry the same field twice.
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/volumes/c.s.encrypted"
+Response.Body = '''
+{
+  "encryption_details": {"sse_encryption_details": {"algorithm": "AWS_SSE_KMS"}},
+  "encryption_details": {"sse_encryption_details": {"aws_kms_key_arn": "key"}}
+}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/volumes"
+Response.Body = '''
+{
+  "volumes": [{"name": "a", "owner": "alice"}],
+  "volumes": [{"name": "b"}]
+}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }

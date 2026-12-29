@@ -1,0 +1,11 @@
+# KD-10. The classic SDK converts unexpected values to strings.
+for name in name type; do
+    trace_fails_on_modular $CLI volumes read "c.s.$name" -o json \
+        &> out.$name.$DATABRICKS_CLI_GO_SDK.txt
+done
+
+# Bound pagination because the stub repeats the same numeric token on every page.
+trace_fails_on_modular $CLI volumes list c s --limit 1 -o json \
+    &> out.token.$DATABRICKS_CLI_GO_SDK.txt
+print_requests.py --get --oneline //unity-catalog/volumes \
+    > out.requests.$DATABRICKS_CLI_GO_SDK.txt

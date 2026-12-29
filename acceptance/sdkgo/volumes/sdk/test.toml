@@ -1,0 +1,15 @@
+EnvRepl.DATABRICKS_CLI_GO_SDK = false
+IncludeRequestHeaders = ["User-Agent"]
+
+[[Repls]]
+Old = 'darwin|linux|windows'
+New = '[OS]'
+
+[[Repls]]
+Old = ' (upstream|upstream-version|cicd)/[A-Za-z0-9.-]+'
+New = ''
+
+# SDK module versions change independently of the CLI.
+[[Repls]]
+Old = '(sdk-go-[a-z0-9-]+)/[0-9]+\.[0-9]+\.[0-9]+'
+New = '${1}/[SDK_GO_VERSION]'

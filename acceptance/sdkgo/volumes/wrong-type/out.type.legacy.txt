@@ -1,0 +1,5 @@
+
+>>> "[CLI] volumes read c.s.type -o json" 9>&2
+{
+  "volume_type": "123"
+}

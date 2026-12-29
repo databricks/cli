@@ -1,0 +1,15 @@
+
+>>> musterr [CLI] volumes read c.s.shape
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go value of type volumes.volumeInfoWire
+
+>>> musterr [CLI] volumes read c.s.encryption
+Error: failed to unmarshal response body: json: cannot unmarshal array into Go struct field volumeInfoWire.encryption_details of type volumes.encryptionDetailsWire
+
+>>> musterr [CLI] volumes create c s files MANAGED
+Error: failed to unmarshal response body: json: cannot unmarshal number into Go struct field volumeInfoWire.browse_only of type bool
+
+>>> musterr [CLI] volumes update c.s.files --comment updated
+Error: failed to unmarshal response body: json: cannot unmarshal number 1.5 into Go value of type int64
+
+>>> musterr [CLI] volumes list c s
+Error: failed to unmarshal response body: json: cannot unmarshal object into Go struct field listVolumesResponseWire.volumes of type []volumes.volumeInfoWire

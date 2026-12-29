@@ -69,12 +69,29 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 }
 
 func (s *FakeWorkspace) VolumesList(req Request) Response {
-	defer s.LockUnlock()()
-
+	// UC distinguishes omitted names from empty ones when loading prompt choices.
 	query := req.URL.Query()
-	page, nextPageToken, invalid := pageUC(req, s.Volumes, func(volume catalog.VolumeInfo) bool {
-		return inUCSchema(volume.CatalogName, volume.SchemaName, query.Get("catalog_name"), query.Get("schema_name"))
-	})
+	var missing []string
+	for _, field := range []string{"catalog_name", "schema_name"} {
+		if !query.Has(field) {
+			missing = append(missing, field)
+		}
+	}
+	if len(missing) > 0 {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"Missing required fields: "+strings.Join(missing, ", "))
+	}
+	catalogName, schemaName := query.Get("catalog_name"), query.Get("schema_name")
+	if catalogName == "" || schemaName == "" {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			`name "" is not a valid name`)
+	}
+
+	defer s.LockUnlock()()
+	page, nextPageToken, invalid := pageUC(req, s.Volumes,
+		func(volume catalog.VolumeInfo) bool {
+			return inUCSchema(volume.CatalogName, volume.SchemaName, catalogName, schemaName)
+		})
 	if invalid != nil {
 		return *invalid
 	}

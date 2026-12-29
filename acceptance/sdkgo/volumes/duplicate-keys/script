@@ -1,0 +1,6 @@
+# KD-47. A second object or array can retain fields from the first.
+{
+    trace $CLI volumes read c.s.encrypted -o json
+    trace $CLI volumes list c s -o json
+} &> out.duplicates.$DATABRICKS_CLI_GO_SDK.txt 9>&2
+trace print_requests.py --get //unity-catalog/volumes

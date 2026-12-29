@@ -1,13 +1,14 @@
 
->>> [CLI] volumes update mycatalog.myschema.myvolume --comment "updated" --owner someone@example.com
+>>> [CLI] volumes update mycatalog.myschema.myvolume \
+    --new-name renamed --owner someone@example.com --comment updated
 {
   "catalog_name": "mycatalog",
   "comment": "updated",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
-  "full_name": "mycatalog.myschema.myvolume",
+  "full_name": "mycatalog.myschema.renamed",
   "metastore_id": "[UUID][0]",
-  "name": "myvolume",
+  "name": "renamed",
   "owner": "someone@example.com",
   "schema_name": "myschema",
   "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][1]",
@@ -17,10 +18,15 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update mycatalog.myschema.myvolume --json '{"comment": "from json"}' --new-name renamed
+=== An empty comment is omitted with --comment and sent with --json
+
+>>> musterr [CLI] volumes update mycatalog.myschema.renamed --comment=""
+Error: UpdateVolume Nothing to update.
+
+>>> [CLI] volumes update mycatalog.myschema.renamed --json '{"comment":""}' -o json
 {
   "catalog_name": "mycatalog",
-  "comment": "from json",
+  "comment": "",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
   "full_name": "mycatalog.myschema.renamed",
@@ -35,6 +41,27 @@
   "volume_type": "MANAGED"
 }
 
+=== Rename with a flag alongside a JSON body
+
+>>> [CLI] volumes update mycatalog.myschema.renamed \
+    --json '{"comment": "from json"}' --new-name final
+{
+  "catalog_name": "mycatalog",
+  "comment": "from json",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "full_name": "mycatalog.myschema.final",
+  "metastore_id": "[UUID][0]",
+  "name": "final",
+  "owner": "someone@example.com",
+  "schema_name": "myschema",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][1]",
+  "updated_at": [UNIX_TIME_MILLIS][3],
+  "updated_by": "[USERNAME]",
+  "volume_id": "[UUID][1]",
+  "volume_type": "MANAGED"
+}
+
 === Recorded requests
 
 >>> print_requests.py --get //unity-catalog/volumes
@@ -43,14 +70,27 @@
   "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema.myvolume",
   "body": {
     "comment": "updated",
+    "new_name": "renamed",
     "owner": "someone@example.com"
   }
 }
 {
   "method": "PATCH",
-  "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema.myvolume",
+  "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema.renamed",
+  "body": {}
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema.renamed",
+  "body": {
+    "comment": ""
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema.renamed",
   "body": {
     "comment": "from json",
-    "new_name": "renamed"
+    "new_name": "final"
   }
 }

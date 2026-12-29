@@ -1,0 +1,40 @@
+for name in 'café files' a 'a?b' 'a#b' 'a%' 'a%25' 'a b' 'a%20b' 'a%2Fb' 'a%zz'; do
+    $CLI volumes create c s "$name" MANAGED >> LOG.create
+done
+rm -f "$OUT_REQUESTS"
+
+title "A space and non-ASCII letters"
+trace $CLI volumes read 'c.s.café files'
+trace $CLI volumes update 'c.s.café files' --comment updated
+trace $CLI volumes delete 'c.s.café files'
+
+title "A slash"
+trace musterr $CLI volumes read c.s.a/b
+trace musterr $CLI volumes update c.s.a/b --comment updated
+trace musterr $CLI volumes delete c.s.a/b
+trace print_requests.py --get //unity-catalog/volumes
+
+# KD-30. Legacy interprets parts of the name as URL syntax.
+title "Names with query, fragment or escape characters"
+{
+    for name in 'a?b' 'a#b' 'a%25' 'a%20b'; do
+        trace $CLI volumes read "c.s.$name"
+        trace $CLI volumes update "c.s.$name" --comment "$name"
+    done
+    trace $CLI volumes delete 'c.s.a?b'
+    # Legacy already deleted a, the target of both deletions.
+    trace_fails_on_legacy $CLI volumes delete 'c.s.a#b'
+    trace $CLI volumes delete 'c.s.a%25'
+    trace $CLI volumes delete 'c.s.a%20b'
+
+    for name in 'a%2Fb' 'a%zz'; do
+        trace_fails_on_legacy $CLI volumes read "c.s.$name"
+        trace_fails_on_legacy $CLI volumes update "c.s.$name" --comment updated
+        trace_fails_on_legacy $CLI volumes delete "c.s.$name"
+    done
+
+    for name in $'a\tb' $'a\nb'; do
+        trace musterr $CLI volumes read "c.s.$name"
+    done
+    trace print_requests.py --get --oneline //unity-catalog/volumes
+} &> out.paths.$DATABRICKS_CLI_GO_SDK.txt 9>&2
