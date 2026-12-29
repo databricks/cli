@@ -418,9 +418,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      the test: a literal, a golden or an independent source.
    - A golden line echoed from a variable beside a call, such as
      `echo "deleted $name"` after `$CLI ... delete $name`, records what the
-     script printed, not what the call did. It still passes when the delete
-     fails, as long as the script goes on. Ask for the command's own
-     output, or for the resource to be listed again after the call.
+     script printed, not what the call did. It still passes when the call
+     exits 0 without removing the resource, such as a no-op on a missing
+     name or the wrong id. A failing call already stops the script
+     (`bash -e`). Ask for the command's own output, or for the resource to
+     be listed again after the call.
    - One long script that walks many failure modes is hard to review:
      suggest splitting it by category, unless its sections share setup that
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
