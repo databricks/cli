@@ -1,0 +1,1 @@
+* Add the `github.com/databricks/sdk-go` modules `budgetpolicy` and `workspaces` v0.12.0, `budgets` v0.19.0, and `keyconfigurations`, `logdelivery` and `storageconfigurations` v0.11.0 for account commands. ([#9369](https://github.com/databricks/cli/pull/9369))

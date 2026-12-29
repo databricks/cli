@@ -13,5 +13,6 @@ trace $CLI account budget-policy update policy-1 --json '{"policy_name": "team-a
 title "a missing policy"
 trace musterr $CLI account budget-policy update missing --policy-name renamed
 
+# KD-35. The modular command also sends the positional policy ID in the body.
 title "Recorded requests"
-trace print_requests.py --get //accounts/
+trace print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

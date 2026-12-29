@@ -1,0 +1,52 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/private-access-settings/pas-1",
+  "body": {
+    "private_access_level": "ENDPOINT",
+    "private_access_settings_id": "pas-1",
+    "private_access_settings_name": "pas",
+    "public_access_enabled": true,
+    "region": "us-west-2"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/private-access-settings/pas-1",
+  "body": {
+    "allowed_vpc_endpoint_ids": [
+      "vpce-1",
+      "vpce-2"
+    ],
+    "private_access_level": "ENDPOINT",
+    "private_access_settings_id": "pas-1",
+    "private_access_settings_name": "pas",
+    "region": "us-west-2"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/private-access-settings/pas-1",
+  "body": {
+    "private_access_settings_id": "pas-1",
+    "private_access_settings_name": "pas",
+    "region": "us-west-2"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/private-access-settings/pas-1",
+  "body": {
+    "private_access_settings_id": "pas-1",
+    "private_access_settings_name": "pas",
+    "region": "us-west-2"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/private-access-settings/missing",
+  "body": {
+    "private_access_settings_id": "missing",
+    "private_access_settings_name": "pas",
+    "region": "us-west-2"
+  }
+}

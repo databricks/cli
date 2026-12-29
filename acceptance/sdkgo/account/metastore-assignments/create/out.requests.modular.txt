@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/workspaces/1234/metastores/metastore-1",
+  "body": {
+    "metastore_assignment": {
+      "default_catalog_name": "main"
+    }
+  }
+}

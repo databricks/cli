@@ -11,21 +11,6 @@
   }
 }
 
-=== --json names another account_id and budget_id than the account and the argument
-
->>> [CLI] account budgets update budget-1 --json '{"budget_id": "budget-2", "budget": {"account_id": "other-account", "display_name": "renamed"}}'
-Warning: unknown field: budget_id
-  in (inline):1:3
-
-{
-  "budget": {
-    "account_id": "abc-123",
-    "budget_configuration_id": "budget-1",
-    "display_name": "renamed",
-    "update_time": 1600000001000
-  }
-}
-
 === an unknown field in --json warns
 
 >>> [CLI] account budgets update budget-1 --json '{"budget": {"display_name": "renamed"}, "not_a_field": true}'
@@ -85,16 +70,6 @@ Error: Budget missing does not exist.
   "path": "/api/2.1/accounts/abc-123/budgets/budget-1",
   "body": {
     "budget": {
-      "account_id": "other-account",
-      "display_name": "renamed"
-    }
-  }
-}
-{
-  "method": "PUT",
-  "path": "/api/2.1/accounts/abc-123/budgets/budget-1",
-  "body": {
-    "budget": {
       "display_name": "renamed"
     }
   }
@@ -108,3 +83,14 @@ Error: Budget missing does not exist.
     }
   }
 }
+
+=== --json names another account_id and budget_id than the account and the argument
+
+>>> [CLI] account budgets update budget-1 --json \
+    '{
+        "budget_id": "budget-2",
+        "budget": {"account_id": "other-account", "display_name": "renamed"}
+    }' \
+    &> out.account.[SDK].txt
+
+>>> print_requests.py --get //accounts/ &> out.requests.[SDK].txt

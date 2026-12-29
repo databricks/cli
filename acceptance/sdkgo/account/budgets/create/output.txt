@@ -11,18 +11,6 @@
   }
 }
 
-=== --json names another account_id than the configured account
-
->>> [CLI] account budgets create --json '{"budget": {"account_id": "other-account", "display_name": "monthly"}}'
-{
-  "budget": {
-    "account_id": "abc-123",
-    "budget_configuration_id": "budget-1",
-    "create_time": 1600000000000,
-    "display_name": "monthly"
-  }
-}
-
 === an unknown field in --json warns
 
 >>> [CLI] account budgets create --json '{"budget": {"display_name": "monthly"}, "not_a_field": true}'
@@ -82,17 +70,15 @@ Error: please provide command input in JSON format by specifying the --json flag
   "path": "/api/2.1/accounts/abc-123/budgets",
   "body": {
     "budget": {
-      "account_id": "other-account",
       "display_name": "monthly"
     }
   }
 }
-{
-  "method": "POST",
-  "path": "/api/2.1/accounts/abc-123/budgets",
-  "body": {
-    "budget": {
-      "display_name": "monthly"
-    }
-  }
-}
+
+=== --json names another account_id than the configured account
+
+>>> [CLI] account budgets create --json \
+    '{"budget": {"account_id": "other-account", "display_name": "monthly"}}' \
+    &> out.account.[SDK].txt
+
+>>> print_requests.py --get //accounts/ &> out.requests.[SDK].txt

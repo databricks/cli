@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/provisioning"
+	keyconfigurations "github.com/databricks/sdk-go/keyconfigurations/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -51,9 +53,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
+	cmd.AddCommand(newCreate(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList())
 
 	// Apply optional overrides to this command.
@@ -71,7 +73,19 @@ var createOverrides []func(
 	*provisioning.CreateCustomerManagedKeyRequest,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*keyconfigurations.CreateCustomerManagedKeyRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account encryption-keys", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq provisioning.CreateCustomerManagedKeyRequest
@@ -159,6 +173,92 @@ func newCreate() *cobra.Command {
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq keyconfigurations.CreateCustomerManagedKeyRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "create"
+	cmd.Short = `Create encryption key configuration.`
+	cmd.Long = `Create encryption key configuration.
+
+  Creates a customer-managed key configuration object for an account, specified
+  by ID. This operation uploads a reference to a customer-managed key to
+  Databricks. If the key is assigned as a workspace's customer-managed key for
+  managed services, Databricks uses the key to encrypt the workspaces notebooks
+  and secrets in the control plane, in addition to Databricks SQL queries and
+  query history. If it is specified as a workspace's customer-managed key for
+  workspace storage, the key encrypts the workspace's root S3 bucket (which
+  contains the workspace's root DBFS and system data) and, optionally, cluster
+  EBS volume data.
+
+  **Important**: Customer-managed keys are supported only for some deployment
+  types, subscription types, and AWS regions that currently support creation of
+  Databricks workspaces.
+
+  This operation is available only if your account is on the E2 version of the
+  platform or on a select custom plan that allows multiple workspaces per
+  account.
+
+  **GCP only**: To create a customer-managed key on GCP, you must include the
+  X-Databricks-GCP-SA-Access-Token HTTP header in your request. This header
+  must contain a Google Cloud OAuth access token with the cloud-platform
+  scope. The Google identity associated with the token must also have the
+  setIamPermissions and getIamPermissions IAM permissions on the key
+  resource. For details on obtaining this token, see [Authenticate with Google
+  ID tokens].
+
+  [Authenticate with Google ID tokens]: https://docs.databricks.com/gcp/en/dev-tools/auth/authentication-google-id.html`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, keyconfigurations.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "keyconfigurations/v1.CreateCustomerManagedKeyRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		response, err := c.CreateCustomerManagedKeyPublic(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -168,7 +268,19 @@ var deleteOverrides []func(
 	*provisioning.DeleteEncryptionKeyRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*keyconfigurations.DeleteCustomerManagedKeyRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account encryption-keys", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq provisioning.DeleteEncryptionKeyRequest
@@ -219,6 +331,59 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq keyconfigurations.DeleteCustomerManagedKeyRequest
+
+	cmd.Use = "delete CUSTOMER_MANAGED_KEY_ID"
+	cmd.Short = `Delete encryption key configuration.`
+	cmd.Long = `Delete encryption key configuration.
+
+  Deletes a customer-managed key configuration object for an account. You cannot
+  delete a configuration that is associated with a running workspace.
+
+  Arguments:
+    CUSTOMER_MANAGED_KEY_ID: Databricks encryption key configuration ID.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, keyconfigurations.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.CustomerManagedKeyId = &args[0]
+
+		response, err := c.DeleteCustomerManagedKeyPublic(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -228,7 +393,19 @@ var getOverrides []func(
 	*provisioning.GetEncryptionKeyRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*keyconfigurations.GetCustomerManagedKeyRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account encryption-keys", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq provisioning.GetEncryptionKeyRequest
@@ -292,12 +469,86 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq keyconfigurations.GetCustomerManagedKeyRequest
+
+	cmd.Use = "get CUSTOMER_MANAGED_KEY_ID"
+	cmd.Short = `Get encryption key configuration.`
+	cmd.Long = `Get encryption key configuration.
+
+  Gets a customer-managed key configuration object for an account, specified by
+  ID. This operation uploads a reference to a customer-managed key to
+  Databricks. If assigned as a workspace's customer-managed key for managed
+  services, Databricks uses the key to encrypt the workspaces notebooks and
+  secrets in the control plane, in addition to Databricks SQL queries and query
+  history. If it is specified as a workspace's customer-managed key for storage,
+  the key encrypts the workspace's root S3 bucket (which contains the
+  workspace's root DBFS and system data) and, optionally, cluster EBS volume
+  data.
+
+  **Important**: Customer-managed keys are supported only for some deployment
+  types, subscription types, and AWS regions.
+
+  This operation is available only if your account is on the E2 version of the
+  platform.",
+
+  Arguments:
+    CUSTOMER_MANAGED_KEY_ID: Databricks encryption key configuration ID.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, keyconfigurations.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.CustomerManagedKeyId = &args[0]
+
+		response, err := c.GetCustomerManagedKeyPublic(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var listOverrides []func(
 	*cobra.Command,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*keyconfigurations.ListCustomerManagedKeyRequest,
 )
 
 func newList() *cobra.Command {
