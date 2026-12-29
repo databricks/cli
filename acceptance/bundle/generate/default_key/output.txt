@@ -5,6 +5,56 @@ Job configuration successfully saved to resources/my_etl_job.job.yml
 >>> [CLI] bundle validate -o json | jq -c '.resources.jobs | keys'
 ["my_etl_job"]
 
+>>> [CLI] bundle generate job --existing-job-id [JOB_ID_3]
+Job configuration successfully saved to resources/2024.job.yml
+
+>>> cat resources/2024.job.yml
+resources:
+  jobs:
+    "2024":
+      name: "2024"
+      tasks:
+        - task_key: t
+          existing_cluster_id: c1
+          email_notifications: {}
+          run_if: ALL_SUCCESS
+          spark_python_task:
+            python_file: dbfs:/x.py
+          timeout_seconds: 0
+      email_notifications: {}
+      timeout_seconds: 0
+      webhook_notifications: {}
+
+>>> [CLI] bundle validate -o json | gron.py | grep -F -e .name -e .description
+json.bundle.name = "default_key";
+json.resources.jobs.2024.name = "2024";
+
+>>> [CLI] bundle generate job --existing-job-id [JOB_ID_4]
+Job configuration successfully saved to resources/plain.job.yml
+
+>>> cat resources/plain.job.yml
+resources:
+  jobs:
+    plain:
+      name: Plain
+      tasks:
+        - task_key: t
+          existing_cluster_id: c1
+          email_notifications: {}
+          run_if: ALL_SUCCESS
+          spark_python_task:
+            python_file: dbfs:/x.py
+          timeout_seconds: 0
+      description: "null"
+      email_notifications: {}
+      timeout_seconds: 0
+      webhook_notifications: {}
+
+>>> [CLI] bundle validate -o json | gron.py | grep -F -e .name -e .description
+json.bundle.name = "default_key";
+json.resources.jobs.plain.description = "null";
+json.resources.jobs.plain.name = "Plain";
+
 >>> musterr [CLI] bundle generate job --existing-job-id [JOB_ID_2]
 Error: cannot derive a resource key from the name "🚀"; use --key to set one
 

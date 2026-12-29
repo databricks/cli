@@ -37,7 +37,17 @@ Use `require_etag: true` in `configs/<resource_type>.yml` for a top-level resour
 whose API supports conditional updates and whose etag identifies edits that need
 the user's consent before a bundle overwrites them. Dashboards and Genie Agents
 opt in. Genie Spaces do not: backend migrations can change their etag without a
-user edit. An etag field alone is not a reason to enable the policy.
+user edit. Their updates still send the plan snapshot's etag (step 4 below), so a
+`serialized_space` edit after planning fails the update, and a fresh plan reads a
+migrated etag. The etag does not cover metadata such as the title, and the API
+accepts it only with `serialized_space`, so an update without one sends no etag.
+The API also rejects an etag sent with a `serialized_space` at an older export
+version than its current one, so for a file below the version the plan read, which
+the backend migrates on write, the update instead reads the space just before the
+write and fails if its etag is no longer the plan's. An edit between that read and
+the write is not detected. Nor is one before the engine retries such a write after
+a lost response: that write may have moved the etag, so the retry resends it
+without the read. An etag field alone is not a reason to enable the policy.
 
 The shared `CheckResourcesModifiedRemotely` predeploy check compares the last
 successful deployment's etag with `DoReadEtag` before scripts or uploads. `bundle plan`
@@ -140,20 +150,20 @@ dresources.Progress(ctx, created.Name, &partial, "setting isolation_mode")
 
 `./task checks` runs `tools/checkprogress`, which checks that each call is in a method of the resource and passes the resource's state type. A create or update that reported progress is not repeated in the same deploy: the next deploy plans an update from a fresh read, and that update finishes it. So retry a transient failure of a later step inside the method itself, as the dashboard publish does.
 
-A create that fails after `Progress` skips `WaitAfterCreate`, so leave out of `state` what only that wait makes true (call `StateBeforeWait`, as the app thumbnail upload does). `DoUpdateWithID` does not support `Progress`.
+`DoUpdateWithID` does not support `Progress`.
 
-**Once a new resource is recorded, its create is never repeated, so an update planned for it must finish it.** A failed create request is still retried or recovered (see above). But once the resource exists and the framework recorded it (a `Progress` call, or the state recorded before `WaitAfterCreate`), the next deploy plans from the recorded state, and only a recreate, which deletes the resource first, calls DoCreate again. That plan may find nothing left to apply, or a change that forces a recreate (a job run that finished FAILED); when it plans an update, DoUpdate must:
+**Once a new resource is recorded, its create is never repeated, so an update planned for it must finish it.** A failed create request is still retried or recovered (see above). But once the resource exists and the framework recorded it (a `Progress` call, or the state recorded when DoCreate returns), the next deploy plans from the recorded state, and only a recreate, which deletes the resource first, calls DoCreate again. That plan may find nothing left to apply, or a change that forces a recreate (a job run that finished FAILED); when it plans an update, DoUpdate must:
 
 - be idempotent: running it again with the same config, after it was applied in full or in part, changes nothing that is already right;
-- continue from every state a create can leave, not only from a state an earlier DoUpdate wrote: what DoCreate records with `Progress`, e.g. a catalog without `isolation_mode` or a dashboard unpublished, and what a failed or skipped `WaitAfterCreate` leaves (see `StateBeforeWait`), e.g. an app without `source_code_digest`.
+- continue from every state a create can leave, not only from a state an earlier DoUpdate wrote: what DoCreate records with `Progress`, e.g. a catalog without `isolation_mode` or a dashboard unpublished, e.g. an app without `source_code_digest` when its deployment failed or was not waited for.
 
 A test that fails a create after the resource exists and then deploys again shows both: the second deploy plans an update and converges (example: `acceptance/bundle/resources/catalogs/isolation_mode_update_fails`).
 
-## Async APIs: WaitAfterCreate / WaitAfterUpdate
+## Async APIs: Status
 
-For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing. A wait inside DoCreate or DoUpdate must come after a `Progress` call (see above): without one, a deploy killed during the wait leaves a new resource untracked, and the next deploy fails to create it again.
+For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `Status`, and call `dresources.Pending(ctx)` in DoCreate or DoUpdate once the request that starts the async work succeeded: when the method returns, the framework reads the resource until `Status` leaves `StatusPending`, for up to `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT` when it is set, longer or shorter, and otherwise for up to the resource's `settle_timeout` (24 hours without one). A resource that other resources depend on is not capped, since they need it settled, so it waits for its `settle_timeout` even with the variable set. Nor is the wait for a deletion before a create, for a resource with `name_field`: a create that skipped it would only fail. Each of up to three repeats of the create waits for up to `settle_timeout`. Set `settle_timeout` from how long the backend is known to take, so a stuck resource fails its deploy sooner; it requires `Status`. A remote state the method returns is checked first, so a resource that is already settled costs no read. `./task checks` runs `tools/checkwaits`, which checks that DoCreate and DoUpdate end with neither a wait nor a read, that a wait in DoCreate comes after a `Progress` call, and that only a resource with `Status` calls `Pending`; its `allowed` list names the resources that still break a rule. The plan calls `Status` too, so a deploy waits for a resource an earlier deploy left still settling, and a resource that settled as `StatusFailed` fails what depends on it.
 
-If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
+Work that has to wait in between, such as an app deployment once its compute is up, or a cluster's libraries once it runs, stays in DoCreate or DoUpdate. A wait there must come after a `Progress` call (see above) whose state leaves out what the wait and the steps after it make true: without one, a deploy killed during the wait leaves a new resource untracked, and the next deploy fails to create it again. Run a wait in DoCreate under `WaitCapped`, so `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT` bounds it; a wait it skipped or cut short leaves the state of the last `Progress` call, and the next deploy applies the rest. Example: `ResourceApp.DoCreate` reports progress without `source_code_digest` before it deploys the app.
 
 ## State recorded without a deploy: StateWithoutApply
 

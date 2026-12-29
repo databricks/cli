@@ -31,3 +31,27 @@ func Progress(ctx context.Context, id string, state any, step string) {
 		fn(id, state, step)
 	}
 }
+
+type pendingKeyType struct{}
+
+// WithPending makes [Pending] calls made with the returned context set *pending. The framework sets
+// it for each DoCreate and DoUpdate call.
+func WithPending(ctx context.Context, pending *bool) context.Context {
+	return context.WithValue(ctx, pendingKeyType{}, pending)
+}
+
+// Pending reports that DoCreate or DoUpdate left the resource in a transitional state: once it
+// returns, the framework reads the resource until its Status is no longer StatusPending, under
+// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT. Only a resource that implements Status may call it. Call it
+// when the request that starts the async work succeeded, so a create or update that has nothing
+// to wait for costs no read:
+//
+//	dresources.Pending(ctx)
+//
+// If DoCreate or DoUpdate also returns a remote state, the framework checks it first and reads
+// only if it is still pending.
+func Pending(ctx context.Context) {
+	if pending, ok := ctx.Value(pendingKeyType{}).(*bool); ok {
+		*pending = true
+	}
+}

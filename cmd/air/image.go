@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 )
@@ -168,21 +169,58 @@ func formatImageSize(sizeBytes int64) string {
 // logCompressedImageSize prints the compressed size and layer count from the pushed manifest of the
 // given platform. The registry stores compressed layers; the local image store only knows the uncompressed size.
 func logCompressedImageSize(ctx context.Context, deps imagePushDeps, dockerPath, target, platform string) {
-	var manifest, errOut bytes.Buffer
-	if err := deps.runCommand(ctx, nil, &manifest, &errOut, dockerPath, "manifest", "inspect", "--verbose", target); err != nil {
-		detail, _, _ := strings.Cut(strings.TrimSpace(errOut.String()), "\n")
-		if detail == "" {
-			detail = err.Error()
+	var manifest bytes.Buffer
+	var stderr manifestInspectStderr
+	var reason string
+	if err := deps.runCommand(ctx, nil, &manifest, &stderr, dockerPath, "manifest", "inspect", "--verbose", target); err != nil {
+		reason = stderr.reason()
+		log.Debugf(ctx, "Docker manifest inspection failed for %s%s: %v", target, reason, err)
+		if reason == unclassifiedManifestStderr {
+			reason = ""
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the compressed size of %s: %s", target, detail))
+	} else if sizeBytes, layers, err := compressedImageSize(manifest.Bytes(), platform); err != nil {
+		log.Debugf(ctx, "Could not read compressed size from the manifest for %s: %v", target, err)
+		reason = " (no usable layer size data)"
+	} else {
+		cmdio.LogString(ctx, fmt.Sprintf("Compressed image size: %s (layers: %d).", formatImageSize(sizeBytes), layers))
 		return
 	}
-	sizeBytes, layers, err := compressedImageSize(manifest.Bytes(), platform)
-	if err != nil {
-		cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the compressed size of %s: %v", target, err))
-		return
+	cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the compressed size of %s from the Docker manifest%s.", target, reason))
+}
+
+const unclassifiedManifestStderr = " (unclassified Docker stderr)"
+
+// Docker can dump the manifest to stderr. Keep a prefix to recognize common
+// errors and log the reason without including the raw payload.
+type manifestInspectStderr struct {
+	prefix []byte
+}
+
+func (s *manifestInspectStderr) Write(p []byte) (int, error) {
+	const limit = 512
+	s.prefix = append(s.prefix, p[:min(len(p), limit-len(s.prefix))]...)
+	return len(p), nil
+}
+
+func (s *manifestInspectStderr) reason() string {
+	firstLine, _, _ := bytes.Cut(bytes.TrimSpace(s.prefix), []byte("\n"))
+	line := strings.ToLower(string(firstLine))
+	switch {
+	case len(s.prefix) == 0:
+		return ""
+	case strings.Contains(line, "unsupported manifest"):
+		return " (unsupported manifest)"
+	case strings.Contains(line, "no such manifest"), strings.Contains(line, "manifest unknown"):
+		return " (manifest not found)"
+	case strings.Contains(line, "unauthorized"), strings.Contains(line, "access denied"),
+		strings.Contains(line, "authentication required"), strings.HasPrefix(line, "denied:"):
+		return " (registry authorization failed)"
+	case strings.Contains(line, "timeout"), strings.Contains(line, "connection refused"),
+		strings.Contains(line, "no such host"):
+		return " (could not reach the registry)"
+	default:
+		return unclassifiedManifestStderr
 	}
-	cmdio.LogString(ctx, fmt.Sprintf("Compressed image size: %s (layers: %d).", formatImageSize(sizeBytes), layers))
 }
 
 type manifestLayers struct {

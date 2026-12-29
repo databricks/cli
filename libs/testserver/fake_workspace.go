@@ -344,6 +344,9 @@ type FakeWorkspace struct {
 	// appCreateRejectedWhileDeleting names the DELETING apps that have rejected a create
 	// (see AppsUpsert).
 	appCreateRejectedWhileDeleting map[string]bool
+	// appReadWhileDeleting names the DELETING apps that a read found so after they rejected a
+	// create: the next read finds them gone.
+	appReadWhileDeleting map[string]bool
 
 	Domains   map[string]domains.Domain
 	lakewatch lakewatchState
@@ -724,6 +727,22 @@ func MapGet[T any](w *FakeWorkspace, collection map[string]T, key string) Respon
 	}
 }
 
+// MapGetSettled is MapGet for a resource the fake creates in a transitional state, as a real
+// workspace does: the read returns it as stored, and the stored copy becomes settle's result, so
+// the next read finds it settled. A deploy then polls once before it sees the resource ready.
+func MapGetSettled[T any](w *FakeWorkspace, collection map[string]T, key string, settle func(T) T) Response {
+	defer w.LockUnlock()()
+
+	value, ok := collection[key]
+	if !ok {
+		return resourceNotFound[T](key)
+	}
+	collection[key] = settle(value)
+	return Response{
+		Body: value,
+	}
+}
+
 // resourceNotFound is the 404 that MapGet returns for a missing key of a map of T.
 func resourceNotFound[T any](key string) Response {
 	var value T
@@ -993,6 +1012,7 @@ func newFakeWorkspace(url, token string, ids idSource) *FakeWorkspace {
 		searchIndexes:     make(map[string]*fakeSearchIndex),
 
 		appCreateRejectedWhileDeleting: map[string]bool{},
+		appReadWhileDeleting:           map[string]bool{},
 
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},

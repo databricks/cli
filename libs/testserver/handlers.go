@@ -2727,7 +2727,12 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/endpoints/{endpoint_name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.VectorSearchEndpoints, req.Vars["endpoint_name"])
+		return MapGetSettled(req.Workspace, req.Workspace.VectorSearchEndpoints, req.Vars["endpoint_name"], func(e vectorsearch.EndpointInfo) vectorsearch.EndpointInfo {
+			if e.EndpointStatus != nil && e.EndpointStatus.State == vectorsearch.EndpointStatusStateProvisioning {
+				e.EndpointStatus = &vectorsearch.EndpointStatus{State: vectorsearch.EndpointStatusStateOnline}
+			}
+			return e
+		})
 	})
 
 	server.Handle("PATCH", "/api/2.0/vector-search/endpoints/{endpoint_name}", func(req Request) any {
@@ -2770,7 +2775,12 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.VectorSearchIndexes, req.Vars["index_name"])
+		return MapGetSettled(req.Workspace, req.Workspace.VectorSearchIndexes, req.Vars["index_name"], func(i fakeVectorSearchIndex) fakeVectorSearchIndex {
+			if i.Status != nil && !i.Status.Ready && i.Status.DetailedState == "" {
+				i.Status = &vectorsearch.VectorIndexStatus{Ready: true}
+			}
+			return i
+		})
 	})
 
 	server.Handle("DELETE", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {

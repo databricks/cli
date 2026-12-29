@@ -6,16 +6,40 @@ Run 'bundle deploy' to deploy changes to your workspace
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
+=== A saved plan fails when the etag moves without an edit, as a schema migration does
+
+>>> update_file.py databricks.yml "test genie space" "renamed genie space"
+
+>>> [CLI] bundle plan -o json > plan.json
+
+>>> [CLI] genie update-space "[GENIE_SPACE_ID]" --json @remote.json | jq '{etag}'
+{
+  "etag": "2"
+}
+
+>>> musterr [CLI] bundle deploy --plan plan.json &> out.stale-plan.[SPACE_VERSION].txt
+
+=== A fresh plan reads the new etag and updates the bound space
+
+>>> [CLI] bundle plan
+update genie_spaces.genie_space1
+  - etag: "1" (remote: "2")
+  ~ title:
+      - "test genie space [UNIQUE_NAME]"
+      + "renamed genie space [UNIQUE_NAME]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
 >>> [CLI] bundle deploy
-Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Files: 2 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Updated genie_spaces.genie_space1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] genie get-space "[GENIE_SPACE_ID]" | jq --sort-keys '{title, parent_path, warehouse_id}'
 {
   "parent_path": "/Users/[USERNAME]",
-  "title": "test genie space [UNIQUE_NAME]",
+  "title": "renamed genie space [UNIQUE_NAME]",
   "warehouse_id": "test-warehouse-id"
 }
 
@@ -29,6 +53,6 @@ Destroy: 0 deleted
 >>> [CLI] genie get-space "[GENIE_SPACE_ID]" | jq --sort-keys '{title, parent_path, warehouse_id}'
 {
   "parent_path": "/Users/[USERNAME]",
-  "title": "test genie space [UNIQUE_NAME]",
+  "title": "renamed genie space [UNIQUE_NAME]",
   "warehouse_id": "test-warehouse-id"
 }

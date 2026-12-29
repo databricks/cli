@@ -1,0 +1,1 @@
+* A deploy that removes an element from a cluster policy the bundle manages now also removes the value it left on the bundle's jobs and clusters, in the same deploy. A job or cluster that names a bundle policy by its literal ID now depends on it, so the policy is updated first. ([#9357](https://github.com/databricks/cli/pull/9357))

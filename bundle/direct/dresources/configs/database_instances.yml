@@ -1,3 +1,8 @@
+settle_timeout: 20m
+
+# A create rejected because a database instance being deleted holds the name waits for it to be gone.
+name_field: name
+
 provided_id_fields:
   - field: name
     reason: id_field

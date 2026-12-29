@@ -174,14 +174,15 @@ func planLines(plan *deployplan.Plan, detail Detail) ([]line, error) {
 
 // isShown reports whether the entry is part of the text plan. An entry that
 // changes nothing in the workspace is shown only with -v: a skip that has
-// changes, and a resource that moves to a new ID with its renamed parent, whose
-// config the user did change.
+// changes, a state-only update that records changes the workspace already has
+// (or a dropped lifecycle.started), and a resource that moves to a new ID with its
+// renamed parent, whose config the user did change.
 func isShown(entry *deployplan.PlanEntry, detail Detail) bool {
 	if entry.Action == deployplan.Skip {
 		return detail == SkippedFields && len(entry.Changes) > 0
 	}
 	if entry.IsStateOnly() {
-		return detail == SkippedFields && isRekey(entry)
+		return detail == SkippedFields && (isRekey(entry) || len(entry.Changes) > 0)
 	}
 	return true
 }
@@ -229,7 +230,8 @@ func showsFields(action deployplan.ActionType) bool {
 func headerLine(resourceKey string, entry *deployplan.PlanEntry) line {
 	verb := string(entry.Action)
 	key := strings.TrimPrefix(resourceKey, "resources.")
-	if isRekey(entry) {
+	// Applying it calls nothing in the workspace: a re-key, or an update the workspace already has.
+	if entry.StateOnly {
 		return line{{verb + " " + key, styleFaint}, {" ", styleNone}, {"(state only)", styleDim}}
 	}
 	return line{{verb, verbStyle(entry.Action)}, {" ", styleNone}, {key, styleBold}}
@@ -390,8 +392,11 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	}
 
 	switch {
-	case change.Action == deployplan.Skip:
+	case !change.CallsBackend():
 		skipped := "skipped"
+		if change.StateOnly {
+			skipped = "state only"
+		}
 		if change.Reason != "" {
 			skipped += ": " + change.Reason
 		}
@@ -414,7 +419,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	if hidden {
 		oldSpans, newSpans = nil, line{{hiddenText, styleDim}}
 	}
-	if change.Action == deployplan.Skip {
+	if !change.CallsBackend() {
 		// Deploy leaves the field as it is: the whole line is shown faint.
 		head, oldSpans, newSpans, remote = head.restyled(styleFaint), oldSpans.restyled(styleFaint), newSpans.restyled(styleFaint), remote.restyled(styleFaint)
 	}
@@ -437,7 +442,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	hasValues := len(oldSpans) > 0 || len(newSpans) > 0
 	wide := oldSpans.width() > maxInlineValue || newSpans.width() > maxInlineValue || remote.width() > maxInlineValue
 	// A skipped field is not changed: a value line would read as an edit.
-	separate := change.Action != deployplan.Skip && (wide || single.width() > maxLineWidth)
+	separate := change.CallsBackend() && (wide || single.width() > maxLineWidth)
 	if !separate || (!hasValues && !showRemote) || hasFieldsBelow {
 		return []line{single}, nil
 	}
@@ -458,7 +463,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		}
 	}
 	valueLine := func(sign string, signStyle style, value line) {
-		if change.Action == deployplan.Skip {
+		if !change.CallsBackend() {
 			signStyle = styleFaint
 		}
 		lines = append(lines, append(line{{valueIndent, styleNone}, {sign, signStyle}, {" ", styleNone}}, value...))
@@ -505,7 +510,7 @@ func fieldSign(change *deployplan.ChangeDesc, was, now, remoteVal value, hasFiel
 		before = remoteVal
 	}
 	switch {
-	case change.Action == deployplan.Skip:
+	case !change.CallsBackend():
 		return " "
 	case hasFieldsBelow || before.present && now.present:
 		return "~"
@@ -521,7 +526,7 @@ func fieldSign(change *deployplan.ChangeDesc, was, now, remoteVal value, hasFiel
 // groupSign is the sign of a group of fields: a change, unless deploy skips
 // every field in it.
 func groupSign(n *node) string {
-	if n.change != nil && n.change.Action != deployplan.Skip {
+	if n.change != nil && n.change.CallsBackend() {
 		return "~"
 	}
 	for _, c := range n.children {

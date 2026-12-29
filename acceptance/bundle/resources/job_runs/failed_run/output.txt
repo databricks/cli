@@ -29,6 +29,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
     }
   ],
   "action": "recreate",
+  "settling": true,
   "new_state": {
     "value": {
       "job_id": [MY_JOB_ID],
@@ -52,6 +53,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
     "result_state": {
       "action": "recreate",
       "reason": "immutable",
+      "old": "SUCCESS",
       "new": "SUCCESS",
       "remote": "FAILED"
     }
