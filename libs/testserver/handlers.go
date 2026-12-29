@@ -1050,10 +1050,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.AppsDelete(req.Vars["name"])
 	})
 
-	// Schemas:
+	// Schemas: looked up case-insensitively by name, see schemaKey.
 
 	server.Handle("GET", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return MapGetUC(req.Workspace, req.Workspace.Schemas, req.Vars["full_name"], "Schema", "SCHEMA_DOES_NOT_EXIST")
+		return MapGetUC(req.Workspace, req.Workspace.Schemas, schemaKey(req.Vars["full_name"]), "Schema", "SCHEMA_DOES_NOT_EXIST")
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/schemas", func(req Request) any {
@@ -1065,11 +1065,11 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return req.Workspace.SchemasUpdate(req, req.Vars["full_name"])
+		return req.Workspace.SchemasUpdate(req, schemaKey(req.Vars["full_name"]))
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return req.Workspace.SchemasDelete(req, req.Vars["full_name"])
+		return req.Workspace.SchemasDelete(req, schemaKey(req.Vars["full_name"]))
 	})
 
 	// Grants:

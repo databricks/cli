@@ -48,9 +48,6 @@ FaultSkip = [
     "POST /api/2.0/vector-search/indexes *-after",
     "POST /api/data-quality/v1/monitors 50[024]",
     "POST /api/data-quality/v1/monitors *-after",
-    # A schema create applied before its response was lost fails with "already exists" when the
-    # name in the config is uppercase.
-    "POST /api/2.1/unity-catalog/schemas *-after",
     # An update whose response body is cut fails with "unexpected EOF"; a catalog update also
     # after a 500, 502 or 504.
     "PATCH /api/2.1/unity-catalog/catalogs/* 50[024]*",
