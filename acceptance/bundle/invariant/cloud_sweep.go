@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/libs/env"
 )
 
 // A cloud run of the suites leaves objects behind when a bug creates something no state records or
@@ -310,4 +313,22 @@ func CountLimited(ctx context.Context, api SweepAPI, typ string) (int, error) {
 		}
 		q.Set("page_token", page.NextPageToken)
 	}
+}
+
+// CloudDryRun reports whether CloudDryRunEnv asks the cloud sweeps only to list.
+func CloudDryRun(ctx context.Context) (bool, error) {
+	return envBool(ctx, CloudDryRunEnv)
+}
+
+// envBool parses a switch in the environment; unset is false.
+func envBool(ctx context.Context, name string) (bool, error) {
+	v := env.Get(ctx, name)
+	if v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("%s=%q: %w", name, v, err)
+	}
+	return b, nil
 }

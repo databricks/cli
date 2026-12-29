@@ -2,14 +2,10 @@ package invariant
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
-
-	"github.com/databricks/cli/libs/env"
 )
 
 // The suites' side of the cloud sweepers, apart from cloud_sweep.go, which the harness runs for a
@@ -96,22 +92,4 @@ func StateIDs(v Variant) map[string]string {
 	e := newEnd(v)
 	e.noteIDs(v)
 	return e.ids
-}
-
-// CloudDryRun reports whether CloudDryRunEnv asks the cloud sweeps only to list.
-func CloudDryRun(ctx context.Context) (bool, error) {
-	return envBool(ctx, CloudDryRunEnv)
-}
-
-// envBool parses a switch in the environment; unset is false.
-func envBool(ctx context.Context, name string) (bool, error) {
-	v := env.Get(ctx, name)
-	if v == "" {
-		return false, nil
-	}
-	b, err := strconv.ParseBool(v)
-	if err != nil {
-		return false, fmt.Errorf("%s=%q: %w", name, v, err)
-	}
-	return b, nil
 }
