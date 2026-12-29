@@ -2,7 +2,9 @@ package iamutil
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -56,6 +58,8 @@ const (
 // errNoPrincipal is what identity/me answers when its 200 body names no user, group or
 // service principal.
 var errNoPrincipal = errors.New("identity/me returned no principal")
+
+var errIdentityMeDecode = errors.New("cannot decode identity/me response")
 
 // ErrGroupPrincipal is returned when the request is authorized by an assumed group, which has
 // no user identity to deploy as. Identity/me reports the group; SCIM /Me rejects the caller,
@@ -160,9 +164,15 @@ func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient) (*curren
 	if err != nil {
 		return nil, err
 	}
-	var me identityMe
-	if err := c.get(ctx, identityMePath, nil, &me); err != nil {
+	var body []byte
+	if err := c.get(ctx, identityMePath, nil, &body); err != nil {
 		return nil, err
+	}
+	var me identityMe
+	if len(body) > 0 {
+		if err := json.Unmarshal(body, &me); err != nil {
+			return nil, fmt.Errorf("%w: %w", errIdentityMeDecode, err)
+		}
 	}
 	user, err := meToUser(&me)
 	if err != nil {
@@ -200,7 +210,7 @@ func fallbackReason(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) || retry.IsInactivityTimeout(err) {
 		return fallbackReasonTimeout
 	}
-	if errors.Is(err, errNoPrincipal) || strings.Contains(err.Error(), "failed to unmarshal response body") {
+	if errors.Is(err, errNoPrincipal) || errors.Is(err, errIdentityMeDecode) {
 		return "decode"
 	}
 	return fallbackReasonTransport
@@ -255,7 +265,13 @@ func newIdentityClient(w *databricks.WorkspaceClient, singleAttempt bool) (*iden
 	if err != nil {
 		return nil, err
 	}
-	return &identityClient{client: c, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
+	headers := auth.WorkspaceIDHeaders(w.Config)
+	if headers == nil {
+		headers = make(map[string]string)
+	}
+	// The SDK does not set Accept when reading raw response bytes.
+	headers["Accept"] = "application/json"
+	return &identityClient{client: c, headers: headers}, nil
 }
 
 // newSDKClient removes the transport's read retrier; SCIM user retries are managed above it.

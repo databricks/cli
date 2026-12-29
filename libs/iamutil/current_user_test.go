@@ -869,6 +869,33 @@ func newWorkspaceWithSCIM(t *testing.T, me, parents, scim func(testserver.Reques
 	return w
 }
 
+func TestIdentityMeDecodeFailureRetriesSCIM(t *testing.T) {
+	var scimCalls atomic.Int32
+	var scimUA string
+	w := newWorkspaceWithSCIM(t,
+		func(req testserver.Request) any {
+			assert.Equal(t, "application/json", req.Headers.Get("Accept"))
+			return testserver.Response{Body: "not json"}
+		},
+		nil,
+		func(req testserver.Request) any {
+			scimUA = req.Headers.Get("User-Agent")
+			if scimCalls.Add(1) == 1 {
+				return errorResponse(http.StatusInternalServerError, "INTERNAL_ERROR")
+			}
+			return scimUserBody
+		})
+
+	_, err := readIdentityMe(t.Context(), w)
+	require.ErrorIs(t, err, errIdentityMeDecode)
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	user, err := GetCurrentUser(ctx, w)
+	require.NoError(t, err)
+	assert.Equal(t, "scim-user@databricks.com", user.UserName)
+	assert.Equal(t, int32(2), scimCalls.Load())
+	assert.Contains(t, scimUA, "current-user-fallback-reason/decode")
+}
+
 // The identity/me user read falls back to SCIM /Me on any failure: any status, a body that
 // cannot be decoded, or one that names no principal. The SDK may retry some failures. Each
 // fallback reads the SCIM user once, and the fallback is remembered so the rest of the
@@ -1081,8 +1108,13 @@ func TestFallbackReason(t *testing.T) {
 		},
 		{
 			name: "undecodable body",
-			err:  errors.New("failed to unmarshal response body: json: cannot unmarshal string into Go value of type iamutil.identityMe"),
+			err:  fmt.Errorf("different wording: %w", errIdentityMeDecode),
 			want: "decode",
+		},
+		{
+			name: "unrelated error with SDK decode wording",
+			err:  errors.New("failed to unmarshal response body"),
+			want: "transport",
 		},
 		{
 			name: "transport",
