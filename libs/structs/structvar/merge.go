@@ -134,7 +134,7 @@ func CheckMerge(dst, src View) error {
 	if ak == KindInvalid || ak == KindNil || bk == KindInvalid || bk == KindNil {
 		return nil
 	}
-	if ak != KindMap && isEmptyStruct(src) {
+	if ak != KindMap && isEmptyStruct(src) || bk != KindMap && isEmptyStruct(dst) {
 		return nil
 	}
 	switch ak {
@@ -200,7 +200,8 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 		return dstView.loc, nil
 	case ak == KindInvalid:
 		return m.assign(dst, src, path)
-	case ak == KindNil:
+	case ak == KindNil, bk != KindMap && isEmptyStruct(dstView):
+		// A struct written as null, or with no field set, is nil to merge.Merge.
 		locs, err := m.assign(dst, src, path)
 		return locs.WithLocations(concatLocations(src.loc.Get(), dstView.loc.Get())), err
 	case bk == KindNil, ak != KindMap && isEmptyStruct(src):

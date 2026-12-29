@@ -556,3 +556,12 @@ func TestDecodeWarnsAtTheIndexAsWritten(t *testing.T) {
 	assert.Equal(t, []string{"a", "b"}, c.OnFailure)
 	assert.Equal(t, "f.yml:1:31", sv.View().Lookup(structpath.MustParsePath("on_failure[1]")).Location().String())
 }
+
+func TestMergeReferenceIntoAStructWrittenAsNull(t *testing.T) {
+	c, sv := decodeAPI(t, "git:\n")
+	_, src := decodeAPI(t, "git: ${var.git}\n")
+	require.NoError(t, structvar.CheckMerge(sv.View(), src.View()))
+	require.NoError(t, sv.Merge(nil, src.View()))
+	assert.Equal(t, apiGit{}, c.Git)
+	assert.Equal(t, map[string]string{"git": "${var.git}"}, sv.Refs)
+}
