@@ -168,7 +168,7 @@ json.workspace.state_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefi
 === The workspace paths themselves: target file_path_no_slash
 
 >>> [CLI] bundle validate -o json -t file_path_no_slash | paths
-Warning: substring "/Workspace${workspace.root_path}" found in "/Workspace/Workspace${workspace.root_path}/files". Please update this to "/Workspace${workspace.root_path}/files".
+Warning: substring "/Workspace${workspace.root_path}" found in "/Workspace${workspace.root_path}/files". Please update this to "${workspace.root_path}/files".
   at workspace.file_path
   in databricks.yml:23:18
 
@@ -181,9 +181,9 @@ Warning: substring "/Workspace${workspace.artifact_path}" found in "/Workspace${
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 json.resources.jobs.job.tasks[0].spark_python_task.parameters[0] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/file_path_no_slash/artifacts/artifact";
-json.resources.jobs.job.tasks[0].spark_python_task.python_file = "/Workspace/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/file_path_no_slash/files/main.py";
+json.resources.jobs.job.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/file_path_no_slash/files/main.py";
 json.workspace.artifact_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/file_path_no_slash/artifacts";
-json.workspace.file_path = "/Workspace/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/file_path_no_slash/files";
+json.workspace.file_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/file_path_no_slash/files";
 json.workspace.resource_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/file_path_no_slash/resources";
 json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/file_path_no_slash";
 json.workspace.state_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/file_path_no_slash/state";

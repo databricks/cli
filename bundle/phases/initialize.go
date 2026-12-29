@@ -26,6 +26,16 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 	log.Info(ctx, "Phase: initialize")
 
 	bundle.ApplySeqContext(ctx, b,
+		// Reads (dynamic): * (strings) (searches for strings with workspace path variables prefixed with "/Workspace")
+		// Updates (dynamic): * (strings) (removes "/Workspace" prefix from workspace path variables)
+		// Finds and removes "/Workspace" prefix from all strings in bundle configuration.
+		// This mutator needs to be run before variable interpolation because it
+		// searches for strings with variable references in them.
+		// Runs first, on the configuration as written, so no later step sees the prefix: in particular
+		// PrependWorkspacePrefix, which would turn "/Workspace${workspace.root_path}" in a workspace
+		// path into "/Workspace/Workspace${workspace.root_path}".
+		mutator.RewriteWorkspacePrefix(),
+
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
 		// Fails if the user's configuration sets an internal resource type.
 		mutator.RejectInternalResources(),
@@ -100,13 +110,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): workspace.{root_path,file_path,artifact_path,state_path,resource_path} (reads paths to prepend prefix)
 		// Updates (dynamic): workspace.{root_path,file_path,artifact_path,state_path,resource_path} (prepends "/Workspace" to paths that don't already have specific prefixes)
 		mutator.PrependWorkspacePrefix(),
-
-		// Reads (dynamic): * (strings) (searches for strings with workspace path variables prefixed with "/Workspace")
-		// Updates (dynamic): * (strings) (removes "/Workspace" prefix from workspace path variables)
-		// Finds and removes "/Workspace" prefix from all strings in bundle configuration.
-		// This mutator needs to be run before variable interpolation because it
-		// searches for strings with variable references in them.
-		mutator.RewriteWorkspacePrefix(),
 
 		// Collect telemetry on $${} and \${} escape patterns before variable resolution.
 		mutator.CollectEscapeTelemetry(),
