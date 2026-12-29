@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"reflect"
 	"strconv"
 
@@ -85,7 +84,7 @@ func DecodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations Location
 		// The value could not be converted to dst at all (e.g. a list for a struct).
 		err = fmt.Errorf("expected a %s, found a %s", kindOf(v.Type()), src.kind())
 	}
-	sv.Refs = n.refs(nil, nil)
+	sv.Refs = n.refs()
 	sv.Locations = n.locations()
 	return sv, d.diags, err
 }
@@ -102,8 +101,9 @@ func (sv *StructVar) Assign(path *structpath.PathNode, src View) (diag.Diagnosti
 	}
 	var d decoder
 	var n *dnode
-	dropped := false
+	dropped, scalar := false, false
 	err = update(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) (bool, error) {
+		scalar = isScalarType(dst.Type())
 		var ok bool
 		var err error
 		n, ok, err = d.decode(dst, viewSource{src.Written()}, path)
@@ -120,7 +120,10 @@ func (sv *StructVar) Assign(path *structpath.PathNode, src View) (diag.Diagnosti
 	if dropped && path != nil {
 		return d.diags, sv.Delete(path)
 	}
-	sv.Refs = n.refs(path, withoutRefs(sv.Refs, path))
+	sv.dropRefs(path, scalar)
+	n.collectRefs(path, func(p *structpath.PathNode, ref string) {
+		sv.ownedRefs()[p.String()] = ref
+	})
 	sv.Locations = sv.Locations.With(path, n.locations())
 	return d.diags, nil
 }
@@ -194,21 +197,15 @@ func (n *dnode) locations() *Locations {
 	return out
 }
 
-// refs returns refs (copied) plus the references of the decoded value at path.
-func (n *dnode) refs(path *structpath.PathNode, refs map[string]string) map[string]string {
+// refs returns the references of the decoded value, keyed by their path.
+func (n *dnode) refs() map[string]string {
 	var out map[string]string
-	n.collectRefs(path, func(p *structpath.PathNode, ref string) {
+	n.collectRefs(nil, func(p *structpath.PathNode, ref string) {
 		if out == nil {
-			out = maps.Clone(refs)
-			if out == nil {
-				out = map[string]string{}
-			}
+			out = map[string]string{}
 		}
 		out[p.String()] = ref
 	})
-	if out == nil {
-		return refs
-	}
 	return out
 }
 
