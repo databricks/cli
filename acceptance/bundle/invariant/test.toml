@@ -5,8 +5,8 @@ Timeout = '10m'
 # Fault mode: requests whose failure the CLI doesn't recover from yet, each a follow-up. Found by
 # failing every write of every config with 500, 504-after, eof-after, 503-after and reset-after.
 # An entry covers its request in every config and variant, so some cases it skips pass: the job and
-# pipeline creates with DMS=true, schemas with lowercase names, a zero-ops agent create in one config,
-# and some catalog and notification updates.
+# pipeline creates with DMS=true, a zero-ops agent create in one config, and some catalog and
+# notification updates.
 FaultSkip = [
     # A create answered with a 500, 502 or 504, before or after it was applied, or whose response
     # body is cut, fails the deploy: it is neither repeated nor recovered.
