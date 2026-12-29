@@ -21,6 +21,9 @@ type StructVar struct {
 
 	// Locations holds the source locations of the values, if known (configuration loaded from files).
 	Locations *Locations `json:"-"`
+
+	// owned is Refs once this StructVar has copied it (see [StructVar.ownedRefs]).
+	owned map[string]string
 }
 
 // StructVarJSON is the serialized form of StructVar for persisting in plan files.

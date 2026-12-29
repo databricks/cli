@@ -3,6 +3,7 @@ package structvar
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,7 +16,9 @@ import (
 // The methods in this file change sv.Value (a pointer) and keep sv.Refs and
 // sv.Locations in sync. Values along the path are allocated as needed (nil pointers,
 // nil maps), and map values are written back, so maps of structs can be changed too.
-// Refs is replaced rather than modified, so copies of a StructVar can share it.
+// Refs is copied on its first change, so the map a StructVar was created with (e.g. one
+// a saved copy of the configuration holds) is not changed; later changes are made to
+// that copy in place, so a series of writes does not copy it every time.
 
 // Set sets value at path, like setting it in the configuration tree: a zero value
 // is kept as explicitly set (it is added to the governing ForceSendFields), and nil makes
@@ -26,7 +29,9 @@ func (sv *StructVar) Set(path *structpath.PathNode, value any) error {
 	if err != nil {
 		return err
 	}
+	scalar := false
 	err = update(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) (bool, error) {
+		scalar = isScalarType(dst.Type())
 		rv := reflect.ValueOf(value)
 		if !rv.IsValid() {
 			dst.SetZero()
@@ -52,7 +57,7 @@ func (sv *StructVar) Set(path *structpath.PathNode, value any) error {
 			return err
 		}
 	}
-	sv.Refs = withoutRefs(sv.Refs, path)
+	sv.dropRefs(path, scalar)
 	// The value keeps its own locations; those of the values it replaced below it are
 	// dropped. Rewriting the tree clones every ancestor (e.g. the map of all jobs), so
 	// it is skipped when there is nothing to drop.
@@ -133,7 +138,7 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 	// Deleting below a value that is not there deletes nothing: walking to it must not
 	// create the values on the way.
 	if !exists(reflect.ValueOf(sv.Value), parent) {
-		sv.Refs = withoutRefs(sv.Refs, path)
+		sv.dropRefs(path, false)
 		sv.Locations = sv.Locations.With(path, nil)
 		return nil
 	}
@@ -159,7 +164,7 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 				return fmt.Errorf("index %d out of range at %s", last.index, path.Parent())
 			}
 			n := v.Len()
-			sv.Refs = withoutRefs(sv.Refs, path)
+			sv.dropRefs(path, false)
 			sv.Locations = sv.Locations.With(path, nil)
 			shifted = true
 			// A new backing array, as copies of this StructVar may share the old one.
@@ -195,7 +200,7 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 		return err
 	}
 	if !shifted {
-		sv.Refs = withoutRefs(sv.Refs, path)
+		sv.dropRefs(path, false)
 		sv.Locations = sv.Locations.With(path, nil)
 	}
 	return nil
@@ -211,7 +216,7 @@ func (sv *StructVar) MoveMetadata(from, to *structpath.PathNode) {
 	}
 	sv.CopyMetadataAt(from, to)
 	sv.Locations = sv.Locations.With(from, nil)
-	sv.Refs = withoutRefs(sv.Refs, from)
+	sv.dropRefs(from, false)
 }
 
 // CopyMetadataAt copies the locations and references of the value at from and below
@@ -227,15 +232,18 @@ func (sv *StructVar) CopyMetadataAt(from, to *structpath.PathNode) {
 		return
 	}
 	fromKey := from.String()
-	refs := withoutRefs(sv.Refs, to)
+	moved := map[string]string{}
 	for k, v := range sv.Refs {
 		if isUnder(k, fromKey) {
-			if moved, ok := rebaseKey(k, from, to); ok {
-				refs[moved] = v
+			if to, ok := rebaseKey(k, from, to); ok {
+				moved[to] = v
 			}
 		}
 	}
-	sv.Refs = refs
+	sv.dropRefs(to, false)
+	if len(moved) > 0 {
+		maps.Copy(sv.ownedRefs(), moved)
+	}
 }
 
 // CopyMetadata replaces the locations and references of the value at path and below it
@@ -250,16 +258,12 @@ func (sv *StructVar) CopyMetadata(src *StructVar, path *structpath.PathNode) {
 		return
 	}
 	prefix := path.String()
-	refs := withoutRefs(sv.Refs, path)
-	if len(refs) == 0 {
-		refs = map[string]string{}
-	}
+	sv.dropRefs(path, false)
 	for k, v := range src.Refs {
 		if isUnder(k, prefix) {
-			refs[k] = v
+			sv.ownedRefs()[k] = v
 		}
 	}
-	sv.Refs = refs
 }
 
 // SetLocations sets the locations of the value at path and of every value below it,
@@ -345,19 +349,53 @@ func isUnder(key, prefix string) bool {
 	return c == '.' || c == '['
 }
 
-// withoutRefs returns a copy of refs without the references at and below path.
-func withoutRefs(refs map[string]string, path *structpath.PathNode) map[string]string {
-	if len(refs) == 0 {
-		return refs
+// ownedRefs returns Refs to change in place, copying it first if this StructVar has not
+// copied it yet.
+func (sv *StructVar) ownedRefs() map[string]string {
+	if sv.Refs == nil || reflect.ValueOf(sv.Refs).UnsafePointer() != reflect.ValueOf(sv.owned).UnsafePointer() {
+		sv.Refs = maps.Clone(sv.Refs)
+		if sv.Refs == nil {
+			sv.Refs = map[string]string{}
+		}
+		sv.owned = sv.Refs
+	}
+	return sv.Refs
+}
+
+// dropRefs removes the references at and below path. A value of a scalar type has none
+// below it, so only its own key is looked up instead of every reference.
+func (sv *StructVar) dropRefs(path *structpath.PathNode, scalar bool) {
+	if len(sv.Refs) == 0 {
+		return
 	}
 	prefix := path.String()
-	out := make(map[string]string, len(refs))
-	for k, v := range refs {
-		if !isUnder(k, prefix) {
-			out[k] = v
+	if scalar {
+		if _, ok := sv.Refs[prefix]; ok {
+			delete(sv.ownedRefs(), prefix)
+		}
+		return
+	}
+	var drop []string
+	for k := range sv.Refs {
+		if isUnder(k, prefix) {
+			drop = append(drop, k)
 		}
 	}
-	return out
+	if len(drop) == 0 {
+		return
+	}
+	refs := sv.ownedRefs()
+	for _, k := range drop {
+		delete(refs, k)
+	}
+}
+
+// isScalarType reports whether a value of type t holds a scalar, or a pointer to one.
+func isScalarType(t reflect.Type) bool {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return isScalarKind(t.Kind())
 }
 
 // SetReference sets the value at path to the reference ref. A string (or interface)
@@ -368,8 +406,9 @@ func (sv *StructVar) SetReference(path *structpath.PathNode, ref string) error {
 	if err != nil {
 		return err
 	}
-	isText := false
+	isText, scalar := false, false
 	err = walkTo(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) error {
+		scalar = isScalarType(dst.Type())
 		switch dst.Kind() {
 		case reflect.String, reflect.Interface:
 			isText = true
@@ -394,13 +433,8 @@ func (sv *StructVar) SetReference(path *structpath.PathNode, ref string) error {
 		return sv.Set(path, ref)
 	}
 	locs := sv.Locations.Exact(path)
-	// withoutRefs returns a fresh map unless there is nothing to filter.
-	refs := withoutRefs(sv.Refs, path)
-	if len(refs) == 0 {
-		refs = map[string]string{}
-	}
-	refs[path.String()] = ref
-	sv.Refs = refs
+	sv.dropRefs(path, scalar)
+	sv.ownedRefs()[path.String()] = ref
 	sv.Locations = sv.Locations.With(path, (*Locations)(nil).WithLocations(locs))
 	return nil
 }
