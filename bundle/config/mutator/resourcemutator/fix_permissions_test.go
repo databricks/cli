@@ -155,10 +155,22 @@ func TestUseMaximumLevelWarningsWithServicePrincipals(t *testing.T) {
 		index   int
 		summary string
 	}{
-		{3, referenceSummary},
-		{4, noLevelSummary},
-		{5, noPrincipalSummary},
-		{6, severalPrincipalsSummary},
+		{
+			index:   3,
+			summary: referenceSummary,
+		},
+		{
+			index:   4,
+			summary: noLevelSummary,
+		},
+		{
+			index:   5,
+			summary: noPrincipalSummary,
+		},
+		{
+			index:   6,
+			summary: severalPrincipalsSummary,
+		},
 	} {
 		assert.Equal(t, diag.Warning, diags[i].Severity)
 		assert.Equal(t, expected.summary, diags[i].Summary)
