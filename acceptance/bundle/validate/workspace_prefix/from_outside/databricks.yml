@@ -1,0 +1,22 @@
+bundle:
+  name: workspace-prefix
+
+variables:
+  from_outside:
+    default: ${workspace.file_path}/from_default.py
+
+resources:
+  jobs:
+    job:
+      tasks:
+        - task_key: t
+          existing_cluster_id: 0000-000000-test
+          spark_python_task:
+            python_file: ${var.from_outside}
+
+targets:
+  default:
+    default: true
+
+  # Assigns from_outside from .databricks/bundle/from_file/variable-overrides.json.
+  from_file: {}

@@ -6,8 +6,6 @@ variables:
     default: /Workspace${workspace.file_path}/from_default.py
   root_ref:
     default: ${workspace.root_path}
-  from_outside:
-    default: ${workspace.file_path}/from_outside_default.py
 
 resources:
   jobs:
@@ -34,14 +32,3 @@ resources:
               - /Workspace$${workspace.file_path}/escaped
               - ${var.in_default}
               - /Workspace${var.root_ref}/through_variable
-        - task_key: outside
-          existing_cluster_id: 0000-000000-test
-          spark_python_task:
-            python_file: ${var.from_outside}
-
-targets:
-  default:
-    default: true
-
-  # Assigns from_outside from .databricks/bundle/from_file/variable-overrides.json.
-  from_file: {}

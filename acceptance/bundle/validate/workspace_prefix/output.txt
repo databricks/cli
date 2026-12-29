@@ -10,100 +10,99 @@ For more information, please refer to: https://docs.databricks.com/en/release-no
 
 Warning: substring "/Workspace/${workspace.root_path}" found in "/Workspace/${workspace.root_path}/root_slash". Please update this to "${workspace.root_path}/root_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[0]
-  in databricks.yml:21:17
+  in databricks.yml:19:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace${workspace.root_path}" found in "/Workspace${workspace.root_path}/root_no_slash". Please update this to "${workspace.root_path}/root_no_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[1]
-  in databricks.yml:22:17
+  in databricks.yml:20:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace/${workspace.file_path}" found in "/Workspace/${workspace.file_path}/file_slash". Please update this to "${workspace.file_path}/file_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[2]
-  in databricks.yml:23:17
+  in databricks.yml:21:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/file_no_slash". Please update this to "${workspace.file_path}/file_no_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[3]
-  in databricks.yml:24:17
+  in databricks.yml:22:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace/${workspace.artifact_path}" found in "/Workspace/${workspace.artifact_path}/artifact_slash". Please update this to "${workspace.artifact_path}/artifact_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[4]
-  in databricks.yml:25:17
+  in databricks.yml:23:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace${workspace.artifact_path}" found in "/Workspace${workspace.artifact_path}/artifact_no_slash". Please update this to "${workspace.artifact_path}/artifact_no_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[5]
-  in databricks.yml:26:17
+  in databricks.yml:24:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace/${workspace.state_path}" found in "/Workspace/${workspace.state_path}/state_slash". Please update this to "${workspace.state_path}/state_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[6]
-  in databricks.yml:27:17
+  in databricks.yml:25:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace${workspace.state_path}" found in "/Workspace${workspace.state_path}/state_no_slash". Please update this to "${workspace.state_path}/state_no_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[7]
-  in databricks.yml:28:17
+  in databricks.yml:26:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace/${workspace.resource_path}" found in "/Workspace/${workspace.resource_path}/resource_slash". Please update this to "${workspace.resource_path}/resource_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[8]
-  in databricks.yml:29:17
+  in databricks.yml:27:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace${workspace.resource_path}" found in "/Workspace${workspace.resource_path}/resource_no_slash". Please update this to "${workspace.resource_path}/resource_no_slash".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[9]
-  in databricks.yml:30:17
+  in databricks.yml:28:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace/${workspace.file_path}" found in "--in=/Workspace/${workspace.file_path}/a --out=/Workspace${workspace.artifact_path}/b". Please update this to "--in=${workspace.file_path}/a --out=/Workspace${workspace.artifact_path}/b".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[10]
-  in databricks.yml:31:17
+  in databricks.yml:29:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace${workspace.artifact_path}" found in "--in=/Workspace/${workspace.file_path}/a --out=/Workspace${workspace.artifact_path}/b". Please update this to "--in=${workspace.file_path}/a --out=${workspace.artifact_path}/b".
   at resources.jobs.job.tasks[0].spark_python_task.parameters[10]
-  in databricks.yml:31:17
+  in databricks.yml:29:17
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace/${workspace.file_path}" found in "/Workspace/${workspace.file_path}/main.py". Please update this to "${workspace.file_path}/main.py".
   at resources.jobs.job.tasks[0].spark_python_task.python_file
-  in databricks.yml:19:26
+  in databricks.yml:17:26
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
-json.resources.jobs.job.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/from_outside_default.py";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[0] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/root_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[1] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/root_no_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[2] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/file_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[3] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/file_no_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[4] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/artifacts/artifact_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[5] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/artifacts/artifact_no_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[6] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/state/state_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[7] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/state/state_no_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[8] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/resources/resource_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[9] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/resources/resource_no_slash";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[10] = "--in=/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/a --out=/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/artifacts/b";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[11] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/plain";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[12] = "/Workspace/Workspace/literal";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[13] = "/Workspace$${workspace.file_path}/escaped";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[14] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/from_default.py";
-json.resources.jobs.job.tasks[1].spark_python_task.parameters[15] = "/Workspace/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/through_variable";
-json.resources.jobs.job.tasks[1].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/main.py";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[0] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/root_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[1] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/root_no_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[2] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/file_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[3] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/file_no_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[4] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/artifacts/artifact_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[5] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/artifacts/artifact_no_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[6] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/state/state_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[7] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/state/state_no_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[8] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/resources/resource_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[9] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/resources/resource_no_slash";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[10] = "--in=/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/a --out=/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/artifacts/b";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[11] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/plain";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[12] = "/Workspace/Workspace/literal";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[13] = "/Workspace$${workspace.file_path}/escaped";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[14] = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/from_default.py";
+json.resources.jobs.job.tasks[0].spark_python_task.parameters[15] = "/Workspace/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/through_variable";
+json.resources.jobs.job.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/main.py";
 json.workspace.artifact_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/artifacts";
 json.workspace.file_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files";
 json.workspace.resource_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/resources";
@@ -112,17 +111,22 @@ json.workspace.state_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefi
 
 === A value passed with --var
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle validate -o json --var 'from_outside=/Workspace${workspace.file_path}/from_var.py' 2>/dev/null | outside
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle validate -o json --var 'from_outside=/Workspace${workspace.file_path}/from_var.py' | python_file
+Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/from_var.py". Please update this to "${workspace.file_path}/from_var.py".
+  at variables.from_outside.value
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
 json.resources.jobs.job.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/from_var.py";
 
 === A value passed in an environment variable
 
->>> MSYS_NO_PATHCONV=1 BUNDLE_VAR_from_outside='/Workspace${workspace.file_path}/from_env.py' [CLI] bundle validate -o json 2>/dev/null | outside
+>>> MSYS_NO_PATHCONV=1 BUNDLE_VAR_from_outside='/Workspace${workspace.file_path}/from_env.py' [CLI] bundle validate -o json | python_file
 json.resources.jobs.job.tasks[0].spark_python_task.python_file = "/Workspace/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/from_env.py";
 
 === A value from the variables file
 
->>> [CLI] bundle validate -o json -t from_file 2>/dev/null | outside
+>>> [CLI] bundle validate -o json -t from_file | python_file
 json.resources.jobs.job.tasks[0].spark_python_task.python_file = "/Workspace/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/from_file/files/from_file.py";
 
 === The workspace paths themselves: target file_path_slash
