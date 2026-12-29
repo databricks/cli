@@ -2,8 +2,9 @@ package structwalk
 
 import (
 	"errors"
-	"github.com/databricks/cli/libs/structs/structinfo"
 	"reflect"
+
+	"github.com/databricks/cli/libs/structs/structinfo"
 
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"

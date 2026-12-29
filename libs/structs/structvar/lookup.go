@@ -2,9 +2,10 @@ package structvar
 
 import (
 	"fmt"
-	"github.com/databricks/cli/libs/structs/structinfo"
 	"reflect"
 	"slices"
+
+	"github.com/databricks/cli/libs/structs/structinfo"
 
 	"github.com/databricks/cli/libs/structs/structpath"
 )

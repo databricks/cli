@@ -3,11 +3,12 @@ package structvar
 import (
 	"errors"
 	"fmt"
-	"github.com/databricks/cli/libs/structs/structinfo"
 	"maps"
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/databricks/cli/libs/structs/structinfo"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structaccess"

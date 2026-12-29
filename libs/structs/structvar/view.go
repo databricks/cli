@@ -2,11 +2,12 @@ package structvar
 
 import (
 	"encoding/json"
-	"github.com/databricks/cli/libs/structs/structinfo"
 	"iter"
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/databricks/cli/libs/structs/structinfo"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -418,20 +419,6 @@ func (x View) eachField(v reflect.Value, fn func(string, bool, View) bool) bool 
 		}
 	}
 	return true
-}
-
-// containsString reports whether the []string value s (possibly invalid) contains name.
-// It iterates with reflect: converting s with Interface would allocate.
-func containsString(s reflect.Value, name string) bool {
-	if !s.IsValid() {
-		return false
-	}
-	for i := range s.Len() {
-		if s.Index(i).String() == name {
-			return true
-		}
-	}
-	return false
 }
 
 // isAbsentZeroField reports whether the zero, unforced field fv (key k) is absent

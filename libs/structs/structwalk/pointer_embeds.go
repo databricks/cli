@@ -3,10 +3,11 @@ package structwalk
 import (
 	"errors"
 	"fmt"
-	"github.com/databricks/cli/libs/structs/structinfo"
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/databricks/cli/libs/structs/structinfo"
 
 	"github.com/databricks/cli/libs/structs/structpath"
 )
