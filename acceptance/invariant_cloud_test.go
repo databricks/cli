@@ -77,20 +77,12 @@ func newSDKSweepAPI() (sdkSweepAPI, error) {
 }
 
 func (a sdkSweepAPI) Do(ctx context.Context, method, path string, query url.Values, body, out any) error {
-	params := map[string]any{}
-	for k, v := range query {
-		params[k] = v[0]
+	// The query goes on the path, as in CLIAPI: the SDK sends its query parameters on a GET together
+	// with the body "null", which clusters/list rejects.
+	if len(query) > 0 {
+		path += "?" + query.Encode()
 	}
-	// For GET, DELETE and HEAD the SDK makes a request map into the query string and sends no body.
-	// Query parameters with a nil request go out with the body "null", which clusters/list rejects.
-	if method == http.MethodGet || method == http.MethodDelete || method == http.MethodHead {
-		var data any
-		if len(params) > 0 {
-			data = params
-		}
-		return a.c.Do(ctx, method, path, a.headers, nil, data, out)
-	}
-	return a.c.Do(ctx, method, path, a.headers, params, body, out)
+	return a.c.Do(ctx, method, path, a.headers, nil, body, out)
 }
 
 // limitedTypes are the types whose objects a workspace caps, with the count at which a batch
@@ -219,8 +211,6 @@ func TestAbandonedBatch(t *testing.T) {
 }
 
 func TestSDKSweepAPISendsTheQuery(t *testing.T) {
-	// Credentials of a cloud run would add a second auth method to the client.
-	testutil.CleanupEnvironment(t)
 	var got []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -233,6 +223,9 @@ func TestSDKSweepAPISendsTheQuery(t *testing.T) {
 		_, _ = w.Write([]byte("{}"))
 	}))
 	defer srv.Close()
+	// Credentials of a cloud run would add a second auth method to the client. Cleared after the
+	// server starts: on Windows binding needs SystemRoot.
+	testutil.CleanupEnvironment(t)
 	c, err := client.New(&config.Config{Host: srv.URL, Token: "token"})
 	require.NoError(t, err)
 	api := sdkSweepAPI{c: c}
@@ -241,11 +234,13 @@ func TestSDKSweepAPISendsTheQuery(t *testing.T) {
 	require.NoError(t, api.Do(ctx, "GET", "/api/2.1/clusters/list", nil, nil, nil))
 	require.NoError(t, api.Do(ctx, "GET", "/api/2.1/clusters/list", url.Values{"page_token": {"next"}}, nil, nil))
 	require.NoError(t, api.Do(ctx, "DELETE", "/api/2.1/unity-catalog/catalogs/c", url.Values{"force": {"true"}}, nil, nil))
+	require.NoError(t, api.Do(ctx, "GET", "/api/2.0/workspace/list", url.Values{"path": {"/a b"}, "k": {"1", "2"}}, nil, nil))
 	require.NoError(t, api.Do(ctx, "POST", "/api/2.2/jobs/delete", nil, map[string]any{"job_id": 1}, nil))
 	assert.Equal(t, []string{
 		"GET  ",
 		"GET page_token=next ",
 		"DELETE force=true ",
+		"GET k=1&k=2&path=%2Fa+b ",
 		`POST  {"job_id":1}`,
 	}, got)
 }
