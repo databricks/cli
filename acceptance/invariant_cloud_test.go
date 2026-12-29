@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/acceptance/bundle/invariant"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -83,7 +84,11 @@ func (a sdkSweepAPI) Do(ctx context.Context, method, path string, query url.Valu
 	// The SDK sends a nil request as the body "null", which clusters/list rejects. For GET, DELETE
 	// and HEAD it makes request data a map into the query string and sends no body.
 	if method == http.MethodGet || method == http.MethodDelete || method == http.MethodHead {
-		return a.c.Do(ctx, method, path, a.headers, nil, params, out)
+		var data any
+		if len(params) > 0 {
+			data = params
+		}
+		return a.c.Do(ctx, method, path, a.headers, nil, data, out)
 	}
 	return a.c.Do(ctx, method, path, a.headers, params, body, out)
 }
@@ -214,6 +219,8 @@ func TestAbandonedBatch(t *testing.T) {
 }
 
 func TestSDKSweepAPISendsTheQuery(t *testing.T) {
+	// Credentials of a cloud run would add a second auth method to the client.
+	testutil.CleanupEnvironment(t)
 	var got []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -231,10 +238,12 @@ func TestSDKSweepAPISendsTheQuery(t *testing.T) {
 	api := sdkSweepAPI{c: c}
 
 	ctx := t.Context()
+	require.NoError(t, api.Do(ctx, "GET", "/api/2.1/clusters/list", nil, nil, nil))
 	require.NoError(t, api.Do(ctx, "GET", "/api/2.1/clusters/list", url.Values{"page_token": {"next"}}, nil, nil))
 	require.NoError(t, api.Do(ctx, "DELETE", "/api/2.1/unity-catalog/catalogs/c", url.Values{"force": {"true"}}, nil, nil))
 	require.NoError(t, api.Do(ctx, "POST", "/api/2.2/jobs/delete", nil, map[string]any{"job_id": 1}, nil))
 	assert.Equal(t, []string{
+		"GET  ",
 		"GET page_token=next ",
 		"DELETE force=true ",
 		`POST  {"job_id":1}`,
