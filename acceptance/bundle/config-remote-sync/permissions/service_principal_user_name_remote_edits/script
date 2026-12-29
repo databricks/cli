@@ -32,14 +32,19 @@ $CLI permissions set jobs "$same_key_id" --json '{"access_control_list":[{"permi
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$same_key_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
+# The declaration left in place grants the permission again (see Badness in test.toml).
+trace $CLI bundle plan
 
 title "Sync remote edits to duplicate cross-key permissions"
 $CLI permissions set jobs "$ambiguous_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"},{"permission_level":"CAN_VIEW","service_principal_name":"'"$principal"'"}]}' >> LOG.permissions_set
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$ambiguous_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
+trace $CLI bundle plan
 $CLI permissions set jobs "$ambiguous_id" --json '{"access_control_list":[{"permission_level":"IS_OWNER","'"$CURRENT_USER_FIELD"'":"'"$CURRENT_USER_NAME"'"}]}' >> LOG.permissions_set
 cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$ambiguous_id" | jq '{status, changes, skippedChanges}'
 trace diff.py databricks.yml.backup databricks.yml
+# The declaration left in place grants the permission again (see Badness in test.toml).
+trace $CLI bundle plan
 rm databricks.yml.backup

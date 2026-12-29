@@ -1,1 +1,2 @@
+Badness = "A principal declared twice in one job, under the same key or under user_name and service_principal_name for one application ID, becomes one entry in FixPermissions. A remote removal of its grant then removes only the declaration that entry came from, the sync reports success, and the next plan grants the permission again from the other declaration. Writing the change to each declaration, or reporting it as skipped, needs the declarations FixPermissions drops."
 Cloud = false

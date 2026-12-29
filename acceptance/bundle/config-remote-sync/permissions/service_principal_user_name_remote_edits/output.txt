@@ -129,6 +129,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
        tasks:
          - task_key: t1
 
+>>> [CLI] bundle plan
+update jobs.same_key.permissions
+  ~ [user_name='same@example.test']: (remote: not set)
+    ~ level: "CAN_MANAGE" → "CAN_VIEW"
+
+Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
+
 === Sync remote edits to duplicate cross-key permissions
 
 >>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[AMBIGUOUS_ID]" | jq '{status, changes, skippedChanges}'
@@ -156,6 +163,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
        tasks:
          - task_key: t1
 
+>>> [CLI] bundle plan
+update jobs.same_key.permissions
+  ~ [user_name='same@example.test']: (remote: not set)
+    ~ level: "CAN_MANAGE" → "CAN_VIEW"
+
+Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
+
 >>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[AMBIGUOUS_ID]" | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
@@ -182,3 +196,14 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 -          level: CAN_VIEW
          - service_principal_name: [UUID]
            level: CAN_VIEW
+
+>>> [CLI] bundle plan
+update jobs.ambiguous.permissions
+  ~ [service_principal_name='[UUID]']: (remote: not set)
+    ~ level: "CAN_MANAGE" → "CAN_VIEW"
+
+update jobs.same_key.permissions
+  ~ [user_name='same@example.test']: (remote: not set)
+    ~ level: "CAN_MANAGE" → "CAN_VIEW"
+
+Plan: 0 to add, 2 to change, 0 to delete, 3 unchanged
