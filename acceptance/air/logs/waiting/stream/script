@@ -1,17 +1,32 @@
+# Both outputs run at once, each on its own token: the test server keeps fault rules per token, so
+# each driver advances only its own run. The text output works in its own directory, since both
+# write a LOG.progress.
+mkdir text
+pids=()
 for output in text json; do
-    title "$output output without a terminal"
-    python3 "$TESTDIR/../progress.py" setup
-    : > LOG.progress
-    python3 "$TESTDIR/../progress.py" advance LOG.progress > LOG.driver 2>&1 &
-    driver=$!
-    if [ "$output" = json ]; then
-        trace $CLI air run --file run.yaml --watch -o json > LOG.progress 2> LOG.stderr
-        cat LOG.stderr
-        cat LOG.progress
-    else
-        trace $CLI air logs 123 --follow > LOG.stdout 2> LOG.progress
-        cat LOG.progress
-        cat LOG.stdout
-    fi
-    wait "$driver"
+    (
+        if [ "$output" = text ]; then
+            cd text
+        fi
+        export DATABRICKS_TOKEN="$DATABRICKS_TOKEN-$output"
+        title "$output output without a terminal"
+        python3 "$TESTDIR/../progress.py" setup
+        python3 "$TESTDIR/../progress.py" advance LOG.progress > LOG.driver 2>&1 &
+        driver=$!
+        if [ "$output" = json ]; then
+            trace $CLI air run --file run.yaml --watch -o json > LOG.progress 2> LOG.stderr
+            cat LOG.stderr
+            cat LOG.progress
+        else
+            trace $CLI air logs 123 --follow > LOG.stdout 2> LOG.progress
+            cat LOG.progress
+            cat LOG.stdout
+        fi
+        wait "$driver"
+    ) > LOG.$output 9>&1 &
+    pids+=($!)
 done
+for pid in "${pids[@]}"; do
+    wait "$pid"
+done
+cat LOG.text LOG.json
