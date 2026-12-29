@@ -962,3 +962,16 @@ func TestGetSet_EmbeddedTypeIsVisitedOnce(t *testing.T) {
 	require.Error(t, structaccess.SetByString(target, "field", "x"))
 	assert.Equal(t, "deep", target.SeenY.Field)
 }
+
+func TestSetNilLeavesTheForceSendFieldsOfACopy(t *testing.T) {
+	type S struct {
+		A               int      `json:"a,omitempty"`
+		B               int      `json:"b,omitempty"`
+		ForceSendFields []string `json:"-"`
+	}
+	s := S{ForceSendFields: []string{"A", "B"}}
+	saved := s
+	require.NoError(t, structaccess.Set(&s, structpath.MustParsePath("a"), nil))
+	assert.Equal(t, []string{"B"}, s.ForceSendFields)
+	assert.Equal(t, []string{"A", "B"}, saved.ForceSendFields)
+}
