@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,21 +14,67 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func TestIngestExitCode(t *testing.T) {
-	for code, want := range map[codes.Code]int{
-		codes.InvalidArgument:    15,
-		codes.OutOfRange:         15,
-		codes.FailedPrecondition: 15,
-		codes.NotFound:           14,
-		codes.PermissionDenied:   13,
-		codes.Unauthenticated:    13,
-		codes.Unavailable:        17,
-		codes.ResourceExhausted:  17,
-		codes.Internal:           17,
-		codes.Canceled:           17,
+func TestDescribeStatusExitCodeAndOutcome(t *testing.T) {
+	for code, want := range map[codes.Code]struct {
+		exit    int
+		outcome BatchOutcome
+	}{
+		codes.InvalidArgument: {
+			exit:    15,
+			outcome: BatchRejected,
+		},
+		codes.OutOfRange: {
+			exit:    15,
+			outcome: BatchRejected,
+		},
+		codes.FailedPrecondition: {
+			exit:    15,
+			outcome: BatchRejected,
+		},
+		codes.NotFound: {
+			exit:    14,
+			outcome: BatchRejected,
+		},
+		codes.PermissionDenied: {
+			exit:    13,
+			outcome: BatchRejected,
+		},
+		codes.Unauthenticated: {
+			exit:    13,
+			outcome: BatchRejected,
+		},
+		codes.Unimplemented: {
+			exit:    1,
+			outcome: BatchRejected,
+		},
+		codes.Unavailable: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
+		codes.ResourceExhausted: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
+		codes.DeadlineExceeded: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
+		// The SDK retries Internal and Aborted (they are not terminal statuses).
+		codes.Internal: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
+		codes.Aborted: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
 	} {
 		err := fmt.Errorf("zerobus: IngestRecords: %w", status.Error(code, "x"))
-		assert.Equal(t, want, ingestExitCode(err), code.String())
+		f := describeStatus(err, "profile P", "c.s.t", "https://1.zerobus.test")
+		assert.Equal(t, want.exit, f.code, code.String())
+		assert.Equal(t, want.outcome, f.outcome, code.String())
+		assert.NotContains(t, f.cause, "rpc error", code.String())
+		assert.NotContains(t, f.cause, "IngestRecords", code.String())
 	}
 }
 
@@ -37,9 +83,75 @@ type retryableTestError struct{}
 func (retryableTestError) Error() string     { return "retryable" }
 func (retryableTestError) IsRetryable() bool { return true }
 
-func TestIngestExitCodeTimeoutAndRetryable(t *testing.T) {
-	assert.Equal(t, ExitUnavailable, ingestExitCode(fmt.Errorf("attempt: %w", context.DeadlineExceeded)))
-	assert.Equal(t, ExitUnavailable, ingestExitCode(fmt.Errorf("attempt: %w", retryableTestError{})))
+func TestDescribeStatusTimeoutAndRetryable(t *testing.T) {
+	for _, err := range []error{
+		fmt.Errorf("attempt: %w", context.DeadlineExceeded),
+		fmt.Errorf("attempt: %w", retryableTestError{}),
+	} {
+		f := describeStatus(err, "profile P", "c.s.t", "https://1.zerobus.test")
+		assert.Equal(t, ExitUnavailable, f.code)
+		assert.Equal(t, BatchUnknown, f.outcome)
+	}
+	// The SDK treats an unclassified error as transient; a canceled context is final.
+	f := describeStatus(fmt.Errorf("attempt: %w", context.Canceled), "profile P", "c.s.t", "https://1.zerobus.test")
+	assert.Equal(t, 1, f.code)
+	assert.Equal(t, "the Zerobus client failed", f.cause)
+}
+
+func TestDescribeStatusQuotesServerMessage(t *testing.T) {
+	err := status.Error(codes.InvalidArgument, "Record decoder/encoder error: invalid digit found in string.")
+	f := describeStatus(err, "profile P", "c.s.t", "https://1.zerobus.test")
+	assert.Equal(t, `the server rejected the records (server message: "Record decoder/encoder error: invalid digit found in string.")`, f.cause)
+}
+
+func TestDescribeStatusNamesCauseAndFix(t *testing.T) {
+	for _, tc := range []struct {
+		code  codes.Code
+		cause string
+		fix   string
+	}{
+		{code: codes.InvalidArgument, cause: `the server rejected the records (server message: "m")`, fix: "fix the input"},
+		{code: codes.FailedPrecondition, cause: `the table can't take Zerobus writes now (server message: "m")`, fix: "check that the table is a managed Delta table that Zerobus supports"},
+		{code: codes.OutOfRange, cause: `a record or the batch is too big for the server (server message: "m")`, fix: "make the records smaller"},
+	} {
+		f := describeStatus(status.Error(tc.code, "m"), "profile P", "c.s.t", "https://1.zerobus.test")
+		assert.Equal(t, tc.cause, f.cause, tc.code.String())
+		assert.Equal(t, tc.fix, f.fix, tc.code.String())
+	}
+}
+
+func TestServerMessageIsCut(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		msg  string
+		want string
+	}{
+		{
+			name: "299 bytes are kept",
+			msg:  strings.Repeat("a", 299),
+			want: strings.Repeat("a", 299),
+		},
+		{
+			name: "300 bytes are kept",
+			msg:  strings.Repeat("a", 300),
+			want: strings.Repeat("a", 300),
+		},
+		{
+			name: "301 bytes are cut to 300",
+			msg:  strings.Repeat("a", 301),
+			want: strings.Repeat("a", 300) + "...",
+		},
+		{
+			// The 2-byte character takes bytes 300 and 301, so its first byte is dropped too.
+			name: "a multibyte character at the cut is dropped",
+			msg:  strings.Repeat("a", 299) + "éb",
+			want: strings.Repeat("a", 299) + "...",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, fmt.Sprintf(" (server message: %q)", tc.want), serverMessage(status.New(codes.InvalidArgument, tc.msg)))
+		})
+	}
 }
 
 func TestTokenErrorClassification(t *testing.T) {
@@ -114,34 +226,18 @@ func TestTokenErrorClassification(t *testing.T) {
 	} {
 		e := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: tc.status}
 		_ = json.Unmarshal([]byte(`{"error":"`+tc.oauth+`"}`), &e.oauth)
-		assert.Equal(t, tc.want, ingestExitCode(fmt.Errorf("headers provider: %w", e)), "%d %s", tc.status, tc.oauth)
+		f := describeFailure(t.Context(), fmt.Errorf("headers provider: %w", e), newTestTracker(true), "https://1.zerobus.test", 0, 0, 1)
+		assert.Equal(t, tc.want, f.code, "%d %s", tc.status, tc.oauth)
 	}
 }
 
 func TestServerHintNotAuthorized(t *testing.T) {
-	assert.Equal(t, "Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY", serverHint(ExitNotAuthorized))
+	f := describeStatus(status.Error(codes.PermissionDenied, "denied"), "profile P", "c.s.t", "https://1.zerobus.test")
+	assert.Equal(t, "check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY", f.fix)
 }
 
 func TestWithExit(t *testing.T) {
 	exitErr, ok := errors.AsType[*ExitError](fmt.Errorf("wrapped: %w", WithExit(ExitConfig, errors.New("x"))))
 	require.True(t, ok)
 	assert.Equal(t, 10, exitErr.Code)
-}
-
-func TestWithHintKeepsExitCode(t *testing.T) {
-	err := WithHint(WithExit(ExitUnavailable, errors.New("unreachable")), "set zerobus_endpoint in the profile")
-	assert.EqualError(t, err, "unreachable. set zerobus_endpoint in the profile")
-	var exit *ExitError
-	require.ErrorAs(t, err, &exit)
-	assert.Equal(t, 17, exit.Code)
-}
-
-func TestIsEndpointUnreachable(t *testing.T) {
-	assert.True(t, IsEndpointUnreachable(WithExit(ExitUnavailable, status.Error(codes.Unavailable, "x"))))
-	assert.True(t, IsEndpointUnreachable(WithExit(1, &net.DNSError{Err: "no such host", Name: "x"})))
-	assert.True(t, IsEndpointUnreachable(&net.OpError{Op: "dial", Err: errors.New("connection failed")}))
-	assert.False(t, IsEndpointUnreachable(&net.OpError{Op: "read", Err: errors.New("connection failed")}))
-	assert.False(t, IsEndpointUnreachable(WithExit(ExitUnavailable, status.Error(codes.ResourceExhausted, "x"))))
-	assert.False(t, IsEndpointUnreachable(&TokenError{Err: &net.DNSError{Err: "no such host", Name: "x"}}))
-	assert.False(t, IsEndpointUnreachable(nil))
 }

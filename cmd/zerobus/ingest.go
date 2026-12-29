@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
@@ -29,6 +30,7 @@ import (
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/process"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -186,41 +188,27 @@ func (f *inputFlagValue) Type() string {
 	return "string"
 }
 
-// endpointUnreachableBatches reports a multi-batch ingest that wrote nothing
-// because every failed batch could not reach the endpoint.
-func endpointUnreachableBatches(err error) bool {
-	batchErr, ok := errors.AsType[*zb.BatchesError](err)
-	if !ok || batchErr.Written > 0 {
-		return false
-	}
-	for _, failure := range batchErr.Failures {
-		if !zb.IsEndpointUnreachable(failure.Err) {
-			return false
-		}
-	}
-	return true
-}
-
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	var path, records, format inputFlagValue
 	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
 warehouse, cluster or Volume. TABLE is the full name of the table, catalog.schema.table.
 
 Records are read from --records, --path, or stdin, as a JSON array or as JSON
-Lines (one object per line). With --path, the format is inferred from the
-.json, .jsonl, or .ndjson extension, unless --format is set to json. Inline
-records and stdin use json. Each record must be a JSON object; records are
-sent unchanged and the server validates them against the table schema.
+Lines (one object per line). --path takes one file; folders are not supported
+yet. With --path, the format is inferred from the .json, .jsonl, or .ndjson
+extension, unless --format is set to json. Inline records and stdin use json.
+Each record must be a JSON object; records are sent unchanged and the server
+validates them against the table schema.
 
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all,
-so input up to 10 MB is all-or-nothing. A batch retried after a timeout can be
-written twice. If a batch fails with code 15, the command tries the next batch.
-After two batches in a row fail with code 17, it stops and does not send later
-batches. It stops after any failure other than 15 or 17. For multi-batch input,
-it prints one error line per failed batch, then a summary. A rejected batch was
-not written. A service failure may or may not have been written; a token failure
-was not sent.
+so input up to 10 MB is all-or-nothing. A batch retried after a timeout or
+lost connection can be written twice. If a batch fails with code 15, the command
+tries the next batch. After two batches in a row fail with code 17, it stops and
+does not send later batches. It stops after any failure other than 15 or 17. For
+multi-batch input, it prints one error line per failed batch, then a summary. A
+rejected batch was not written.
+A failed batch may or may not have been written; the error says which.
 Records are numbered from 1 in input order; this is not the line number.
 
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
@@ -269,8 +257,8 @@ Exit codes:
   12  the service principal's client ID or secret was rejected; the command
       stops and does not send later batches
   13  the token request was denied (no grant on the table, or no such table),
-      or Zerobus rejected the request for the table; the command stops and
-      does not send later batches
+      or Zerobus denied the service principal access to the table; the command
+      stops and does not send later batches
   14  Zerobus reports that the table does not exist (rare: after a token was
       issued); the command stops and does not send later batches
   15  invalid input found before sending (parse error, unknown extension or
@@ -281,10 +269,18 @@ Exit codes:
       no batch was written and failed batches had different exit codes
   17  the service or token endpoint stayed unavailable, throttled or unreachable
       after retries; after two batches in a row fail with 17, the command stops
-      and does not send later batches. A service failure may or may not have
-      written that batch, while a token failure was not sent
+      and does not send later batches. The error reports the failed batch's outcome
 
-Exit code 12 means no batch was confirmed written.
+  130 stopped by Ctrl-C (SIGINT)
+  143 stopped by SIGTERM
+  129 stopped by the terminal closing (SIGHUP)
+      Earlier batches stay written, the batch in flight may or may not have
+      been written, and later batches were not sent. On Unix, the command ends
+      by the signal after the report. On Windows, the exit code is always 130.
+
+Exit code 12 means no batch was confirmed written. A stop signal keeps its
+exit code even after a written batch. Run the command with --debug to see the
+underlying error.
 
 With --output json, errors that the command reports go to stdout as a JSON
 object. For a failed write, of one batch or many, error.batches lists each
@@ -475,6 +471,9 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		return zb.WithExit(zb.ExitConfig, err)
 	}
 
+	if err := rejectFolder(path); err != nil {
+		return zb.WithExit(zb.ExitInvalidInput, err)
+	}
 	if err := validateInputFormat(path, format, cmd.Flags().Changed("format")); err != nil {
 		return zb.WithExit(zb.ExitInvalidInput, err)
 	}
@@ -511,14 +510,12 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	}
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: cfg.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(cfg), Store: store, CacheError: cacheError}
-	batches, err := ingestUnary(ctx, endpoint, cfg.Host, tokens, rows, cfg.InsecureSkipVerify, func(message string) {
+	ingestCtx, caught := catchStop(ctx)
+	batches, err := ingestUnary(ingestCtx, endpoint, cfg.Host, tokens, rows, cfg.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
-	// A *zb.BatchesError does not unwrap to its causes, so it gets the hint only
-	// when no batch was written and every failed batch was unreachable.
-	if zb.IsEndpointUnreachable(err) || endpointUnreachableBatches(err) {
-		return zb.WithHint(err, fmt.Sprintf("Check zerobus_endpoint in the profile %s. %s", cfg.Profile, zb.EndpointFormatHint()))
-	}
+	// Root ends the CLI by the signal after the report.
+	root.SetCaughtSignal(ctx, caught())
 	if err != nil {
 		return err
 	}
@@ -537,6 +534,42 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		return fmt.Errorf("the records were written to %s, but printing the result failed: %w", table, err)
 	}
 	return nil
+}
+
+// catchStop returns a context that the first stop signal cancels: Ctrl-C,
+// SIGTERM (a canceled CI job, `timeout`) or the terminal closing. The write
+// then stops, so the command can still report which records were written. A
+// second signal ends the process at once. caught stops catching and returns the
+// signal that was caught, or nil.
+func catchStop(parent context.Context) (ctx context.Context, caught func() os.Signal) {
+	ctx, cancel := context.WithCancelCause(parent)
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, process.InterruptSignals()...)
+	got := make(chan os.Signal, 1)
+	go func() {
+		select {
+		case sig := <-sigCh:
+			signal.Stop(sigCh)
+			got <- sig
+			cancel(&process.InterruptError{Signal: sig})
+		case <-ctx.Done():
+			got <- nil
+		}
+	}()
+	return ctx, func() os.Signal {
+		cancel(nil)
+		signal.Stop(sigCh)
+		if sig := <-got; sig != nil {
+			return sig
+		}
+		// One that arrived as the write ended, before signal.Stop.
+		select {
+		case sig := <-sigCh:
+			return sig
+		default:
+			return nil
+		}
+	}
 }
 
 // profileCredentials returns the service principal of the current OAuth M2M
@@ -736,6 +769,18 @@ func checkEndpoint(endpoint, profileName string) (string, error) {
 	return workspaceID, nil
 }
 
+// rejectFolder runs before the format check, so a folder gets this error and
+// not one about its missing extension. Other Stat errors are left to openInput.
+func rejectFolder(path string) error {
+	if path == "" {
+		return nil
+	}
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return fmt.Errorf("the --path value %s is a folder. Folders are not supported yet. Pass one file with --path, or send the records on stdin", filepath.ToSlash(path))
+	}
+	return nil
+}
+
 // validateInputFormat uses the file extension to infer the format unless --format is set.
 func validateInputFormat(path, format string, formatSet bool) error {
 	if formatSet {
@@ -751,7 +796,7 @@ func validateInputFormat(path, format string, formatSet bool) error {
 	case ".json", ".jsonl", ".ndjson":
 		return nil
 	default:
-		return fmt.Errorf("cannot infer the format of %q. Set --format to json", filepath.ToSlash(path))
+		return fmt.Errorf("the --path file %q has no .json, .jsonl or .ndjson extension. Rename it, or set --format json", filepath.ToSlash(path))
 	}
 }
 

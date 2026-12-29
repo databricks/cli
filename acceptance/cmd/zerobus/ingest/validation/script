@@ -200,6 +200,13 @@ title "a missing --path file"
 trace musterr $CLI zerobus ingest main.default.events --path missing.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "a --path folder is refused, also with --format json"
+mkdir -p events
+trace musterr $CLI zerobus ingest main.default.events --path events --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace musterr $CLI zerobus ingest main.default.events --path events --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "a table name part with a space is refused"
 trace musterr $CLI zerobus ingest "main. default.events" --records "$ROW" --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

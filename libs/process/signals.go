@@ -20,3 +20,10 @@ func InterruptSignals() []os.Signal {
 	}
 	return []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
 }
+
+// InterruptError records the signal that stopped a command.
+type InterruptError struct {
+	Signal os.Signal
+}
+
+func (e *InterruptError) Error() string { return "interrupted by " + e.Signal.String() }

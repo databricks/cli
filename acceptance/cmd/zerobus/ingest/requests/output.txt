@@ -2,7 +2,7 @@
 === a run reaches the Zerobus endpoint, though the host metadata has an account_id and no workspace_id
 
 >>> musterr [CLI] zerobus ingest main.default.events --records '{"id": 1}' --profile SERVICE_PRINCIPAL
-Error: the request failed, so the records may or may not have been written: zerobus: IngestRecords: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: failed to do connect handshake, response: \"HTTP/1.1 400 Bad Request\\r\\nConnection: close\\r\\nContent-Length: 100\\r\\nContent-Type: text/plain\\r\\n\\r\\ninternet access is blocked in local tests: CONNECT 1234.zerobus.us-west-2.cloud.databricks.test:443\\n\"". Check the table before you run the command again: a new run can write the records twice. Check zerobus_endpoint in the profile SERVICE_PRINCIPAL. The format is https://<workspace-id>.zerobus.<region>.<cloud domain>, and workspaces with private networking or in a non-public cloud such as GovCloud have their own endpoint
+Error: no records written: could not connect to the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test. Check zerobus_endpoint in profile SERVICE_PRINCIPAL and your network connection, then run the command again. The format is https://<workspace-id>.zerobus.<region>.<cloud domain>, and workspaces with private networking or in a non-public cloud such as GovCloud have their own endpoint. Run the command with --debug to see the connection error
 
 Exit code: 17
 
@@ -18,7 +18,7 @@ Exit code: 17
 === a second run uses the cached table token: no request to the workspace host
 
 >>> musterr [CLI] zerobus ingest main.default.events --records '{"id": 1}' --profile SERVICE_PRINCIPAL
-Error: the request failed, so the records may or may not have been written: zerobus: IngestRecords: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: failed to do connect handshake, response: \"HTTP/1.1 400 Bad Request\\r\\nConnection: close\\r\\nContent-Length: 100\\r\\nContent-Type: text/plain\\r\\n\\r\\ninternet access is blocked in local tests: CONNECT 1234.zerobus.us-west-2.cloud.databricks.test:443\\n\"". Check the table before you run the command again: a new run can write the records twice. Check zerobus_endpoint in the profile SERVICE_PRINCIPAL. The format is https://<workspace-id>.zerobus.<region>.<cloud domain>, and workspaces with private networking or in a non-public cloud such as GovCloud have their own endpoint
+Error: no records written: could not connect to the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test. Check zerobus_endpoint in profile SERVICE_PRINCIPAL and your network connection, then run the command again. The format is https://<workspace-id>.zerobus.<region>.<cloud domain>, and workspaces with private networking or in a non-public cloud such as GovCloud have their own endpoint. Run the command with --debug to see the connection error
 
 Exit code: 17
 no requests recorded
