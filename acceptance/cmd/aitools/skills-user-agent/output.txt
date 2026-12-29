@@ -1,5 +1,5 @@
 
-=== The User-Agent carries the release the install state records
+=== The User-Agent carries the release the skill's files were installed from
 
 >>> CLAUDECODE=1 [CLI] jobs list
 
@@ -7,7 +7,7 @@
 {
   "headers": {
     "User-Agent": [
-      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/jobs_list cmd-exec-id/[UUID][0] interactive/none aitools-agent/skills aitools-skills/0.2.70 sdk-feature/pagination auth/pat agent/claude-code"
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/jobs_list cmd-exec-id/[UUID][0] interactive/none aitools/codex_0.2.80 aitools-agent/skills aitools-skills/0.2.70 sdk-feature/pagination auth/pat agent/claude-code"
     ]
   },
   "method": "GET",
@@ -22,7 +22,7 @@
 {
   "headers": {
     "User-Agent": [
-      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/jobs_list cmd-exec-id/[UUID][1] interactive/none aitools-agent/skills aitools-skills/unknown sdk-feature/pagination auth/pat agent/claude-code"
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/jobs_list cmd-exec-id/[UUID][1] interactive/none aitools/codex_0.2.80 aitools-agent/skills aitools-skills/unknown sdk-feature/pagination auth/pat agent/claude-code"
     ]
   },
   "method": "GET",

@@ -2,9 +2,13 @@ package installer
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/databricks-sdk-go/useragent"
+	"golang.org/x/mod/semver"
 )
 
 // aiToolsUserAgentKey is the user-agent key for the Databricks AI Tools
@@ -82,15 +86,14 @@ func WithCallingAgentToolingInUserAgent(ctx context.Context) context.Context {
 	return ctx
 }
 
-// callingAgentSkillsRelease returns the skills release, without the "v", that
-// the CLI install state records where agent a loads its Databricks skills
-// from: the global state for the agent's own skills directory, the project
-// state of the matched project root otherwise. It is "unknown" when no state
-// there records a skills release, or when none of the agent's skills there is
-// one that install wrote (see HasOwnSkillsIn), for example when they were
-// placed by hand next to a state written for another agent. RecordedSkillsRelease
-// returns only a canonical semver, so the value is always one the user agent
-// accepts.
+// callingAgentSkillsRelease returns the release, without the "v", of the
+// Databricks skills agent a loads: the newest release the file records of the
+// CLI install state give for them (see ownSkillsRelease), read from the global
+// state for the agent's own skills directory and from the project state of the
+// matched project root otherwise. It is "unknown" when no skill there is one
+// that install wrote with a release origin, for example when the skills were
+// placed by hand next to a state written for another agent. The value is a
+// canonical semver, so always one the user agent accepts.
 func callingAgentSkillsRelease(ctx context.Context, a *agents.Agent) string {
 	root, found := a.DatabricksSkillsRoot(ctx)
 	if !found {
@@ -104,10 +107,64 @@ func callingAgentSkillsRelease(ctx context.Context, a *agents.Agent) string {
 			return "unknown"
 		}
 	}
-	state := loadStateForDetect(ctx, dir)
-	release := RecordedSkillsRelease(state)
-	if release == "" || !HasOwnSkillsIn(root.Dir, dir, state) {
+	release := ownSkillsRelease(root.Dir, dir, loadStateForDetect(ctx, dir))
+	if release == "" {
 		return "unknown"
 	}
 	return DisplaySkillsVersion(release)
+}
+
+// ownSkillsRelease returns the newest release, "v"-prefixed, of the databricks
+// skills in agentDir that install wrote from baseDir, and "" when there are
+// none. A skill counts when agentDir has a copy of it whose files match their
+// records in state, or a link into baseDir whose skill directory there does, so
+// an edited skill or a dangling link does not. Its release is the Origin of its
+// file records, not state.Release, which a later plugin install or a selective
+// skill install for another agent can raise. A counted skill without a release
+// origin (one installed from a branch ref) makes the release unknown: "".
+func ownSkillsRelease(agentDir, baseDir string, state *InstallState) string {
+	if state == nil {
+		return ""
+	}
+	entries, err := os.ReadDir(agentDir)
+	if err != nil {
+		return ""
+	}
+	release := ""
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "databricks") {
+			continue
+		}
+		entry := filepath.Join(agentDir, name)
+		canonicalDir := filepath.Join(baseDir, name)
+		fi, err := os.Lstat(entry)
+		if err != nil {
+			continue
+		}
+		dir := entry
+		if fi.Mode()&os.ModeSymlink != 0 {
+			if !exposureRemovable(entry, canonicalDir, name, nil) {
+				continue
+			}
+			dir = canonicalDir
+		}
+		if !dirMatchesRecords(dir, name, state) {
+			continue
+		}
+		prefix := name + "/"
+		for path, record := range state.Files {
+			if !strings.HasPrefix(path, prefix) {
+				continue
+			}
+			origin := semver.Canonical("v" + strings.TrimPrefix(record.Origin, "v"))
+			if origin == "" {
+				return ""
+			}
+			if semver.Compare(origin, release) > 0 {
+				release = origin
+			}
+		}
+	}
+	return release
 }
