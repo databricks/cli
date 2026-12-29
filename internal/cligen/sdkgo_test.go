@@ -1014,11 +1014,18 @@ func TestPlanKeepsAMessageThatAKeptFieldAlsoHolds(t *testing.T) {
 // A request whose --json decodes its body field sends no query field in that message, so
 // the message keeps a field named after one.
 func TestPlanKeepsABodyFieldNamedAfterAQueryField(t *testing.T) {
+	p := bodyPlanner()
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["name"] = str("QueryName")
 	m := createWidgetWithBody()
-	fieldNamed(m, "name").IsQuery = true
-	plan, reason := bodyPlanner().plan(testService(), m)
+	name := fieldNamed(m, "name")
+	name.IsQuery = true
+	name.IsRequestBodyField = false
+	plan, reason := p.plan(testService(), m)
 	require.Empty(t, reason)
 	assert.Empty(t, plan.JSONViews[plan.JSONRoot].Omits)
+	require.Len(t, plan.Required, 1)
+	assert.False(t, plan.Required[0].InBody)
+	assert.Equal(t, "QueryName", plan.Required[0].Climod.Go)
 }
 
 // A request can hold one sdk-go message where the classic request holds two messages

@@ -1,0 +1,1 @@
+* With `DATABRICKS_CLI_GO_SDK=modular`, send empty required query parameters when loading names for functions, volumes, and provider exchange filters. `access-control check-policy` now sends empty `permission` and `resource` too. ([#9374](https://github.com/databricks/cli/pull/9374))

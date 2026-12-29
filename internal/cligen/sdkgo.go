@@ -356,6 +356,9 @@ type PromptPlan struct {
 	Method *climodMethod
 	List   ListPlan
 
+	// Required is the list method's Required plan. A prompt has no list arguments.
+	Required []FieldPlan
+
 	// Name is the string field of an item that the prompt shows, and ID the string or
 	// int64 field whose text it returns.
 	Name FieldPath
@@ -670,7 +673,7 @@ func (p *modularPlanner) planCall(
 	}
 
 	for _, f := range m.AllFields {
-		if !f.Required || f.IsPath || f.IsQuery {
+		if !f.Required || f.IsPath {
 			continue
 		}
 		// AllFields lists the request body field itself, which Body holds.
@@ -1180,7 +1183,7 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if i < 0 {
 		return nil, classicOnlyf("the %s prompt's list method isn't in cli.json", mapName)
 	}
-	// The prompt calls the list method as its command would, with an empty request.
+	// The prompt uses the list method without the list command's arguments or flags.
 	call, reason := p.planCall(s, s.Methods[i])
 	if reason != "" {
 		return nil, classicOnlyf("the %s prompt's list method: %s", mapName, reason)
@@ -1204,7 +1207,13 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if stop != "" {
 		return nil, classicOnlyf("the %s prompt's id %s", mapName, stop)
 	}
-	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
+	return &PromptPlan{
+		Method:   call.Method,
+		List:     *list,
+		Required: call.Required,
+		Name:     name,
+		ID:       id,
+	}, ""
 }
 
 // promptPath returns the fields that the JSON names of path name from a message of

@@ -25,3 +25,40 @@
     "include_browse": "true"
   }
 }
+
+=== Without a name, read, delete and update list volumes before prompting
+
+>>> musterr [CLI] volumes read
+Error: expected to have The fully qualified name of the volume
+
+>>> musterr [CLI] volumes delete
+Error: expected to have The three-level (fully qualified) name of the volume
+
+>>> musterr [CLI] volumes update
+Error: expected to have The three-level (fully qualified) name of the volume
+
+>>> print_requests.py --get //unity-catalog/volumes
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "q": {
+    "catalog_name": "",
+    "schema_name": ""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "q": {
+    "catalog_name": "",
+    "schema_name": ""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "q": {
+    "catalog_name": "",
+    "schema_name": ""
+  }
+}

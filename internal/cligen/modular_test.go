@@ -481,6 +481,33 @@ func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
 		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
 }
 
+func TestServiceTemplateDefaultsRequiredQueryFieldsInPrompts(t *testing.T) {
+	p := testPlanner()
+	list := listWidgets()
+	parent := &FieldJSON{
+		Name:     "parent",
+		Entity:   &EntityJSON{IsString: true},
+		Required: true,
+		IsQuery:  true,
+	}
+	list.AllFields = []*FieldJSON{parent}
+	list.RequiredPositionalArguments = []*FieldJSON{parent}
+	list.HasRequiredPositionalArguments = true
+	p.climod.Schemas["widgets/v1.ListWidgetsRequest"].Fields["parent"] = str("Parent")
+
+	// Even a list without an iterator needs the query field in a name prompt.
+	s := testService(list, getWidget())
+	src := renderService(t, s, p, map[string]bool{"widgets": true})
+	get := funcSource(t, src, "func newGetModular() *cobra.Command")
+	assert.Contains(t, get, "listReq.Parent = new(string)")
+	assert.Contains(t, get, "response, err := c.ListWidgets(ctx, listReq)")
+
+	// The list command itself always gets its parent from the argument.
+	cmd := funcSource(t, src, "func newListModular() *cobra.Command")
+	assert.Contains(t, cmd, "listReq.Parent = &args[0]")
+	assert.NotContains(t, cmd, "listReq.Parent = new(string)")
+}
+
 // TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list
 // command of a list that pages by offset sets the classic SDK's first page before the
 // iterator runs.

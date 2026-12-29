@@ -303,7 +303,9 @@ func newDeleteModular() *cobra.Command {
 			sp.Update("No ID argument specified. Loading names for Provider Exchange Filters drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*marketplaces.ExchangeFilter, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListExchangeFiltersIter(ctx, marketplaces.ListExchangeFiltersRequest{})
+				var listReq marketplaces.ListExchangeFiltersRequest
+				listReq.ExchangeId = new(string)
+				return c.ListExchangeFiltersIter(ctx, listReq)
 			}
 			name := func(item *marketplaces.ExchangeFilter) *string { return item.Name }
 			id := func(item *marketplaces.ExchangeFilter) *string { return item.Id }

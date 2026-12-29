@@ -11,3 +11,7 @@ trace $CLI provider-exchange-filters list $EXCHANGE_ID -o json | marketplace_ids
 
 title "Recorded requests"
 trace print_requests.py //marketplace-exchange
+
+title "Without an ID, delete lists filters before prompting"
+trace musterr $CLI provider-exchange-filters delete &> LOG.prompt
+trace print_requests.py --get //marketplace-exchange/filters

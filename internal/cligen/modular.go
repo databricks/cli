@@ -170,7 +170,7 @@ type ModularWaitJSON struct {
 	Message *ModularPathJSON
 }
 
-// ModularBindingJSON sets the poll's request field Field to the Go expression Value.
+// ModularBindingJSON sets a request field to the Go expression Value.
 type ModularBindingJSON struct {
 	Field string
 	Value string
@@ -263,6 +263,9 @@ type ModularPromptJSON struct {
 	// an item that the prompt shows, such as "Settings.Name".
 	Request string
 	Name    string
+
+	// Required sets the fields of the prompt's otherwise empty list request.
+	Required []ModularBindingJSON
 
 	// NameValue and IDValue read the name and the id of an item named item, and IDType
 	// is the id's Go type, "string" or "int64".
@@ -416,6 +419,11 @@ func newModularJSON(
 		mod.Args = append(mod.Args, field(a))
 	}
 	for _, r := range plan.Required {
+		// Query arguments always set their fields, even with --json. The name
+		// prompt has no arguments, so it still needs the full list below.
+		if r.Field.IsQuery && slices.ContainsFunc(plan.Args, r.sameField) {
+			continue
+		}
 		mod.Required = append(mod.Required, field(r))
 	}
 	if plan.List != nil {
@@ -429,6 +437,12 @@ func newModularJSON(
 			NameValue:       readValue("item", pr.Name),
 			IDValue:         readValue("item", pr.ID),
 			IDType:          goType(pr.ID[len(pr.ID)-1]),
+		}
+		for _, r := range pr.Required {
+			mod.Prompt.Required = append(mod.Prompt.Required, ModularBindingJSON{
+				Field: r.Climod.Go,
+				Value: "new(" + field(r).GoType + ")",
+			})
 		}
 	}
 	if w := plan.Wait; w != nil {

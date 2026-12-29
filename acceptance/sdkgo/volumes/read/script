@@ -7,3 +7,9 @@ trace $CLI volumes read mycatalog.myschema.myvolume --include-browse
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/volumes
+
+title "Without a name, read, delete and update list volumes before prompting"
+trace musterr $CLI volumes read
+trace musterr $CLI volumes delete
+trace musterr $CLI volumes update
+trace print_requests.py --get //unity-catalog/volumes

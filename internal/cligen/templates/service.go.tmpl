@@ -675,10 +675,18 @@ func new{{.PascalName}}Modular() *cobra.Command {
 				sp.Update("{{template "prompt-spinner" (dict "Service" $service "Request" $request)}}")
 				list := func(ctx context.Context) iter.Seq2[*{{$p.Item}}, error] {
 					ctx = sdkgo.WithPaginationUserAgent(ctx)
+					{{- $listReq := printf "%s{}" $p.Request }}
+					{{- if $p.Required }}
+					{{- $listReq = "listReq" }}
+					var listReq {{$p.Request}}
+					{{- range $p.Required }}
+					listReq.{{.Field}} = {{.Value}}
+					{{- end }}
+					{{- end }}
 					{{- if $p.Iterator }}
-					return c.{{$p.Iterator}}(ctx, {{$p.Request}}{})
+					return c.{{$p.Iterator}}(ctx, {{$listReq}})
 					{{- else }}
-					response, err := c.{{$p.Method}}(ctx, {{$p.Request}}{})
+					response, err := c.{{$p.Method}}(ctx, {{$listReq}})
 					return sdkgo.Page(response, err, func(r *{{$p.Response}}) []{{$p.Item}} { return r.{{$p.Items}} })
 					{{- end }}
 				}
