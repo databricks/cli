@@ -1,0 +1,6 @@
+# from_yaml, from_python and from_mutator are the same cluster. from_yaml is in databricks.yml,
+# from_python is in resources.py, and from_mutator is in databricks.yml with its init script added by mutators.py.
+# All three write the init script path as /Workspace${workspace.file_path}/init.sh.
+trace uv run $UV_ARGS -q $CLI bundle validate --output json | gron.py | grep workspace.destination
+
+rm -fr .databricks __pycache__

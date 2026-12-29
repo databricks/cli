@@ -492,7 +492,9 @@ func newCreateIssueLegacy() *cobra.Command {
 
 Create an issue.
 
-  Creates an issue in an experiment.
+  Creates an issue in an experiment. An experiment can have at most 500 Issues,
+  of any status; creating one more fails with RESOURCE_EXHAUSTED, and deleting
+  Issues makes room.
 
   Arguments:
     PARENT: The experiment to create the Issue in, as experiments/{experiment},
@@ -601,7 +603,9 @@ func newCreateIssueModular() *cobra.Command {
 
 Create an issue.
 
-  Creates an issue in an experiment.
+  Creates an issue in an experiment. An experiment can have at most 500 Issues,
+  of any status; creating one more fails with RESOURCE_EXHAUSTED, and deleting
+  Issues makes room.
 
   Arguments:
     PARENT: The experiment to create the Issue in, as experiments/{experiment},

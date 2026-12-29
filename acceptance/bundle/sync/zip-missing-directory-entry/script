@@ -1,0 +1,30 @@
+# The import-file endpoint extracts a .zip into its parent folder (see ../zip-extract)
+# and creates a folder of the archive only from the folder's own entry. Archives written
+# by Python's zipfile, as below, or by "zip -D" have no such entry.
+envsubst < databricks.yml.tmpl > databricks.yml
+remote=$($CLI bundle summary -o json | jq -r .workspace.file_path)
+
+cleanup() {
+  MSYS_NO_PATHCONV=1 $CLI workspace delete "$($CLI bundle summary -o json | jq -r .workspace.root_path)" --recursive
+}
+trap cleanup EXIT
+
+list() {
+  MSYS_NO_PATHCONV=1 $CLI workspace list -o json "$1" | jq -r 'sort_by(.path)[] | "\(.object_type) \(.path | sub(".*/files"; ""))"'
+}
+
+# Built here and not committed because the archive is binary.
+python3 -c "
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.writestr('cases/one.json', '{}')
+" fixtures.zip
+trace ziplist.py fixtures.zip
+
+title "Deploy fails and reports the bundle's file path as a missing directory"
+trace musterr $CLI bundle deploy
+
+title "That directory exists and holds nothing of the archive"
+trace MSYS_NO_PATHCONV=1 $CLI workspace get-status "$remote" | jq '{object_type}'
+# Empty: neither cases/ nor fixtures.zip was created.
+trace list "$remote"
