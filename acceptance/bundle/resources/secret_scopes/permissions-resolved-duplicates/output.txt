@@ -12,7 +12,7 @@
   "body": {
     "permission": "MANAGE",
     "principal": "[NEW_APP_SP_CLIENT_ID]",
-    "scope": "new-app-[UNIQUE_NAME]"
+    "scope": "new-app"
   }
 }
 {
@@ -21,7 +21,7 @@
   "body": {
     "permission": "WRITE",
     "principal": "[APP_SP_CLIENT_ID]",
-    "scope": "low-first-[UNIQUE_NAME]"
+    "scope": "low-first"
   }
 }
 

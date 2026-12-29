@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestSecretScopeAclsCollapsePermissions(t *testing.T) {
+func TestSecretScopeAclsNormalizeResolvedState(t *testing.T) {
 	tests := []struct {
 		name  string
 		input []workspace.AclItem

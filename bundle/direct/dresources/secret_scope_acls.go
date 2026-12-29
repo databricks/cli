@@ -51,10 +51,6 @@ func (*ResourceSecretScopeAcls) NormalizeResolvedState(state *SecretScopeAclsSta
 	return &result
 }
 
-func (r *ResourceSecretScopeAcls) StateWithoutApply(state *SecretScopeAclsState) *SecretScopeAclsState {
-	return r.NormalizeResolvedState(state, nil)
-}
-
 func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.SecretScopePermission, resourceKey string) (*structvar.StructVar, error) {
 	baseNode, ok := strings.CutSuffix(resourceKey, ".permissions")
 	if !ok {

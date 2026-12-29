@@ -52,7 +52,9 @@ type IResource interface {
 	// Example: func (*ResourceJob) PrepareState(input *resources.Job) *jobs.JobSettings
 	PrepareState(input any) any
 
-	// [Optional] NormalizeResolvedState returns normalized state for comparison or deploy.
+	// [Optional] NormalizeResolvedState merges entries the API treats as one. It is called on
+	// the new state once all references are resolved, on a copy for plan comparison while some
+	// are still unresolved, and on migrated state. dependencies are the entry's DependsOn.
 	// It must not mutate its input because references may still point to positions in it.
 	NormalizeResolvedState(state any, dependencies []deployplan.DependsOnEntry) any
 
@@ -754,10 +756,10 @@ func (a *Adapter) HasNormalizeResolvedState() bool {
 	return a.normalizeResolvedState != nil
 }
 
-// NormalizeResolvedState leaves the input unchanged when no normalization is defined.
+// NormalizeResolvedState calls the resource's resolved-state normalizer.
 func (a *Adapter) NormalizeResolvedState(state any, dependencies []deployplan.DependsOnEntry) (any, error) {
 	if a.normalizeResolvedState == nil {
-		return state, nil
+		return nil, errors.New("internal error: NormalizeResolvedState not found")
 	}
 	outs, err := a.normalizeResolvedState.Call(state, dependencies)
 	if err != nil {
