@@ -12,8 +12,8 @@ pids=$!
 # check that gives no agent new tools ends its line with the outcome.
 for name in check broken; do
     use_home $name-home
-    $CLI aitools auto-install enable > /dev/null 2>&1
-    $CLI current-user me > /dev/null 2>&1
+    $CLI aitools auto-install enable > LOG.enable-$name 2>&1
+    $CLI current-user me > LOG.setup-$name 2>&1
     end_day_wait last_run
     DATABRICKS_SKILLS_REF=slow-$name-ref $CLI current-user me > /dev/null 2> LOG.stderr-$name &
     pids="$pids $!"
