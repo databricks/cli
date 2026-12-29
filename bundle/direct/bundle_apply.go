@@ -193,20 +193,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 
-			if downgraded := downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, plan); downgraded != action {
+			if planned := action; downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, plan) {
 				if reportApplied {
-					cmdio.LogString(ctx, downgradedLine(resourceKey, action, downgraded))
+					cmdio.LogString(ctx, downgradedLine(resourceKey, planned, entry))
 				}
-				if downgraded == deployplan.Skip {
-					// A plain skip would leave the deployment metadata service operation staged
-					// for the plan's action PENDING. Run a state-only update instead: no API
-					// call, the saved state is written again (with the current dependencies),
-					// and that completes the staged operation.
-					downgraded = deployplan.Update
-					entry.StateOnly = true
-				}
-				action = downgraded
-				entry.Action = action
+				action = entry.Action
 				errorPrefix = fmt.Sprintf("cannot %s %s", action, resourceKey)
 			}
 
@@ -292,10 +283,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 }
 
 // hasReferringDependents reports whether a node refers to key, rather than only ordering after it
-// through lifecycle.depends_on or a principal's role grants.
+// through lifecycle.depends_on, a principal's role grants or a cluster spec naming a bundle policy by
+// its literal ID.
 func hasReferringDependents(g *dagrun.Graph, key string) bool {
 	for _, edge := range g.Adj[key] {
-		if edge.Label != lifecycleDependsOnLabel && edge.Label != servicePrincipalPermissionsDependencyLabel {
+		if edge.Label != lifecycleDependsOnLabel && edge.Label != servicePrincipalPermissionsDependencyLabel && edge.Label != clusterPolicyGate {
 			return true
 		}
 	}
@@ -372,10 +364,14 @@ func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.Plann
 	return names
 }
 
-// downgradeAction marks the planned changes that delayed references made up, and returns the
-// action left without them. A reference to a field of a resource being updated that only the
-// backend sets is unknown at plan time, so the planner diffs the literal "${...}" placeholder
-// against the saved value and plans a change. That change is made up when the resolved value
+// downgradeAction marks the planned changes that delayed references made up as Skip, and reports
+// whether entry now does less: a lower action, or a state-only update when nothing is left to send.
+// Unless a change left may move the ID, the made-up changes are marked, and ChangesID cleared, even
+// when the action stays.
+//
+// A reference to a field of a resource being updated that only the backend sets is unknown at plan
+// time, so the planner diffs the literal "${...}" placeholder against the saved value and plans a
+// change. That change is made up when the resolved value
 // equals the saved one and the remote has not drifted from it: had the planner known the
 // value, it would not have reported the field. Such changes become Skip, so adapters that
 // check entry.Changes don't act on them either.
@@ -388,10 +384,10 @@ func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.Plann
 // update would send that change without moving the ID) or a state-only update stays. A made-up
 // change to an ID field, such as the object_id of permissions under a lowered recreate, names
 // the ID already deployed, so it does not count.
-func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan) deployplan.ActionType {
+func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan) bool {
 	action := entry.Action
 	if action == deployplan.Create || entry.StateOnly || entry.ID != "" || getMaxAction(entry.Changes) != action {
-		return action
+		return false
 	}
 	for _, dep := range entry.DependsOn {
 		// The dependency has been applied: its action is final, including a downgrade. Only
@@ -399,7 +395,7 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 		depEntry, err := plan.ReadLockEntry(dep.Node)
 		if err != nil {
 			log.Debugf(ctx, "%s: reading dependency %s: %s", resourceKey, dep.Node, err)
-			return action
+			return false
 		}
 		depAction := deployplan.Undefined
 		if depEntry != nil {
@@ -407,7 +403,7 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 		}
 		plan.ReadUnlockEntry(dep.Node)
 		if depAction != deployplan.Skip && depAction != deployplan.Update {
-			return action
+			return false
 		}
 	}
 
@@ -419,7 +415,7 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 		path, err := structpath.ParsePath(pathStr)
 		if err != nil {
 			log.Debugf(ctx, "%s: parsing change path %q: %s", resourceKey, pathStr, err)
-			return action
+			return false
 		}
 		resolved, err := structaccess.Get(value, path)
 		remoteUnchanged := structdiff.IsEqual(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
@@ -431,32 +427,40 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 	}
 
 	if len(madeUp) == 0 || remaining.HasIDChange() {
-		return action
+		return false
 	}
 
 	for _, ch := range madeUp {
 		ch.Action = deployplan.Skip
 		ch.Reason = deployplan.ReasonResolvedUnchanged
 	}
-	// The ID stays, so the update (or the state-only one a skip runs as) must not re-key it.
+	// The ID stays, so the update must not re-key it.
 	entry.ChangesID = false
-	if remaining.IsStateOnly() {
-		// Nothing left to send: the skip runs as a state-only update, which records these.
-		return deployplan.Skip
+	// A change with a missing or unknown action ranks below Skip, so lowered == Skip covers it too,
+	// as it did before; HasChangeExcept would count it as something to send.
+	lowered := getMaxAction(remaining)
+	if remaining.IsStateOnly() || lowered == deployplan.Skip {
+		// Nothing left to send. A state-only update, not a skip: it writes the saved state again,
+		// with the current dependencies and the changes the backend already has, and that completes
+		// the deployment metadata service operation staged for the planned action.
+		entry.Action = deployplan.Update
+		entry.StateOnly = true
+		return true
 	}
 	// remaining is a subset of the changes that explain action, so this never raises it.
-	return getMaxAction(remaining)
+	entry.Action = lowered
+	return entry.Action != action
 }
 
 // downgradedLine tells the user that the deploy does less than the plan showed, e.g.
 // "Skipped job_runs.foo: its references resolved to the deployed values, so the planned
 // recreate is not needed".
-func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) string {
+func downgradedLine(resourceKey string, planned deployplan.ActionType, entry *deployplan.PlanEntry) string {
 	key := strings.TrimPrefix(resourceKey, "resources.")
-	if actual == deployplan.Skip {
+	if entry.StateOnly {
 		return fmt.Sprintf("Skipped %s: its references resolved to the deployed values, so the planned %s is not needed", key, planned)
 	}
-	return fmt.Sprintf("Changed the planned %s of %s to %s: its references resolved to the deployed values", planned, key, actual)
+	return fmt.Sprintf("Changed the planned %s of %s to %s: its references resolved to the deployed values", planned, key, entry.Action)
 }
 
 // applyError is the error a deploy reports for a resource whose Deploy failed. A resource the

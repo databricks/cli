@@ -20,6 +20,7 @@ EnvMatrixExclude.no_vector_search_index = ["INPUT_CONFIG=vector_search_index.yml
 
 # genie_spaces resource is not supported on v0.293.0
 EnvMatrixExclude.no_genie_space = ["INPUT_CONFIG=genie_space.yml.tmpl"]
+EnvMatrixExclude.no_genie_space_v2 = ["INPUT_CONFIG=genie_space_v2.yml.tmpl"]
 
 # genie_agents resource is not supported on v0.293.0
 EnvMatrixExclude.no_genie_agent = ["INPUT_CONFIG=genie_agent.yml.tmpl"]

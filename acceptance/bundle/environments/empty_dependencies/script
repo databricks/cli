@@ -1,0 +1,4 @@
+trace $CLI bundle validate
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //api/2.2/jobs/create | jq -c ".body | {tasks: [.tasks[] | {task_key, libraries}], environments}"

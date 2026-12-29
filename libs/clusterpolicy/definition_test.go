@@ -118,3 +118,51 @@ func TestDefinitionAutoSparkVersion(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, ValueTypeFixed, valueType)
 }
+
+func TestDefinitionConflictsWithFixedValue(t *testing.T) {
+	path := structpath.MustParsePath("custom_tags.Team")
+	definition := Definition{"custom_tags.Team": {Type: "fixed", Value: "new"}}
+	assert.True(t, definition.ConflictsWithFixedValue(path, "old", false))
+	assert.False(t, definition.ConflictsWithFixedValue(path, "new", false))
+	// Only a fixed element conflicts.
+	assert.False(t, Definition{"custom_tags.Team": {Type: "unlimited", DefaultValue: "new"}}.ConflictsWithFixedValue(path, "old", true))
+	assert.False(t, Definition{}.ConflictsWithFixedValue(path, "old", false))
+}
+
+func TestDefinitionElementChanged(t *testing.T) {
+	path := structpath.MustParsePath("spark_version")
+	definition := Definition{"spark_version": {Type: "fixed", Value: "auto:latest-lts"}}
+	assert.True(t, definition.ElementChanged(path, false, Definition{}))
+	assert.True(t, definition.ElementChanged(path, false, Definition{"spark_version": {Type: "fixed", Value: "15.4.x-scala2.12"}}))
+	assert.False(t, definition.ElementChanged(path, false, definition))
+}
+
+// The policy may name a mode by the alias the cluster reports under another name.
+func TestDefinitionDataSecurityModeAliases(t *testing.T) {
+	path := structpath.MustParsePath("data_security_mode")
+	fixed := Definition{"data_security_mode": {Type: "fixed", Value: "DATA_SECURITY_MODE_STANDARD"}}
+	assert.False(t, fixed.ConflictsWithFixedValue(path, "USER_ISOLATION", false))
+	assert.True(t, fixed.ConflictsWithFixedValue(path, "SINGLE_USER", false))
+	auto := Definition{"data_security_mode": {Type: "fixed", Value: "DATA_SECURITY_MODE_AUTO"}}
+	assert.False(t, auto.ConflictsWithFixedValue(path, "SINGLE_USER", false))
+	assert.False(t, auto.ConflictsWithFixedValue(path, "USER_ISOLATION", false))
+
+	defaulted := Definition{"data_security_mode": {Type: "allowlist", DefaultValue: "DATA_SECURITY_MODE_DEDICATED"}}
+	valueType, ok := defaulted.PolicyValueType(path, "SINGLE_USER", true)
+	assert.True(t, ok)
+	assert.Equal(t, ValueTypeDefault, valueType)
+	_, ok = defaulted.PolicyValueType(path, "USER_ISOLATION", true)
+	assert.False(t, ok)
+	// config-remote-sync drops a 1:1 alias of a default as the policy's value.
+	assert.True(t, defaulted.IsPolicyValue(path, "SINGLE_USER", true))
+	standard := Definition{"data_security_mode": {Type: "unlimited", DefaultValue: "DATA_SECURITY_MODE_STANDARD"}}
+	assert.True(t, standard.IsPolicyValue(path, "USER_ISOLATION", true))
+	assert.False(t, standard.IsPolicyValue(path, "SINGLE_USER", true))
+	// config-remote-sync keeps the mode the backend picked for an AUTO default.
+	autoDefault := Definition{"data_security_mode": {Type: "unlimited", DefaultValue: "DATA_SECURITY_MODE_AUTO"}}
+	assert.False(t, autoDefault.IsPolicyValue(path, "USER_ISOLATION", true))
+	_, ok = autoDefault.PolicyValueType(path, "USER_ISOLATION", true)
+	assert.True(t, ok)
+	// The alias is only for data_security_mode.
+	assert.True(t, Definition{"custom_tags.Mode": {Type: "fixed", Value: "DATA_SECURITY_MODE_STANDARD"}}.ConflictsWithFixedValue(structpath.MustParsePath("custom_tags.Mode"), "USER_ISOLATION", false))
+}

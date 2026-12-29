@@ -37,7 +37,17 @@ Use `require_etag: true` in `configs/<resource_type>.yml` for a top-level resour
 whose API supports conditional updates and whose etag identifies edits that need
 the user's consent before a bundle overwrites them. Dashboards and Genie Agents
 opt in. Genie Spaces do not: backend migrations can change their etag without a
-user edit. An etag field alone is not a reason to enable the policy.
+user edit. Their updates still send the plan snapshot's etag (step 4 below), so a
+`serialized_space` edit after planning fails the update, and a fresh plan reads a
+migrated etag. The etag does not cover metadata such as the title, and the API
+accepts it only with `serialized_space`, so an update without one sends no etag.
+The API also rejects an etag sent with a `serialized_space` at an older export
+version than its current one, so for a file below the version the plan read, which
+the backend migrates on write, the update instead reads the space just before the
+write and fails if its etag is no longer the plan's. An edit between that read and
+the write is not detected. Nor is one before the engine retries such a write after
+a lost response: that write may have moved the etag, so the retry resends it
+without the read. An etag field alone is not a reason to enable the policy.
 
 The shared `CheckResourcesModifiedRemotely` predeploy check compares the last
 successful deployment's etag with `DoReadEtag` before scripts or uploads. `bundle plan`

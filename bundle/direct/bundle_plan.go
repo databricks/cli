@@ -242,6 +242,12 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
+	inBundle := func(key string) bool {
+		entry := plan.Plan[key]
+		return entry != nil && entry.Action != deployplan.Delete
+	}
+	policyKeys := clusterPolicyKeys(b.StateDB.Data.State, inBundle)
+
 	err = g.DetectCycle()
 	if err != nil {
 		return nil, err
@@ -262,7 +268,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
-	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings, clusterPolicyKeys(b.StateDB.Data.State))
+	policies := newClusterPolicies(b.ClusterPolicies, func(key string) (string, string, bool) {
+		return b.plannedClusterPolicyDefinition(plan, key)
+	}, !b.SkipClusterPolicyWarnings, policyKeys, inBundle)
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
 	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
@@ -561,7 +569,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			return false
 		}
 
-		err = addPerFieldActions(ctx, adapter, policies, entry.Changes, sv.Value, remoteState, parentRenames)
+		err = addPerFieldActions(ctx, adapter, policies.forResource(entry, sv.Value, adapter.ResourceConfig()), entry.Changes, sv.Value, remoteState, parentRenames)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
@@ -2055,6 +2063,15 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	return true
 }
 
+func sortDependsOn(dependsOn []deployplan.DependsOnEntry) {
+	slices.SortFunc(dependsOn, func(a, b deployplan.DependsOnEntry) int {
+		if a.Node != b.Node {
+			return strings.Compare(a.Node, b.Node)
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+}
+
 // makePlan builds the plan of configRoot against db. With graphOnly, for PlanOffline, each entry has
 // only DependsOn: it skips the new state, which only deploy reads and which costs most of the time.
 func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database, graphOnly bool) (*deployplan.Plan, error) {
@@ -2103,6 +2120,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	}
 
 	slices.Sort(nodes)
+	policyKeys := clusterPolicyKeys(db.State, func(key string) bool {
+		_, ok := slices.BinarySearch(nodes, key)
+		return ok
+	})
+	policyDeps := make(map[string][]deployplan.DependsOnEntry)
 	for _, node := range nodes {
 		delete(existingKeys, node)
 
@@ -2231,13 +2253,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 				dependsOn = append(dependsOn, dep)
 			}
 		}
+		if deps := clusterPolicyDependsOn(adapter.ResourceConfig(), newStateConfig, policyKeys); len(deps) > 0 {
+			policyDeps[node] = deps
+		}
 
-		slices.SortFunc(dependsOn, func(a, b deployplan.DependsOnEntry) int {
-			if a.Node != b.Node {
-				return strings.Compare(a.Node, b.Node)
-			}
-			return strings.Compare(a.Label, b.Label)
-		})
+		sortDependsOn(dependsOn)
 
 		if graphOnly {
 			p.Plan[node] = &deployplan.PlanEntry{DependsOn: dependsOn}
@@ -2289,6 +2309,8 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			return (dep.Label == lifecycleDependsOnLabel || dep.Label == servicePrincipalPermissionsDependencyLabel) && p.Plan[dep.Node] == nil
 		})
 	}
+
+	addClusterPolicyDependsOn(p, policyDeps)
 
 	for n, entry := range existingKeys {
 		if p.Plan[n] != nil {
