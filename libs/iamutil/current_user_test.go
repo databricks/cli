@@ -119,16 +119,28 @@ func TestSCIMFallbackRetriesTransientReadFailures(t *testing.T) {
 		name string
 		read func(context.Context, *databricks.WorkspaceClient) (*iam.User, error)
 	}{
-		{"current user", GetCurrentUser},
-		{"user principal", GetUserPrincipal},
-		{"user name", GetUserPrincipalUserName},
-		{"bundle", func(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
-			res, err := GetUserPrincipalAndGroups(ctx, w)
-			if err != nil {
-				return nil, err
-			}
-			return res.User, nil
-		}},
+		{
+			name: "current user",
+			read: GetCurrentUser,
+		},
+		{
+			name: "user principal",
+			read: GetUserPrincipal,
+		},
+		{
+			name: "user name",
+			read: GetUserPrincipalUserName,
+		},
+		{
+			name: "bundle",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
+				res, err := GetUserPrincipalAndGroups(ctx, w)
+				if err != nil {
+					return nil, err
+				}
+				return res.User, nil
+			},
+		},
 	}
 	for _, read := range reads {
 		t.Run(read.name, func(t *testing.T) {
@@ -1187,14 +1199,20 @@ func TestUserReadsFallbackRejectsGroupCaller(t *testing.T) {
 		name string
 		read func(context.Context, *databricks.WorkspaceClient) error
 	}{
-		{name: "GetCurrentUser", read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
-			_, err := GetCurrentUser(ctx, w)
-			return err
-		}},
-		{name: "GetCurrentUserOnce", read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
-			_, err := GetCurrentUserOnce(ctx, w)
-			return err
-		}},
+		{
+			name: "GetCurrentUser",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetCurrentUser(ctx, w)
+				return err
+			},
+		},
+		{
+			name: "GetCurrentUserOnce",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetCurrentUserOnce(ctx, w)
+				return err
+			},
+		},
 	}
 	for _, read := range reads {
 		t.Run(read.name, func(t *testing.T) {
@@ -1430,12 +1448,30 @@ func TestGetUserPrincipalAndGroupsFallsBackToSCIMForUserAndGroups(t *testing.T) 
 		name   string
 		answer testserver.Response
 	}{
-		{"forbidden", errorResponse(http.StatusForbidden, "PERMISSION_DENIED")},
-		{"server error", errorResponse(http.StatusInternalServerError, "INTERNAL_ERROR")},
-		{"undecodable", testserver.Response{Body: "not json"}},
-		{"no principal", testserver.Response{Body: map[string]any{}}},
-		{"not found", errorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")},
-		{"not implemented", errorResponse(http.StatusNotImplemented, "NOT_IMPLEMENTED")},
+		{
+			name:   "forbidden",
+			answer: errorResponse(http.StatusForbidden, "PERMISSION_DENIED"),
+		},
+		{
+			name:   "server error",
+			answer: errorResponse(http.StatusInternalServerError, "INTERNAL_ERROR"),
+		},
+		{
+			name:   "undecodable",
+			answer: testserver.Response{Body: "not json"},
+		},
+		{
+			name:   "no principal",
+			answer: testserver.Response{Body: map[string]any{}},
+		},
+		{
+			name:   "not found",
+			answer: errorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND"),
+		},
+		{
+			name:   "not implemented",
+			answer: errorResponse(http.StatusNotImplemented, "NOT_IMPLEMENTED"),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var identityCalls, scimCalls atomic.Int32
@@ -1462,15 +1498,56 @@ func TestGetUserPrincipalAndGroupsGroupsFallback(t *testing.T) {
 		code     string
 		fallback bool
 	}{
-		{"forbidden", http.StatusForbidden, "PERMISSION_DENIED", false},
-		{"server error", http.StatusInternalServerError, "INTERNAL_ERROR", false},
-		{"throttled", http.StatusTooManyRequests, "TOO_MANY_REQUESTS", false},
-		{"unavailable", http.StatusServiceUnavailable, "TEMPORARILY_UNAVAILABLE", false},
-		{"not found", http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST", true},
-		{"not implemented", http.StatusNotImplemented, "TEST_ERROR", true},
-		{"endpoint code", http.StatusBadRequest, "ENDPOINT_NOT_FOUND", true},
-		{"feature code", http.StatusBadRequest, "FEATURE_DISABLED", true},
-		{"implementation code", http.StatusBadRequest, "NOT_IMPLEMENTED", true},
+		{
+			name:   "forbidden",
+			status: http.StatusForbidden,
+			code:   "PERMISSION_DENIED",
+		},
+		{
+			name:   "server error",
+			status: http.StatusInternalServerError,
+			code:   "INTERNAL_ERROR",
+		},
+		{
+			name:   "throttled",
+			status: http.StatusTooManyRequests,
+			code:   "TOO_MANY_REQUESTS",
+		},
+		{
+			name:   "unavailable",
+			status: http.StatusServiceUnavailable,
+			code:   "TEMPORARILY_UNAVAILABLE",
+		},
+		{
+			name:     "not found",
+			status:   http.StatusNotFound,
+			code:     "RESOURCE_DOES_NOT_EXIST",
+			fallback: true,
+		},
+		{
+			name:     "not implemented",
+			status:   http.StatusNotImplemented,
+			code:     "TEST_ERROR",
+			fallback: true,
+		},
+		{
+			name:     "endpoint code",
+			status:   http.StatusBadRequest,
+			code:     "ENDPOINT_NOT_FOUND",
+			fallback: true,
+		},
+		{
+			name:     "feature code",
+			status:   http.StatusBadRequest,
+			code:     "FEATURE_DISABLED",
+			fallback: true,
+		},
+		{
+			name:     "implementation code",
+			status:   http.StatusBadRequest,
+			code:     "NOT_IMPLEMENTED",
+			fallback: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var parentCalls, scimCalls atomic.Int32
