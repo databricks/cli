@@ -310,6 +310,7 @@ func TestRenderFieldsEscapesControlCharacters(t *testing.T) {
 		runID:        "1",
 		runName:      "train\x1b[2J\x1b[31m-one",
 		task:         "tr\x1b[2J\x1b[31main",
+		customImage:  "img\x1b[2J\x1b[31m:1",
 		status:       "Waiting\x1b[2J\x1b[31m for capacity\n...",
 		submitted:    "2026-06-03 04:17 UTC",
 		maxRetries:   "3",
@@ -330,6 +331,7 @@ func TestRenderFieldsEscapesControlCharacters(t *testing.T) {
 	out := plain(raw)
 	assert.Contains(t, out, `Job Run Name  train\u001b[2J\u001b[31m-one`)
 	assert.Contains(t, out, `Task          tr\u001b[2J\u001b[31main`)
+	assert.Contains(t, out, `Custom Image  img\u001b[2J\u001b[31m:1`)
 	assert.Contains(t, out, `Status        ● Waiting\u001b[2J\u001b[31m for capacity\n...`)
 	assert.Contains(t, out, `Experiment    \u001b]0;pwned\u0007exp\u001b[2J\u001b[31meriment`)
 	assert.Contains(t, out, `MLflow Run    run\r\u001b[31mname`)

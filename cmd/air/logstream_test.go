@@ -1405,14 +1405,14 @@ func TestNormalizeStatusMessageParts(t *testing.T) {
 		{
 			name:     "escape sequence in the headline keeps the split",
 			raw:      "STATUS:\x1b[2JFinding compute.\x07\nQueue position: 3.",
-			headline: "Finding compute...",
+			headline: `\u001b[2JFinding compute.\u0007...`,
 			details:  "Queue position: 3.",
 		},
 		{
-			name:     "escape sequences and control characters in details are dropped",
+			name:     "escape sequences and control characters in details are escaped",
 			raw:      "STATUS:Finding compute.\nQueue\x1b[2J position: 3.\x07\n\x1b]0;title\x07Estimated total wait: 3h 14m.",
 			headline: "Finding compute...",
-			details:  "Queue position: 3.\nEstimated total wait: 3h 14m.",
+			details:  `Queue\u001b[2J position: 3.\u0007` + "\n" + `\u001b]0;title\u0007Estimated total wait: 3h 14m.`,
 		},
 		{
 			name:     "outer whitespace and punctuation",

@@ -500,7 +500,7 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		rows = append(rows, field(p, "Priority", p.N12.Render(textutil.EscapeControlOneLine(v.priority))))
 	}
 	rows = append(rows, field(p, "Environment", p.N12.Render(v.environment)))
-	if image := stripControl(v.customImage); image != "" {
+	if image := textutil.EscapeControlOneLine(v.customImage); image != "" {
 		rows = append(rows, field(p, "Custom Image", p.N12.Render(image)))
 	}
 	return strings.Join(rows, "\n")

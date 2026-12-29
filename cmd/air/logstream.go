@@ -99,13 +99,13 @@ func normalizeStatusHeadline(payload string) string {
 	return payload + "..."
 }
 
-// normalizeStatusDetails escapes each detail line like the headline, since details reach a
-// terminal too. Only the line breaks between detail lines are kept; a CRLF's carriage return
-// goes with its line feed.
+// normalizeStatusDetails escapes control characters in each detail line, since details reach a
+// terminal too. The line breaks between detail lines and tabs are kept, so outer whitespace is
+// still trimmed; a CRLF's carriage return goes with its line feed.
 func normalizeStatusDetails(details string) string {
 	lines := strings.Split(details, "\n")
 	for i, line := range lines {
-		lines[i] = textutil.EscapeControlOneLine(strings.TrimSuffix(line, "\r"))
+		lines[i] = textutil.EscapeControl(strings.TrimSuffix(line, "\r"))
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
