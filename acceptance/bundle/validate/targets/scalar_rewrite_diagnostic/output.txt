@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: expected map, found bool
   at targets
   in databricks.yml:4:10
@@ -9,7 +9,7 @@ Found 1 error
 
 === malformed-targets
 
->>> [CLI] bundle validate -t dev
+>>> withdir malformed-targets musterr [CLI] bundle validate -t dev
 Error: failed to rewrite [TEST_TMP_DIR]/malformed-targets/databricks.yml: expected a map or sequence, found string
 
 
@@ -17,7 +17,7 @@ Found 1 error
 
 === malformed-environments
 
->>> [CLI] bundle validate -t dev
+>>> withdir malformed-environments [CLI] bundle validate -t dev
 Warning: expected map, found string
   at environments.old.variables
   in databricks.yml:2:42
@@ -32,7 +32,7 @@ Found 1 warning
 
 === sequence-targets
 
->>> [CLI] bundle validate -t dev
+>>> withdir sequence-targets musterr [CLI] bundle validate -t dev
 Error: failed to rewrite [TEST_TMP_DIR]/sequence-targets/databricks.yml: expected a map or sequence, found string
 
 
@@ -40,7 +40,7 @@ Found 1 error
 
 === toplevel
 
->>> [CLI] bundle validate -o json -t dev
+>>> withdir toplevel [CLI] bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
 Warning: expected map, found bool
   at environments
   in databricks.yml:3:15

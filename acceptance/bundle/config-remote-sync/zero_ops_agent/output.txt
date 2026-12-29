@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Sync a renamed agent and execution identity
 
->>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
   "changes": {
@@ -48,7 +48,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Report a failed subscription read without overwriting the file
 
->>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json | jq '{status, changes, skippedChanges}'
 Error: cannot plan resources.zero_ops_agents.monitor: reading id="sync-monitor": cannot read notifications: Fault injected by test.
 
 {
@@ -68,7 +68,7 @@ update zero_ops_agents.monitor
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
   "changes": {
@@ -104,7 +104,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === A second sync leaves the file unchanged
 
->>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
   "changes": {},
@@ -115,7 +115,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Replace the receiver in the workspace
 
->>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
   "changes": {
@@ -169,7 +169,7 @@ Updated zero_ops_agents.monitor
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> [CLI] api get /api/zero-ops/v1/agents/sync-monitor/notificationSubscription
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/zero-ops/v1/agents/sync-monitor/notificationSubscription" | jq -e '.event_subscriptions | length == 0'
 true
 
 >>> [CLI] bundle plan

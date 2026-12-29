@@ -1,0 +1,8 @@
+create_experiment
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments get-experiment "$EXP"
+trace musterr $CLI experiments get-experiment 404
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

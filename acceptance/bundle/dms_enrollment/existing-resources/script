@@ -1,5 +1,5 @@
 title "Deploy before recording is on: the job and pipeline get no deployment_id"
-DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false trace $CLI bundle deploy
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deploy
 
 title "The workspace is enrolled: the first recording deploy has no deployment_id at plan time, so nothing changes"
 trace $CLI bundle deploy
@@ -56,14 +56,14 @@ trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 
 title "Recording off clears the deployment_id"
-DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false trace $CLI bundle deploy
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deploy
 
 title "Back on through enrollment: attaching it on its own is still skipped"
 trace $CLI bundle plan
 
 title "Explicitly enrolled: the deployment_id is always added"
-DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true trace $CLI bundle plan
-DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true trace $CLI bundle deploy
-DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true trace $CLI bundle plan
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle plan
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle deploy
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle plan
 
 rm -f "$OUT_REQUESTS"

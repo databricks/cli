@@ -1,0 +1,45 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/outputs",
+  "body": {
+    "models": [
+      {
+        "model_id": "m-[HEX_ID][0]",
+        "step": 4
+      }
+    ],
+    "run_id": "[HEX_ID][1]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/outputs",
+  "body": {
+    "models": [
+      {
+        "model_id": "m-[HEX_ID][0]",
+        "step": 8
+      }
+    ],
+    "run_id": "[HEX_ID][1]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/outputs",
+  "body": {
+    "models": [
+      {
+        "model_id": "missing"
+      }
+    ],
+    "run_id": "[HEX_ID][1]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID][1]"
+  }
+}

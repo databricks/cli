@@ -1,3 +1,5 @@
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+
 # The test server models no purge.
 [[Server]]
 Pattern = "POST /api/2.0/feature-engineering/features:purgeFeatureEntities"

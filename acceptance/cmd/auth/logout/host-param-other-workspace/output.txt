@@ -1,23 +1,23 @@
 
 === The profile's host URL names workspace 1002 with a trailing slash; the URL asks for 1001
 
->>> musterr [CLI] auth logout https://slash.test/?o=1001 --auto-approve --delete
+>>> musterr [CLI] auth logout "https://slash.test/?o=1001" --auto-approve --delete
 Error: no profile for host "https://slash.test" has the workspace or account ID in "https://slash.test/?o=1001". Profiles for this host: slash
 
 === The profile's host URL names a workspace with an ID that is not a number; the URL asks for 1001
 
->>> musterr [CLI] auth logout https://word.test/?o=1001 --auto-approve --delete
+>>> musterr [CLI] auth logout "https://word.test/?o=1001" --auto-approve --delete
 Error: no profile for host "https://word.test" has the workspace or account ID in "https://word.test/?o=1001". Profiles for this host: word
 
 === The URL names workspace 1002 with a trailing slash; two-a (1001) is the default profile
 
->>> [CLI] auth logout https://two.test/?o=1002/ --auto-approve --delete
+>>> [CLI] auth logout "https://two.test/?o=1002/" --auto-approve --delete
 Warn: [hostmetadata] failed to fetch host metadata for https://two.test, will skip for 1m0s
 Logged out of and deleted profile "two-b".
 
 === The URL names a workspace with an ID that is not a number; the profile's host URL names 1001
 
->>> musterr [CLI] auth logout https://plain.test/?o=ws-1002 --auto-approve --delete
+>>> musterr [CLI] auth logout "https://plain.test/?o=ws-1002" --auto-approve --delete
 Error: cannot read the workspace or account ID in "https://plain.test/?o=ws-1002". Pass each ID once (?o= takes a number), or pass a profile name
 
 === Config after the logouts
@@ -51,12 +51,12 @@ word
 
 === The URL's workspace picks its profile over the default profile
 
->>> [CLI] auth logout https://two.test/?o=1002 --auto-approve --delete
+>>> [CLI] auth logout "https://two.test/?o=1002" --auto-approve --delete
 Logged out of and deleted profile "two-b".
 
 === An account profile next to a workspace profile whose host ID can't be read
 
->>> musterr [CLI] auth logout https://acct.test/?o=1001 --auto-approve --delete
+>>> musterr [CLI] auth logout "https://acct.test/?o=1001" --auto-approve --delete
 Error: no profile for host "https://acct.test" has the workspace or account ID in "https://acct.test/?o=1001". Profiles for this host: ws, acct
 [ws]
 host      = https://acct.test/?o=ws-1002

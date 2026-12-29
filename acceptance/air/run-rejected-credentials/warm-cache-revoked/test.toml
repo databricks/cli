@@ -1,0 +1,6 @@
+# A warm user-name cache skips the Me call, so a revoked credential is first
+# seen by config:validate. The fault rules below reject the next validate and
+# the next Me (the probe that tells a rejected credential from a missing permission).
+[[Server]]
+Pattern = "POST /api/2.0/ai-training/config:validate"
+Response.Body = '{}'

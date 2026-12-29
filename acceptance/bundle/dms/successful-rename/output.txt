@@ -10,9 +10,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename: the plan updates the schema in place and changes its ID
 
->>> update_file.py databricks.yml name: dms_successful_rename_schema_[UNIQUE_NAME] name: dms_successful_rename_schema_[UNIQUE_NAME]_renamed
+>>> update_file.py databricks.yml "name: dms_successful_rename_schema_[UNIQUE_NAME]" "name: dms_successful_rename_schema_[UNIQUE_NAME]_renamed"
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.schemas.foo | normalize_uc_payload.py
 {
   "action": "update",
   "changes_id": true,
@@ -90,7 +90,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === The service lists the schema at version 2 with the update_with_id action
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_UPDATE_WITH_ID",

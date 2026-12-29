@@ -1,8 +1,8 @@
 
->>> [CLI] --help
+>>> [CLI] --help | contains.py "!databricks skills" > /dev/null
 
->>> [CLI] fs --help
+>>> [CLI] fs --help | contains.py "!databricks skills" > /dev/null
 
->>> [CLI] air --help
+>>> [CLI] air --help | contains.py "Coding agent skill" > /dev/null
 
->>> [CLI] fs ls --help
+>>> [CLI] fs ls --help | contains.py "!databricks skills" > /dev/null

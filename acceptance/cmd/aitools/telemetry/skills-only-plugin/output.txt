@@ -1,7 +1,7 @@
 
 === a named agent that already has the plugin gets no skill files, and the run fails
 
->>> [CLI] aitools install --skills-only --scope=global --agents=claude-code
+>>> musterr [CLI] aitools install --skills-only --scope=global --agents=claude-code
 Skipped Claude Code: already has the databricks plugin; skill files next to it would show every skill twice
   To use skill files instead, remove the plugin first with 'claude plugin uninstall databricks@claude-plugins-official --scope user' (this CLI did not install it), then run: databricks aitools install --scope=global --agents=claude-code --skills-only
 Error: Claude Code: already has the databricks plugin; skill files next to it would show every skill twice
@@ -38,5 +38,5 @@ Skipped Claude Code: already has the databricks plugin; skill files next to it w
 
 === Claude Code still has only the plugin
 
->>> ls [TEST_TMP_DIR]/home/.claude
+>>> ls "${USERPROFILE:-$HOME}/.claude"
 plugins

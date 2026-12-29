@@ -5,11 +5,11 @@
 
 === delete with --json
 
->>> [CLI] cluster-policies delete --json {"policy_id": "[UUID][1]"}
+>>> [CLI] cluster-policies delete --json '{"policy_id": "'[UUID][1]'"}'
 
 === only the testserver's own policies are left
 
->>> [CLI] cluster-policies list -o json
+>>> [CLI] cluster-policies list -o json | cluster_policy_ids
 ["5678","9876"]
 
 === Recorded requests

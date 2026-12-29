@@ -1,0 +1,33 @@
+FILES='{
+    "display_name": "Handbook", "description": "Employee policies",
+    "source_type": "files", "files": {"path": "/Volumes/main/hr/handbook"}
+}'
+INDEX='{
+    "display_name": "Benefits", "description": "Benefits index",
+    "source_type": "index",
+    "index": {"index_name": "main.hr.benefits", "text_col": "text", "doc_uri_col": "uri"}
+}'
+
+knowledge_source_fields() {
+    jq 'map({source_type, knowledge_cutoff_time} | with_entries(select(.value != null)))'
+}
+
+setup_assistant() {
+    $CLI knowledge-assistants create-knowledge-assistant HR 'Answer HR questions.' \
+        --instructions 'Cite the handbook.' > LOG.assistant
+    ASSISTANT=$(jq -r .name LOG.assistant)
+}
+
+setup_example() {
+    setup_assistant
+    $CLI knowledge-assistants create-example "$ASSISTANT" 'How do I book leave?' \
+        > LOG.example
+    EXAMPLE=$(jq -r .name LOG.example)
+}
+
+setup_source() {
+    setup_assistant
+    $CLI knowledge-assistants create-knowledge-source "$ASSISTANT" --json "$FILES" \
+        > LOG.source
+    SOURCE=$(jq -r .name LOG.source)
+}

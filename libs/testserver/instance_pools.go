@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -19,7 +20,15 @@ func (s *FakeWorkspace) InstancePoolsCreate(req Request) any {
 
 	defer s.LockUnlock()()
 
-	id := nextUUID()
+	// Observed on AWS, 2026-12.
+	for _, existing := range s.InstancePools {
+		if existing.InstancePoolName == pool.InstancePoolName {
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				fmt.Sprintf("Instance Pool with name: %s already exists.", pool.InstancePoolName))
+		}
+	}
+
+	id := s.nextUUID()
 	pool.InstancePoolId = id
 	pool.State = compute.InstancePoolStateActive
 	s.InstancePools[id] = pool

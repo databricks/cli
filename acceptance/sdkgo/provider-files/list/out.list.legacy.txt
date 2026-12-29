@@ -1,6 +1,0 @@
-
->>> musterr [CLI] provider-files list --page-size 1 --json {"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "[UUID]"}}
-Warning: unknown field: file_parent
-  in (inline):1:3
-
-Error: file_parent is required

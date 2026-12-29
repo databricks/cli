@@ -1,0 +1,24 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/2.0/pipelines",
+    "body": {
+      "catalog": "MAIN",
+      "channel": "current",
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state/metadata.json"
+      },
+      "edition": "pro",
+      "libraries": [
+        {
+          "file": {
+            "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/files/pipeline.py"
+          }
+        }
+      ],
+      "name": "test-pipeline-[UNIQUE_NAME]",
+      "target": "test_schema_[UNIQUE_NAME]"
+    }
+  }
+]

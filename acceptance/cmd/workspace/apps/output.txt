@@ -20,6 +20,8 @@
     "message": "App compute is active.",
     "state": "ACTIVE"
   },
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
   "default_source_code_path": "/Workspace/Users/[USERNAME]/test-name",
   "description": "My app description.",
   "forward_user_access_token": true,
@@ -63,6 +65,8 @@
     "message": "App compute is active.",
     "state": "ACTIVE"
   },
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
   "default_source_code_path": "/Workspace/Users/[USERNAME]/test-name",
   "description": "My app description.",
   "forward_user_access_token": true,

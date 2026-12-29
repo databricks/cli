@@ -1,0 +1,8 @@
+$CLI postgres create-project acc-proj > LOG.setup 2>&1
+
+# The delete returns an operation to wait on, so a retry that finds the project gone has nothing
+# to wait on: the transport does not repeat it, and the 500 is the answer.
+title "delete-project answered with 500 after the backend applied it"
+fault.py --after-handler "DELETE /api/2.0/postgres/projects/*" 500 0 1 INTERNAL_ERROR
+trace musterr $CLI postgres delete-project projects/acc-proj
+trace print_requests.py --get //postgres --del-field headers --del-field body --oneline

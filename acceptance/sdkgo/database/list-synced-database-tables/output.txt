@@ -1,0 +1,71 @@
+
+>>> [CLI] database list-synced-database-tables orders
+[
+  {
+    "database_instance_name": "orders",
+    "logical_database_name": "sales",
+    "name": "main.public.items",
+    "spec": {
+      "primary_key_columns": [
+        "id"
+      ],
+      "scheduling_policy": "TRIGGERED",
+      "source_table_full_name": "main.raw.items"
+    }
+  },
+  {
+    "name": "online.public.returns"
+  }
+]
+
+>>> [CLI] database list-synced-database-tables orders --page-size 1 -o json
+[
+  {
+    "database_instance_name": "orders",
+    "logical_database_name": "sales",
+    "name": "main.public.items",
+    "spec": {
+      "primary_key_columns": [
+        "id"
+      ],
+      "scheduling_policy": "TRIGGERED",
+      "source_table_full_name": "main.raw.items"
+    }
+  },
+  {
+    "name": "online.public.returns"
+  }
+]
+
+>>> musterr [CLI] database list-synced-database-tables orders --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/synced_tables"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/synced_tables",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/synced_tables",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/synced_tables",
+  "q": {
+    "page_token": "bad"
+  }
+}

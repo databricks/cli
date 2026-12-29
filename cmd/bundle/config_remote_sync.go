@@ -106,7 +106,7 @@ Examples:
 				// The payload reports a policy that cannot be read (skippedChanges), so the
 				// planner's warning about it would only repeat that on stderr.
 				deployBundle.SkipClusterPolicyWarnings = true
-				plan, err := deployBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config)
+				plan, err := deployBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config, nil)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					// Planning logs each resource's error and returns a generic one; report the first instead.

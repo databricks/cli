@@ -28,7 +28,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Update compute_type through the API
 
->>> musterr env MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/apps/[UNIQUE_NAME]/update --json {"app": {"name": "[UNIQUE_NAME]", "compute_type": "LIQUID"}, "update_mask": "compute_type"}
+>>> musterr env MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/apps/[UNIQUE_NAME]/update --json "{\"app\": {\"name\": \"[UNIQUE_NAME]\", \"compute_type\": \"LIQUID\"}, \"update_mask\": \"compute_type\"}"
 Error: Invalid update mask. Only [FIELDS] are allowed. Supplied update mask: compute_type
 
 === Plan again with no change

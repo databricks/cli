@@ -1,0 +1,2 @@
+
+>>> [CLI] bundle plan >> out.txt 2>&1

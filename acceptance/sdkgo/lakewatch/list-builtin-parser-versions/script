@@ -1,0 +1,8 @@
+setup_builtin_parser
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch list-builtin-parser-versions "$BUILTIN" --page-size 1 -o json
+trace musterr $CLI lakewatch list-builtin-parser-versions builtin-parsers/missing
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch

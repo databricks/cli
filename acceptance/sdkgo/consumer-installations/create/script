@@ -3,5 +3,8 @@ trace $CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_tax
 title "A personalized listing"
 trace musterr $CLI consumer-installations create $FORECAST_LISTING_ID --catalog-name retail_forecasts
 
+title "A missing listing"
+trace musterr $CLI consumer-installations create $MISSING_ID --catalog-name missing
+
 title "Recorded requests"
 trace print_requests.py --get //marketplace-consumer

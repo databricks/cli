@@ -1,5 +1,5 @@
 
->>> [CLI] permissions set clusters 1234-567890-abcde123 --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_RESTART"}]}
+>>> [CLI] permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_RESTART"}]}'
 {
   "access_control_list": [
     {
@@ -28,7 +28,7 @@
 
 === set replaces the list
 
->>> [CLI] permissions set clusters 1234-567890-abcde123 --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}
+>>> [CLI] permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}'
 {
   "access_control_list": [
     {
@@ -56,7 +56,7 @@
 
 === the API's error for a level that the object type doesn't have
 
->>> musterr [CLI] permissions set cluster-policies a-policy --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}
+>>> musterr [CLI] permissions set cluster-policies a-policy --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
 Error: Unknown Cluster Policy Permission Level: CAN_MANAGE
 
 === Recorded requests

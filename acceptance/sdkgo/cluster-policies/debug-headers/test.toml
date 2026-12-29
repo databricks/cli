@@ -1,0 +1,2 @@
+# Fault mode: --debug dumps every attempt, so a retried fault adds an exchange to the output.
+FaultInjection = false

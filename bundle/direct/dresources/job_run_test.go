@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -58,12 +57,20 @@ func jobRunClient(t *testing.T, state *jobs.RunState) *databricks.WorkspaceClien
 	})
 }
 
-// waitForTestRun drives the framework hook, so it covers parsing the id the
-// framework hands back from DoCreate along with the wait itself.
+// waitForTestRun reads the run once, as each poll of the framework's wait does, and
+// reports what Status makes of it.
 func waitForTestRun(t *testing.T, ctx context.Context, client *databricks.WorkspaceClient) (*JobRunRemote, error) {
 	t.Helper()
 	r := (&ResourceJobRun{}).New(client)
-	return r.WaitAfterCreate(ctx, "123", &JobRunState{})
+	remote, err := r.DoRead(ctx, "123")
+	require.NoError(t, err)
+	status, err := r.Status(ctx, remote)
+	if err != nil {
+		require.Equal(t, StatusFailed, status)
+		return nil, err
+	}
+	require.Equal(t, StatusReady, status)
+	return remote, nil
 }
 
 func TestJobRunWaitFailsOnFailedResult(t *testing.T) {
@@ -232,31 +239,6 @@ func TestJobRunWaitReportsOnlyTheLastAttemptOfATask(t *testing.T) {
 	assert.NotContains(t, err.Error(), "output of run 998")
 }
 
-func TestJobRunWaitAbandonedLinksTheRun(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	// The first poll reports the run page and finds the run still going; the
-	// second cancels the wait. Driving the interrupt from the handler keeps it
-	// deterministic: the run page URL is always captured before the wait ends,
-	// instead of racing a wall-clock timeout against the first GetRun.
-	var gets atomic.Int32
-	client := jobRunServer(t, func(req testserver.Request) any {
-		if gets.Add(1) >= 2 {
-			cancel()
-		}
-		return jobs.Run{RunId: 123, JobId: 456, State: &jobs.RunState{
-			LifeCycleState: jobs.RunLifeCycleStateRunning,
-		}, RunPageUrl: testRunPageURL}
-	})
-
-	_, err := waitForTestRun(t, ctx, client)
-
-	// The run keeps going, so the error links to it and names the interrupt.
-	require.ErrorContains(t, err, "interrupted while waiting for the run to finish")
-	require.ErrorContains(t, err, testRunPageLink)
-}
-
 func TestJobRunStateOmitsEmptyLifecycle(t *testing.T) {
 	var state JobRunState
 
@@ -336,28 +318,16 @@ func ignoresRemoteChanges(rules []FieldRule, field string) bool {
 	return slices.ContainsFunc(rules, func(r FieldRule) bool { return path.HasPatternPrefix(r.Field) })
 }
 
-// Reporting RUNNING for the first two polls exercises the poll loop.
-func TestJobRunWaitPollsUntilTerminal(t *testing.T) {
-	var gets atomic.Int32
-	client := jobRunServer(t, func(req testserver.Request) any {
-		if gets.Add(1) <= 2 {
-			return jobs.Run{RunId: 123, JobId: 456, State: &jobs.RunState{
-				LifeCycleState: jobs.RunLifeCycleStateRunning,
-			}}
-		}
-		return jobs.Run{RunId: 123, JobId: 456, State: &jobs.RunState{
-			LifeCycleState: jobs.RunLifeCycleStateTerminated,
-			ResultState:    jobs.RunResultStateSuccess,
-		}}
-	})
-
-	remote, err := waitForTestRun(t, t.Context(), client)
+func TestJobRunStatusPendingWhileRunning(t *testing.T) {
+	client := jobRunClient(t, &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning})
+	r := (&ResourceJobRun{}).New(client)
+	remote, err := r.DoRead(t.Context(), "123")
 	require.NoError(t, err)
 
-	// SUCCESS is only reachable by polling past the RUNNING reads.
-	require.NotNil(t, remote.State)
-	assert.Equal(t, jobs.RunResultStateSuccess, remote.State.ResultState)
-	assert.Equal(t, int32(3), gets.Load(), "expected the wait to poll past both RUNNING reads")
+	status, err := r.Status(t.Context(), remote)
+
+	require.NoError(t, err)
+	assert.Equal(t, StatusPending, status)
 }
 
 func TestJobRunCreateSendsAFreshIdempotencyToken(t *testing.T) {

@@ -1,5 +1,5 @@
 
->>> [CLI] account budget-policy create --request-id request-1 --json {"policy": {"policy_name": "team-a", "binding_workspace_ids": [1234, 5678], "custom_tags": [{"key": "team", "value": "a"}]}}
+>>> [CLI] account budget-policy create --request-id request-1 --json '{"policy": {"policy_name": "team-a", "binding_workspace_ids": [1234, 5678], "custom_tags": [{"key": "team", "value": "a"}]}}'
 {
   "binding_workspace_ids": [
     1234,
@@ -15,7 +15,7 @@
   "policy_name": "team-a"
 }
 
->>> [CLI] account budget-policy create --json {"policy": {"policy_name": "team-b"}}
+>>> [CLI] account budget-policy create --json '{"policy": {"policy_name": "team-b"}}'
 {
   "binding_workspace_ids": [
     1234,

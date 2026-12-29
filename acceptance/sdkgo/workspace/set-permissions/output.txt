@@ -1,0 +1,59 @@
+
+>>> [CLI] workspace set-permissions directories "[DIRECTORY_ID]" --json "{"access_control_list":[{"group_name":"users","permission_level":"CAN_READ"}]}"
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_READ"
+        }
+      ],
+      "group_name": "users"
+    }
+  ],
+  "object_id": "/directories/[DIRECTORY_ID]",
+  "object_type": "directory"
+}
+
+>>> [CLI] workspace set-permissions directories "[DIRECTORY_ID]" --json '{"access_control_list":[]}'
+{
+  "object_id": "/directories/[DIRECTORY_ID]",
+  "object_type": "directory"
+}
+
+>>> musterr [CLI] workspace set-permissions directories "[DIRECTORY_ID]" \
+    --json '{"access_control_list":[{"permission_level":"CAN_READ"}]}'
+Error: Principal name not defined
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIRECTORY_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_READ"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIRECTORY_ID]",
+  "body": {}
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIRECTORY_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_READ"
+      }
+    ]
+  }
+}

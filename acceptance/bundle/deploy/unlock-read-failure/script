@@ -1,0 +1,18 @@
+LOCK=/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default/state/deploy.lock
+
+# A deploy exports three state files and then the lock right after it takes it; the next export
+# is the one Unlock makes to check that this deployment still holds the lock.
+EXPORTS_BEFORE_UNLOCK=4
+
+title "the lock cannot be read when it is released: deploy says the lock was not released and leaves it"
+fault.py "GET /api/2.0/workspace/export" 403 $EXPORTS_BEFORE_UNLOCK 1 PERMISSION_DENIED
+trace musterr $CLI bundle deploy
+trace MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK | jq -r .path
+
+title "the next deploy takes over that stale lock and releases it"
+trace $CLI bundle deploy
+trace musterr MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK
+
+title "the lock is gone when it is released (deleted after its stat): deploy reports it as not held"
+fault.py "GET /api/2.0/workspace/export" 404 $EXPORTS_BEFORE_UNLOCK 1 RESOURCE_DOES_NOT_EXIST
+trace musterr $CLI bundle deploy

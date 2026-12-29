@@ -1,7 +1,7 @@
 
 === update-permissions keeps the entries that it doesn't name
 
->>> [CLI] users-v2 update-permissions --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_USE"}]}
+>>> [CLI] users-v2 update-permissions --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_USE"}]}'
 {
   "access_control_list": [
     {

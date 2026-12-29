@@ -1,0 +1,6 @@
+{
+    "project_name": "my_scala",
+    "compute_type": "standard cluster",
+    "artifacts_dest_path": "/Volumes/main/default/artifacts",
+    "default_catalog": "main"
+}

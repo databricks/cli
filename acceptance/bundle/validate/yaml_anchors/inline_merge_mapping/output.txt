@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq .variables.x
 {
   "default": "overridden",
   "value": "overridden"

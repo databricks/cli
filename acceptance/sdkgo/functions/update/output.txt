@@ -34,7 +34,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] functions update main.default.add_one --json {"owner": "other@example.com"}
+>>> [CLI] functions update main.default.add_one --json '{"owner": "other@example.com"}'
 {
   "catalog_name": "main",
   "created_at": [UNIX_TIME_MILLIS][0],

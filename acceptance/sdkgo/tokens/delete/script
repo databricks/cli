@@ -1,0 +1,7 @@
+create_token
+
+trace $CLI tokens delete "$ID"
+trace musterr $CLI tokens delete --json "{\"token_id\":\"$ID\"}"
+
+title "Recorded requests"
+trace print_requests.py --get //token/

@@ -23,11 +23,11 @@ trace $CLI skills read guide-skill references/guide.md > LOG.readfile
 trace print_skills
 
 title "a failed read sends the error category and the version"
-musterr trace $CLI skills read no-such-skill
+trace musterr $CLI skills read no-such-skill
 trace print_skills
 
 title "with telemetry disabled, nothing is uploaded"
-DATABRICKS_CLI_DISABLE_TELEMETRY=1 trace $CLI skills read guide-skill > LOG.disabled
+trace DATABRICKS_CLI_DISABLE_TELEMETRY=1 $CLI skills read guide-skill > LOG.disabled
 trace print_skills
 
 title "output is the same with telemetry on and off"

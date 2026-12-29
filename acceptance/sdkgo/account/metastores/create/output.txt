@@ -1,5 +1,5 @@
 
->>> [CLI] account metastores create --json {"metastore_info": {"name": "metastore", "region": "us-west-2", "storage_root": "s3://bucket/root", "external_access_enabled": false}}
+>>> [CLI] account metastores create --json '{"metastore_info": {"name": "metastore", "region": "us-west-2", "storage_root": "s3://bucket/root", "external_access_enabled": false}}'
 {
   "metastore_info": {
     "created_at": 1600000000000,

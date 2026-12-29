@@ -1,5 +1,5 @@
 
->>> [CLI] compute-migrations cancel-migration [UUID] --cancellation-reason No longer needed.
+>>> [CLI] compute-migrations cancel-migration [UUID] --cancellation-reason 'No longer needed.'
 {
   "asset_type": "JOB",
   "asset_uri": "jobs/123",

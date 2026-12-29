@@ -1,7 +1,7 @@
 
 === variable file
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.jobs.job1.job_clusters[0]
 {
   "job_cluster_key": "mlops_stacks-cluster",
   "new_cluster": {
@@ -12,7 +12,7 @@
 
 === variable file and variable flag
 
->>> [CLI] bundle validate -o json --var=cluster_key=mlops_stacks-cluster-overriden
+>>> [CLI] bundle validate -o json --var="cluster_key=mlops_stacks-cluster-overriden" | jq .resources.jobs.job1.job_clusters[0]
 {
   "job_cluster_key": "mlops_stacks-cluster-overriden",
   "new_cluster": {
@@ -23,7 +23,7 @@
 
 === variable file and environment variable
 
->>> BUNDLE_VAR_cluster_key=mlops_stacks-cluster-overriden [CLI] bundle validate -o json
+>>> BUNDLE_VAR_cluster_key=mlops_stacks-cluster-overriden [CLI] bundle validate -o json | jq .resources.jobs.job1.job_clusters[0]
 {
   "job_cluster_key": "mlops_stacks-cluster-overriden",
   "new_cluster": {
@@ -34,7 +34,7 @@
 
 === variable has value in config file
 
->>> [CLI] bundle validate -o json --target with_value
+>>> [CLI] bundle validate -o json --target with_value | jq .resources.jobs.job1.job_clusters[0]
 {
   "job_cluster_key": "mlops_stacks-cluster-from-file",
   "new_cluster": {
@@ -45,7 +45,7 @@
 
 === file cannot be parsed
 
->>> musterr [CLI] bundle validate -o json --target invalid_json
+>>> musterr [CLI] bundle validate -o json --target invalid_json | jq .resources.jobs.job1.job_clusters[0]
 Error: failed to parse variables file [TEST_TMP_DIR]/.databricks/bundle/invalid_json/variable-overrides.json: error decoding JSON at [TEST_TMP_DIR]/.databricks/bundle/invalid_json/variable-overrides.json:1:1: invalid character 'o' in literal false (expecting 'a')
 
 {
@@ -58,7 +58,7 @@ Error: failed to parse variables file [TEST_TMP_DIR]/.databricks/bundle/invalid_
 
 === file has wrong structure
 
->>> musterr [CLI] bundle validate -o json --target wrong_file_structure
+>>> musterr [CLI] bundle validate -o json --target wrong_file_structure | jq .resources.jobs.job1.job_clusters[0]
 Error: failed to parse variables file [TEST_TMP_DIR]/.databricks/bundle/wrong_file_structure/variable-overrides.json: invalid format
 
 Variables file must be a JSON object with the following format:
@@ -74,7 +74,7 @@ Variables file must be a JSON object with the following format:
 
 === file has variable that is complex but default is string
 
->>> musterr [CLI] bundle validate -o json --target complex_to_string
+>>> musterr [CLI] bundle validate -o json --target complex_to_string | jq .resources.jobs.job1.job_clusters[0]
 Error: variable cluster_key is not of type complex, but the value in the variable file is a complex type
 
 {
@@ -87,7 +87,7 @@ Error: variable cluster_key is not of type complex, but the value in the variabl
 
 === file has variable that is string but default is complex
 
->>> musterr [CLI] bundle validate -o json --target string_to_complex
+>>> musterr [CLI] bundle validate -o json --target string_to_complex | jq .resources.jobs.job1.job_clusters[0]
 Error: variable cluster is of type complex, but the value in the variable file is not a complex type
 
 {
@@ -100,7 +100,7 @@ Error: variable cluster is of type complex, but the value in the variable file i
 
 === variable is required but it's not provided in the file
 
->>> musterr [CLI] bundle validate -o json --target without_defaults
+>>> musterr [CLI] bundle validate -o json --target without_defaults | jq .resources.jobs.job1.job_clusters[0]
 Error: no value assigned to required variable cluster. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_cluster environment variable, or .databricks/bundle/<target>/variable-overrides.json
 
 {

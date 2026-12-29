@@ -110,4 +110,4 @@ bar.py
 
 === The loop runs until a poll fails: removing the source directory stops it
 
->>> retry --until Error: cannot list files cat LOG.watch.stderr
+>>> retry --until "Error: cannot list files" cat LOG.watch.stderr > LOG.stderr

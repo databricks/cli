@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Sync removes it and keeps the other env vars' value and value_from as the file writes them
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
 {
   "status": "success",
   "skippedChanges": null,
@@ -38,7 +38,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Sync leaves the env vars whole, since the Apps API does not return NEW_VAR's value and deploy rejects an env var without one
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
 {
   "status": "partial",
   "skippedChanges": [
@@ -69,7 +69,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Sync leaves the env vars whole, since SALUTATION would keep GREETING's value
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
 {
   "status": "partial",
   "skippedChanges": [

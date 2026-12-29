@@ -1,0 +1,61 @@
+package invariant
+
+import (
+	"github.com/stretchr/testify/require"
+)
+
+// cloudBackend gets a real workspace, which can't be replayed, to a cut with a deploy of its own:
+// in a new bundle it redoes the first deploy (CrashedUpdate), then deploys through the proxy, which
+// lets the first c.writes node writes through and fails the next write and every request after it.
+// Its ids are its own, so its events give the WAL and the local files at the cut.
+type cloudBackend struct {
+	second    func(v Variant)
+	reference *end
+}
+
+func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
+	t := v.T()
+	require.NotNil(t, v.RequestFaults(), "the crashed suites on cloud need a proxy")
+	if ok, key := cloudSweepable(decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))); !ok {
+		t.Skipf("on cloud, %s could be left behind: its type has no entry in cloudSweepers", key)
+	}
+	return &cloudBackend{second: second}
+}
+
+// options keeps a cloud run to two cuts of each node: each cut is a deploy, which takes minutes.
+func (b *cloudBackend) options() crashOptions { return crashOptions{sampleCuts: true} }
+
+// recorded destroys the reference: each cut deploys a bundle of its own.
+func (b *cloudBackend) recorded(v Variant, _ *timeline, reference *end) {
+	b.reference = reference
+	destroy(v)
+}
+
+func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
+	t := v.T()
+	useNewBundle(v)
+	got := newEnd(v)
+	// Cleanups run last first, so the sweep runs after the destroy, even one that failed.
+	t.Cleanup(func() { sweepCloud(v, b.reference, got) })
+	t.Cleanup(func() {
+		if !t.Failed() {
+			stdout, stderr, err := v.RunCLI("bundle", "destroy", "--auto-approve")
+			if err == nil {
+				v.Cleanup(false)
+				return
+			}
+			t.Errorf("bundle destroy failed:\n%s%s", stdout, stderr)
+		}
+		// The crashed deploy may still hold the lock.
+		_, _, _ = v.RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
+		v.Cleanup(false)
+	})
+	if b.second != nil {
+		deployAndNote(v, got)
+		b.second(v)
+	}
+	return recordDeploy(v, b.options(), c.writes), got
+}
+
+// finish gives the harness, which runs the config's cleanup hook at the end, a workspace to run it in.
+func (b *cloudBackend) finish(v Variant) { useNewBundle(v) }

@@ -18,7 +18,7 @@ func (s *FakeWorkspace) AccountFederationPoliciesCreate(req Request, accountID s
 	// Databricks assigns the ID when the request has no policy_id.
 	policyID := req.URL.Query().Get("policy_id")
 	if policyID == "" {
-		policyID = nextUUID()
+		policyID = s.nextUUID()
 	}
 	name := "accounts/" + accountID + "/federationPolicies/" + policyID
 
@@ -29,8 +29,8 @@ func (s *FakeWorkspace) AccountFederationPoliciesCreate(req Request, accountID s
 	}
 	policy.Name = name
 	policy.PolicyId = policyID
-	policy.Uid = nextUUID()
-	policy.CreateTime = time.Now().UTC().Format(time.RFC3339)
+	policy.Uid = s.nextUUID()
+	policy.CreateTime = s.now().UTC().Format(time.RFC3339)
 	s.AccountFederationPolicies[name] = policy
 	return Response{Body: policy}
 }

@@ -1,2 +1,4 @@
 
 === get -o json
+
+>>> [CLI] cluster-policies get a-policy -o json &> out.get.[SDK].txt

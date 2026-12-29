@@ -9,5 +9,5 @@ trace setmtime.py "2100-01-01 00:00:00.0" a.py
 rm "$OUT_REQUESTS"
 
 title "The deploy fails on the lock and writes nothing under files/"
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace print_file_writes

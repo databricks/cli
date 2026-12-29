@@ -1,5 +1,5 @@
 
->>> [CLI] agent-bricks create-custom-llm support-bot Answer support questions. --agent-artifact-path /Volumes/main/default/artifacts
+>>> MSYS_NO_PATHCONV=1 [CLI] agent-bricks create-custom-llm support-bot 'Answer support questions.' --agent-artifact-path /Volumes/main/default/artifacts
 {
   "agent_artifact_path": "/Volumes/main/default/artifacts",
   "creation_time": "[TIMESTAMP]",
@@ -10,7 +10,7 @@
   "optimization_state": "CREATED"
 }
 
->>> [CLI] agent-bricks create-custom-llm --json {"name": "json-bot", "instructions": "Answer briefly.", "guidelines": ["Be polite."], "datasets": [{"table": {"table_path": "main.default.questions", "request_col": "question", "response_col": "answer"}}]}
+>>> [CLI] agent-bricks create-custom-llm --json '{"name": "json-bot", "instructions": "Answer briefly.", "guidelines": ["Be polite."], "datasets": [{"table": {"table_path": "main.default.questions", "request_col": "question", "response_col": "answer"}}]}'
 {
   "creation_time": "[TIMESTAMP]",
   "creator": "[USERNAME]",

@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename the schema out of band. UC moves the model with it
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-renamed-[UNIQUE_NAME]" | jq '{full_name}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME]"
 }
@@ -50,7 +50,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   }
 }
 
->>> [CLI] registered-models get main.test-schema-renamed-[UNIQUE_NAME].mymodel
+>>> [CLI] registered-models get "main.test-schema-renamed-[UNIQUE_NAME].mymodel" | jq '{full_name}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mymodel"
 }

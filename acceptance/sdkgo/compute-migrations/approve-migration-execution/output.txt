@@ -1,5 +1,5 @@
 
->>> [CLI] compute-migrations approve-migration-execution [UUID] --additional-feedback Go ahead.
+>>> [CLI] compute-migrations approve-migration-execution [UUID] --additional-feedback 'Go ahead.'
 {
   "asset_type": "JOB",
   "asset_uri": "jobs/123",

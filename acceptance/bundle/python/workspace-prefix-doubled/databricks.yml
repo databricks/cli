@@ -1,0 +1,27 @@
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:add_init_script"
+
+resources:
+  clusters:
+    from_yaml:
+      cluster_name: from_yaml
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      init_scripts:
+        - workspace:
+            destination: /Workspace${workspace.file_path}/init.sh
+    # mutators.py adds the same init script to this cluster.
+    from_mutator:
+      cluster_name: from_mutator
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1

@@ -80,12 +80,10 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 				return r.client.Catalogs.GetByName(ctx, config.Name)
 			},
 			createTime:    func(found *catalog.CatalogInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.CatalogInfo) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.CatalogInfo],
-			create: repeatCreate(create),
+			alreadyExists: IsAlreadyExists,
+			createdBy:     func(found *catalog.CatalogInfo) string { return found.CreatedBy },
+			use:           useFound[catalog.CatalogInfo],
+			create:        repeatCreate(create),
 		}, err)
 	}
 	if err != nil || response == nil {
@@ -95,8 +93,12 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 		return response.Name, response, nil
 	}
 
-	// UC only accepts isolation_mode on update, so a configured value takes a second call.
+	// UC only accepts isolation_mode on update, so a configured value takes a second call. The
+	// catalog is recorded without it first, so a failed or killed call leaves only it to set.
 	created := response
+	partial := *config
+	partial.IsolationMode = ""
+	Progress(ctx, created.Name, &partial, "setting isolation_mode")
 	response, err = r.client.Catalogs.Update(ctx, catalog.UpdateCatalog{
 		Comment:                      "",
 		CustomMaxRetentionHours:      0,
@@ -111,10 +113,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 		ForceSendFields:              nil,
 	})
 	if err != nil {
-		// Recorded without isolation_mode, so the next deploy only sets it.
-		partial := *config
-		partial.IsolationMode = ""
-		return "", nil, createdPartially(created.Name, &partial, "setting isolation_mode", err)
+		return "", nil, err
 	}
 	return response.Name, response, nil
 }

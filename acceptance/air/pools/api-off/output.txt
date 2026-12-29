@@ -1,7 +1,7 @@
 
 === list pools
 
->>> [CLI] air pools list
+>>> musterr [CLI] air pools list
 Error: the GPU Pools API is not enabled for this workspace
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
@@ -10,7 +10,7 @@ Error: the GPU Pools API is not enabled for this workspace
 
 === get pool (text): no "Workload view" line follows the error
 
->>> [CLI] air pools get pool-8xh100-alpha
+>>> musterr [CLI] air pools get pool-8xh100-alpha
 Error: the GPU Pools API is not enabled for this workspace
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
@@ -20,7 +20,7 @@ Error: the GPU Pools API is not enabled for this workspace
 
 === get pool (json)
 
->>> [CLI] air pools get pool-8xh100-alpha -o json
+>>> musterr [CLI] air pools get pool-8xh100-alpha -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -39,7 +39,7 @@ Error: the GPU Pools API is not enabled for this workspace
 
 === get with no pool id
 
->>> [CLI] air pools get
+>>> musterr [CLI] air pools get
 Error: the GPU Pools API is not enabled for this workspace
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training

@@ -1,0 +1,26 @@
+bundle:
+  name: select-reads-no-fallback
+
+resources:
+  catalogs:
+    catalog1:
+      name: mycatalog
+  schemas:
+    schema1:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      name: myschema1
+    schema2:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      name: myschema2
+  volumes:
+    volume1:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      schema_name: ${resources.schemas.schema1.name}
+      name: myvolume1
+      lifecycle: # REMOVE_LIFECYCLE
+        depends_on: # REMOVE_LIFECYCLE
+          - resource: schemas.schema2 # REMOVE_LIFECYCLE
+    volume2: # REMOVE_VOLUME2
+      catalog_name: ${resources.catalogs.catalog1.name} # REMOVE_VOLUME2
+      schema_name: ${resources.schemas.schema1.name} # REMOVE_VOLUME2
+      name: myvolume2 # REMOVE_VOLUME2

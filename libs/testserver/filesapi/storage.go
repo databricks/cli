@@ -49,7 +49,7 @@ func presigned(handler HandlerFunc) HandlerFunc {
 			return storageError(http.StatusForbidden, "SignatureDoesNotMatch", "The request signature we calculated does not match the signature you provided.")
 		}
 		unlock := req.Workspace.LockUnlock()
-		resp, ok := checkURL(req.Workspace.FilesAPIState(), req.URL.Path, req.Headers, time.Now())
+		resp, ok := checkURL(req.Workspace.FilesAPIState(), req.URL.Path, req.Headers, req.Workspace.Now())
 		unlock()
 		if !ok {
 			return resp

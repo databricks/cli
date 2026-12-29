@@ -1,7 +1,7 @@
 
->>> musterr false
+>>> musterr false | cat
 
->>> musterr true
+>>> musterr true | cat
 
 Unexpected success
 
