@@ -1,0 +1,150 @@
+
+>>> "[CLI] lakewatch create-rule --json {
+  "catalog_name": "main",
+  "schema_name": "security",
+  "rule_name": "flag_time",
+  "severity": "High",
+  "fidelity": "FIDELITY_HIGH",
+  "schedule": {"at_least_every": "1h"},
+  "batch": {
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+    "sql": {"query": "SELECT * FROM main.logs.flag_time WHERE failed"}
+  },
+  "output": {"summary": "Failed flag_time", "default_context": true}
+} --suppress-until-time 3030-01-02T03:04:05,5Z" 9>&2
+{
+  "batch": {
+    "sql": {
+      "query": "SELECT * FROM main.logs.flag_time WHERE failed"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  },
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "effective_catalog_name": "main",
+  "effective_rule_name": "flag_time",
+  "effective_run_as_principal": "[USERNAME]",
+  "effective_schema_name": "security",
+  "etag": "[UUID][0]",
+  "fidelity": "FIDELITY_HIGH",
+  "name": "rules/[UUID][1]",
+  "output": {
+    "default_context": true,
+    "summary": "Failed flag_time"
+  },
+  "rule_id": "[UUID][1]",
+  "rule_name": "flag_time",
+  "schedule": {
+    "at_least_every": "1h"
+  },
+  "schema_name": "security",
+  "severity": "High",
+  "suppress_until_time": "3030-01-02T03:04:05.500Z",
+  "update_time": "[TIMESTAMP]",
+  "version": 1
+}
+
+>>> "[CLI] lakewatch create-rule --json {
+  "catalog_name": "main",
+  "schema_name": "security",
+  "rule_name": "json_time",
+  "severity": "High",
+  "fidelity": "FIDELITY_HIGH",
+  "schedule": {
+    "at_least_every": "1h"
+  },
+  "batch": {
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+    "sql": {
+      "query": "SELECT * FROM main.logs.json_time WHERE failed"
+    }
+  },
+  "output": {
+    "summary": "Failed json_time",
+    "default_context": true
+  },
+  "suppress_until_time": "3030-01-02T03:04:05,5Z"
+}" 9>&2
+{
+  "batch": {
+    "sql": {
+      "query": "SELECT * FROM main.logs.json_time WHERE failed"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  },
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "effective_catalog_name": "main",
+  "effective_rule_name": "json_time",
+  "effective_run_as_principal": "[USERNAME]",
+  "effective_schema_name": "security",
+  "etag": "[UUID][2]",
+  "fidelity": "FIDELITY_HIGH",
+  "name": "rules/[UUID][3]",
+  "output": {
+    "default_context": true,
+    "summary": "Failed json_time"
+  },
+  "rule_id": "[UUID][3]",
+  "rule_name": "json_time",
+  "schedule": {
+    "at_least_every": "1h"
+  },
+  "schema_name": "security",
+  "severity": "High",
+  "suppress_until_time": "3030-01-02T03:04:05.500Z",
+  "update_time": "[TIMESTAMP]",
+  "version": 1
+}
+
+>>> print_requests.py //lakewatch
+{
+  "method": "POST",
+  "path": "/api/2.0/lakewatch/rules",
+  "body": {
+    "batch": {
+      "sql": {
+        "query": "SELECT * FROM main.logs.flag_time WHERE failed"
+      },
+      "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+    },
+    "catalog_name": "main",
+    "fidelity": "FIDELITY_HIGH",
+    "output": {
+      "default_context": true,
+      "summary": "Failed flag_time"
+    },
+    "rule_name": "flag_time",
+    "schedule": {
+      "at_least_every": "1h"
+    },
+    "schema_name": "security",
+    "severity": "High",
+    "suppress_until_time": "3030-01-02T03:04:05.500Z"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lakewatch/rules",
+  "body": {
+    "batch": {
+      "sql": {
+        "query": "SELECT * FROM main.logs.json_time WHERE failed"
+      },
+      "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+    },
+    "catalog_name": "main",
+    "fidelity": "FIDELITY_HIGH",
+    "output": {
+      "default_context": true,
+      "summary": "Failed json_time"
+    },
+    "rule_name": "json_time",
+    "schedule": {
+      "at_least_every": "1h"
+    },
+    "schema_name": "security",
+    "severity": "High",
+    "suppress_until_time": "3030-01-02T03:04:05.500Z"
+  }
+}

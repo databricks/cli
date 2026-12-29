@@ -1,0 +1,44 @@
+
+>>> [CLI] lakewatch list-parsers main --schema-name logs --page-size 1 -o json
+[
+  {
+    "catalog_name": "main",
+    "create_time": "[TIMESTAMP]",
+    "effective_catalog_name": "main",
+    "effective_schema_name": "logs",
+    "latest_version": 1,
+    "name": "parsers/[UUID][0]",
+    "parser_id": "[UUID][0]",
+    "parser_name": "audit",
+    "schema_name": "logs",
+    "spec": ""
+  },
+  {
+    "catalog_name": "main",
+    "create_time": "[TIMESTAMP]",
+    "effective_catalog_name": "main",
+    "effective_schema_name": "logs",
+    "latest_version": 1,
+    "name": "parsers/[UUID][1]",
+    "parser_id": "[UUID][1]",
+    "parser_name": "access",
+    "schema_name": "logs",
+    "spec": ""
+  }
+]
+
+>>> [CLI] lakewatch list-parsers main --filter 'parser_name = "app"'
+[
+  {
+    "catalog_name": "main",
+    "create_time": "[TIMESTAMP]",
+    "effective_catalog_name": "main",
+    "effective_schema_name": "events",
+    "latest_version": 1,
+    "name": "parsers/[UUID][2]",
+    "parser_id": "[UUID][2]",
+    "parser_name": "app",
+    "schema_name": "events",
+    "spec": ""
+  }
+]

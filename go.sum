@@ -87,6 +87,8 @@ github.com/databricks/sdk-go/core v0.6.0 h1:wpZc8Ft/k89QcXIPYfhxZxf09iiV58Xoy4x5
 github.com/databricks/sdk-go/core v0.6.0/go.mod h1:7Ckau34bOsaZhHJE6r7ORNa+/kO33jIs6DfrJL6UbsM=
 github.com/databricks/sdk-go/customllms v0.11.0 h1:cyy+Lh7VFQrhnbHz1ViroeNEYOAdU7q+bK502bz/EUU=
 github.com/databricks/sdk-go/customllms v0.11.0/go.mod h1:omcC2ysfrJRrj+RqDIvNUgtU5uzGx1RQ50tokoZAY4c=
+github.com/databricks/sdk-go/domains v0.12.0 h1:E7/5tCNDqfEcf9pFT4hEUkn+7oxob7qm1swXNcOzHx8=
+github.com/databricks/sdk-go/domains v0.12.0/go.mod h1:qO2SVlNIc4TGOAK+KAhKoK5acecLFdcyEaEq3k3pjM4=
 github.com/databricks/sdk-go/experiments v0.17.0 h1:LdZ9GwHXkgUhwmBCWmyFr6Aww55mdhlATZSGuTGOdgI=
 github.com/databricks/sdk-go/experiments v0.17.0/go.mod h1:tAq2Lw9rA5esUlNEyNJxL9EImO/YWN8ADNJKcSQ442g=
 github.com/databricks/sdk-go/files v0.18.0 h1:S1FLq8Ayi+PFjN0KGbCNPuyKqJI+0O1BmIAmaGcqI3A=
@@ -95,6 +97,8 @@ github.com/databricks/sdk-go/jobs v0.28.0 h1:OXLef2LStehs+Dv5q3PC9jdhUOEPjiS1EMQ
 github.com/databricks/sdk-go/jobs v0.28.0/go.mod h1:jQkopS8ADIazmR9cX4om+/38QREZUzX2YumUoH6Tbco=
 github.com/databricks/sdk-go/lakeview v0.14.0 h1:u6F5LG3qt0k0xlY3H5cCtX23LNJUaTGaBo2Fijwv2hA=
 github.com/databricks/sdk-go/lakeview v0.14.0/go.mod h1:wQkZzO2iA3OwguOibY4xtDpyAXWnscALtSoLOjgXcNQ=
+github.com/databricks/sdk-go/lakewatch v0.15.0 h1:ntCOYIc6tZpAgIV+3IymqLOQKyi5qpIIZLix/v1uE4U=
+github.com/databricks/sdk-go/lakewatch v0.15.0/go.mod h1:nApNlb96PxgKdV8nQUqnqD47SOviMUPiJDopg/PvWH4=
 github.com/databricks/sdk-go/marketplaces v0.13.0 h1:2zGH7JaMZ3K8W8vHN+lACqF/pCVu7sV2jpyPSJuqHZU=
 github.com/databricks/sdk-go/marketplaces v0.13.0/go.mod h1:KbJhFC9QbVh0ICrcrC8FvumK+s4jptxhQzzczvMY1UY=
 github.com/databricks/sdk-go/networking v0.18.0 h1:112omp+IY2D6alw9wXPAQdcdyFSD7Iv7R3M/S1pDTw4=

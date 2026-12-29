@@ -1,0 +1,16 @@
+[
+  {
+    "catalog_name": "main",
+    "datasource_id": "[UUID][0]",
+    "datasource_name": "audit",
+    "name": "datasources/[UUID][0]",
+    "schema_name": "logs"
+  },
+  {
+    "catalog_name": "main",
+    "datasource_id": "[UUID][1]",
+    "datasource_name": "access",
+    "name": "datasources/[UUID][1]",
+    "schema_name": "logs"
+  }
+]

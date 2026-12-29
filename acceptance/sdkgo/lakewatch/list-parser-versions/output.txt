@@ -1,21 +1,6 @@
 
->>> [CLI] lakewatch list-parser-versions "parsers/[UUID]" --page-size 1 -o json
-[
-  {
-    "create_time": "[TIMESTAMP]",
-    "description": "Audit events",
-    "name": "parsers/[UUID]/versions/1",
-    "spec": "",
-    "version": 1
-  },
-  {
-    "create_time": "[TIMESTAMP]",
-    "description": "Add user",
-    "name": "parsers/[UUID]/versions/2",
-    "spec": "",
-    "version": 2
-  }
-]
+>>> [CLI] lakewatch list-parser-versions "parsers/[UUID]" --page-size 1 -o json \
+  &> out.list.[SDK].txt
 
 >>> musterr [CLI] lakewatch list-parser-versions parsers/missing
 Error: parsers/missing/versions does not exist.

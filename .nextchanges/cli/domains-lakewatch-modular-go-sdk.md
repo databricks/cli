@@ -1,0 +1,1 @@
+* Support the modular Go SDK for `domains` and `lakewatch` create, delete, get, and list commands with `DATABRICKS_CLI_GO_SDK=modular`. Update commands always use the classic SDK, which remains the default for both groups. ([#9407](https://github.com/databricks/cli/pull/9407))

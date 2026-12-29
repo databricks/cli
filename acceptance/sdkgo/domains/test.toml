@@ -1,5 +1,6 @@
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
 
 # The SDK reports 500, 502 and 504 on writes. A lost create response can leave
 # the domain in place, so a retry can conflict with its own first attempt.

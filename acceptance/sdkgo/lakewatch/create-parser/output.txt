@@ -1,38 +1,4 @@
 
->>> [CLI] lakewatch create-parser main logs audit 'fields: [action]' \
-  --description "Audit events"
-{
-  "catalog_name": "main",
-  "create_time": "[TIMESTAMP]",
-  "effective_catalog_name": "main",
-  "effective_schema_name": "logs",
-  "latest_version": 1,
-  "name": "parsers/[UUID][0]",
-  "parser_id": "[UUID][0]",
-  "parser_name": "audit",
-  "schema_name": "logs",
-  "spec": ""
-}
-
->>> [CLI] lakewatch create-parser --json '{
-  "catalog_name": "main",
-  "schema_name": "logs",
-  "parser_name": "access",
-  "spec": "fields: [path, user]"
-}'
-{
-  "catalog_name": "main",
-  "create_time": "[TIMESTAMP]",
-  "effective_catalog_name": "main",
-  "effective_schema_name": "logs",
-  "latest_version": 1,
-  "name": "parsers/[UUID][1]",
-  "parser_id": "[UUID][1]",
-  "parser_name": "access",
-  "schema_name": "logs",
-  "spec": ""
-}
-
 >>> musterr [CLI] lakewatch create-parser main logs audit 'fields: [user]'
 Error: audit already exists.
 

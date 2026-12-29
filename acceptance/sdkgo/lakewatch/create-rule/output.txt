@@ -90,3 +90,12 @@ Error: login already exists.
     "severity": "High"
   }
 }
+
+=== Missing fidelity
+
+>>> musterr [CLI] lakewatch create-rule --json "$(rule_body audit | jq 'del(.fidelity)')"
+Error: severity and fidelity are required.
+
+>>> print_requests.py //lakewatch &> out.missing-fidelity.[SDK].txt
+
+=== Suppression time with a decimal comma

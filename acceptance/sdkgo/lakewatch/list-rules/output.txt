@@ -1,28 +1,6 @@
 
 >>> [CLI] lakewatch list-rules main --schema-name security --page-size 1 \
-  --view RULE_VIEW_BASIC -o json
-[
-  {
-    "catalog_name": "main",
-    "fidelity": "",
-    "name": "rules/[UUID][0]",
-    "output": {},
-    "rule_id": "[UUID][0]",
-    "rule_name": "login",
-    "schema_name": "security",
-    "severity": ""
-  },
-  {
-    "catalog_name": "main",
-    "fidelity": "",
-    "name": "rules/[UUID][1]",
-    "output": {},
-    "rule_id": "[UUID][1]",
-    "rule_name": "export",
-    "schema_name": "security",
-    "severity": ""
-  }
-]
+  --view RULE_VIEW_BASIC -o json &> out.basic.[SDK].txt
 
 >>> [CLI] lakewatch list-rules main --filter 'rule_name = "login"'
 [
@@ -38,14 +16,14 @@
     "effective_catalog_name": "main",
     "effective_rule_name": "login",
     "effective_schema_name": "security",
-    "etag": "[UUID][2]",
+    "etag": "[UUID][0]",
     "fidelity": "FIDELITY_HIGH",
-    "name": "rules/[UUID][0]",
+    "name": "rules/[UUID][1]",
     "output": {
       "default_context": true,
       "summary": "Failed login"
     },
-    "rule_id": "[UUID][0]",
+    "rule_id": "[UUID][1]",
     "rule_name": "login",
     "schedule": {
       "at_least_every": "1h"

@@ -1,12 +1,15 @@
-trace $CLI lakewatch create-parser main logs audit 'fields: [action]' \
-  --description "Audit events"
+# KD-14: parser summaries omit spec.
+{
+  trace $CLI lakewatch create-parser main logs audit 'fields: [action]' \
+    --description "Audit events"
 
-trace $CLI lakewatch create-parser --json '{
-  "catalog_name": "main",
-  "schema_name": "logs",
-  "parser_name": "access",
-  "spec": "fields: [path, user]"
-}'
+  trace $CLI lakewatch create-parser --json '{
+    "catalog_name": "main",
+    "schema_name": "logs",
+    "parser_name": "access",
+    "spec": "fields: [path, user]"
+  }'
+} &> out.create.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 
 trace musterr $CLI lakewatch create-parser main logs audit 'fields: [user]'
 
