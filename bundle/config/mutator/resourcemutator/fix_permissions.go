@@ -114,13 +114,20 @@ func (p permission) value(f string) string {
 	return ""
 }
 
-// principal returns the principal in the form "<field>:<name>" ("" if there is none), the
-// field it is taken from, and the other principal fields that are set (the permission
-// ignores them).
+// principal returns an identity key in the form "<field>:<name>" ("" if there is none), the
+// declared field, and the other principal fields that are set (the permission ignores them).
+// A UUID user_name is keyed as service_principal_name, but its declared field stays user_name.
 func (p permission) principal() (principal, field string, ignored []string) {
 	field, ignored = choosePrincipal(p.value)
 	if field == "" {
 		return "", "", nil
+	}
+	user, sp := iamutil.NormalizePrincipal(p.userName, p.servicePrincipalName)
+	if user != "" {
+		return "user_name:" + user, field, ignored
+	}
+	if sp != "" {
+		return "service_principal_name:" + sp, field, ignored
 	}
 	return field + ":" + p.value(field), field, ignored
 }
@@ -210,8 +217,13 @@ func useMaximumLevel(permissions []permission) ([]permission, []int) {
 	var newPermissions []permission
 	var sources []int
 	for _, principal := range principals {
-		newPermissions = append(newPermissions, createPermissionFromPrincipal(principal, levelPerPrincipal[principal]))
-		sources = append(sources, maxIndex[principal])
+		index, level := maxIndex[principal], levelPerPrincipal[principal]
+		// Emit the winning declaration under its original field to retain its source location.
+		if user := permissions[index].userName; iamutil.IsServicePrincipalName(user) {
+			principal = "user_name:" + user
+		}
+		newPermissions = append(newPermissions, createPermissionFromPrincipal(principal, level))
+		sources = append(sources, index)
 	}
 
 	return newPermissions, sources

@@ -1195,7 +1195,7 @@ resources:
 
 func TestExtractChangesServicePrincipalUserName(t *testing.T) {
 	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
-	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
 resources:
   jobs:
     my_job:
@@ -1203,9 +1203,8 @@ resources:
         - level: CAN_VIEW
           user_name: aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee
 `))
-	require.NoError(t, err)
-	b := &bundle.Bundle{}
-	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return value, nil }))
+	require.NoError(t, diags.Error())
+	b := &bundle.Bundle{Config: *root}
 
 	for _, tc := range []struct {
 		name    string
