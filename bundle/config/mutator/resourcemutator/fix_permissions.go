@@ -118,8 +118,8 @@ func choosePrincipal(value func(field string) string) (field string, ignored []s
 	return field, ignored
 }
 
-// readPrincipal returns the principal of a permission entry as "<field>:<value>", the field
-// it is taken from, and the other principal fields that are set (the permission ignores them).
+// readPrincipal returns an identity key, the declared field, and ignored principal fields.
+// A UUID user_name is keyed as service_principal_name, but its declared field stays user_name.
 func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
 	value := func(f string) string {
 		s, _ := dyn.GetValue(v, f).AsString()
@@ -246,6 +246,7 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diag
 			principal = "user_name:" + user
 		}
 		permission := createPermissionFromPrincipal(principal, level)
+		// Keep the original so config-remote-sync can write back through its source location.
 		if reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
 			permission = original
 		}
