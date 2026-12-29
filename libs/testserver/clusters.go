@@ -3,8 +3,10 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
 
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -269,6 +271,20 @@ func (s *FakeWorkspace) ClustersStart(req Request) any {
 	s.Clusters[request.ClusterId] = cluster
 
 	return Response{}
+}
+
+// ClustersList lists two fixed clusters that tests look up by name, then the workspace's own.
+func (s *FakeWorkspace) ClustersList() compute.ListClustersResponse {
+	defer s.LockUnlock()()
+
+	clusters := []compute.ClusterDetails{
+		{ClusterName: "some-test-cluster", ClusterId: "4321"},
+		{ClusterName: "some-other-cluster", ClusterId: "9876"},
+	}
+	for _, id := range slices.Sorted(maps.Keys(s.Clusters)) {
+		clusters = append(clusters, s.Clusters[id])
+	}
+	return compute.ListClustersResponse{Clusters: clusters}
 }
 
 func (s *FakeWorkspace) ClustersPermanentDelete(req Request) any {

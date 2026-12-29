@@ -1,0 +1,160 @@
+package invariant
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// TestCloudSweepersCoverEveryResourceType checks that every resource type the engine can create
+// has a sweeper or a reason to skip it on cloud, so a new type can't run there unswept.
+func TestCloudSweepersCoverEveryResourceType(t *testing.T) {
+	for typ := range dresources.SupportedResources {
+		if strings.Contains(typ, ".") {
+			// Permissions and grants go with their resource.
+			continue
+		}
+		_, swept := cloudSweepers[typ]
+		_, skipped := CloudSkipped[typ]
+		assert.NotEqualf(t, swept, skipped, "%s needs a sweeper in cloudSweepers or a reason in CloudSkipped, not both", typ)
+	}
+	for typ := range CloudSkipped {
+		assert.Contains(t, dresources.SupportedResources, typ)
+	}
+	assert.ElementsMatch(t, slices.Collect(maps.Keys(cloudSweepers)), SweepOrder)
+}
+
+func TestSweepDeletesChildrenFirstAndRetries(t *testing.T) {
+	var deleted []string
+	refused := map[string]int{"app-inv1x": 2}
+	store := map[string][]SweptObject{
+		"apps":    {{ID: "app-inv1x", Name: "app-inv1x"}, {ID: "app-other", Name: "app-other"}},
+		"schemas": {{ID: "main.test-schema-inv1x", Name: "test-schema-inv1x"}},
+		"volumes": {{ID: "main.default.test-volume-inv1x", Name: "test-volume-inv1x"}},
+	}
+	withSweepers(t, store, refused, &deleted)
+
+	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"apps", "schemas", "volumes"}, Substr: "inv1x", DryRun: false, Wait: time.Minute, Poll: time.Millisecond, Logf: t.Logf})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"app-inv1x", "app-inv1x", "app-inv1x", "main.default.test-volume-inv1x", "main.test-schema-inv1x"}, deleted)
+	assert.Equal(t, map[string]int{"apps": 1, "schemas": 1, "volumes": 1, BundleFilesType: 0}, counts.Before)
+	assert.Equal(t, map[string]int{"apps": 0, "schemas": 0, "volumes": 0, BundleFilesType: 0}, counts.After)
+	assert.Empty(t, counts.Leftovers)
+	assert.Len(t, store["apps"], 1, "an app without the marker stays")
+}
+
+func TestSweepReportsLeftoversAfterTheWait(t *testing.T) {
+	var deleted []string
+	store := map[string][]SweptObject{"apps": {{ID: "app-inv1x", Name: "app-inv1x"}}}
+	withSweepers(t, store, map[string]int{"app-inv1x": 1 << 30}, &deleted)
+
+	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"apps"}, Substr: "inv1x", DryRun: false, Wait: 10 * time.Millisecond, Poll: time.Millisecond, Logf: t.Logf})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]SweptObject{"apps": {{ID: "app-inv1x", Name: "app-inv1x"}}}, counts.Leftovers)
+}
+
+func TestSweepDryRunDeletesNothing(t *testing.T) {
+	var deleted []string
+	store := map[string][]SweptObject{"apps": {{ID: "app-inv1x", Name: "app-inv1x"}}}
+	withSweepers(t, store, nil, &deleted)
+
+	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"apps"}, Substr: "inv1x", DryRun: true, Wait: time.Minute, Poll: time.Millisecond, Logf: t.Logf})
+	require.NoError(t, err)
+	assert.Empty(t, deleted)
+	assert.Len(t, counts.Leftovers["apps"], 1)
+}
+
+// withSweepers replaces the sweepers of the types in store, and of the bundle's files, with ones
+// over store for the test. A remove of an id in refused fails that many times first.
+func withSweepers(t *testing.T, store map[string][]SweptObject, refused map[string]int, deleted *[]string) {
+	saved := cloudSweepers
+	t.Cleanup(func() { cloudSweepers = saved })
+	cloudSweepers = maps.Clone(saved)
+	store[BundleFilesType] = nil
+	for typ := range store {
+		cloudSweepers[typ] = sweeper{
+			list: func(_ context.Context, _ SweepAPI, substr string) ([]SweptObject, error) {
+				var out []SweptObject
+				for _, o := range store[typ] {
+					if strings.Contains(o.Name, substr) {
+						out = append(out, o)
+					}
+				}
+				return out, nil
+			},
+			remove: func(_ context.Context, _ SweepAPI, o SweptObject) error {
+				*deleted = append(*deleted, o.ID)
+				if refused[o.ID] > 0 {
+					refused[o.ID]--
+					return assert.AnError
+				}
+				store[typ] = slices.DeleteFunc(store[typ], func(x SweptObject) bool { return x.ID == o.ID })
+				return nil
+			},
+		}
+	}
+}
+
+func TestSweepDeletesLaterTypesAfterTheDeadline(t *testing.T) {
+	var deleted []string
+	store := map[string][]SweptObject{
+		"apps":    {{ID: "app-inv1x", Name: "app-inv1x"}},
+		"schemas": {{ID: "main.test-schema-inv1x", Name: "test-schema-inv1x"}},
+	}
+	// The app is never deleted, and uses up the wait.
+	withSweepers(t, store, map[string]int{"app-inv1x": 1 << 30}, &deleted)
+
+	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"apps", "schemas"}, Substr: "inv1x", DryRun: false, Wait: 5 * time.Millisecond, Poll: time.Millisecond, Logf: t.Logf})
+	require.NoError(t, err)
+	assert.Contains(t, deleted, "main.test-schema-inv1x")
+	assert.Equal(t, 0, counts.After["schemas"])
+	assert.Len(t, counts.Leftovers["apps"], 1)
+}
+
+func TestSweepGoesOnAfterAListFails(t *testing.T) {
+	var deleted []string
+	store := map[string][]SweptObject{
+		"models":  nil,
+		"schemas": {{ID: "main.test-schema-inv1x", Name: "test-schema-inv1x"}},
+	}
+	withSweepers(t, store, nil, &deleted)
+	cloudSweepers["models"] = sweeper{list: func(context.Context, SweepAPI, string) ([]SweptObject, error) { return nil, assert.AnError }}
+
+	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"models", "schemas"}, Substr: "inv1x", DryRun: false, Wait: time.Minute, Poll: time.Millisecond, Logf: t.Logf})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, []string{"main.test-schema-inv1x"}, deleted)
+	assert.Equal(t, 0, counts.After["schemas"])
+}
+
+func TestSweepWaitsForADeleteThatFinishesLater(t *testing.T) {
+	// The app is gone a moment after its delete, as a cloud app is.
+	var deletedAt time.Time
+	saved := cloudSweepers
+	t.Cleanup(func() { cloudSweepers = saved })
+	cloudSweepers = maps.Clone(saved)
+	cloudSweepers[BundleFilesType] = sweeper{list: func(context.Context, SweepAPI, string) ([]SweptObject, error) { return nil, nil }}
+	cloudSweepers["apps"] = sweeper{
+		list: func(context.Context, SweepAPI, string) ([]SweptObject, error) {
+			if !deletedAt.IsZero() && time.Since(deletedAt) > 5*time.Millisecond {
+				return nil, nil
+			}
+			return []SweptObject{{ID: "app-inv1x", Name: "app-inv1x"}}, nil
+		},
+		remove: func(context.Context, SweepAPI, SweptObject) error {
+			deletedAt = time.Now()
+			return nil
+		},
+	}
+
+	// No wait at all: the one round of deletes still waits before it lists again.
+	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"apps"}, Substr: "inv1x", DryRun: false, Wait: 0, Poll: 20 * time.Millisecond, Logf: t.Logf})
+	require.NoError(t, err)
+	assert.Empty(t, counts.Leftovers)
+}

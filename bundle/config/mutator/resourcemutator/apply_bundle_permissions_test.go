@@ -228,6 +228,20 @@ func TestResourcePermissionsOverrideRoot(t *testing.T) {
 	require.Contains(t, b.Config.Resources.Jobs["job_2"].Permissions, resources.JobPermission{Level: "CAN_VIEW", GroupName: "TestGroup"})
 }
 
+func TestResourcePermissionsOverrideRootServicePrincipalUserName(t *testing.T) {
+	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	b := &bundle.Bundle{Config: config.Root{
+		Permissions: []resources.Permission{{Level: permissions.CAN_MANAGE, UserName: principal}},
+		Resources: config.Resources{Jobs: map[string]*resources.Job{
+			"job": {Permissions: []resources.JobPermission{{Level: "CAN_VIEW", ServicePrincipalName: principal}}},
+		}},
+	}}
+
+	diags := bundle.Apply(t.Context(), b, ApplyBundlePermissions())
+	require.Empty(t, diags)
+	assert.Equal(t, []resources.JobPermission{{Level: "CAN_VIEW", ServicePrincipalName: principal}}, b.Config.Resources.Jobs["job"].Permissions)
+}
+
 func TestResourcePermissionsOverrideDefaultsWithoutWarning(t *testing.T) {
 	for resourceType, lm := range levelsMap {
 		for _, resourceLayer := range []string{"root", "target"} {

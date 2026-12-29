@@ -1236,7 +1236,8 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 // A leading "/" is an env.yaml path: it is passed through verbatim after checking that the
 // file exists. Its CPU/GPU type can't be determined, so it isn't checked against the
 // accelerator. A "workspace-base-environments/" prefix is a resource ID and is passed through
-// verbatim after fetching it. Anything else is treated as a display name and resolved to its
+// verbatim after finding it in the workspace base environments listing, which, unlike Get,
+// includes system environments. Anything else is treated as a display name and resolved to its
 // resource ID via the workspace base environments listing. For resource IDs and display
 // names, the environment's CPU/GPU type must match whether an accelerator is requested.
 func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceClient, input, accelerator string) (string, error) {
@@ -1247,23 +1248,24 @@ func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceCli
 		return input, nil
 	}
 
-	if strings.HasPrefix(input, "workspace-base-environments/") {
-		env, err := client.Environments.GetWorkspaceBaseEnvironment(ctx, environments.GetWorkspaceBaseEnvironmentRequest{Name: input})
-		if errors.Is(err, apierr.ErrNotFound) {
-			return "", fmt.Errorf("no workspace base environment found with ID %q", input)
-		}
-		if err != nil {
-			return "", fmt.Errorf("failed to get workspace base environment %q: %w", input, err)
-		}
-		if err := checkBaseEnvironmentType(input, env.BaseEnvironmentType, accelerator); err != nil {
-			return "", err
-		}
-		return input, nil
-	}
-
 	envs, err := client.Environments.ListWorkspaceBaseEnvironmentsAll(ctx, environments.ListWorkspaceBaseEnvironmentsRequest{})
 	if err != nil {
 		return "", fmt.Errorf("failed to list workspace base environments: %w", err)
+	}
+
+	if strings.HasPrefix(input, "workspace-base-environments/") {
+		i := slices.IndexFunc(envs, func(e environments.WorkspaceBaseEnvironment) bool { return e.Name == input })
+		if i < 0 {
+			ids := make([]string, 0, len(envs))
+			for _, e := range envs {
+				ids = append(ids, e.Name)
+			}
+			return "", noBaseEnvironmentError("ID", input, ids)
+		}
+		if err := checkBaseEnvironmentType(input, envs[i].BaseEnvironmentType, accelerator); err != nil {
+			return "", err
+		}
+		return input, nil
 	}
 
 	var matches []environments.WorkspaceBaseEnvironment
@@ -1274,16 +1276,11 @@ func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceCli
 	}
 	switch len(matches) {
 	case 0:
-		if len(envs) == 0 {
-			return "", fmt.Errorf("no workspace base environment found with display name %q; the workspace has no base environments", input)
-		}
-		quoted := make([]string, 0, len(envs))
+		names := make([]string, 0, len(envs))
 		for _, e := range envs {
-			quoted = append(quoted, strconv.Quote(e.DisplayName))
+			names = append(names, e.DisplayName)
 		}
-		slices.Sort(quoted)
-		quoted = slices.Compact(quoted)
-		return "", fmt.Errorf("no workspace base environment found with display name %q; available display names: %s", input, strings.Join(quoted, ", "))
+		return "", noBaseEnvironmentError("display name", input, names)
 	case 1:
 		if err := checkBaseEnvironmentType(input, matches[0].BaseEnvironmentType, accelerator); err != nil {
 			return "", err
@@ -1292,6 +1289,21 @@ func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceCli
 	default:
 		return "", fmt.Errorf("multiple workspace base environments found with display name %q", input)
 	}
+}
+
+// noBaseEnvironmentError reports that no workspace base environment has the given kind of
+// identifier ("ID" or "display name") equal to input, listing the available values of that kind.
+func noBaseEnvironmentError(kind, input string, available []string) error {
+	if len(available) == 0 {
+		return fmt.Errorf("no workspace base environment found with %s %q; the workspace has no base environments", kind, input)
+	}
+	quoted := make([]string, 0, len(available))
+	for _, a := range available {
+		quoted = append(quoted, strconv.Quote(a))
+	}
+	slices.Sort(quoted)
+	quoted = slices.Compact(quoted)
+	return fmt.Errorf("no workspace base environment found with %s %q; available %ss: %s", kind, input, kind, strings.Join(quoted, ", "))
 }
 
 // checkBaseEnvironmentPath checks that the env.yaml file at path exists. Paths under
