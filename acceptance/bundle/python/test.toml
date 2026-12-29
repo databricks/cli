@@ -16,5 +16,6 @@ EnvRepl.PYDAB_VERSION = false
 
 # Root test.toml sets PYTHONDONTWRITEBYTECODE, so each Python start compiles the bundles library
 # from source. Have uv compile it once, when it creates the environment these tests share. uv reuses
-# that environment whatever this setting says, so every test that uses the same wheel sets it too.
+# that environment whatever this setting says, so every test that runs `uv run --with` this wheel
+# sets it too.
 Env.UV_COMPILE_BYTECODE = "1"
