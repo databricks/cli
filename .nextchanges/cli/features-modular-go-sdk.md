@@ -1,0 +1,1 @@
+* Support the modular Go SDK in `data-classification`, `feature-engineering` and `feature-store` with `DATABRICKS_CLI_GO_SDK=modular` (experimental). The classic SDK remains the default and always handles `update-*` commands in these groups and `feature-engineering cancel-operation`. ([#9408](https://github.com/databricks/cli/pull/9408))

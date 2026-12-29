@@ -1,0 +1,1 @@
+Error: CatalogConfig.SelectedSchemas: multiple oneof members set
