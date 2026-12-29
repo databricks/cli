@@ -94,7 +94,7 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 //   - A deploy killed while waiting for a bound resource to settle leaves it untracked, and so does
 //     a refusal of what is in fact ours; 'bundle deployment bind' takes it.
 //   - A create rejected without having applied, or refused, drops a state entry at the name (see
-//     dropStaleName); one that may have applied keeps it.
+//     dropStaleName); one that may have applied keeps it, and so does a resource with an internal ID.
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
 	var newID string
 	var remoteState any
@@ -411,7 +411,9 @@ func (d *DeploymentUnit) notTaken(ctx context.Context, db *dstate.DeploymentStat
 // the bundle's after all: one the plan found missing by a temporary 404, or one renamed back.
 func (d *DeploymentUnit) dropStaleName(ctx context.Context, db *dstate.DeploymentState, newState any, createErr error) error {
 	id := db.GetResourceID(d.ResourceKey)
-	if d.Adapter.ResourceConfig().NameField == "" || id == "" || id != d.Adapter.Name(newState) {
+	// With an internal ID, the entry tells ours from what holds the name (see internal_id_field):
+	// the plan neither updates nor deletes another object there, and finds ours if it moved.
+	if d.Adapter.ResourceConfig().NameField == "" || d.Adapter.HasInternalID() || id == "" || id != d.Adapter.Name(newState) {
 		return createErr
 	}
 	if err := db.DeleteState(ctx, d.ResourceKey, false); err != nil {

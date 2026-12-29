@@ -158,6 +158,8 @@ func TestCreateRecoversByBinding(t *testing.T) {
 		zeroCap bool
 		// staleID records the resource at its name before the deploy, as for one the plan found missing.
 		staleID bool
+		// noUser leaves the deploying identity unknown.
+		noUser bool
 
 		wantErr     string
 		wantCreates int
@@ -198,6 +200,16 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			size:        2,
 			wantErr:     "foo exists but was created by other, not by the deploying identity me",
 			staleID:     true,
+			wantCreates: 1,
+		},
+		{
+			// An empty creator would match an empty identity: the resource can't be told from another's.
+			name:        "keeps the create's error when the deploying identity is not known",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			noUser:      true,
+			wantErr:     "gateway timeout",
 			wantCreates: 1,
 		},
 		{
@@ -404,7 +416,9 @@ func TestCreateRecoversByBinding(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-			ctx = dresources.WithCurrentUser(ctx, "me")
+			if !tt.noUser {
+				ctx = dresources.WithCurrentUser(ctx, "me")
+			}
 			r := &recoverBoundResource{backend: map[string]*recoverBoundRemote{}, steps: tt.steps}
 			if tt.stored != nil {
 				r.backend["foo"] = tt.stored
@@ -413,6 +427,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			require.NoError(t, err)
 			cfg := *adapter.ResourceConfig()
 			cfg.NameField = "name"
+			cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
 			cfg.CreateTimeField = "created_at"
 			cfg.CreatorField = "created_by"
 			cfg.SettleTimeout = tt.settleTimeout
@@ -476,6 +491,7 @@ func TestCreateBacksOffAfterTheLookupWaitedForADeletion(t *testing.T) {
 		require.NoError(t, err)
 		cfg := *adapter.ResourceConfig()
 		cfg.NameField = "name"
+		cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
 		cfg.CreateTimeField = "created_at"
 		adapter, err = adapter.WithResourceConfig(&cfg)
 		require.NoError(t, err)

@@ -140,7 +140,16 @@ func TestWithResourceConfig(t *testing.T) {
 	cfg = *jobs.ResourceConfig()
 	cfg.NameField = "name"
 	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "name_field name must be the one field in provided_id_fields or updatable_id_fields")
+	namePattern, err := structpath.ParsePattern("name")
 	require.NoError(t, err)
+	cfg.ProvidedIDFields = []FieldRule{{Field: namePattern, Reason: "id_field"}}
+	_, err = jobs.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	// With a parent, the name only composes the ID, and IDFromState composes it.
+	cfg.ParentIDFields = []FieldRule{{Field: namePattern, Reason: "parent"}}
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "name_field name with parent_id_fields requires IDFromState, which composes the ID")
 
 	catalogAdapter, err := NewAdapter(SupportedResources["catalogs"], "catalogs", nil)
 	require.NoError(t, err)
