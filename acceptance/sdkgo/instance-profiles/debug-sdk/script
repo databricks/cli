@@ -1,0 +1,5 @@
+# KD-17 records which SDK the command selected.
+title "the SDK that --debug logs"
+$CLI instance-profiles add arn:aws:iam::123456789012:instance-profile/first --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for instance-profiles commands' \
+        > out.log.$DATABRICKS_CLI_GO_SDK.txt

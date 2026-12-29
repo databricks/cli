@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	clusterlibraries "github.com/databricks/sdk-go/clusterlibraries/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -52,10 +54,10 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newAllClusterStatuses())
+	cmd.AddCommand(newAllClusterStatuses(ctx))
 	cmd.AddCommand(newClusterStatus())
-	cmd.AddCommand(newInstall())
-	cmd.AddCommand(newUninstall())
+	cmd.AddCommand(newInstall(ctx))
+	cmd.AddCommand(newUninstall(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -71,7 +73,19 @@ var allClusterStatusesOverrides []func(
 	*cobra.Command,
 )
 
-func newAllClusterStatuses() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var allClusterStatusesModularOverrides []func(
+	*cobra.Command,
+	*clusterlibraries.ListAllClusterLibraryStatusesRequest,
+)
+
+func newAllClusterStatuses(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "libraries", newAllClusterStatusesLegacy, newAllClusterStatusesModular)
+}
+
+func newAllClusterStatusesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 	// Registered for all paginated methods. Validated at call time in the
 	// method-call template. Paginated list methods never have Wait or LRO
@@ -124,6 +138,73 @@ func newAllClusterStatuses() *cobra.Command {
 	return cmd
 }
 
+func newAllClusterStatusesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var allClusterStatusesReq clusterlibraries.ListAllClusterLibraryStatusesRequest
+	var allClusterStatusesLimit int
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&allClusterStatusesLimit, "limit", 0, `Maximum number of results to return.`)
+
+	cmd.Use = "all-cluster-statuses"
+	cmd.Short = `Get all statuses.`
+	cmd.Long = `Get all statuses.
+
+  Get the status of all libraries on all clusters in the workspace. A status is
+  returned for all libraries installed on each cluster via the API or the
+  libraries UI. If the workspace has more library statuses than the response
+  limit allows, the request fails; call the per-cluster status method for each
+  cluster instead.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, clusterlibraries.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if allClusterStatusesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", allClusterStatusesLimit)
+		}
+		if allClusterStatusesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, allClusterStatusesLimit)
+		}
+		// Fetch on the first pull so the pager can show its spinner during the request.
+		items := func(
+			yield func(*clusterlibraries.ClusterLibraryStatuses, error) bool,
+		) {
+			response, err := c.AllClusterStatuses(
+				sdkgo.WithPaginationUserAgent(ctx), allClusterStatusesReq,
+			)
+			page := sdkgo.Page(response, err, func(
+				r *clusterlibraries.ListAllClusterLibraryStatusesResponse,
+			) []clusterlibraries.ClusterLibraryStatuses {
+				return r.Statuses
+			})
+			page(yield)
+		}
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range allClusterStatusesModularOverrides {
+		fn(cmd, &allClusterStatusesReq)
+	}
+
+	return cmd
+}
+
 // start cluster-status command
 
 // Slice with functions to override default command behavior.
@@ -131,6 +212,14 @@ func newAllClusterStatuses() *cobra.Command {
 var clusterStatusOverrides []func(
 	*cobra.Command,
 	*compute.ClusterStatus,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var clusterStatusModularOverrides []func(
+	*cobra.Command,
+	*clusterlibraries.ClusterStatusRequest,
 )
 
 func newClusterStatus() *cobra.Command {
@@ -210,7 +299,19 @@ var installOverrides []func(
 	*compute.InstallLibraries,
 )
 
-func newInstall() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var installModularOverrides []func(
+	*cobra.Command,
+	*clusterlibraries.InstallLibrariesRequest,
+)
+
+func newInstall(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "libraries", newInstallLegacy, newInstallModular)
+}
+
+func newInstallLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var installReq compute.InstallLibraries
@@ -268,6 +369,72 @@ func newInstall() *cobra.Command {
 	return cmd
 }
 
+func newInstallModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var installReq clusterlibraries.InstallLibrariesRequest
+	var installJson flags.JsonFlag
+
+	cmd.Flags().Var(&installJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "install"
+	cmd.Short = `Add a library.`
+	cmd.Long = `Add a library.
+
+  Add libraries to install on a cluster. The installation is asynchronous; it
+  happens in the background after the completion of this request.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, clusterlibraries.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&installJson, &installReq, &climodMapping, "clusterlibraries/v2.InstallLibrariesRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if installReq.ClusterId == nil {
+			installReq.ClusterId = new(string)
+		}
+
+		_, err = c.InstallLibraries(ctx, installReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range installModularOverrides {
+		fn(cmd, &installReq)
+	}
+
+	return cmd
+}
+
 // start uninstall command
 
 // Slice with functions to override default command behavior.
@@ -277,7 +444,19 @@ var uninstallOverrides []func(
 	*compute.UninstallLibraries,
 )
 
-func newUninstall() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var uninstallModularOverrides []func(
+	*cobra.Command,
+	*clusterlibraries.UninstallLibrariesRequest,
+)
+
+func newUninstall(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "libraries", newUninstallLegacy, newUninstallModular)
+}
+
+func newUninstallLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var uninstallReq compute.UninstallLibraries
@@ -330,6 +509,73 @@ func newUninstall() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range uninstallOverrides {
+		fn(cmd, &uninstallReq)
+	}
+
+	return cmd
+}
+
+func newUninstallModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var uninstallReq clusterlibraries.UninstallLibrariesRequest
+	var uninstallJson flags.JsonFlag
+
+	cmd.Flags().Var(&uninstallJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "uninstall"
+	cmd.Short = `Uninstall libraries.`
+	cmd.Long = `Uninstall libraries.
+
+  Set libraries to uninstall from a cluster. The libraries won't be uninstalled
+  until the cluster is restarted. A request to uninstall a library that is not
+  currently installed is ignored.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, clusterlibraries.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&uninstallJson, &uninstallReq, &climodMapping, "clusterlibraries/v2.UninstallLibrariesRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if uninstallReq.ClusterId == nil {
+			uninstallReq.ClusterId = new(string)
+		}
+
+		_, err = c.UninstallLibraries(ctx, uninstallReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range uninstallModularOverrides {
 		fn(cmd, &uninstallReq)
 	}
 
