@@ -2076,6 +2076,11 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 		}
 	}
 
+	// Reference paths use slice indices, so collapse ACLs only once none remain.
+	if state, ok := sv.Value.(*dresources.SecretScopeAclsState); ok && len(sv.Refs) == 0 {
+		resolved = state.CollapsePermissions() || resolved
+	}
+
 	// Sync resolved values back to StructVarJSON for serialization
 	if resolved {
 		if err := sv.SyncToJSON(entry.NewState); err != nil {

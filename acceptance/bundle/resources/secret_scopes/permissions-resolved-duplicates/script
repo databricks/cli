@@ -1,0 +1,31 @@
+envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve -qq
+    rm -f out.requests.txt
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy -qq
+app_sp=$($CLI apps get "$UNIQUE_NAME" | jq -r .service_principal_client_id)
+add_repl "$app_sp" APP_SP_CLIENT_ID
+update_file.py databricks.yml APP_PRINCIPAL "$app_sp"
+update_file.py databricks.yml '#ADD_SCOPES#' ''
+
+title "Deploy duplicate ACLs"
+trace $CLI bundle plan
+$CLI bundle plan -o json > .databricks/plan.json
+trace $CLI bundle deploy -qq $(readplanarg .databricks/plan.json)
+new_app_sp=$($CLI apps get "new-$UNIQUE_NAME" | jq -r .service_principal_client_id)
+add_repl "$new_app_sp" NEW_APP_SP_CLIENT_ID
+trace print_requests.py //secrets/acls/ --sort
+
+for scope in low-first high-first different-types new-app; do
+    title "$scope ACLs"
+    trace $CLI secrets list-acls "$scope-$UNIQUE_NAME" | jq -c '.[]' | sort
+done
+
+title "Plan and deploy again"
+trace $CLI bundle plan
+trace $CLI bundle deploy -qq
+trace print_requests.py //secrets/acls/ --sort

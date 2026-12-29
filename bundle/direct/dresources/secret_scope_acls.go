@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -29,6 +30,25 @@ func (*ResourceSecretScopeAcls) New(client *databricks.WorkspaceClient) *Resourc
 
 func (*ResourceSecretScopeAcls) PrepareState(s *SecretScopeAclsState) *SecretScopeAclsState {
 	return s
+}
+
+// Collapse duplicates only after references are resolved, so slice indices in the reference map remain valid.
+func (s *SecretScopeAclsState) CollapsePermissions() bool {
+	levels := resources.SecretScopePermissionLevel("").Values()
+	indices := make(map[string]int, len(s.Acls))
+	acls := s.Acls[:0]
+	for _, acl := range s.Acls {
+		index, exists := indices[acl.Principal]
+		if !exists {
+			indices[acl.Principal] = len(acls)
+			acls = append(acls, acl)
+		} else if slices.Index(levels, resources.SecretScopePermissionLevel(acl.Permission)) > slices.Index(levels, resources.SecretScopePermissionLevel(acls[index].Permission)) {
+			acls[index] = acl
+		}
+	}
+	changed := len(acls) != len(s.Acls)
+	s.Acls = acls
+	return changed
 }
 
 func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.SecretScopePermission, resourceKey string) (*structvar.StructVar, error) {

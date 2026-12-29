@@ -1,0 +1,92 @@
+
+>>> [CLI] bundle deploy -qq
+
+=== Deploy duplicate ACLs
+
+>>> [CLI] bundle plan
+create apps.newapp
+create secret_scopes.different_types
+create secret_scopes.different_types.permissions
+create secret_scopes.high_first
+create secret_scopes.high_first.permissions
+create secret_scopes.low_first
+create secret_scopes.low_first.permissions
+create secret_scopes.new_app
+create secret_scopes.new_app.permissions
+
+Plan: 9 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy -qq $(readplanarg .databricks/plan.json)
+
+>>> print_requests.py //secrets/acls/ --sort
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/acls/put",
+  "body": {
+    "permission": "MANAGE",
+    "principal": "[NEW_APP_SP_CLIENT_ID]",
+    "scope": "new-app-[UNIQUE_NAME]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/acls/put",
+  "body": {
+    "permission": "WRITE",
+    "principal": "[APP_SP_CLIENT_ID]",
+    "scope": "different-types-[UNIQUE_NAME]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/acls/put",
+  "body": {
+    "permission": "WRITE",
+    "principal": "[APP_SP_CLIENT_ID]",
+    "scope": "high-first-[UNIQUE_NAME]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/acls/put",
+  "body": {
+    "permission": "WRITE",
+    "principal": "[APP_SP_CLIENT_ID]",
+    "scope": "low-first-[UNIQUE_NAME]"
+  }
+}
+
+=== low-first ACLs
+
+>>> [CLI] secrets list-acls "low-first-[UNIQUE_NAME]" | jq -c '.[]' | sort
+{"permission":"MANAGE","principal":"[USERNAME]"}
+{"permission":"WRITE","principal":"[APP_SP_CLIENT_ID]"}
+
+=== high-first ACLs
+
+>>> [CLI] secrets list-acls "high-first-[UNIQUE_NAME]" | jq -c '.[]' | sort
+{"permission":"MANAGE","principal":"[USERNAME]"}
+{"permission":"WRITE","principal":"[APP_SP_CLIENT_ID]"}
+
+=== different-types ACLs
+
+>>> [CLI] secrets list-acls "different-types-[UNIQUE_NAME]" | jq -c '.[]' | sort
+{"permission":"MANAGE","principal":"[USERNAME]"}
+{"permission":"WRITE","principal":"[APP_SP_CLIENT_ID]"}
+
+=== new-app ACLs
+
+>>> [CLI] secrets list-acls "new-app-[UNIQUE_NAME]" | jq -c '.[]' | sort
+{"permission":"MANAGE","principal":"[NEW_APP_SP_CLIENT_ID]"}
+{"permission":"MANAGE","principal":"[USERNAME]"}
+
+=== Plan and deploy again
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 10 unchanged
+
+>>> [CLI] bundle deploy -qq
+
+>>> print_requests.py //secrets/acls/ --sort
+
+>>> [CLI] bundle destroy --auto-approve -qq

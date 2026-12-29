@@ -1,0 +1,7 @@
+EnvMatrix.READPLAN = ["", "1"]
+Cloud = false
+RecordRequests = true
+
+[[Repls]]
+Old = ' --plan .databricks/plan.json'
+New = ''
