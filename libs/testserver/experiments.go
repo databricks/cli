@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -333,22 +334,18 @@ func searchExperiments(req Request, body ml.SearchExperiments) Response {
 		return apiError(400, "INVALID_PARAMETER_VALUE",
 			"Custom experiment ordering is unsupported by the test server.")
 	}
-	var name string
+	match := func(string) bool { return true }
 	if body.Filter != "" {
-		field, value, ok := strings.Cut(body.Filter, "=")
-		value = strings.TrimSpace(value)
-		if !ok || strings.TrimSpace(field) != "name" || len(value) < 2 ||
-			value[0] != '\'' || value[len(value)-1] != '\'' {
+		var ok bool
+		if match, ok = experimentNameFilter(body.Filter); !ok {
 			return apiError(400, "INVALID_PARAMETER_VALUE",
-				"Only name equality is supported by the test server.")
+				"Only name equality and name LIKE are supported by the test server.")
 		}
-		name = strings.ReplaceAll(value[1:len(value)-1], "''", "'")
 	}
 	var items []ml.Experiment
 	for _, entry := range req.Workspace.Experiments {
 		exp := entry.Experiment
-		if matchesMLflowView(exp.LifecycleStage, body.ViewType) &&
-			(body.Filter == "" || exp.Name == name) {
+		if matchesMLflowView(exp.LifecycleStage, body.ViewType) && match(exp.Name) {
 			items = append(items, *exp)
 		}
 	}
@@ -364,4 +361,38 @@ func searchExperiments(req Request, body ml.SearchExperiments) Response {
 	return Response{Body: ml.SearchExperimentsResponse{
 		Experiments: page, NextPageToken: token,
 	}}
+}
+
+// experimentNameFilter parses a search filter on the name, name = 'x' or name LIKE 'x%' with the
+// SQL wildcards % and _, into a match.
+func experimentNameFilter(filter string) (func(string) bool, bool) {
+	field, op, value := "", "", ""
+	if f, v, ok := strings.Cut(filter, "="); ok {
+		field, op, value = f, "=", v
+	} else if f, v, ok := strings.Cut(filter, " LIKE "); ok {
+		field, op, value = f, "LIKE", v
+	}
+	value = strings.TrimSpace(value)
+	if strings.TrimSpace(field) != "name" || len(value) < 2 || value[0] != '\'' || value[len(value)-1] != '\'' {
+		return nil, false
+	}
+	value = strings.ReplaceAll(value[1:len(value)-1], "''", "'")
+	if op == "=" {
+		return func(name string) bool { return name == value }, true
+	}
+	var pattern strings.Builder
+	pattern.WriteString("^")
+	for _, r := range value {
+		switch r {
+		case '%':
+			pattern.WriteString(".*")
+		case '_':
+			pattern.WriteString(".")
+		default:
+			pattern.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	pattern.WriteString("$")
+	re := regexp.MustCompile(pattern.String())
+	return re.MatchString, true
 }
