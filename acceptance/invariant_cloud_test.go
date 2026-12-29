@@ -104,15 +104,15 @@ func startCloudBatch(t *testing.T, marker string) {
 	// The record names this batch even when the batch stops before it starts, not the batch
 	// before it.
 	record := cloudBatchRecord{Marker: marker, Preflight: map[string]int{}}
-	api, err := newSDKSweepAPI()
-	if err != nil {
-		failCloudBatch(t, &record, "PREFLIGHT: workspace client: %s", err)
-	}
 	dryRun, err := invariant.CloudDryRun(ctx)
 	if err != nil {
 		failCloudBatch(t, &record, "PREFLIGHT: %s", err)
 	}
 	record.DryRun = dryRun
+	api, err := newSDKSweepAPI()
+	if err != nil {
+		failCloudBatch(t, &record, "PREFLIGHT: workspace client: %s", err)
+	}
 	for _, typ := range slices.Sorted(maps.Keys(limitedTypes)) {
 		n, err := invariant.CountLimited(ctx, api, typ)
 		if err != nil {
