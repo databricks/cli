@@ -1,0 +1,29 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
+
+=== The job still exists
+
+>>> [CLI] jobs get "[FOO_ID]" | jq '.settings.name'
+"test-job-[UNIQUE_NAME]"
+
+=== Destroy deletes the job once root_path exists
+
+>>> [CLI] workspace mkdirs "//Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default"
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+>>> [CLI] workspace delete "//Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]" --recursive
