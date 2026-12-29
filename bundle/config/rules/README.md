@@ -48,6 +48,9 @@ message that names the field by its last key (the diagnostic's path gives the re
 - `//spec:unresolved <path>`: a warning when the field holds a `${...}` as written: it is read
   before the variables are resolved. For a field the SDK reads from an environment variable,
   the message names the variable.
+- `//spec:merge <list> <key> [sorted|lowercase]`: the elements of the list with the same key are
+  merged into one (the definitions of several files); `sorted` orders the list by key, `lowercase`
+  compares keys in lowercase. It writes the list, so the rules on its elements run after it.
 - `//spec:noref <path> <message>`: a warning with that message when the field holds a `${...}`
   as written.
 

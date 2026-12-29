@@ -8,11 +8,13 @@ package rules
 
 import (
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // placeAt gives the diagnostics of a check on path p the path and the locations they don't set:
@@ -83,6 +85,62 @@ func (value[T]) start() {}
 func (v value[T]) get() (T, error) { return v.v, nil }
 
 func val[T any](v T) value[T] { return value[T]{v} }
+
+// mergeByKey merges the elements of the list at path that have the same key (see
+// [config.Root.MergeElementsByKey]), unless that changes nothing: the list is not a reference, and
+// the keys of its elements (key) are set, distinct and, when sorted, in order. The merge reads the
+// whole configuration, so it is skipped when it would not change it.
+func mergeByKey[T any](r *config.Root, path *structpath.PathNode, elems []T, key func(T) string, keyField string, keyFn func(structvar.View) string, sorted bool) error {
+	if !r.IsReferenceAt(path) {
+		keys := make([]string, 0, len(elems))
+		for _, e := range elems {
+			if k := key(e); k != "" && !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
+		}
+		if len(keys) == len(elems) && (!sorted || slices.IsSorted(keys)) {
+			return nil
+		}
+	}
+	return r.MergeElementsByKey(path, keyField, keyFn, sorted)
+}
+
+// stringKey is the key of a list element: its field, a string (absent is the empty string).
+func stringKey(field string) func(structvar.View) string {
+	return func(v structvar.View) string {
+		switch v.Kind() {
+		case structvar.KindInvalid, structvar.KindNil:
+			return ""
+		case structvar.KindString:
+			s, _ := v.AsString()
+			return s
+		default:
+			panic(field + " must be a string")
+		}
+	}
+}
+
+// lowercaseKey is a key compared in lowercase; an absent one is "default" (a pipeline cluster's
+// label).
+func lowercaseKey(v structvar.View) string {
+	switch v.Kind() {
+	case structvar.KindInvalid, structvar.KindNil:
+		return "default"
+	case structvar.KindString:
+		s, _ := v.AsString()
+		return strings.ToLower(s)
+	default:
+		panic("label must be a string")
+	}
+}
+
+// lowercaseOnly is a key that merging leaves as it is: one that is lowercase already.
+func lowercaseOnly(key string) string {
+	if key != strings.ToLower(key) {
+		return ""
+	}
+	return key
+}
 
 // forceSend records in fields (an SDK struct's ForceSendFields) whether the field name is set, so
 // that a zero it holds is sent or not.

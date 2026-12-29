@@ -45,6 +45,10 @@ import (
 // The check of bundle.engine alone, for the commands that skip initialize.
 //spec:entry Engine checkEngine, checkTerraformEngineRemoved, checkEngineFromEnv
 
+// The merges of the lists by key alone, for the code that reloads a configuration without
+// initializing it.
+//spec:entry Merges resources.jobs.*.job_clusters, resources.jobs.*.parameters, resources.jobs.*.tasks, resources.pipelines.*.clusters
+
 // The sync settings alone, for the tests that load a bundle without initializing it.
 //spec:entry Sync sync.paths, sync.include, sync.exclude, SyncRoot, SyncRootPath
 

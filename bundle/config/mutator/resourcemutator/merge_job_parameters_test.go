@@ -3,7 +3,7 @@ package resourcemutator_test
 import (
 	"testing"
 
-	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/rules"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -40,7 +40,7 @@ func TestMergeJobParameters(t *testing.T) {
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), b, resourcemutator.MergeJobParameters())
+	diags := bundle.Apply(t.Context(), b, bundle.RulesStep("rules.Merges", rules.Merges))
 	assert.NoError(t, diags.Error())
 
 	j := b.Config.Resources.Jobs["foo"]
@@ -74,7 +74,7 @@ func TestMergeJobParametersWithNilKey(t *testing.T) {
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), b, resourcemutator.MergeJobParameters())
+	diags := bundle.Apply(t.Context(), b, bundle.RulesStep("rules.Merges", rules.Merges))
 	assert.NoError(t, diags.Error())
 	assert.Len(t, b.Config.Resources.Jobs["foo"].Parameters, 1)
 }

@@ -60,6 +60,8 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		ctx,
 		b,
 
+		validate.SingleNodeCluster(),
+
 		// Record on_value_change expressions before variable resolution replaces them.
 		mutator.SnapshotJobRunValueTriggers(),
 
@@ -77,29 +79,6 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Reads (typed): resources.materialization_sets.*.materialized_features
 		// Rejects a set listing two materialized features with the same member key
 		NormalizeMaterializationSetMaterializedFeatureMembers(),
-
-		// Reads (dynamic): resources.jobs.*.job_clusters (reads job clusters to merge)
-		// Updates (dynamic): resources.jobs.*.job_clusters (merges job clusters with the same job_cluster_key)
-		MergeJobClusters(),
-
-		// Reads (dynamic): resources.jobs.*.parameters (reads job parameters to merge)
-		// Updates (dynamic): resources.jobs.*.parameters (merges job parameters with the same name)
-		MergeJobParameters(),
-
-		// Reads (dynamic): resources.jobs.*.tasks (reads job tasks to merge)
-		// Updates (dynamic): resources.jobs.*.tasks (merges job tasks with the same task_key)
-		MergeJobTasks(),
-
-		// Reads (dynamic): resources.pipelines.*.clusters (reads pipeline clusters to merge)
-		// Updates (dynamic): resources.pipelines.*.clusters (merges pipeline clusters with the same label)
-		MergePipelineClusters(),
-
-		// Reads (dynamic): resources.{clusters,jobs,pipelines}.** (cluster specs)
-		// Warns about num_workers: 0 on a cluster that is not configured as single-node.
-		// Runs after the merges above, so a target override that sets only num_workers is checked
-		// together with the policy_id of the cluster it overrides, and before JobClustersFixups,
-		// which defaults num_workers to 0 on job clusters that leave it unset.
-		validate.SingleNodeCluster(),
 
 		// Reads (dynamic): resources.apps.*.resources (reads app resources to merge)
 		// Updates (dynamic): resources.apps.*.resources (merges app resources with the same name)

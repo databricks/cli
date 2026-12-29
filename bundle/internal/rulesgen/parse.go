@@ -646,18 +646,32 @@ const (
 	tableUnresolved = "unresolved"
 	// tableNoref: a ${...} in the field warns, with the rest of the line as the message.
 	tableNoref = "noref"
+	// tableMerge: the elements of the list with the same key are merged into one; the rest of the
+	// line is the key field, then "sorted" (the merged list is in the order of the keys) or
+	// "lowercase" (a key is compared in lowercase, and an absent one is "default").
+	tableMerge = "merge"
 )
 
 // parseTable parses a table line: //spec:<table> <paths> [detail]. It returns nil for another
 // comment.
 func parseTable(pos token.Position, file, text string) (*rule, error) {
 	directive, rest, _ := strings.Cut(strings.TrimPrefix(text, "//spec:"), " ")
-	if !strings.HasPrefix(text, "//spec:") || !slices.Contains([]string{tableReject, tableDeprecated, tableUnresolved, tableNoref}, directive) {
+	if !strings.HasPrefix(text, "//spec:") || !slices.Contains([]string{tableReject, tableDeprecated, tableUnresolved, tableNoref, tableMerge}, directive) {
 		return nil, nil
 	}
 	r := &rule{fn: directive, kind: kindCheck, table: directive, pos: pos, file: file, args: map[string]string{}}
+	if directive == tableMerge {
+		// A merge writes its list: the rules on its elements run after it.
+		r.kind = kindSet
+	}
 	paths, message := splitTableLine(strings.TrimSpace(rest))
 	switch directive {
+	case tableMerge:
+		words := strings.Fields(message)
+		if len(words) == 0 || len(words) > 2 || len(words) == 2 && words[1] != "sorted" && words[1] != "lowercase" {
+			return nil, r.errorf("//spec:merge takes a list path, its key field, and sorted or lowercase")
+		}
+		r.detail = message
 	case tableDeprecated, tableNoref:
 		if message == "" {
 			return nil, r.errorf("//spec:%s needs a path and a message", directive)
@@ -701,5 +715,5 @@ func splitTableLine(line string) (paths, message string) {
 // or an entry.
 func isFileDirective(text string) bool {
 	directive, _, _ := strings.Cut(strings.TrimPrefix(text, "//spec:"), " ")
-	return slices.Contains([]string{tableReject, tableDeprecated, tableUnresolved, tableNoref, "entry"}, directive)
+	return slices.Contains([]string{tableReject, tableDeprecated, tableUnresolved, tableNoref, tableMerge, "entry"}, directive)
 }

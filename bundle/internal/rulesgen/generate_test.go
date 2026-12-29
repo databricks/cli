@@ -434,6 +434,16 @@ func TestRejectTable(t *testing.T) {
 	assert.Contains(t, src, `"idempotency_token must not be set in bundle configuration: the CLI sets it"`)
 }
 
+// A //spec:merge line merges a list by the key of its elements, before the rules on the elements.
+func TestMergeTable(t *testing.T) {
+	src, err := generateSource(t, "//spec:merge resources.jobs.*.tasks task_key sorted\n\n"+
+		"func rewriteCluster(\n\tcluster *compute.ClusterSpec, // resources.jobs.*.tasks[*].new_cluster\n) {\n\tcluster.NodeTypeId = \"\"\n}\n")
+	require.NoError(t, err)
+	merge := strings.Index(src, `mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "tasks"), e0.JobSettings.Tasks, func(e jobs.Task) string { return e.TaskKey }, "task_key", stringKey("task_key"), true)`)
+	require.GreaterOrEqual(t, merge, 0)
+	assert.Greater(t, strings.Index(src, "rewriteCluster(e1.NewCluster)"), merge)
+}
+
 // A comment env.NAME reads an environment variable through the run's context.
 func TestEnvArg(t *testing.T) {
 	src, err := generateSource(t, writer("defaultFilePath", "workspace.file_path", "string", "return dir", "dir string, // env.MY_DIR"))

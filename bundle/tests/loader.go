@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/bundle/phases"
@@ -42,13 +41,8 @@ func loadTargetWithDiags(t *testing.T, path, env string) (*bundle.Bundle, diag.D
 	diags := logdiag.FlushCollected(ctx)
 
 	diags = diags.Extend(bundle.ApplySeq(ctx, b,
-		mutator.RewriteSyncPaths(),
-		mutator.SyncDefaultPath(),
-		mutator.SyncInferRoot(),
-		resourcemutator.MergeJobClusters(),
-		resourcemutator.MergeJobParameters(),
-		resourcemutator.MergeJobTasks(),
-		resourcemutator.MergePipelineClusters(),
+		bundle.RulesStep("rules.Sync", rules.Sync),
+		bundle.RulesStep("rules.Merges", rules.Merges),
 		resourcemutator.MergeApps(),
 		bundle.RulesStep("rules.NormalizeResources", rules.NormalizeResources),
 	))

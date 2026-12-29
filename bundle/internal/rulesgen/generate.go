@@ -145,6 +145,7 @@ func generate(dir string) ([]byte, error) {
 			}
 			pending = append(pending, added...)
 		}
+		gr.orderNested()
 		gr.declareEffects()
 	}
 	for _, name := range slices.Sorted(maps.Keys(g.named)) {
@@ -609,6 +610,21 @@ func rawName(b binding) string {
 	return name
 }
 
+// orderNested makes a writer of a field run after the writers of the fields above it: a list or a
+// block is written whole (merged, defaulted) before the rules on its elements and fields.
+func (gr *group) orderNested() {
+	for _, outer := range gr.nodes {
+		if !writes(outer) {
+			continue
+		}
+		for _, inner := range gr.nodes {
+			if inner != outer && writes(inner) && (strings.HasPrefix(inner.target.path, outer.target.path+".") || strings.HasPrefix(inner.target.path, outer.target.path+"[")) {
+				inner.deps[outer.id] = true
+			}
+		}
+	}
+}
+
 // order makes n run where field f has the stage n reads.
 func (gr *group) order(n *node, f *configField, stage string) error {
 	switch stage {
@@ -975,6 +991,10 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) }, g.forceSendOf(n.target, target))
 		line(w, "}")
 	case kindSet:
+		if r.table == tableMerge {
+			g.emitMerge(w, n, target, loops)
+			break
+		}
 		w.WriteString(a.effects)
 		g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) }, g.forceSendOf(n.target, target))
 	case kindRewrite:
@@ -1047,6 +1067,29 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 		line(w, "if diags.HasError() {\nreturn diags\n}")
 	}
 	return nil
+}
+
+// emitMerge writes the merge of a //spec:merge line on one list.
+func (g *generator) emitMerge(w *bytes.Buffer, n *node, target string, loops []loop) {
+	words := strings.Fields(n.rule.detail)
+	keyField, mode := words[0], ""
+	if len(words) > 1 {
+		mode = words[1]
+	}
+	elem := n.target.typ.Elem()
+	goKey := ""
+	for f := range elem.Fields() {
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name == keyField {
+			goKey = f.Name
+		}
+	}
+	key, keyFn := "e."+goKey, fmt.Sprintf("stringKey(%q)", keyField)
+	if mode == "lowercase" {
+		key, keyFn = "lowercaseOnly(e."+goKey+")", "lowercaseKey"
+	}
+	g.imports["github.com/databricks/cli/libs/diag"] = "diag"
+	line(w, "if err := mergeByKey(r, %s, %s, func(e %s) string { return %s }, %q, %s, %t); err != nil {\nreturn diags.Extend(diag.FromErr(err))\n}",
+		g.pathExpr(n.target, loops), target, g.typeSrc(elem), key, keyField, keyFn, mode == "sorted")
 }
 
 // emitTable writes the check of a table line on its field.
