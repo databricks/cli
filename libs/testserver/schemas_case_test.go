@@ -3,8 +3,6 @@ package testserver_test
 import (
 	"testing"
 
-	"github.com/databricks/cli/libs/testserver"
-	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
@@ -14,10 +12,7 @@ import (
 // A schema created with a mixed-case name is stored lowercased, and is still found at the name
 // the config gives it, as UC resolves it.
 func TestSchemaFoundAtMixedCaseName(t *testing.T) {
-	server := testserver.New(t)
-	testserver.AddDefaultHandlers(server)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
-	require.NoError(t, err)
+	w := newUCWorkspace(t)
 	ctx := t.Context()
 
 	created, err := w.Schemas.Create(ctx, catalog.CreateSchema{CatalogName: "main", Name: "MySchema"})
