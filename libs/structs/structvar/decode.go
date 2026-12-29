@@ -482,13 +482,13 @@ func (d *decoder) decodeStruct(dst reflect.Value, src source, path *structpath.P
 	info := structinfo.StructOf(dst.Type())
 	n.keys = make(map[string]*dnode, len(pairs))
 	for _, p := range pairs {
-		index, ok := info.Fields[p.key]
+		index, ok := info.Index(p.key)
 		if !ok {
 			if isAnchorContainer(p.value) {
 				continue
 			}
 			// Special case: provide a more helpful message for "valueFrom" vs "value_from".
-			if _, hasValueFrom := info.Fields["value_from"]; p.key == "valueFrom" && hasValueFrom {
+			if _, hasValueFrom := info.Index("value_from"); p.key == "valueFrom" && hasValueFrom {
 				d.diags = d.diags.Append(diag.Diagnostic{
 					Severity:  diag.Warning,
 					Summary:   "Use 'value_from' instead of 'valueFrom'",

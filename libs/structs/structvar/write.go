@@ -184,7 +184,7 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 			sv.Locations = sv.Locations.WithSequence(path.Parent(), keep)
 		case v.Kind() == reflect.Struct && last.isKey:
 			info := structinfo.StructOf(v.Type())
-			index, ok := info.Fields[last.key]
+			index, ok := info.Index(last.key)
 			if !ok {
 				return fmt.Errorf("no field %q at %s", last.key, path.Parent())
 			}
@@ -441,12 +441,12 @@ func (sv *StructVar) SetReference(path *structpath.PathNode, ref string) error {
 }
 
 func addForceSend(v reflect.Value, info *structinfo.Struct, k string) {
-	index, ok := info.ForceSendFieldsIndex[k]
+	index, ok := info.ForceSendIndex(k)
 	if !ok {
 		return
 	}
 	fsf := structinfo.GetOrNewFieldByIndex(v, index)
-	name := info.GolangNames[k]
+	name := info.Field(k).GolangName
 	if slices.Contains(fsf.Interface().([]string), name) {
 		return
 	}
@@ -454,7 +454,7 @@ func addForceSend(v reflect.Value, info *structinfo.Struct, k string) {
 }
 
 func removeForceSend(v reflect.Value, info *structinfo.Struct, k string) {
-	index, ok := info.ForceSendFieldsIndex[k]
+	index, ok := info.ForceSendIndex(k)
 	if !ok {
 		return
 	}
@@ -462,7 +462,7 @@ func removeForceSend(v reflect.Value, info *structinfo.Struct, k string) {
 	if !fsf.IsValid() {
 		return
 	}
-	name := info.GolangNames[k]
+	name := info.Field(k).GolangName
 	names := fsf.Interface().([]string)
 	if i := slices.Index(names, name); i >= 0 {
 		fsf.Set(reflect.ValueOf(slices.Delete(slices.Clone(names), i, i+1)))
@@ -493,7 +493,7 @@ func exists(v reflect.Value, path []pathComponent) bool {
 		}
 		switch {
 		case c.isKey && v.Kind() == reflect.Struct:
-			index, ok := structinfo.StructOf(v.Type()).Fields[c.key]
+			index, ok := structinfo.StructOf(v.Type()).Index(c.key)
 			if !ok {
 				return false
 			}
@@ -571,7 +571,7 @@ func updateChild(v reflect.Value, c pathComponent, fn func(reflect.Value) (bool,
 	switch {
 	case c.isKey && v.Kind() == reflect.Struct:
 		info := structinfo.StructOf(v.Type())
-		index, ok := info.Fields[c.key]
+		index, ok := info.Index(c.key)
 		if !ok {
 			return fmt.Errorf("no field %q", c.key)
 		}

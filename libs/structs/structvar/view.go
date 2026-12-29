@@ -358,7 +358,7 @@ func (x View) field(info *structinfo.Struct, sv reflect.Value, k string, fv refl
 	}
 
 	// A zero field is absent unless forced (it may still be a reference: check the view too).
-	if fv.Kind() != reflect.Struct && fv.IsZero() && child.isZero() && !info.ForceEmpty[k] && !isForced {
+	if fv.Kind() != reflect.Struct && fv.IsZero() && child.isZero() && !info.Field(k).ForceEmpty && !isForced {
 		return View{}, false
 	}
 
@@ -512,7 +512,7 @@ func (x View) Get(k string) View {
 	switch v.Kind() {
 	case reflect.Struct:
 		info := structinfo.StructOf(v.Type())
-		index, ok := info.Fields[k]
+		index, ok := info.Index(k)
 		if !ok {
 			return View{}
 		}
@@ -521,7 +521,7 @@ func (x View) Get(k string) View {
 			return View{}
 		}
 		// The same presence as [View.eachField].
-		isForced := !fv.IsZero() || info.IsForceSend(v, k) || x.writtenZero(k, info.ForceEmpty[k], fv)
+		isForced := !fv.IsZero() || info.IsForceSend(v, k) || x.writtenZero(k, info.Field(k).ForceEmpty, fv)
 		child, ok := x.field(info, v, k, fv, isForced)
 		if !ok {
 			return View{}

@@ -52,7 +52,7 @@ func generateResourcesIterate(file string) error {
 		}
 		t := resourceType{key: f.Key, field: rt.FieldByIndex(f.Index).Name, elem: ft.Elem().Elem()}
 		ei := structinfo.StructOf(t.elem)
-		if idx, ok := ei.Fields["permissions"]; ok {
+		if idx, ok := ei.Index("permissions"); ok {
 			pf := t.elem.FieldByIndex(idx)
 			if !isPermissionsSlice(pf.Type) {
 				return fmt.Errorf("resources.%s.permissions: unexpected type %s", f.Key, pf.Type)
@@ -60,17 +60,17 @@ func generateResourcesIterate(file string) error {
 			t.perms = pf.Name
 			t.permElem = pf.Type.Elem()
 		}
-		if idx, ok := ei.Fields["grants"]; ok {
+		if idx, ok := ei.Index("grants"); ok {
 			gf := t.elem.FieldByIndex(idx)
 			if gf.Type != grantsType {
 				return fmt.Errorf("resources.%s.grants: unexpected type %s", f.Key, gf.Type)
 			}
 			t.grants = gf.Name
 		}
-		if idx, ok := ei.Fields["id"]; ok && t.elem.FieldByIndex(idx).Type.Kind() == reflect.String {
+		if idx, ok := ei.Index("id"); ok && t.elem.FieldByIndex(idx).Type.Kind() == reflect.String {
 			t.id = t.elem.FieldByIndex(idx).Name
 		}
-		_, t.status = ei.Fields["modified_status"]
+		_, t.status = ei.Index("modified_status")
 		types = append(types, t)
 	}
 	slices.SortFunc(types, func(a, b resourceType) int { return cmp.Compare(a.key, b.key) })
