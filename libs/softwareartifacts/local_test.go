@@ -492,10 +492,10 @@ func (f *fakeDocker) ImageInspect(_ context.Context, imageID string, _ ...client
 	return result, nil
 }
 
-func (f *fakeDocker) ImageSave(_ context.Context, imageIDs []string, _ ...client.ImageSaveOption) (client.ImageSaveResult, error) {
+func (f *fakeDocker) ImageSave(ctx context.Context, imageIDs []string, _ ...client.ImageSaveOption) (client.ImageSaveResult, error) {
 	f.saved = append(f.saved, imageIDs...)
 	if f.export != nil {
-		return io.NopCloser(f.export), nil
+		return io.NopCloser(closingExport{ctx: ctx, export: f.export}), nil
 	}
 	ref, err := name.ParseReference(imageIDs[0])
 	if err != nil {
@@ -517,6 +517,19 @@ func (f *fakeDocker) Dialer() func(context.Context) (net.Conn, error) {
 
 func (f *fakeDocker) Close() error {
 	return nil
+}
+
+// closingExport fails each read after ctx ends, as the Moby client closes the body of an export when its context ends.
+type closingExport struct {
+	ctx    context.Context
+	export io.Reader
+}
+
+func (e closingExport) Read(b []byte) (int, error) {
+	if e.ctx.Err() != nil {
+		return 0, errors.New("http: read on closed response body")
+	}
+	return e.export.Read(b)
 }
 
 // cancelingExport cancels the context during the export, as a Ctrl-C does, and counts the export files that exist then.

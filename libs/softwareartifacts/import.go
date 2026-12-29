@@ -7,18 +7,17 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"os/signal"
 	"slices"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dockercredentials"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -124,8 +123,9 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 		return nil, fmt.Errorf("invalid destination image: %w", err)
 	}
 	// The context ends when push returns, which stops the sibling uploads that a failed push of a nested index leaves
-	// running. It also ends on Ctrl-C or SIGTERM, so that the deferred removal of a local export runs.
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	// running. It also ends on Ctrl-C, SIGTERM or the terminal closing, so that the deferred removal of a local export
+	// runs.
+	ctx, stop := signal.NotifyContext(ctx, process.InterruptSignals()...)
 	defer stop()
 	// After the first signal, the default handling comes back, so that a second Ctrl-C stops the process at once.
 	context.AfterFunc(ctx, stop)
