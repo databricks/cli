@@ -13,7 +13,6 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/clusterpolicy"
-	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/logdiag"
@@ -25,12 +24,6 @@ import (
 
 // clusterPolicyGate is the gate of the ignore_remote_additions rules on cluster specs.
 const clusterPolicyGate = "policy_id"
-
-// remoteClusterPolicyPrefix names the plan-only graph node that reads a cluster policy the
-// bundle doesn't manage, so that the resources using it are planned after the read. These
-// nodes are never plan entries; they are outside "resources.", so no plan entry can share a
-// name with one.
-const remoteClusterPolicyPrefix = "remote.cluster_policies."
 
 // clusterPolicies finds the definitions a plan checks remote-only cluster values against.
 //
@@ -166,9 +159,10 @@ const (
 	definitionUnchecked
 )
 
-// definition returns the definition a cluster's policy_id is checked against, queried from
-// what the node the cluster depends on left: the planned state of the bundle's policy, or
-// the read of the plan-only node for any other policy. For a bundle policy, it also returns
+// definition returns the definition a cluster's policy_id is checked against: the planned
+// state of the bundle's policy, which the cluster's resource is planned after, or, for any
+// other policy, the workspace's copy, read the first time a value needs it. For a bundle
+// policy, it also returns
 // the definition before this deploy, if the policy exists, and the policy's key in the bundle.
 func (p *clusterPolicies) definition(ctx context.Context, policyID string) (planned plannedDefinition, key string, status definitionStatus) {
 	if key, ok := p.bundleKey(policyID); ok {
@@ -186,12 +180,6 @@ func (p *clusterPolicies) definition(ctx context.Context, policyID string) (plan
 		return plannedDefinition{}, "", definitionUnchecked
 	}
 	return plannedDefinition{definition: definition, known: true}, "", definitionKnown
-}
-
-// prefetch reads a policy the bundle doesn't manage; its plan-only graph node calls it.
-// A failed read is reported when a value is checked against the policy.
-func (p *clusterPolicies) prefetch(ctx context.Context, policyID string) {
-	_, _ = p.loader.Get(ctx, policyID)
 }
 
 // clusterPolicyKeys maps the ID of each cluster policy in the state that stays in the bundle
@@ -373,34 +361,6 @@ func clusterPolicyDependsOn(cfg *dresources.ResourceLifecycleConfig, value any, 
 		}
 	}
 	return deps
-}
-
-// addClusterPolicyEdges orders each cluster spec that names a policy the bundle doesn't
-// manage after a plan-only node that reads the policy from the workspace, so its values are
-// checked against a definition that is already known. A bundle policy is a dependency
-// already, through a reference or clusterPolicyDependsOn, unless that would close a cycle.
-func (b *DeploymentBundle) addClusterPolicyEdges(g *dagrun.Graph, plan *deployplan.Plan, policyKeys map[string]string) error {
-	for _, resourceKey := range slices.Sorted(maps.Keys(plan.Plan)) {
-		entry := plan.Plan[resourceKey]
-		if entry.Action == deployplan.Delete {
-			continue
-		}
-		adapter, err := b.getAdapterForKey(resourceKey)
-		if err != nil {
-			return err
-		}
-		sv, ok := b.StateCache.Load(resourceKey)
-		if !ok {
-			continue
-		}
-		for _, policyID := range clusterPolicyIDs(adapter.ResourceConfig(), sv.Value) {
-			if key, inBundle := policyKeys[policyID]; inBundle && dependsOnClusterPolicy(entry, key) {
-				continue
-			}
-			g.AddDirectedEdge(remoteClusterPolicyPrefix+policyID, resourceKey, clusterPolicyGate)
-		}
-	}
-	return nil
 }
 
 // addClusterPolicyDependsOn adds the dependencies clusterPolicyDependsOn found, by resource

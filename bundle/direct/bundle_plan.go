@@ -242,9 +242,6 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return entry != nil && entry.Action != deployplan.Delete
 	}
 	policyKeys := clusterPolicyKeys(b.StateDB.Data.State, inBundle)
-	if err := b.addClusterPolicyEdges(g, plan, policyKeys); err != nil {
-		return nil, err
-	}
 
 	err = g.DetectCycle()
 	if err != nil {
@@ -274,12 +271,6 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
 		errorPrefix := "cannot plan " + resourceKey
 		ctx := nodeContext(log.WithPrefix(ctx, "planning "+resourceKey), resourceKey)
-
-		if policyID, ok := strings.CutPrefix(resourceKey, remoteClusterPolicyPrefix); ok {
-			// Never fails: a policy that cannot be read only makes its values unchecked.
-			policies.prefetch(ctx, policyID)
-			return true
-		}
 
 		entry, err := plan.WriteLockEntry(resourceKey)
 		if err != nil {
