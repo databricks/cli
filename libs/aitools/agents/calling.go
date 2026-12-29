@@ -69,26 +69,29 @@ func (t Tooling) String() string {
 // unknown answer does not prompt for an install the agent may already have. The
 // shared skills store is not consulted: it cannot attribute skills.
 // The install hint uses it too, so Claude Code is hinted exactly when it loads
-// no Databricks tooling.
-func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() bool) Tooling {
+// no Databricks tooling. With ToolingSkills it also returns where the skills
+// are: the agent's own skills directory first, then the nearest of the working
+// directory and its parents up to the repository root (see projectDirs).
+func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() bool) (Tooling, SkillsRoot) {
 	cwd := workingDir()
 	switch {
 	case a.pluginInstalls != nil:
 		if active, _ := a.DatabricksPluginActiveIn(ctx, cwd); active {
-			return ToolingPlugin
+			return ToolingPlugin, SkillsRoot{}
 		}
 	case a.Plugin != nil:
 		if a.PluginConfiguredOrRecorded(ctx, pluginRecorded) {
-			return ToolingPlugin
+			return ToolingPlugin, SkillsRoot{}
 		}
 	}
-	if _, found := a.databricksSkillsRoot(ctx, cwd); found {
-		return ToolingSkills
+	if root, found := a.databricksSkillsRoot(ctx, cwd); found {
+		return ToolingSkills, root
 	}
-	return ToolingNone
+	return ToolingNone, SkillsRoot{}
 }
 
-// SkillsRoot is where an agent loads Databricks skills from.
+// SkillsRoot is where an agent loads Databricks skills from (see
+// DatabricksTooling).
 type SkillsRoot struct {
 	// Global is true when the skills are in the agent's own skills directory
 	// (SkillsDir).
@@ -101,16 +104,9 @@ type SkillsRoot struct {
 	Dir string
 }
 
-// DatabricksSkillsRoot reports where DatabricksTooling finds this agent's
-// Databricks skills, and false when it finds none. The agent's own skills
-// directory comes first, then the nearest of the working directory and its
-// parents up to the repository root (see projectDirs).
-func (a *Agent) DatabricksSkillsRoot(ctx context.Context) (SkillsRoot, bool) {
-	return a.databricksSkillsRoot(ctx, workingDir())
-}
-
-// databricksSkillsRoot is DatabricksSkillsRoot for a resolved cwd; "" skips the
-// project lookup.
+// databricksSkillsRoot returns where DatabricksTooling finds this agent's
+// Databricks skills for a resolved cwd, and false when it finds none; "" skips
+// the project lookup.
 func (a *Agent) databricksSkillsRoot(ctx context.Context, cwd string) (SkillsRoot, bool) {
 	if dir, err := a.SkillsDir(ctx); err == nil && HasDatabricksSkillsIn(dir) {
 		return SkillsRoot{Global: true, Dir: dir}, true

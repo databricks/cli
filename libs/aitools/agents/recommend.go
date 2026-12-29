@@ -52,7 +52,7 @@ func MaybeVersionCheckTip(ctx context.Context, installedPlugins func(context.Con
 		return
 	}
 	for _, a := range Registry {
-		if a.DatabricksTooling(ctx, func() bool { return slices.Contains(recorded(), a.Name) }) != ToolingNone {
+		if tooling, _ := a.DatabricksTooling(ctx, func() bool { return slices.Contains(recorded(), a.Name) }); tooling != ToolingNone {
 			return
 		}
 	}

@@ -78,27 +78,23 @@ func WithCallingAgentToolingInUserAgent(ctx context.Context) context.Context {
 	// plugins in project scope only for agents with SupportsProjectPlugin (see
 	// mapAgentScope in cmd/aitools), and those have a manifest reader. The
 	// skills release is read from the state of the scope the skills matched.
-	tooling := a.DatabricksTooling(ctx, func() bool { return PluginRecorded(ctx, ScopeGlobal, a.Name) })
+	tooling, root := a.DatabricksTooling(ctx, func() bool { return PluginRecorded(ctx, ScopeGlobal, a.Name) })
 	ctx = useragent.InContext(ctx, callingAgentToolingUserAgentKey, tooling.String())
 	if tooling == agents.ToolingSkills {
-		ctx = useragent.InContext(ctx, callingAgentSkillsUserAgentKey, callingAgentSkillsRelease(ctx, a))
+		ctx = useragent.InContext(ctx, callingAgentSkillsUserAgentKey, callingAgentSkillsRelease(ctx, root))
 	}
 	return ctx
 }
 
 // callingAgentSkillsRelease returns the release, without the "v", of the
-// Databricks skills agent a loads: the newest release the file records of the
-// CLI install state give for them (see ownSkillsRelease), read from the global
-// state for the agent's own skills directory and from the project state of the
-// matched project root otherwise. It is "unknown" when no skill there is one
+// Databricks skills the calling agent loads from root: the newest release the
+// file records of the CLI install state give for them (see ownSkillsRelease),
+// read from the global state for the agent's own skills directory and from the
+// project state of the matched project root otherwise. It is "unknown" when no skill there is one
 // that install wrote with a release origin, for example when the skills were
 // placed by hand next to a state written for another agent. The value is a
 // canonical semver, so always one the user agent accepts.
-func callingAgentSkillsRelease(ctx context.Context, a *agents.Agent) string {
-	root, found := a.DatabricksSkillsRoot(ctx)
-	if !found {
-		return "unknown"
-	}
+func callingAgentSkillsRelease(ctx context.Context, root agents.SkillsRoot) string {
 	dir := projectSkillsDirAt(root.ProjectRoot)
 	if root.Global {
 		var err error

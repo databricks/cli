@@ -402,7 +402,8 @@ func TestDatabricksTooling(t *testing.T) {
 			ctx := env.WithUserHomeDir(t.Context(), home)
 			a := agents.ByName(tc.agent)
 			require.NotNil(t, a)
-			assert.Equal(t, tc.want, a.DatabricksTooling(ctx, func() bool { return tc.recorded }))
+			got, _ := a.DatabricksTooling(ctx, func() bool { return tc.recorded })
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }
@@ -424,7 +425,8 @@ func TestDatabricksToolingClaudePluginInSeveralMarketplaces(t *testing.T) {
 	require.NotNil(t, a)
 	// TestDatabricksPluginVersionAcrossMarketplaces checks that the records of
 	// every marketplace entry are read.
-	assert.Equal(t, agents.ToolingPlugin, a.DatabricksTooling(ctx, func() bool { return false }))
+	got, _ := a.DatabricksTooling(ctx, func() bool { return false })
+	assert.Equal(t, agents.ToolingPlugin, got)
 }
 
 // The CLI install state is not read for agents whose own manifest is
@@ -444,7 +446,9 @@ func TestDatabricksToolingSkipsInstallState(t *testing.T) {
 	}
 }
 
-func TestDatabricksSkillsRoot(t *testing.T) {
+// TestDatabricksToolingSkillsRoot checks where DatabricksTooling reports the
+// skills it finds.
+func TestDatabricksToolingSkillsRoot(t *testing.T) {
 	cases := []struct {
 		name  string
 		setup func(t *testing.T, home, cwd string)
@@ -522,9 +526,10 @@ func TestDatabricksSkillsRoot(t *testing.T) {
 			ctx := env.WithUserHomeDir(t.Context(), home)
 			a := agents.ByName(agents.NameClaudeCode)
 			require.NotNil(t, a)
-			got, found := a.DatabricksSkillsRoot(ctx)
+			tooling, got := a.DatabricksTooling(ctx, func() bool { return false })
 			if tc.want == nil {
-				assert.False(t, found)
+				assert.Equal(t, agents.ToolingNone, tooling)
+				assert.Equal(t, agents.SkillsRoot{}, got)
 				return
 			}
 			want := *tc.want(cwd)
@@ -537,7 +542,7 @@ func TestDatabricksSkillsRoot(t *testing.T) {
 			} else {
 				want.Dir = filepath.Join(home, ".claude", "skills")
 			}
-			assert.True(t, found)
+			assert.Equal(t, agents.ToolingSkills, tooling)
 			assert.Equal(t, want, got)
 		})
 	}

@@ -39,7 +39,8 @@ func agentInstallHint(a *Agent, pluginRecorded PluginRecordedFunc) *agentHint {
 		agentName: a.Name,
 		installed: func(ctx context.Context) bool {
 			recorded := func() bool { return pluginRecorded(ctx, a.Name) }
-			return a.DatabricksTooling(ctx, recorded) != ToolingNone
+			tooling, _ := a.DatabricksTooling(ctx, recorded)
+			return tooling != ToolingNone
 		},
 		text:             hintText + " --agents " + a.Name + " --scope global",
 		textKind:         protos.AitoolsHintKindAgentInstallText,
