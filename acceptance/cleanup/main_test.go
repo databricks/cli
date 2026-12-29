@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/testutil/hostenv"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
@@ -20,11 +21,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestMain clears the SDK environment of the machine running the tests, so a
+// DATABRICKS_* variable there doesn't add an auth method to the fake clients.
+func TestMain(m *testing.M) {
+	hostenv.UnsetSDKEnv()
+	m.Run()
+}
+
 // fakeApp is how fakeApps answers for one app.
 type fakeApp struct {
 	// refusals is how many deletes are refused with the API's 400 for a non-terminal app.
 	refusals int
-	// state is the compute state a get reports; STARTING if empty.
+	// state is the compute state a get reports; STARTING if empty, and no
+	// compute status for NONE.
 	state string
 	// deleteStatus, if set, answers every delete with this status.
 	deleteStatus int
@@ -99,6 +108,10 @@ func (f *fakeApps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		state := app.state
 		if state == "" {
 			state = "STARTING"
+		}
+		if state == "NONE" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"name": name})
+			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": name, "compute_status": map[string]string{"state": state}})
 	case http.MethodDelete:
@@ -208,17 +221,13 @@ func TestCleanAppsCountsAppGoneOnDeleteAsDeleted(t *testing.T) {
 func TestCleanAppsDoesNotRepeatOtherErrors(t *testing.T) {
 	f, w := newFakeApps(t, map[string]*fakeApp{
 		"app-ci123xabc": {deleteStatus: http.StatusForbidden},
-		"bar-ci123xabc": {refusals: 1000, state: "ERROR"},
 	})
 
 	err := cleanApps(fastRetries(t), w, "ci123x", time.Minute, time.Millisecond)
-	assert.ErrorContains(t, err, "failed to delete 2 app(s): app-ci123xabc, bar-ci123xabc")
-	assert.Equal(t, map[string]int{
-		"app-ci123xabc": 1,
-		"bar-ci123xabc": 1,
-	}, f.deleteCounts())
-	// Only the refused delete reads the app.
-	assert.Equal(t, map[string]int{"bar-ci123xabc": 1}, f.getCounts())
+	assert.ErrorContains(t, err, "failed to delete 1 app(s): app-ci123xabc")
+	assert.Equal(t, map[string]int{"app-ci123xabc": 1}, f.deleteCounts())
+	// Only a refused delete reads the app.
+	assert.Empty(t, f.getCounts())
 }
 
 func TestCleanAppsWaitsWhileComputeSettles(t *testing.T) {
@@ -334,11 +343,14 @@ func TestCleanBundlesFailsWhenADirectoryCannotBeListed(t *testing.T) {
 }
 
 func TestCleanAppsDeletesAgainWhenComputeSettled(t *testing.T) {
-	// The delete is refused while starting, but the compute is ACTIVE by the time
-	// the app is read, so the next delete goes through without a wait.
+	// The delete is refused while the compute is transitional, but it has left
+	// that state by the time the app is read, so the next delete goes through
+	// without a wait.
 	f, w := newFakeApps(t, map[string]*fakeApp{
 		"app-ci123xabc": {refusals: 1, state: "ACTIVE"},
 		"bar-ci123xabc": {refusals: 1000, state: "STOPPED"},
+		"baz-ci123xabc": {refusals: 1, state: "ERROR"},
+		"qux-ci123xabc": {refusals: 1, state: "NONE"},
 	})
 
 	err := cleanApps(fastRetries(t), w, "ci123x", time.Minute, time.Hour)
@@ -346,6 +358,8 @@ func TestCleanAppsDeletesAgainWhenComputeSettled(t *testing.T) {
 	assert.Equal(t, map[string]int{
 		"app-ci123xabc": 2,
 		"bar-ci123xabc": 2,
+		"baz-ci123xabc": 2,
+		"qux-ci123xabc": 2,
 	}, f.deleteCounts())
 }
 

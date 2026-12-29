@@ -200,14 +200,14 @@ func tryDeleteApp(ctx context.Context, w *databricks.WorkspaceClient, name strin
 		case apps.ComputeStateStarting, apps.ComputeStateUpdating, apps.ComputeStateStopping:
 			// The API refuses deletes in each of these, and each ends by itself.
 			return true, fmt.Errorf("%w (compute is %s)", err, state)
-		case apps.ComputeStateActive, apps.ComputeStateStopped:
-			// The compute settled between the refused delete and the read, so
-			// delete again at once. Refused in a settled state, it fails.
+		default:
+			// The compute left the state that refused the delete before the read
+			// (ACTIVE, STOPPED, ERROR, or no compute status), so delete again at
+			// once, as bundle destroy does after the compute settles. Refused
+			// again outside a transitional state, it fails.
 			if attempt == 0 {
 				continue
 			}
-			return false, err
-		default:
 			return false, err
 		}
 	}
