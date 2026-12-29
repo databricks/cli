@@ -1,0 +1,6 @@
+# from_yaml and from_python are the same cluster, one in databricks.yml and one in resources.py.
+# Both write the init script path as /Workspace${workspace.file_path}/init.sh.
+trace uv run $UV_ARGS -q $CLI bundle validate --output json | \
+  jq '.resources.clusters | map_values(.init_scripts[0].workspace.destination)'
+
+rm -fr .databricks __pycache__

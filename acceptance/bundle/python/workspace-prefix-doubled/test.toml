@@ -1,0 +1,6 @@
+Badness = "A path written as /Workspace${workspace.file_path}/... in a resource defined in Python resolves to /Workspace/Workspace/Users/..., with no warning. The same path in a YAML resource is rewritten to ${workspace.file_path}/... with a warning and resolves to /Workspace/Users/.... Both should resolve to /Workspace/Users/... and warn."
+
+Cloud = false # tests don't interact with APIs
+
+# clusters are only supported in the current version of the wheel
+EnvMatrix.PYDAB_VERSION = ["current"]

@@ -1,0 +1,19 @@
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+python:
+  resources:
+    - "resources:load_resources"
+
+resources:
+  clusters:
+    from_yaml:
+      cluster_name: from_yaml
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      init_scripts:
+        - workspace:
+            destination: /Workspace${workspace.file_path}/init.sh
