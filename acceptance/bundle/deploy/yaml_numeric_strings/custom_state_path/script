@@ -1,0 +1,10 @@
+title "deploy with the name quoted as the number 2024.10 is formatted and a custom state path"
+update_file.py databricks.yml 'name: 2024.10' 'name: "2024.1"'
+trace $CLI bundle deploy
+trace $CLI bundle summary -o json | gron.py | grep -E 'workspace.(root|state)_path'
+update_file.py databricks.yml 'name: "2024.1"' 'name: 2024.10'
+
+title "a fresh checkout finds the state under the same root"
+rm -rf .databricks
+trace $CLI bundle summary -o json | gron.py | grep -E 'workspace.(root|state)_path'
+trace $CLI bundle plan
