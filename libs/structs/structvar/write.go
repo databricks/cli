@@ -533,9 +533,28 @@ func walkTo(v reflect.Value, path []pathComponent, fn func(reflect.Value) error)
 	if len(path) == 0 {
 		return fn(v)
 	}
-	return updateChild(derefAlloc(v), path[0], func(child reflect.Value) (bool, error) {
-		return false, walkTo(child, path[1:], fn)
+	return withDeref(v, func(d reflect.Value) error {
+		return updateChild(d, path[0], func(child reflect.Value) (bool, error) {
+			return false, walkTo(child, path[1:], fn)
+		})
 	})
+}
+
+// withDeref calls fn with v dereferenced. A nil pointer on the way is allocated for fn
+// and stored only if fn succeeds, so a failed write leaves no empty value behind.
+func withDeref(v reflect.Value, fn func(reflect.Value) error) error {
+	if v.Kind() != reflect.Pointer {
+		return fn(v)
+	}
+	if !v.IsNil() {
+		return withDeref(v.Elem(), fn)
+	}
+	p := reflect.New(v.Type().Elem())
+	if err := withDeref(p.Elem(), fn); err != nil {
+		return err
+	}
+	v.Set(p)
+	return nil
 }
 
 // update calls fn with the settable value at path. If fn reports that it set a zero
@@ -549,7 +568,9 @@ func update(v reflect.Value, path []pathComponent, fn func(reflect.Value) (bool,
 		return err
 	}
 	return walkTo(v, path[:len(path)-1], func(parent reflect.Value) error {
-		return updateChild(derefAlloc(parent), path[len(path)-1], fn)
+		return withDeref(parent, func(d reflect.Value) error {
+			return updateChild(d, path[len(path)-1], fn)
+		})
 	})
 }
 

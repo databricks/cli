@@ -10,7 +10,9 @@
 //
 // So code that changes the value must keep both in step:
 //   - Write through [StructVar.Set], [StructVar.Assign], [StructVar.Delete],
-//     [StructVar.SetReference] or [StructVar.Merge], which update them.
+//     [StructVar.SetReference] or [StructVar.Merge], which update them. Append to a
+//     sequence with Set at the index one past its end, which keeps a location slot for
+//     the new element; a direct append leaves the sequence a slot short.
 //   - After changing the value directly, record what moved: [StructVar.UpdateSequence]
 //     after reordering, merging, splitting or dropping sequence elements,
 //     [StructVar.MoveMetadata] or [StructVar.CopyMetadataAt] after moving or copying a
