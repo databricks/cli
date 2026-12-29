@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -74,6 +79,11 @@ func (a sdkSweepAPI) Do(ctx context.Context, method, path string, query url.Valu
 	params := map[string]any{}
 	for k, v := range query {
 		params[k] = v[0]
+	}
+	// The SDK sends a nil request as the body "null", which clusters/list rejects. For GET, DELETE
+	// and HEAD it makes request data a map into the query string and sends no body.
+	if method == http.MethodGet || method == http.MethodDelete || method == http.MethodHead {
+		return a.c.Do(ctx, method, path, a.headers, nil, params, out)
 	}
 	return a.c.Do(ctx, method, path, a.headers, params, body, out)
 }
@@ -201,4 +211,32 @@ func TestAbandonedBatch(t *testing.T) {
 	assert.False(t, abandonedBatch(recent, now))
 	assert.False(t, abandonedBatch("test-job-abcdefgh", now), "no marker")
 	assert.False(t, abandonedBatch("test-job-inv17xabcdefgh", now), "not a marker")
+}
+
+func TestSDKSweepAPISendsTheQuery(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		// The SDK also reads the host's metadata.
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		got = append(got, r.Method+" "+r.URL.RawQuery+" "+string(body))
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+	c, err := client.New(&config.Config{Host: srv.URL, Token: "token"})
+	require.NoError(t, err)
+	api := sdkSweepAPI{c: c}
+
+	ctx := t.Context()
+	require.NoError(t, api.Do(ctx, "GET", "/api/2.1/clusters/list", url.Values{"page_token": {"next"}}, nil, nil))
+	require.NoError(t, api.Do(ctx, "DELETE", "/api/2.1/unity-catalog/catalogs/c", url.Values{"force": {"true"}}, nil, nil))
+	require.NoError(t, api.Do(ctx, "POST", "/api/2.2/jobs/delete", nil, map[string]any{"job_id": 1}, nil))
+	assert.Equal(t, []string{
+		"GET page_token=next ",
+		"DELETE force=true ",
+		`POST  {"job_id":1}`,
+	}, got)
 }
