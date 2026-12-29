@@ -1,1 +1,1 @@
-* Document strict Bash execution options in `air run` command configuration help. ([#8880](https://github.com/databricks/cli/pull/8880))
+* Clarify `databricks air` help: strict Bash options and `--dry-run` validation of overrides in `air run`, detailed config field help, and default node selection in logs. ([#8880](https://github.com/databricks/cli/pull/8880), [#9272](https://github.com/databricks/cli/pull/9272), [#9322](https://github.com/databricks/cli/pull/9322), [#9420](https://github.com/databricks/cli/pull/9420))

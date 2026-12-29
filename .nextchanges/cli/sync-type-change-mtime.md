@@ -1,1 +1,1 @@
-* `databricks sync` and `databricks bundle deploy` no longer delete the remote copy of a file that turns from a notebook into a plain file (or back) without uploading the new one when the file's modification time did not move. ([#9336](https://github.com/databricks/cli/pull/9336))
+* `databricks sync` and `bundle deploy` no longer delete a remote file without uploading the new one when it changes between notebook and plain file without a new modification time. ([#9336](https://github.com/databricks/cli/pull/9336))
