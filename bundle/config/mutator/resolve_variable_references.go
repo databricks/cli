@@ -434,20 +434,22 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []*st
 	// a sequence: apply the updates from the last element to the first.
 	slices.SortStableFunc(updates, func(a, b resolvedValue) int { return -comparePaths(a.path, b.path) })
 	var updateDiags []diag.Diagnostics
-	for _, u := range updates {
-		ref := b.Config.ReferenceAt(u.path)
-		d, err := b.Config.Decode(u.path, u.value)
-		d = d.Extend(diag.FromErr(err))
-		// A string such as "inf" resolved into a numeric field decodes to +Inf. Put the
-		// reference back so that no +Inf reaches the config, which -o json could not print;
-		// the caller stops resolving on the error.
-		if err == nil && ref != "" {
-			if floatDiags := config.NonFiniteFloatErrors(b.Config.View().Lookup(u.path), u.path); floatDiags.HasError() {
-				d = d.Extend(floatDiags).Extend(diag.FromErr(b.Config.SetReference(u.path, ref)))
+	b.Config.Update(func(sv *structvar.StructVar) {
+		for _, u := range updates {
+			ref := sv.Refs[u.path.String()]
+			d, err := sv.Assign(u.path, u.value)
+			d = d.Extend(diag.FromErr(err))
+			// A string such as "inf" resolved into a numeric field decodes to +Inf. Put the
+			// reference back so that no +Inf reaches the config, which -o json could not print;
+			// the caller stops resolving on the error.
+			if err == nil && ref != "" {
+				if floatDiags := config.NonFiniteFloatErrors(sv.View().Written().Lookup(u.path), u.path); floatDiags.HasError() {
+					d = d.Extend(floatDiags).Extend(diag.FromErr(sv.SetReference(u.path, ref)))
+				}
 			}
+			updateDiags = append(updateDiags, d)
 		}
-		updateDiags = append(updateDiags, d)
-	}
+	})
 	for _, d := range slices.Backward(updateDiags) {
 		diags = diags.Extend(d)
 	}
