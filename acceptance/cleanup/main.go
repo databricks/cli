@@ -1,4 +1,5 @@
-// Package main implements a standalone bundle cleanup program. It is invoked as a
+// Package main implements a standalone program that cleans up the bundles a CI
+// run deployed and the apps they leave behind. It is invoked as a
 // separate always()-triggered workflow job (see cli-isolated-tests.yml in
 // databricks-eng/eng-dev-ecosystem) so it runs even when a test job times out or
 // is canceled — unlike a t.Cleanup, which go test skips in those cases.
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path"
@@ -24,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -38,28 +41,119 @@ func main() {
 
 	if cliPath == "" {
 		log.Errorf(ctx, "-cli: path to databricks CLI binary is required")
+		return
 	}
 
 	runID := env.Get(ctx, "GITHUB_RUN_ID")
 	if !ciRunID.MatchString(runID) {
+		// Without a run id the prefix would match other runs' resources.
 		log.Errorf(ctx, "GITHUB_RUN_ID %q is not a valid run id (must be 1-11 digits)", runID)
+		return
 	}
 	prefix := "ci" + runID + "x"
 
-	if err := cleanBundles(ctx, cliPath, prefix); err != nil {
+	w, err := databricks.NewWorkspaceClient()
+	if err != nil {
+		log.Errorf(ctx, "cannot create workspace client: %s", err)
+		return
+	}
+
+	if err := cleanBundles(ctx, w, cliPath, prefix); err != nil {
 		log.Errorf(ctx, "failed to clean bundles: %s", err)
+	}
+	if err := cleanApps(ctx, w, prefix, appDeleteTimeout, appDeleteRetryInterval); err != nil {
+		log.Errorf(ctx, "failed to clean apps: %s", err)
+	}
+}
+
+// appDeleteTimeout bounds how long cleanApps keeps trying to delete one app. The
+// Apps API refuses to delete an app that is still starting until it has been
+// starting for 20 minutes, and a run canceled mid-deploy leaves its apps starting.
+const appDeleteTimeout = 25 * time.Minute
+
+const appDeleteRetryInterval = 30 * time.Second
+
+// cleanApps deletes the apps this run created that the bundle destroys above
+// left behind. A deploy saves its state remotely only after it applied every
+// resource, so a test killed during an app create (a canceled or timed-out run)
+// leaves apps the remote state doesn't list. They count toward the workspace's
+// limit of 100 apps until the daily environment cleanup removes them.
+func cleanApps(ctx context.Context, w *databricks.WorkspaceClient, prefix string, timeout, retryInterval time.Duration) error {
+	all, err := w.Apps.ListAll(ctx, apps.ListAppsRequest{})
+	if err != nil {
+		return fmt.Errorf("cannot list apps: %w", err)
+	}
+
+	var names []string
+	for _, app := range all {
+		if strings.Contains(app.Name, prefix) {
+			names = append(names, app.Name)
+		}
+	}
+	log.Infof(ctx, "app cleanup: found %d app(s) with prefix %q", len(names), prefix)
+
+	// Capped like the destroys above, to stay under the workspace rate limit.
+	const maxConcurrentDeletes = 20
+	sem := make(chan struct{}, maxConcurrentDeletes)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var failed []string
+	for _, name := range names {
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			if err := deleteApp(ctx, w, name, timeout, retryInterval); err != nil {
+				log.Infof(ctx, "app delete failed: %s: %s", name, err)
+				mu.Lock()
+				failed = append(failed, name)
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+
+	slices.Sort(failed)
+	log.Infof(ctx, "app cleanup: deleted %d/%d app(s)", len(names)-len(failed), len(names))
+	if len(failed) > 0 {
+		return fmt.Errorf("failed to delete %d app(s): %s", len(failed), strings.Join(failed, ", "))
+	}
+	return nil
+}
+
+// deleteApp deletes the app, repeating the request while the API refuses it
+// with a 400 (an app that is still starting), until it succeeds, the app is
+// gone or being deleted, or the timeout passes.
+func deleteApp(ctx context.Context, w *databricks.WorkspaceClient, name string, timeout, retryInterval time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		_, err := w.Apps.DeleteByName(ctx, name)
+		if err == nil || apierr.IsMissing(err) {
+			return nil
+		}
+		if apiErr, ok := errors.AsType[*apierr.APIError](err); !ok || apiErr.StatusCode != http.StatusBadRequest {
+			return err
+		}
+		// A delete applied before its response was lost leaves the app deleting,
+		// and the API refuses to delete it again.
+		app, getErr := w.Apps.GetByName(ctx, name)
+		if apierr.IsMissing(getErr) || (getErr == nil && app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting) {
+			return nil
+		}
+		if time.Now().Add(retryInterval).After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retryInterval):
+		}
 	}
 }
 
 // cleanBundles finds every bundle this run deployed under the current user's
 // ~/.bundle directory (identified by the run's prefix) and destroys each one.
-func cleanBundles(ctx context.Context, execPath, prefix string) error {
+func cleanBundles(ctx context.Context, w *databricks.WorkspaceClient, execPath, prefix string) error {
 	start := time.Now()
-
-	w, err := databricks.NewWorkspaceClient()
-	if err != nil {
-		return fmt.Errorf("cannot create workspace client: %w", err)
-	}
 
 	me, err := iamutil.GetCurrentUser(ctx, w)
 	if err != nil {
