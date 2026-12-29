@@ -205,7 +205,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			stored:      &recoverBoundRemote{Name: "foo", Kind: "a", CreatedAt: now, CreatedBy: "me"},
 			steps:       []recoverCreateStep{{err: gatewayTimeout}},
 			kind:        "b",
-			wantErr:     "foo exists, but its kind differs from the config in a way that needs a recreate, so it is not taken as created by this deployment: gateway timeout",
+			wantErr:     "foo exists with kind \"a\" (config: \"b\"), which needs a recreate to match the config, so it is not taken as created by this deployment: gateway timeout",
 			staleID:     true,
 			wantCreates: 1,
 		},
@@ -226,7 +226,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			stored:      &recoverBoundRemote{Name: "foo", Size: 1, Kind: "a", CreatedAt: now, CreatedBy: "me", State: "creating"},
 			steps:       []recoverCreateStep{{err: gatewayTimeout}},
 			kind:        "b",
-			wantErr:     "foo exists, but its kind differs from the config in a way that needs a recreate, so it is not taken as created by this deployment: gateway timeout",
+			wantErr:     "foo exists with kind \"a\" (config: \"b\"), which needs a recreate to match the config, so it is not taken as created by this deployment: gateway timeout",
 			wantCreates: 1,
 		},
 		{
@@ -258,7 +258,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			steps:       []recoverCreateStep{{err: gatewayTimeout}},
 			kind:        "b",
 			zeroCap:     true,
-			wantErr:     "foo exists, but its kind differs from the config in a way that needs a recreate, so it is not taken as created by this deployment: gateway timeout",
+			wantErr:     "foo exists with kind \"a\" (config: \"b\"), which needs a recreate to match the config, so it is not taken as created by this deployment: gateway timeout",
 			wantCreates: 1,
 		},
 		{

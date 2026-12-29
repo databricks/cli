@@ -371,21 +371,34 @@ func visibleRecreateFields(changes deployplan.Changes) string {
 	return joinFields(changes, func(ch *deployplan.ChangeDesc) bool { return ch.Action == deployplan.Recreate && ch.Remote != nil })
 }
 
+// joinFields names each included field with the value the resource has and the one the config
+// sets, e.g. `endpoint_type "STORAGE_OPTIMIZED" (config: "STANDARD")`.
 func joinFields(changes deployplan.Changes, include func(*deployplan.ChangeDesc) bool) string {
 	var fields []string
 	for path, ch := range changes {
 		if include(ch) {
-			fields = append(fields, path)
+			fields = append(fields, fmt.Sprintf("%s %s (config: %s)", path, fieldValue(ch.Remote), fieldValue(ch.New)))
 		}
 	}
 	slices.Sort(fields)
 	return strings.Join(fields, ", ")
 }
 
+func fieldValue(v any) string {
+	if v == nil {
+		return "unset"
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}
+
 // notTaken is the error for a resource found by name whose fields need a recreate (see dropStaleName).
 func (d *DeploymentUnit) notTaken(ctx context.Context, db *dstate.DeploymentState, newState any, fields string, createErr error) error {
 	name := d.Adapter.Name(newState)
-	err := dresources.NotUsedError(fmt.Sprintf("%s exists, but its %s differs from the config in a way that needs a recreate, so it is not taken as created by this deployment", name, fields), createErr)
+	err := dresources.NotUsedError(fmt.Sprintf("%s exists with %s, which needs a recreate to match the config, so it is not taken as created by this deployment", name, fields), createErr)
 	return d.dropStaleName(ctx, db, newState, err)
 }
 
