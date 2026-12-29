@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	rfa "github.com/databricks/sdk-go/uc/rfa/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -43,8 +45,8 @@ Request for Access enables users to request access for Unity Catalog
 	}
 
 	// Add methods
-	cmd.AddCommand(newBatchCreateAccessRequests())
-	cmd.AddCommand(newGetAccessRequestDestinations())
+	cmd.AddCommand(newBatchCreateAccessRequests(ctx))
+	cmd.AddCommand(newGetAccessRequestDestinations(ctx))
 	cmd.AddCommand(newUpdateAccessRequestDestinations())
 
 	// Apply optional overrides to this command.
@@ -62,7 +64,19 @@ var batchCreateAccessRequestsOverrides []func(
 	*catalog.BatchCreateAccessRequestsRequest,
 )
 
-func newBatchCreateAccessRequests() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var batchCreateAccessRequestsModularOverrides []func(
+	*cobra.Command,
+	*rfa.BatchCreateAccessRequestsRequest,
+)
+
+func newBatchCreateAccessRequests(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "rfa", newBatchCreateAccessRequestsLegacy, newBatchCreateAccessRequestsModular)
+}
+
+func newBatchCreateAccessRequestsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var batchCreateAccessRequestsReq catalog.BatchCreateAccessRequestsRequest
@@ -135,6 +149,79 @@ Create Access Requests.
 	return cmd
 }
 
+func newBatchCreateAccessRequestsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var batchCreateAccessRequestsReq rfa.BatchCreateAccessRequestsRequest
+	var batchCreateAccessRequestsJson flags.JsonFlag
+
+	cmd.Flags().Var(&batchCreateAccessRequestsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "batch-create-access-requests"
+	cmd.Short = `*Public Preview* Create Access Requests.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Create Access Requests.
+
+  Creates access requests for Unity Catalog permissions for a specified
+  principal on a securable object. This Batch API can take in multiple
+  principals, securable objects, and permissions as the input and returns the
+  access request destinations for each. Principals must be unique across the API
+  call.
+
+  The supported securable types are: "metastore", "catalog", "schema", "table",
+  "external_location", "connection", "credential", "function",
+  "registered_model", and "volume".`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, rfa.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&batchCreateAccessRequestsJson, &batchCreateAccessRequestsReq, &climodMapping, "uc/rfa/v1.BatchCreateAccessRequestsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		response, err := c.BatchCreateAccessRequests(ctx, batchCreateAccessRequestsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range batchCreateAccessRequestsModularOverrides {
+		fn(cmd, &batchCreateAccessRequestsReq)
+	}
+
+	return cmd
+}
+
 // start get-access-request-destinations command
 
 // Slice with functions to override default command behavior.
@@ -144,7 +231,19 @@ var getAccessRequestDestinationsOverrides []func(
 	*catalog.GetAccessRequestDestinationsRequest,
 )
 
-func newGetAccessRequestDestinations() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getAccessRequestDestinationsModularOverrides []func(
+	*cobra.Command,
+	*rfa.GetAccessRequestDestinationsRequest,
+)
+
+func newGetAccessRequestDestinations(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "rfa", newGetAccessRequestDestinationsLegacy, newGetAccessRequestDestinationsModular)
+}
+
+func newGetAccessRequestDestinationsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getAccessRequestDestinationsReq catalog.GetAccessRequestDestinationsRequest
@@ -207,6 +306,71 @@ Get Access Request Destinations.
 	return cmd
 }
 
+func newGetAccessRequestDestinationsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getAccessRequestDestinationsReq rfa.GetAccessRequestDestinationsRequest
+
+	cmd.Use = "get-access-request-destinations SECURABLE_TYPE FULL_NAME"
+	cmd.Short = `*Public Preview* Get Access Request Destinations.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get Access Request Destinations.
+
+  Gets an array of access request destinations for the specified securable. Any
+  caller can see URL destinations or the destinations on the metastore.
+  Otherwise, only those with **BROWSE** permissions on the securable can see
+  destinations.
+
+  The supported securable types are: "metastore", "catalog", "schema", "table",
+  "external_location", "connection", "credential", "function",
+  "registered_model", and "volume".
+
+  Arguments:
+    SECURABLE_TYPE: The type of the securable. Matching is case-insensitive, and hyphens may
+      replace underscores in multi-word types.
+    FULL_NAME: The full name of the securable: the names of its parents followed by its
+      own name, separated by dots, for example main.sales.orders for a table.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, rfa.NewClient)
+		if err != nil {
+			return err
+		}
+		getAccessRequestDestinationsReq.SecurableType = &args[0]
+		getAccessRequestDestinationsReq.FullName = &args[1]
+
+		response, err := c.GetAccessRequestDestinations(ctx, getAccessRequestDestinationsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getAccessRequestDestinationsModularOverrides {
+		fn(cmd, &getAccessRequestDestinationsReq)
+	}
+
+	return cmd
+}
+
 // start update-access-request-destinations command
 
 // Slice with functions to override default command behavior.
@@ -214,6 +378,14 @@ Get Access Request Destinations.
 var updateAccessRequestDestinationsOverrides []func(
 	*cobra.Command,
 	*catalog.UpdateAccessRequestDestinationsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateAccessRequestDestinationsModularOverrides []func(
+	*cobra.Command,
+	*rfa.UpdateAccessRequestDestinationsRequest,
 )
 
 func newUpdateAccessRequestDestinations() *cobra.Command {

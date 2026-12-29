@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	queries "github.com/databricks/sdk-go/queries/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -40,11 +43,11 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
+	cmd.AddCommand(newCreate(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newListVisualizations())
+	cmd.AddCommand(newListVisualizations(ctx))
 	cmd.AddCommand(newUpdate())
 
 	// Apply optional overrides to this command.
@@ -62,7 +65,19 @@ var createOverrides []func(
 	*sql.CreateQueryRequest,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*queries.CreateQueryRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "queries", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq sql.CreateQueryRequest
@@ -126,6 +141,70 @@ func newCreate() *cobra.Command {
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq queries.CreateQueryRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createReq.AutoResolveDisplayName, "auto-resolve-display-name", `If true, automatically resolve query display name conflicts.`)
+
+	cmd.Use = "create"
+	cmd.Short = `Create a query.`
+	cmd.Long = `Create a query.
+
+  Creates a query. The caller becomes the owner of the new query.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, queries.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "queries/v1.CreateQueryRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		response, err := c.CreateQuery(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -135,7 +214,19 @@ var deleteOverrides []func(
 	*sql.TrashQueryRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*queries.TrashQueryRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "queries", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq sql.TrashQueryRequest
@@ -199,6 +290,79 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq queries.TrashQueryRequest
+
+	cmd.Use = "delete ID"
+	cmd.Short = `Delete a query.`
+	cmd.Long = `Delete a query.
+
+  Moves a query to the trash. Trashed queries immediately disappear from
+  searches and list views, and cannot be used for alerts. You can restore a
+  trashed query through the UI. A trashed query is permanently deleted after 30
+  days.
+
+  Arguments:
+    ID: UUID of the query to move to the trash.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, queries.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No ID argument specified. Loading names for Queries drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*queries.ListQueryObjectsResponseQuery, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListQueriesIter(ctx, queries.ListQueriesRequest{})
+			}
+			name := func(item *queries.ListQueryObjectsResponseQuery) *string { return item.DisplayName }
+			id := func(item *queries.ListQueryObjectsResponseQuery) *string { return item.Id }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "DisplayName")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Queries drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "UUID of the query to move to the trash")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have uuid of the query to move to the trash")
+		}
+		deleteReq.Id = &args[0]
+
+		_, err = c.TrashQuery(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -208,7 +372,19 @@ var getOverrides []func(
 	*sql.GetQueryRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*queries.GetQueryRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "queries", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq sql.GetQueryRequest
@@ -270,6 +446,76 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq queries.GetQueryRequest
+
+	cmd.Use = "get ID"
+	cmd.Short = `Get a query.`
+	cmd.Long = `Get a query.
+
+  Gets a query.
+
+  Arguments:
+    ID: UUID of the query to fetch.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, queries.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No ID argument specified. Loading names for Queries drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*queries.ListQueryObjectsResponseQuery, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListQueriesIter(ctx, queries.ListQueriesRequest{})
+			}
+			name := func(item *queries.ListQueryObjectsResponseQuery) *string { return item.DisplayName }
+			id := func(item *queries.ListQueryObjectsResponseQuery) *string { return item.Id }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "DisplayName")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Queries drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "UUID of the query to fetch")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have uuid of the query to fetch")
+		}
+		getReq.Id = &args[0]
+
+		response, err := c.GetQuery(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -277,6 +523,14 @@ func newGet() *cobra.Command {
 var listOverrides []func(
 	*cobra.Command,
 	*sql.ListQueriesRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*queries.ListQueriesRequest,
 )
 
 func newList() *cobra.Command {
@@ -351,7 +605,19 @@ var listVisualizationsOverrides []func(
 	*sql.ListVisualizationsForQueryRequest,
 )
 
-func newListVisualizations() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listVisualizationsModularOverrides []func(
+	*cobra.Command,
+	*queries.ListVisualizationsForQueryRequest,
+)
+
+func newListVisualizations(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "queries", newListVisualizationsLegacy, newListVisualizationsModular)
+}
+
+func newListVisualizationsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listVisualizationsReq sql.ListVisualizationsForQueryRequest
@@ -429,6 +695,86 @@ func newListVisualizations() *cobra.Command {
 	return cmd
 }
 
+func newListVisualizationsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listVisualizationsReq queries.ListVisualizationsForQueryRequest
+	var listVisualizationsLimit int
+	flags.PtrVar(cmd.Flags(), &listVisualizationsReq.PageSize, "page-size", ``)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listVisualizationsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listVisualizationsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-visualizations ID"
+	cmd.Short = `List visualizations on a query.`
+	cmd.Long = `List visualizations on a query.
+
+  Gets a list of visualizations on a query.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, queries.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No ID argument specified. Loading names for Queries drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*queries.ListQueryObjectsResponseQuery, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListQueriesIter(ctx, queries.ListQueriesRequest{})
+			}
+			name := func(item *queries.ListQueryObjectsResponseQuery) *string { return item.DisplayName }
+			id := func(item *queries.ListQueryObjectsResponseQuery) *string { return item.Id }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "DisplayName")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Queries drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have ")
+		}
+		listVisualizationsReq.Id = &args[0]
+
+		if listVisualizationsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listVisualizationsLimit)
+		}
+		if listVisualizationsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listVisualizationsLimit)
+		}
+		items := c.ListVisualizationsForQueryIter(sdkgo.WithPaginationUserAgent(ctx), listVisualizationsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listVisualizationsModularOverrides {
+		fn(cmd, &listVisualizationsReq)
+	}
+
+	return cmd
+}
+
 // start update command
 
 // Slice with functions to override default command behavior.
@@ -436,6 +782,14 @@ func newListVisualizations() *cobra.Command {
 var updateOverrides []func(
 	*cobra.Command,
 	*sql.UpdateQueryRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*queries.UpdateQueryRequest,
 )
 
 func newUpdate() *cobra.Command {

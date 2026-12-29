@@ -1,0 +1,1 @@
+* Support the modular Go SDK for 39 commands across `alerts`, `alerts-v2`, `entity-tag-assignments`, `policies`, `queries`, `registered-models`, `rfa`, `service-principal-secrets-proxy`, `tag-policies` and `workspace-entity-tag-assignments` with `DATABRICKS_CLI_GO_SDK=modular`. The classic SDK remains the default. ([#9389](https://github.com/databricks/cli/pull/9389))

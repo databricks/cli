@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	alerts "github.com/databricks/sdk-go/alerts/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -37,10 +40,10 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateAlert())
-	cmd.AddCommand(newGetAlert())
-	cmd.AddCommand(newListAlerts())
-	cmd.AddCommand(newTrashAlert())
+	cmd.AddCommand(newCreateAlert(ctx))
+	cmd.AddCommand(newGetAlert(ctx))
+	cmd.AddCommand(newListAlerts(ctx))
+	cmd.AddCommand(newTrashAlert(ctx))
 	cmd.AddCommand(newUpdateAlert())
 
 	// Apply optional overrides to this command.
@@ -58,7 +61,19 @@ var createAlertOverrides []func(
 	*sql.CreateAlertV2Request,
 )
 
-func newCreateAlert() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createAlertModularOverrides []func(
+	*cobra.Command,
+	*alerts.CreateAlertRequest,
+)
+
+func newCreateAlert(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "alerts-v2", newCreateAlertLegacy, newCreateAlertModular)
+}
+
+func newCreateAlertLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createAlertReq sql.CreateAlertV2Request
@@ -168,6 +183,127 @@ func newCreateAlert() *cobra.Command {
 	return cmd
 }
 
+func newCreateAlertModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createAlertReq alerts.CreateAlertRequest
+	createAlertReq.Alert = &alerts.Alert{}
+	var createAlertJson flags.JsonFlag
+
+	cmd.Flags().Var(&createAlertJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createAlertReq.Alert.CustomDescription, "custom-description", `Custom description for the alert, used as the notification body.`)
+	flags.PtrVar(cmd.Flags(), &createAlertReq.Alert.CustomSummary, "custom-summary", `Custom summary for the alert, used as the notification subject.`)
+	flags.EnumVar(cmd.Flags(), &createAlertReq.Alert.CustomTemplateFormat, "custom-template-format", "CustomTemplateFormat", `The format used to interpret the custom_summary and custom_description templates. Supported values: [HTML, MARKDOWN]`, "HTML", "MARKDOWN")
+	flags.PtrVar(cmd.Flags(), &createAlertReq.Alert.ParentPath, "parent-path", `The workspace path of the folder containing the alert.`)
+	flags.PtrVar(cmd.Flags(), &createAlertReq.Alert.RunAsUserName, "run-as-user-name", `Deprecated: Use run_as field instead.`)
+
+	cmd.Use = "create-alert DISPLAY_NAME QUERY_TEXT WAREHOUSE_ID EVALUATION SCHEDULE"
+	cmd.Short = `Create an alert.`
+	cmd.Long = `Create an alert.
+
+  Creates an alert that runs query_text on the given schedule and evaluates
+  the result against the configured condition.
+
+  Arguments:
+    DISPLAY_NAME: The display name of the alert.
+    QUERY_TEXT: Text of the query to be run.
+    WAREHOUSE_ID: ID of the SQL warehouse attached to the alert.
+    EVALUATION: Condition evaluated against the query result, and who is notified when it
+      is met.
+    SCHEDULE: Schedule on which the alert runs its query and evaluates the condition.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'display_name', 'query_text', 'warehouse_id', 'evaluation', 'schedule' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(5)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, alerts.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createAlertJson, createAlertReq.Alert, &climodMapping, "alerts/v2.Alert")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createAlertReq.Alert.DisplayName = &args[0]
+		}
+		if !cmd.Flags().Changed("json") {
+			createAlertReq.Alert.QueryText = &args[1]
+		}
+		if !cmd.Flags().Changed("json") {
+			createAlertReq.Alert.WarehouseId = &args[2]
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid EVALUATION: %s", args[3])
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid SCHEDULE: %s", args[4])
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createAlertReq.Alert.DisplayName == nil {
+			createAlertReq.Alert.DisplayName = new(string)
+		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if createAlertReq.Alert.Evaluation == nil {
+			createAlertReq.Alert.Evaluation = new(alerts.AlertEvaluation)
+		}
+		if createAlertReq.Alert.QueryText == nil {
+			createAlertReq.Alert.QueryText = new(string)
+		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if createAlertReq.Alert.Schedule == nil {
+			createAlertReq.Alert.Schedule = new(alerts.CronSchedule)
+		}
+		if createAlertReq.Alert.WarehouseId == nil {
+			createAlertReq.Alert.WarehouseId = new(string)
+		}
+
+		response, err := c.CreateAlert(ctx, createAlertReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createAlertModularOverrides {
+		fn(cmd, &createAlertReq)
+	}
+
+	return cmd
+}
+
 // start get-alert command
 
 // Slice with functions to override default command behavior.
@@ -177,7 +313,19 @@ var getAlertOverrides []func(
 	*sql.GetAlertV2Request,
 )
 
-func newGetAlert() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getAlertModularOverrides []func(
+	*cobra.Command,
+	*alerts.GetAlertRequest,
+)
+
+func newGetAlert(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "alerts-v2", newGetAlertLegacy, newGetAlertModular)
+}
+
+func newGetAlertLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getAlertReq sql.GetAlertV2Request
@@ -239,6 +387,76 @@ func newGetAlert() *cobra.Command {
 	return cmd
 }
 
+func newGetAlertModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getAlertReq alerts.GetAlertRequest
+
+	cmd.Use = "get-alert ID"
+	cmd.Short = `Get an alert.`
+	cmd.Long = `Get an alert.
+
+  Gets an alert.
+
+  Arguments:
+    ID: ID of the alert to retrieve, as returned in the alert's id field.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, alerts.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No ID argument specified. Loading names for Alerts V2 drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*alerts.Alert, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListAlertsIter(ctx, alerts.ListAlertsRequest{})
+			}
+			name := func(item *alerts.Alert) *string { return item.DisplayName }
+			id := func(item *alerts.Alert) *string { return item.Id }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "DisplayName")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Alerts V2 drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "ID of the alert to retrieve, as returned in the alert's `id` field")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have id of the alert to retrieve, as returned in the alert's `id` field")
+		}
+		getAlertReq.Id = &args[0]
+
+		response, err := c.GetAlert(ctx, getAlertReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getAlertModularOverrides {
+		fn(cmd, &getAlertReq)
+	}
+
+	return cmd
+}
+
 // start list-alerts command
 
 // Slice with functions to override default command behavior.
@@ -248,7 +466,19 @@ var listAlertsOverrides []func(
 	*sql.ListAlertsV2Request,
 )
 
-func newListAlerts() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listAlertsModularOverrides []func(
+	*cobra.Command,
+	*alerts.ListAlertsRequest,
+)
+
+func newListAlerts(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "alerts-v2", newListAlertsLegacy, newListAlertsModular)
+}
+
+func newListAlertsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listAlertsReq sql.ListAlertsV2Request
@@ -309,6 +539,64 @@ func newListAlerts() *cobra.Command {
 	return cmd
 }
 
+func newListAlertsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listAlertsReq alerts.ListAlertsRequest
+	var listAlertsLimit int
+	flags.PtrVar(cmd.Flags(), &listAlertsReq.PageSize, "page-size", `Maximum number of alerts to return per page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listAlertsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listAlertsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-alerts"
+	cmd.Short = `List alerts.`
+	cmd.Long = `List alerts.
+
+  Gets a list of alerts accessible to the user, ordered by creation time.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, alerts.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listAlertsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listAlertsLimit)
+		}
+		if listAlertsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listAlertsLimit)
+		}
+		items := c.ListAlertsIter(sdkgo.WithPaginationUserAgent(ctx), listAlertsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listAlertsModularOverrides {
+		fn(cmd, &listAlertsReq)
+	}
+
+	return cmd
+}
+
 // start trash-alert command
 
 // Slice with functions to override default command behavior.
@@ -318,7 +606,19 @@ var trashAlertOverrides []func(
 	*sql.TrashAlertV2Request,
 )
 
-func newTrashAlert() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var trashAlertModularOverrides []func(
+	*cobra.Command,
+	*alerts.TrashAlertRequest,
+)
+
+func newTrashAlert(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "alerts-v2", newTrashAlertLegacy, newTrashAlertModular)
+}
+
+func newTrashAlertLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var trashAlertReq sql.TrashAlertV2Request
@@ -383,6 +683,79 @@ func newTrashAlert() *cobra.Command {
 	return cmd
 }
 
+func newTrashAlertModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var trashAlertReq alerts.TrashAlertRequest
+	flags.PtrVar(cmd.Flags(), &trashAlertReq.Purge, "purge", `Whether to permanently delete the alert.`)
+
+	cmd.Use = "trash-alert ID"
+	cmd.Short = `Delete an alert (legacy TrashAlert).`
+	cmd.Long = `Delete an alert (legacy TrashAlert).
+
+  Moves an alert to the trash. Trashed alerts immediately disappear from list
+  views, and can no longer trigger. You can restore a trashed alert through the
+  UI. A trashed alert is permanently deleted after 30 days.
+
+  Arguments:
+    ID: ID of the alert to move to the trash.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, alerts.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No ID argument specified. Loading names for Alerts V2 drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*alerts.Alert, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListAlertsIter(ctx, alerts.ListAlertsRequest{})
+			}
+			name := func(item *alerts.Alert) *string { return item.DisplayName }
+			id := func(item *alerts.Alert) *string { return item.Id }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "DisplayName")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Alerts V2 drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "ID of the alert to move to the trash")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have id of the alert to move to the trash")
+		}
+		trashAlertReq.Id = &args[0]
+
+		_, err = c.TrashAlert(ctx, trashAlertReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range trashAlertModularOverrides {
+		fn(cmd, &trashAlertReq)
+	}
+
+	return cmd
+}
+
 // start update-alert command
 
 // Slice with functions to override default command behavior.
@@ -390,6 +763,14 @@ func newTrashAlert() *cobra.Command {
 var updateAlertOverrides []func(
 	*cobra.Command,
 	*sql.UpdateAlertV2Request,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateAlertModularOverrides []func(
+	*cobra.Command,
+	*alerts.UpdateAlertRequest,
 )
 
 func newUpdateAlert() *cobra.Command {

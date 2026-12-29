@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/tags"
+	tagpolicies "github.com/databricks/sdk-go/tagpolicies/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -43,10 +45,10 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateTagPolicy())
-	cmd.AddCommand(newDeleteTagPolicy())
-	cmd.AddCommand(newGetTagPolicy())
-	cmd.AddCommand(newListTagPolicies())
+	cmd.AddCommand(newCreateTagPolicy(ctx))
+	cmd.AddCommand(newDeleteTagPolicy(ctx))
+	cmd.AddCommand(newGetTagPolicy(ctx))
+	cmd.AddCommand(newListTagPolicies(ctx))
 	cmd.AddCommand(newUpdateTagPolicy())
 
 	// Apply optional overrides to this command.
@@ -64,7 +66,19 @@ var createTagPolicyOverrides []func(
 	*tags.CreateTagPolicyRequest,
 )
 
-func newCreateTagPolicy() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createTagPolicyModularOverrides []func(
+	*cobra.Command,
+	*tagpolicies.CreateTagPolicyRequest,
+)
+
+func newCreateTagPolicy(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "tag-policies", newCreateTagPolicyLegacy, newCreateTagPolicyModular)
+}
+
+func newCreateTagPolicyLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createTagPolicyReq tags.CreateTagPolicyRequest
@@ -147,6 +161,94 @@ func newCreateTagPolicy() *cobra.Command {
 	return cmd
 }
 
+func newCreateTagPolicyModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createTagPolicyReq tagpolicies.CreateTagPolicyRequest
+	createTagPolicyReq.TagPolicy = &tagpolicies.TagPolicy{}
+	var createTagPolicyJson flags.JsonFlag
+
+	cmd.Flags().Var(&createTagPolicyJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createTagPolicyReq.TagPolicy.Description, "description", `A description of the governed tag, such as its purpose or the meaning of its values.`)
+
+	cmd.Use = "create-tag-policy TAG_KEY"
+	cmd.Short = `Create a new tag policy.`
+	cmd.Long = `Create a new tag policy.
+
+  Creates a new tag policy, making the associated tag key governed. For
+  Terraform usage, see the [Tag Policy Terraform documentation]. To manage
+  permissions for tag policies, use the [Account Access Control Proxy API].
+
+  [Account Access Control Proxy API]: https://docs.databricks.com/api/workspace/accountaccesscontrolproxy
+  [Tag Policy Terraform documentation]: https://registry.terraform.io/providers/databricks/databricks/latest/docs/resources/tag_policy
+
+  Arguments:
+    TAG_KEY: The tag key that this policy governs. Tag keys are case-sensitive.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'tag_key' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, tagpolicies.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createTagPolicyJson, createTagPolicyReq.TagPolicy, &climodMapping, "tagpolicies/v1.TagPolicy")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createTagPolicyReq.TagPolicy.TagKey = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createTagPolicyReq.TagPolicy.TagKey == nil {
+			createTagPolicyReq.TagPolicy.TagKey = new(string)
+		}
+
+		response, err := c.CreateTagPolicy(ctx, createTagPolicyReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createTagPolicyModularOverrides {
+		fn(cmd, &createTagPolicyReq)
+	}
+
+	return cmd
+}
+
 // start delete-tag-policy command
 
 // Slice with functions to override default command behavior.
@@ -156,7 +258,19 @@ var deleteTagPolicyOverrides []func(
 	*tags.DeleteTagPolicyRequest,
 )
 
-func newDeleteTagPolicy() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteTagPolicyModularOverrides []func(
+	*cobra.Command,
+	*tagpolicies.DeleteTagPolicyRequest,
+)
+
+func newDeleteTagPolicy(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "tag-policies", newDeleteTagPolicyLegacy, newDeleteTagPolicyModular)
+}
+
+func newDeleteTagPolicyLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteTagPolicyReq tags.DeleteTagPolicyRequest
@@ -209,6 +323,62 @@ func newDeleteTagPolicy() *cobra.Command {
 	return cmd
 }
 
+func newDeleteTagPolicyModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteTagPolicyReq tagpolicies.DeleteTagPolicyRequest
+
+	cmd.Use = "delete-tag-policy TAG_KEY"
+	cmd.Short = `Delete a tag policy.`
+	cmd.Long = `Delete a tag policy.
+
+  Deletes a tag policy by its associated governed tag's key, leaving that tag
+  key ungoverned. For Terraform usage, see the [Tag Policy Terraform
+  documentation].
+
+  [Tag Policy Terraform documentation]: https://registry.terraform.io/providers/databricks/databricks/latest/docs/resources/tag_policy
+
+  Arguments:
+    TAG_KEY: The key of the governed tag whose policy to delete.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, tagpolicies.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteTagPolicyReq.TagKey = &args[0]
+
+		err = c.DeleteTagPolicy(ctx, deleteTagPolicyReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteTagPolicyModularOverrides {
+		fn(cmd, &deleteTagPolicyReq)
+	}
+
+	return cmd
+}
+
 // start get-tag-policy command
 
 // Slice with functions to override default command behavior.
@@ -218,7 +388,19 @@ var getTagPolicyOverrides []func(
 	*tags.GetTagPolicyRequest,
 )
 
-func newGetTagPolicy() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getTagPolicyModularOverrides []func(
+	*cobra.Command,
+	*tagpolicies.GetTagPolicyRequest,
+)
+
+func newGetTagPolicy(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "tag-policies", newGetTagPolicyLegacy, newGetTagPolicyModular)
+}
+
+func newGetTagPolicyLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getTagPolicyReq tags.GetTagPolicyRequest
@@ -273,6 +455,63 @@ func newGetTagPolicy() *cobra.Command {
 	return cmd
 }
 
+func newGetTagPolicyModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getTagPolicyReq tagpolicies.GetTagPolicyRequest
+
+	cmd.Use = "get-tag-policy TAG_KEY"
+	cmd.Short = `Get a tag policy.`
+	cmd.Long = `Get a tag policy.
+
+  Gets a single tag policy by its associated governed tag's key. For Terraform
+  usage, see the [Tag Policy Terraform documentation]. To list granted
+  permissions for tag policies, use the [Account Access Control Proxy API].
+
+  [Account Access Control Proxy API]: https://docs.databricks.com/api/workspace/accountaccesscontrolproxy
+  [Tag Policy Terraform documentation]: https://registry.terraform.io/providers/databricks/databricks/latest/docs/data-sources/tag_policy
+
+  Arguments:
+    TAG_KEY: The key of the governed tag whose policy to get.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, tagpolicies.NewClient)
+		if err != nil {
+			return err
+		}
+		getTagPolicyReq.TagKey = &args[0]
+
+		response, err := c.GetTagPolicy(ctx, getTagPolicyReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getTagPolicyModularOverrides {
+		fn(cmd, &getTagPolicyReq)
+	}
+
+	return cmd
+}
+
 // start list-tag-policies command
 
 // Slice with functions to override default command behavior.
@@ -282,7 +521,19 @@ var listTagPoliciesOverrides []func(
 	*tags.ListTagPoliciesRequest,
 )
 
-func newListTagPolicies() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listTagPoliciesModularOverrides []func(
+	*cobra.Command,
+	*tagpolicies.ListTagPoliciesRequest,
+)
+
+func newListTagPolicies(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "tag-policies", newListTagPoliciesLegacy, newListTagPoliciesModular)
+}
+
+func newListTagPoliciesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listTagPoliciesReq tags.ListTagPoliciesRequest
@@ -348,6 +599,69 @@ func newListTagPolicies() *cobra.Command {
 	return cmd
 }
 
+func newListTagPoliciesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listTagPoliciesReq tagpolicies.ListTagPoliciesRequest
+	var listTagPoliciesLimit int
+	flags.PtrVar(cmd.Flags(), &listTagPoliciesReq.PageSize, "page-size", `The maximum number of results to return in this request.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listTagPoliciesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listTagPoliciesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-tag-policies"
+	cmd.Short = `List tag policies.`
+	cmd.Long = `List tag policies.
+
+  Lists the tag policies for all governed tags in the account. For Terraform
+  usage, see the [Tag Policy Terraform documentation]. To list granted
+  permissions for tag policies, use the [Account Access Control Proxy API].
+
+  [Account Access Control Proxy API]: https://docs.databricks.com/api/workspace/accountaccesscontrolproxy
+  [Tag Policy Terraform documentation]: https://registry.terraform.io/providers/databricks/databricks/latest/docs/data-sources/tag_policies`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, tagpolicies.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listTagPoliciesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listTagPoliciesLimit)
+		}
+		if listTagPoliciesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listTagPoliciesLimit)
+		}
+		items := c.ListTagPoliciesIter(sdkgo.WithPaginationUserAgent(ctx), listTagPoliciesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listTagPoliciesModularOverrides {
+		fn(cmd, &listTagPoliciesReq)
+	}
+
+	return cmd
+}
+
 // start update-tag-policy command
 
 // Slice with functions to override default command behavior.
@@ -355,6 +669,14 @@ func newListTagPolicies() *cobra.Command {
 var updateTagPolicyOverrides []func(
 	*cobra.Command,
 	*tags.UpdateTagPolicyRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateTagPolicyModularOverrides []func(
+	*cobra.Command,
+	*tagpolicies.UpdateTagPolicyRequest,
 )
 
 func newUpdateTagPolicy() *cobra.Command {
