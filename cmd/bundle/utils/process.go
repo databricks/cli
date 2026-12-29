@@ -465,12 +465,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 		if needDirectState && stateMode == dstate.WritingDeploymentHistoryOnly {
 			var err error
-			dmsDeploymentID, dmsDeployment, b.DeploymentBundle.StoredSiblingTargets, err = dms.FetchDeploymentWithSiblingTargets(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+			dmsDeploymentID, dmsDeployment, b.DeploymentBundle.StoredSiblingTargets, b.DeploymentBundle.SiblingTargetsRead, err = dms.FetchDeploymentWithSiblingTargets(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
 			if err != nil {
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
-			b.DeploymentBundle.SiblingTargetsRead = true
 
 			// Stamp the deployment and the version this run records onto every job and pipeline so
 			// the plan carries them. version_id is always known (last recorded + 1); deployment_id
@@ -817,7 +816,7 @@ func OpenDirectStateForRead(ctx context.Context, b *bundle.Bundle, stateDesc *st
 
 // prepareDeploymentHistoryShadow reads version metadata, never resource state, from DMS.
 func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bundledeployments.Deployment, error) {
-	id, deployment, siblingTargets, err := dms.FetchDeploymentWithSiblingTargets(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+	id, deployment, siblingTargets, siblingTargetsRead, err := dms.FetchDeploymentWithSiblingTargets(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
 	if err != nil {
 		return nil, err
 	}
@@ -826,7 +825,7 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 		return nil, err
 	}
 	b.DeploymentBundle.StoredSiblingTargets = siblingTargets
-	b.DeploymentBundle.SiblingTargetsRead = true
+	b.DeploymentBundle.SiblingTargetsRead = siblingTargetsRead
 	db := &b.DeploymentBundle.StateDB
 	db.DeploymentID, db.VersionID = id, lastVersion
 	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {

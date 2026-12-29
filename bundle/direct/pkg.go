@@ -90,7 +90,8 @@ type DeploymentBundle struct {
 	SiblingTargets <-chan []dms.SiblingLookup
 	// StoredSiblingTargets is the list read with the deployment at startup.
 	StoredSiblingTargets []dms.SiblingTarget
-	// SiblingTargetsRead indicates whether that startup read succeeded.
+	// SiblingTargetsRead indicates whether that startup read got the list: false when the read failed or
+	// the list didn't decode, so that the deploy leaves the stored list as it is.
 	SiblingTargetsRead bool
 }
 
