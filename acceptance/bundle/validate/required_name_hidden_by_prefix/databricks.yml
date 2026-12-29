@@ -1,0 +1,22 @@
+bundle:
+  name: test-bundle
+
+resources:
+  dashboards:
+    # Missing display_name.
+    my_dashboard:
+      warehouse_id: "test"
+      serialized_dashboard: "{}"
+  schemas:
+    # Missing name.
+    my_schema:
+      catalog_name: main
+  sql_warehouses:
+    # Missing name.
+    my_warehouse:
+      cluster_size: "2X-Small"
+
+targets:
+  dev:
+    mode: development
+  prod: {}
