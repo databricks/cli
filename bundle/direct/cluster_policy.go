@@ -243,15 +243,16 @@ func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpoli
 }
 
 // classifyPolicyAddition classifies a remote-only value at path inside a cluster spec gated
-// on a policy. relPath is the value's path relative to the spec.
+// on a policy by rule. relPath is the value's path relative to the spec.
 //
 // The value is skipped as ReasonSetByPolicy only when every leaf of it is supplied by the policy
-// or is a backend default, as in a custom_tags map with both a policy tag and the tag the
-// backend adds to single-node clusters. Anything else is drift, such as a value left behind
-// by a policy element that was removed since: the update sends the spec as configured, which
-// drops it, and the backend applies the current policy again. When the policy cannot be read,
-// the value is skipped as remote_addition, as it was before policies were read.
-func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, policyID string, spec any, path, relPath *structpath.PathNode, remote any) (reason, details string, ok bool) {
+// or is a backend default of the resource or of rule, as in a custom_tags map with both a
+// policy tag and the tag the backend adds to single-node clusters. Anything else is drift, such
+// as a value left behind by a policy element that was removed since: the update sends the spec
+// as configured, which drops it, and the backend applies the current policy again. When the
+// policy cannot be read, the value is skipped as remote_addition, as it was before policies
+// were read.
+func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, rule dresources.RemoteAdditionRule, policyID string, spec any, path, relPath *structpath.PathNode, remote any) (reason, details string, ok bool) {
 	// A policy installs its libraries on the clusters that use it, but lists them outside its
 	// definition, so the definition cannot tell them from libraries a job run installed.
 	if key, ok := relPath.Prefix(1).StringKey(); ok && key == "libraries" {
@@ -260,9 +261,9 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 	planned, key, status := p.definition(ctx, policyID)
 	switch status {
 	case definitionUnknown:
-		// The definition this deploy leaves is the backend's to compute: report the value,
-		// and the update lets the backend apply the policy again.
-		return "", "", false
+		// The definition this deploy leaves is the backend's to compute, so planned is empty
+		// and only backend defaults supply a value: any other value is reported, and the
+		// update lets the backend apply the policy again.
 	case definitionUnchecked:
 		return deployplan.ReasonRemoteAddition, "", true
 	case definitionKnown:
@@ -300,7 +301,7 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 			return
 		}
 		backendDefault = true
-		supplied = cfg.IsBackendDefault(appendPath(path, leafPath), value)
+		supplied = cfg.IsBackendDefault(appendPath(path, leafPath), value) || rule.IsBackendDefault(appendPath(relPath, leafPath), value)
 	})
 	if !supplied {
 		return "", "", false
