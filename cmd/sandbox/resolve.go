@@ -122,13 +122,15 @@ var sandboxIDFormat = sync.OnceValue(func() *regexp.Regexp {
 })
 
 // couldBeSandboxID reports whether the API would accept s as a sandbox ID:
-// sandboxIDFormat, and not shaped like a UUID.
+// sandboxIDFormat, and not a hyphenated UUID. uuid.Parse also accepts 32 hex
+// digits without hyphens, which the format allows, so the length check keeps
+// it to the hyphenated form (libs/testserver checks the same).
 func couldBeSandboxID(s string) bool {
 	if !sandboxIDFormat().MatchString(s) {
 		return false
 	}
 	_, err := uuid.Parse(s)
-	return err != nil
+	return len(s) != 36 || err != nil
 }
 
 // checkNameIsNotID returns an error when name, which resolved through the

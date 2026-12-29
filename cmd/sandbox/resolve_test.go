@@ -368,3 +368,12 @@ func TestCheckNameIsNotIDSkipsNamesThatCannotBeIDs(t *testing.T) {
 		})
 	}
 }
+
+func TestCouldBeSandboxID(t *testing.T) {
+	for _, id := range []string{testSandboxID, "a", "abcdef1234567890abcdef1234567890", "a" + strings.Repeat("b", 62)} {
+		assert.True(t, couldBeSandboxID(id), id)
+	}
+	for _, id := range []string{"", "My_Project", "1box", "box-", "a" + strings.Repeat("b", 63), "abcdef12-3456-7890-abcd-ef1234567890"} {
+		assert.False(t, couldBeSandboxID(id), id)
+	}
+}
