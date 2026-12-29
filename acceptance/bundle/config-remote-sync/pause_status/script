@@ -16,6 +16,7 @@ override_job_id="$(read_id.py override_job)"
 ui_schedule_job_id="$(read_id.py ui_schedule_job)"
 anchor_job_id="$(read_id.py anchor_job)"
 shared_override_job_id="$(read_id.py shared_override_job)"
+tags_job_id="$(read_id.py tags_job)"
 
 set_pause_status() {
   edit_resource.py jobs $var_job_id <<< "r['schedule']['pause_status'] = '$1'"
@@ -46,3 +47,18 @@ title "Resolved pause_status per target"
 for target in dev prod; do
   trace $CLI bundle validate -t $target -o json | jq -r '.resources.jobs | to_entries[] | .key as $job | .value | to_entries[] | select(.key == "schedule" or .key == "trigger" or .key == "continuous") | "\($job): \(.key) \(.value.pause_status)"'
 done
+
+title "Resume a job in the YAML only"
+# The remote still has the deployed value, so leaving the change unapplied loses no remote
+# edit and the sync succeeds.
+update_file.py databricks.yml "            - samples.nyctaxi.trips" "            - samples.nyctaxi.trips
+        pause_status: UNPAUSED"
+$CLI bundle config-remote-sync -o json --select-ids "jobs:$unset_job_id" | jq '{status, skippedChanges, changes}'
+
+title "Resume a job and add a tag under a variable in the UI"
+# Both changes are left unapplied, and the job is listed once.
+edit_resource.py jobs $tags_job_id <<EOF2
+r['schedule']['pause_status'] = 'UNPAUSED'
+r['tags']['owner'] = 'all'
+EOF2
+$CLI bundle config-remote-sync -o json --select-ids "jobs:$tags_job_id" | jq '{status, skippedChanges, changes}'

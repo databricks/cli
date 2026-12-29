@@ -2,6 +2,7 @@ package configsync
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -149,8 +150,12 @@ func closestLocation(config dyn.Value, path dyn.Path) string {
 }
 
 // writesTarget reports whether file itself writes targets.<target>, not a legacy
-// environments.<target> that loading renames.
+// environments.<target> that loading renames. A JSON include does not count: the edit is
+// saved as YAML, which it would not stay.
 func writesTarget(docs sourceDocs, file, target string) bool {
+	if strings.EqualFold(filepath.Ext(file), ".json") {
+		return false
+	}
 	doc := docs.doc(file)
 	if doc == nil {
 		return false
