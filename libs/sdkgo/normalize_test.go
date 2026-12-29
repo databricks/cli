@@ -171,6 +171,7 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 		},
 	}
 
+	sections := goldenSections(t, "normalize_message")
 	var out strings.Builder
 	ran := 0
 	for _, tc := range cases {
@@ -197,7 +198,14 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 					gotDiags[i].Paths[0] = gotDiags[i].Paths[0].SkipPrefix(1)
 				}
 			}
-			writeNormalizeCase(&out, tc.name, tc.input, got, ok, gotDiags)
+			var section strings.Builder
+			writeNormalizeCase(&section, tc.name, tc.input, got, ok, gotDiags)
+			out.WriteString(section.String())
+			if !testdiff.OverwriteMode {
+				want, found := sections[tc.name]
+				require.True(t, found, "no case %q in the golden; run with -update", tc.name)
+				testdiff.AssertEqualTexts(t, goldenPath("normalize_message"), "actual", want, testdiff.NormalizeNewlines(section.String()))
+			}
 			ran++
 		})
 	}
@@ -352,16 +360,51 @@ func renderValue(v any) string {
 	return fmt.Sprintf("%T{%s}", v, strings.Join(parts, ", "))
 }
 
+func goldenPath(name string) string {
+	return filepath.Join("testdata", name+".golden")
+}
+
+// goldenSections returns the cases of testdata/<name>.golden by name: each runs from its
+// "=== <name>" line to the next one, so a subtest run on its own is checked too.
+// Newlines are normalized: git autocrlf checks goldens out with CRLF on Windows.
+func goldenSections(t *testing.T, name string) map[string]string {
+	t.Helper()
+	if testdiff.OverwriteMode {
+		return nil
+	}
+	data, err := os.ReadFile(goldenPath(name))
+	require.NoError(t, err, "run with -update to create the golden")
+	sections := map[string]string{}
+	var current string
+	var section strings.Builder
+	flush := func() {
+		if current != "" {
+			sections[current] = section.String()
+		}
+		section.Reset()
+	}
+	for _, line := range strings.SplitAfter(testdiff.NormalizeNewlines(string(data)), "\n") {
+		if header, ok := strings.CutPrefix(line, "=== "); ok {
+			flush()
+			current = strings.TrimSuffix(header, "\n")
+		}
+		section.WriteString(line)
+	}
+	flush()
+	return sections
+}
+
 // checkGolden compares got with testdata/<name>.golden. With -update the file is
 // rewritten instead. Both sides are compared with newlines normalized: git autocrlf
-// checks goldens out with CRLF on Windows. The golden holds every case, so nothing is
-// compared or written unless complete is set: all cases ran (no -run filter) and passed.
+// checks goldens out with CRLF on Windows. The golden holds every case, so the whole file
+// is compared or written only when complete is set: all cases ran (no -run filter) and
+// passed; each case is compared with its own section as it runs.
 func checkGolden(t *testing.T, name, got string, complete bool) {
 	t.Helper()
 	if !complete {
 		return
 	}
-	path := filepath.Join("testdata", name+".golden")
+	path := goldenPath(name)
 	if testdiff.OverwriteMode {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(t, os.WriteFile(path, []byte(got), 0o644))
