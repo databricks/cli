@@ -7,6 +7,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/assert"
@@ -68,114 +69,221 @@ resources:
               task_key: inner
               libraries:
                 - whl: ./dist/pkg.whl
+        - task_key: ai
+          ai_runtime_task:
+            code_source_path: ./code.tgz
   pipelines:
     my_pipeline:
       environment:
         dependencies:
           - ./dist/pkg.whl
+      testing:
+        environment:
+          dependencies:
+            - ./dist/pkg.whl
   clusters:
     my_cluster:
       libraries:
         - whl: ./dist/pkg.whl
 `
+	// The config is not built, so ./dist/pkg.whl stands for the path of the library the
+	// build points it at.
 	tests := []struct {
 		name        string
 		resourceKey string
-		fieldPath   string
-		change      ConfigChangeDesc
-		dropped     bool
+		// plan holds the deployed (Old) and remote values of each path the plan compared.
+		plan deployplan.Changes
+		// changes holds the operation of each change ExtractChanges reports.
+		changes map[string]OperationType
+		kept    []string
 	}{
 		{
 			name:        "rebuilt task library",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "tasks[task_key='main'].libraries[0].whl",
-			change:      ConfigChangeDesc{Operation: OperationReplace, Value: "/Workspace/deployed.whl", remoteUnchanged: true},
-			dropped:     true,
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries[0].whl": {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='main'].libraries[0].whl": OperationReplace},
+		},
+		{
+			name:        "rebuilt task library next to a remote edit",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"max_concurrent_runs":                     {Old: 1, Remote: 5},
+				"tasks[task_key='main'].libraries[0].whl": {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{
+				"max_concurrent_runs":                     OperationReplace,
+				"tasks[task_key='main'].libraries[0].whl": OperationReplace,
+			},
+			kept: []string{"max_concurrent_runs"},
 		},
 		{
 			name:        "task library replaced in the workspace",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "tasks[task_key='main'].libraries[0].whl",
-			change:      ConfigChangeDesc{Operation: OperationReplace, Value: "/Workspace/Shared/other.whl"},
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries[0].whl": {Old: "deployed.whl", Remote: "other.whl"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='main'].libraries[0].whl": OperationReplace},
+			kept:    []string{"tasks[task_key='main'].libraries[0].whl"},
+		},
+		// Task libraries are compared by position, so an edit to another one leaves the
+		// rebuilt one where it was.
+		{
+			name:        "other task library edited in the workspace",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries[0].whl":          {Old: "deployed.whl", Remote: "deployed.whl"},
+				"tasks[task_key='main'].libraries[1].pypi.package": {Old: "requests", Remote: "numpy"},
+			},
+			changes: map[string]OperationType{
+				"tasks[task_key='main'].libraries[0].whl":          OperationReplace,
+				"tasks[task_key='main'].libraries[1].pypi.package": OperationReplace,
+			},
+			kept: []string{"tasks[task_key='main'].libraries[1].pypi.package"},
 		},
 		{
 			name:        "library list with more built wheels",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "tasks[task_key='main'].libraries",
-			change:      ConfigChangeDesc{Operation: OperationReplace, remoteUnchanged: true},
-			dropped:     true,
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries": {Old: "deployed list", Remote: "deployed list"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='main'].libraries": OperationReplace},
+		},
+		{
+			name:        "library added to the list in the workspace",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries": {Old: "deployed list", Remote: "longer list"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='main'].libraries": OperationReplace},
+			kept:    []string{"tasks[task_key='main'].libraries"},
 		},
 		// The whole task holds the library, so writing it would write the deployed path.
 		{
 			name:        "task holding a rebuilt library",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "tasks[task_key='main']",
-			change:      ConfigChangeDesc{Operation: OperationReplace, remoteUnchanged: true},
-			dropped:     true,
+			plan: deployplan.Changes{
+				"tasks[task_key='main']": {Old: "deployed task", Remote: "deployed task"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='main']": OperationReplace},
 		},
 		// A local edit the last deploy did not include is still written back.
 		{
 			name:        "field outside the libraries",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "max_concurrent_runs",
-			change:      ConfigChangeDesc{Operation: OperationReplace, Value: 1, remoteUnchanged: true},
+			plan: deployplan.Changes{
+				"max_concurrent_runs": {Old: 1, Remote: 1},
+			},
+			changes: map[string]OperationType{"max_concurrent_runs": OperationReplace},
+			kept:    []string{"max_concurrent_runs"},
 		},
 		{
 			name:        "rebuilt jar",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "tasks[task_key='jar'].libraries[0].jar",
-			change:      ConfigChangeDesc{Operation: OperationReplace, Value: "/Workspace/deployed.jar", remoteUnchanged: true},
-			dropped:     true,
+			plan: deployplan.Changes{
+				"tasks[task_key='jar'].libraries[0].jar": {Old: "deployed.jar", Remote: "deployed.jar"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='jar'].libraries[0].jar": OperationReplace},
 		},
 		{
 			name:        "library the config writes as a workspace path",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "tasks[task_key='remote'].libraries[0].whl",
-			change:      ConfigChangeDesc{Operation: OperationReplace, Value: "/Workspace/Shared/old.whl", remoteUnchanged: true},
+			plan: deployplan.Changes{
+				"tasks[task_key='remote'].libraries[0].whl": {Old: "old.whl", Remote: "old.whl"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='remote'].libraries[0].whl": OperationReplace},
+			kept:    []string{"tasks[task_key='remote'].libraries[0].whl"},
 		},
 		{
 			name:        "rebuilt for_each_task library",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "tasks[task_key='each'].for_each_task.task.libraries[0].whl",
-			change:      ConfigChangeDesc{Operation: OperationReplace, Value: "/Workspace/deployed.whl", remoteUnchanged: true},
-			dropped:     true,
+			plan: deployplan.Changes{
+				"tasks[task_key='each'].for_each_task.task.libraries[0].whl": {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='each'].for_each_task.task.libraries[0].whl": OperationReplace},
+		},
+		{
+			name:        "rebuilt ai_runtime_task code source",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='ai'].ai_runtime_task.code_source_path": {Old: "deployed.tgz", Remote: "deployed.tgz"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='ai'].ai_runtime_task.code_source_path": OperationReplace},
 		},
 		{
 			name:        "rebuilt environment dependency",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "environments[environment_key='default'].spec.dependencies[1]",
-			change:      ConfigChangeDesc{Operation: OperationReplace, Value: "/Workspace/deployed.whl", remoteUnchanged: true},
-			dropped:     true,
+			plan: deployplan.Changes{
+				"environments[environment_key='default'].spec.dependencies[1]": {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{"environments[environment_key='default'].spec.dependencies[1]": OperationReplace},
 		},
 		{
 			name:        "rebuilt pipeline environment dependency",
 			resourceKey: "resources.pipelines.my_pipeline",
-			fieldPath:   "environment.dependencies[0]",
-			change:      ConfigChangeDesc{Operation: OperationReplace, Value: "/Workspace/deployed.whl", remoteUnchanged: true},
-			dropped:     true,
-		},
-		// A cluster's libraries are matched by their path, so a rebuilt one shows up as
-		// the built library removed and the deployed one added.
-		{
-			name:        "built cluster library",
-			resourceKey: "resources.clusters.my_cluster",
-			fieldPath:   "libraries[whl='./dist/pkg.whl']",
-			change:      ConfigChangeDesc{Operation: OperationRemove, remoteUnchanged: true},
-			dropped:     true,
+			plan: deployplan.Changes{
+				"environment.dependencies[0]": {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{"environment.dependencies[0]": OperationReplace},
 		},
 		{
-			name:        "deployed cluster library",
+			name:        "rebuilt pipeline testing environment dependency",
+			resourceKey: "resources.pipelines.my_pipeline",
+			plan: deployplan.Changes{
+				"testing.environment.dependencies[0]": {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{"testing.environment.dependencies[0]": OperationReplace},
+		},
+		// A cluster's libraries are keyed by their path, so a rebuilt one shows up as the
+		// built library removed and the deployed one added.
+		{
+			name:        "rebuilt cluster library",
 			resourceKey: "resources.clusters.my_cluster",
-			fieldPath:   "libraries[whl='/Workspace/deployed.whl']",
-			change:      ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"whl": "/Workspace/deployed.whl"}, remoteUnchanged: true},
-			dropped:     true,
+			plan: deployplan.Changes{
+				"libraries[whl='./dist/pkg.whl']": {},
+				"libraries[whl='deployed.whl']":   {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{
+				"libraries[whl='./dist/pkg.whl']": OperationRemove,
+				"libraries[whl='deployed.whl']":   OperationAdd,
+			},
+		},
+		// The deployed library is gone from the remote as from the config, so the plan skips it
+		// and only the removal of the built one is reported.
+		{
+			name:        "cluster library removed in the workspace",
+			resourceKey: "resources.clusters.my_cluster",
+			plan: deployplan.Changes{
+				"libraries[whl='./dist/pkg.whl']": {},
+				"libraries[whl='deployed.whl']":   {Old: "deployed.whl"},
+			},
+			changes: map[string]OperationType{"libraries[whl='./dist/pkg.whl']": OperationRemove},
+			kept:    []string{"libraries[whl='./dist/pkg.whl']"},
+		},
+		{
+			name:        "cluster library replaced in the workspace",
+			resourceKey: "resources.clusters.my_cluster",
+			plan: deployplan.Changes{
+				"libraries[whl='./dist/pkg.whl']": {},
+				"libraries[whl='deployed.whl']":   {Old: "deployed.whl"},
+				"libraries[whl='other.whl']":      {Remote: "other.whl"},
+			},
+			changes: map[string]OperationType{
+				"libraries[whl='./dist/pkg.whl']": OperationRemove,
+				"libraries[whl='other.whl']":      OperationAdd,
+			},
+			kept: []string{"libraries[whl='./dist/pkg.whl']", "libraries[whl='other.whl']"},
 		},
 		// ResolveChanges reports a path that does not resolve.
 		{
 			name:        "task missing from the config",
 			resourceKey: "resources.jobs.my_job",
-			fieldPath:   "tasks[task_key='missing'].libraries[0].whl",
-			change:      ConfigChangeDesc{Operation: OperationReplace, Value: "/Workspace/deployed.whl", remoteUnchanged: true},
+			plan: deployplan.Changes{
+				"tasks[task_key='missing'].libraries[0].whl": {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='missing'].libraries[0].whl": OperationReplace},
+			kept:    []string{"tasks[task_key='missing'].libraries[0].whl"},
 		},
 	}
 
@@ -189,46 +297,26 @@ resources:
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			change := tt.change
-			changes := Changes{
-				tt.resourceKey: ResourceChanges{tt.fieldPath: &change},
+			plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+				tt.resourceKey: {Changes: tt.plan},
+			}}
+			resourceChanges := ResourceChanges{}
+			for fieldPath, operation := range tt.changes {
+				resourceChanges[fieldPath] = &ConfigChangeDesc{Operation: operation}
 			}
-			DropRebuiltLibraries(b, changes, fields)
-			if tt.dropped {
+			changes := Changes{tt.resourceKey: resourceChanges}
+
+			DropRebuiltLibraries(b, plan, changes, fields)
+
+			if len(tt.kept) == 0 {
 				assert.NotContains(t, changes, tt.resourceKey)
-			} else {
-				assert.Contains(t, changes[tt.resourceKey], tt.fieldPath)
+				return
 			}
+			var kept []string
+			for fieldPath := range changes[tt.resourceKey] {
+				kept = append(kept, fieldPath)
+			}
+			assert.ElementsMatch(t, tt.kept, kept)
 		})
 	}
-}
-
-func TestDropRebuiltLibrariesKeepsOtherChanges(t *testing.T) {
-	ctx := logdiag.InitContext(t.Context())
-	tmpDir := t.TempDir()
-	yamlContent := `bundle:
-  name: test
-resources:
-  jobs:
-    my_job:
-      max_concurrent_runs: 1
-      tasks:
-        - task_key: main
-          libraries:
-            - whl: ./dist/pkg.whl
-`
-	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(yamlContent), 0o644))
-	b, err := bundle.Load(ctx, tmpDir)
-	require.NoError(t, err)
-	mutator.DefaultMutators(ctx, b)
-
-	maxConcurrentRuns := &ConfigChangeDesc{Operation: OperationReplace, Value: 5}
-	changes := Changes{
-		"resources.jobs.my_job": ResourceChanges{
-			"max_concurrent_runs":                     maxConcurrentRuns,
-			"tasks[task_key='main'].libraries[0].whl": {Operation: OperationReplace, Value: "/Workspace/deployed.whl", remoteUnchanged: true},
-		},
-	}
-	DropRebuiltLibraries(b, changes, LocalLibraryFields(b))
-	assert.Equal(t, Changes{"resources.jobs.my_job": ResourceChanges{"max_concurrent_runs": maxConcurrentRuns}}, changes)
 }

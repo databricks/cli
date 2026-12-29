@@ -121,7 +121,7 @@ Examples:
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)
 				}
-				configsync.DropRebuiltLibraries(b, detected, builtLibraries)
+				configsync.DropRebuiltLibraries(b, plan, detected, builtLibraries)
 
 				// Record the ids present in state and the ids requested: on failure
 				// they are what classifies the miss.
