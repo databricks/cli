@@ -104,28 +104,23 @@ func startCloudBatch(t *testing.T, marker string) {
 	// The record names this batch even when the batch stops before it starts, not the batch
 	// before it.
 	record := cloudBatchRecord{Marker: marker, Preflight: map[string]int{}}
-	fail := func(format string, args ...any) {
-		record.Error = fmt.Sprintf(format, args...)
-		writeCloudRecord(t, record)
-		t.Fatal(record.Error)
-	}
 	api, err := newSDKSweepAPI()
 	if err != nil {
-		fail("PREFLIGHT: workspace client: %s", err)
+		failCloudBatch(t, &record, "PREFLIGHT: workspace client: %s", err)
 	}
 	dryRun, err := invariant.CloudDryRun(ctx)
 	if err != nil {
-		fail("PREFLIGHT: %s", err)
+		failCloudBatch(t, &record, "PREFLIGHT: %s", err)
 	}
 	record.DryRun = dryRun
 	for _, typ := range slices.Sorted(maps.Keys(limitedTypes)) {
 		n, err := invariant.CountLimited(ctx, api, typ)
 		if err != nil {
-			fail("PREFLIGHT: count %s: %s", typ, err)
+			failCloudBatch(t, &record, "PREFLIGHT: count %s: %s", typ, err)
 		}
 		record.Preflight[typ] = n
 		if n >= limitedTypes[typ] {
-			fail("PREFLIGHT: %d %s in the workspace, the batch pauses at %d", n, typ, limitedTypes[typ])
+			failCloudBatch(t, &record, "PREFLIGHT: %d %s in the workspace, the batch pauses at %d", n, typ, limitedTypes[typ])
 		}
 	}
 	t.Logf("preflight: %v", record.Preflight)
@@ -143,6 +138,13 @@ func startCloudBatch(t *testing.T, marker string) {
 			t.Error(record.Error)
 		}
 	})
+}
+
+// failCloudBatch writes the record with the error before it stops the batch.
+func failCloudBatch(t *testing.T, record *cloudBatchRecord, format string, args ...any) {
+	record.Error = fmt.Sprintf(format, args...)
+	writeCloudRecord(t, *record)
+	t.Fatal(record.Error)
 }
 
 func writeCloudRecord(t *testing.T, record cloudBatchRecord) {
