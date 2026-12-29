@@ -158,3 +158,16 @@ func TestSweepWaitsForADeleteThatFinishesLater(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, counts.Leftovers)
 }
+
+func TestCountLimitedSkipsHostedModels(t *testing.T) {
+	var deleted []string
+	store := map[string][]SweptObject{"model_serving_endpoints": {
+		{ID: "databricks-gpt-oss-20b", Name: "databricks-gpt-oss-20b"},
+		{ID: "test-endpoint-inv1x", Name: "test-endpoint-inv1x"},
+	}}
+	withSweepers(t, store, nil, &deleted)
+
+	n, err := CountLimited(t.Context(), nil, "model_serving_endpoints")
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+}
