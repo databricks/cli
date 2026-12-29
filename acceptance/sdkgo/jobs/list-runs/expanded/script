@@ -1,0 +1,9 @@
+# KD-43 covers missing for-each iteration statistics.
+# KD-44 covers missing resolved Spark Python and Spark Submit parameters.
+trace $CLI jobs list-runs --expand-tasks -o json &> out.tasks.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-48 covers a run missing the entire state object.
+trace_fails_on_legacy $CLI jobs list-runs --expand-tasks \
+    &> out.no-state.$DATABRICKS_CLI_GO_SDK.txt
+
+trace print_requests.py --get //jobs/runs/list

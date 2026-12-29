@@ -389,6 +389,29 @@ func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
 	return score
 }
 
+func TestPlanBooleanOneofFlag(t *testing.T) {
+	p := testPlanner()
+	field := &FieldJSON{
+		Name:    "active",
+		IsQuery: true,
+		Entity:  &EntityJSON{IsBool: true},
+	}
+	fp := FieldPlan{Field: field, Climod: &sdkgo.Field{
+		Go:           "Filter.Active",
+		OneofVariant: "ListWidgetsRequest_Filter_Active",
+		Type:         sdkgo.JSONTypeBoolean,
+	}}
+	f := FieldFlag{Field: field, Name: "active"}
+	flag, reason := p.planFlag(fp, f, false)
+	require.Empty(t, reason)
+	assert.Equal(t, FlagOneofBool, flag.Kind)
+
+	// A body field can also be set by --json.
+	field.IsQuery = false
+	_, reason = p.planFlag(fp, f, false)
+	assert.Equal(t, classicOnly("flag --active sets a member of a oneof"), reason)
+}
+
 // On a command with --json, such as ai-search query-index, the --json check gives a
 // float32 flag's field the reason before the flags are planned: otherwise the duration
 // flag --expire-time, which walk doesn't check, would give its own reason first.
@@ -879,6 +902,47 @@ func TestResolveNeedsBothPromptPaths(t *testing.T) {
 	}
 	valid := &CommandsBlock{Services: []*ServiceJSON{testService()}}
 	require.NoError(t, valid.Resolve())
+}
+
+func TestPlanScopesListRunsGapsToTheMethodAndPath(t *testing.T) {
+	doc, err := clijson.Parse(cliJSONPath)
+	require.NoError(t, err)
+	mod, err := parseClimod("../../.codegen/climod/.codegen/cli.json")
+	require.NoError(t, err)
+	p := newModularPlanner(mod, doc.Schemas, nil)
+	s := &ServiceJSON{Name: "Jobs", Package: &PackageRef{Name: "jobs"}}
+	list := &MethodJSON{
+		Name:     "ListRuns",
+		Verb:     "GET",
+		Path:     "/api/2.2/jobs/runs/list",
+		Response: &EntityJSON{PascalName: "ListRunsResponse"},
+	}
+	_, reason := p.planCall(s, list)
+	require.Empty(t, reason)
+
+	// A different endpoint returning the same response must still have stats.
+	other := *list
+	other.Path = "/api/2.2/jobs/runs/other"
+	method := *mod.Methods["jobs/v2.ListRuns"]
+	method.JoinKey = joinKey(other.Verb, other.Path)
+	p.byKey[method.JoinKey] = &method
+	_, reason = p.planCall(s, &other)
+	assert.Equal(t, classicOnly("response field runs[*].tasks[*].for_each_task.stats "+
+		"isn't in sdk-go's jobs/v2.ForEachTask"), reason)
+
+	// The same message can be reached again at a path without an exception.
+	tasks := doc.Schemas["jobs.BaseRun"].Fields
+	tasks["tasks_copy"] = tasks["tasks"]
+	fields := mod.Schemas["jobs/v2.BaseRun"].Fields
+	fields["tasks_copy"] = fields["tasks"]
+	_, reason = p.planCall(s, list)
+	assert.Equal(t, classicOnly("response field runs[*].tasks_copy[*].for_each_task.stats "+
+		"isn't in sdk-go's jobs/v2.ForEachTask"), reason)
+
+	delete(mod.Schemas["jobs/v2.ForEachTask"].Fields, "task")
+	_, reason = p.planCall(s, list)
+	assert.Equal(t, classicOnly("response field runs[*].tasks[*].for_each_task.task "+
+		"isn't in sdk-go's jobs/v2.ForEachTask"), reason)
 }
 
 // The classic item type has another name than sdk-go's, so only items_ref pairs them.

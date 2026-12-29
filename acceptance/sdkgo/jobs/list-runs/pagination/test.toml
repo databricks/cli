@@ -1,0 +1,35 @@
+# The test server returns complete runs. Model a partial list entry whose
+# arrays are available from runs/get, with different metadata there.
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/list"
+Response.Body = '''
+{
+  "runs": [
+    {
+      "run_id": 103,
+      "run_name": "complete",
+      "has_more": false,
+      "tasks": [{"task_key": "only"}]
+    },
+    {
+      "run_id": 102,
+      "run_name": "listed",
+      "has_more": true,
+      "tasks": [{"task_key": "first"}]
+    }
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/get"
+Response.Body = '''
+{
+  "run_id": 102,
+  "run_name": "fetched",
+  "tasks": [{"task_key": "first"}, {"task_key": "second"}],
+  "job_clusters": [{"job_cluster_key": "shared"}],
+  "job_parameters": [{"name": "input", "value": "sample"}],
+  "repair_history": [{"id": 42, "type": "REPAIR"}]
+}
+'''

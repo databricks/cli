@@ -1,0 +1,73 @@
+
+>>> [CLI] jobs list-runs
+Job ID  Run ID  Result State  URL
+42      103     SUCCESS       https://workspace.test/#job/42/run/103
+42      102     FAILED        https://workspace.test/#job/42/run/102
+0       101                   https://workspace.test/#job/run/101
+
+>>> [CLI] jobs list-runs -o json
+[
+  {
+    "job_id": 42,
+    "run_id": 103,
+    "run_page_url": "https://workspace.test/#job/42/run/103",
+    "state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    }
+  },
+  {
+    "job_id": 42,
+    "run_id": 102,
+    "run_page_url": "https://workspace.test/#job/42/run/102",
+    "state": {
+      "life_cycle_state": "INTERNAL_ERROR",
+      "result_state": "FAILED"
+    }
+  },
+  {
+    "run_id": 101,
+    "run_page_url": "https://workspace.test/#job/run/101",
+    "state": {
+      "life_cycle_state": "RUNNING"
+    }
+  }
+]
+
+=== Only true filters go in the query
+
+>>> [CLI] jobs list-runs --active-only --completed-only=false > LOG.active
+
+>>> [CLI] jobs list-runs --active-only=false --completed-only > LOG.completed
+
+>>> [CLI] jobs list-runs --active-only --active-only=false > LOG.neither
+
+=== Recorded requests
+
+>>> print_requests.py --get //jobs/runs/list
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/list",
+  "q": {
+    "active_only": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/list",
+  "q": {
+    "completed_only": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/list"
+}

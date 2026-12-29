@@ -22,6 +22,7 @@ title "the SDK that --debug logs"
     sdk_line delete-run $RUN_ID
     sdk_line export-run $TASK_RUN_ID
     sdk_line list
+    sdk_line list-runs
     sdk_line reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "debug-sdk-reset", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}}'
     sdk_line update $JOB_ID
 } &> out.log.$DATABRICKS_CLI_GO_SDK.txt

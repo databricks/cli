@@ -1,0 +1,28 @@
+# The test server returns stored runs in map order, including their tasks even
+# without --expand-tasks. Use the API's summary rows for SUCCESS, FAILED and a
+# RUNNING run with no result state, in the same order for both SDKs.
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/list"
+Response.Body = '''
+{
+  "runs": [
+    {
+      "job_id": 42,
+      "run_id": 103,
+      "state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"},
+      "run_page_url": "https://workspace.test/#job/42/run/103"
+    },
+    {
+      "job_id": 42,
+      "run_id": 102,
+      "state": {"life_cycle_state": "INTERNAL_ERROR", "result_state": "FAILED"},
+      "run_page_url": "https://workspace.test/#job/42/run/102"
+    },
+    {
+      "run_id": 101,
+      "state": {"life_cycle_state": "RUNNING"},
+      "run_page_url": "https://workspace.test/#job/run/101"
+    }
+  ]
+}
+'''

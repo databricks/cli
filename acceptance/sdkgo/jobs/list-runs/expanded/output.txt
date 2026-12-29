@@ -1,0 +1,18 @@
+
+>>> [CLI] jobs list-runs --expand-tasks -o json &> out.tasks.[SDK].txt
+
+>>> print_requests.py --get //jobs/runs/list
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/list",
+  "q": {
+    "expand_tasks": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/list",
+  "q": {
+    "expand_tasks": "true"
+  }
+}

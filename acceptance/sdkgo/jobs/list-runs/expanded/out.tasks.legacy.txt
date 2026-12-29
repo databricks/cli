@@ -1,0 +1,46 @@
+[
+  {
+    "job_id": 42,
+    "run_id": 103,
+    "run_page_url": "https://workspace.test/#job/42/run/103",
+    "tasks": [
+      {
+        "for_each_task": {
+          "inputs": "[1,2]",
+          "stats": {
+            "task_run_stats": {
+              "total_iterations": 2
+            }
+          },
+          "task": {
+            "notebook_task": {
+              "notebook_path": "/step"
+            },
+            "task_key": "step"
+          }
+        },
+        "task_key": "loop"
+      },
+      {
+        "resolved_values": {
+          "spark_python_task": {
+            "parameters": [
+              "one"
+            ]
+          }
+        },
+        "task_key": "python"
+      },
+      {
+        "resolved_values": {
+          "spark_submit_task": {
+            "parameters": [
+              "two"
+            ]
+          }
+        },
+        "task_key": "submit"
+      }
+    ]
+  }
+]

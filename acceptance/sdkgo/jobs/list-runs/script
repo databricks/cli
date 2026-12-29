@@ -1,0 +1,18 @@
+trace $CLI jobs list-runs
+trace $CLI jobs list-runs -o json
+
+title "Only true filters go in the query"
+trace $CLI jobs list-runs --active-only --completed-only=false > LOG.active
+trace $CLI jobs list-runs --active-only=false --completed-only > LOG.completed
+trace $CLI jobs list-runs --active-only --active-only=false > LOG.neither
+
+title "Recorded requests"
+trace print_requests.py --get //jobs/runs/list
+
+# KD-42 covers setting both members of the state constraint.
+{
+    trace_fails_on_modular $CLI jobs list-runs --active-only --completed-only
+    if [ -f "$OUT_REQUESTS" ]; then
+        trace print_requests.py --get //jobs/runs/list
+    fi
+} &> out.conflict.$DATABRICKS_CLI_GO_SDK.txt 9>&2

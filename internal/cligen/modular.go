@@ -225,10 +225,14 @@ type ModularFlagJSON struct {
 
 	Name string
 
-	// Kind is "ptr", "value", "enum", "int-ptr" or "timestamp", as FlagKind, and ArgType
-	// is the FlagSet method of a value flag.
+	// Kind is "ptr", "value", "enum", "int-ptr", "timestamp" or "oneof-bool".
+	// ArgType is the FlagSet method of a value flag.
 	Kind    string
 	ArgType string
+
+	// A true flag sets Target to a OneofVariant with OneofMember set.
+	OneofVariant string
+	OneofMember  string
 
 	EnumType   string
 	EnumValues []string
@@ -409,6 +413,13 @@ func newModularJSON(
 		case FlagTimestamp:
 			flag.Kind = "timestamp"
 			flag.GoType = imports.qualify(f.GoType)
+		case FlagOneofBool:
+			flag.Kind = "oneof-bool"
+			group, member, _ := strings.Cut(f.Climod.Go, ".")
+			flag.Target = mod.Req + "." + group
+			flag.OneofVariant = imports.alias(schemaPackage(cm.Request)) + "." +
+				f.Climod.OneofVariant
+			flag.OneofMember = member
 		}
 		mod.Flags = append(mod.Flags, flag)
 	}

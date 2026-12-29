@@ -1,0 +1,84 @@
+
+=== Keep the list metadata and replace the partial arrays
+
+>>> [CLI] jobs list-runs --expand-tasks --completed-only -o json
+[
+  {
+    "has_more": false,
+    "run_id": 103,
+    "run_name": "complete",
+    "tasks": [
+      {
+        "task_key": "only"
+      }
+    ]
+  },
+  {
+    "has_more": false,
+    "job_clusters": [
+      {
+        "job_cluster_key": "shared"
+      }
+    ],
+    "job_parameters": [
+      {
+        "name": "input",
+        "value": "sample"
+      }
+    ],
+    "repair_history": [
+      {
+        "id": 42,
+        "type": "REPAIR"
+      }
+    ],
+    "run_id": 102,
+    "run_name": "listed",
+    "tasks": [
+      {
+        "task_key": "first"
+      },
+      {
+        "task_key": "second"
+      }
+    ]
+  }
+]
+
+=== Do not fetch a run past the limit
+
+>>> [CLI] jobs list-runs --expand-tasks --limit 1 -o json
+[
+  {
+    "has_more": false,
+    "run_id": 103,
+    "run_name": "complete",
+    "tasks": [
+      {
+        "task_key": "only"
+      }
+    ]
+  }
+]
+
+=== A failed runs/get stops the list
+
+>>> musterr [CLI] jobs list-runs --expand-tasks -o json
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Recorded requests
+
+>>> print_requests.py --get --oneline //jobs/runs/list //jobs/runs/get
+{"method": "GET", "path": "/api/2.2/jobs/runs/list", "q": {"completed_only": "true", "expand_tasks": "true"}}
+{"method": "GET", "path": "/api/2.2/jobs/runs/get", "q": {"run_id": "102"}}
+{"method": "GET", "path": "/api/2.2/jobs/runs/list", "q": {"expand_tasks": "true"}}
+{"method": "GET", "path": "/api/2.2/jobs/runs/list", "q": {"expand_tasks": "true"}}
+{"method": "GET", "path": "/api/2.2/jobs/runs/get", "q": {"run_id": "102"}}

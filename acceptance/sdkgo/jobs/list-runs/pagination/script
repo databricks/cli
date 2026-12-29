@@ -1,0 +1,12 @@
+title "Keep the list metadata and replace the partial arrays"
+trace $CLI jobs list-runs --expand-tasks --completed-only -o json
+
+title "Do not fetch a run past the limit"
+trace $CLI jobs list-runs --expand-tasks --limit 1 -o json
+
+title "A failed runs/get stops the list"
+fault.py "GET /api/2.2/jobs/runs/get" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI jobs list-runs --expand-tasks -o json
+
+title "Recorded requests"
+trace print_requests.py --get --oneline //jobs/runs/list //jobs/runs/get

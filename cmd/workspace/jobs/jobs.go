@@ -70,7 +70,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetRun())
 	cmd.AddCommand(newGetRunOutput())
 	cmd.AddCommand(newList(ctx))
-	cmd.AddCommand(newListRuns())
+	cmd.AddCommand(newListRuns(ctx))
 	cmd.AddCommand(newRepairRun())
 	cmd.AddCommand(newReset(ctx))
 	cmd.AddCommand(newRunNow())
@@ -1719,7 +1719,11 @@ var listRunsModularOverrides []func(
 	*jobsv2.ListRunsRequest,
 )
 
-func newListRuns() *cobra.Command {
+func newListRuns(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newListRunsLegacy, newListRunsModular)
+}
+
+func newListRunsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listRunsReq jobs.ListRunsRequest
@@ -1783,6 +1787,82 @@ func newListRuns() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range listRunsOverrides {
+		fn(cmd, &listRunsReq)
+	}
+
+	return cmd
+}
+
+func newListRunsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listRunsReq jobsv2.ListRunsRequest
+	var listRunsLimit int
+	activeOnlyParam := cmd.Flags().Bool("active-only", false, `If active_only is true, only active runs are included in the results; otherwise, lists both active and completed runs.`)
+	completedOnlyParam := cmd.Flags().Bool("completed-only", false, `If completed_only is true, only completed runs are included in the results; otherwise, lists both active and completed runs.`)
+	flags.PtrVar(cmd.Flags(), &listRunsReq.ExpandTasks, "expand-tasks", `Whether to include task and cluster details in the response.`)
+	flags.PtrVar(cmd.Flags(), &listRunsReq.JobId, "job-id", `The job for which to list runs.`)
+	flags.PtrVar(cmd.Flags(), &listRunsReq.Offset, "offset", `The offset of the first run to return, relative to the most recent run.`)
+	flags.EnumVar(cmd.Flags(), &listRunsReq.RunType, "run-type", "RunType", `The type of runs to return. Supported values: [JOB_RUN, SUBMIT_RUN, WORKFLOW_RUN]`, "JOB_RUN", "SUBMIT_RUN", "WORKFLOW_RUN")
+	flags.PtrVar(cmd.Flags(), &listRunsReq.StartTimeFrom, "start-time-from", `Show runs that started _at or after_ this value.`)
+	flags.PtrVar(cmd.Flags(), &listRunsReq.StartTimeTo, "start-time-to", `Show runs that started _at or before_ this value.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listRunsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listRunsReq.Limit, "page-size", `The number of runs to return.`)
+	cmd.Flags().Lookup("page-size").Hidden = true
+	flags.PtrVar(cmd.Flags(), &listRunsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-runs"
+	cmd.Short = `List job runs.`
+	cmd.Long = `List job runs.
+
+  List runs in descending order by start time.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if *activeOnlyParam {
+			listRunsReq.StateConstraint = &jobsv2.ListRunsRequest_StateConstraint_ActiveOnly{ActiveOnly: true}
+		}
+		if *completedOnlyParam {
+			if *activeOnlyParam {
+				return errors.New("--active-only and --completed-only cannot both be true")
+			}
+			listRunsReq.StateConstraint = &jobsv2.ListRunsRequest_StateConstraint_CompletedOnly{CompletedOnly: true}
+		}
+
+		if listRunsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listRunsLimit)
+		}
+		if listRunsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listRunsLimit)
+		}
+		items := c.ListRunsIter(sdkgo.WithPaginationUserAgent(ctx), listRunsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listRunsModularOverrides {
 		fn(cmd, &listRunsReq)
 	}
 
