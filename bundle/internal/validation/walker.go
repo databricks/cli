@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"fmt"
-	"github.com/databricks/cli/libs/structs/structinfo"
 	"go/format"
 	"os"
 	"path"
@@ -15,19 +14,17 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resourcedefaults"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
-// The walkers generated here replace matching every configuration node against the
-// required and enum field patterns: they descend only along the patterns' paths, with
-// plain field access, and check each node's fields during a single walk.
+// The walker generated here replaces matching every configuration node against the
+// patterns of the fields with a default: it descends only along the patterns' paths, with
+// plain field access, and checks each node's fields during a single walk.
 
 // tnode is a node of the tree of pattern paths, rooted at config.Root.
 type tnode struct {
 	typ      reflect.Type // the declared type of the value at this node
-	required []string     // required fields (JSON names) of the struct at this node
-	enum     []string     // valid values if the value at this node is an enum
 	defaults []defaultKey // fields of the struct at this node that have a default
 	children map[string]*tnode
 	sig      string
@@ -99,7 +96,7 @@ func (t *tnode) signature() string {
 		return t.sig
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s|r=%v|e=%v|d=%v|", t.typ, t.required, t.enum, t.defaults)
+	fmt.Fprintf(&b, "%s|d=%v|", t.typ, t.defaults)
 	for _, k := range sortedKeys(t.children) {
 		fmt.Fprintf(&b, "%s{%s}", k, t.children[k].signature())
 	}
@@ -118,33 +115,25 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // gen generates the walker for one tree.
 type gen struct {
-	prefix  string // function name prefix, e.g. "required"
+	prefix  string // function name prefix, e.g. "defaults"
 	imports map[string]string
 	aliases map[string]bool
 	funcs   map[string]string // signature -> function name
 	names   map[string]int
-	enums   map[string]string // joined values -> variable name
 	out     bytes.Buffer
 	pending []*tnode
 
 	// walkerType is the name of the type of the walker state (first parameter).
 	walkerType string
-
-	// refBranches visits nil pointer fields that are present (in ForceSendFields, or
-	// written without omitempty) or hold a pure reference as nodes without fields, so
-	// their required fields are reported.
-	refBranches bool
 }
 
-func newGen(prefix string, refBranches bool) *gen {
+func newGen(prefix string) *gen {
 	return &gen{
-		prefix:      prefix,
-		refBranches: refBranches,
-		imports:     map[string]string{},
-		aliases:     map[string]bool{"slices": true, "structvar": true, "config": false},
-		funcs:       map[string]string{},
-		names:       map[string]int{},
-		enums:       map[string]string{},
+		prefix:  prefix,
+		imports: map[string]string{},
+		aliases: map[string]bool{"slices": true, "structvar": true, "config": false},
+		funcs:   map[string]string{},
+		names:   map[string]int{},
 	}
 }
 
@@ -199,16 +188,6 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-func (g *gen) enumVar(values []string) string {
-	key := strings.Join(values, "\x00")
-	if name, ok := g.enums[key]; ok {
-		return name
-	}
-	name := fmt.Sprintf("%sValues%d", g.prefix, len(g.enums))
-	g.enums[key] = name
-	return name
-}
-
 // selector returns the Go expression selecting the field with the given index path
 // from v, and the nil checks of the embedded pointers on the way.
 func selector(v string, t reflect.Type, index []int) (string, []string) {
@@ -224,14 +203,6 @@ func selector(v string, t reflect.Type, index []int) (string, []string) {
 		t = f.Type
 	}
 	return expr.String(), guards
-}
-
-// zeroIsValid lists the required fields (by struct type) whose zero value is a valid
-// value, so it is not reported as missing. Presence comes from ForceSendFields only, and
-// these structs have none to record an explicit zero value.
-var zeroIsValid = map[reflect.Type]string{
-	// An empty default is a common, valid job parameter default.
-	reflect.TypeFor[jobs.JobParameterDefinition](): "default",
 }
 
 // field describes the field k of the struct type st as seen from variable v.
@@ -270,19 +241,19 @@ func (f field) forcedCond() string {
 	return fmt.Sprintf(" || walk.Forced(%s, %q)", f.fsf, f.goName)
 }
 
-// present returns the condition under which a required field counts as set. Presence
-// comes from the value and ForceSendFields only, never from locations: a scalar or a
-// struct is set if it is not zero or is in ForceSendFields (decoding records a written
-// zero value there, e.g. a job parameter's `default: ""`); a pointer, slice, map or
-// interface if it is not nil. A value that cannot hold a string can also be replaced
-// by a pure reference.
-func (f field) present() string {
+// isSet returns the condition under which the field is set as [structvar.View.Get]
+// finds it valid. Presence comes from the value and ForceSendFields only, never from
+// locations: a scalar or a struct is set if it is not zero or is in ForceSendFields
+// (decoding records a written zero value there); a pointer, slice, map or interface if it
+// is not nil or is in ForceSendFields. A value that cannot hold a string can also be
+// replaced by a pure reference.
+func (f field) isSet() string {
 	ref := fmt.Sprintf(" || n.IsRef(%q)", f.key)
 	switch f.typ.Kind() {
 	case reflect.String:
 		return guarded(f.guards, f.expr+` != ""`+f.forcedCond())
 	case reflect.Pointer, reflect.Slice, reflect.Map, reflect.Interface:
-		return guarded(f.guards, f.expr+" != nil") + ref
+		return guarded(f.guards, f.expr+" != nil"+f.forcedCond()) + ref
 	case reflect.Bool:
 		return guarded(f.guards, f.expr+f.forcedCond()) + ref
 	case reflect.Struct:
@@ -294,34 +265,11 @@ func (f field) present() string {
 	}
 }
 
-// isSet returns the condition under which the field is set as [structvar.View.Get]
-// finds it valid: like [field.present], and a forced nil pointer, slice or map is also
-// set.
-func (f field) isSet() string {
-	switch f.typ.Kind() {
-	case reflect.Pointer, reflect.Slice, reflect.Map, reflect.Interface:
-		return guarded(f.guards, f.expr+" != nil"+f.forcedCond()) + fmt.Sprintf(" || n.IsRef(%q)", f.key)
-	default:
-		return f.present()
-	}
-}
-
 // emitStruct writes the function walking struct node t.
 func (g *gen) emitStruct(t *tnode) {
 	st := deref(t.typ)
 	fmt.Fprintf(&g.out, "\nfunc %s(w *%s, n *walk.Node, v *%s) {\n", g.funcFor(t), g.walkerType, g.typeName(st))
-	fmt.Fprintf(&g.out, "\tif v == nil {\n")
-	for _, k := range t.required {
-		fmt.Fprintf(&g.out, "\t\tw.missing(n, %q)\n", k)
-	}
-	fmt.Fprintf(&g.out, "\t\treturn\n\t}\n")
-	for _, k := range t.required {
-		if zeroIsValid[st] == k {
-			continue
-		}
-		f := structField("v", st, k)
-		fmt.Fprintf(&g.out, "\tif !(%s) {\n\t\tw.missing(n, %q)\n\t}\n", f.present(), k)
-	}
+	fmt.Fprintf(&g.out, "\tif v == nil {\n\t\treturn\n\t}\n")
 	for _, d := range t.defaults {
 		f := structField("v", st, d.key)
 		fmt.Fprintf(&g.out, "\tif !(%s) {\n\t\tc := n.Child(%q)\n\t\tw.unset(&c, %d)\n\t}\n", f.isSet(), d.key, d.index)
@@ -338,18 +286,8 @@ func (g *gen) emitField(f field, child *tnode) {
 		fmt.Fprintf(&g.out, "\tif %s {\n", strings.Join(f.guards, " && "))
 	}
 	switch {
-	case child.enum != nil:
-		fmt.Fprintf(&g.out, "\tif s := string(%s); s != \"\"%s {\n\t\tc := n.Child(%q)\n\t\tw.enumValue(&c, s, %s)\n\t}\n", f.expr, f.forcedCond(), f.key, g.enumVar(child.enum))
 	case f.typ.Kind() == reflect.Pointer:
-		fn := g.funcFor(child)
-		fmt.Fprintf(&g.out, "\tif x := %s; x != nil {\n\t\tc := n.Child(%q)\n\t\t%s(w, &c, x)\n\t}", f.expr, f.key, fn)
-		if g.refBranches {
-			// A forced nil value (e.g. "run_job_task:") or one replaced by a pure
-			// reference is a node without fields.
-			cond := strings.TrimPrefix(f.forcedCond()+fmt.Sprintf(" || n.IsRef(%q)", f.key), " || ")
-			fmt.Fprintf(&g.out, " else if %s {\n\t\tc := n.Child(%q)\n\t\t%s(w, &c, nil)\n\t}", cond, f.key, fn)
-		}
-		fmt.Fprintf(&g.out, "\n")
+		fmt.Fprintf(&g.out, "\tif x := %s; x != nil {\n\t\tc := n.Child(%q)\n\t\t%s(w, &c, x)\n\t}\n", f.expr, f.key, g.funcFor(child))
 	case f.typ.Kind() == reflect.Struct:
 		// A written empty struct (e.g. `clients: {}`) gets its defaults too.
 		fmt.Fprintf(&g.out, "\tif x := &%s; !walk.IsZeroStruct(x)%s || n.HasRefs(%q) || n.Written(%q) {\n\t\tc := n.Child(%q)\n\t\t%s(w, &c, x)\n\t}\n", f.expr, f.forcedCond(), f.key, f.key, f.key, g.funcFor(child))
@@ -388,8 +326,6 @@ func (g *gen) emitContainer(indent, expr string, typ reflect.Type, t *tnode) {
 // emitElem writes the code visiting the element expr (node e) of type typ.
 func (g *gen) emitElem(indent, expr string, typ reflect.Type, t *tnode) {
 	switch {
-	case t.enum != nil:
-		fmt.Fprintf(&g.out, "%sw.enumValue(&e, string(%s), %s)\n", indent, expr, g.enumVar(t.enum))
 	case typ.Kind() == reflect.Pointer:
 		fmt.Fprintf(&g.out, "%s%s(w, &e, %s)\n", indent, g.funcFor(t), expr)
 	case typ.Kind() == reflect.Struct:
@@ -403,33 +339,17 @@ func (g *gen) emitElem(indent, expr string, typ reflect.Type, t *tnode) {
 	}
 }
 
-// generateWalker writes the walker for the patterns to file; fn is the name of the
-// entry point.
 // walkerSpec describes a generated walker.
 type walkerSpec struct {
 	file, pkg, prefix, doc string
 	walkerType             string
-	required, enums        map[string][]string
 	defaults               []string // patterns of fields with a default, in order
 }
 
+// generateWalker writes the walker described by spec to its file.
 func generateWalker(spec walkerSpec) error {
 	file, prefix, doc := spec.file, spec.prefix, spec.doc
 	root := newTnode(reflect.TypeFor[config.Root]())
-	for _, p := range sortedKeys(spec.required) {
-		n, err := root.insert(p)
-		if err != nil {
-			return err
-		}
-		n.required = spec.required[p]
-	}
-	for _, p := range sortedKeys(spec.enums) {
-		n, err := root.insert(p)
-		if err != nil {
-			return err
-		}
-		n.enum = spec.enums[p]
-	}
 	for i, p := range spec.defaults {
 		pattern, err := structpath.ParsePattern(p)
 		if err != nil {
@@ -446,7 +366,7 @@ func generateWalker(spec walkerSpec) error {
 		n.defaults = append(n.defaults, defaultKey{key, i})
 	}
 
-	g := newGen(prefix, spec.required != nil)
+	g := newGen(prefix)
 	g.walkerType = spec.walkerType
 	g.funcFor(root)
 	for len(g.pending) > 0 {
@@ -470,15 +390,6 @@ func generateWalker(spec walkerSpec) error {
 		}
 	}
 	fmt.Fprintf(&src, ")\n")
-	keys := make([]string, 0, len(g.enums))
-	for k := range g.enums {
-		keys = append(keys, k)
-	}
-	slices.SortFunc(keys, func(a, b string) int { return cmp.Compare(g.enums[a], g.enums[b]) })
-	for _, k := range keys {
-		values := strings.Split(k, "\x00")
-		fmt.Fprintf(&src, "\nvar %s = %s\n", g.enums[k], "[]string"+formatSliceToString(values))
-	}
 	src.Write(g.out.Bytes())
 
 	formatted, err := format.Source(src.Bytes())
@@ -487,21 +398,6 @@ func generateWalker(spec walkerSpec) error {
 		return fmt.Errorf("failed to format %s: %w", file, err)
 	}
 	return os.WriteFile(file, formatted, 0o644)
-}
-
-// formatSliceToString formats a list of values into string of the form `{value1, value2, ...}`
-// representing a Go slice literal.
-func formatSliceToString(values []string) string {
-	if len(values) == 0 {
-		return "{}"
-	}
-
-	var quoted []string
-	for _, value := range values {
-		quoted = append(quoted, fmt.Sprintf("%q", value))
-	}
-
-	return "{" + strings.Join(quoted, ", ") + "}"
 }
 
 func generateWalkers() error {

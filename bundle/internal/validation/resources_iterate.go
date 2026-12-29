@@ -29,7 +29,7 @@ var resourcesIterateTemplate = template.Must(template.New("resources_iterate").P
 // over all resources, their permissions and their grants, generated from the fields of
 // config.Resources so that new resource types are covered.
 func generateResourcesIterate(file string) error {
-	g := newGen("", false)
+	g := newGen("")
 	g.aliases["config"] = true
 	rt := reflect.TypeFor[config.Resources]()
 	info := structinfo.StructOf(rt)
