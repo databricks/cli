@@ -12,8 +12,10 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/zeroops"
+	zeroopsv1 "github.com/databricks/sdk-go/zeroops/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -43,13 +45,13 @@ Manage Genie ZeroOps Agents. ZeroOps Agents run in the background to discover
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateZeroOpsAgent())
-	cmd.AddCommand(newDeleteZeroOpsAgent())
+	cmd.AddCommand(newCreateZeroOpsAgent(ctx))
+	cmd.AddCommand(newDeleteZeroOpsAgent(ctx))
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
-	cmd.AddCommand(newGetZeroOpsAgent())
-	cmd.AddCommand(newGetZeroOpsAgentNotificationSubscription())
-	cmd.AddCommand(newListZeroOpsAgents())
+	cmd.AddCommand(newGetZeroOpsAgent(ctx))
+	cmd.AddCommand(newGetZeroOpsAgentNotificationSubscription(ctx))
+	cmd.AddCommand(newListZeroOpsAgents(ctx))
 	cmd.AddCommand(newSetPermissions())
 	cmd.AddCommand(newUpdatePermissions())
 	cmd.AddCommand(newUpdateZeroOpsAgent())
@@ -70,7 +72,19 @@ var createZeroOpsAgentOverrides []func(
 	*zeroops.CreateZeroOpsAgentRequest,
 )
 
-func newCreateZeroOpsAgent() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createZeroOpsAgentModularOverrides []func(
+	*cobra.Command,
+	*zeroopsv1.CreateZeroOpsAgentRequest,
+)
+
+func newCreateZeroOpsAgent(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "zero-ops", newCreateZeroOpsAgentLegacy, newCreateZeroOpsAgentModular)
+}
+
+func newCreateZeroOpsAgentLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createZeroOpsAgentReq zeroops.CreateZeroOpsAgentRequest
@@ -167,6 +181,106 @@ Create a ZeroOps Agent.
 	return cmd
 }
 
+func newCreateZeroOpsAgentModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createZeroOpsAgentReq zeroopsv1.CreateZeroOpsAgentRequest
+	createZeroOpsAgentReq.ZeroOpsAgent = &zeroopsv1.ZeroOpsAgent{}
+	var createZeroOpsAgentJson flags.JsonFlag
+
+	cmd.Flags().Var(&createZeroOpsAgentJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createZeroOpsAgentReq.ZeroOpsAgentId, "zero-ops-agent-id", `Optional client-chosen ID: 1-63 lowercase ASCII letters, digits, or hyphens; for example, daily-monitor produces agents/daily-monitor.`)
+	flags.PtrVar(cmd.Flags(), &createZeroOpsAgentReq.ZeroOpsAgent.CustomInstructionsPath, "custom-instructions-path", `Path to a workspace file containing custom instructions for the agent.`)
+	flags.PtrVar(cmd.Flags(), &createZeroOpsAgentReq.ZeroOpsAgent.Description, "description", `User-provided description of the agent, at most 1,024 Unicode characters.`)
+	flags.PtrVar(cmd.Flags(), &createZeroOpsAgentReq.ZeroOpsAgent.Name, "name", `The agent's immutable resource name, in the format agents/{zero_ops_agent_id}.`)
+	flags.EnumVar(cmd.Flags(), &createZeroOpsAgentReq.ZeroOpsAgent.PauseStatus, "pause-status", "ZeroOpsAgentPauseStatus", `Controls whether the agent investigates new issues. Supported values: [PAUSED, UNPAUSED]`, "PAUSED", "UNPAUSED")
+
+	cmd.Use = "create-zero-ops-agent DISPLAY_NAME"
+	cmd.Short = `*Beta* Create a ZeroOps Agent.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Create a ZeroOps Agent.
+
+  Creates a ZeroOps Agent with the specified monitoring configuration. The
+  creator receives the CAN_MANAGE permission. New agents have no notifications
+  configured.
+
+  To make creation idempotent, specify zero_ops_agent_id and reuse it on
+  retries. If an agent with that ID already exists, the request fails and leaves
+  the agent unchanged. If you omit the ID, a retry can create another agent.
+
+  The agent must run as the caller or as a service principal on which the caller
+  has the CAN_USE permission.
+
+  Arguments:
+    DISPLAY_NAME: User-provided display name for the agent, between 1 and 63 Unicode
+      characters. Must not be blank. Does not need to be unique. May be unset on
+      existing agents.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'display_name' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, zeroopsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createZeroOpsAgentJson, createZeroOpsAgentReq.ZeroOpsAgent, &climodMapping, "zeroops/v1.ZeroOpsAgent")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createZeroOpsAgentReq.ZeroOpsAgent.DisplayName = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createZeroOpsAgentReq.ZeroOpsAgent.DisplayName == nil {
+			createZeroOpsAgentReq.ZeroOpsAgent.DisplayName = new(string)
+		}
+
+		response, err := c.CreateZeroOpsAgent(ctx, createZeroOpsAgentReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createZeroOpsAgentModularOverrides {
+		fn(cmd, &createZeroOpsAgentReq)
+	}
+
+	return cmd
+}
+
 // start delete-zero-ops-agent command
 
 // Slice with functions to override default command behavior.
@@ -176,7 +290,19 @@ var deleteZeroOpsAgentOverrides []func(
 	*zeroops.DeleteZeroOpsAgentRequest,
 )
 
-func newDeleteZeroOpsAgent() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteZeroOpsAgentModularOverrides []func(
+	*cobra.Command,
+	*zeroopsv1.DeleteZeroOpsAgentRequest,
+)
+
+func newDeleteZeroOpsAgent(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "zero-ops", newDeleteZeroOpsAgentLegacy, newDeleteZeroOpsAgentModular)
+}
+
+func newDeleteZeroOpsAgentLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteZeroOpsAgentReq zeroops.DeleteZeroOpsAgentRequest
@@ -226,6 +352,65 @@ Delete a ZeroOps Agent.
 
 	// Apply optional overrides to this command.
 	for _, fn := range deleteZeroOpsAgentOverrides {
+		fn(cmd, &deleteZeroOpsAgentReq)
+	}
+
+	return cmd
+}
+
+func newDeleteZeroOpsAgentModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteZeroOpsAgentReq zeroopsv1.DeleteZeroOpsAgentRequest
+
+	cmd.Use = "delete-zero-ops-agent NAME"
+	cmd.Short = `*Beta* Delete a ZeroOps Agent.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Delete a ZeroOps Agent.
+
+  Removes a ZeroOps Agent. Its insights will no longer be available. Monitored
+  assets are unaffected.
+
+  The caller must have the CAN_MANAGE permission on the agent to call this
+  API.
+
+  Arguments:
+    NAME: The agent to remove, identified by its resource name:
+      agents/{zero_ops_agent_id}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, zeroopsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteZeroOpsAgentReq.Name = &args[0]
+
+		err = c.DeleteZeroOpsAgent(ctx, deleteZeroOpsAgentReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteZeroOpsAgentModularOverrides {
 		fn(cmd, &deleteZeroOpsAgentReq)
 	}
 
@@ -364,7 +549,19 @@ var getZeroOpsAgentOverrides []func(
 	*zeroops.GetZeroOpsAgentRequest,
 )
 
-func newGetZeroOpsAgent() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getZeroOpsAgentModularOverrides []func(
+	*cobra.Command,
+	*zeroopsv1.GetZeroOpsAgentRequest,
+)
+
+func newGetZeroOpsAgent(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "zero-ops", newGetZeroOpsAgentLegacy, newGetZeroOpsAgentModular)
+}
+
+func newGetZeroOpsAgentLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getZeroOpsAgentReq zeroops.GetZeroOpsAgentRequest
@@ -418,6 +615,62 @@ Get a ZeroOps Agent.
 	return cmd
 }
 
+func newGetZeroOpsAgentModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getZeroOpsAgentReq zeroopsv1.GetZeroOpsAgentRequest
+
+	cmd.Use = "get-zero-ops-agent NAME"
+	cmd.Short = `*Beta* Get a ZeroOps Agent.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get a ZeroOps Agent.
+
+  Retrieves details for a single ZeroOps Agent. The caller must have the
+  CAN_VIEW permission level or higher on the agent.
+
+  Arguments:
+    NAME: The agent to retrieve, identified by its resource name:
+      agents/{zero_ops_agent_id}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, zeroopsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getZeroOpsAgentReq.Name = &args[0]
+
+		response, err := c.GetZeroOpsAgent(ctx, getZeroOpsAgentReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getZeroOpsAgentModularOverrides {
+		fn(cmd, &getZeroOpsAgentReq)
+	}
+
+	return cmd
+}
+
 // start get-zero-ops-agent-notification-subscription command
 
 // Slice with functions to override default command behavior.
@@ -427,7 +680,19 @@ var getZeroOpsAgentNotificationSubscriptionOverrides []func(
 	*zeroops.GetZeroOpsAgentNotificationSubscriptionRequest,
 )
 
-func newGetZeroOpsAgentNotificationSubscription() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getZeroOpsAgentNotificationSubscriptionModularOverrides []func(
+	*cobra.Command,
+	*zeroopsv1.GetZeroOpsAgentNotificationSubscriptionRequest,
+)
+
+func newGetZeroOpsAgentNotificationSubscription(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "zero-ops", newGetZeroOpsAgentNotificationSubscriptionLegacy, newGetZeroOpsAgentNotificationSubscriptionModular)
+}
+
+func newGetZeroOpsAgentNotificationSubscriptionLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getZeroOpsAgentNotificationSubscriptionReq zeroops.GetZeroOpsAgentNotificationSubscriptionRequest
@@ -481,6 +746,62 @@ Get ZeroOps Agent notification subscription.
 	return cmd
 }
 
+func newGetZeroOpsAgentNotificationSubscriptionModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getZeroOpsAgentNotificationSubscriptionReq zeroopsv1.GetZeroOpsAgentNotificationSubscriptionRequest
+
+	cmd.Use = "get-zero-ops-agent-notification-subscription NAME"
+	cmd.Short = `*Beta* Get ZeroOps Agent notification subscription.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get ZeroOps Agent notification subscription.
+
+  Retrieves the notification subscription of a ZeroOps Agent. The caller must
+  have the CAN_VIEW permission level or higher on the agent.
+
+  Arguments:
+    NAME: The notification subscription to retrieve, identified by the resource name
+      agents/{zero_ops_agent_id}/notificationSubscription.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, zeroopsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getZeroOpsAgentNotificationSubscriptionReq.Name = &args[0]
+
+		response, err := c.GetZeroOpsAgentNotificationSubscription(ctx, getZeroOpsAgentNotificationSubscriptionReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getZeroOpsAgentNotificationSubscriptionModularOverrides {
+		fn(cmd, &getZeroOpsAgentNotificationSubscriptionReq)
+	}
+
+	return cmd
+}
+
 // start list-zero-ops-agents command
 
 // Slice with functions to override default command behavior.
@@ -490,7 +811,19 @@ var listZeroOpsAgentsOverrides []func(
 	*zeroops.ListZeroOpsAgentsRequest,
 )
 
-func newListZeroOpsAgents() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listZeroOpsAgentsModularOverrides []func(
+	*cobra.Command,
+	*zeroopsv1.ListZeroOpsAgentsRequest,
+)
+
+func newListZeroOpsAgents(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "zero-ops", newListZeroOpsAgentsLegacy, newListZeroOpsAgentsModular)
+}
+
+func newListZeroOpsAgentsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listZeroOpsAgentsReq zeroops.ListZeroOpsAgentsRequest
@@ -550,6 +883,69 @@ List ZeroOps Agents.
 
 	// Apply optional overrides to this command.
 	for _, fn := range listZeroOpsAgentsOverrides {
+		fn(cmd, &listZeroOpsAgentsReq)
+	}
+
+	return cmd
+}
+
+func newListZeroOpsAgentsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listZeroOpsAgentsReq zeroopsv1.ListZeroOpsAgentsRequest
+	var listZeroOpsAgentsLimit int
+	flags.PtrVar(cmd.Flags(), &listZeroOpsAgentsReq.PageSize, "page-size", `Maximum number of agents to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listZeroOpsAgentsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listZeroOpsAgentsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-zero-ops-agents"
+	cmd.Short = `*Beta* List ZeroOps Agents.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List ZeroOps Agents.
+
+  Lists ZeroOps Agents the caller can view (CAN_VIEW permission level or
+  higher). Result order may vary between listings. Following next_page_token
+  through all pages returns every agent that remains visible throughout the
+  listing.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, zeroopsv1.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listZeroOpsAgentsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listZeroOpsAgentsLimit)
+		}
+		if listZeroOpsAgentsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listZeroOpsAgentsLimit)
+		}
+		items := c.ListZeroOpsAgentsIter(sdkgo.WithPaginationUserAgent(ctx), listZeroOpsAgentsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listZeroOpsAgentsModularOverrides {
 		fn(cmd, &listZeroOpsAgentsReq)
 	}
 
@@ -724,6 +1120,14 @@ var updateZeroOpsAgentOverrides []func(
 	*zeroops.UpdateZeroOpsAgentRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateZeroOpsAgentModularOverrides []func(
+	*cobra.Command,
+	*zeroopsv1.UpdateZeroOpsAgentRequest,
+)
+
 func newUpdateZeroOpsAgent() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -847,6 +1251,14 @@ Update a ZeroOps Agent.
 var updateZeroOpsAgentNotificationSubscriptionOverrides []func(
 	*cobra.Command,
 	*zeroops.UpdateZeroOpsAgentNotificationSubscriptionRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateZeroOpsAgentNotificationSubscriptionModularOverrides []func(
+	*cobra.Command,
+	*zeroopsv1.UpdateZeroOpsAgentNotificationSubscriptionRequest,
 )
 
 func newUpdateZeroOpsAgentNotificationSubscription() *cobra.Command {

@@ -1,0 +1,69 @@
+
+=== create with --json
+
+>>> [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 \
+        --json "{"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1"}"
+{
+  "name": "accounts/abc-123/failover-groups/fg-1",
+  "regions": [
+    "us-east-1",
+    "us-west-2"
+  ],
+  "state": "CREATING",
+  "workspace_sets": [
+    {
+      "name": "set-1",
+      "workspace_ids": [
+        "1234",
+        "5678"
+      ]
+    }
+  ]
+}
+
+=== --validate-only and --name with --json
+
+>>> [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 \
+        --validate-only --name accounts/abc-123/failover-groups/fg-1 --json "{"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1"}"
+{
+  "name": "accounts/abc-123/failover-groups/fg-1",
+  "regions": [
+    "us-east-1",
+    "us-west-2"
+  ],
+  "state": "CREATING",
+  "workspace_sets": [
+    {
+      "name": "set-1",
+      "workspace_ids": [
+        "1234",
+        "5678"
+      ]
+    }
+  ]
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] account disaster-recovery create-failover-group accounts/abc-123 fg-1 \
+        --json "{"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1", \"not_a_field\": true}"
+Warning: unknown field: not_a_field
+  in (inline):1:155
+
+{
+  "name": "accounts/abc-123/failover-groups/fg-1",
+  "regions": [
+    "us-east-1",
+    "us-west-2"
+  ],
+  "state": "CREATING",
+  "workspace_sets": [
+    {
+      "name": "set-1",
+      "workspace_ids": [
+        "1234",
+        "5678"
+      ]
+    }
+  ]
+}

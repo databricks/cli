@@ -1,0 +1,53 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "body": {
+    "auto_approval_rule": {
+      "author_collaborator_alias": "author",
+      "runner_collaborator_alias": "runner"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "body": {
+    "auto_approval_rule": {
+      "author_scope": "ANY_AUTHOR",
+      "clean_room_name": "cr",
+      "runner_collaborator_alias": "author"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "body": {
+    "auto_approval_rule": {
+      "author_collaborator_alias": "runner",
+      "clean_room_name": "other",
+      "runner_collaborator_alias": "author"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "body": {
+    "auto_approval_rule": {
+      "author_collaborator_alias": "author",
+      "author_scope": "ANY_AUTHOR",
+      "runner_collaborator_alias": "runner"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "body": {
+    "auto_approval_rule": {
+      "author_scope": "SOME_OTHER_SCOPE",
+      "runner_collaborator_alias": "runner"
+    }
+  }
+}

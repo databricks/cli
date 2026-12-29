@@ -1,0 +1,31 @@
+{
+  "method": "PATCH",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis",
+  "body": {
+    "asset_type": "NOTEBOOK_FILE",
+    "name": "analysis",
+    "notebook": {
+      "description": "Revised",
+      "notebook_content": "PGh0bWw+djI8L2h0bWw+"
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis",
+  "body": {
+    "asset_type": "",
+    "name": "",
+    "notebook": {
+      "notebook_content": "PGh0bWw+djM8L2h0bWw+"
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/missing",
+  "body": {
+    "asset_type": "",
+    "name": ""
+  }
+}

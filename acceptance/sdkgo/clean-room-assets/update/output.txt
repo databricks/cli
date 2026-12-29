@@ -16,7 +16,7 @@
   "status": "ACTIVE"
 }
 
-=== The path identifies the asset when the SDK sends an empty name and type
+=== The path identifies the asset when --json omits its name and type
 
 >>> [CLI] clean-room-assets update cr NOTEBOOK_FILE analysis --json '{
     "notebook": {"notebook_content": "PGh0bWw+djM8L2h0bWw+"}
@@ -38,35 +38,4 @@ Error: Asset missing does not exist in clean room cr
 
 === Recorded requests
 
->>> print_requests.py --get //clean-rooms
-{
-  "method": "PATCH",
-  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis",
-  "body": {
-    "asset_type": "NOTEBOOK_FILE",
-    "name": "analysis",
-    "notebook": {
-      "description": "Revised",
-      "notebook_content": "PGh0bWw+djI8L2h0bWw+"
-    }
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis",
-  "body": {
-    "asset_type": "",
-    "name": "",
-    "notebook": {
-      "notebook_content": "PGh0bWw+djM8L2h0bWw+"
-    }
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/missing",
-  "body": {
-    "asset_type": "",
-    "name": ""
-  }
-}
+>>> print_requests.py --get //clean-rooms &> out.requests.[SDK].txt
