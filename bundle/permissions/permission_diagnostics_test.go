@@ -95,6 +95,11 @@ func TestPermissionDiagnosticsRunAsAccess(t *testing.T) {
 			permissions: []resources.Permission{deployerPermission, {Level: "CAN_VIEW", ServicePrincipalName: servicePrincipalName}},
 		},
 		{
+			name:        "service principal declared as user",
+			runAs:       servicePrincipal,
+			permissions: []resources.Permission{deployerPermission, {Level: "CAN_VIEW", UserName: servicePrincipalName}},
+		},
+		{
 			name:        "service principal with run permission",
 			runAs:       servicePrincipal,
 			permissions: []resources.Permission{deployerPermission, {Level: "CAN_RUN", ServicePrincipalName: servicePrincipalName}},

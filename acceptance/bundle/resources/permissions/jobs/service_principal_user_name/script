@@ -1,0 +1,14 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy a job with permissions for the current principal"
+trace $CLI bundle deploy
+JOB_ID=$(read_id.py job1)
+trace print_requests.py //permissions/jobs
+
+title "Redeploy without changes"
+trace $CLI bundle deploy
+trace print_requests.py //permissions/jobs
