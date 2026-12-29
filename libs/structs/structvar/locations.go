@@ -322,7 +322,7 @@ func (l *Locations) WithSequence(path *structpath.PathNode, sources [][]int) *Lo
 }
 
 // MergeLocations returns the locations of the value obtained by merging the value
-// described by b into the one described by a, following merge.Merge: maps and
+// described by b into the one described by a, like [StructVar.Merge]: maps and
 // sequences keep a's locations and accumulate b's, other values take b's and
 // accumulate a's. The key takes b's location, as the key written last.
 func MergeLocations(a, b *Locations) *Locations {

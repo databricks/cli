@@ -9,7 +9,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-// Merge merges the values present in src into the value at path, like merge.Merge:
+// Merge merges the values present in src into the value at path:
 // maps are merged recursively, sequences are concatenated, primitive values are
 // replaced, and a nil value on either side yields the other one. Which written zeros
 // are present, and so replace the value they are merged into, is up to the view: src
@@ -17,7 +17,7 @@ import (
 // ForceSendFields cannot record (`branch: ""` of bundle.git) is absent and keeps the
 // value it is merged over, as target overrides need. Pass a
 // [View.WrittenAll] view to merge such zeros too, as included files need.
-// Locations accumulate like merge.Merge accumulates them. A failed merge changes nothing:
+// Locations accumulate (see [MergeLocations]). A failed merge changes nothing:
 // a value src holds that the destination type cannot (an unknown key, a string for an
 // integer) is an error, found before anything is merged.
 func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
@@ -107,7 +107,7 @@ func isZeroScalar(src View) bool {
 
 // isEmptyStruct reports whether v is a struct value without present fields, such as
 // `git:` written as null. Merged into a value that is not a map (a reference to the whole
-// struct), it is nil to merge.Merge, which keeps the reference.
+// struct), it is nil, so the reference is kept.
 func isEmptyStruct(v View) bool {
 	if rv, _ := v.deref(); rv.Kind() != reflect.Struct || v.Kind() != KindMap {
 		return false
@@ -201,7 +201,7 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 	case ak == KindInvalid:
 		return m.assign(dst, src, path)
 	case ak == KindNil, bk != KindMap && isEmptyStruct(dstView):
-		// A struct written as null, or with no field set, is nil to merge.Merge.
+		// A struct written as null, or with no field set, is nil.
 		locs, err := m.assign(dst, src, path)
 		return locs.WithLocations(concatLocations(src.loc.Get(), dstView.loc.Get())), err
 	case bk == KindNil, ak != KindMap && isEmptyStruct(src):
@@ -262,7 +262,7 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 }
 
 // MergeElementsByKey merges the elements of the sequence at path that have the same
-// key, like merge.ElementsByKey: elements are merged into the first one with the same
+// key: elements are merged into the first one with the same
 // key (in order), the key field of every element is set to its key, and the keys are
 // sorted if sortKeys is set. An empty key set in an omitempty field of a struct without
 // ForceSendFields stays unset; in a field without omitempty it is set.
