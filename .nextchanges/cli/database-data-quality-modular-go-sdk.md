@@ -1,0 +1,1 @@
+* Support the modular Go SDK for 20 `database` and 9 `data-quality` commands with `DATABRICKS_CLI_GO_SDK=modular` (experimental). All update commands in these groups and `database create-database-instance` keep using the classic SDK, which remains the default. ([#9406](https://github.com/databricks/cli/pull/9406))

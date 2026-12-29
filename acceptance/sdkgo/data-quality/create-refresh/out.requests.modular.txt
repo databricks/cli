@@ -1,0 +1,32 @@
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][0]/refreshes",
+  "body": {
+    "object_id": "[UUID][0]",
+    "object_type": "table"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][0]/refreshes",
+  "body": {
+    "object_id": "[UUID][0]",
+    "object_type": "table"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][1]/refreshes",
+  "body": {
+    "object_id": "[UUID][1]",
+    "object_type": "table"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/schema/[UUID][1]/refreshes",
+  "body": {
+    "object_id": "[UUID][1]",
+    "object_type": "schema"
+  }
+}

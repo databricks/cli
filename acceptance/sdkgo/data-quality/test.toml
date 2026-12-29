@@ -1,7 +1,6 @@
 # These cases cover the data-quality commands during the migration to the modular Go SDK
-# (github.com/databricks/sdk-go). Each command runs once on each Go SDK in the matrix,
-# which holds only the classic one until the group runs on the modular one. A known
-# difference of libs/sdkgo/KNOWN_DIFFERENCES.md writes its output to
-# out.<name>.<sdk>.txt.
+# (github.com/databricks/sdk-go). Each command runs once on each SDK.
+# Both SDKs share output.txt unless a case shows a known difference.
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
