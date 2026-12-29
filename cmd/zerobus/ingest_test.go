@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/logdiag"
 	zb "github.com/databricks/cli/libs/zerobus"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -728,7 +729,7 @@ func newRunCommand(t *testing.T, records string) *cobra.Command {
 	cmd := &cobra.Command{Use: "ingest"}
 	ingestSpec.Build(t.Context(), cmd)
 	require.NoError(t, cmd.Flags().Set("records", records))
-	cmd.SetContext(cmdctx.SetConfigUsed(t.Context(), cfg))
+	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), &databricks.WorkspaceClient{Config: cfg}))
 	return cmd
 }
 
