@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -41,6 +42,9 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 	// refs holds the pure variable references in fields that cannot hold a string
 	// (e.g. `max_retries: ${var.n}`, where the typed field is zero), keyed by path.
 	refs map[string]string
+
+	// refKeys are the keys of refs in order, for [Root.ReferencesUnder].
+	refKeys *sortedRefKeys
 
 	// locations holds the source locations of the values.
 	locations *structvar.Locations
@@ -200,8 +204,24 @@ func (r *Root) vars() *structvar.StructVar {
 }
 
 func (r *Root) store(sv *structvar.StructVar) {
+	// A StructVar copies the map before it changes it, so the same map has the same keys.
+	if r.refKeys == nil || reflect.ValueOf(r.refKeys.refs).UnsafePointer() != reflect.ValueOf(sv.Refs).UnsafePointer() {
+		r.refKeys = &sortedRefKeys{refs: sv.Refs}
+	}
 	r.refs = sv.Refs
 	r.locations = sv.Locations
+}
+
+// sortedRefKeys sorts the keys of refs once, when they are first needed.
+type sortedRefKeys struct {
+	refs map[string]string
+	once sync.Once
+	keys []string
+}
+
+func (s *sortedRefKeys) get() []string {
+	s.once.Do(func() { s.keys = slices.Sorted(maps.Keys(s.refs)) })
+	return s.keys
 }
 
 // Initializes variables using values passed from the command line flag
@@ -882,6 +902,14 @@ func (r *Root) Decode(path *structpath.PathNode, v structvar.View) (diag.Diagnos
 	return sv.Assign(path, v)
 }
 
+// Update calls fn with the [structvar.StructVar] of the configuration, so that a series
+// of writes copies the references once rather than on every write. fn must not use r.
+func (r *Root) Update(fn func(sv *structvar.StructVar)) {
+	sv := r.vars()
+	defer r.store(sv)
+	fn(sv)
+}
+
 // Delete removes the value at path (see [structvar.StructVar.Delete]).
 func (r *Root) Delete(path *structpath.PathNode) error {
 	sv := r.vars()
@@ -1089,13 +1117,23 @@ func (r Root) References() iter.Seq2[*structpath.PathNode, string] {
 func (r Root) ReferencesUnder(path *structpath.PathNode) iter.Seq2[*structpath.PathNode, string] {
 	return func(yield func(*structpath.PathNode, string) bool) {
 		prefix := path.String()
+		var sorted []string
+		if r.refKeys != nil && reflect.ValueOf(r.refKeys.refs).UnsafePointer() == reflect.ValueOf(r.refs).UnsafePointer() {
+			sorted = r.refKeys.get()
+		} else {
+			sorted = slices.Sorted(maps.Keys(r.refs))
+		}
+		// The keys under prefix all start with it, so they are next to each other.
+		start, _ := slices.BinarySearch(sorted, prefix)
 		var keys []string
-		for k := range r.refs {
+		for _, k := range sorted[start:] {
+			if !strings.HasPrefix(k, prefix) {
+				break
+			}
 			if prefix == "" || k == prefix || strings.HasPrefix(k, prefix+".") || strings.HasPrefix(k, prefix+"[") {
 				keys = append(keys, k)
 			}
 		}
-		slices.Sort(keys)
 		view := r.View()
 		for _, k := range keys {
 			p, ok := structvar.ParseRefKey(k)
