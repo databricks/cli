@@ -8,16 +8,19 @@ import (
 
 func TestExperimentNameFilter(t *testing.T) {
 	for _, tc := range []struct {
-		filter, name string
-		ok, match    bool
+		filter string
+		name   string
+		// ok is whether the filter parses, match whether it accepts name.
+		ok    bool
+		match bool
 	}{
-		{"name = 'a'", "a", true, true},
-		{"name = 'a'", "b", true, false},
-		{"name LIKE '%inv1x%'", "/Users/x/test-inv1x-exp", true, true},
-		{"name LIKE '%inv1x%'", "/Users/x/test-exp", true, false},
-		{"name LIKE 'a=b%'", "a=bc", true, true},
-		{"name LIKE 'a_c'", "abc", true, true},
-		{"tags.x = 'a'", "a", false, false},
+		{filter: "name = 'a'", name: "a", ok: true, match: true},
+		{filter: "name = 'a'", name: "b", ok: true, match: false},
+		{filter: "name LIKE '%inv1x%'", name: "/Users/x/test-inv1x-exp", ok: true, match: true},
+		{filter: "name LIKE '%inv1x%'", name: "/Users/x/test-exp", ok: true, match: false},
+		{filter: "name LIKE 'a=b%'", name: "a=bc", ok: true, match: true},
+		{filter: "name LIKE 'a_c'", name: "abc", ok: true, match: true},
+		{filter: "tags.x = 'a'", name: "a", ok: false},
 	} {
 		match, ok := experimentNameFilter(tc.filter)
 		assert.Equal(t, tc.ok, ok, tc.filter)
