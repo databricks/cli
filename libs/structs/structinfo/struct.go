@@ -17,39 +17,48 @@ import (
 // Struct holds the type information of a struct for converting between
 // the configuration tree and the typed value: JSON names, omitempty, ForceSendFields.
 type Struct struct {
-	// FieldNames is ordered list of fields
-	FieldNames []string
-
-	// Fields maps the JSON-name of the field to the field's index for use with [FieldByIndex].
-	Fields map[string][]int
-
-	// Tracks which fields do not have omitempty annotation
-	ForceEmpty map[string]bool
-
-	// Maps JSON-name of the field to Golang struct name
-	GolangNames map[string]string
-
-	// ForceSendFieldsIndex maps the JSON-name of the field to the index path (for
-	// use with [reflect.Value.FieldByIndex]) of the ForceSendFields slice that
-	// governs it: the one declared by the struct that also declares the field.
-	// The path is static per type, so we resolve it once here rather than walking
-	// the value at conversion time. It can be more than one element deep because a
-	// field's declaring struct may be embedded several levels down (e.g.
-	// PostgresProject -> PostgresProjectConfig -> ProjectSpec). A field whose
-	// declaring struct has no ForceSendFields has no entry.
-	ForceSendFieldsIndex map[string][]int
-
-	// List holds the fields in FieldNames order, with everything traversal needs, so
-	// that visiting a struct does no lookups by name.
+	// List holds the fields in the order they are declared, the fields of the embedded
+	// structs after those of the struct itself.
 	List []StructField
 
-	// ForceSendGroups holds the distinct ForceSendFields index paths; a struct with
-	// embedded structs can have several.
+	// ByKey maps the JSON name of a field to its index in List.
+	ByKey map[string]int
+
+	// ForceSendGroups holds the distinct index paths (for [FieldByIndex]) of the
+	// ForceSendFields slices that govern the fields: each field is governed by the one
+	// declared by the struct that declares the field, which may be embedded several
+	// levels down (e.g. PostgresProject -> PostgresProjectConfig -> ProjectSpec).
 	ForceSendGroups [][]int
 
 	// ForceSendTargets maps, per ForceSendGroups entry, the Go field names listed in
 	// that ForceSendFields to their index in List.
 	ForceSendTargets []map[string]int
+}
+
+// Field returns the field with the JSON name k, or nil if there is none.
+func (s *Struct) Field(k string) *StructField {
+	i, ok := s.ByKey[k]
+	if !ok {
+		return nil
+	}
+	return &s.List[i]
+}
+
+// Index returns the index path (for [FieldByIndex]) of the field with the JSON name k.
+func (s *Struct) Index(k string) ([]int, bool) {
+	if f := s.Field(k); f != nil {
+		return f.Index, true
+	}
+	return nil, false
+}
+
+// ForceSendIndex returns the index path of the ForceSendFields that governs the field with
+// the JSON name k, if the struct that declares the field has one.
+func (s *Struct) ForceSendIndex(k string) ([]int, bool) {
+	if f := s.Field(k); f != nil && f.ForceSendGroup >= 0 {
+		return s.ForceSendGroups[f.ForceSendGroup], true
+	}
+	return nil, false
 }
 
 // StructField describes a field of a struct.
@@ -85,12 +94,7 @@ func StructOf(typ reflect.Type) *Struct {
 
 // newStruct populates a new [Struct] for the given type.
 func newStruct(typ reflect.Type) *Struct {
-	out := &Struct{
-		Fields:               make(map[string][]int),
-		ForceEmpty:           make(map[string]bool),
-		GolangNames:          make(map[string]string),
-		ForceSendFieldsIndex: make(map[string][]int),
-	}
+	out := &Struct{ByKey: map[string]int{}}
 
 	// Queue holds the indexes of the structs to visit.
 	// It is initialized with a single empty slice to visit the top level struct.
@@ -136,29 +140,22 @@ func newStruct(typ reflect.Type) *Struct {
 
 			// Top level fields always take precedence.
 			// Therefore, if it is already set, we ignore it.
-			if _, ok := out.Fields[name]; ok {
+			if _, ok := out.ByKey[name]; ok {
 				continue
 			}
-
-			out.FieldNames = append(out.FieldNames, name)
-			out.Fields[name] = slices.Concat(prefix, sf.Index)
-			if !jtag.OmitEmpty() && !jtag.OmitZero() {
-				out.ForceEmpty[name] = true
-			}
-			out.GolangNames[name] = sf.Name
 
 			// The field is declared directly in this struct, so it is governed by
 			// this struct's ForceSendFields (if it has one).
 			group := -1
 			if forceSendFieldsIndex != nil {
-				out.ForceSendFieldsIndex[name] = forceSendFieldsIndex
 				group = forceSendGroup(out, forceSendFieldsIndex)
 			}
+			out.ByKey[name] = len(out.List)
 			out.List = append(out.List, StructField{
 				Key:            name,
-				Index:          out.Fields[name],
+				Index:          slices.Concat(prefix, sf.Index),
 				GolangName:     sf.Name,
-				ForceEmpty:     out.ForceEmpty[name],
+				ForceEmpty:     !jtag.OmitEmpty() && !jtag.OmitZero(),
 				Dot:            structpath.NewStringKey(nil, name).IsDotString(),
 				ForceSendGroup: group,
 			})
@@ -193,9 +190,9 @@ func forceSendGroup(out *Struct, index []int) int {
 }
 
 // IsForceSend reports whether the field named k is listed in the ForceSendFields
-// that governs it (see Struct.ForceSendFieldsIndex).
+// that governs it (see [Struct.ForceSendIndex]).
 func (s *Struct) IsForceSend(v reflect.Value, k string) bool {
-	index, ok := s.ForceSendFieldsIndex[k]
+	index, ok := s.ForceSendIndex(k)
 	if !ok {
 		return false
 	}
@@ -203,7 +200,7 @@ func (s *Struct) IsForceSend(v reflect.Value, k string) bool {
 	if !fsf.IsValid() {
 		return false
 	}
-	return slices.Contains(fsf.Interface().([]string), s.GolangNames[k])
+	return slices.Contains(fsf.Interface().([]string), s.Field(k).GolangName)
 }
 
 // FieldByIndex resolves the value at the given index path, dereferencing embedded

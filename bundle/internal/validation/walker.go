@@ -70,7 +70,7 @@ func (t *tnode) insert(p string) (*tnode, error) {
 				return nil, fmt.Errorf("%s: unsupported component %s on %s", p, c, elem)
 			}
 			key = k
-			index, ok := structinfo.StructOf(elem).Fields[k]
+			index, ok := structinfo.StructOf(elem).Index(k)
 			if !ok {
 				return nil, fmt.Errorf("%s: no field %q in %s", p, k, elem)
 			}
@@ -246,9 +246,10 @@ type field struct {
 
 func structField(v string, st reflect.Type, k string) field {
 	info := structinfo.StructOf(st)
-	expr, guards := selector(v, st, info.Fields[k])
-	f := field{key: k, goName: info.GolangNames[k], typ: st.FieldByIndex(info.Fields[k]).Type, expr: expr, guards: guards, forceEmpty: info.ForceEmpty[k]}
-	if index, ok := info.ForceSendFieldsIndex[k]; ok {
+	sf := info.Field(k)
+	expr, guards := selector(v, st, sf.Index)
+	f := field{key: k, goName: sf.GolangName, typ: st.FieldByIndex(sf.Index).Type, expr: expr, guards: guards, forceEmpty: sf.ForceEmpty}
+	if index, ok := info.ForceSendIndex(k); ok {
 		f.fsf, _ = selector(v, st, index)
 	}
 	return f
