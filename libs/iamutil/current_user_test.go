@@ -1041,7 +1041,7 @@ func TestGetCurrentUserFallsBackToSCIMOnAnyIdentityMeFailure(t *testing.T) {
 
 // A canceled caller context is returned as-is: a Ctrl-C must not start the SCIM request, and
 // the read it cut short is not remembered as a failure.
-func TestGetCurrentUserDoesNotFallBackOnACancelledContext(t *testing.T) {
+func TestGetCurrentUserDoesNotFallBackOnACanceledContext(t *testing.T) {
 	var scimCalls atomic.Int32
 	w := newWorkspaceWithSCIM(t,
 		func(testserver.Request) any {
@@ -1064,7 +1064,7 @@ func TestGetCurrentUserDoesNotFallBackOnACancelledContext(t *testing.T) {
 }
 
 // The combined read returns the canceled caller context too, without the SCIM fallback.
-func TestGetUserPrincipalAndGroupsDoesNotFallBackOnACancelledContext(t *testing.T) {
+func TestGetUserPrincipalAndGroupsDoesNotFallBackOnACanceledContext(t *testing.T) {
 	var scimCalls atomic.Int32
 	w := newWorkspaceWithSCIM(t,
 		func(testserver.Request) any {
