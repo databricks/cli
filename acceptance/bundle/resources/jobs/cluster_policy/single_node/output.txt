@@ -13,7 +13,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
-=== They are set_by_policy: the backend adds them because the spec has a policy
+=== They are set_by_policy: the backend adds them because the spec has a policy and is single node
 
 >>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
   | with_entries(select(.key | test("spark_conf|custom_tags")))'

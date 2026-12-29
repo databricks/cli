@@ -192,8 +192,9 @@ func (f *clusterPolicyFilter) clusterPath(path *structpath.PathNode) (*structpat
 
 // isPolicyOnlySubtree requires every leaf to be absent from authored config and
 // set by the remote cluster's policy: under a fixed element, equal to an opted-in default, or
-// one of the backend defaults rule lists for a cluster with a policy, such as the single-node
-// settings the Jobs API adds.
+// one of the backend defaults rule lists for a cluster with a policy while the remote spec has
+// rule's BackendDefaultsWhenSet, such as the single-node settings the Jobs API adds to a
+// single-node spec.
 func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath *structpath.PathNode, rule dresources.RemoteAdditionRule, path *structpath.PathNode, value any, policyID string) (bool, error) {
 	leaves := appendLeaves(nil, path, value)
 	if len(leaves) == 0 {

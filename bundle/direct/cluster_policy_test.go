@@ -357,8 +357,7 @@ func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
 
 // The backend adds the single-node settings to a single-node spec under any policy, so a
 // bundle policy skips them whatever this deploy leaves it with, even a definition the backend
-// computes. A policy tag
-// next to them is still checked against that definition.
+// computes. A policy tag next to them is still checked against that definition.
 func TestSingleNodeSettingsUnderBundlePolicy(t *testing.T) {
 	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
 	require.NoError(t, err)

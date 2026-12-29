@@ -504,7 +504,7 @@ func TestFilterClusterPolicyValuesDropsPolicyValueAtDottedLeaf(t *testing.T) {
 
 // The Jobs API adds the single-node settings to a job cluster spec only when it has a policy
 // (https://github.com/databricks/cli/issues/9573), so only there are they not written back.
-func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlyWithPolicy(t *testing.T) {
+func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlySingleNodeWithPolicy(t *testing.T) {
 	sparkConf := map[string]any{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"}
 	for _, location := range []string{"task", "shared", "for_each"} {
 		for _, tt := range []struct {
@@ -515,11 +515,22 @@ func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlyWithPolicy(t *testi
 			// dropped: the backend added the settings, so nothing is written back.
 			dropped bool
 		}{
-			{name: "with policy", withPolicy: true, singleNode: true, dropped: true},
-			{name: "without policy", singleNode: true},
-			// Set out of band on a spec that is not single node, such as a legacy single-node
-			// cluster: the backend did not add them, so they are the user's edit.
-			{name: "with policy, not single node", withPolicy: true},
+			{
+				name:       "with policy",
+				withPolicy: true,
+				singleNode: true,
+				dropped:    true,
+			},
+			{
+				name:       "without policy",
+				singleNode: true,
+			},
+			{
+				// Set out of band on a spec that is not single node, such as a legacy
+				// single-node cluster: the backend did not add them, so they are the user's edit.
+				name:       "with policy, not single node",
+				withPolicy: true,
+			},
 		} {
 			t.Run(location+"/"+tt.name, func(t *testing.T) {
 				config := map[string]any{}

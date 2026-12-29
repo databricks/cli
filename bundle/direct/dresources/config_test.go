@@ -208,8 +208,8 @@ func TestResourcesYMLActionCategoriesExclusive(t *testing.T) {
 
 // TestResourcesYMLRemoteAdditionGates validates every ignore_remote_additions rule against
 // the resource's state type: the field pattern must resolve, and so must the when_set gate,
-// the backend_defaults and backend_defaults_when_set relative to it. Without this a typo produces a rule that silently never
-// matches.
+// backend_defaults and backend_defaults_when_set, each relative to the field. Without this a
+// typo produces a rule that silently never matches.
 func TestResourcesYMLRemoteAdditionGates(t *testing.T) {
 	for resourceType, rc := range MustLoadConfig().Resources {
 		adapter, err := NewAdapter(SupportedResources[resourceType], resourceType, nil)
