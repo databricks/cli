@@ -1,2 +1,2 @@
-Badness = "When file_path, artifact_path and state_path are outside root_path, destroy says there is no active deployment, exits with 0 and keeps the deployed job. It should find the deployment through its state and delete the job."
+Badness = "When file_path, artifact_path and state_path are outside root_path, destroy says there is no active deployment, exits with 0 and keeps the deployed job. It should find the deployment through its state and delete the job (https://github.com/databricks/cli/issues/9621)."
 Cloud = true
