@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -40,7 +39,7 @@ import (
 
 // installTimeout bounds the install or update that follows a command the user
 // ran for something else, which runs no agent CLI (see
-// updateFlags.keepModified). One that runs out of time counts as a failed attempt and is
+// installer.Updater.SkillsOnly). One that runs out of time counts as a failed attempt and is
 // retried on a later run, which skips the skills this one recorded. It is the
 // same for every caller (a terminal, a script, a coding agent's tool call), so
 // that a slow link gets the tools where nobody watches, and it bounds how long
@@ -796,7 +795,7 @@ func (t toolsPlan) fresh() bool {
 // --scope=global` does instead, which keeps its downgrade guard, also keeps an
 // installed release newer than a pinned one, keeps the skills whose files the
 // user modified at their version, does not migrate skills to plugins and does
-// not update the recorded plugins (see updateFlags.keepModified).
+// not update the recorded plugins (see installer.Updater.SkillsOnly).
 // A first install of auto-install that did not finish is planned again as a
 // first install, even when it saved install state, as long as nothing else
 // rewrote that state since (see consent.State.InstallStateDigest): update
@@ -1068,16 +1067,24 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	return installResult{outcome: protos.AitoolsAutoInstallOutcomeInstalled, agents: names, outcomes: outcomes}, err
 }
 
-// updateTools runs the update command's body for the global scope. Its funnel
-// events and its wait for telemetry auth belong to the command, so they are
-// detached: the auto-install event reports the run.
+// updateTools updates the skill files of the global installation as
+// `databricks aitools update --scope=global` does, keeping user-modified
+// skills and refusing downgrades. It runs no agent CLI, so the recorded
+// plugins are not updated: the run has to fit installTimeout, and one plugin
+// update alone can take longer. The login question says so, and points to
+// `databricks aitools update` (see consentCard). The auto-install event
+// reports the run.
 func updateTools(ctx context.Context, globalDir string, before *installer.InstallState) (installResult, error) {
-	uctx := telemetry.WithNewLogger(ctx)
-	uctx = context.WithValue(uctx, funnelKey{}, &commandFunnel{command: protos.AitoolsCommandUpdate})
-	uctx = context.WithValue(uctx, telemetryAuthKey{}, &root.TelemetryAuth{})
 	// A refusal of the raw skills changed nothing: the caller reports it as
 	// kept.
-	if err := runUpdate(uctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true, autoInstall: true}); err != nil {
+	_, err := installer.Updater{
+		Scopes:       []string{installer.ScopeGlobal},
+		SkillsOnly:   true,
+		KeepModified: true,
+		NoDowngrade:  true,
+		Deps:         installDeps(),
+	}.Run(ctx)
+	if err != nil {
 		return installResult{}, err
 	}
 	after, err := installer.LoadState(globalDir)
@@ -1096,7 +1103,7 @@ func updateTools(ctx context.Context, globalDir string, before *installer.Instal
 
 // changedAgents names the agents an update changed: those with skills when a
 // skill version changed. An agent with a plugin is not named: auto-install
-// updates no plugin (see updateFlags.keepModified). The release is not compared: it advances even when every outdated skill was
+// updates no plugin (see installer.Updater.SkillsOnly). The release is not compared: it advances even when every outdated skill was
 // kept.
 func changedAgents(ctx context.Context, before, after *installer.InstallState) []string {
 	if maps.Equal(before.Skills, after.Skills) {

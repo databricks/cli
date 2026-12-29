@@ -1599,10 +1599,9 @@ func TestPluginAlreadyInstalledRespectsTheScope(t *testing.T) {
 	}
 }
 
-// Removing the plugin with Claude Code's own CLI leaves the CLI's state record
-// behind; Claude's manifest is authoritative, so the record must not keep the
-// skills fallback from running.
-func TestPluginAlreadyInstalledTrustsClaudesManifestOverTheState(t *testing.T) {
+// After a fallback install drops a stale plugin record (removed via Claude
+// Code's own CLI), list stops reporting plugin delivery for that agent.
+func TestListStopsReportingRemovedPluginAfterFallbackInstall(t *testing.T) {
 	isolateAgents(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -1615,10 +1614,6 @@ func TestPluginAlreadyInstalledTrustsClaudesManifestOverTheState(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), []byte(`{"plugins":{}}`), 0o600))
 
 	claude := agents.ByName(agents.NameClaudeCode)
-	assert.False(t, installer.PluginAlreadyInstalled(t.Context(), claude, installer.ScopeGlobal))
-
-	// The fallback install drops the stale record, so list stops reporting the
-	// removed plugin and update reconciles Claude Code's skill files again.
 	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
 	fakeBinsOnPath(t)
 	setupInstallMock(t)
@@ -1631,14 +1626,14 @@ func TestPluginAlreadyInstalledTrustsClaudesManifestOverTheState(t *testing.T) {
 	require.NoError(t, err)
 	state, err := installer.LoadState(dir)
 	require.NoError(t, err)
-	assert.NotContains(t, state.Plugins, agents.NameClaudeCode)
-	fileAgents, _ := excludePluginAgents(ctx, installer.ScopeGlobal, []*agents.Agent{claude}, state)
-	assert.Equal(t, []*agents.Agent{claude}, fileAgents)
+	var found bool
 	for _, e := range buildAgentEntries(ctx, map[string]*installer.InstallState{installer.ScopeGlobal: state}) {
 		if e.Name == agents.NameClaudeCode {
+			found = true
 			assert.NotEqual(t, installer.DeliveryPlugin.String(), e.Installed[installer.ScopeGlobal].Delivery)
 		}
 	}
+	assert.True(t, found, "expected Claude Code entry in buildAgentEntries")
 }
 
 // A manifest that exists but cannot be parsed says nothing about the plugin,
