@@ -20,7 +20,10 @@ for target in $targets; do
 done
 status=0
 for pid in "${pids[@]}"; do
-  wait $pid || status=$?
+  wait $pid || {
+    code=$?
+    [ $status -ne 0 ] || status=$code
+  }
 done
 for target in $targets; do
   cat tmp/$target.txt
