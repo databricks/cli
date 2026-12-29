@@ -219,8 +219,8 @@ func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
 }
 
 // The Jobs API adds the single-node settings to a cluster spec with a policy at every location
-// a job holds one (https://github.com/databricks/cli/issues/9573). Only the values it adds are
-// backend defaults: another value at the same key is still drift.
+// a job holds one (https://github.com/databricks/cli/issues/9573). The profile and ResourceClass
+// keys are pinned to the values it adds, so another value there is still drift.
 func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
 	tests := []struct {
 		name   string

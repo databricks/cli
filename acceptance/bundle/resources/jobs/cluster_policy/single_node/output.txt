@@ -84,15 +84,49 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
-=== A declared spark_conf key changed out-of-band is still drift
+=== A declared spark_conf key and tag changed out-of-band are still drift
 
 >>> [CLI] bundle plan
 update jobs.my_job
-  ~ tasks[task_key='task_cluster'].new_cluster.spark_conf['spark.sql.shuffle.partitions']:
-      = "8"
-      @ "16"
+  ~ tasks[task_key='task_cluster'].new_cluster:
+    ~ custom_tags['team']: "data" (remote: "ml")
+    ~ spark_conf['spark.sql.shuffle.partitions']: "8" (remote: "16")
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+=== config-remote-sync writes back only the out-of-band edits, not the single-node settings
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[MY_JOB_ID]" | jq '{status, changes, skippedChanges}'
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.my_job": {
+      "tasks[task_key='task_cluster'].new_cluster.custom_tags['team']": {
+        "operation": "replace",
+        "value": "ml"
+      },
+      "tasks[task_key='task_cluster'].new_cluster.spark_conf['spark.sql.shuffle.partitions']": {
+        "operation": "replace",
+        "value": "16"
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -48,7 +48,7 @@
+             is_single_node: true
+             spark_conf:
+-              spark.sql.shuffle.partitions: "8"
++              spark.sql.shuffle.partitions: "16"
+             custom_tags:
+-              team: data
++              team: ml
+           spark_python_task:
+             python_file: ./hello_world.py
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

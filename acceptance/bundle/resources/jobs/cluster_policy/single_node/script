@@ -20,11 +20,18 @@ title "A second deploy does not update the job, and the plan stays clean"
 trace $CLI bundle deploy
 trace $CLI bundle plan
 
-title "A declared spark_conf key changed out-of-band is still drift"
+title "A declared spark_conf key and tag changed out-of-band are still drift"
 job_id=$(read_id.py my_job)
 edit_resource.py jobs $job_id <<'EOF'
 for task in r["tasks"]:
     if task["task_key"] == "task_cluster":
         task["new_cluster"]["spark_conf"]["spark.sql.shuffle.partitions"] = "16"
+        task["new_cluster"]["custom_tags"]["team"] = "ml"
 EOF
 trace $CLI bundle plan
+
+title "config-remote-sync writes back only the out-of-band edits, not the single-node settings"
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$job_id" | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
