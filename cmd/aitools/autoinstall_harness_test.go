@@ -2,6 +2,7 @@ package aitools
 
 import (
 	"context"
+	"errors"
 	"os"
 	"time"
 
@@ -42,7 +43,7 @@ func skipsAutoInstall(c *cobra.Command) bool {
 // askAtLogin runs the question of AskAtLogin without the install after a
 // "yes".
 func askAtLogin(ctx context.Context, profile string) loginAnswer {
-	offer, _, ok := loginOffer(ctx)
+	offer, ok := loginOffer(ctx)
 	if !ok {
 		return loginAnswer{}
 	}
@@ -93,12 +94,16 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	if t.skip != "" {
 		return installResult{outcome: t.skip}, nil
 	}
-	res, err := t.global.InstallFirst(ctx, installDeps())
+	run := t.global.FirstInstaller(installer.CallerAuthLogin, installDeps())
+	res, err := run.Run(ctx)
 	var names []string
 	for _, o := range res.Outcomes {
 		if o.Status == installer.OutcomeInstalled {
 			names = append(names, o.Agent.DisplayName)
 		}
+	}
+	if _, refused := errors.AsType[*installer.RefusedError](err); refused && len(names) > 0 {
+		err = nil
 	}
 	return installResult{outcome: protos.AitoolsAutoInstallOutcomeInstalled, agents: names, unfinished: res.Unfinished}, err
 }
