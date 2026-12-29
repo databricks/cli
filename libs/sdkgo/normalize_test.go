@@ -376,21 +376,14 @@ func goldenSections(t *testing.T, name string) map[string]string {
 	require.NoError(t, err, "run with -update to create the golden")
 	sections := map[string]string{}
 	var current string
-	var section strings.Builder
-	flush := func() {
-		if current != "" {
-			sections[current] = section.String()
-		}
-		section.Reset()
-	}
 	for _, line := range strings.SplitAfter(testdiff.NormalizeNewlines(string(data)), "\n") {
 		if header, ok := strings.CutPrefix(line, "=== "); ok {
-			flush()
 			current = strings.TrimSuffix(header, "\n")
 		}
-		section.WriteString(line)
+		if current != "" {
+			sections[current] += line
+		}
 	}
-	flush()
 	return sections
 }
 
