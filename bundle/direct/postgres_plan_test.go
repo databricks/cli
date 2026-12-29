@@ -198,7 +198,8 @@ func TestPostgresNestedRepair(t *testing.T) {
 			changes := postgresPlanChanges(t, adapter, postgresPlanState(t, adapter, tt.old), postgresPlanState(t, adapter, tt.desired), postgresPlanState(t, adapter, `{}`))
 			var updates []string
 			for path, change := range changes {
-				if change.Action == deployplan.Update {
+				// An already-applied remote value can require only a state update.
+				if change.Action == deployplan.Update && change.Reason != deployplan.ReasonRemoteAlreadySet {
 					updates = append(updates, path)
 				}
 			}
