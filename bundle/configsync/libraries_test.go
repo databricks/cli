@@ -72,6 +72,13 @@ resources:
         - task_key: ai
           ai_runtime_task:
             code_source_path: ./code.tgz
+        - task_key: each_ai
+          for_each_task:
+            inputs: "[1]"
+            task:
+              task_key: inner
+              ai_runtime_task:
+                code_source_path: ./code.tgz
   pipelines:
     my_pipeline:
       environment:
@@ -210,6 +217,14 @@ resources:
 				"tasks[task_key='ai'].ai_runtime_task.code_source_path": {Old: "deployed.tgz", Remote: "deployed.tgz"},
 			},
 			changes: map[string]OperationType{"tasks[task_key='ai'].ai_runtime_task.code_source_path": OperationReplace},
+		},
+		{
+			name:        "rebuilt for_each_task ai_runtime_task code source",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='each_ai'].for_each_task.task.ai_runtime_task.code_source_path": {Old: "deployed.tgz", Remote: "deployed.tgz"},
+			},
+			changes: map[string]OperationType{"tasks[task_key='each_ai'].for_each_task.task.ai_runtime_task.code_source_path": OperationReplace},
 		},
 		{
 			name:        "rebuilt environment dependency",
