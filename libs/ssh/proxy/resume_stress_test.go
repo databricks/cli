@@ -144,6 +144,13 @@ func TestResumeStaysByteExactUnderAResetStorm(t *testing.T) {
 		sent = append(sent, bytes.Repeat([]byte{byte('A' + i%26)}, chunkSize)...)
 	}
 
+	// The first connect is not resumable: a reset during its handshake ends the session with
+	// ErrConnectFailed. The storm targets an established session, so it starts once the first
+	// chunk has come back.
+	_, err := srcWriter.Write(sent[:chunkSize])
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return out.Len() >= chunkSize }, 10*time.Second, 10*time.Millisecond)
+
 	storm := make(chan struct{})
 	stormDone := make(chan struct{})
 	var resets atomic.Int64
@@ -168,7 +175,7 @@ func TestResumeStaysByteExactUnderAResetStorm(t *testing.T) {
 	go func() {
 		// Paced, so the resets land inside the transfer rather than after it. A terminal or an scp
 		// stream is not delivered as one instantaneous burst either.
-		for i := range chunks {
+		for i := 1; i < chunks; i++ {
 			if _, err := srcWriter.Write(sent[i*chunkSize : (i+1)*chunkSize]); err != nil {
 				writeDone <- err
 				return
