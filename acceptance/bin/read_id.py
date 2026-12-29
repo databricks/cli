@@ -5,7 +5,8 @@ Print id of the resource from the state. Update ACC_REPLS for a given ID.
  Example: read_id.py foo
  Output job_id, e.g. "5555" and update ACC_REPLS to replace "5555" with [FOO_ID]
 
-Usage: read_id.py [-t TARGET] [--backup] NAME [NAME...], printing one id per line
+Usage: read_id.py [-t TARGET] [--backup] NAME [NAME...], printing one id per line.
+Exits 1 if any name is not in the state.
 """
 
 import argparse
@@ -72,6 +73,7 @@ def main():
     parser.add_argument("names", nargs="+", metavar="name")
     args = parser.parse_args()
 
+    missing = False
     for name in args.names:
         if os.environ.get("DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY") == "true":
             id = get_id_recorded(args.target, name)
@@ -85,6 +87,12 @@ def main():
         if id:
             print(id)
             add_repl(str(id), id_repl_name(name))
+        else:
+            missing = True
+
+    # A skipped line would shift later IDs, so fail rather than print fewer lines than names.
+    if missing:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
