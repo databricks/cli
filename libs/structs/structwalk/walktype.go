@@ -2,9 +2,9 @@ package structwalk
 
 import (
 	"errors"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"reflect"
 
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
 )
@@ -113,19 +113,19 @@ func walkTypeStruct(path *structpath.PatternNode, st reflect.Type, visit VisitTy
 		// the presence of a tag: `json:",omitempty"` on an embed leaves the name empty and is
 		// still flattened, while a name makes it a nested object.
 		jsonTag := sf.Tag.Get("json")
-		if structaccess.IsFlattenedEmbed(sf) {
+		if structinfo.IsFlattenedEmbed(sf) {
 			walkTypeValue(path, sf.Type, &sf, visit, visitedCount)
 			continue
 		}
 
 		// Skip fields marked as "-" in json tag
 		jsonTagName := structtag.JSONTag(jsonTag).Name()
-		if structaccess.IsSkippedField(sf) {
+		if structinfo.IsSkippedField(sf) {
 			continue
 		}
 
 		// EmbeddedSlice: walk at parent path level without adding field name.
-		if sf.Name == structaccess.EmbeddedSliceFieldName {
+		if sf.Name == structinfo.EmbeddedSliceFieldName {
 			walkTypeValue(path, sf.Type, &sf, visit, visitedCount)
 			continue
 		}

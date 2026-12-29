@@ -24,6 +24,11 @@ type Struct struct {
 	// ByKey maps the JSON name of a field to its index in List.
 	ByKey map[string]int
 
+	// Shadowed holds, by JSON name, the first field that is not hidden where List has a
+	// hidden field of the same name, e.g. the url of the embedded apps.App, which
+	// resources.App shadows with its internal url. structaccess reaches that one.
+	Shadowed map[string]*StructField
+
 	// ForceSendGroups holds the distinct index paths (for [FieldByIndex]) of the
 	// ForceSendFields slices that govern the fields: each field is governed by the one
 	// declared by the struct that declares the field, which may be embedded several
@@ -70,6 +75,10 @@ type StructField struct {
 	// ForceEmpty is set for fields without omitempty.
 	ForceEmpty bool
 
+	// Hidden is set for internal and read-only fields (bundle:"internal", bundle:"readonly"),
+	// which the configuration sets but structaccess does not reach by name.
+	Hidden bool
+
 	// Dot is set if Key can be written as a dotted path component (see
 	// [structpath.NewDotString]), which is true for every JSON name in practice.
 	Dot bool
@@ -98,7 +107,9 @@ func newStruct(typ reflect.Type) *Struct {
 
 	// Queue holds the indexes of the structs to visit.
 	// It is initialized with a single empty slice to visit the top level struct.
+	// Each struct type is visited once, so a struct that embeds itself ends the walk.
 	queue := [][]int{{}}
+	seen := map[reflect.Type]bool{typ: true}
 	for i := 0; i < len(queue); i++ {
 		prefix := queue[i]
 
@@ -126,23 +137,28 @@ func newStruct(typ reflect.Type) *Struct {
 		for j := range nf {
 			sf := styp.Field(j)
 
-			// Recurse into anonymous fields.
-			if sf.Anonymous {
-				queue = append(queue, slices.Concat(prefix, sf.Index))
+			// Recurse into the embedded structs encoding/json flattens.
+			if IsFlattenedEmbed(sf) {
+				et := sf.Type
+				for et.Kind() == reflect.Pointer {
+					et = et.Elem()
+				}
+				if !seen[et] {
+					seen[et] = true
+					queue = append(queue, slices.Concat(prefix, sf.Index))
+				}
+				continue
+			}
+			if sf.PkgPath != "" || IsSkippedField(sf) {
 				continue
 			}
 
 			jtag := structtag.JSONTag(sf.Tag.Get("json"))
 			name := jtag.Name()
-			if name == "" || name == "-" {
+			if name == "" {
 				continue
 			}
-
-			// Top level fields always take precedence.
-			// Therefore, if it is already set, we ignore it.
-			if _, ok := out.ByKey[name]; ok {
-				continue
-			}
+			bt := structtag.BundleTag(sf.Tag.Get("bundle"))
 
 			// The field is declared directly in this struct, so it is governed by
 			// this struct's ForceSendFields (if it has one).
@@ -150,15 +166,30 @@ func newStruct(typ reflect.Type) *Struct {
 			if forceSendFieldsIndex != nil {
 				group = forceSendGroup(out, forceSendFieldsIndex)
 			}
-			out.ByKey[name] = len(out.List)
-			out.List = append(out.List, StructField{
+			f := StructField{
 				Key:            name,
 				Index:          slices.Concat(prefix, sf.Index),
 				GolangName:     sf.Name,
 				ForceEmpty:     !jtag.OmitEmpty() && !jtag.OmitZero(),
+				Hidden:         bt.Internal() || bt.ReadOnly(),
 				Dot:            structpath.NewStringKey(nil, name).IsDotString(),
 				ForceSendGroup: group,
-			})
+			}
+
+			// Fields closer to the top take precedence (as in encoding/json), so a field
+			// whose name is taken is left out, unless it is the first visible one under a
+			// hidden field.
+			if i, ok := out.ByKey[name]; ok {
+				if out.List[i].Hidden && !f.Hidden && out.Shadowed[name] == nil {
+					if out.Shadowed == nil {
+						out.Shadowed = map[string]*StructField{}
+					}
+					out.Shadowed[name] = &f
+				}
+				continue
+			}
+			out.ByKey[name] = len(out.List)
+			out.List = append(out.List, f)
 		}
 	}
 
@@ -248,4 +279,38 @@ var sdkNativeTypes = []reflect.Type{
 // IsSDKNativeType reports whether typ is an SDK type represented as a string.
 func IsSDKNativeType(typ reflect.Type) bool {
 	return slices.Contains(sdkNativeTypes, typ)
+}
+
+// EmbeddedSliceFieldName is the Go field name that signals struct walkers to treat
+// the field as transparent — its contents appear directly at the parent path level
+// without adding the field name to the path. Only supported on slice fields with
+// one EmbeddedSlice field per struct.
+const EmbeddedSliceFieldName = "EmbeddedSlice"
+
+// IsSkippedField reports whether encoding/json omits the field entirely. Only
+// the exact tag `json:"-"` does that: `json:"-,"` and `json:"-,omitempty"`
+// name the field "-", which is a distinction structtag's parsed name cannot
+// carry (it reports "-" for both).
+func IsSkippedField(sf reflect.StructField) bool {
+	return sf.Tag.Get("json") == "-"
+}
+
+// IsFlattenedEmbed reports whether the field is an embed encoding/json flattens into the
+// outer object. An anonymous field that carries a json *name* is a named field instead: it
+// serializes as a nested object under that name. The name is what matters, not the presence
+// of a tag: `json:",omitempty"` leaves the name empty, so such a field is still flattened.
+func IsFlattenedEmbed(sf reflect.StructField) bool {
+	if !sf.Anonymous {
+		return false
+	}
+	if structtag.JSONTag(sf.Tag.Get("json")).Name() != "" {
+		return false
+	}
+	// Only an anonymous *struct* is promoted. An embedded scalar, slice or interface
+	// is a member named after its type, not a flattened embed.
+	ft := sf.Type
+	for ft.Kind() == reflect.Pointer {
+		ft = ft.Elem()
+	}
+	return ft.Kind() == reflect.Struct
 }

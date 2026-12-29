@@ -3,11 +3,11 @@ package structwalk
 import (
 	"errors"
 	"fmt"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"reflect"
 	"slices"
 	"strings"
 
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -34,7 +34,7 @@ func walkPointerEmbeds(root reflect.Type, prefix string, active map[reflect.Type
 	var errs []error
 	err := WalkType(root, func(path *structpath.PatternNode, typ reflect.Type, sf *reflect.StructField) bool {
 		where := joinPath(prefix, path.String())
-		if sf != nil && typ.Kind() == reflect.Pointer && structaccess.IsFlattenedEmbed(*sf) {
+		if sf != nil && typ.Kind() == reflect.Pointer && structinfo.IsFlattenedEmbed(*sf) {
 			*found = append(*found, describePointerEmbed(where, typ))
 		}
 		st := typ
@@ -45,7 +45,7 @@ func walkPointerEmbeds(root reflect.Type, prefix string, active map[reflect.Type
 			return true
 		}
 		for field := range st.Fields() {
-			if field.IsExported() || !structaccess.IsFlattenedEmbed(field) {
+			if field.IsExported() || !structinfo.IsFlattenedEmbed(field) {
 				continue
 			}
 			if field.Type.Kind() == reflect.Pointer {

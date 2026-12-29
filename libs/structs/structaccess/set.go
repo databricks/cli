@@ -3,13 +3,13 @@ package structaccess
 import (
 	"errors"
 	"fmt"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"math"
 	"reflect"
 	"slices"
 	"strconv"
 
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/cli/libs/structs/structtag"
 )
 
 // Set sets the value at the given path inside the target object.
@@ -131,14 +131,14 @@ func setFieldOrMapValue(parentVal reflect.Value, key string, valueVal reflect.Va
 
 // setStructField sets a field in a struct and handles ForceSendFields
 func setStructField(parentVal reflect.Value, fieldName string, valueVal reflect.Value) error {
-	fv, sf, owner, ok := findStructFieldByKey(parentVal, fieldName)
+	fv, f, fsf, ok := structField(parentVal, fieldName)
 	if !ok {
 		return fmt.Errorf("field %q not found in %s", fieldName, parentVal.Type())
 	}
 
 	// Check if field is settable
 	if !fv.CanSet() {
-		return fmt.Errorf("field %q cannot be set", sf.Name)
+		return fmt.Errorf("field %q cannot be set", f.GolangName)
 	}
 
 	// Assign first: a value that cannot be converted must leave the struct exactly as it was.
@@ -156,9 +156,9 @@ func setStructField(parentVal reflect.Value, fieldName string, valueVal reflect.
 	if !valueVal.IsValid() {
 		// Setting nil: the field is being made absent, which convertValue renders as the zero
 		// value. Pass the invalid value through so it is removed from ForceSendFields.
-		return updateForceSendFields(owner, sf.Name, valueVal, sf)
+		return updateForceSendFields(fsf, f, valueVal)
 	}
-	return updateForceSendFields(owner, sf.Name, converted, sf)
+	return updateForceSendFields(fsf, f, converted)
 }
 
 // setMapValue sets a value in a map
@@ -397,7 +397,7 @@ func ConvertNumeric(valueVal reflect.Value, targetType reflect.Type) (reflect.Va
 // - If setting nil: remove field from ForceSendFields
 // - If setting empty value: add field to ForceSendFields (if not already present)
 // Only applies to fields with omitempty tag
-func updateForceSendFields(owner reflect.Value, fieldName string, valueVal reflect.Value, structField reflect.StructField) error {
+func updateForceSendFields(forceSendFieldsSlice reflect.Value, f *structinfo.StructField, valueVal reflect.Value) error {
 	isSettingNil := !valueVal.IsValid()
 	isSettingEmptyValue := valueVal.IsValid() && isEmptyForOmitEmpty(valueVal)
 
@@ -406,15 +406,12 @@ func updateForceSendFields(owner reflect.Value, fieldName string, valueVal refle
 		return nil
 	}
 
-	// Check if field has omitempty tag - only omitempty fields need ForceSendFields management
-	jsonTag := structtag.JSONTag(structField.Tag.Get("json"))
-	if !jsonTag.OmitEmpty() {
-		// Non-omitempty fields don't need ForceSendFields management
+	// Only omitempty fields need ForceSendFields management.
+	if f.ForceEmpty {
 		return nil
 	}
 
 	// Only the struct that declares the field tracks it.
-	forceSendFieldsSlice := forceSendFields(owner)
 	if !forceSendFieldsSlice.IsValid() {
 		// No ForceSendFields to update
 		return nil
@@ -422,10 +419,10 @@ func updateForceSendFields(owner reflect.Value, fieldName string, valueVal refle
 
 	if isSettingNil {
 		// Remove from ForceSendFields
-		removeFromForceSendFields(forceSendFieldsSlice, fieldName)
+		removeFromForceSendFields(forceSendFieldsSlice, f.GolangName)
 	} else if isSettingEmptyValue {
 		// Add to ForceSendFields if not already present
-		addToForceSendFields(forceSendFieldsSlice, fieldName)
+		addToForceSendFields(forceSendFieldsSlice, f.GolangName)
 	}
 
 	return nil

@@ -2,10 +2,10 @@ package structwalk
 
 import (
 	"errors"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"reflect"
 	"slices"
 
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
 )
@@ -118,13 +118,13 @@ func walkStruct(path *structpath.PathNode, s reflect.Value, visit VisitFunc) {
 		// Directly walk into embedded structs without adding the key to the path. An
 		// anonymous field carrying a json name is not one of these: encoding/json serializes it
 		// as a nested object, so it is walked as a named field below.
-		if structaccess.IsFlattenedEmbed(sf) {
+		if structinfo.IsFlattenedEmbed(sf) {
 			walkValue(path, s.Field(i), &sf, visit)
 			continue
 		}
 
 		jsonTag := structtag.JSONTag(sf.Tag.Get("json"))
-		if structaccess.IsSkippedField(sf) {
+		if structinfo.IsSkippedField(sf) {
 			continue // encoding/json omits it entirely
 		}
 
@@ -141,7 +141,7 @@ func walkStruct(path *structpath.PathNode, s reflect.Value, visit VisitFunc) {
 		}
 
 		// EmbeddedSlice: walk directly without adding the field name to the path.
-		if sf.Name == structaccess.EmbeddedSliceFieldName {
+		if sf.Name == structinfo.EmbeddedSliceFieldName {
 			walkValue(path, fieldVal, &sf, visit)
 			continue
 		}
