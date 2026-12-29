@@ -1921,26 +1921,62 @@ func TestChallenge_Discovery(t *testing.T) {
 	}
 }
 
-// A plaintext login stores the token under the profile and the host key. A
-// refresh through one key must not leave the retired single-use refresh token
-// under the other: the server revokes the login when it is sent again.
-func TestToken_RefreshUpdatesEveryKeyOfTheLogin(t *testing.T) {
-	ctx := t.Context()
-	fileStore, err := storage.NewFileStore(ctx, storage.WithFileLocation(filepath.Join(t.TempDir(), "token-cache.json")))
+// A plaintext login stores a profile's token under the profile and its host
+// key. A profile refresh must not leave the replaced single-use refresh token
+// under the host key: the server revokes the login when it is sent again.
+func TestToken_RefreshUpdatesTheProfilesHostKey(t *testing.T) {
+	const host = "https://myworkspace.cloud.databricks.test"
+	store := newPlaintextTestStore(t)
+	putRefreshToken(t, store, "profile", "login")
+	putRefreshToken(t, store, host, "login")
+	profileArg, err := NewProfileWorkspaceOAuthArgument(host, "profile")
 	require.NoError(t, err)
-	store := storage.OAuthTokenStore(ctx, fileStore, storage.StorageModePlaintext)
-	expired := &oauth2.Token{AccessToken: "expired", RefreshToken: "login", Expiry: time.Now().Add(-time.Minute)}
-	require.NoError(t, store.Put("profile", storage.Entry{Token: expired}))
-	require.NoError(t, store.Put("https://myworkspace.cloud.databricks.test", storage.Entry{Token: expired}))
-
-	profileArg, err := NewProfileWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.test", "profile")
-	require.NoError(t, err)
-	hostArg, err := NewBasicWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.test")
+	hostArg, err := NewBasicWorkspaceOAuthArgument(host)
 	require.NoError(t, err)
 
 	assert.Equal(t, "access-first", refreshWithArgument(t, store, profileArg, "login", "first"))
+	// The host refresh sends the profile's new token, not the replaced one.
 	assert.Equal(t, "access-second", refreshWithArgument(t, store, hostArg, "first", "second"))
-	assert.Equal(t, "access-third", refreshWithArgument(t, store, profileArg, "second", "third"))
+	// The host key only mirrors the profile, so its refresh leaves the profile alone.
+	assert.Equal(t, "first", refreshTokenOf(t, store, "profile"))
+}
+
+// Two profiles on the same host are separate logins, and the host key holds
+// whichever logged in last. A refresh of the other one must not touch it.
+func TestToken_RefreshLeavesAHostKeyOfAnotherLogin(t *testing.T) {
+	const host = "https://workspace.cloud.databricks.test"
+	store := newPlaintextTestStore(t)
+	putRefreshToken(t, store, "alice", "a1")
+	putRefreshToken(t, store, "bob", "b1")
+	putRefreshToken(t, store, host, "b1")
+	aliceArg, err := NewProfileWorkspaceOAuthArgument(host, "alice")
+	require.NoError(t, err)
+	bobArg, err := NewProfileWorkspaceOAuthArgument(host, "bob")
+	require.NoError(t, err)
+
+	refreshWithArgument(t, store, aliceArg, "a1", "a2")
+	assert.Equal(t, "b1", refreshTokenOf(t, store, host))
+	refreshWithArgument(t, store, bobArg, "b1", "b2")
+	assert.Equal(t, "b2", refreshTokenOf(t, store, host))
+	assert.Equal(t, "a2", refreshTokenOf(t, store, "alice"))
+}
+
+func newPlaintextTestStore(t *testing.T) storage.Store {
+	fileStore, err := storage.NewFileStore(t.Context(), storage.WithFileLocation(filepath.Join(t.TempDir(), "token-cache.json")))
+	require.NoError(t, err)
+	return storage.OAuthTokenStore(t.Context(), fileStore, storage.StorageModePlaintext)
+}
+
+// putRefreshToken stores an expired token with refresh token rt under key.
+func putRefreshToken(t *testing.T, store storage.Store, key, rt string) {
+	tok := &oauth2.Token{AccessToken: "expired", RefreshToken: rt, Expiry: time.Now().Add(-time.Minute)}
+	require.NoError(t, store.Put(key, storage.Entry{Token: tok}))
+}
+
+func refreshTokenOf(t *testing.T, store storage.Store, key string) string {
+	e, err := store.Lookup(key)
+	require.NoError(t, err)
+	return e.Token.RefreshToken
 }
 
 // refreshWithArgument refreshes the token cached for arg against a server that

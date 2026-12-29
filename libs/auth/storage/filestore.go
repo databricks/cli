@@ -97,15 +97,8 @@ func NewFileStore(ctx context.Context, opts ...FileStoreOption) (Store, error) {
 	return c, nil
 }
 
-// Put implements the Store interface. With no old refresh token, putRotated
-// writes only key.
+// Put implements the Store interface.
 func (c *fileStore) Put(key string, e Entry) error {
-	return c.putRotated(key, e, "")
-}
-
-// putRotated implements rotatingStore. All entries change in one write, so no
-// reader sees the new token under one key and the retired one under another.
-func (c *fileStore) putRotated(key string, e Entry, oldRefreshToken string) error {
 	c.locker.Lock()
 	defer c.locker.Unlock()
 	f, err := c.load()
@@ -114,15 +107,6 @@ func (c *fileStore) putRotated(key string, e Entry, oldRefreshToken string) erro
 	}
 	if f.Tokens == nil {
 		f.Tokens = map[string]*fileEntry{}
-	}
-	// An empty old token would match every entry that has no refresh token.
-	if oldRefreshToken != "" {
-		for _, fe := range f.Tokens {
-			// A null entry in the file decodes as nil.
-			if fe != nil && fe.Token != nil && fe.RefreshToken == oldRefreshToken {
-				fe.Token = e.Token
-			}
-		}
 	}
 	f.Tokens[key] = &fileEntry{Token: e.Token, PendingLogin: e.PendingLogin}
 	return c.write(f)

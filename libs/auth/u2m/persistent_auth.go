@@ -381,11 +381,10 @@ func (a *PersistentAuth) Token() (*oauth2.Token, error) {
 }
 
 // ForceRefreshToken loads the OAuth2 token from the cache by GetCacheKey(),
-// refreshes it unconditionally, and stores the refreshed token under
-// GetCacheKey() and under every other key that still holds the old refresh
-// token (see storage.PutRotated). Unlike Token(), if the refresh fails the
-// error is always returned -- the caller explicitly asked for a fresh token,
-// so silently falling back to a stale one would be incorrect.
+// refreshes it unconditionally, and stores the refreshed token like refresh
+// does. Unlike Token(), if the refresh fails the error is always returned --
+// the caller explicitly asked for a fresh token, so silently falling back to a
+// stale one would be incorrect.
 func (a *PersistentAuth) ForceRefreshToken() (*oauth2.Token, error) {
 	t, err := a.loadToken()
 	if err != nil {
@@ -448,9 +447,33 @@ func (a *PersistentAuth) recoverStoreUpdate(old, candidate *oauth2.Token) *oauth
 	return nil
 }
 
+// updateHostKey gives t to the host key of a profile's login if that entry
+// still holds the refresh token t replaced. Login also stores a profile's
+// token under its host key for older Go SDKs. A device code refresh token is
+// single-use, so a command reading the host key would otherwise send the
+// replaced token and the server would revoke the login. The host key only
+// mirrors the profile, so a refresh through the host key leaves profiles
+// alone.
+func (a *PersistentAuth) updateHostKey(old, t *oauth2.Token) {
+	h, ok := a.oAuthArgument.(interface{ GetHostCacheKey() string })
+	if !ok {
+		return
+	}
+	hostKey := h.GetHostCacheKey()
+	if hostKey == a.oAuthArgument.GetCacheKey() {
+		return
+	}
+	e, err := a.store.Lookup(hostKey)
+	if err != nil || e.Token == nil || e.Token.RefreshToken != old.RefreshToken {
+		return
+	}
+	if err := a.store.Put(hostKey, storage.Entry{Token: t}); err != nil {
+		log.Debugf(a.ctx, "token refresh: updating host key %s: %v", hostKey, err)
+	}
+}
+
 // refresh refreshes the token for the given OAuthArgument and stores the new
-// token under GetCacheKey(), and under every other key that still holds the
-// old refresh token (see storage.PutRotated).
+// token under GetCacheKey(). See updateHostKey for the profile's host key.
 //
 // This read-refresh-write sequence is not coordinated across processes.
 // Because the CLI is stateless, two separate CLI invocations can load the same
@@ -485,7 +508,7 @@ func (a *PersistentAuth) refresh(oldToken *oauth2.Token) (*oauth2.Token, error) 
 		}
 		return nil, oauthError(err)
 	}
-	err = storage.PutRotated(a.store, a.oAuthArgument.GetCacheKey(), storage.Entry{Token: t}, oldToken.RefreshToken)
+	err = a.store.Put(a.oAuthArgument.GetCacheKey(), storage.Entry{Token: t})
 	if errors.Is(err, storage.ErrAccessTokenNotStored) {
 		// The new refresh token is stored, which is what the next command
 		// needs. Without the access token, it refreshes again.
@@ -498,6 +521,7 @@ func (a *PersistentAuth) refresh(oldToken *oauth2.Token) (*oauth2.Token, error) 
 		}
 		return nil, fmt.Errorf("cache update: %w", err)
 	}
+	a.updateHostKey(oldToken, t)
 	return t, nil
 }
 
