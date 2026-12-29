@@ -1,7 +1,7 @@
 
 === get (text): control characters are escaped in the Metadata box and the failure reason
 
->>> [CLI] air get 123
+>>> [CLI] air get 123 | show_control.py
 
 ╭─ Metadata ─────────────────────────────────────────────────────╮
 │                                                                │
@@ -27,7 +27,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1\u001b]0;pwned\u0007\u
 
 === get (json): strings are passed through as the server sent them
 
->>> [CLI] air get 123 -o json
+>>> [CLI] air get 123 -o json | show_control.py
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -60,7 +60,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1\u001b]0;pwned\u0007\u
 
 === list (text): control characters are escaped in the table
 
->>> [CLI] air list --all-users
+>>> [CLI] air list --all-users | show_control.py
    Run ID  Experiment                  Status    Started              Duration  Progress  MLflow                  User                        Accelerators
    123     my\u001b]0;pwned\u0007-exp  ● FAILED  [TIMESTAMP]       12s         -  …0007my\u001b[2J-run\r  user\u001b[31m@example.com  1x A10
 
