@@ -5,7 +5,7 @@ Print id of the resource from the state. Update ACC_REPLS for a given ID.
  Example: read_id.py foo
  Output job_id, e.g. "5555" and update ACC_REPLS to replace "5555" with [FOO_ID]
 
-Usage: <group> <name> [attr...]
+Usage: read_id.py [-t TARGET] [--backup] NAME [NAME...], printing one id per line
 """
 
 import argparse
@@ -68,21 +68,23 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("-t", "--target")
     parser.add_argument("--backup", action="store_true")
-    parser.add_argument("name")
+    # Names read in one process share print_state's cached deployment lookups.
+    parser.add_argument("names", nargs="+", metavar="name")
     args = parser.parse_args()
 
-    if os.environ.get("DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY") == "true":
-        id = get_id_recorded(args.target, args.name)
-    else:
-        filename = get_state_file(args.target, args.backup)
-        if filename.endswith(".tfstate"):
-            id = get_id_terraform(filename, args.name)
+    for name in args.names:
+        if os.environ.get("DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY") == "true":
+            id = get_id_recorded(args.target, name)
         else:
-            id = get_id_direct(filename, args.name)
+            filename = get_state_file(args.target, args.backup)
+            if filename.endswith(".tfstate"):
+                id = get_id_terraform(filename, name)
+            else:
+                id = get_id_direct(filename, name)
 
-    if id:
-        print(id)
-        add_repl(str(id), id_repl_name(args.name))
+        if id:
+            print(id)
+            add_repl(str(id), id_repl_name(name))
 
 
 if __name__ == "__main__":
