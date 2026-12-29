@@ -565,3 +565,19 @@ func TestMergeReferenceIntoAStructWrittenAsNull(t *testing.T) {
 	assert.Equal(t, apiGit{}, c.Git)
 	assert.Equal(t, map[string]string{"git": "${var.git}"}, sv.Refs)
 }
+
+func TestFailedMergeBelowAMissingEntryAddsNothing(t *testing.T) {
+	var c struct {
+		Items map[string]apiTask `json:"items"`
+		Tasks []apiTask          `json:"tasks"`
+	}
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader("{}\n"), &c)
+	require.NoError(t, err)
+	src := structvar.NewView(&map[string]any{"x": 1}, nil, nil)
+
+	assert.ErrorContains(t, sv.Merge(structpath.MustParsePath("items.x.bogus"), src), `no field "bogus"`)
+	assert.Nil(t, c.Items)
+
+	assert.ErrorContains(t, sv.Merge(structpath.MustParsePath("tasks[0].bogus"), src), `no field "bogus"`)
+	assert.Empty(t, c.Tasks)
+}

@@ -506,9 +506,11 @@ func updateChild(v reflect.Value, c pathComponent, fn func(reflect.Value) (bool,
 		}
 		cp := reflect.New(v.Elem().Type()).Elem()
 		cp.Set(v.Elem())
-		err := updateChild(derefAlloc(cp), c, fn)
+		if err := updateChild(derefAlloc(cp), c, fn); err != nil {
+			return err
+		}
 		v.Set(cp)
-		return err
+		return nil
 	}
 
 	switch {
@@ -527,20 +529,31 @@ func updateChild(v reflect.Value, c pathComponent, fn func(reflect.Value) (bool,
 		}
 		return nil
 	case c.isKey && v.Kind() == reflect.Map:
+		// The entry is written back only on success: a failed update changes nothing.
+		key := reflect.ValueOf(c.key).Convert(v.Type().Key())
+		e := reflect.New(v.Type().Elem()).Elem()
+		if !v.IsNil() {
+			if old := v.MapIndex(key); old.IsValid() {
+				e.Set(old)
+			}
+		}
+		if _, err := fn(e); err != nil {
+			return err
+		}
 		if v.IsNil() {
 			v.Set(reflect.MakeMap(v.Type()))
 		}
-		key := reflect.ValueOf(c.key).Convert(v.Type().Key())
-		e := reflect.New(v.Type().Elem()).Elem()
-		if old := v.MapIndex(key); old.IsValid() {
-			e.Set(old)
-		}
-		_, err := fn(e)
 		v.SetMapIndex(key, e)
-		return err
+		return nil
 	case !c.isKey && v.Kind() == reflect.Slice:
 		if c.index == v.Len() {
-			v.Set(reflect.Append(v, reflect.New(v.Type().Elem()).Elem()))
+			// Appended only on success, like a map entry.
+			e := reflect.New(v.Type().Elem()).Elem()
+			if _, err := fn(e); err != nil {
+				return err
+			}
+			v.Set(reflect.Append(v, e))
+			return nil
 		}
 		if c.index < 0 || c.index >= v.Len() {
 			return fmt.Errorf("index %d out of range", c.index)
