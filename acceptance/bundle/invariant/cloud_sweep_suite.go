@@ -2,8 +2,10 @@ package invariant
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,21 +15,28 @@ import (
 // The suites' side of the cloud sweepers, apart from cloud_sweep.go, which the harness runs for a
 // whole batch: a file the harness uses counts as code of every suite.
 
-// cloudSweepable reports whether every resource in the plan has a sweeper, and names the first
-// one that hasn't.
-func cloudSweepable(plan interruptedPlan) (bool, string) {
-	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
-		if t := resourceType(key); t != "" && cloudSweepers[t].list == nil {
-			return false, key
-		}
-	}
-	return true, ""
+// cloudUnsweepableConfigs names the configs that leave something no sweep by name finds, with why.
+var cloudUnsweepableConfigs = map[string]string{
+	// Renaming the volume would break the config's recorded migrate fixture.
+	"volume_path_job_ref.yml.tmpl": "its volume is named after a job id, which carries no marker",
 }
 
-// CloudSweepable reports whether every resource the config plans has a cloud sweeper.
-func CloudSweepable(v Variant) bool {
-	ok, _ := cloudSweepable(decodeInterruptedPlan(v.T(), v.MustCLI("bundle", "plan", "-o", "json")))
-	return ok
+// cloudUnsweepable returns why what the variant's plan creates can't all be swept on cloud, or "".
+func cloudUnsweepable(v Variant, plan interruptedPlan) string {
+	if reason := cloudUnsweepableConfigs[v.InputConfig()]; reason != "" {
+		return reason
+	}
+	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
+		if t := resourceType(key); t != "" && cloudSweepers[t].list == nil {
+			return key + " has a type with no entry in cloudSweepers"
+		}
+	}
+	return ""
+}
+
+// CloudUnsweepable returns why what the variant's config creates can't all be swept on cloud, or "".
+func CloudUnsweepable(v Variant) string {
+	return cloudUnsweepable(v, decodeInterruptedPlan(v.T(), v.MustCLI("bundle", "plan", "-o", "json")))
 }
 
 // ForgetDeploy makes the next deploy of the variant's bundle start from nothing, as one that lost
@@ -51,10 +60,15 @@ func sweepSubtest(v Variant, plan interruptedPlan) {
 		}
 	}
 	marker := v.UniqueName()
-	// The subtest's context is canceled before its cleanups run.
+	// The subtest's context is canceled before its cleanups run, and the variant's timeout would
+	// cut the sweep's wait short.
 	ctx := context.WithoutCancel(t.Context())
-	dryRun := env.Get(ctx, CloudDryRunEnv) != ""
-	counts, err := Sweep(ctx, CLIAPI{V: v}, types, marker, func(name string) bool { return strings.Contains(name, marker) }, dryRun, 30*time.Minute, t.Logf)
+	dryRun, err := CloudDryRun(ctx)
+	if err != nil {
+		t.Errorf("%s", err)
+		return
+	}
+	counts, err := Sweep(ctx, CLIAPI{V: v.WithoutDeadline()}, SweepOptions{Types: types, Substr: marker, DryRun: dryRun, Wait: 30 * time.Minute, Poll: CloudPoll, Logf: t.Logf})
 	if err != nil {
 		t.Errorf("%s", err)
 		return
@@ -75,4 +89,29 @@ func resourceType(key string) string {
 		return ""
 	}
 	return parts[1]
+}
+
+// StateIDs returns the ids of the resources in the variant's engine state, by resource key.
+func StateIDs(v Variant) map[string]string {
+	e := newEnd(v)
+	e.noteIDs(v)
+	return e.ids
+}
+
+// CloudDryRun reports whether CloudDryRunEnv asks the cloud sweeps only to list.
+func CloudDryRun(ctx context.Context) (bool, error) {
+	return envBool(ctx, CloudDryRunEnv)
+}
+
+// envBool parses a switch in the environment; unset is false.
+func envBool(ctx context.Context, name string) (bool, error) {
+	v := env.Get(ctx, name)
+	if v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("%s=%q: %w", name, v, err)
+	}
+	return b, nil
 }

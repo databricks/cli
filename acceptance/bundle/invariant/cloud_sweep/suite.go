@@ -22,16 +22,33 @@ func init() {
 
 func run(v invariant.Variant) {
 	t := v.T()
-	if !invariant.CloudSweepable(v) {
-		t.Skip("the config has a type without a cloud sweeper")
+	if reason := invariant.CloudUnsweepable(v); reason != "" {
+		t.Skip(reason)
 	}
 	v.MustCLI("bundle", "deploy", "--auto-approve")
+	ids := invariant.StateIDs(v)
+	jobs := 0
+	for key := range ids {
+		if strings.HasPrefix(key, "resources.jobs.") && strings.Count(key, ".") == 2 {
+			jobs++
+		}
+	}
 	invariant.ForgetDeploy(v)
 	// A name-unique type rejects the second create, which the sweep doesn't care about.
 	_, _, _ = v.RunCLI("bundle", "deploy", "--auto-approve")
+	maps.Copy(ids, invariant.StateIDs(v))
 
 	marker := v.UniqueName()
-	counts, err := invariant.Sweep(t.Context(), invariant.CLIAPI{V: v}, nil, marker, func(name string) bool { return strings.Contains(name, marker) }, false, time.Minute, t.Logf)
+	api := invariant.CLIAPI{V: v}
+	if jobs > 0 {
+		// Job names aren't unique, so the second deploy made a second copy of each: what the sweep
+		// must find without a state that records it.
+		found, err := invariant.Sweep(t.Context(), api, invariant.SweepOptions{Types: []string{"jobs"}, Substr: marker, DryRun: true, Logf: t.Logf})
+		require.NoError(t, err)
+		require.Equal(t, 2*jobs, found.Before["jobs"], "jobs after the second deploy")
+	}
+	// The fake finishes a delete at once, an app's on the second list after it.
+	counts, err := invariant.Sweep(t.Context(), api, invariant.SweepOptions{Substr: marker, Wait: time.Minute, Poll: time.Millisecond, Logf: t.Logf})
 	require.NoError(t, err)
 	assert.Empty(t, counts.Leftovers)
 	var snapshot any
@@ -45,6 +62,18 @@ func run(v invariant.Variant) {
 		})
 	}
 	assert.Empty(t, pathsWith(snapshot, "", marker), "the workspace still has something named after the variant")
+	// What the deploys created must be gone whatever its name: a name without the marker is a
+	// leftover no sweep finds. The fake keeps a deleted object's permissions and libraries by its
+	// id, where the cloud drops them with it; nothing reads them for a deleted id.
+	objects := maps.Clone(snapshot.(map[string]any))
+	delete(objects, "Permissions")
+	delete(objects, "ClusterLibraries")
+	// Short ids, such as a job's number, would match unrelated values.
+	for key, id := range ids {
+		if len(id) >= 8 {
+			assert.Emptyf(t, pathsWith(objects, "", id), "%s (%s) is still in the workspace after the sweep", key, id)
+		}
+	}
 }
 
 // pathsWith returns the paths in v of the strings and object keys that contain s.

@@ -148,7 +148,7 @@ var cloudSweepers = map[string]sweeper{
 }
 
 // CloudSkipped names, for each resource type without a sweeper, why. A config that has one doesn't
-// run on cloud (cloudSweepable).
+// run on cloud (cloudUnsweepable).
 var CloudSkipped = map[string]string{
 	"alerts":                       "no sweeper yet",
 	"data_quality_monitors":        "no sweeper yet",
@@ -190,19 +190,42 @@ type SweepCounts struct {
 	Leftovers map[string][]SweptObject `json:"leftovers,omitempty"`
 }
 
-// Sweep deletes the objects of types (of all of SweepOrder if nil, the bundle's files always)
-// whose name contains substr and satisfies match. A list that fails is reported in the returned
-// error, after the other types are swept. Until each one is gone, up to wait, it lists
-// again and deletes what is still there: an app refuses a delete for up to 20 minutes after it
-// last changed state, and an app or pipeline delete finishes later. It returns what it found
-// before and after. With dryRun it only lists.
-func Sweep(ctx context.Context, api SweepAPI, types []string, substr string, match func(name string) bool, dryRun bool, wait time.Duration, logf func(string, ...any)) (SweepCounts, error) {
+// SweepOptions are what Sweep deletes and how long it waits.
+type SweepOptions struct {
+	// Types are the types to sweep, nil for all of SweepOrder. The bundle's files are always swept.
+	Types []string
+	// Substr is what the name has; Match, if not nil, must also accept it.
+	Substr string
+	Match  func(name string) bool
+	// DryRun only lists.
+	DryRun bool
+	// Wait is how long Sweep keeps deleting what is still there, Poll how long it waits before it
+	// lists again.
+	Wait, Poll time.Duration
+	Logf       func(format string, args ...any)
+}
+
+// CloudPoll is the Poll for a real workspace, where an app or pipeline delete finishes later.
+const CloudPoll = 15 * time.Second
+
+// Sweep deletes the objects whose name has opts.Substr. Until each one is gone, up to opts.Wait,
+// it lists again and deletes what is still there: an app refuses a delete for up to 20 minutes
+// after it last changed state, and an app or pipeline delete finishes later. Every type gets one
+// round of deletes, even after the wait ran out on an earlier one. A list that fails is reported
+// in the returned error, after the other types are swept. It returns what it found before and
+// after.
+func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, error) {
+	types, substr, dryRun, logf := opts.Types, opts.Substr, opts.DryRun, opts.Logf
+	match := opts.Match
+	if match == nil {
+		match = func(string) bool { return true }
+	}
 	counts := SweepCounts{Before: map[string]int{}, After: map[string]int{}}
 	order := SweepOrder
 	if types != nil {
 		order = slices.DeleteFunc(slices.Clone(SweepOrder), func(t string) bool { return t != BundleFilesType && !slices.Contains(types, t) })
 	}
-	deadline := time.Now().Add(wait)
+	deadline := time.Now().Add(opts.Wait)
 	var errs []error
 	for _, t := range order {
 		for attempt := 0; ; attempt++ {
@@ -233,9 +256,6 @@ func Sweep(ctx context.Context, api SweepAPI, types []string, substr string, mat
 				}
 				break
 			}
-			if attempt > 0 {
-				time.Sleep(pollInterval)
-			}
 			for _, o := range found {
 				if attempt == 0 {
 					logf("sweep: delete %s %s %q", t, o.ID, o.Name)
@@ -245,13 +265,13 @@ func Sweep(ctx context.Context, api SweepAPI, types []string, substr string, mat
 					logf("sweep: delete %s %s: %s", t, o.ID, err)
 				}
 			}
+			// The next list waits, so a delete that finishes in the background, such as an app's,
+			// has time to.
+			time.Sleep(opts.Poll)
 		}
 	}
 	return counts, errors.Join(errs...)
 }
-
-// pollInterval is how long Sweep waits between lists of a type whose objects aren't gone yet.
-var pollInterval = 15 * time.Second
 
 func listMatching(ctx context.Context, api SweepAPI, t, substr string, match func(string) bool) ([]SweptObject, error) {
 	found, err := cloudSweepers[t].list(ctx, api, substr)

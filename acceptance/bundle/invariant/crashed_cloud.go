@@ -18,8 +18,8 @@ func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
 	t := v.T()
 	require.NotNil(t, v.RequestFaults(), "the crashed suites on cloud need a proxy")
 	plan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
-	if ok, key := cloudSweepable(plan); !ok {
-		t.Skipf("on cloud, %s could be left behind: its type has no entry in cloudSweepers", key)
+	if reason := cloudUnsweepable(v, plan); reason != "" {
+		t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 	}
 	return &cloudBackend{second: second, plan: plan}
 }
@@ -39,17 +39,18 @@ func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 	// Cleanups run last first, so the sweep runs after the destroy, even one that failed.
 	t.Cleanup(func() { sweepSubtest(v, b.plan) })
 	t.Cleanup(func() {
+		w := v.WithoutDeadline()
 		if !t.Failed() {
-			stdout, stderr, err := v.RunCLI("bundle", "destroy", "--auto-approve")
+			stdout, stderr, err := w.RunCLI("bundle", "destroy", "--auto-approve")
 			if err == nil {
-				v.Cleanup(false)
+				w.Cleanup(false)
 				return
 			}
 			t.Errorf("bundle destroy failed:\n%s%s", stdout, stderr)
 		}
 		// The crashed deploy may still hold the lock.
-		_, _, _ = v.RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
-		v.Cleanup(false)
+		_, _, _ = w.RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
+		w.Cleanup(false)
 	})
 	if b.second != nil {
 		deployAndNote(v, got)

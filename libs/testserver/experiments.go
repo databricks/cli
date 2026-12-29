@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go/service/ml"
 )
@@ -366,17 +367,11 @@ func searchExperiments(req Request, body ml.SearchExperiments) Response {
 // experimentNameFilter parses a search filter on the name, name = 'x' or name LIKE 'x%' with the
 // SQL wildcards % and _, into a match.
 func experimentNameFilter(filter string) (func(string) bool, bool) {
-	field, op, value := "", "", ""
-	if f, v, ok := strings.Cut(filter, "="); ok {
-		field, op, value = f, "=", v
-	} else if f, v, ok := strings.Cut(filter, " LIKE "); ok {
-		field, op, value = f, "LIKE", v
-	}
-	value = strings.TrimSpace(value)
-	if strings.TrimSpace(field) != "name" || len(value) < 2 || value[0] != '\'' || value[len(value)-1] != '\'' {
+	m := experimentNameFilterRe().FindStringSubmatch(filter)
+	if m == nil {
 		return nil, false
 	}
-	value = strings.ReplaceAll(value[1:len(value)-1], "''", "'")
+	op, value := m[1], strings.ReplaceAll(m[2], "''", "'")
 	if op == "=" {
 		return func(name string) bool { return name == value }, true
 	}
@@ -396,3 +391,7 @@ func experimentNameFilter(filter string) (func(string) bool, bool) {
 	re := regexp.MustCompile(pattern.String())
 	return re.MatchString, true
 }
+
+var experimentNameFilterRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^\s*name\s*(=|LIKE)\s*'(.*)'\s*$`)
+})

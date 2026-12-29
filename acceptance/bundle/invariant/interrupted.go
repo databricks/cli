@@ -130,8 +130,8 @@ func runInterruptedSuite(v Variant, change configChange) {
 	if v.Cloud() {
 		// v1's plan names every node, and is known before anything is deployed.
 		v1PlanJSON := v.MustCLI("bundle", "plan", "-o", "json")
-		if ok, key := cloudSweepable(decodeInterruptedPlan(t, v1PlanJSON)); !ok {
-			t.Skipf("on cloud, %s could be left behind: its type has no entry in cloudSweepers", key)
+		if reason := cloudUnsweepable(v, decodeInterruptedPlan(t, v1PlanJSON)); reason != "" {
+			t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 		}
 	}
 	reference := newEnd(v)
@@ -198,8 +198,9 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 		t.Cleanup(func() {
 			// A failure skips the destroy below, which also removes the bundle's files and state.
 			if t.Failed() {
-				_, _, _ = v.RunCLI("bundle", "destroy", "--auto-approve")
-				v.Cleanup(false)
+				w := v.WithoutDeadline()
+				_, _, _ = w.RunCLI("bundle", "destroy", "--auto-approve")
+				w.Cleanup(false)
 			}
 			sweepSubtest(v, referencePlan)
 		})
