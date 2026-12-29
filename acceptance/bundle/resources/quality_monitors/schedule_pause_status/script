@@ -1,0 +1,35 @@
+SCHEMA_NAME="main.qm_test_${UNIQUE_NAME}"
+TABLE_NAME="${SCHEMA_NAME}.test_table"
+
+$CLI schemas create "qm_test_${UNIQUE_NAME}" main > LOG.schema-create
+create_table.py "$TABLE_NAME" > LOG.table-create
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    $CLI schemas delete "$SCHEMA_NAME" --force &> LOG.schema-delete || true
+}
+trap cleanup EXIT
+
+# The backend sets the read-only schedule.pause_status itself and returns it on every read. The local
+# test server returns only what it was sent, so there the value is stored with a direct API call.
+set_pause_status_locally() {
+    if [ -z "$CLOUD_ENV" ]; then
+        $CLI quality-monitors update "$TABLE_NAME" --json '{
+            "output_schema_name": "'"$SCHEMA_NAME"'",
+            "snapshot": {},
+            "schedule": {"quartz_cron_expression": "0 0 12 * * ?", "timezone_id": "UTC", "pause_status": "UNPAUSED"}
+        }' > LOG.pause-status
+    fi
+}
+
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+set_pause_status_locally
+
+title "Nothing changed in the bundle, but the plan has an update"
+trace $CLI bundle plan -o json | plan_filter.py --no-skipped resources.quality_monitors.monitor1
+
+title "Deploying it does not help: the next plan has the same update"
+trace $CLI bundle deploy
+set_pause_status_locally
+trace $CLI bundle plan

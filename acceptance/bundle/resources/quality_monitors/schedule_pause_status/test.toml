@@ -1,0 +1,3 @@
+Badness = "A quality monitor with a schedule is reported as changed on every plan and updated on every deploy, because the backend returns the read-only schedule.pause_status. An unchanged bundle should show no changes."
+Cloud = true
+RecordRequests = false
