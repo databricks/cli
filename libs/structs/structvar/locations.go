@@ -210,11 +210,13 @@ func (l *Locations) With(path *structpath.PathNode, sub *Locations) *Locations {
 }
 
 // isSameLeaf reports whether l and o have no values below them and the same locations.
+// The key locations of o replace those of l unless it has none.
 func (l *Locations) isSameLeaf(o *Locations) bool {
 	if l == nil || o == nil {
 		return l == o
 	}
-	return len(l.keys) == 0 && len(l.elems) == 0 && len(o.keys) == 0 && len(o.elems) == 0 && slices.Equal(l.locs, o.locs)
+	return len(l.keys) == 0 && len(l.elems) == 0 && len(o.keys) == 0 && len(o.elems) == 0 && slices.Equal(l.locs, o.locs) &&
+		(len(o.keyLocs) == 0 || slices.Equal(l.keyLocs, o.keyLocs))
 }
 
 func (l *Locations) with(path []pathComponent, sub *Locations) *Locations {
