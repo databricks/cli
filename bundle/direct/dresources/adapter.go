@@ -588,9 +588,6 @@ func (a *Adapter) validate() error {
 		if len(idFields) != 1 || idFields[0].Field.String() != cfg.NameField {
 			return fmt.Errorf("name_field %s must be the one field in provided_id_fields or updatable_id_fields", cfg.NameField)
 		}
-		if len(cfg.ParentIDFields) > 0 && a.idFromState == nil {
-			return fmt.Errorf("name_field %s with parent_id_fields requires IDFromState, which composes the ID", cfg.NameField)
-		}
 		a.namePath = path
 	}
 

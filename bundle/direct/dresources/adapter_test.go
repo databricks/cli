@@ -149,7 +149,7 @@ func TestWithResourceConfig(t *testing.T) {
 	// With a parent, the name only composes the ID, and IDFromState composes it.
 	cfg.ParentIDFields = []FieldRule{{Field: namePattern, Reason: "parent"}}
 	_, err = jobs.WithResourceConfig(&cfg)
-	assert.EqualError(t, err, "name_field name with parent_id_fields requires IDFromState, which composes the ID")
+	assert.EqualError(t, err, "parent_id_fields requires IDFromState")
 
 	catalogAdapter, err := NewAdapter(SupportedResources["catalogs"], "catalogs", nil)
 	require.NoError(t, err)

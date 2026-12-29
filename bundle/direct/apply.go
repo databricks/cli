@@ -94,7 +94,7 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 //   - A deploy killed while waiting for a bound resource to settle leaves it untracked, and so does
 //     a refusal of what is in fact ours; 'bundle deployment bind' takes it.
 //   - A create rejected without having applied, or refused, drops a state entry at the name (see
-//     dropStaleName); one that may have applied keeps it, and so does a resource with an internal ID.
+//     dropStaleName); one that may have applied keeps it, and so does an entry that records an internal ID.
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
 	var newID string
 	var remoteState any
