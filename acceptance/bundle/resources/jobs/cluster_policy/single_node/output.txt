@@ -12,7 +12,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
-=== They are backend_default, or set_by_policy for a map that also holds a policy tag
+=== They are set_by_policy: the backend adds them because the spec has a policy
 
 >>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
   | with_entries(select(.key | test("spark_conf|custom_tags")))'
@@ -28,7 +28,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   },
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_conf": {
     "action": "skip",
-    "reason": "backend_default",
+    "reason": "set_by_policy",
+    "reason_details": "policy key=my_policy id=[MY_POLICY_ID]",
     "remote": {
       "spark.databricks.cluster.profile": "singleNode",
       "spark.master": "local[*, [CORES]]"
@@ -45,7 +46,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   },
   "tasks[task_key='for_each'].for_each_task.task.new_cluster.spark_conf": {
     "action": "skip",
-    "reason": "backend_default",
+    "reason": "set_by_policy",
+    "reason_details": "policy key=my_policy id=[MY_POLICY_ID]",
     "remote": {
       "spark.databricks.cluster.profile": "singleNode",
       "spark.master": "local[*, [CORES]]"
@@ -59,17 +61,20 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   },
   "tasks[task_key='task_cluster'].new_cluster.custom_tags['ResourceClass']": {
     "action": "skip",
-    "reason": "backend_default",
+    "reason": "set_by_policy",
+    "reason_details": "policy key=my_policy id=[MY_POLICY_ID]",
     "remote": "SingleNode"
   },
   "tasks[task_key='task_cluster'].new_cluster.spark_conf['spark.databricks.cluster.profile']": {
     "action": "skip",
-    "reason": "backend_default",
+    "reason": "set_by_policy",
+    "reason_details": "policy key=my_policy id=[MY_POLICY_ID]",
     "remote": "singleNode"
   },
   "tasks[task_key='task_cluster'].new_cluster.spark_conf['spark.master']": {
     "action": "skip",
-    "reason": "backend_default",
+    "reason": "set_by_policy",
+    "reason_details": "policy key=my_policy id=[MY_POLICY_ID]",
     "remote": "local[*, [CORES]]"
   }
 }
@@ -84,23 +89,44 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
-=== A declared spark_conf key and tag changed out-of-band are still drift
+=== Still drift: a declared spark_conf key and tag, and single-node settings on a job cluster without a policy
 
 >>> [CLI] bundle plan
 update jobs.my_job
+  ~ job_clusters[job_cluster_key='no_policy'].new_cluster:
+    - custom_tags: (remote: {ResourceClass: "SingleNode"})
+    ~ num_workers: 1 (remote: 0)
+    - spark_conf:
+        @ {spark.databricks.cluster.profile: "singleNode", spark.master: "local[*, [CORES]]"}
   ~ tasks[task_key='task_cluster'].new_cluster:
     ~ custom_tags['team']: "data" (remote: "ml")
     ~ spark_conf['spark.sql.shuffle.partitions']: "8" (remote: "16")
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
-=== config-remote-sync writes back only the out-of-band edits, not the single-node settings
+=== config-remote-sync writes back the out-of-band edits, not the single-node settings the policy brings
 
 >>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[MY_JOB_ID]" | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
   "changes": {
     "resources.jobs.my_job": {
+      "job_clusters[job_cluster_key='no_policy'].new_cluster.custom_tags": {
+        "operation": "add",
+        "value": {
+          "ResourceClass": "SingleNode"
+        }
+      },
+      "job_clusters[job_cluster_key='no_policy'].new_cluster.num_workers": {
+        "operation": "remove"
+      },
+      "job_clusters[job_cluster_key='no_policy'].new_cluster.spark_conf": {
+        "operation": "add",
+        "value": {
+          "spark.databricks.cluster.profile": "singleNode",
+          "spark.master": "local[*, [CORES]]"
+        }
+      },
       "tasks[task_key='task_cluster'].new_cluster.custom_tags['team']": {
         "operation": "replace",
         "value": "ml"
@@ -117,7 +143,19 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -48,7 +48,7 @@
+@@ -42,6 +42,10 @@
+             spark_version: 13.3.x-snapshot-scala2.12
+             node_type_id: [NODE_TYPE_ID]
+-            num_workers: 1
+             data_security_mode: SINGLE_USER
++            custom_tags:
++              ResourceClass: SingleNode
++            spark_conf:
++              spark.databricks.cluster.profile: singleNode
++              spark.master: local[*, [CORES]]
+       tasks:
+         - task_key: on_job_cluster
+@@ -65,7 +69,7 @@
              is_single_node: true
              spark_conf:
 -              spark.sql.shuffle.partitions: "8"
