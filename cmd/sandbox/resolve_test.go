@@ -342,21 +342,24 @@ func TestCheckNameIsNotID(t *testing.T) {
 	err := checkNameIsNotID(ctx, newLookupAPI(t, http.StatusOK), testSandboxID, named)
 	assert.EqualError(t, err, `"`+testSandboxID+`" is both the name of sandbox other-sandbox-1 and the ID of another sandbox — pass sandboxes/other-sandbox-1 or sandboxes/`+testSandboxID+` to say which one to delete`)
 
+	// Not found, or not an ID the server accepts: the name is the only match.
 	assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusNotFound), testSandboxID, named))
+	assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusBadRequest), testSandboxID, named))
 
 	err = checkNameIsNotID(ctx, newLookupAPI(t, http.StatusForbidden), testSandboxID, named)
 	assert.ErrorContains(t, err, `failed to check whether "`+testSandboxID+`" is also a sandbox ID`)
+	assert.ErrorContains(t, err, "pass sandboxes/other-sandbox-1 to delete it")
 }
 
 func TestCheckNameIsNotIDSkipsNamesThatCannotBeIDs(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	named := &sdk.Sandbox{Name: "sandboxes/other-sandbox-1"}
 
-	// The lookup server fails the test on any request: these names are not
-	// valid IDs, so they must not be looked up.
-	for _, name := range []string{"MyBox", "my_box", "1box", "box-", "my box"} {
+	// The lookup server fails the test on any request: these names can't be
+	// a single path segment, so they must not be looked up.
+	for _, name := range []string{"my box", "team/box", "..", "box?x"} {
 		t.Run(name, func(t *testing.T) {
-			assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusBadRequest), name, named))
+			assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusOK), name, named))
 		})
 	}
 }
