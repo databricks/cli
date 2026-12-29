@@ -137,7 +137,7 @@ func createPolicy(req Request) any {
 		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
 			"Policy already exists: "+policy.Name)
 	}
-	policy.Id = nextUUID()
+	policy.Id = req.Workspace.nextUUID()
 	policy.CreatedAt = req.nowMilli()
 	policy.UpdatedAt = policy.CreatedAt
 	policy.CreatedBy = s.CurrentUser().UserName

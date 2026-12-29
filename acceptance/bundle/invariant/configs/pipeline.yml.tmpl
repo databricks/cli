@@ -4,11 +4,11 @@ bundle:
 resources:
   pipelines:
     foo:
-      name: test-pipeline-$UNIQUE_NAME
-      development: true # CAN_REMOVE
+      name: test-pipeline-$UNIQUE_NAME # ADD: channel: PREVIEW
+      development: true # CAN_REMOVE # CHANGE_TO: false
       libraries:
         - file:
             path: pipeline.py
       permissions:
-        - level: CAN_VIEW
+        - level: CAN_VIEW # CHANGE_TO: CAN_RUN
           group_name: users

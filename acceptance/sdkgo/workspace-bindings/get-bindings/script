@@ -1,4 +1,9 @@
 trace $CLI workspace-bindings get-bindings catalog main
 
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero flag.
+trace $CLI workspace-bindings get-bindings catalog main --max-results 0 > LOG.zero
+trace $CLI workspace-bindings get-bindings catalog main --max-results 2 > LOG.two
+
 title "Recorded requests"
-trace print_requests.py --get //unity-catalog/bindings
+trace print_requests.py --get //unity-catalog/bindings \
+    &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

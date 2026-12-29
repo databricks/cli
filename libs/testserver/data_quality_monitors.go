@@ -30,7 +30,7 @@ func (s *FakeWorkspace) DataQualityMonitorCreate(req Request) Response {
 			"Monitor already exists for "+key)
 	}
 
-	setDataProfilingOutputs(monitor.DataProfilingConfig, 1)
+	setDataProfilingOutputs(s, monitor.DataProfilingConfig, 1)
 	s.DataQualityMonitors[key] = monitor
 	return Response{Body: monitor}
 }
@@ -61,7 +61,7 @@ func (s *FakeWorkspace) DataQualityMonitorUpdate(req Request, objectType, object
 	}
 	existing.AnomalyDetectionConfig = incoming.AnomalyDetectionConfig
 	existing.DataProfilingConfig = incoming.DataProfilingConfig
-	setDataProfilingOutputs(existing.DataProfilingConfig, version)
+	setDataProfilingOutputs(s, existing.DataProfilingConfig, version)
 
 	s.DataQualityMonitors[key] = existing
 	return Response{Body: existing}
@@ -69,14 +69,14 @@ func (s *FakeWorkspace) DataQualityMonitorUpdate(req Request, objectType, object
 
 // setDataProfilingOutputs fills server-computed fields so tests exercise drift
 // suppression of OUTPUT_ONLY fields.
-func setDataProfilingOutputs(config *dataquality.DataProfilingConfig, version int64) {
+func setDataProfilingOutputs(s *FakeWorkspace, config *dataquality.DataProfilingConfig, version int64) {
 	if config == nil {
 		return
 	}
 	config.Status = dataquality.DataProfilingStatusDataProfilingStatusActive
 	config.MonitorVersion = version
 	if config.DashboardId == "" {
-		config.DashboardId = nextUUID()
+		config.DashboardId = s.nextUUID()
 	}
 }
 

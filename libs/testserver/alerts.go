@@ -143,7 +143,7 @@ func (s *FakeWorkspace) writeAlertFile(alert sql.AlertV2) error {
 		Info: workspace.ObjectInfo{
 			ObjectType: "FILE",
 			Path:       filePath,
-			ObjectId:   nextTreenodeID(),
+			ObjectId:   s.nextTreenodeID(),
 		},
 		Data: data,
 	}
@@ -202,8 +202,19 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 				fmt.Sprintf("Cannot move node '%s' (ID: %s) because it is in trash folder", path.Base(alertFilePath(existing)), alertId))
 		}
+		// A rename moves the alert's file, so its old name is free for another alert.
+		if alert.ParentPath != "" && alert.DisplayName != "" && alertFilePath(alert) != alertFilePath(existing) {
+			delete(s.files, alertFilePath(existing))
+		}
 	} else {
-		alertId = nextUUID()
+		// The alert's file names it in its folder, and a create doesn't rename it on a conflict
+		// (observed on AWS, 2026-12).
+		filePath := alertFilePath(alert)
+		if _, exists := s.files[filePath]; exists && alert.ParentPath != "" && alert.DisplayName != "" {
+			return apiError(http.StatusConflict, "ALREADY_EXISTS",
+				fmt.Sprintf("A node of same type ALERT_V2 with name '%s' already exists under parent %d", path.Base(filePath), s.directories[alert.ParentPath].ObjectId))
+		}
+		alertId = s.nextUUID()
 	}
 
 	alert.Id = alertId

@@ -87,11 +87,9 @@ func (s *saver) toYamlNodeWithStyle(v dyn.Value, style yaml.Style) (*yaml.Node, 
 		for _, pair := range pairs {
 			pk := pair.Key
 			pv := pair.Value
-			node := yaml.Node{Kind: yaml.ScalarNode, Value: pk.MustString(), Style: style}
-			// A key such as 123 or true would not load back as a string key.
-			if isScalarValueInString(pk) {
-				node.Style = yaml.DoubleQuotedStyle
-			}
+			// The !!str tag makes the encoder quote a key that YAML would read as another
+			// type; the loader rejects number, bool and timestamp keys (2024, true, 2024-01-01).
+			node := yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: pk.MustString(), Style: keyStyle(pk.MustString(), style)}
 			var nestedNodeStyle yaml.Style
 			if customStyle, ok := s.hasStyle(pk.MustString()); ok {
 				nestedNodeStyle = customStyle
@@ -125,7 +123,9 @@ func (s *saver) toYamlNodeWithStyle(v dyn.Value, style yaml.Style) (*yaml.Node, 
 		if isScalarValueInString(v) {
 			return &yaml.Node{Kind: yaml.ScalarNode, Value: v.MustString(), Style: yaml.DoubleQuotedStyle}, nil
 		}
-		return &yaml.Node{Kind: yaml.ScalarNode, Value: v.MustString(), Style: style}, nil
+		// isScalarValueInString misses other strings YAML reads as another type ("null", "~",
+		// "True", ".inf"); the !!str tag makes the encoder quote those.
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v.MustString(), Style: style}, nil
 	case dyn.KindBool:
 		return &yaml.Node{Kind: yaml.ScalarNode, Value: strconv.FormatBool(v.MustBool()), Style: style}, nil
 	case dyn.KindInt:
@@ -145,13 +145,21 @@ func (s *saver) hasStyle(key string) (yaml.Style, bool) {
 	return style, ok
 }
 
+// keyStyle double-quotes a key that YAML 1.1 readers such as PyYAML read as a bool (yes, no,
+// on, off in lower, title or upper case). The CLI's YAML 1.2 loader reads these as strings and
+// the !!str tag leaves them plain. Only keys: air convert-to-dabs has always quoted such a job
+// key, and values keep the form the saver has always written.
+func keyStyle(key string, style yaml.Style) yaml.Style {
+	switch key {
+	case "yes", "Yes", "YES", "no", "No", "NO", "on", "On", "ON", "off", "Off", "OFF":
+		return yaml.DoubleQuotedStyle
+	}
+	return style
+}
+
 func isScalarValueInString(v dyn.Value) bool {
 	if v.Kind() != dyn.KindString {
 		return false
-	}
-
-	if resolvesToNonString(v.MustString()) {
-		return true
 	}
 
 	// Parse value of the string and check if it's a scalar value.
@@ -165,18 +173,6 @@ func isScalarValueInString(v dyn.Value) bool {
 		_, err := parseNumber(v.MustString())
 		return err == nil
 	}
-}
-
-// resolvesToNonString reports whether s, written as a plain scalar, loads back as
-// another type, such as null, ~ or True. The emitter quotes a string only when it
-// cannot be written plain at all.
-func resolvesToNonString(s string) bool {
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(s), &doc); err != nil || len(doc.Content) != 1 {
-		return false
-	}
-	n := doc.Content[0]
-	return n.Kind == yaml.ScalarNode && n.Style == 0 && n.ShortTag() != "!!str"
 }
 
 func parseNumber(s string) (any, error) {

@@ -1,5 +1,7 @@
-trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
-title "Both archives and both wheels are uploaded to one remote file each"
-trace print_requests.py --keep //api/2.2/jobs/create | jq '{code_source_paths: [.body.tasks[].ai_runtime_task.code_source_path], dependencies: .body.environments[0].spec.dependencies}'
-trace print_requests.py --summary --sort //import-file/Workspace/foo/bar/artifacts
+title "Nothing is uploaded and no job is created"
+trace print_requests.py --keep //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+
+title "The artifacts directory is not cleaned up"
+trace print_requests.py //api/2.0/workspace/delete | jq 'select(.body.path | contains("/foo/bar/artifacts"))'

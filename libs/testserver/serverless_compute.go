@@ -20,8 +20,8 @@ func (s *FakeWorkspace) ComputePolicyCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	policy.ComputePolicyId = nextUUID()
-	policy.CreateTime = nowTime()
+	policy.ComputePolicyId = s.nextUUID()
+	policy.CreateTime = nowTime(s)
 	policy.CanManage = true
 	policy.CanUse = true
 	policy.IsDefault = false

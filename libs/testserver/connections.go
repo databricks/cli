@@ -43,10 +43,10 @@ func (s *FakeWorkspace) ConnectionsCreate(req Request) Response {
 		Properties:     createRequest.Properties,
 		// UC makes every connection read-only and ignores the value of the request.
 		ReadOnly:     true,
-		ConnectionId: nextUUID(),
+		ConnectionId: s.nextUUID(),
 		MetastoreId:  TestMetastore.MetastoreId,
 		Owner:        s.CurrentUser().UserName,
-		CreatedAt:    nowMilli(),
+		CreatedAt:    s.nowMilli(),
 		CreatedBy:    s.CurrentUser().UserName,
 		UpdatedBy:    s.CurrentUser().UserName,
 	}
@@ -124,7 +124,7 @@ func (s *FakeWorkspace) ConnectionsUpdate(req Request, name string) Response {
 		connection.FullName = fullName
 		key = strings.ToLower(fullName)
 	}
-	connection.UpdatedAt = nowMilli()
+	connection.UpdatedAt = s.nowMilli()
 	connection.UpdatedBy = s.CurrentUser().UserName
 
 	s.Connections[key] = connection

@@ -58,7 +58,7 @@ func createRegistryWebhook(req Request, body ml.CreateRegistryWebhook) Response 
 	}
 
 	hook := ml.RegistryWebhook{
-		Id:          nextUUID(),
+		Id:          req.Workspace.nextUUID(),
 		ModelName:   body.ModelName,
 		Description: body.Description,
 		Status:      body.Status,

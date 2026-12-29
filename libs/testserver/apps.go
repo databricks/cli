@@ -192,7 +192,7 @@ func (s *FakeWorkspace) AppsCreateDeployment(req Request, name string) Response 
 		return Response{StatusCode: 500, Body: fmt.Sprintf("internal error: %s", err)}
 	}
 
-	deployment.DeploymentId = fmt.Sprintf("deploy-%d", nextID())
+	deployment.DeploymentId = fmt.Sprintf("deploy-%d", s.nextID())
 	deployment.Status = &apps.AppDeploymentStatus{
 		State:   apps.AppDeploymentStateSucceeded,
 		Message: "Deployment succeeded",
@@ -321,6 +321,16 @@ func (s *FakeWorkspace) AppsGet(name string) Response {
 	defer s.LockUnlock()()
 
 	app, ok := s.Apps[name]
+	// A teardown that rejected a create ends on the second read after it, as on the next create:
+	// one read still finds the app DELETING, and a deploy that waits by reading sees it end.
+	if ok && s.appCreateRejectedWhileDeleting[name] {
+		if s.appReadWhileDeleting[name] {
+			s.deleteApp(name)
+			ok = false
+		} else {
+			s.appReadWhileDeleting[name] = true
+		}
+	}
 	if !ok {
 		return Response{
 			StatusCode: 404,
@@ -407,13 +417,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 				return apiError(http.StatusConflict, "ALREADY_EXISTS",
 					"Failed to create app "+name+". An app with the same name already exists.")
 			}
-			delete(s.Apps, name)
-			prefix := "apps/" + name + "/deployments/"
-			maps.DeleteFunc(s.deploymentFindings,
-				func(parent string, _ []apps.AppDeploymentScanFinding) bool {
-					return strings.HasPrefix(parent, prefix)
-				})
-			delete(s.appCreateRejectedWhileDeleting, name)
+			s.deleteApp(name)
 		}
 		// Some workspaces reject a deployment source on CreateApp, so the fake does too:
 		// the CLI must pass source_code_path and git_source to the Deploy API only.
@@ -454,7 +458,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 			SourceCodePath: "/Workspace/Users/tester@databricks.com/" + name,
 		}
 
-		deployment.DeploymentId = fmt.Sprintf("deploy-%d", nextID())
+		deployment.DeploymentId = fmt.Sprintf("deploy-%d", s.nextID())
 		deployment.Status = &apps.AppDeploymentStatus{
 			State:   apps.AppDeploymentStateSucceeded,
 			Message: "Deployment succeeded",
@@ -472,7 +476,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		app.CreateTime = existing.CreateTime
 		app.Creator = existing.Creator
 	} else {
-		app.CreateTime = time.Unix(0, nowNano()).UTC().Format(time.RFC3339)
+		app.CreateTime = time.Unix(0, s.nowNano()).UTC().Format(time.RFC3339)
 		app.Creator = s.MeUser(req.Token).UserName
 	}
 
@@ -486,8 +490,8 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 
 	// Assign a service principal to the app, mimicking the real platform.
 	if app.ServicePrincipalClientId == "" {
-		app.ServicePrincipalClientId = nextUUID()
-		app.ServicePrincipalId = nextID()
+		app.ServicePrincipalClientId = s.nextUUID()
+		app.ServicePrincipalId = s.nextID()
 		app.ServicePrincipalName = "app-" + name
 	}
 
@@ -525,4 +529,16 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 	return Response{
 		Body: app,
 	}
+}
+
+// deleteApp ends an app's teardown: the app and its deployment findings are gone.
+func (s *FakeWorkspace) deleteApp(name string) {
+	delete(s.Apps, name)
+	prefix := "apps/" + name + "/deployments/"
+	maps.DeleteFunc(s.deploymentFindings,
+		func(parent string, _ []apps.AppDeploymentScanFinding) bool {
+			return strings.HasPrefix(parent, prefix)
+		})
+	delete(s.appCreateRejectedWhileDeleting, name)
+	delete(s.appReadWhileDeleting, name)
 }

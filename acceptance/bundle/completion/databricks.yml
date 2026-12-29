@@ -1,0 +1,19 @@
+bundle:
+  name: test-bundle
+
+targets:
+  dev:
+    default: true
+
+resources:
+  dashboards:
+    my_dashboard:
+      display_name: My dashboard
+      file_path: my_dashboard.lvdash.json
+      warehouse_id: w
+
+  genie_spaces:
+    my_genie_space:
+      title: My genie space
+      file_path: my_genie_space.geniespace.json
+      warehouse_id: w

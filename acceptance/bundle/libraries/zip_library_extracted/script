@@ -1,0 +1,34 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+list() {
+  MSYS_NO_PATHCONV=1 $CLI workspace list -o json "$1" | jq -r 'sort_by(.path)[] | "\(.object_type) \(.path | sub(".*/"; ""))"'
+}
+
+# A source distribution in .zip format, laid out as setuptools writes it. It is built
+# here and not committed because the archive is binary.
+mkdir dist
+python3 -c "
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.writestr('mypkg-0.1.0/', '')
+    z.writestr('mypkg-0.1.0/setup.py', 'from setuptools import setup\nsetup(name=\"mypkg\", version=\"0.1.0\")\n')
+" dist/mypkg-0.1.0.zip
+trace ziplist.py dist/mypkg-0.1.0.zip
+
+trace $CLI bundle deploy
+upload_dir=$($CLI bundle summary -o json | jq -r .workspace.artifact_path)/.internal
+
+title "The job depends on the archive's path in the upload directory"
+JOB_ID=$($CLI bundle summary -o json | jq -r .resources.jobs.job.id)
+add_repl "$JOB_ID" JOB_ID
+trace $CLI jobs get "$JOB_ID" | jq '.settings.environments[0].spec.dependencies'
+
+title "No file is at that path: the workspace extracted the archive into the upload directory"
+trace MSYS_NO_PATHCONV=1 musterr $CLI workspace get-status "$upload_dir/mypkg-0.1.0.zip"
+trace list "$upload_dir"
+trace list "$upload_dir/mypkg-0.1.0"

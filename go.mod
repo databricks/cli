@@ -44,10 +44,21 @@ require (
 	github.com/databricks/sdk-go/sharing v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/statementexecution v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/catalogs v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/connections v0.16.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/credentials v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/externallocations v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/functions v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/grants v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/metastores v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/onlinetables v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/registeredmodels v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/schemas v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/systemschemas v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/tables v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/volumes v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/usagedashboards v0.12.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.4 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
@@ -65,15 +76,15 @@ require (
 	github.com/tailscale/hujson v0.0.0-20250605163823-992244df8c5a // BSD-3-Clause
 	github.com/zalando/go-keyring v0.2.8 // MIT
 	go.yaml.in/yaml/v4 v4.0.0 // MIT AND Apache-2.0
-	golang.org/x/crypto v0.60.0 // BSD-3-Clause
-	golang.org/x/image v0.48.0 // BSD-3-Clause
-	golang.org/x/mod v0.43.0 // BSD-3-Clause
-	golang.org/x/net v0.64.0 // BSD-3-Clause
+	golang.org/x/crypto v0.61.0 // BSD-3-Clause
+	golang.org/x/image v0.49.0 // BSD-3-Clause
+	golang.org/x/mod v0.44.0 // BSD-3-Clause
+	golang.org/x/net v0.65.0 // BSD-3-Clause
 	golang.org/x/oauth2 v0.38.0 // BSD-3-Clause
 	golang.org/x/sync v0.25.0 // BSD-3-Clause
 	golang.org/x/sys v0.51.0 // BSD-3-Clause
-	golang.org/x/term v0.48.0 // BSD-3-Clause
-	golang.org/x/text v0.44.0 // BSD-3-Clause
+	golang.org/x/term v0.49.0 // BSD-3-Clause
+	golang.org/x/text v0.45.0 // BSD-3-Clause
 	google.golang.org/grpc v1.84.1 // Apache-2.0
 	google.golang.org/protobuf v1.36.12 // BSD-3-Clause
 	gopkg.in/ini.v1 v1.68.0 // Apache-2.0

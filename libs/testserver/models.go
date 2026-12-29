@@ -93,7 +93,7 @@ func createRegistryModel(req Request, request ml.CreateModelRequest) Response {
 	}
 	s.ModelRegistryModels[request.Name] = &registryModel{
 		Model: model,
-		id:    strconv.FormatInt(nextID(), 10),
+		id:    strconv.FormatInt(req.Workspace.nextID(), 10),
 	}
 	return Response{Body: ml.CreateModelResponse{RegisteredModel: &model}}
 }

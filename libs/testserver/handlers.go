@@ -230,6 +230,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("DELETE", "/api/2.0/domains/{id}", domainByID)
 
 	registerLakewatchHandlers(server)
+	addAgentKitHandlers(server)
 
 	server.Handle("GET", "/api/2.0/policies/clusters/list", func(req Request) any {
 		return req.Workspace.ClusterPoliciesList(req)
@@ -2711,7 +2712,12 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/endpoints/{endpoint_name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.VectorSearchEndpoints, req.Vars["endpoint_name"])
+		return MapGetSettled(req.Workspace, req.Workspace.VectorSearchEndpoints, req.Vars["endpoint_name"], func(e vectorsearch.EndpointInfo) vectorsearch.EndpointInfo {
+			if e.EndpointStatus != nil && e.EndpointStatus.State == vectorsearch.EndpointStatusStateProvisioning {
+				e.EndpointStatus = &vectorsearch.EndpointStatus{State: vectorsearch.EndpointStatusStateOnline}
+			}
+			return e
+		})
 	})
 
 	server.Handle("PATCH", "/api/2.0/vector-search/endpoints/{endpoint_name}", func(req Request) any {
@@ -2754,7 +2760,12 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.VectorSearchIndexes, req.Vars["index_name"])
+		return MapGetSettled(req.Workspace, req.Workspace.VectorSearchIndexes, req.Vars["index_name"], func(i fakeVectorSearchIndex) fakeVectorSearchIndex {
+			if i.Status != nil && !i.Status.Ready && i.Status.DetailedState == "" {
+				i.Status = &vectorsearch.VectorIndexStatus{Ready: true}
+			}
+			return i
+		})
 	})
 
 	server.Handle("DELETE", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
@@ -3128,4 +3139,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/postgres/{name}", func(req Request) any {
 		return apiError(404, "NOT_FOUND", "resource not found")
 	})
+
+	// The stubs a test registers come first, so a conflict with them panics here.
+	server.prepare()
 }

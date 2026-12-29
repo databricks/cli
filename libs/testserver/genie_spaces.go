@@ -1,8 +1,6 @@
 package testserver
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -37,16 +35,6 @@ func genieListSpaces(req Request) any {
 	return geniePage(req, "spaces", summaries)
 }
 
-// generateGenieSpaceId returns a random 32-character hex string.
-func generateGenieSpaceId() (string, error) {
-	randomBytes := make([]byte, 16)
-	_, err := rand.Read(randomBytes)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(randomBytes), nil
-}
-
 // canonicalizeGenieSerializedSpace mimics the backend's schema migration: a
 // serialized_space authored at version 1 is upgraded to version 2 (gaining an
 // empty data_sources object) when written. Observed on aws-prod-ucws (2026-06):
@@ -78,6 +66,16 @@ func canonicalizeGenieSerializedSpace(serialized string) string {
 	return string(b)
 }
 
+func genieSerializedSpaceVersion(serialized string) float64 {
+	var space struct {
+		Version *float64 `json:"version"`
+	}
+	if err := json.Unmarshal([]byte(serialized), &space); err != nil || space.Version == nil {
+		return 1
+	}
+	return *space.Version
+}
+
 func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 	defer s.LockUnlock()()
 
@@ -96,7 +94,7 @@ func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 		createReq.ParentPath = "/Users/" + s.CurrentUser().UserName
 	}
 
-	spaceId, err := generateGenieSpaceId()
+	spaceId, err := s.randomHexID()
 	if err != nil {
 		return Response{
 			StatusCode: 500,
@@ -200,14 +198,20 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 	fields, _ := parseUpdateFields(req.Body)
 
 	// Optimistic concurrency: if the caller sent an etag, it must match the
-	// current one. Empty etag means apply unconditionally.
+	// current one. Empty etag means apply unconditionally. The etag covers only
+	// serialized_space, and the backend rejects one sent without it.
+	if updateReq.Etag != "" && updateReq.SerializedSpace == "" {
+		return apiError(400, "BAD_REQUEST", "etag can only be provided together with serialized_space.")
+	}
+	// The backend compares an etag only with a serialized_space at version 2 or
+	// later, the last non-cosmetic export format change; a missing version is 1.
+	if updateReq.Etag != "" && genieSerializedSpaceVersion(updateReq.SerializedSpace) < 2 {
+		return apiError(409, "ABORTED", "The etag was generated under an older export format and cannot be compared. "+
+			"Re-export the space to get an updated etag, or omit the etag to skip conflict detection.")
+	}
 	if updateReq.Etag != "" && updateReq.Etag != genieSpace.Etag {
-		return Response{
-			StatusCode: 409,
-			Body: map[string]string{
-				"message": "Etag mismatch: expected " + genieSpace.Etag + ", got " + updateReq.Etag,
-			},
-		}
+		return apiError(409, "ABORTED", "Space configuration has been modified since this export was taken. "+
+			"Re-export the space and merge your changes, or omit the etag to skip conflict detection.")
 	}
 
 	prev := genieSpace

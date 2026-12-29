@@ -1,0 +1,26 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The cluster and the warehouse deploy in parallel: deploy output is sorted, and requests are
+# printed per resource, where their order is what the test checks.
+print_waits() {
+    trace print_requests.py --get --oneline --del-field body,q --keep //clusters
+    trace print_requests.py --get --oneline --del-field body,q //sql/warehouses
+}
+
+trace $CLI bundle deploy 2>&1 | sort
+
+title "Zero cap: stopping them is not waited for, so no GET follows the stop requests"
+update_file.py databricks.yml "started: true" "started: false"
+rm -f "$OUT_REQUESTS"
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 $CLI bundle deploy 2>&1 | sort
+print_waits
+
+title "No cap: starting them waits, so GETs follow the start requests"
+update_file.py databricks.yml "started: false" "started: true"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy 2>&1 | sort
+print_waits

@@ -210,7 +210,12 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
 
-	err := b.init(client)
+	workers, err := Parallelism(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = b.init(client)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +265,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings, clusterPolicyKeys(b.StateDB.Data.State))
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
-	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
+	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
 		errorPrefix := "cannot plan " + resourceKey
 		ctx := nodeContext(log.WithPrefix(ctx, "planning "+resourceKey), resourceKey)
 
@@ -322,7 +327,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 					log.Warnf(ctx, "reading %s id=%q: %s", resourceKey, id, err)
 					// This is not an error during deletion, so don't return false here
 				}
-			} else if adapter.IsGone(remoteState) {
+			} else if status, _ := adapter.Status(ctx, remoteState); deletedAlready(status) {
 				// The resource is in a transient terminal-teardown state (e.g. an app in
 				// DELETING) that a GET still returns but a second delete would reject.
 				// Treat it as gone: apply cleans up state without re-issuing the delete.
@@ -482,6 +487,18 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				resourceKey, otherObjectMessage(adapter, dbentry.ID, savedState, otherID), otherObjectDeployAdvice)[0])
 		}
 
+		status := dresources.StatusReady
+		var statusErr error
+		if remoteState != nil {
+			status, statusErr = adapter.Status(ctx, remoteState)
+		}
+		switch status {
+		case dresources.StatusReady, dresources.StatusPending, dresources.StatusFailed:
+		case dresources.StatusDeleting:
+			// Being torn down, so planned as missing: creating it again waits for the deletion.
+			remoteState = nil
+		}
+
 		// We have a choice whether to include remoteState or remoteStateComparable from below.
 		// Including remoteState because in the near future remoteState is expected to become a superset struct of remoteStateComparable
 		entry.RemoteState = remoteState
@@ -556,12 +573,16 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			// Found at a new ID: the state has to follow it there (see PlanEntry.ChangesID).
 			action = deployplan.GetHigherAction(action, deployplan.Update)
 		}
-		// Below, only a Skip turns into a state-only update, and a Skip changes no ID.
+		// Below, only a Skip or an Update without an ID change turns into a state-only update.
 		// An adoption's ID is where it is adopted, not a move.
 		entry.ChangesID = action == deployplan.Update && ((entry.ID != "" && !entry.Import) || entry.Changes.HasIDChange())
 		if entry.ChangesID && adapter.HasIDFromState() && entry.Changes.HasOnlySingleReason(deployplan.ReasonParentRenamed) {
 			// The backend already moved the resource with its renamed parent, or the plan found it
 			// at its new ID: applying only records the state under the ID IDFromState gives it.
+			entry.StateOnly = true
+		}
+		if action == deployplan.Update && !entry.ChangesID && entry.Changes.IsStateOnly() {
+			// The backend already has every change (see ChangeDesc.StateOnly).
 			entry.StateOnly = true
 		}
 		if action == deployplan.Skip {
@@ -573,8 +594,8 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			if stale || entry.Import {
 				// The state was recorded without the internal ID (by an older CLI, or by a migration
 				// that could not read the resource), or with one of an object since replaced at the
-				// same ID outside the bundle, or the resource is being adopted: applying only records
-				// it, from the remote state.
+				// same ID outside the bundle, or the resource is being adopted: applying records it from
+				// the remote state without calling the backend (see RecordState).
 				action = deployplan.Update
 				entry.StateOnly = true
 			}
@@ -582,6 +603,29 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if action == deployplan.Skip && !slices.Equal(dbentry.DependsOn, entry.DependsOn) {
 			// The edges changed without a change to the resource, e.g. another resource now refers to
 			// it. Applying a state-only update records them, so a later destroy follows the current edges.
+			action = deployplan.Update
+			entry.StateOnly = true
+		}
+		if action != deployplan.Create {
+			// Also for an update or a recreate, which the deploy can lower to a skip that runs as
+			// a state-only update.
+			switch status {
+			case dresources.StatusReady, dresources.StatusDeleting:
+			case dresources.StatusPending:
+				entry.Settling = true
+			case dresources.StatusFailed:
+				// Applying the entry fails it, and its dependents with it, unless a recreate
+				// replaces it.
+				if action != deployplan.Recreate {
+					logdiag.LogDiag(ctx, diag.Warningf("%s: %s", resourceKey, statusErr)[0])
+				}
+				entry.Settling = true
+			}
+		} else if status == dresources.StatusDeleting {
+			// The old resource holds its name until it is gone: the create waits for that.
+			entry.Settling = true
+		}
+		if action == deployplan.Skip && entry.Settling {
 			action = deployplan.Update
 			entry.StateOnly = true
 		}
@@ -867,6 +911,24 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 			}
 		}
 
+		// The backend has the config's value; if the state does not, as after an update that applied
+		// but was not recorded, applying records it without calling the backend. After the override,
+		// which sees the skip it always saw: some act on updates only or return early on a skip
+		// (experiment's name alias, cluster's unmanaged libraries) and would otherwise turn this into
+		// a skip of their own, which records nothing. An override that keeps the skip's reason keeps
+		// the recording; one that sets its own decides.
+		if ch.Action == deployplan.Skip && ch.Reason == deployplan.ReasonRemoteAlreadySet && !structdiff.IsEqual(ch.Old, ch.New) {
+			ch.Action = deployplan.Update
+			ch.StateOnly = true
+		}
+
+		// Omitting lifecycle.started leaves the resource as it is: no request starts, stops or
+		// updates it for that, so dropping a saved value is only recorded.
+		if ch.Action == deployplan.Update && dropsStarted(pathString, ch) {
+			ch.StateOnly = true
+			ch.Reason = deployplan.ReasonStartedOmitted
+		}
+
 		if ch.Reason == deployplan.ReasonDrop {
 			toDrop = append(toDrop, pathString)
 		}
@@ -876,6 +938,31 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 		delete(changes, key)
 	}
 
+	return nil
+}
+
+// dropsStarted reports whether ch, at path, drops a saved lifecycle.started from the config: the
+// only field a StateLifecycle holds. Setting it to false is a change, not a drop.
+func dropsStarted(path string, ch *deployplan.ChangeDesc) bool {
+	switch path {
+	case "lifecycle.started":
+		return ch.New == nil && ch.Old != nil
+	case "lifecycle":
+		return startedOf(ch.New) == nil && startedOf(ch.Old) != nil
+	}
+	return false
+}
+
+// startedOf returns the started field of a StateLifecycle, or nil for any other value.
+func startedOf(v any) *bool {
+	switch v := v.(type) {
+	case dresources.StateLifecycle:
+		return v.Started
+	case *dresources.StateLifecycle:
+		if v != nil {
+			return v.Started
+		}
+	}
 	return nil
 }
 
@@ -1838,9 +1925,11 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// which would otherwise recreate dependents that reference it as their parent.
 	// A state-only update changes nothing remotely either (unlike a state-only
 	// update that changes the ID, whose remote state predates its parent's rename).
-	canReadRemoteCache := targetAction == deployplan.Skip ||
-		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID) ||
-		(targetEntry.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath)))
+	// A settling target's outputs are still changing, even where its inputs cannot; only a stable
+	// output, such as an ID, keeps its value.
+	canReadRemoteCache := (!targetEntry.Settling && (targetAction == deployplan.Skip ||
+		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID))) ||
+		(targetEntry.KeepsID() && (adapter.FieldIsStableOutput(fieldPath) || (!targetEntry.Settling && adapter.FieldTriggersRecreate(fieldPath))))
 
 	if configValidErr != nil && remoteValidErr == nil {
 		// The field is only present in remote state schema.
@@ -2036,7 +2125,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// Unescaping keeps a non-empty string non-empty, so IsEmptyState below gives the same answer
 		// without it.
 		if !graphOnly {
-			if err := unescapeRefs(newStateConfig); err != nil {
+			if err := UnescapeRefs(newStateConfig); err != nil {
 				return nil, fmt.Errorf("%s: %w", prefix, err)
 			}
 		}

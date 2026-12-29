@@ -43,7 +43,7 @@ func (s *FakeWorkspace) dbfsState() *fakeDbfs {
 	if s.dbfs == nil {
 		s.dbfs = &fakeDbfs{
 			files:   map[string]dbfsFile{},
-			dirs:    map[string]int64{"/": nowMilli()},
+			dirs:    map[string]int64{"/": s.nowMilli()},
 			handles: map[int64]*dbfsHandle{},
 		}
 	}
@@ -63,7 +63,7 @@ func dbfsCleanPath(p string) string {
 }
 
 // mkdirs creates p and its parents. It fails if any of them is a file.
-func (d *fakeDbfs) mkdirs(p string) *Response {
+func (d *fakeDbfs) mkdirs(p string, now int64) *Response {
 	var missing []string
 	for dir := p; ; dir = path.Dir(dir) {
 		if dir == "/" {
@@ -80,7 +80,6 @@ func (d *fakeDbfs) mkdirs(p string) *Response {
 		}
 		missing = append(missing, dir)
 	}
-	now := nowMilli()
 	for _, dir := range missing {
 		d.dirs[dir] = now
 	}
@@ -141,7 +140,7 @@ func (s *FakeWorkspace) DbfsMkdirs(req Request) Response {
 		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	defer s.LockUnlock()()
-	if resp := s.dbfsState().mkdirs(dbfsCleanPath(request.Path)); resp != nil {
+	if resp := s.dbfsState().mkdirs(dbfsCleanPath(request.Path), s.nowMilli()); resp != nil {
 		return *resp
 	}
 	return Response{Body: map[string]any{}}
@@ -163,7 +162,7 @@ func (s *FakeWorkspace) DbfsCreate(req Request) Response {
 		return apiError(400, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("A file or directory already exists at the input path %s.", p))
 	}
 	// Like the real API, creating a file creates its missing parent directories.
-	if resp := d.mkdirs(path.Dir(p)); resp != nil {
+	if resp := d.mkdirs(path.Dir(p), s.nowMilli()); resp != nil {
 		return *resp
 	}
 
@@ -205,7 +204,7 @@ func (s *FakeWorkspace) DbfsClose(req Request) Response {
 		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("No such stream with handle: %d.", request.Handle))
 	}
 	delete(d.handles, request.Handle)
-	d.files[h.path] = dbfsFile{data: h.data, modTime: nowMilli()}
+	d.files[h.path] = dbfsFile{data: h.data, modTime: s.nowMilli()}
 	return Response{Body: map[string]any{}}
 }
 

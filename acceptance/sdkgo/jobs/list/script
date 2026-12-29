@@ -1,0 +1,26 @@
+NAMED_ID=$($CLI jobs create --json '{"name": "nightly"}' | jq -r .job_id)
+UNNAMED_ID=$($CLI jobs create --json '{}' | jq -r .job_id)
+add_repl "$NAMED_ID" NAMED_ID
+add_repl "$UNNAMED_ID" UNNAMED_ID
+
+trace $CLI jobs list
+trace $CLI jobs list -o json
+trace $CLI jobs list --name nightly
+trace $CLI jobs list --limit 1 -o json
+
+MANY_ID=$($CLI jobs create --json @many_tasks.json | jq -r .job_id)
+add_repl "$MANY_ID" MANY_ID
+
+title "Jobs beyond the limit need no expansion"
+trace $CLI jobs list --expand-tasks --limit 2
+trace musterr $CLI jobs list --expand-tasks --limit -1
+
+title "Expand all 101 tasks from both pages of jobs/get"
+trace $CLI jobs list --expand-tasks --name many -o json
+
+title "A failure on the second page stops the list"
+fault.py "GET /api/2.2/jobs/get" 403 1 1 PERMISSION_DENIED
+trace musterr $CLI jobs list --expand-tasks --name many
+
+title "Recorded requests"
+trace print_requests.py --get --oneline //jobs/list //jobs/get

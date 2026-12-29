@@ -6,7 +6,7 @@
 >>> musterr [CLI] bundle deploy
 Bundle "deploy-registered-models-aliases-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-aliases-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-aliases-[UNIQUE_NAME]/default/files...
-Error: cannot create resources.registered_models.my_registered_model: waiting after creating id=main.default.my-registered-model-aliases-[UNIQUE_NAME]: Model version 1 of registered model main.default.my-registered-model-aliases-[UNIQUE_NAME] does not exist. (404 RESOURCE_DOES_NOT_EXIST)
+Error: created resources.registered_models.my_registered_model, but setting its aliases failed: Model version 1 of registered model main.default.my-registered-model-aliases-[UNIQUE_NAME] does not exist. (404 RESOURCE_DOES_NOT_EXIST)
 
 Endpoint: PUT [DATABRICKS_URL]/api/2.1/unity-catalog/models/main.default.my-registered-model-aliases-[UNIQUE_NAME]/aliases/champion
 HTTP Status: 404 Not Found
@@ -21,8 +21,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 >>> [CLI] bundle plan
 update registered_models.my_registered_model
   + aliases:
-      = [{alias_name: "champion", version_num: 1}]
-      @ not set
+      + [{alias_name: "champion", version_num: 1}]
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

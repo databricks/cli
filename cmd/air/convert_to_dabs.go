@@ -637,8 +637,7 @@ func bundleEnvironmentDeps(ctx context.Context, cfg *runConfig) (version string,
 }
 
 // bundleResourceKey is the job resource key for an experiment name: the name
-// itself. yamlsaver quotes it in the emitted YAML when it would otherwise load as a
-// non-string scalar ("12345", "true").
+// itself. The saver quotes it when it would otherwise load as a non-string scalar.
 func bundleResourceKey(name string) string {
 	return name
 }
@@ -793,7 +792,8 @@ func writeBundle(ctx context.Context, cfg *runConfig, configPath, dir string, fo
 	}
 	bundlePath := filepath.Join(dir, bundleFileName)
 	// Quote everything under the variables maps (bundle variables and jobs_api env
-	// vars): an unquoted "null" or "TRUE" would no longer load as the string it was.
+	// vars). The saver already quotes a value YAML would read as another type ("null",
+	// "TRUE"); this keeps every value quoted, as convert-to-dabs has always written them.
 	saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
 		"variables": yaml.DoubleQuotedStyle,
 	})

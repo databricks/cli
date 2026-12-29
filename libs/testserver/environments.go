@@ -53,7 +53,7 @@ func saveBaseEnvironment(req Request) any {
 	id := query.Get("workspace_base_environment_id")
 	if id == "" {
 		prefix := strings.Join(strings.Fields(strings.ToLower(input.DisplayName)), "-")
-		id = fmt.Sprintf("%s-%s", prefix, nextUUID())
+		id = fmt.Sprintf("%s-%s", prefix, req.Workspace.nextUUID())
 	}
 	name := environmentPrefix + id
 	if _, exists := s.baseEnvironments[name]; exists {

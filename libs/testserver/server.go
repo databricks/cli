@@ -88,6 +88,9 @@ type Server struct {
 	// requestFaults maps a test's token scope (see RequestFaults) to its request faults.
 	requestFaults map[string]*RequestFaults
 
+	// recordWorkspaces makes new workspaces recorded (see RecordWorkspaces). mu guards it.
+	recordWorkspaces bool
+
 	sqlHandler *testsql.Handler
 	// Genie submits SQL while holding a workspace lock. Using mu here would
 	// reverse the lock order in activationWorkspace.
@@ -112,6 +115,9 @@ type Request struct {
 	// InjectedFault is the kind of fault this request gets, from the fault set with
 	// RequestFaults.Set or from the RequestInterceptor set instead, or "".
 	InjectedFault string
+
+	// bodyErr is why the body couldn't be read in full, such as a client killed mid-upload.
+	bodyErr error
 }
 
 type Response struct {
@@ -140,6 +146,7 @@ func NewRequest(t testing.TB, r *http.Request, fakeWorkspace *FakeWorkspace) Req
 		Workspace: fakeWorkspace,
 		Context:   r.Context(),
 		Token:     getToken(r),
+		bodyErr:   err,
 	}
 }
 
@@ -452,7 +459,11 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 	if ws, ok := s.fakeWorkspaces[key]; ok {
 		return ws
 	}
-	ws = NewFakeWorkspace(s.URL, token)
+	if s.recordWorkspaces {
+		ws = newRecordedWorkspace(s.URL, token, time.Now().UnixNano())
+	} else {
+		ws = NewFakeWorkspace(s.URL, token)
+	}
 	s.fakeWorkspaces[key] = ws
 	return ws
 }
@@ -723,12 +734,18 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	fakeWorkspace := s.getWorkspaceForToken(token)
 
 	request := NewRequest(s.t, r, fakeWorkspace)
+	if request.bodyErr != nil {
+		// A backend never sees a request whose body was cut off, so it can't store the part that
+		// arrived, as a file import handler would.
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
 	request.Vars = vars
 	// A presigned URL carries no bearer token; its path names the token instead.
 	request.Token = token
 	requestFaults := s.requestFaultsFor(token)
 	var recorded int
-	request.InjectedFault, recorded = requestFaults.next(r.Method, r.URL, r.Header, request.Body)
+	request.InjectedFault, recorded = requestFaults.Next(r.Method, r.URL, r.Header, request.Body)
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
@@ -750,13 +767,13 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 				Body:       []byte("INJECTED"),
 			}
 		} else {
-			respAny := handler(request)
-			if respAny == nil && request.Context.Err() != nil {
+			var answered bool
+			resp, answered = s.runHandler(host, handler, request)
+			if !answered {
 				return
 			}
-			resp = normalizeResponse(s.t, respAny, s.CompactJSON && s.ResponseCallback == nil)
 		}
-		requestFaults.responded(recorded, resp)
+		requestFaults.Responded(recorded, resp)
 	}
 
 	if fault != nil && !fault.Truncate {
@@ -784,6 +801,19 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	}
 
 	s.writeResponse(w, &request, resp)
+}
+
+// runHandler runs handler and encodes its response. answered is false when the client canceled the
+// request and the handler gave up on it.
+func (s *Server) runHandler(host string, handler HandlerFunc, request Request) (resp EncodedResponse, answered bool) {
+	recorded := request.Workspace.record(host, &request)
+	// Deferred so that a handler that panics doesn't keep the recorder, and the workspace, locked.
+	defer func() { recorded(resp) }()
+	respAny := handler(request)
+	if respAny == nil && request.Context.Err() != nil {
+		return EncodedResponse{}, false
+	}
+	return normalizeResponse(s.t, respAny, s.CompactJSON && s.ResponseCallback == nil), true
 }
 
 func (s *Server) writeResponse(w http.ResponseWriter, request *Request, resp EncodedResponse) {

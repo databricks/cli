@@ -356,6 +356,9 @@ func filterGenieSpaces(ref resources.Reference) bool {
 
 // genieSpaceResourceCompletion executes to autocomplete the argument to the resource flag.
 func genieSpaceResourceCompletion(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	ctx := logdiag.InitContext(cmd.Context())
+	cmd.SetContext(ctx)
+
 	b := root.MustConfigureBundle(cmd)
 	if logdiag.HasError(cmd.Context()) {
 		return nil, cobra.ShellCompDirectiveError
@@ -423,6 +426,10 @@ bundle files automatically, useful during active Genie space development.`,
 
 	// Exactly one of the lookup flags must be provided.
 	cmd.MarkFlagsOneRequired(
+		"existing-id",
+		"resource",
+	)
+	cmd.MarkFlagsMutuallyExclusive(
 		"existing-id",
 		"resource",
 	)

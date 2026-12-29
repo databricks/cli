@@ -30,7 +30,7 @@ func (r genieRequest) startConversation(
 	now := r.nowMilli()
 	c := &genieConversation{
 		SpaceId:              r.space.SpaceId,
-		ConversationId:       nextDashboardID(),
+		ConversationId:       r.Workspace.nextDashboardID(),
 		Title:                content,
 		UserId:               int(r.userID),
 		CreatedTimestamp:     now,
@@ -48,7 +48,7 @@ func (r genieRequest) addMessage(content string) *genieMessage {
 	m := &genieMessage{
 		SpaceId:              r.space.SpaceId,
 		ConversationId:       r.conversation.ConversationId,
-		MessageId:            nextDashboardID(),
+		MessageId:            r.Workspace.nextDashboardID(),
 		Content:              content,
 		UserId:               r.userID,
 		CreatedTimestamp:     now,
@@ -77,7 +77,7 @@ func (s *Server) genieCreateMessage(r genieRequest) any {
 	m := r.addMessage(body.Content)
 	m.Status = dashboards.MessageStatusCompleted
 	if query := config.query(body.Content); query != "" {
-		s.runGenieQuery(r.space, m, nextDashboardID(), query)
+		s.runGenieQuery(r.space, m, r.Workspace.nextDashboardID(), query)
 	}
 	if !start {
 		return m.GenieMessage
@@ -170,7 +170,7 @@ func (r genieRequest) addComment(content string) dashboards.GenieMessageComment 
 		SpaceId:          r.space.SpaceId,
 		ConversationId:   r.conversation.ConversationId,
 		MessageId:        r.message.MessageId,
-		MessageCommentId: nextDashboardID(),
+		MessageCommentId: r.Workspace.nextDashboardID(),
 		Content:          content,
 		UserId:           r.userID,
 		CreatedTimestamp: r.nowMilli(),

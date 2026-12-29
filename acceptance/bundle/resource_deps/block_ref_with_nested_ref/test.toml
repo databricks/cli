@@ -1,0 +1,5 @@
+Badness = "A reference to a block of another resource (condition_task: ${resources.jobs.a.tasks[0].condition_task}) copies the block before the references inside it are resolved: deploy sends b the literal text '${resources.jobs.upstream.id}', and the next plan of the unchanged bundle updates b. b should get the ID of upstream, as a does."
+Cloud = true
+RecordRequests = false
+
+Ignore = ["databricks.yml"]

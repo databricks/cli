@@ -1,0 +1,37 @@
+
+>>> [CLI] agent-kit list-memory-stores --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "creator_user_id": "[USERID]",
+    "description": "History",
+    "name": "memory-stores/archive",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "creator_user_id": "[USERID]",
+    "description": "Drinks",
+    "name": "memory-stores/preferences",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

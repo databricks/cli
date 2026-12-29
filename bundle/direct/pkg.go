@@ -15,7 +15,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-// How many parallel operations (API calls) are allowed
+// How many resources are planned and applied at once, unless DATABRICKS_BUNDLE_ENGINE_PARALLELISM is set (see Parallelism)
 const defaultParallelism = 10
 
 // DeploymentUnit holds state + adapter (implementation) for a single resource
@@ -43,7 +43,7 @@ type DeploymentUnit struct {
 	// cap meaning "do not wait at all". See resourceMaxWait and unitMaxWait.
 	MaxWait time.Duration
 
-	// createNotWaited is set by Create when MaxWait skipped or cut short WaitAfterCreate.
+	// createNotWaited is set by Create when MaxWait skipped or cut short a wait of the create.
 	createNotWaited bool
 	recreateDeleted bool
 }
@@ -74,8 +74,8 @@ type DeploymentBundle struct {
 	DeployDurations sync.Map
 
 	// CreatedNotWaited holds the keys of the resources in DeployDurations whose create or
-	// recreate returned without WaitAfterCreate completing, because
-	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT skipped or cut it short.
+	// recreate returned without finishing its wait, because DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT
+	// skipped or cut it short.
 	CreatedNotWaited sync.Map
 
 	// HistoryAutoEnrolled is set when this command records deployment history only because the

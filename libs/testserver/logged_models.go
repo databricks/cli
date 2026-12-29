@@ -34,7 +34,7 @@ func createLoggedModel(req Request, body ml.CreateLoggedModelRequest) Response {
 			return mlflowNotFound("Source run", body.SourceRunId)
 		}
 	}
-	id := "m-" + nextDashboardID()
+	id := "m-" + req.Workspace.nextDashboardID()
 	now := req.nowMilli()
 	creator, _ := strconv.ParseInt(s.CurrentUser().Id, 10, 64)
 	root := strings.TrimSuffix(exp.ArtifactLocation, "/")
