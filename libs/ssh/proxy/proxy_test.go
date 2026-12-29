@@ -387,8 +387,7 @@ func TestResumeAfterHandoverDrop(t *testing.T) {
 			for range 2 {
 				select {
 				case err := <-done:
-					// Cancellation closes the source to unblock the sending loop.
-					if err != nil && !errors.Is(err, io.ErrClosedPipe) {
+					if err != nil {
 						assert.ErrorIs(t, err, context.Canceled)
 					}
 				case <-time.After(time.Second):

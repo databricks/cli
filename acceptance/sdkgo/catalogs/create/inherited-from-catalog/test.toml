@@ -1,0 +1,17 @@
+# CATALOG stands for a type that the classic enum of inherited_from_type lists. UC, like
+# the test server, sends METASTORE for a new catalog, so a stub answers with CATALOG.
+[[Server]]
+Pattern = "POST /api/2.1/unity-catalog/catalogs"
+Response.Body = '''
+{
+  "name": "mycatalog",
+  "full_name": "mycatalog",
+  "catalog_type": "MANAGED_CATALOG",
+  "owner": "someone@example.com",
+  "effective_predictive_optimization_flag": {
+    "value": "DISABLE",
+    "inherited_from_type": "CATALOG",
+    "inherited_from_name": "parent"
+  }
+}
+'''

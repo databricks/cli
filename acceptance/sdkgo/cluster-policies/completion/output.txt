@@ -1,7 +1,7 @@
 
 === the group completes its commands and its flag names
 
->>> [CLI] __complete cluster-policies 
+>>> [CLI] __complete cluster-policies ""
 create	Create a new policy.
 delete	Delete a cluster policy.
 edit	Update a cluster policy.
@@ -25,39 +25,39 @@ Completion ended with directive: ShellCompDirectiveNoFileComp
 
 === each command completes no argument
 
->>> [CLI] __complete cluster-policies create 
+>>> [CLI] __complete cluster-policies create ""
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete cluster-policies delete 
+>>> [CLI] __complete cluster-policies delete ""
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete cluster-policies edit 
+>>> [CLI] __complete cluster-policies edit ""
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete cluster-policies get 
+>>> [CLI] __complete cluster-policies get ""
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete cluster-policies get-permission-levels 
+>>> [CLI] __complete cluster-policies get-permission-levels ""
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete cluster-policies get-permissions 
+>>> [CLI] __complete cluster-policies get-permissions ""
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete cluster-policies list 
+>>> [CLI] __complete cluster-policies list ""
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete cluster-policies set-permissions 
+>>> [CLI] __complete cluster-policies set-permissions ""
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete cluster-policies update-permissions 
+>>> [CLI] __complete cluster-policies update-permissions ""
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 

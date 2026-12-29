@@ -1,0 +1,91 @@
+
+>>> [CLI] recipients update buyer --new-name partner
+{
+  "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+  "authentication_type": "TOKEN",
+  "comment": "Sales team",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "id": "[UUID][1]",
+  "metastore_id": "[UUID][2]",
+  "name": "partner",
+  "owner": "[USERNAME]",
+  "tokens": [
+    {
+      "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "id": "[UUID][3]",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  ],
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] recipients update partner --json '{
+  "comment": "Regional sales",
+  "ip_access_list": {"allowed_ip_addresses": ["192.0.2.0/24"]}
+}'
+{
+  "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+  "authentication_type": "TOKEN",
+  "comment": "Regional sales",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "id": "[UUID][1]",
+  "ip_access_list": {
+    "allowed_ip_addresses": [
+      "192.0.2.0/24"
+    ]
+  },
+  "metastore_id": "[UUID][2]",
+  "name": "partner",
+  "owner": "[USERNAME]",
+  "tokens": [
+    {
+      "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "id": "[UUID][3]",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  ],
+  "updated_at": [UNIX_TIME_MILLIS][2],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] recipients update buyer --comment "Old name"
+Error: Recipient 'buyer' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/recipients
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/recipients/buyer",
+  "body": {
+    "new_name": "partner"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/recipients/partner",
+  "body": {
+    "comment": "Regional sales",
+    "ip_access_list": {
+      "allowed_ip_addresses": [
+        "192.0.2.0/24"
+      ]
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/recipients/buyer",
+  "body": {
+    "comment": "Old name"
+  }
+}

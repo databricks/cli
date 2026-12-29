@@ -334,6 +334,7 @@ func newCreateVersion() *cobra.Command {
 	cmd.Flags().StringVar(&createVersionReq.Version.Name, "name", createVersionReq.Version.Name, `Resource name of the version.`)
 	// TODO: array: operations
 	cmd.Flags().StringVar(&createVersionReq.Version.PreviousVersionId, "previous-version-id", createVersionReq.Version.PreviousVersionId, `The version_id this version was created on top of — the deployment's most recent version at creation time.`)
+	// TODO: complex arg: source
 	cmd.Flags().StringVar(&createVersionReq.Version.TargetName, "target-name", createVersionReq.Version.TargetName, `Target name of the deployment, captured at the time of this version.`)
 	// TODO: complex arg: workspace_info
 

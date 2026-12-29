@@ -10,7 +10,7 @@ old file
 print("old notebook")
 
 
->>> [CLI] workspace import-dir ./import_dir /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep
+>>> [CLI] workspace import-dir ./import_dir "/Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep"
 Importing files from ./import_dir
 a/b/c/file-b -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/a/b/c/file-b
 file-a -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/file-a (skipped; already exists)

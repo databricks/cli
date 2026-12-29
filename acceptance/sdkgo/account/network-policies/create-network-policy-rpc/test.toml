@@ -1,0 +1,15 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/network-policies"
+Response.Body = '''
+{
+  "network_policy_id": "policy-1",
+  "account_id": "abc-123",
+  "egress": {
+    "network_access": {
+      "restriction_mode": "RESTRICTED_ACCESS",
+      "allowed_internet_destinations": [{"destination": "example.test", "internet_destination_type": "DNS_NAME"}],
+      "policy_enforcement": {"enforcement_mode": "DRY_RUN", "dry_run_mode_product_filter": ["DBSQL"]}
+    }
+  }
+}
+'''

@@ -1,0 +1,13 @@
+[[Server]]
+Pattern = "DELETE /api/2.0/accounts/abc-123/vpc-endpoints/vpce-1"
+Response.Body = '''
+{
+  "vpc_endpoint_id": "vpce-1",
+  "vpc_endpoint_name": "vpce",
+  "aws_vpc_endpoint_id": "vpce-0123456789abcdef0",
+  "account_id": "abc-123",
+  "region": "us-west-2",
+  "state": "available",
+  "use_case": "dataplane-relay-access"
+}
+'''

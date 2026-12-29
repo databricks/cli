@@ -1,0 +1,19 @@
+
+>>> musterr [CLI] bundle validate
+Error: cycle detected: resources.secret_scopes.s.permissions refers to resources.secret_scopes.s via ${resources.secret_scopes.s.name} which refers to resources.secret_scopes.s.permissions via depends_on
+  at resources.secret_scopes.s.permissions
+  in databricks.yml:10:9
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> musterr [CLI] bundle deploy
+Error: cycle detected: resources.secret_scopes.s.permissions refers to resources.secret_scopes.s via ${resources.secret_scopes.s.name} which refers to resources.secret_scopes.s.permissions via depends_on
+  at resources.secret_scopes.s.permissions
+  in databricks.yml:10:9
+

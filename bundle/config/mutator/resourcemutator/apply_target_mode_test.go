@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -211,6 +212,19 @@ func mockBundle(mode config.Mode) *bundle.Bundle {
 					"genieagent1": {
 						GenieAgentConfig: resources.GenieAgentConfig{
 							DisplayName: "genieagent1",
+						},
+					},
+				},
+				ZeroOpsAgents: map[string]*resources.ZeroOpsAgent{
+					"zeroopsagent1": {
+						ZeroOpsAgent: zeroops.ZeroOpsAgent{
+							DisplayName: "zeroopsagent1",
+						},
+					},
+					"zeroopsagent2": {
+						ZeroOpsAgent: zeroops.ZeroOpsAgent{
+							DisplayName: "zeroopsagent2",
+							PauseStatus: zeroops.ZeroOpsAgentPauseStatusUnpaused,
 						},
 					},
 				},
@@ -468,6 +482,14 @@ func TestProcessTargetModeDevelopment(t *testing.T) {
 	// Genie Agents
 	assert.Equal(t, "[dev lennart] genieagent1", b.Config.Resources.GenieAgents["genieagent1"].DisplayName)
 
+	// ZeroOps Agent 1: no pause status set - should be paused
+	assert.Equal(t, "[dev lennart] zeroopsagent1", b.Config.Resources.ZeroOpsAgents["zeroopsagent1"].DisplayName)
+	assert.Equal(t, zeroops.ZeroOpsAgentPauseStatusPaused, b.Config.Resources.ZeroOpsAgents["zeroopsagent1"].PauseStatus)
+
+	// ZeroOps Agent 2: explicitly unpaused - should remain unpaused
+	assert.Equal(t, "[dev lennart] zeroopsagent2", b.Config.Resources.ZeroOpsAgents["zeroopsagent2"].DisplayName)
+	assert.Equal(t, zeroops.ZeroOpsAgentPauseStatusUnpaused, b.Config.Resources.ZeroOpsAgents["zeroopsagent2"].PauseStatus)
+
 	// Alert 1: has schedule without pause status set - should be paused
 	assert.Equal(t, "[dev lennart] alert1", b.Config.Resources.Alerts["alert1"].DisplayName)
 	assert.Equal(t, sql.SchedulePauseStatusPaused, b.Config.Resources.Alerts["alert1"].Schedule.PauseStatus)
@@ -597,6 +619,7 @@ func TestAppropriateResourcesAreRenamed(t *testing.T) {
 		"PostgresCatalogs",
 		"PostgresDatabases",
 		"PostgresSyncedTables",
+		"ZeroOpsAgents",
 	}
 
 	diags := bundle.ApplySeq(t.Context(), b, ApplyTargetMode(), ApplyPresets())

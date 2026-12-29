@@ -1,0 +1,1 @@
+Badness = "Two apps with git_source and no source_code_path fail validation as duplicates of the empty source path, although the empty path names no location. Expected validate to accept them, since the empty path is not a shared source."

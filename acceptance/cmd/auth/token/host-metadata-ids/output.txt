@@ -12,13 +12,13 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text --account-id acc-999
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
->>> musterr [CLI] auth token --host [DATABRICKS_URL]/?o=1002 -o text
+>>> musterr [CLI] auth token --host "[DATABRICKS_URL]/?o=1002" -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
->>> musterr [CLI] auth token --host [DATABRICKS_URL]/?o=1002/ -o text
+>>> musterr [CLI] auth token --host "[DATABRICKS_URL]/?o=1002/" -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
->>> musterr [CLI] auth token --host [DATABRICKS_URL]/?a=acc-999 -o text
+>>> musterr [CLI] auth token --host "[DATABRICKS_URL]/?a=acc-999" -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
 >>> DATABRICKS_WORKSPACE_ID=1002 musterr [CLI] auth token --host [DATABRICKS_URL] -o text
@@ -29,7 +29,7 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 
 === IDs equal to the host's: the profile without IDs
 
->>> [CLI] auth token --host [DATABRICKS_URL]/?o=1001 -o text
+>>> [CLI] auth token --host "[DATABRICKS_URL]/?o=1001" -o text
 legacy-token
 
 >>> DATABRICKS_ACCOUNT_ID=acc-123 [CLI] auth token --host [DATABRICKS_URL] -o text

@@ -76,11 +76,6 @@ func (d *PostgresDatabase) GetName() string {
 	return d.ID
 }
 
-func (d *PostgresDatabase) GetURL() (string, bool) {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
-	return "", false
-}
-
+// UID-backed URLs are set by the InitializeURLs mutator.
 func (d *PostgresDatabase) InitializeURL(_ url.URL) {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
 }

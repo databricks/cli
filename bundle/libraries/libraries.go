@@ -62,7 +62,7 @@ func FindTasksWithLocalLibrariesByJob(b *bundle.Bundle) map[string][]jobs.Task {
 	for k, jobTasks := range tasks {
 		for i := range jobTasks {
 			task := jobTasks[i]
-			if isTaskWithLocalLibraries(task) {
+			if IsTaskWithLocalLibraries(task) {
 				result[k] = append(result[k], task)
 			}
 		}
@@ -75,7 +75,7 @@ func FindTasksWithLocalLibrariesByJob(b *bundle.Bundle) map[string][]jobs.Task {
 	return result
 }
 
-func isTaskWithLocalLibraries(task jobs.Task) bool {
+func IsTaskWithLocalLibraries(task jobs.Task) bool {
 	for _, l := range task.Libraries {
 		p, err := libraryPath(&l)
 		// If there's an error, skip the library because it's not of supported type

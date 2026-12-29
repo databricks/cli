@@ -226,13 +226,17 @@ func NormalizeAndInitializeResources(
 	addedResources ResourceKeySet,
 ) {
 	applyToSelectedResources(ctx, b, addedResources, func() {
-		applyNormalizeMutators(ctx, b)
-		if logdiag.HasError(ctx) {
-			return
-		}
-
-		applyInitializeMutators(ctx, b)
+		normalizeAndInitialize(ctx, b)
 	})
+}
+
+func normalizeAndInitialize(ctx context.Context, b *bundle.Bundle) {
+	applyNormalizeMutators(ctx, b)
+	if logdiag.HasError(ctx) {
+		return
+	}
+
+	applyInitializeMutators(ctx, b)
 }
 
 // NormalizeResources normalizes resources specified resources,
@@ -270,6 +274,17 @@ func applyToSelectedResources(
 		return
 	}
 
+	applyToResources(ctx, b, resourceKeys, apply)
+}
+
+// applyToResources is applyToSelectedResources without the early return for an
+// empty selection: apply still runs, and only its changes to resources are kept.
+func applyToResources(
+	ctx context.Context,
+	b *bundle.Bundle,
+	resourceKeys ResourceKeySet,
+	apply func(),
+) {
 	var snapshot dyn.Value
 
 	err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {

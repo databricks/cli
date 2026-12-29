@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | nostamp | jq .artifacts
 {
   "my_prebuilt_whl": {
     "dynamic_version": true,
@@ -34,7 +34,7 @@ prebuilt/other_test_code-0.0.1-py3-none-any.whl
 
 === Verify contents of the zip file
 
->>> find.py --expect 1 .databricks/.*my_test_code.*whl
+>>> find.py --expect 1 '.databricks/.*my_test_code.*whl' | xargs ziplist.py
 src/__init__.py
 src/__main__.py
 my_test_code-0.0.1+[UNIX_TIME_NANOS][1].dist-info/METADATA
@@ -45,14 +45,14 @@ my_test_code-0.0.1+[UNIX_TIME_NANOS][1].dist-info/RECORD
 
 === Expecting 2 patched wheels in libraries section in /jobs/create
 
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.tasks [OUTPUT_DIR]/out.requests.txt
+>>> jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.tasks' "[OUTPUT_DIR]/out.requests.txt" | gron.py | grep -w libraries
 json[1].for_each_task.task.libraries[0].whl = "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl";
 json[1].libraries[0].whl = "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl";
 json[1].libraries[1].whl = "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/other_test_code-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl";
 
 === Expecting 2 patched wheels to be uploaded
 
->>> jq .path
+>>> jq .path < "[OUTPUT_DIR]/out.requests.txt" | grep import | grep whl | sort
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl"
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/other_test_code-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl"
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/my_test_code/dist/my_test_code-0.0.1-py3-none-any.whl"
@@ -62,7 +62,7 @@ json[1].libraries[1].whl = "/Workspace/Users/[USERNAME]/.bundle/test-bundle/defa
 
 === Verify contents, it should now have new_module.py
 
->>> find.py --expect 1 .databricks/.*my_test_code.*whl
+>>> find.py --expect 1 '.databricks/.*my_test_code.*whl' | xargs ziplist.py
 src/__init__.py
 src/__main__.py
 src/new_module.py
@@ -74,14 +74,14 @@ my_test_code-0.0.1+[UNIX_TIME_NANOS][2].dist-info/RECORD
 
 === Expecting 2 patched wheels in libraries section in /jobs/reset
 
->>> jq -s .[] | select(.path=="/api/2.2/jobs/reset") | .body.new_settings.tasks [OUTPUT_DIR]/out.requests.txt
+>>> jq -s '.[] | select(.path=="/api/2.2/jobs/reset") | .body.new_settings.tasks' "[OUTPUT_DIR]/out.requests.txt" | gron.py | grep -w libraries
 json[1].for_each_task.task.libraries[0].whl = "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][2]-py3-none-any.whl";
 json[1].libraries[0].whl = "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][2]-py3-none-any.whl";
 json[1].libraries[1].whl = "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/other_test_code-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl";
 
 === Expecting 2 pached wheels to be uploaded (Bad: it is currently uploaded twice)
 
->>> jq .path
+>>> jq .path < "[OUTPUT_DIR]/out.requests.txt" | grep import | grep whl | sort
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][2]-py3-none-any.whl"
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/other_test_code-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl"
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/my_test_code/dist/my_test_code-0.0.1-py3-none-any.whl"

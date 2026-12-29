@@ -23,6 +23,11 @@
   }
 ]
 
+=== A missing listing
+
+>>> musterr [CLI] consumer-fulfillments get [MISSING_ID]
+Error: Listing [MISSING_ID] not found
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-consumer
@@ -44,4 +49,8 @@
     "page_size": "1",
     "page_token": "1"
   }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/content"
 }

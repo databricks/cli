@@ -1,0 +1,11 @@
+bundle:
+  name: test-zero-ops-agent-$UNIQUE_NAME
+
+include: [resources/agent.yml]
+
+resources:
+  jobs:
+    etl:
+      name: test-zero-ops-agent-job-$UNIQUE_NAME
+    backup:
+      name: test-zero-ops-agent-backup-$UNIQUE_NAME

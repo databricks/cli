@@ -6,8 +6,9 @@ package provider_providers
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"marketplaces/v1.CreateProviderRequest": {Fields: map[string]*sdkgo.Field{
@@ -30,7 +31,6 @@ var climodMapping = sdkgo.Mapping{
 			"term_of_service_link":     {Go: "TermOfServiceLink", Pointer: true, Type: "string"},
 		}},
 		"marketplaces/v1.UpdateProviderRequest": {Fields: map[string]*sdkgo.Field{
-			"id":       {Go: "Id", Pointer: true, Type: "string"},
 			"provider": {Go: "Provider", Pointer: true, Type: "object", Ref: "marketplaces/v1.ProviderInfo"},
 		}},
 	},

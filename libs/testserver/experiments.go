@@ -1,9 +1,11 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -48,7 +50,7 @@ func (s *FakeWorkspace) ExperimentCreate(req Request) Response {
 		},
 	}
 
-	experimentId := strconv.FormatInt(nextID(), 10)
+	experimentId := strconv.FormatInt(s.nextID(), 10)
 
 	if experiment.ArtifactLocation == "" {
 		experiment.ArtifactLocation = "dbfs:/databricks/mlflow-tracking/" + experimentId
@@ -63,6 +65,11 @@ func (s *FakeWorkspace) ExperimentCreate(req Request) Response {
 	}
 	// Remove /Workspace prefix
 	experimentName = strings.TrimPrefix(experimentName, "/Workspace")
+
+	if existing := s.experimentByName(experimentName); existing != nil &&
+		existing.LifecycleStage == "active" {
+		return apiError(409, "RESOURCE_ALREADY_EXISTS", "Experiment already exists.")
+	}
 
 	// Create the experiment
 	exp := ml.Experiment{
@@ -97,8 +104,8 @@ func (s *FakeWorkspace) ExperimentUpdate(req Request) Response {
 		}
 	}
 
-	experiment, exists := s.Experiments[updateReq.ExperimentId]
-	if !exists {
+	experiment := s.activeExperiment(updateReq.ExperimentId)
+	if experiment == nil {
 		return Response{
 			StatusCode: http.StatusNotFound,
 			Body:       map[string]string{"message": fmt.Sprintf("Experiment %s not found", updateReq.ExperimentId)},
@@ -107,30 +114,254 @@ func (s *FakeWorkspace) ExperimentUpdate(req Request) Response {
 
 	// Update the experiment
 	if updateReq.NewName != "" {
-		experiment.Experiment.Name = updateReq.NewName
+		if existing := s.experimentByName(updateReq.NewName); existing != nil &&
+			existing != experiment && existing.LifecycleStage == "active" {
+			return apiError(409, "RESOURCE_ALREADY_EXISTS", "Experiment already exists.")
+		}
+		experiment.Name = updateReq.NewName
 
 		// The server modifies the value of the tag as well. Mimic that behavior
 		// in the test server as well.
-		for i := range experiment.Experiment.Tags {
-			if experiment.Experiment.Tags[i].Key == "mlflow.experiment.sourceName" {
-				experiment.Experiment.Tags[i].Value = updateReq.NewName
+		for i := range experiment.Tags {
+			if experiment.Tags[i].Key == "mlflow.experiment.sourceName" {
+				experiment.Tags[i].Value = updateReq.NewName
 			}
 		}
 	}
 
-	s.Experiments[updateReq.ExperimentId] = experiment
-
 	return Response{}
 }
 
-func (s *FakeWorkspace) ExperimentDelete(req Request) Response {
-	var deleteReq ml.DeleteExperiment
-	if err := json.Unmarshal(req.Body, &deleteReq); err != nil {
-		return Response{
-			Body:       fmt.Sprintf("request parsing error: %s", err),
-			StatusCode: http.StatusBadRequest,
+const mlflowPath = "/api/2.0/mlflow/"
+
+// Encode while locked because responses share pointers and slices with later writes.
+func mlflowHandler(handle func(Request) Response) HandlerFunc {
+	return func(req Request) any {
+		defer req.Workspace.LockUnlock()()
+		resp := handle(req)
+		if resp.Body != nil {
+			data, err := json.Marshal(resp.Body)
+			if err != nil {
+				return apiError(500, "INTERNAL_ERROR", err.Error())
+			}
+			resp.Body = data
+			resp.Headers = getJsonHeaders()
+		}
+		return resp
+	}
+}
+
+func mlflowJSON[T any](handle func(Request, T) Response) HandlerFunc {
+	return mlflowHandler(func(req Request) Response {
+		var body T
+		if err := json.Unmarshal(req.Body, &body); err != nil {
+			return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		}
+		return handle(req, body)
+	})
+}
+
+func mlflowNotFound(kind, id string) Response {
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST", kind+" "+id+" not found.")
+}
+
+func addExperimentHandlers(server *Server) {
+	const base = mlflowPath + "experiments/"
+	server.Handle("POST", base+"create", func(req Request) any {
+		return req.Workspace.ExperimentCreate(req)
+	})
+	server.Handle("POST", base+"update", func(req Request) any {
+		return req.Workspace.ExperimentUpdate(req)
+	})
+	server.Handle("GET", base+"get", mlflowHandler(func(req Request) Response {
+		id := req.URL.Query().Get("experiment_id")
+		if id == "" {
+			return apiError(400, "INVALID_PARAMETER_VALUE", "experiment_id is required")
+		}
+		// The service returns deleted experiments. The fake deliberately returns
+		// 404 to preserve the deletion contract in bundle/direct/dresources.TestAll.
+		exp := req.Workspace.activeExperiment(id)
+		if exp == nil {
+			return mlflowNotFound("Experiment", id)
+		}
+		return Response{Body: ml.GetExperimentResponse{Experiment: exp}}
+	}))
+	server.Handle("GET", base+"get-by-name", mlflowHandler(func(req Request) Response {
+		name := req.URL.Query().Get("experiment_name")
+		exp := req.Workspace.experimentByName(name)
+		if exp == nil {
+			return mlflowNotFound("Experiment", name)
+		}
+		return Response{Body: ml.GetExperimentByNameResponse{Experiment: exp}}
+	}))
+	server.Handle("POST", base+"delete", mlflowJSON(deleteExperiment))
+	server.Handle("POST", base+"restore", mlflowJSON(restoreExperiment))
+	server.Handle("POST", base+"set-experiment-tag", mlflowJSON(setExperimentTag))
+	server.Handle("GET", base+"list", mlflowHandler(listExperiments))
+	server.Handle("POST", base+"search", mlflowJSON(searchExperiments))
+}
+
+func (s *FakeWorkspace) activeExperiment(id string) *ml.Experiment {
+	exp := s.Experiments[id].Experiment
+	if exp == nil || exp.LifecycleStage != "active" {
+		return nil
+	}
+	return exp
+}
+
+func (s *FakeWorkspace) experimentByName(name string) *ml.Experiment {
+	var deleted *ml.Experiment
+	for _, entry := range s.Experiments {
+		exp := entry.Experiment
+		if exp.Name == name {
+			if exp.LifecycleStage == "active" {
+				return exp
+			}
+			if deleted == nil || exp.ExperimentId > deleted.ExperimentId {
+				deleted = exp
+			}
 		}
 	}
+	return deleted
+}
 
-	return MapDelete(s, s.Experiments, deleteReq.ExperimentId)
+func deleteExperiment(req Request, body ml.DeleteExperiment) Response {
+	return req.Workspace.setExperimentStage(body.ExperimentId, "deleted")
+}
+
+func restoreExperiment(req Request, body ml.RestoreExperiment) Response {
+	return req.Workspace.setExperimentStage(body.ExperimentId, "active")
+}
+
+func (s *FakeWorkspace) setExperimentStage(id, stage string) Response {
+	exp := s.Experiments[id].Experiment
+	if exp == nil {
+		return mlflowNotFound("Experiment", id)
+	}
+	if exp.LifecycleStage == stage {
+		return Response{}
+	}
+	if stage == "active" && s.experimentByName(exp.Name).LifecycleStage == "active" {
+		return apiError(409, "RESOURCE_ALREADY_EXISTS", "Experiment already exists.")
+	}
+	exp.LifecycleStage = stage
+	// One time for all runs: taking it per run would hand times out in map order.
+	now := s.nowMilli()
+	for _, run := range s.mlflowRuns {
+		if run.Info.ExperimentId == id {
+			run.setStage(stage, now)
+		}
+	}
+	return Response{}
+}
+
+func setExperimentTag(req Request, tag ml.SetExperimentTag) Response {
+	exp := req.Workspace.activeExperiment(tag.ExperimentId)
+	if exp == nil {
+		return mlflowNotFound("Experiment", tag.ExperimentId)
+	}
+	exp.Tags = setMLflowTag(exp.Tags, ml.ExperimentTag{Key: tag.Key, Value: tag.Value})
+	return Response{}
+}
+
+type mlflowTag interface {
+	ml.RunTag | ml.ExperimentTag | ml.LoggedModelTag
+}
+
+func setMLflowTag[T mlflowTag](tags []T, tag T) []T {
+	for i, old := range tags {
+		if ml.RunTag(old).Key == ml.RunTag(tag).Key {
+			tags[i] = tag
+			return tags
+		}
+	}
+	return append(tags, tag)
+}
+
+func deleteMLflowTag[T mlflowTag](tags *[]T, key string) Response {
+	for i, old := range *tags {
+		if ml.RunTag(old).Key == key {
+			*tags = slices.Delete(*tags, i, i+1)
+			return Response{}
+		}
+	}
+	return mlflowNotFound("Tag", key)
+}
+
+// Repeating a parameter is idempotent only when the value is unchanged.
+func addMLflowParams[T ml.Param | ml.LoggedModelParameter](
+	params *[]T, values []T,
+) Response {
+	for _, value := range values {
+		param := ml.Param(value)
+		i := slices.IndexFunc(*params, func(old T) bool {
+			return ml.Param(old).Key == param.Key
+		})
+		if i < 0 {
+			*params = append(*params, value)
+		} else if ml.Param((*params)[i]).Value != param.Value {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"Cannot change the value of parameter "+param.Key+".")
+		}
+	}
+	return Response{}
+}
+
+func matchesMLflowView(stage string, view ml.ViewType) bool {
+	switch view {
+	case ml.ViewTypeAll:
+		return true
+	case ml.ViewTypeDeletedOnly:
+		return stage == "deleted"
+	default:
+		return stage == "active"
+	}
+}
+
+func listExperiments(req Request) Response {
+	q := req.URL.Query()
+	size, _ := strconv.Atoi(q.Get("max_results"))
+	return searchExperiments(req, ml.SearchExperiments{
+		ViewType:   ml.ViewType(q.Get("view_type")),
+		MaxResults: int64(size),
+		PageToken:  q.Get("page_token"),
+	})
+}
+
+func searchExperiments(req Request, body ml.SearchExperiments) Response {
+	if len(body.OrderBy) > 0 {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Custom experiment ordering is unsupported by the test server.")
+	}
+	var name string
+	if body.Filter != "" {
+		field, value, ok := strings.Cut(body.Filter, "=")
+		value = strings.TrimSpace(value)
+		if !ok || strings.TrimSpace(field) != "name" || len(value) < 2 ||
+			value[0] != '\'' || value[len(value)-1] != '\'' {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"Only name equality is supported by the test server.")
+		}
+		name = strings.ReplaceAll(value[1:len(value)-1], "''", "'")
+	}
+	var items []ml.Experiment
+	for _, entry := range req.Workspace.Experiments {
+		exp := entry.Experiment
+		if matchesMLflowView(exp.LifecycleStage, body.ViewType) &&
+			(body.Filter == "" || exp.Name == name) {
+			items = append(items, *exp)
+		}
+	}
+	// The fake assigns increasing IDs in creation order.
+	slices.SortFunc(items, func(a, b ml.Experiment) int {
+		return cmp.Compare(b.ExperimentId, a.ExperimentId)
+	})
+	size := cmp.Or(int(body.MaxResults), 1000)
+	page, token, invalid := pageFromToken(items, size, body.PageToken)
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: ml.SearchExperimentsResponse{
+		Experiments: page, NextPageToken: token,
+	}}
 }

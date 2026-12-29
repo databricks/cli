@@ -6,8 +6,9 @@ package provider_personalization_requests
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"marketplaces/v1.ShareInfo": {Fields: map[string]*sdkgo.Field{
@@ -15,11 +16,9 @@ var climodMapping = sdkgo.Mapping{
 			"type": {Go: "Type", Type: "string", Enum: "marketplaces/v1.ListingShareType"},
 		}},
 		"marketplaces/v1.UpdatePersonalizationRequestStatusRequest": {Fields: map[string]*sdkgo.Field{
-			"listing_id": {Go: "ListingId", Pointer: true, Type: "string"},
-			"reason":     {Go: "Reason", Pointer: true, Type: "string"},
-			"request_id": {Go: "RequestId", Pointer: true, Type: "string"},
-			"share":      {Go: "Share", Pointer: true, Type: "object", Ref: "marketplaces/v1.ShareInfo"},
-			"status":     {Go: "Status", Type: "string", Enum: "marketplaces/v1.PersonalizationRequestStatus"},
+			"reason": {Go: "Reason", Pointer: true, Type: "string"},
+			"share":  {Go: "Share", Pointer: true, Type: "object", Ref: "marketplaces/v1.ShareInfo"},
+			"status": {Go: "Status", Type: "string", Enum: "marketplaces/v1.PersonalizationRequestStatus"},
 		}},
 	},
 	Enums: map[string]*sdkgo.Enum{

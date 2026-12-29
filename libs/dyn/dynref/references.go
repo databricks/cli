@@ -1,5 +1,9 @@
 // Package dynref reports which paths of a [dyn.Value] were written with a
 // ${...} reference, after the references have been resolved.
+//
+// Deprecated: do not import libs/dyn or its subpackages in new code. Keep data in
+// typed Go structs and use libs/structs (structpath, structaccess, structwalk,
+// structdiff) for paths and generic access. See .agents/rules/libs-dyn.md.
 package dynref
 
 import (

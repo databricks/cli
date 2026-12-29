@@ -1,0 +1,11 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+# consumer still references producer, and also keep, which the selection leaves out. The plan
+# reports the reference to the deleted producer, not an internal error about keep.
+grep -v REMOVE_PRODUCER databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace musterr $CLI bundle plan --select jobs.producer

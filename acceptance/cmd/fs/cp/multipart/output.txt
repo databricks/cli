@@ -20,7 +20,7 @@ big.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin
 
 === A failed upload is aborted, and no file is left
 
->>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin
+>>> musterr [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin
 Error: Fault injected by test.
 
 >>> print_requests.py //api/2.0/fs/files --oneline
@@ -29,7 +29,7 @@ Error: Fault injected by test.
 {"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin", "q": {"action": "complete-upload", "session_token": "session-2", "upload_type": "multipart"}, "body": {"parts": [{"part_number": 1, "etag": "\"a681ab31942888eed5c7e20c7b3cdc19\""}, {"part_number": 2, "etag": "\"3d0a310ba6e1329db0d7ad3d11741b98\""}, {"part_number": 3, "etag": "\"3b63dfcca692529f300d7dc1126b7fc1\""}, {"part_number": 4, "etag": "\"1a47062ecd2c578d60f2fbaa476d9976\""}]}}
 {"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin", "q": {"action": "abort-upload", "session_token": "session-2", "upload_type": "multipart"}}
 
->>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin
+>>> musterr [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin
 Error: file does not exist: /Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin
 
 === A large file onto an existing file is skipped without --overwrite
@@ -129,7 +129,7 @@ small file
 
 === A directory of large and small files is uploaded whole
 
->>> [CLI] fs cp -r tree dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/tree
+>>> [CLI] fs cp -r tree dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/tree | sort_lines.py
 tree/big1.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/tree/big1.bin
 tree/big2.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/tree/big2.bin
 tree/big3.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/tree/big3.bin

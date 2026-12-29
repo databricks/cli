@@ -54,7 +54,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml test-schema1- test-schema1-renamed-
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy "$@"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated schemas.schema1
 Files: 1 uploaded, 0 deleted
@@ -72,9 +72,9 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 === After the rename, an update, an update that changes the ID and a recreate of the volume and the model all reach them at their new paths
 
->>> update_file.py databricks.yml comment: c1 comment: c2
+>>> update_file.py databricks.yml "comment: c1" "comment: c2"
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy "$@"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated registered_models.model1
 Updated volumes.volume1
@@ -100,11 +100,11 @@ Resources: 0 created, 2 changed, 0 deleted, 2 unchanged
   }
 }
 
->>> update_file.py databricks.yml name: myvolume name: myvolume2
+>>> update_file.py databricks.yml "name: myvolume" "name: myvolume2"
 
->>> update_file.py databricks.yml name: mymodel name: mymodel2
+>>> update_file.py databricks.yml "name: mymodel" "name: mymodel2"
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy "$@"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated registered_models.model1
 Updated volumes.volume1
@@ -133,7 +133,7 @@ Resources: 0 created, 2 changed, 0 deleted, 2 unchanged
 
 >>> update_file.py databricks.yml schemas.schema1.name schemas.schema2.name
 
->>> [CLI] bundle deploy --auto-approve
+>>> [CLI] bundle deploy "--auto-approve"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following volumes.
@@ -181,7 +181,7 @@ Resources: 2 created, 0 changed, 2 deleted, 2 unchanged
 
 >>> update_file.py databricks.yml test-schema2- test-schema2-renamed-
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy "$@"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated schemas.schema2
 Files: 1 uploaded, 0 deleted
@@ -199,9 +199,9 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 === An update, an update that changes the ID and a recreate work again, moving the volume and the model back to the first schema
 
->>> update_file.py databricks.yml comment: c2 comment: c3
+>>> update_file.py databricks.yml "comment: c2" "comment: c3"
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy "$@"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated registered_models.model1
 Updated volumes.volume1
@@ -227,11 +227,11 @@ Resources: 0 created, 2 changed, 0 deleted, 2 unchanged
   }
 }
 
->>> update_file.py databricks.yml name: myvolume2 name: myvolume
+>>> update_file.py databricks.yml "name: myvolume2" "name: myvolume"
 
->>> update_file.py databricks.yml name: mymodel2 name: mymodel
+>>> update_file.py databricks.yml "name: mymodel2" "name: mymodel"
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy "$@"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated registered_models.model1
 Updated volumes.volume1
@@ -260,7 +260,7 @@ Resources: 0 created, 2 changed, 0 deleted, 2 unchanged
 
 >>> update_file.py databricks.yml schemas.schema2.name schemas.schema1.name
 
->>> [CLI] bundle deploy --auto-approve
+>>> [CLI] bundle deploy "--auto-approve"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following volumes.
@@ -308,7 +308,7 @@ Resources: 2 created, 0 changed, 2 deleted, 2 unchanged
 
 >>> update_file.py databricks.yml test-schema1-renamed- test-schema1-
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy "$@"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated schemas.schema1
 Files: 1 uploaded, 0 deleted
@@ -326,7 +326,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 === The state tracks the current paths and the plan is a no-op
 
->>> [CLI] bundle summary --output json
+>>> [CLI] bundle summary --output json | jq '.resources | map_values(map_values(.id))'
 {
   "registered_models": {
     "model1": "main.test-schema1-[UNIQUE_NAME].mymodel"
@@ -343,13 +343,13 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
->>> [CLI] volumes read main.test-schema1-[UNIQUE_NAME].myvolume
+>>> [CLI] volumes read "main.test-schema1-[UNIQUE_NAME].myvolume" | jq '{full_name, comment}'
 {
   "full_name": "main.test-schema1-[UNIQUE_NAME].myvolume",
   "comment": "c3"
 }
 
->>> [CLI] registered-models get main.test-schema1-[UNIQUE_NAME].mymodel
+>>> [CLI] registered-models get "main.test-schema1-[UNIQUE_NAME].mymodel" | jq '{full_name, comment}'
 {
   "full_name": "main.test-schema1-[UNIQUE_NAME].mymodel",
   "comment": "c3"

@@ -7,7 +7,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit a.py with an mtime newer than its upload and redeploy
 
->>> setmtime.py [TIMESTAMP] a.py
+>>> setmtime.py "[TIMESTAMP]" a.py
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...

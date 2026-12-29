@@ -103,7 +103,10 @@ Examples:
 				// ProcessBundleRet has already opened the direct state for reading.
 				deployBundle := &b.DeploymentBundle
 
-				plan, err := deployBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config)
+				// The payload reports a policy that cannot be read (skippedChanges), so the
+				// planner's warning about it would only repeat that on stderr.
+				deployBundle.SkipClusterPolicyWarnings = true
+				plan, err := deployBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config, nil)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					// Planning logs each resource's error and returns a generic one; report the first instead.
@@ -161,7 +164,7 @@ Examples:
 				// Counted after the selector filter, like the file and skip counters.
 				stats.CollectChangeStats(ctx, detected)
 
-				detected, policySkipped, err := configsync.FilterClusterPolicyValues(ctx, b, plan, detected)
+				detected, policySkipped, err := configsync.FilterClusterPolicyValues(ctx, b, plan, deployBundle.ClusterPolicies, detected)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)

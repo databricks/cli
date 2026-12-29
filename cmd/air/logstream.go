@@ -69,17 +69,19 @@ func normalizeStatusMessageParts(raw string) (string, string) {
 	if !ok || !strings.EqualFold(strings.TrimSpace(messageType), statusMessageType) {
 		return "", ""
 	}
+	// Split before stripping control characters: stripControl drops the line break too.
 	headline, details, _ := strings.Cut(payload, "\n")
 	headline = normalizeStatusHeadline(headline)
 	// Do not promote detail text to a status when its headline is missing.
 	if headline == "" {
 		return "", ""
 	}
-	return headline, strings.TrimSpace(details)
+	return headline, normalizeStatusDetails(details)
 }
 
 func normalizeStatusHeadline(payload string) string {
-	payload = strings.TrimSpace(payload)
+	// The text reaches a terminal: drop escape sequences and control characters.
+	payload = strings.TrimSpace(stripControl(payload))
 	payload = strings.TrimRight(payload, ".")
 	payload = strings.TrimSpace(payload)
 	if payload == "" {
@@ -89,6 +91,16 @@ func normalizeStatusHeadline(payload string) string {
 		return waitingForComputeStatus
 	}
 	return payload + "..."
+}
+
+// normalizeStatusDetails strips each detail line like the headline, since details reach a
+// terminal too. Only the line breaks between detail lines survive.
+func normalizeStatusDetails(details string) string {
+	lines := strings.Split(details, "\n")
+	for i, line := range lines {
+		lines[i] = stripControl(line)
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 func joinStatusMessage(headline, details, separator string) string {
@@ -655,19 +667,30 @@ func (st *bricklensStreamer) waitingSpinnerText() string {
 // Best-effort: any fetch failure logs at debug and returns empty strings.
 func (st *bricklensStreamer) serverStatusMessage() (string, string) {
 	run, err := st.w.Jobs.GetRun(st.ctx, jobs.GetRunRequest{RunId: st.req.runID})
-	if err != nil || len(run.Tasks) == 0 {
-		return "", ""
-	}
-	taskRunID := run.Tasks[len(run.Tasks)-1].RunId
-	out, err := st.w.Jobs.GetRunOutputByRunId(st.ctx, taskRunID)
 	if err != nil {
-		log.Debugf(st.ctx, "air logs: status_message fetch failed for run %d: %v", st.req.runID, err)
 		return "", ""
 	}
-	if out.AiRuntimeTaskOutput == nil {
-		return "", ""
+	headline, details, _ := runStatusMessageParts(st.ctx, st.w, run)
+	return headline, details
+}
+
+// runStatusMessage returns run's server-set STATUS message (normalized for display), or "" if it
+// has none. The message lives on the latest task run's output, so a retry's new task run is
+// picked up.
+func runStatusMessage(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) (string, error) {
+	headline, details, err := runStatusMessageParts(ctx, w, run)
+	return joinStatusMessage(headline, details, " "), err
+}
+
+// runStatusMessageParts is runStatusMessage with the headline and details kept apart, for
+// displays that give the details their own row.
+func runStatusMessageParts(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) (string, string, error) {
+	out, err := latestTaskOutput(ctx, w, run.Tasks)
+	if err != nil || out == nil {
+		return "", "", err
 	}
-	return normalizeStatusMessageParts(out.AiRuntimeTaskOutput.StatusMessage)
+	headline, details := normalizeStatusMessageParts(out.StatusMessage)
+	return headline, details, nil
 }
 
 // logWaitingStatus prints a waiting status as a plain stderr line, for terminals

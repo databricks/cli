@@ -1,0 +1,10 @@
+for id in fg-1 fg-2 fg-3; do
+  $CLI account disaster-recovery create-failover-group accounts/abc-123 $id --json '{"regions": ["us-east-1", "us-west-2"], "initial_primary_region": "us-east-1", "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}]}' > LOG.$id
+done
+rm -f "$OUT_REQUESTS"
+
+# A page size below the failover group count makes the command request the second page.
+trace $CLI account disaster-recovery list-failover-groups accounts/abc-123 --page-size 2
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

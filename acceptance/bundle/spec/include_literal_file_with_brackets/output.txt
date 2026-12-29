@@ -1,0 +1,29 @@
+
+=== include entry res[1].yml is not loaded
+
+>>> [CLI] bundle validate -o json | jq '.resources.jobs | keys'
+[
+  "root_job"
+]
+
+=== library nb[1].py resolves to nb1.py when that file exists
+
+>>> [CLI] bundle validate -o json | jq '.resources.pipelines.my_pipeline.libraries'
+[
+  {
+    "file": {
+      "path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/nb1.py"
+    }
+  }
+]
+
+=== library nb[1].py is kept when nb1.py does not exist
+
+>>> [CLI] bundle validate -o json | jq '.resources.pipelines.my_pipeline.libraries'
+[
+  {
+    "file": {
+      "path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/nb[1].py"
+    }
+  }
+]

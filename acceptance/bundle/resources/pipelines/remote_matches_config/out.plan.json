@@ -51,7 +51,7 @@
         "run_as": {
           "user_name": "changed@example.test"
         },
-        "run_as_user_name": "[USERNAME]",
+        "run_as_user_name": "changed@example.test",
         "serverless": true,
         "state": "IDLE",
         "storage": "dbfs:/pipelines/[MY_PIPELINE_ID]"

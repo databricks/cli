@@ -1245,16 +1245,49 @@ func TestNormalizeStatusMessage(t *testing.T) {
 		raw  string
 		want string
 	}{
-		{"STATUS: Waiting for GPU capacity.", "Waiting for GPU capacity..."},
-		{"STATUS:Waiting for GPU capacity", "Waiting for GPU capacity..."},
-		{"STATUS: Waiting for GPU compute capacity to become available", waitingForComputeStatus},
-		{"status: provisioning", "provisioning..."}, // type match is case-insensitive
-		{"STATUS: done...", "done..."},              // trailing dots collapse to one "..."
-		{"INFO: not a status", ""},                  // other type ignored
-		{"no type prefix", ""},
-		{"STATUS:", ""},    // empty payload
-		{"STATUS:   ", ""}, // whitespace-only payload
-		{"", ""},
+		{
+			raw:  "STATUS: Waiting for GPU capacity.",
+			want: "Waiting for GPU capacity...",
+		},
+		{
+			raw:  "STATUS:Waiting for GPU capacity",
+			want: "Waiting for GPU capacity...",
+		},
+		{
+			raw:  "STATUS: Waiting for GPU compute capacity to become available",
+			want: waitingForComputeStatus,
+		},
+		{
+			// The type match is case-insensitive.
+			raw:  "status: provisioning",
+			want: "provisioning...",
+		},
+		{
+			// Trailing dots collapse to one "...".
+			raw:  "STATUS: done...",
+			want: "done...",
+		},
+		{
+			// Another type is ignored.
+			raw: "INFO: not a status",
+		},
+		{
+			raw: "no type prefix",
+		},
+		{
+			// An empty payload.
+			raw: "STATUS:",
+		},
+		{
+			// A whitespace-only payload.
+			raw: "STATUS:   ",
+		},
+		{},
+		{
+			// Escape sequences and control characters are dropped.
+			raw:  "STATUS: \x1b[2JWaiting for GPU\x07 capacity",
+			want: "Waiting for GPU capacity...",
+		},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, normalizeStatusMessage(tt.raw), "raw=%q", tt.raw)
@@ -1355,10 +1388,22 @@ func TestNormalizeStatusMessageParts(t *testing.T) {
 			details:  "Queue position: 3.\n\nEstimated total wait: 3h 14m.",
 		},
 		{
-			name:     "CRLF inside details stays opaque",
+			name:     "CRLF inside details keeps only the line break",
 			raw:      "STATUS:Finding compute.\r\nQueue position: 3.\r\nEstimated total wait: 3h 14m.\r\n",
 			headline: "Finding compute...",
-			details:  "Queue position: 3.\r\nEstimated total wait: 3h 14m.",
+			details:  "Queue position: 3.\nEstimated total wait: 3h 14m.",
+		},
+		{
+			name:     "escape sequence in the headline keeps the split",
+			raw:      "STATUS:\x1b[2JFinding compute.\x07\nQueue position: 3.",
+			headline: "Finding compute...",
+			details:  "Queue position: 3.",
+		},
+		{
+			name:     "escape sequences and control characters in details are dropped",
+			raw:      "STATUS:Finding compute.\nQueue\x1b[2J position: 3.\x07\n\x1b]0;title\x07Estimated total wait: 3h 14m.",
+			headline: "Finding compute...",
+			details:  "Queue position: 3.\nEstimated total wait: 3h 14m.",
 		},
 		{
 			name:     "outer whitespace and punctuation",

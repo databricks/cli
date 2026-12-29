@@ -90,6 +90,9 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 		}
 	}
 
+	// A replaced element split between the top-level config and a target override is
+	// written to each block, all on the same originalPath, so it is counted once.
+	countedReplaces := map[string]bool{}
 	for i := range fieldChanges {
 		fc := &fieldChanges[i]
 
@@ -100,7 +103,12 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 			if !ok {
 				continue
 			}
-			newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
+			replaceStats := stats
+			if countedReplaces[fc.originalPath] {
+				replaceStats = nil
+			}
+			countedReplaces[fc.originalPath] = true
+			newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, replaceStats)
 		case OperationAdd:
 			if fieldValue, ok := definedField(preResolved, fc.originalPath); ok {
 				newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
@@ -155,7 +163,48 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unsel
 		resourcemutator.MergePipelineClusters(),
 		resourcemutator.MergeApps(),
 	)
-	return alignBySource(b.Config.Value(), fresh.Config.Value()), unselected
+	merged = restoreInlinedReferences(fresh.Config.Value(), unselected)
+	return alignBySource(b.Config.Value(), merged), unselected
+}
+
+// restoreInlinedReferences puts back the variable references that target selection
+// replaced with the variable's value to merge a target override into it (for example
+// tasks: ${var.job_tasks}). The value's nodes are located in the variable's default,
+// which every target reads, so a change there is left unapplied like any other change
+// under a variable reference. Variables are skipped: a target replaces their defaults.
+func restoreInlinedReferences(merged, unselected dyn.Value) dyn.Value {
+	mm, ok := merged.AsMap()
+	if !ok {
+		return merged
+	}
+	out := mm.Clone()
+	for _, pair := range mm.Pairs() {
+		key := pair.Key.MustString()
+		if key == "variables" {
+			continue
+		}
+		out.SetLoc(key, pair.Key.Locations(), restoreInlinedReferencesAt(pair.Value, unselected.Get(key)))
+	}
+	return dyn.NewValue(out, merged.Locations())
+}
+
+func restoreInlinedReferencesAt(merged, unselected dyn.Value) dyn.Value {
+	if ref, ok := unselected.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+		if k := merged.Kind(); k == dyn.KindMap || k == dyn.KindSequence {
+			return unselected
+		}
+		return merged
+	}
+	mm, ok := merged.AsMap()
+	if !ok || unselected.Kind() != dyn.KindMap {
+		return merged
+	}
+	out := mm.Clone()
+	for _, pair := range mm.Pairs() {
+		key := pair.Key.MustString()
+		out.SetLoc(key, pair.Key.Locations(), restoreInlinedReferencesAt(pair.Value, unselected.Get(key)))
+	}
+	return dyn.NewValue(out, merged.Locations())
 }
 
 // resourceIDLookup returns a function that resolves resource keys to their
@@ -264,10 +313,15 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 				stats.incRetargeted()
 				return ref
 			}
+			stats.incReplacedWithLiteral()
 		}
 		return value
 
 	case map[string]any:
+		// A complex variable written as a pure ${var.X} takes the remote map whole.
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		preMap, _ := preResolved.AsMap()
 		for key, val := range v {
 			var childPre dyn.Value
@@ -281,6 +335,9 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 		return v
 
 	case []any:
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		preSeq, _ := preResolved.AsSequence()
 		for i, val := range v {
 			var childPre dyn.Value
@@ -292,6 +349,10 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 		return v
 
 	default:
+		// Floats are never restored, so a pure ${var.X} on one always gives way.
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		return value
 	}
 }

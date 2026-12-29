@@ -1,0 +1,21 @@
+# SCHEMA, which the classic enum of inherited_from_type lists, is what UC sends for a table
+# whose schema sets predictive optimization.
+[[Server]]
+Pattern = "POST /api/2.1/unity-catalog/tables"
+Response.Body = '''
+{
+  "name": "mytable",
+  "catalog_name": "main",
+  "schema_name": "default",
+  "full_name": "main.default.mytable",
+  "table_type": "EXTERNAL",
+  "data_source_format": "DELTA",
+  "storage_location": "s3://bucket/tables/mytable",
+  "owner": "someone@example.com",
+  "effective_predictive_optimization_flag": {
+    "value": "DISABLE",
+    "inherited_from_type": "SCHEMA",
+    "inherited_from_name": "main.default"
+  }
+}
+'''

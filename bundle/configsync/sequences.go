@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -299,8 +301,9 @@ func (r *blockResolver) addReachesWinner(add, replace resolvedChange, resourceFi
 }
 
 // candidates returns where change would be written: its route, or for a path with no
-// sequence the block its leaf comes from, else the resource file's top-level block,
-// which an unrouted add is tried in first.
+// sequence the block its leaf comes from, else the override newFieldBlock picks, as
+// routeChange does, else the resource file's top-level block, which an unrouted add is
+// tried in first.
 func (r *blockResolver) candidates(change resolvedChange, resourceFile string) []routeDestination {
 	if len(change.steps) > 0 {
 		destinations, err := routeChange(r, change, false)
@@ -310,6 +313,9 @@ func (r *blockResolver) candidates(change resolvedChange, resourceFile string) [
 		return destinations
 	}
 	block, ok := r.winningBlock(change.leaf)
+	if !ok {
+		block, ok = r.newFieldBlock(change)
+	}
 	if !ok {
 		block = sourceBlock{file: resourceFile}
 	}
@@ -444,17 +450,32 @@ func (r *blockResolver) routeDestinations(change resolvedChange) ([]routeDestina
 // that defines the addressed element, since an element split across blocks has a part in
 // each.
 //
-// Returns no destinations when the change has to be left for a later run, and
-// errAmbiguousBlock when applying it would mean guessing a location.
+// Returns no destinations when the change has to be left for a later run,
+// errAmbiguousBlock when applying it would mean guessing a location, and
+// errTopLevelStillApplies when a removal from the target's override would not take
+// effect.
 func routeChange(blocks *blockResolver, resolved resolvedChange, isRename bool) ([]routeDestination, error) {
 	// Without a resolver, or with no sequence on the path, the resolved path is written
-	// as-is in whichever file the resource was found in. An edit of a located field still
+	// as-is in whichever file the resource was found in, except for a removal or a new
+	// field that the target's override decides. An edit of a located field still
 	// goes to its winning definition, or a target override that also declares it would
 	// keep the old value. When that definition cannot be replaced safely, writing another
 	// copy would change nothing.
 	if blocks == nil || len(resolved.steps) == 0 {
-		if blocks != nil && resolved.operation != OperationRemove {
-			if block, ok := blocks.winningBlock(resolved.leaf); ok {
+		if blocks != nil && resolved.operation == OperationRemove {
+			return blocks.removeDestinations(resolved)
+		}
+		if blocks != nil {
+			block, ok := blocks.winningBlock(resolved.leaf)
+			if !ok {
+				// A field no file defines, new or set by a preset, goes where its resource
+				// is defined, so one defined only in the target's override does not get a
+				// top-level copy that every target deploys.
+				if block, ok := blocks.newFieldBlock(resolved); ok {
+					return []routeDestination{{block: &block, path: resolved.path}}, nil
+				}
+			}
+			if ok {
 				// An alias carries its anchor's location, which can be in the top-level
 				// block while the target's override writes the key, and so wins.
 				override := sourceBlock{override: true, file: block.file}
@@ -481,6 +502,104 @@ func routeChange(blocks *blockResolver, resolved resolvedChange, isRename bool) 
 		return nil, nil
 	}
 	return destinations, err
+}
+
+// errTopLevelStillApplies reports a removal of a field the target's override sets
+// that the top-level configuration sets too: removing the override leaves the top-level
+// value in effect, and removing the top-level value changes what other targets deploy.
+var errTopLevelStillApplies = errors.New("the field is also set at the top level, which other targets use")
+
+// removeDestinations returns where a removal of a field outside any sequence is
+// written. A field the selected target's override sets is removed from the override
+// only; when the top level sets it too, the removal is left unapplied. Any other field is
+// not routed, as before blocks were known.
+func (r *blockResolver) removeDestinations(change resolvedChange) ([]routeDestination, error) {
+	// Each block's own file decides, not the value's locations: an alias carries its
+	// anchor's location, which can be anywhere.
+	var overrides []sourceBlock
+	topLevel := false
+	for block := range r.blocks {
+		value, ok := r.valueAt(block, change.path)
+		switch {
+		case !ok:
+		case block.override:
+			overrides = append(overrides, block)
+		case value.Kind() != dyn.KindNil:
+			// A top-level null sets nothing that would apply once the override is gone.
+			topLevel = true
+		}
+	}
+	if len(overrides) == 0 {
+		return []routeDestination{{path: change.path}}, nil
+	}
+	if topLevel {
+		return nil, errTopLevelStillApplies
+	}
+	slices.SortFunc(overrides, compareBlocks)
+	destinations := make([]routeDestination, 0, len(overrides))
+	for _, block := range overrides {
+		destinations = append(destinations, routeDestination{block: &block, path: change.path})
+	}
+	return destinations, nil
+}
+
+// defines reports whether block's file defines the value at path, through an alias or a
+// merge key included.
+func (r *blockResolver) defines(block sourceBlock, path *structpath.PatternNode) bool {
+	_, ok := r.valueAt(block, path)
+	return ok
+}
+
+// valueAt returns the value block's file defines at path.
+func (r *blockResolver) valueAt(block sourceBlock, path *structpath.PatternNode) (dyn.Value, bool) {
+	return preResolvedValueAt(r.blocks[block], r.candidatePath(block, path))
+}
+
+// newFieldBlock returns the target's override block for a field no block defines yet
+// when an override file holds more of the field's path than any top-level block, such
+// as when only the override defines the resource. When several override files hold as
+// much, preferredOver picks one. Otherwise it returns false and the field is
+// added at the top level, as before blocks were known.
+func (r *blockResolver) newFieldBlock(change resolvedChange) (sourceBlock, bool) {
+	var best sourceBlock
+	bestDepth, topLevelDepth := 0, 0
+	for block := range r.blocks {
+		depth := 0
+		for n := change.path.Len(); n > 0; n-- {
+			if r.defines(block, change.path.Prefix(n)) {
+				depth = n
+				break
+			}
+		}
+		switch {
+		case !block.override:
+			topLevelDepth = max(topLevelDepth, depth)
+		case depth > bestDepth, depth == bestDepth && depth > 0 && r.preferredOver(block, best, change.path.Prefix(depth)):
+			best, bestDepth = block, depth
+		}
+	}
+	return best, bestDepth > topLevelDepth
+}
+
+// preferredOver breaks a tie between two override files that hold the same part of a
+// new field's path: the one that writes it itself, not through an anchor or a merge key,
+// then a YAML file over a JSON one, then the first by file path.
+func (r *blockResolver) preferredOver(block, other sourceBlock, path *structpath.PatternNode) bool {
+	if writes, otherWrites := r.writesItself(block, path), r.writesItself(other, path); writes != otherWrites {
+		return writes
+	}
+	// The edit is saved as YAML, which a .json include would not stay.
+	if isJSON, otherIsJSON := strings.EqualFold(filepath.Ext(block.file), ".json"), strings.EqualFold(filepath.Ext(other.file), ".json"); isJSON != otherIsJSON {
+		return !isJSON
+	}
+	return compareBlocks(block, other) < 0
+}
+
+// writesItself reports whether block writes the value at path as its own node: not an
+// alias, not anchored, not inherited through a merge key.
+func (r *blockResolver) writesItself(block sourceBlock, path *structpath.PatternNode) bool {
+	value := r.keyValue(block, path)
+	return value != nil && value.Kind != yaml.AliasNode && !hasAnchor(value)
 }
 
 // writeAddress renders the path to write, plus a fallback to try when the first does not

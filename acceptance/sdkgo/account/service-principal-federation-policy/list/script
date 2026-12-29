@@ -1,0 +1,4 @@
+trace $CLI account service-principal-federation-policy list 1234 --page-size 10
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

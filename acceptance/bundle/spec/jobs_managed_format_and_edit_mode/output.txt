@@ -1,0 +1,10 @@
+
+>>> [CLI] bundle validate -o json | jq '.resources.jobs.my_job | {format, edit_mode, deployment}'
+{
+  "format": "MULTI_TASK",
+  "edit_mode": "UI_LOCKED",
+  "deployment": {
+    "kind": "BUNDLE",
+    "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
+  }
+}

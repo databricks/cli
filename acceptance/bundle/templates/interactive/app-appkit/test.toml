@@ -1,0 +1,3 @@
+# On DBR the output path is under /Workspace/Users/<user>/, so a long user name makes the "Location:" line wrap,
+# and the wrapped path escapes its [TEST_TMP_DIR] replacement.
+RunsOnDbr = false

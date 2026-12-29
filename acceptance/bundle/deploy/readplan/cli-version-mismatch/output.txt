@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.cli_version = "1.2.3"' > plan.json
 
 >>> [CLI] bundle deploy --plan plan.json
 Warn: Plan was created with CLI version 1.2.3 but current version is [CLI_VERSION]

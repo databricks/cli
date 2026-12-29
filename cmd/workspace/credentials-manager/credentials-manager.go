@@ -194,6 +194,12 @@ func newExchangeTokenModular() *cobra.Command {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")
 		}
 
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if exchangeTokenReq.PartitionId == nil {
+			exchangeTokenReq.PartitionId = new(oauth.CredentialPartitionId)
+		}
+
 		response, err := c.Exchange(ctx, exchangeTokenReq)
 		if err != nil {
 			return err

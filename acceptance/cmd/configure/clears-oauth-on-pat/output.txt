@@ -10,7 +10,7 @@ workspace_id                 = ws-456
 
 === Run configure with PAT token
 
->>> [CLI] configure --token --host https://host
+>>> [CLI] configure --token --host https://host <<< "new-token"
 
 === Profile after PAT configure
 [DEFAULT]

@@ -1,0 +1,8 @@
+trace $CLI account service-principal-secrets list 1234
+trace $CLI account service-principal-secrets list 1234 --page-size 10 --limit 1
+
+title "a missing service principal"
+trace musterr $CLI account service-principal-secrets list 9999
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

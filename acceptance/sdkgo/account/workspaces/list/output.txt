@@ -1,0 +1,33 @@
+
+>>> [CLI] account workspaces list
+1234  workspace  RUNNING
+5678             
+
+>>> [CLI] account workspaces list -o json
+[
+  {
+    "account_id": "abc-123",
+    "aws_region": "us-west-2",
+    "creation_time": 1600000000000,
+    "deployment_name": "workspace-1234",
+    "pricing_tier": "PREMIUM",
+    "workspace_id": 1234,
+    "workspace_name": "workspace",
+    "workspace_status": "RUNNING"
+  },
+  {
+    "workspace_id": 5678
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/workspaces"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/workspaces"
+}

@@ -1,0 +1,10 @@
+
+>>> [CLI] account custom-app-integration delete integration-1
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations/integration-1"
+}

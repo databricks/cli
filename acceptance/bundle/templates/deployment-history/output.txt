@@ -10,7 +10,7 @@ Note that [DATABRICKS_URL] is used for initialization.
 
 To get started, refer to the project README.md file and the documentation at https://docs.databricks.com/dev-tools/bundles/index.html.
 
->>> grep -A1 ^experimental: output/default-python/my_default_python/databricks.yml
+>>> grep -A1 '^experimental:' output/default-python/*/databricks.yml
 experimental:
   deployment_history: true
 
@@ -24,7 +24,7 @@ workspace_host: [DATABRICKS_URL]
 Please refer to the README.md file for "getting started" instructions.
 See also the documentation at https://docs.databricks.com/dev-tools/bundles/index.html.
 
->>> grep -A1 ^experimental: output/default-sql/my_default_sql/databricks.yml
+>>> grep -A1 '^experimental:' output/default-sql/*/databricks.yml
 experimental:
   deployment_history: true
 
@@ -38,7 +38,7 @@ workspace_host: [DATABRICKS_URL]
 Please refer to the README.md file for "getting started" instructions.
 See also the documentation at https://docs.databricks.com/dev-tools/bundles/index.html.
 
->>> grep -A1 ^experimental: output/default-scala/my_default_scala/databricks.yml
+>>> grep -A1 '^experimental:' output/default-scala/*/databricks.yml
 experimental:
   deployment_history: true
 
@@ -52,7 +52,7 @@ If you already have dbt installed, just type 'cd my_dbt_sql; dbt init' to get st
 Refer to the README.md file for full "getting started" guide and production setup instructions.
 
 
->>> grep -A1 ^experimental: output/dbt-sql/my_dbt_sql/databricks.yml
+>>> grep -A1 '^experimental:' output/dbt-sql/*/databricks.yml
 experimental:
   deployment_history: true
 Welcome to the Lakeflow integrations template!
@@ -62,9 +62,9 @@ Welcome to the Lakeflow integrations template!
 
 Please refer to the README.md file for "getting started" instructions.
 
->>> grep -A1 ^experimental: output/lakeflow-integrations/my_lakeflow_integrations/databricks.yml
+>>> grep -A1 '^experimental:' output/lakeflow-integrations/*/databricks.yml
 experimental:
   deployment_history: true
 
->>> [CLI] bundle validate -o json
+>>> withdir output/default-python/my_default_python [CLI] bundle validate -o json | gron.py | grep experimental
 json.experimental.deployment_history = true;

@@ -28,7 +28,7 @@
 
 === the query flags go in the request for each page
 
->>> [CLI] pipelines list-pipelines --filter name LIKE 'run%' --max-results 1
+>>> [CLI] pipelines list-pipelines --filter "name LIKE 'run%'" --max-results 1
 [
   {
     "creator_user_name": "[USERNAME]",

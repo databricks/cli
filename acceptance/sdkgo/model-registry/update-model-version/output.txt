@@ -1,0 +1,37 @@
+
+>>> [CLI] model-registry update-model-version forecast 1 --description "New data"
+{
+  "model_version": {
+    "current_stage": "None",
+    "description": "New data",
+    "name": "forecast",
+    "source": "dbfs:/runs/first",
+    "status": "READY",
+    "version": "1"
+  }
+}
+
+>>> musterr [CLI] model-registry update-model-version forecast 2 --description "New data"
+Error: Model version not found: forecast version 2
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/model-versions/update",
+  "body": {
+    "description": "New data",
+    "name": "forecast",
+    "version": "1"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/model-versions/update",
+  "body": {
+    "description": "New data",
+    "name": "forecast",
+    "version": "2"
+  }
+}

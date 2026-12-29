@@ -28,9 +28,9 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 === so this is also what proves the input-only suppression holds for a three-member set.
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
->>> jq .plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action) out.plan.json
+>>> jq '.plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action)' out.plan.json
 {
   "resources.materialization_sets.set1": "skip"
 }
@@ -42,14 +42,14 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 === Every suppressed destination change, by reason
 
->>> jq -r .plan["resources.materialization_sets.set1"].changes | to_entries | map(select(.value.reason == "input_only_not_returned")) | length out.plan.json
+>>> jq -r '.plan["resources.materialization_sets.set1"].changes | to_entries | map(select(.value.reason == "input_only_not_returned")) | length' out.plan.json
 7
 
 === A sawtooth feature's three members are one cascade group, so every strict subset of them
 
 === is refused. Removing the offline member reaches both online ones,
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 update
@@ -68,7 +68,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === removing the online batch member names no member a delete can be applied to,
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 update
@@ -87,7 +87,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === and removing the batch pair still leaves the streaming member behind
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 update
@@ -110,7 +110,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === restoring the config plans nothing.
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 update
@@ -127,7 +127,7 @@ API message: Updating materialization set '[UUID][1]' with no materialized featu
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 skip

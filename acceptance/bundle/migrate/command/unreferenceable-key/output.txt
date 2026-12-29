@@ -8,7 +8,7 @@ Error: resource key "job_" cannot be referenced, so its permissions cannot be de
   at resources.jobs.job_
   in databricks.yml:7:7
 
-Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
 
 
 >>> musterr [CLI] bundle deployment unbind job_
@@ -19,7 +19,7 @@ Run "databricks bundle deploy" to migrate the state to the direct engine, or ins
 
 === Migrate does not plan the permissions, so the key does not stop it
 
->>> [CLI] bundle deployment migrate
+>>> [CLI] bundle deployment migrate 2>&1 | contains.py 'Migrated 2 resources'
 Success! Migrated 2 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/default/resources.json
 
 Validate the migration by running "databricks bundle plan", there should be no actions planned.

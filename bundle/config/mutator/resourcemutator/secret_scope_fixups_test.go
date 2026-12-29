@@ -3,9 +3,13 @@ package resourcemutator
 import (
 	"testing"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCollapsePermissions(t *testing.T) {
@@ -250,5 +254,24 @@ func TestAddManageForCurrentUser(t *testing.T) {
 				assert.Len(t, scope.Permissions, initialCount)
 			}
 		})
+	}
+}
+
+func TestSecretScopeFixupsLeavesScopesWithoutPermissionsUnmanaged(t *testing.T) {
+	b := &bundle.Bundle{Config: config.Root{
+		Workspace: config.Workspace{CurrentUser: &config.User{User: &iam.User{UserName: "me@example.com"}}},
+		Resources: config.Resources{SecretScopes: map[string]*resources.SecretScope{
+			"absent": {Name: "absent"},
+			"empty":  {Name: "empty", Permissions: []resources.SecretScopePermission{}},
+		}},
+	}}
+
+	diags := bundle.Apply(t.Context(), b, SecretScopeFixups())
+	require.NoError(t, diags.Error())
+
+	// No permissions key means no permissions node, so deploy doesn't manage the scope's ACLs.
+	for _, key := range []string{"absent", "empty"} {
+		_, err := dyn.GetByPath(b.Config.Value(), dyn.MustPathFromString("resources.secret_scopes."+key+".permissions"))
+		assert.True(t, dyn.IsNoSuchKeyError(err), "%s: expected no permissions key, got %v", key, err)
 	}
 }

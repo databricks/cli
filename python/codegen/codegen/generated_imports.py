@@ -51,6 +51,7 @@ def get_code(
     b.append("\n")
     b.append("from databricks.bundles.core._resource import Resource\n")
     b.append("from databricks.bundles.core._transform import _transform\n")
+    b.append("from databricks.bundles.core._unset import UnsetList\n")
     b.append(
         "from databricks.bundles.core._transform_to_json import _transform_to_json_value\n"
     )

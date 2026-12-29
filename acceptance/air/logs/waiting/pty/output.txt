@@ -1,5 +1,5 @@
 
->>> ptytest --size 80x40 -- [CLI] air logs 123 --follow
+>>> ptytest --size 80x40 -- [CLI] air logs 123 --follow > LOG.screens <<'TAPE'
 --- snapshot: waiting (80x40) ---
 [ELAPSED] [SPINNER] Waiting for accelerator compute capacity to become available...
 --- end snapshot ---

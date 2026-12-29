@@ -1,0 +1,81 @@
+
+>>> [CLI] genie list-conversations "[SPACE_ID]"
+{
+  "conversations": [
+    {
+      "agent_type": "GENIE_CONVERSATION_TYPE_CHAT",
+      "conversation_id": "[CONVERSATION_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][0],
+      "title": "How many orders?"
+    },
+    {
+      "agent_type": "GENIE_CONVERSATION_TYPE_CHAT",
+      "conversation_id": "[GENIE_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][1],
+      "title": "How many returns?"
+    }
+  ]
+}
+
+>>> [CLI] genie list-conversations "[SPACE_ID]" --include-all --page-size 2
+{
+  "conversations": [
+    {
+      "agent_type": "GENIE_CONVERSATION_TYPE_CHAT",
+      "conversation_id": "[GUEST_CONVERSATION_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][2],
+      "title": "How many orders?"
+    },
+    {
+      "agent_type": "GENIE_CONVERSATION_TYPE_CHAT",
+      "conversation_id": "[GENIE_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][1],
+      "title": "How many returns?"
+    }
+  ],
+  "next_page_token": "2"
+}
+
+>>> [CLI] genie list-conversations "[SPACE_ID]" --include-all --page-size 2 --page-token 2
+{
+  "conversations": [
+    {
+      "agent_type": "GENIE_CONVERSATION_TYPE_CHAT",
+      "conversation_id": "[CONVERSATION_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][0],
+      "title": "How many orders?"
+    }
+  ]
+}
+
+>>> musterr [CLI] genie list-conversations missing
+Error: Genie space not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations",
+  "q": {
+    "include_all": "true",
+    "page_size": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations",
+  "q": {
+    "include_all": "true",
+    "page_size": "2",
+    "page_token": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/missing/conversations"
+}

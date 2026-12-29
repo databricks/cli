@@ -18,7 +18,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === The check fails unexpectedly: the deploy warns that it skips deployment history, and does not record
 
->>> fault.py GET /api/2.0/bundle/enrollments:check 500 0 1000 INTERNAL_ERROR
+>>> fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 1000 INTERNAL_ERROR
 
 >>> [CLI] bundle deploy
 Warn: Skipping deployment history: could not check whether this workspace is enrolled: checking enrollments: Fault injected by test.

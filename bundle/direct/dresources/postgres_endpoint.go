@@ -161,9 +161,9 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateEndpoint(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -172,16 +172,28 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 
 // waitCreated waits for the create operation of an endpoint that a create request returned, then
 // for the endpoint's reconciliation.
-func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, waiter postgres.CreateEndpointOperationInterface) (*PostgresEndpointRemote, error) {
+func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, req postgres.CreateEndpointRequest, config *PostgresEndpointState, waiter postgres.CreateEndpointOperationInterface) (*PostgresEndpointRemote, error) {
+	// Recorded before the wait when the bundle chose the id, so a deploy that fails or is killed
+	// during it leaves the resource tracked; otherwise the backend assigns the id, and there is
+	// nothing to record until the operation returns it.
+	if req.EndpointId != "" {
+		Progress(ctx, req.Parent+"/endpoints/"+req.EndpointId, config, "waiting for its create operation")
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
 		return nil, err
 	}
-	return r.waitForReconciliation(ctx, result.Name)
+	// The operation finished, so the endpoint exists even though it has not settled yet.
+	Progress(ctx, result.Name, config, "waiting for it to settle")
+	remote, err := r.waitForReconciliation(ctx, result.Name)
+	if err != nil {
+		return nil, err
+	}
+	return remote, nil
 }
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req postgres.CreateEndpointRequest, start time.Time, createErr error) (string, *PostgresEndpointRemote, error) {
+func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req postgres.CreateEndpointRequest, config *PostgresEndpointState, start time.Time, createErr error) (string, *PostgresEndpointRemote, error) {
 	if req.EndpointId == "" {
 		return "", nil, createErr
 	}
@@ -197,9 +209,9 @@ func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req 
 		get: func(ctx context.Context) (*postgres.Endpoint, error) {
 			return r.client.Postgres.GetEndpoint(ctx, postgres.GetEndpointRequest{Name: name})
 		},
-		createTime:      func(found *postgres.Endpoint) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isAlreadyExists,
-		createdByCaller: nil,
+		createTime:    func(found *postgres.Endpoint) (time.Time, bool) { return sdkTime(found.CreateTime) },
+		alreadyExists: IsAlreadyExists,
+		createdBy:     nil,
 		use: func(ctx context.Context, found *postgres.Endpoint) (*PostgresEndpointRemote, error) {
 			// The endpoint is ours either way, so a wait that ends early only warns: state still
 			// records the endpoint, and the next deploy does not fail with "already exists".
@@ -218,7 +230,7 @@ func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req 
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresEndpointRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresEndpointRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

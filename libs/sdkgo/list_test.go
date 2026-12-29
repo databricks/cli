@@ -48,7 +48,8 @@ func TestPageYieldsTheError(t *testing.T) {
 func TestPageStops(t *testing.T) {
 	resp := &listPolicies{Policies: []policy{{ID: new("1")}, {ID: new("2")}}}
 	n := 0
-	for range Page(resp, nil, policies) {
+	for _, err := range Page(resp, nil, policies) {
+		require.NoError(t, err)
 		n++
 		break
 	}
@@ -80,6 +81,42 @@ func TestWithPaginationUserAgent(t *testing.T) {
 	ctx = useragent.InContext(t.Context(), "sdk-feature", "name-to-id")
 	ctx = WithPaginationUserAgent(ctx)
 	assert.Contains(t, useragent.FromContext(ctx), "sdk-feature/name-to-id sdk-feature/pagination")
+}
+
+func TestSCIMFirstPage(t *testing.T) {
+	testCases := []struct {
+		name       string
+		startIndex *int64
+		count      *int64
+		wantCount  int64
+	}{
+		{
+			name:      "unset",
+			wantCount: 10000,
+		},
+		{
+			name:       "start index and zero count",
+			startIndex: new(int64(3)),
+			count:      new(int64(0)),
+			wantCount:  10000,
+		},
+		{
+			name:       "count",
+			startIndex: new(int64(3)),
+			count:      new(int64(2)),
+			wantCount:  2,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			startIndex, count := tc.startIndex, tc.count
+			SCIMFirstPage(&startIndex, &count)
+			require.NotNil(t, startIndex)
+			require.NotNil(t, count)
+			assert.Equal(t, int64(1), *startIndex)
+			assert.Equal(t, tc.wantCount, *count)
+		})
+	}
 }
 
 func TestNameToIDMap(t *testing.T) {

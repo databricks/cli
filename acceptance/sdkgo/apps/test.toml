@@ -1,0 +1,4 @@
+# Only create-space and delete-space also run with the modular setting.
+# Both settings select the classic command until the group switches SDKs.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]

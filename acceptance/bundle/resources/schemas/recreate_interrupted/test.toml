@@ -14,7 +14,7 @@ EnvMatrix.DMS = [""]
 
 # Normalize how a killed process shows up on each OS, as in bundle/deploy/wal.
 [[Repls]]
-Old = 'script: line \d+:\s+\d+ Killed(: 9)?\s+"\$@"'
+Old = 'script: line \d+:\s+\d+ Killed(: 9)?\s+"\$@"( 9>&-)?'
 New = '[PROCESS_KILLED]'
 
 [[Repls]]

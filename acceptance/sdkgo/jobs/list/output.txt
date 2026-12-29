@@ -1,0 +1,1136 @@
+
+>>> [CLI] jobs list
+[NAMED_ID]  nightly
+[UNNAMED_ID]  
+
+>>> [CLI] jobs list -o json
+[
+  {
+    "created_time": [UNIX_TIME_MILLIS][0],
+    "creator_user_name": "[USERNAME]",
+    "job_id": [NAMED_ID],
+    "settings": {
+      "email_notifications": {},
+      "name": "nightly",
+      "timeout_seconds": 0,
+      "webhook_notifications": {}
+    }
+  },
+  {
+    "created_time": [UNIX_TIME_MILLIS][1],
+    "creator_user_name": "[USERNAME]",
+    "job_id": [UNNAMED_ID],
+    "settings": {
+      "email_notifications": {},
+      "timeout_seconds": 0,
+      "webhook_notifications": {}
+    }
+  }
+]
+
+>>> [CLI] jobs list --name nightly
+[NAMED_ID]  nightly
+
+>>> [CLI] jobs list --limit 1 -o json
+[
+  {
+    "created_time": [UNIX_TIME_MILLIS][0],
+    "creator_user_name": "[USERNAME]",
+    "job_id": [NAMED_ID],
+    "settings": {
+      "email_notifications": {},
+      "name": "nightly",
+      "timeout_seconds": 0,
+      "webhook_notifications": {}
+    }
+  }
+]
+
+=== Jobs beyond the limit need no expansion
+
+>>> [CLI] jobs list --expand-tasks --limit 2
+[NAMED_ID]  nightly
+[UNNAMED_ID]  
+
+>>> musterr [CLI] jobs list --expand-tasks --limit -1
+Error: --limit must be a non-negative integer, got -1
+
+=== Expand all 101 tasks from both pages of jobs/get
+
+>>> [CLI] jobs list --expand-tasks --name many -o json
+[
+  {
+    "created_time": [UNIX_TIME_MILLIS][2],
+    "creator_user_name": "[USERNAME]",
+    "has_more": false,
+    "job_id": [MANY_ID],
+    "settings": {
+      "email_notifications": {},
+      "environments": [
+        {
+          "environment_key": "default",
+          "spec": {
+            "environment_version": "4"
+          }
+        }
+      ],
+      "job_clusters": [
+        {
+          "job_cluster_key": "shared",
+          "new_cluster": {
+            "num_workers": 1
+          }
+        }
+      ],
+      "name": "many",
+      "parameters": [
+        {
+          "default": "Monday",
+          "name": "day"
+        }
+      ],
+      "tasks": [
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t0",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t1",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t2",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t3",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t4",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t5",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t6",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t7",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t8",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t9",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t10",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t11",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t12",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t13",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t14",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t15",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t16",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t17",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t18",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t19",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t20",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t21",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t22",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t23",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t24",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t25",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t26",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t27",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t28",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t29",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t30",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t31",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t32",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t33",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t34",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t35",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t36",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t37",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t38",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t39",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t40",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t41",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t42",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t43",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t44",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t45",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t46",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t47",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t48",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t49",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t50",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t51",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t52",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t53",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t54",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t55",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t56",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t57",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t58",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t59",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t60",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t61",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t62",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t63",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t64",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t65",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t66",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t67",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t68",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t69",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t70",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t71",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t72",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t73",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t74",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t75",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t76",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t77",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t78",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t79",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t80",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t81",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t82",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t83",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t84",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t85",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t86",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t87",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t88",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t89",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t90",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t91",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t92",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t93",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t94",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t95",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t96",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t97",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t98",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t99",
+          "timeout_seconds": 0
+        },
+        {
+          "email_notifications": {},
+          "notebook_task": {
+            "notebook_path": "/Workspace/n",
+            "source": "WORKSPACE"
+          },
+          "run_if": "ALL_SUCCESS",
+          "task_key": "t100",
+          "timeout_seconds": 0
+        }
+      ],
+      "timeout_seconds": 0,
+      "webhook_notifications": {}
+    }
+  }
+]
+
+=== A failure on the second page stops the list
+
+>>> musterr [CLI] jobs list --expand-tasks --name many
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Recorded requests
+
+>>> print_requests.py --get --oneline //jobs/list //jobs/get
+{"method": "GET", "path": "/api/2.2/jobs/list"}
+{"method": "GET", "path": "/api/2.2/jobs/list"}
+{"method": "GET", "path": "/api/2.2/jobs/list", "q": {"name": "nightly"}}
+{"method": "GET", "path": "/api/2.2/jobs/list"}
+{"method": "GET", "path": "/api/2.2/jobs/list", "q": {"expand_tasks": "true"}}
+{"method": "GET", "path": "/api/2.2/jobs/list", "q": {"expand_tasks": "true", "name": "many"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[MANY_ID]"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[MANY_ID]", "page_token": "100"}}
+{"method": "GET", "path": "/api/2.2/jobs/list", "q": {"expand_tasks": "true", "name": "many"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[MANY_ID]"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[MANY_ID]", "page_token": "100"}}

@@ -18,6 +18,7 @@
 <div style="height:150px;white-space:pre"><span style="color:#afafd7">╭─</span> <span style="color:#afafd7">Metadata</span> <span style="color:#afafd7">─────────────────────────────────────────────────────╮</span></div>
 <div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>                                                                <span style="color:#afafd7">│</span></div>
 <div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Run ID      </span>  <span style="color:#87afd7;text-decoration:underline">123</span>                                             <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Job Run Name</span>  <span style="color:#ffffff">jobs-training-run</span>                               <span style="color:#afafd7">│</span></div>
 <div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Status      </span>  <span style="color:#87d787">● SUCCESS</span>                                       <span style="color:#afafd7">│</span></div>
 <div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Submitted   </span>  <span style="color:#ffffff">2023-11-14 22:13 UTC</span>                            <span style="color:#afafd7">│</span></div>
 <div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Retries     </span>  <span style="color:#ffffff">0</span>                                               <span style="color:#afafd7">│</span></div>
@@ -33,7 +34,6 @@
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Run URL:    [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]</div>
 <div style="height:150px;white-space:pre">MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1</div>
-<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>

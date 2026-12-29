@@ -1,7 +1,7 @@
 
 === yes: what each agent got, and how to remove it
 
->>> ptytest --raw pty.log -- [CLI] auth login --host [DATABRICKS_URL]
+>>> ptytest --raw pty.log -- [CLI] auth login --host [DATABRICKS_URL] <<'TAPE'
 --- snapshot: installed (120x40) ---
 Databricks profile name [[LOOPBACK_PROFILE]]:
 Profile [LOOPBACK_PROFILE] was successfully saved
@@ -30,7 +30,7 @@ claude plugin install databricks@claude-plugins-official --scope user
 
 === yes, and the plugin install fails: Cursor still gets its skills, and the next step finishes the install
 
->>> ptytest -- [CLI] auth login --host [DATABRICKS_URL]
+>>> ptytest -- [CLI] auth login --host [DATABRICKS_URL] <<'TAPE'
 --- snapshot: installed (120x40) ---
 Databricks profile name [[LOOPBACK_PROFILE]]:
 Profile [LOOPBACK_PROFILE] was successfully saved

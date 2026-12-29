@@ -1,0 +1,27 @@
+# A workspace where the GPU Pools API is off: every pool route answers
+# FEATURE_DISABLED, the provisioned-capacities ones included. The CLI reports
+# what the provisioned-capacities call says, as it did before.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "FEATURE_DISABLED", "message": "The GPU Pools API is not enabled for this workspace."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "FEATURE_DISABLED", "message": "The GPU Pools API is not enabled for this workspace."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}/workloads"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "FEATURE_DISABLED", "message": "The GPU Pools API is not enabled for this workspace."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/provisioned-capacities"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "FEATURE_DISABLED", "message": "The GPU Pools API is not enabled for this workspace."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/provisioned-capacities/{id}"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "FEATURE_DISABLED", "message": "The GPU Pools API is not enabled for this workspace."}'

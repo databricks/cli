@@ -10,4 +10,4 @@ done
 
 title "thumbnail set directly instead of thumbnail_path"
 update_file.py databricks.yml 'thumbnail_path: ./missing.png' 'thumbnail: ./logo.png'
-trace musterr $CLI bundle validate
+trace $CLI bundle validate

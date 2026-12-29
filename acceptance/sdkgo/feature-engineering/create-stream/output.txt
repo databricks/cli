@@ -1,0 +1,65 @@
+
+>>> [CLI] feature-engineering create-stream --description "Order events" \
+    --json "$(stream_json main.sales.orders)"
+{
+  "connection_config": {
+    "uc_connection_name": "sales_kafka"
+  },
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "description": "Order events",
+  "ingestion_config": {
+    "ingestion_destination": {
+      "delta_table_name": "main.sales.orders_events"
+    }
+  },
+  "name": "main.sales.orders",
+  "schema_config": {
+    "direct_schemas": {
+      "payload_schema": {
+        "json_schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}"
+      }
+    }
+  },
+  "source_config": {
+    "kafka_stream_config": {
+      "subscription_mode": {
+        "subscribe": "orders"
+      }
+    }
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/streams",
+  "body": {
+    "connection_config": {
+      "uc_connection_name": "sales_kafka"
+    },
+    "description": "Order events",
+    "ingestion_config": {
+      "ingestion_destination": {
+        "delta_table_name": "main.sales.orders_events"
+      }
+    },
+    "name": "main.sales.orders",
+    "schema_config": {
+      "direct_schemas": {
+        "payload_schema": {
+          "json_schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}"
+        }
+      }
+    },
+    "source_config": {
+      "kafka_stream_config": {
+        "subscription_mode": {
+          "subscribe": "orders"
+        }
+      }
+    }
+  }
+}

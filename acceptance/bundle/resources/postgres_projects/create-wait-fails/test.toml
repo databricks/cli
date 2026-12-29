@@ -1,3 +1,2 @@
-Badness = "When waiting for the create operation fails, the project exists but is not in state: the next plan creates it again, every later deploy fails with 'A project with this resource name already exists', and bundle destroy leaves the project behind (0 deleted). The project should be recorded when the create request succeeds, so the next deploy finds it and destroy removes it."
 # Local only: the failure is injected by the test server.
 Cloud = false

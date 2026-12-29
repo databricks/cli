@@ -1,7 +1,9 @@
 package client
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -221,4 +223,113 @@ func TestNeedNewServerFor(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestDescribeServerSettingsMismatch(t *testing.T) {
+	recorded := serverMetadata{
+		MaxClients:        3,
+		ShutdownDelay:     5 * time.Minute,
+		ServerTimeout:     2 * time.Hour,
+		LifecycleRecorded: true,
+	}
+	allSet := ClientOptions{
+		ConnectionName:   "foo",
+		MaxClients:       5,
+		MaxClientsSet:    true,
+		ShutdownDelay:    20 * time.Minute,
+		ShutdownDelaySet: true,
+		ServerTimeout:    4 * time.Hour,
+		ServerTimeoutSet: true,
+	}
+
+	t.Run("unrecorded metadata lists every set flag as unverified", func(t *testing.T) {
+		meta := recorded
+		meta.LifecycleRecorded = false
+		want := `Warning: the SSH server already running for connection "foo" did not record the settings it was started with, so these can't be checked against it:
+  --max-clients: requested 5
+  --shutdown-delay: requested 20m0s
+  --server-timeout: requested 4h0m0s
+To use the requested settings, connect with a different --name, or reconnect after the running server shuts down.`
+		assert.Equal(t, want, describeServerSettingsMismatch(meta, allSet))
+	})
+
+	t.Run("unrecorded metadata lists only the set flags", func(t *testing.T) {
+		opts := ClientOptions{ClusterID: "cluster-123", MaxClients: 3, MaxClientsSet: true, ShutdownDelay: 5 * time.Minute}
+		want := `Warning: the SSH server already running for cluster "cluster-123" did not record the settings it was started with, so these can't be checked against it:
+  --max-clients: requested 3
+To use the requested settings, reconnect after the running server shuts down.`
+		assert.Equal(t, want, describeServerSettingsMismatch(serverMetadata{}, opts))
+	})
+
+	t.Run("unrecorded metadata with no flag set", func(t *testing.T) {
+		opts := allSet
+		opts.MaxClientsSet = false
+		opts.ShutdownDelaySet = false
+		opts.ServerTimeoutSet = false
+		assert.Empty(t, describeServerSettingsMismatch(serverMetadata{}, opts))
+	})
+
+	t.Run("equal settings", func(t *testing.T) {
+		opts := ClientOptions{
+			ConnectionName:   "foo",
+			MaxClients:       3,
+			MaxClientsSet:    true,
+			ShutdownDelay:    5 * time.Minute,
+			ShutdownDelaySet: true,
+			ServerTimeout:    2 * time.Hour,
+			ServerTimeoutSet: true,
+		}
+		assert.Empty(t, describeServerSettingsMismatch(recorded, opts))
+	})
+
+	t.Run("flags that are not set accept the running settings", func(t *testing.T) {
+		opts := allSet
+		opts.MaxClientsSet = false
+		opts.ShutdownDelaySet = false
+		opts.ServerTimeoutSet = false
+		assert.Empty(t, describeServerSettingsMismatch(recorded, opts))
+	})
+
+	t.Run("only max clients differs", func(t *testing.T) {
+		opts := ClientOptions{ConnectionName: "foo", MaxClients: 5, MaxClientsSet: true, ShutdownDelay: 20 * time.Minute}
+		want := `Warning: the SSH server already running for connection "foo" was started with other settings, and keeps them for its lifetime:
+  --max-clients: running 3, requested 5
+To use the requested settings, connect with a different --name, or reconnect after the running server shuts down, 5m0s after its last client disconnects.`
+		assert.Equal(t, want, describeServerSettingsMismatch(recorded, opts))
+	})
+
+	t.Run("all three differ", func(t *testing.T) {
+		want := `Warning: the SSH server already running for connection "foo" was started with other settings, and keeps them for its lifetime:
+  --max-clients: running 3, requested 5
+  --shutdown-delay: running 5m0s, requested 20m0s
+  --server-timeout: running 2h0m0s, requested 4h0m0s
+To use the requested settings, connect with a different --name, or reconnect after the running server shuts down, 5m0s after its last client disconnects.`
+		assert.Equal(t, want, describeServerSettingsMismatch(recorded, allSet))
+	})
+
+	t.Run("dedicated cluster", func(t *testing.T) {
+		opts := allSet
+		opts.ConnectionName = ""
+		opts.ClusterID = "cluster-123"
+		got := describeServerSettingsMismatch(recorded, opts)
+		assert.Contains(t, got, `already running for cluster "cluster-123" was started`)
+		assert.Contains(t, got, "\nTo use the requested settings, reconnect after the running server shuts down, 5m0s after its last client disconnects.")
+		assert.NotContains(t, got, "--name")
+	})
+
+	t.Run("server that keeps detached processes", func(t *testing.T) {
+		meta := recorded
+		meta.KeepDetachedProcesses = true
+		got := describeServerSettingsMismatch(meta, allSet)
+		assert.True(t, strings.HasSuffix(got, ", 5m0s after its last client disconnects and its detached processes exit."), got)
+	})
+
+	t.Run("zero recorded shutdown delay", func(t *testing.T) {
+		meta := recorded
+		meta.ShutdownDelay = 0
+		opts := ClientOptions{ConnectionName: "foo", ShutdownDelay: 10 * time.Minute, ShutdownDelaySet: true}
+		got := describeServerSettingsMismatch(meta, opts)
+		assert.Contains(t, got, "\n  --shutdown-delay: running 0s, requested 10m0s\n")
+		assert.NotContains(t, got, "--max-clients")
+	})
 }

@@ -1,0 +1,421 @@
+
+=== email
+
+>>> [CLI] notification-destinations create --display-name "email" \
+        --json "{"config":{"email":{"addresses":["ops@example.test"]}}}" -o json | tee LOG.create
+{
+  "config": {
+    "email": {
+      "addresses": [
+        "ops@example.test"
+      ]
+    }
+  },
+  "destination_type": "EMAIL",
+  "display_name": "email",
+  "id": "[UUID][0]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][0]" --json "{"config":{"email":{"addresses":["oncall@example.test","lead@example.test"]}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "email": {
+      "addresses": [
+        "oncall@example.test",
+        "lead@example.test"
+      ]
+    }
+  },
+  "destination_type": "EMAIL",
+  "display_name": "email",
+  "id": "[UUID][0]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][0]" -o json > LOG.get
+
+=== slack
+
+>>> [CLI] notification-destinations create --display-name "slack" \
+        --json "{"config":{"slack":{"url":"https://slack.test/old"}}}" -o json | tee LOG.create
+{
+  "config": {
+    "slack": {
+      "url_set": true
+    }
+  },
+  "destination_type": "SLACK",
+  "display_name": "slack",
+  "id": "[UUID][1]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][1]" --json "{"config":{"slack":{"url":"https://slack.test/new","channel_id":"C1","oauth_token":"bot-token"}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "slack": {
+      "channel_id_set": true,
+      "oauth_token_set": true,
+      "url_set": true
+    }
+  },
+  "destination_type": "SLACK",
+  "display_name": "slack",
+  "id": "[UUID][1]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][1]" -o json > LOG.get
+
+=== generic_webhook
+
+>>> [CLI] notification-destinations create --display-name "generic_webhook" \
+        --json "{"config":{"generic_webhook":{"url":"https://hook.test/old","username":"bot","password":"old"}}}" -o json | tee LOG.create
+{
+  "config": {
+    "generic_webhook": {
+      "password_set": true,
+      "url_set": true,
+      "username_set": true
+    }
+  },
+  "destination_type": "WEBHOOK",
+  "display_name": "generic_webhook",
+  "id": "[UUID][2]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][2]" --json "{"config":{"generic_webhook":{"url":"https://hook.test/new","username":"bot","password":"new"}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "generic_webhook": {
+      "password_set": true,
+      "url_set": true,
+      "username_set": true
+    }
+  },
+  "destination_type": "WEBHOOK",
+  "display_name": "generic_webhook",
+  "id": "[UUID][2]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][2]" -o json > LOG.get
+
+=== pagerduty
+
+>>> [CLI] notification-destinations create --display-name "pagerduty" \
+        --json "{"config":{"pagerduty":{"integration_key":"old"}}}" -o json | tee LOG.create
+{
+  "config": {
+    "pagerduty": {
+      "integration_key_set": true
+    }
+  },
+  "destination_type": "PAGERDUTY",
+  "display_name": "pagerduty",
+  "id": "[UUID][3]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][3]" --json "{"config":{"pagerduty":{"integration_key":"new"}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "pagerduty": {
+      "integration_key_set": true
+    }
+  },
+  "destination_type": "PAGERDUTY",
+  "display_name": "pagerduty",
+  "id": "[UUID][3]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][3]" -o json > LOG.get
+
+=== microsoft_teams
+
+>>> [CLI] notification-destinations create --display-name "microsoft_teams" \
+        --json "{"config":{"microsoft_teams":{"url":"https://teams.test/old"}}}" -o json | tee LOG.create
+{
+  "config": {
+    "microsoft_teams": {
+      "url_set": true
+    }
+  },
+  "destination_type": "MICROSOFT_TEAMS",
+  "display_name": "microsoft_teams",
+  "id": "[UUID][4]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][4]" --json "{"config":{"microsoft_teams":{"url":"https://teams.test/new","channel_url":"https://teams.test/ops",
+      "app_id":"app","tenant_id":"tenant","auth_secret":"app-secret"}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "microsoft_teams": {
+      "app_id_set": true,
+      "auth_secret_set": true,
+      "channel_url_set": true,
+      "tenant_id_set": true,
+      "url_set": true
+    }
+  },
+  "destination_type": "MICROSOFT_TEAMS",
+  "display_name": "microsoft_teams",
+  "id": "[UUID][4]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][4]" -o json > LOG.get
+
+=== asana
+
+>>> [CLI] notification-destinations create --display-name "asana" \
+        --json "{"config":{"asana":{"personal_access_token":"old","task_creation":{"project_gid":"123"}}}}" -o json | tee LOG.create
+{
+  "config": {
+    "asana": {
+      "personal_access_token_set": true,
+      "task_creation": {
+        "project_gid": "123"
+      }
+    }
+  },
+  "destination_type": "ASANA",
+  "display_name": "asana",
+  "id": "[UUID][5]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][5]" --json "{"config":{"asana":{"personal_access_token":"new",
+      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "asana": {
+      "personal_access_token_set": true,
+      "rule_trigger": {
+        "anchor_task_gid": "456",
+        "rule_trigger_gid": "789"
+      }
+    }
+  },
+  "destination_type": "ASANA",
+  "display_name": "asana",
+  "id": "[UUID][5]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][5]" -o json > LOG.get
+
+=== asana
+
+>>> [CLI] notification-destinations create --display-name "asana" \
+        --json "{"config":{"asana":{"personal_access_token":"old",
+      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}}}" -o json | tee LOG.create
+{
+  "config": {
+    "asana": {
+      "personal_access_token_set": true,
+      "rule_trigger": {
+        "anchor_task_gid": "456",
+        "rule_trigger_gid": "789"
+      }
+    }
+  },
+  "destination_type": "ASANA",
+  "display_name": "asana",
+  "id": "[UUID][6]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][6]" --json "{"config":{"asana":{"personal_access_token":"new","task_creation":{"project_gid":"123"}}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "asana": {
+      "personal_access_token_set": true,
+      "task_creation": {
+        "project_gid": "123"
+      }
+    }
+  },
+  "destination_type": "ASANA",
+  "display_name": "asana",
+  "id": "[UUID][6]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][6]" -o json > LOG.get
+
+=== event_bridge
+
+>>> [CLI] notification-destinations create --display-name "event_bridge" \
+        --json "{"config":{"event_bridge":{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/ops",
+      "role_arn":"arn:aws:iam::123456789012:role/ops"}}}" -o json | tee LOG.create
+{
+  "config": {
+    "event_bridge": {
+      "event_bus_arn": "arn:aws:events:us-west-2:123456789012:event-bus/ops",
+      "role_arn": "arn:aws:iam::123456789012:role/ops"
+    }
+  },
+  "destination_type": "EVENT_BRIDGE",
+  "display_name": "event_bridge",
+  "id": "[UUID][7]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][7]" --json "{"config":{"event_bridge":{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/alerts",
+      "role_arn":"arn:aws:iam::123456789012:role/alerts"}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "event_bridge": {
+      "event_bus_arn": "arn:aws:events:us-west-2:123456789012:event-bus/alerts",
+      "role_arn": "arn:aws:iam::123456789012:role/alerts"
+    }
+  },
+  "destination_type": "EVENT_BRIDGE",
+  "display_name": "event_bridge",
+  "id": "[UUID][7]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][7]" -o json > LOG.get
+
+=== databricks_app_slack
+
+>>> [CLI] notification-destinations create --display-name "databricks_app_slack" \
+        --json "{"config":{"databricks_app_slack":{"team_id":"T1","channel_id":"C1"}}}" -o json | tee LOG.create
+{
+  "config": {
+    "databricks_app_slack": {
+      "channel_id_set": true,
+      "team_id_set": true
+    }
+  },
+  "destination_type": "DATABRICKS_APP_SLACK",
+  "display_name": "databricks_app_slack",
+  "id": "[UUID][8]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][8]" --json "{"config":{"databricks_app_slack":{"team_id":"T1","channel_id":"C2"}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "databricks_app_slack": {
+      "channel_id_set": true,
+      "team_id_set": true
+    }
+  },
+  "destination_type": "DATABRICKS_APP_SLACK",
+  "display_name": "databricks_app_slack",
+  "id": "[UUID][8]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][8]" -o json > LOG.get
+
+=== databricks_app_teams
+
+>>> [CLI] notification-destinations create --display-name "databricks_app_teams" \
+        --json "{"config":{"databricks_app_teams":{"tenant_id":"tenant","team_id":"team","channel_id":"ops"}}}" -o json | tee LOG.create
+{
+  "config": {
+    "databricks_app_teams": {
+      "channel_id_set": true,
+      "team_id_set": true,
+      "tenant_id_set": true
+    }
+  },
+  "destination_type": "DATABRICKS_APP_TEAMS",
+  "display_name": "databricks_app_teams",
+  "id": "[UUID][9]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][9]" --json "{"config":{"databricks_app_teams":{"tenant_id":"tenant","team_id":"team","channel_id":"alerts"}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "databricks_app_teams": {
+      "channel_id_set": true,
+      "team_id_set": true,
+      "tenant_id_set": true
+    }
+  },
+  "destination_type": "DATABRICKS_APP_TEAMS",
+  "display_name": "databricks_app_teams",
+  "id": "[UUID][9]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][9]" -o json > LOG.get
+
+=== service_now
+
+>>> [CLI] notification-destinations create --display-name "service_now" \
+        --json "{"config":{"service_now":{"url":"https://now.test/api/now/table/incident","oauth_client_id":"app",
+      "oauth_client_secret":"old","oauth_token_url":"https://now.test/token",
+      "table_scope":"SERVICE_NOW_TABLE_SCOPE_GLOBAL"}}}" -o json | tee LOG.create
+{
+  "config": {
+    "service_now": {
+      "oauth_client_id_set": true,
+      "oauth_client_secret_set": true,
+      "oauth_token_url_set": true,
+      "table_scope": "SERVICE_NOW_TABLE_SCOPE_GLOBAL",
+      "url_set": true
+    }
+  },
+  "destination_type": "SERVICE_NOW",
+  "display_name": "service_now",
+  "id": "[UUID][10]"
+}
+
+>>> [CLI] notification-destinations update "[UUID][10]" --json "{"config":{"service_now":{"url":"https://now.test/api/now/table/task","oauth_client_id":"app",
+      "oauth_client_secret":"new","oauth_token_url":"https://now.test/token",
+      "table_scope":"SERVICE_NOW_TABLE_SCOPE_APPLICATION"}}}" -o json |
+        tee LOG.update
+{
+  "config": {
+    "service_now": {
+      "oauth_client_id_set": true,
+      "oauth_client_secret_set": true,
+      "oauth_token_url_set": true,
+      "table_scope": "SERVICE_NOW_TABLE_SCOPE_APPLICATION",
+      "url_set": true
+    }
+  },
+  "destination_type": "SERVICE_NOW",
+  "display_name": "service_now",
+  "id": "[UUID][10]"
+}
+
+>>> [CLI] notification-destinations get "[UUID][10]" -o json > LOG.get
+
+=== Recorded requests
+
+>>> print_requests.py --get --oneline //notification-destinations
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"email": {"addresses": ["ops@example.test"]}}, "display_name": "email"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][0]", "body": {"config": {"email": {"addresses": ["oncall@example.test", "lead@example.test"]}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][0]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"slack": {"url": "https://slack.test/old"}}, "display_name": "slack"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][1]", "body": {"config": {"slack": {"channel_id": "C1", "oauth_token": "bot-token", "url": "https://slack.test/new"}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][1]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"generic_webhook": {"password": "old", "url": "https://hook.test/old", "username": "bot"}}, "display_name": "generic_webhook"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][2]", "body": {"config": {"generic_webhook": {"password": "new", "url": "https://hook.test/new", "username": "bot"}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][2]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"pagerduty": {"integration_key": "old"}}, "display_name": "pagerduty"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][3]", "body": {"config": {"pagerduty": {"integration_key": "new"}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][3]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"microsoft_teams": {"url": "https://teams.test/old"}}, "display_name": "microsoft_teams"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][4]", "body": {"config": {"microsoft_teams": {"app_id": "app", "auth_secret": "app-secret", "channel_url": "https://teams.test/ops", "tenant_id": "tenant", "url": "https://teams.test/new"}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][4]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"asana": {"personal_access_token": "old", "task_creation": {"project_gid": "123"}}}, "display_name": "asana"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][5]", "body": {"config": {"asana": {"personal_access_token": "new", "rule_trigger": {"anchor_task_gid": "456", "rule_trigger_gid": "789"}}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][5]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"asana": {"personal_access_token": "old", "rule_trigger": {"anchor_task_gid": "456", "rule_trigger_gid": "789"}}}, "display_name": "asana"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][6]", "body": {"config": {"asana": {"personal_access_token": "new", "task_creation": {"project_gid": "123"}}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][6]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"event_bridge": {"event_bus_arn": "arn:aws:events:us-west-2:123456789012:event-bus/ops", "role_arn": "arn:aws:iam::123456789012:role/ops"}}, "display_name": "event_bridge"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][7]", "body": {"config": {"event_bridge": {"event_bus_arn": "arn:aws:events:us-west-2:123456789012:event-bus/alerts", "role_arn": "arn:aws:iam::123456789012:role/alerts"}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][7]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"databricks_app_slack": {"channel_id": "C1", "team_id": "T1"}}, "display_name": "databricks_app_slack"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][8]", "body": {"config": {"databricks_app_slack": {"channel_id": "C2", "team_id": "T1"}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][8]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"databricks_app_teams": {"channel_id": "ops", "team_id": "team", "tenant_id": "tenant"}}, "display_name": "databricks_app_teams"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][9]", "body": {"config": {"databricks_app_teams": {"channel_id": "alerts", "team_id": "team", "tenant_id": "tenant"}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][9]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"service_now": {"oauth_client_id": "app", "oauth_client_secret": "old", "oauth_token_url": "https://now.test/token", "table_scope": "SERVICE_NOW_TABLE_SCOPE_GLOBAL", "url": "https://now.test/api/now/table/incident"}}, "display_name": "service_now"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][10]", "body": {"config": {"service_now": {"oauth_client_id": "app", "oauth_client_secret": "new", "oauth_token_url": "https://now.test/token", "table_scope": "SERVICE_NOW_TABLE_SCOPE_APPLICATION", "url": "https://now.test/api/now/table/task"}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][10]"}

@@ -1,0 +1,4 @@
+trace $CLI account access-control get-rule-set accounts/abc-123/servicePrincipals/1234/ruleSets/default 'RENUAAABs+M/2w=='
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

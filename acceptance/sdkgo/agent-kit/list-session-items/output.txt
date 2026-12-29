@@ -1,0 +1,65 @@
+
+>>> [CLI] agent-kit list-session-items "session-stores/support/sessions/chat"
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "role": "assistant",
+      "content": "Got it."
+    },
+    "item_id": "[UUID][0]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "role": "user",
+      "content": "I prefer green tea."
+    },
+    "item_id": "[UUID][1]"
+  }
+]
+
+>>> [CLI] agent-kit list-session-items "session-stores/support/sessions/chat" --order-by "create_time asc" --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "role": "user",
+      "content": "I prefer green tea."
+    },
+    "item_id": "[UUID][1]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "role": "assistant",
+      "content": "Got it."
+    },
+    "item_id": "[UUID][0]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items",
+  "q": {
+    "order_by": "create_time asc",
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items",
+  "q": {
+    "order_by": "create_time asc",
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

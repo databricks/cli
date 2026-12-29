@@ -26,6 +26,12 @@ func marketplaceNotFound(message string) Response {
 	return apiError(http.StatusNotFound, "NOT_FOUND", message)
 }
 
+// marketplaceProviderNotFound is the API's 404 of a missing provider, to a consumer or to
+// its provider.
+func marketplaceProviderNotFound(id string) Response {
+	return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+}
+
 func marketplaceInvalid(message string) Response {
 	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
 }
@@ -39,17 +45,22 @@ func parseMarketplaceRequest(req Request, out any) *Response {
 	return nil
 }
 
-// marketplacePage returns the page that the request selects of the items that keep holds,
-// in the order of their IDs, which is the order in which they were created, and the next
-// page's token.
-func marketplacePage[T any](req Request, items map[string]T, keep func(T) bool) ([]T, string, *Response) {
+// marketplaceWhere returns the items that keep holds, in the order of their IDs, which is
+// the order in which they were created.
+func marketplaceWhere[T any](items map[string]T, keep func(T) bool) []T {
 	var values []T
 	for _, id := range slices.Sorted(maps.Keys(items)) {
 		if keep(items[id]) {
 			values = append(values, items[id])
 		}
 	}
-	return pageByOffset(req, values, "page_size")
+	return values
+}
+
+// marketplacePage returns the page that the request selects of the items that keep holds,
+// in the order in which they were created, and the next page's token.
+func marketplacePage[T any](req Request, items map[string]T, keep func(T) bool) ([]T, string, *Response) {
+	return pageByOffset(req, marketplaceWhere(items, keep), "page_size")
 }
 
 func keepAll[T any](T) bool { return true }
@@ -96,7 +107,7 @@ func (s *FakeWorkspace) MarketplaceProviderCreate(req Request) Response {
 	if s.marketplaceProviderNameTaken(provider.Name, "") {
 		return apiError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same provider name + account id + cloud combination already exists.")
 	}
-	provider.Id = nextUUID()
+	provider.Id = s.nextUUID()
 	// Create ignores the icons, which only an update sets, and the server fills their paths.
 	provider.IconFileId = ""
 	provider.DarkModeIconFileId = ""
@@ -111,7 +122,7 @@ func (s *FakeWorkspace) MarketplaceProviderGet(id string) Response {
 
 	provider, ok := s.MarketplaceProviders[id]
 	if !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	return Response{Body: marketplace.GetProviderResponse{Provider: &provider}}
 }
@@ -141,7 +152,7 @@ func (s *FakeWorkspace) MarketplaceProviderUpdate(req Request, id string) Respon
 
 	stored, ok := s.MarketplaceProviders[id]
 	if !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	provider := request.Provider
 	if s.marketplaceProviderNameTaken(provider.Name, id) {
@@ -164,7 +175,7 @@ func (s *FakeWorkspace) MarketplaceProviderDelete(id string) Response {
 	defer s.LockUnlock()()
 
 	if _, ok := s.MarketplaceProviders[id]; !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	delete(s.MarketplaceProviders, id)
 	return Response{}
@@ -220,7 +231,7 @@ func (s *FakeWorkspace) MarketplaceFileCreate(req Request) Response {
 	}
 	now := req.nowMilli()
 	file := marketplace.FileInfo{
-		Id:                  nextUUID(),
+		Id:                  s.nextUUID(),
 		DisplayName:         request.DisplayName,
 		FileParent:          &parent,
 		MarketplaceFileType: request.MarketplaceFileType,
@@ -308,7 +319,7 @@ func (s *FakeWorkspace) MarketplaceExchangeCreate(req Request) Response {
 	}
 	now := req.nowMilli()
 	exchange := marketplace.Exchange{
-		Id:        nextUUID(),
+		Id:        s.nextUUID(),
 		Name:      request.Exchange.Name,
 		Comment:   request.Exchange.Comment,
 		CreatedAt: now,
@@ -323,21 +334,19 @@ func (s *FakeWorkspace) MarketplaceExchangeCreate(req Request) Response {
 // exchangeWithLinks returns the exchange with its filters and the listings it links,
 // which the fake stores apart from it.
 func (s *FakeWorkspace) exchangeWithLinks(exchange marketplace.Exchange) marketplace.Exchange {
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceExchangeFilters)) {
-		if filter := s.MarketplaceExchangeFilters[id]; filter.ExchangeId == exchange.Id {
-			exchange.Filters = append(exchange.Filters, filter)
-		}
-	}
+	exchange.Filters = marketplaceWhere(s.MarketplaceExchangeFilters, func(filter marketplace.ExchangeFilter) bool {
+		return filter.ExchangeId == exchange.Id
+	})
 	exchange.LinkedListings = s.exchangeListings(exchange.Id)
 	return exchange
 }
 
 func (s *FakeWorkspace) exchangeListings(exchangeID string) []marketplace.ExchangeListing {
-	var links []marketplace.ExchangeListing
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceExchangeListings)) {
-		if link := s.MarketplaceExchangeListings[id]; link.ExchangeId == exchangeID {
-			links = append(links, s.withExchangeName(link))
-		}
+	links := marketplaceWhere(s.MarketplaceExchangeListings, func(link marketplace.ExchangeListing) bool {
+		return link.ExchangeId == exchangeID
+	})
+	for i := range links {
+		links[i] = s.withExchangeName(links[i])
 	}
 	return links
 }
@@ -432,7 +441,7 @@ func (s *FakeWorkspace) MarketplaceExchangeFilterCreate(req Request) Response {
 		return apiError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s with the given account and metastore information.", filter.ExchangeId))
 	}
 	now := req.nowMilli()
-	filter.Id = nextUUID()
+	filter.Id = s.nextUUID()
 	filter.CreatedAt = now
 	filter.CreatedBy = userForToken(req.Token).UserName
 	filter.UpdatedAt = now
@@ -513,7 +522,7 @@ func (s *FakeWorkspace) MarketplaceExchangeListingAdd(req Request) Response {
 		return apiError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s or listing for id %s with the given account and metastore information.", request.ExchangeId, request.ListingId))
 	}
 	link := marketplace.ExchangeListing{
-		Id:         nextUUID(),
+		Id:         s.nextUUID(),
 		ExchangeId: request.ExchangeId,
 		ListingId:  request.ListingId,
 		CreatedAt:  req.nowMilli(),
@@ -572,8 +581,8 @@ func (s *FakeWorkspace) MarketplaceAnalyticsDashboardCreate() Response {
 		return marketplaceInvalid("Provider analytics dashboard already exists")
 	}
 	s.MarketplaceAnalyticsDashboard = &marketplace.ListProviderAnalyticsDashboardResponse{
-		Id:          nextUUID(),
-		DashboardId: nextDashboardID(),
+		Id:          s.nextUUID(),
+		DashboardId: s.nextDashboardID(),
 		Version:     marketplaceAnalyticsDashboardTemplateVersion,
 	}
 	return Response{Body: marketplace.ProviderAnalyticsDashboard{Id: s.MarketplaceAnalyticsDashboard.Id}}

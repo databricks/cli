@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui huh --field input
+>>> ptytest --svg -- [CLI] selftest tui huh --field input <<'TAPE'
 --- snapshot: input (100x20) ---
 ┃ Enter a value
 ┃ >
@@ -13,7 +13,7 @@ answer: hello
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg -- [CLI] selftest tui huh --field select
+>>> ptytest --svg -- [CLI] selftest tui huh --field select <<'TAPE'
 --- snapshot: select (100x20) ---
 ┃ Pick an item
 ┃ > unity-catalog
@@ -43,7 +43,7 @@ answer: delta-lake
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg -- [CLI] selftest tui huh --field confirm
+>>> ptytest --svg -- [CLI] selftest tui huh --field confirm <<'TAPE'
 --- snapshot: confirm (100x20) ---
 ┃ Continue?
 ┃
@@ -61,7 +61,7 @@ blurred_button=#52525b (resolved)
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg -- [CLI] selftest tui huh --field multiselect
+>>> ptytest --svg -- [CLI] selftest tui huh --field multiselect <<'TAPE'
 --- snapshot: multiselect (100x20) ---
 ┃ Pick items
 ┃ > [ ] unity-catalog

@@ -147,6 +147,7 @@ def get_resources(target):
                 "id": resource.get("resource_id"),
                 "state": envelope.get("state") or {},
                 "depends_on": envelope.get("depends_on") or [],
+                "adoption_pending": envelope.get("adoption_pending", False),
             }
         page_token = listed.get("next_page_token")
         if not page_token:
@@ -165,6 +166,7 @@ def get_file_resources(target):
             "id": value.get("__id__"),
             "state": value.get("state") or {},
             "depends_on": value.get("depends_on") or [],
+            "adoption_pending": value.get("adoption_pending", False),
         }
     return result
 
@@ -195,6 +197,8 @@ def get_recorded_state(target):
         entry = {"__id__": value["id"], "state": value["state"]}
         if value["depends_on"]:
             entry["depends_on"] = value["depends_on"]
+        if value["adoption_pending"]:
+            entry["adoption_pending"] = True
         state[f"resources.{key}"] = entry
     return state
 

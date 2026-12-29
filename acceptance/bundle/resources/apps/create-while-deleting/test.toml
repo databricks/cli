@@ -1,0 +1,7 @@
+# Local only: on a real workspace the old app is gone a few seconds after the destroy, and
+# the next deploy takes about as long to reach its create, so whether the create has to
+# wait depends on timing.
+Cloud = false
+
+# Show the warning about the wait: with the fake server the create always has to wait.
+SuppressLines.warn_retry = ""

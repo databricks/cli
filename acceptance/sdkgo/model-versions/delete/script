@@ -1,0 +1,9 @@
+$CLI registered-models create --json '{"catalog_name": "main", "schema_name": "default", "name": "mymodel"}' > LOG.model
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/mlflow/unity-catalog/model-versions/create --json '{"name": "main.default.mymodel", "source": "dbfs:/tmp/model"}' > LOG.version
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-versions delete main.default.mymodel 1
+trace $CLI model-versions list main.default.mymodel | model_version_numbers
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/models

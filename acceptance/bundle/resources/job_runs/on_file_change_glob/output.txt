@@ -26,19 +26,13 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === editing one matched file re-fires
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_file_change['migrations/*']": {
     "action": "recreate",
     "reason": "immutable",
     "old": "[FILE_HASH][0]",
     "new": "[FILE_HASH][1]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -64,69 +58,44 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 === editing a file in a subdirectory re-fires
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_file_change['mysubdir/*.txt']": {
     "action": "recreate",
     "reason": "immutable",
     "old": "[FILE_HASH][2]",
     "new": "[FILE_HASH][3]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
 === a new matching file re-fires
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_file_change['migrations/*']": {
     "action": "recreate",
     "reason": "immutable",
     "old": "[FILE_HASH][1]",
     "new": "[FILE_HASH][4]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
 === removing a matched file re-fires
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_file_change['migrations/*']": {
     "action": "recreate",
     "reason": "immutable",
     "old": "[FILE_HASH][1]",
     "new": "[FILE_HASH][5]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
 === editing a file below the glob does not re-fire
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
-{
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
-  }
-}
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
+null
 
 === editing a gitignored file does not re-fire
 

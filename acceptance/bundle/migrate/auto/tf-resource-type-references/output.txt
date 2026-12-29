@@ -17,14 +17,14 @@ Validation OK!
 === Plan after auto-migration
 
 >>> musterr [CLI] bundle plan
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Error: invalid dependency "${databricks_pipeline.src_pipeline.id}", no such node ""
 
 
 === Deploy after auto-migration
 
 >>> musterr [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: invalid dependency "${databricks_pipeline.src_pipeline.id}", no such node ""
@@ -32,7 +32,7 @@ Error: invalid dependency "${databricks_pipeline.src_pipeline.id}", no such node
 Files: 1 uploaded, 0 deleted
 
 >>> [CLI] bundle destroy --auto-approve
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 The following resources will be deleted:
   delete resources.jobs.dst_job
   delete resources.pipelines.src_pipeline

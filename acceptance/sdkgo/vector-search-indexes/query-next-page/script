@@ -1,0 +1,16 @@
+populate_index
+$CLI vector-search-indexes query-index main.default.docs --json '{
+  "columns": ["id", "text"],
+  "query_type": "FULL_TEXT",
+  "query_text": "guide",
+  "query_columns": ["text"],
+  "sort_columns": ["id ASC"]
+}' > LOG.query
+token=$(jq -er '.next_page_token' LOG.query)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI vector-search-indexes query-next-page main.default.docs \
+    --endpoint-name search --page-token "$token"
+
+title "Recorded requests"
+trace print_requests.py --get //vector-search/indexes

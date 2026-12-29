@@ -106,7 +106,11 @@ func newCreateDatasource() *cobra.Command {
 	cmd.Flags().Var(&createDatasourceReq.Datasource.ComputeMode, "compute-mode", `Compute mode for the datasource's ingestion job. Supported values: [DS_COMPUTE_PERFORMANCE_OPTIMIZED, DS_COMPUTE_STANDARD]`)
 	// TODO: complex arg: created_by
 	cmd.Flags().StringVar(&createDatasourceReq.Datasource.Description, "description", createDatasourceReq.Datasource.Description, `Free-form description of the datasource.`)
+	// TODO: complex arg: effective_event_recovery_queue
+	// TODO: complex arg: effective_health_checks
+	// TODO: complex arg: event_recovery_queue
 	// TODO: complex arg: existing_table
+	// TODO: complex arg: health_checks
 	cmd.Flags().StringVar(&createDatasourceReq.Datasource.Name, "name", createDatasourceReq.Datasource.Name, `Resource name of the datasource, in the format datasources/{datasource_id}.`)
 	// TODO: complex arg: owner
 	// TODO: array: parsers
@@ -596,7 +600,10 @@ func newDeleteDatasource() *cobra.Command {
 
 Delete a datasource.
 
-  Deletes a datasource by its resource name.`
+  Deletes a datasource by its resource name. Lakewatch doesn't drop the tables
+  it wrote. When it deletes a pipeline that ran the datasource, it doesn't ask
+  to keep the pipeline's tables, so they are kept only where deleting a pipeline
+  keeps its tables by default.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -2254,7 +2261,11 @@ func newUpdateDatasource() *cobra.Command {
 	cmd.Flags().Var(&updateDatasourceReq.Datasource.ComputeMode, "compute-mode", `Compute mode for the datasource's ingestion job. Supported values: [DS_COMPUTE_PERFORMANCE_OPTIMIZED, DS_COMPUTE_STANDARD]`)
 	// TODO: complex arg: created_by
 	cmd.Flags().StringVar(&updateDatasourceReq.Datasource.Description, "description", updateDatasourceReq.Datasource.Description, `Free-form description of the datasource.`)
+	// TODO: complex arg: effective_event_recovery_queue
+	// TODO: complex arg: effective_health_checks
+	// TODO: complex arg: event_recovery_queue
 	// TODO: complex arg: existing_table
+	// TODO: complex arg: health_checks
 	cmd.Flags().StringVar(&updateDatasourceReq.Datasource.Name, "name", updateDatasourceReq.Datasource.Name, `Resource name of the datasource, in the format datasources/{datasource_id}.`)
 	// TODO: complex arg: owner
 	// TODO: array: parsers

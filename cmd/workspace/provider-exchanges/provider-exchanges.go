@@ -355,6 +355,12 @@ func newCreateModular() *cobra.Command {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")
 		}
 
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if createReq.Exchange == nil {
+			createReq.Exchange = new(marketplaces.Exchange)
+		}
+
 		response, err := c.CreateExchange(ctx, createReq)
 		if err != nil {
 			return err
@@ -1276,6 +1282,12 @@ func newUpdateModular() *cobra.Command {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")
 		}
 		updateReq.Id = &args[0]
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if updateReq.Exchange == nil {
+			updateReq.Exchange = new(marketplaces.Exchange)
+		}
 
 		response, err := c.UpdateExchange(ctx, updateReq)
 		if err != nil {

@@ -1,7 +1,7 @@
 
 === first deploy
 
->>> [CLI] bundle deploy
+>>> withdir bundle [CLI] bundle deploy
 Bundle "job-runs-on-file-change-include-sync-root" path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change-include-sync-root/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change-include-sync-root/default/files...
 Created jobs.my_job
@@ -27,12 +27,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "reason": "immutable",
     "old": "[FILE_HASH][0]",
     "new": "[FILE_HASH][3]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -45,12 +39,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "reason": "immutable",
     "old": "[FILE_HASH][1]",
     "new": "[FILE_HASH][4]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -63,16 +51,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "reason": "immutable",
     "old": "[FILE_HASH][2]",
     "new": "[FILE_HASH][5]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
->>> [CLI] bundle destroy --auto-approve
+>>> withdir bundle [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.my_job
 

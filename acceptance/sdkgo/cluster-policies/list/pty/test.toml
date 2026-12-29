@@ -1,0 +1,13 @@
+# ptytest does not support Windows ConPTY yet.
+GOOS.windows = false
+Fixtures.ptytest = true
+
+# The default handler responds too quickly for the pager to draw the spinner.
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/list"
+Delay = "1s"
+Response.Body = '{"policies":[{"policy_id":"policy-123","name":"Test policy"}]}'
+
+[[Repls]]
+Old = '[⣾⣽⣻⢿⡿⣟⣯⣷]'
+New = '[SPINNER]'

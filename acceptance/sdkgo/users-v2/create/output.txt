@@ -1,7 +1,7 @@
 
 === create with flags
 
->>> [CLI] users-v2 create --user-name flags@example.com --display-name Flags --external-id ext-1 --active
+>>> [CLI] users-v2 create --user-name flags@example.com --display-name Flags --external-id ext-1 --active | tee LOG.flags
 {
   "active": true,
   "displayName": "Flags",
@@ -15,7 +15,7 @@
 
 === create with --json
 
->>> [CLI] users-v2 create --json {"userName": "json@example.com", "name": {"givenName": "Json", "familyName": "User"}, "emails": [{"value": "json@example.com", "type": "work", "primary": true}], "entitlements": [{"value": "allow-cluster-create"}]}
+>>> [CLI] users-v2 create --json '{"userName": "json@example.com", "name": {"givenName": "Json", "familyName": "User"}, "emails": [{"value": "json@example.com", "type": "work", "primary": true}], "entitlements": [{"value": "allow-cluster-create"}]}' | tee LOG.json
 {
   "emails": [
     {
@@ -42,7 +42,7 @@
 
 === --active=false
 
->>> [CLI] users-v2 create --user-name inactive@example.com --active=false
+>>> [CLI] users-v2 create --user-name inactive@example.com --active=false | tee LOG.inactive
 {
   "id": "[INACTIVE_ID]",
   "schemas": [
@@ -53,7 +53,7 @@
 
 === --json sets its keys over the flags, a false value included
 
->>> [CLI] users-v2 create --user-name from-flag@example.com --display-name from-flag --active --json {"userName": "from-json@example.com", "active": false}
+>>> [CLI] users-v2 create --user-name from-flag@example.com --display-name from-flag --active --json '{"userName": "from-json@example.com", "active": false}' | tee LOG.from-json
 {
   "active": false,
   "displayName": "from-flag",

@@ -110,6 +110,10 @@ func makeCommand(method string) *cobra.Command {
 			}
 			// Skips the default profile when DATABRICKS_HOST is set (#5616).
 			root.ResolveDefaultProfile(cmd.Context(), cfg)
+			if rt := httptransport.FromContext(cmd.Context()); rt != nil {
+				cfg.HTTPTransport = rt
+			}
+			env.ApplyIsolated(cmd.Context(), cfg)
 			httptransport.RetryReads(cfg)
 
 			api, err := client.New(cfg)

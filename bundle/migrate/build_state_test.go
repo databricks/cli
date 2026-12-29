@@ -48,7 +48,7 @@ func runBuildStateFromTF(
 
 	var db dstate.DeploymentState
 	db.OpenWithData(statePath, dstate.NewDatabase("lineage", 1))
-	require.NoError(t, db.UpgradeToWrite())
+	require.NoError(t, db.UpgradeToWrite(t.Context()))
 
 	_, err = migrate.BuildStateFromTF(t.Context(), &root, adapters, &db, tfAttrs, tfIDs, "")
 	require.NoError(t, err)
@@ -505,4 +505,69 @@ resources:
 		map[string]string{"resources.jobs.j": "42", "resources.secret_scopes.s": "scope-42"},
 	)
 	assert.Contains(t, string(state["resources.secret_scopes.s"].State), `"scope": "scope-${resources.jobs.j.id}"`)
+}
+
+// A secret scope ACL whose principal references a resource terraform deployed gets the
+// referenced value from the terraform state.
+func TestBuildStateFromTFSecretScopeAclPrincipalResolvesFromDeployedApp(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    app:
+      name: my-app
+  secret_scopes:
+    s:
+      name: my-scope
+      permissions:
+        - level: READ
+          service_principal_name: ${resources.apps.app.service_principal_client_id}
+`,
+		migrate.TFStateAttrs{
+			"databricks_app":          {"app": json.RawMessage(`{"id": "my-app", "name": "my-app", "service_principal_client_id": "11111111-2222-3333-4444-555555555555"}`)},
+			"databricks_secret_scope": {"s": json.RawMessage(`{"id": "my-scope", "name": "my-scope", "backend_type": "DATABRICKS"}`)},
+		},
+		map[string]string{
+			"resources.apps.app":                    "my-app",
+			"resources.secret_scopes.s":             "my-scope",
+			"resources.secret_scopes.s.permissions": "my-scope",
+		},
+	)
+
+	entry, ok := state["resources.secret_scopes.s.permissions"]
+	require.True(t, ok)
+	assert.JSONEq(t, `{"scope_name": "my-scope", "acls": [{"permission": "READ", "principal": "11111111-2222-3333-4444-555555555555"}]}`, string(entry.State))
+}
+
+// The config's own $${...} escapes are unescaped, as a deploy does; a value copied from terraform's
+// state through a reference is kept as terraform recorded it.
+func TestBuildStateFromTFUnescapesOnlyTheConfigText(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    src:
+      name: src
+    dst:
+      name: dst-$${p}-${resources.jobs.src.name}
+      description: ${resources.jobs.src.name}
+    both:
+      name: both
+      description: $${resources.jobs.src.name}-${resources.jobs.src.name}-$${resources.jobs.src.name}
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {
+				"src": json.RawMessage(`{"id": "1", "name": "a$${b}"}`),
+				"dst": json.RawMessage(`{"id": "2", "name": "dst-${p}-a$${b}"}`),
+				// No description, so the template alone gives the value.
+				"both": json.RawMessage(`{"id": "3", "name": "both"}`),
+			},
+		},
+		map[string]string{"resources.jobs.src": "1", "resources.jobs.dst": "2", "resources.jobs.both": "3"},
+	)
+	dst := string(state["resources.jobs.dst"].State)
+	// The template text around a reference is unescaped too, and the value put in is kept.
+	assert.Contains(t, dst, `"name": "dst-${p}-a$${b}"`)
+	assert.Contains(t, dst, `"description": "a$${b}"`)
+	// An escaped copy of a reference, before or after it, stays literal text: only the unescaped one
+	// gets the value.
+	assert.Contains(t, string(state["resources.jobs.both"].State), `"description": "${resources.jobs.src.name}-a$${b}-${resources.jobs.src.name}"`)
 }

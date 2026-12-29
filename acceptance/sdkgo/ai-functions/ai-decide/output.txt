@@ -3,7 +3,7 @@
 
 === --json without questions and state
 
->>> musterr [CLI] ai-functions ai-decide --json {"options": {"version": "2.0"}}
+>>> musterr [CLI] ai-functions ai-decide --json '{"options": {"version": "2.0"}}'
 Error: questions must be a nonempty JSON object
 
 === ai-decide takes its input only from --json
@@ -12,3 +12,5 @@ Error: questions must be a nonempty JSON object
 Error: please provide command input in JSON format by specifying the --json flag
 
 === Recorded requests
+
+>>> print_requests.py //ai-functions &> out.requests.[SDK].txt

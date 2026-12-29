@@ -26,6 +26,8 @@ var EnumFields = map[string][]string{
 	"resources.apps.*.app_status.state":                                   {"CRASHED", "DEPLOYING", "RUNNING", "UNAVAILABLE"},
 	"resources.apps.*.compute_size":                                       {"LARGE", "MEDIUM", "XLARGE"},
 	"resources.apps.*.compute_status.state":                               {"ACTIVE", "DELETING", "ERROR", "STARTING", "STOPPED", "STOPPING", "UPDATING"},
+	"resources.apps.*.compute_type":                                       {"LIQUID", "PROVISIONED"},
+	"resources.apps.*.effective_compute_type":                             {"LIQUID", "PROVISIONED"},
 	"resources.apps.*.effective_resources[*].app.permission":              {"CAN_USE"},
 	"resources.apps.*.effective_resources[*].database.permission":         {"CAN_CONNECT_AND_CREATE"},
 	"resources.apps.*.effective_resources[*].experiment.permission":       {"CAN_EDIT", "CAN_MANAGE", "CAN_READ"},
@@ -104,7 +106,7 @@ var EnumFields = map[string][]string{
 	"resources.instance_pools.*.gcp_attributes.gcp_availability":            {"ON_DEMAND_GCP", "PREEMPTIBLE_GCP", "PREEMPTIBLE_WITH_FALLBACK_GCP"},
 	"resources.instance_pools.*.permissions[*].level":                       {"CAN_ATTACH_TO", "CAN_MANAGE"},
 
-	"resources.job_runs.*.performance_target": {"PERFORMANCE_OPTIMIZED", "STANDARD"},
+	"resources.job_runs.*.performance_target": {"COST_OPTIMIZED", "PERFORMANCE_OPTIMIZED", "STANDARD"},
 
 	"resources.jobs.*.continuous.maintenance_window.day_of_week":                                                         {"FRIDAY", "MONDAY", "SATURDAY", "SUNDAY", "THURSDAY", "TUESDAY", "WEDNESDAY"},
 	"resources.jobs.*.continuous.pause_status":                                                                           {"PAUSED", "UNPAUSED"},
@@ -125,7 +127,7 @@ var EnumFields = map[string][]string{
 	"resources.jobs.*.job_clusters[*].new_cluster.gcp_attributes.confidential_compute_type":                              {"CONFIDENTIAL_COMPUTE_TYPE_NONE", "SEV_SNP"},
 	"resources.jobs.*.job_clusters[*].new_cluster.kind":                                                                  {"CLASSIC_PREVIEW"},
 	"resources.jobs.*.job_clusters[*].new_cluster.runtime_engine":                                                        {"NULL", "PHOTON", "STANDARD"},
-	"resources.jobs.*.performance_target":                                                                                {"PERFORMANCE_OPTIMIZED", "STANDARD"},
+	"resources.jobs.*.performance_target":                                                                                {"COST_OPTIMIZED", "PERFORMANCE_OPTIMIZED", "STANDARD"},
 	"resources.jobs.*.permissions[*].level":                                                                              {"CAN_EDIT", "CAN_MANAGE", "CAN_MANAGE_RUN", "CAN_VIEW", "IS_OWNER"},
 	"resources.jobs.*.schedule.pause_status":                                                                             {"PAUSED", "UNPAUSED"},
 	"resources.jobs.*.schedule.sql_condition.file.source":                                                                {"GIT", "WORKSPACE"},
@@ -161,6 +163,9 @@ var EnumFields = map[string][]string{
 	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster.kind":                                                      {"CLASSIC_PREVIEW"},
 	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster.runtime_engine":                                            {"NULL", "PHOTON", "STANDARD"},
 	"resources.jobs.*.tasks[*].for_each_task.task.notebook_task.source":                                                  {"GIT", "WORKSPACE"},
+	"resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_granularity":   {"REFRESH_GRANULARITY_DAY", "REFRESH_GRANULARITY_MONTH", "REFRESH_GRANULARITY_QUARTER", "REFRESH_GRANULARITY_YEAR"},
+	"resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.mode":                         {"REFRESH_POLICY_MODE_HYBRID", "REFRESH_POLICY_MODE_IMPORT_ONLY"},
+	"resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_granularity":   {"REFRESH_GRANULARITY_DAY", "REFRESH_GRANULARITY_MONTH", "REFRESH_GRANULARITY_QUARTER", "REFRESH_GRANULARITY_YEAR"},
 	"resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.power_bi_model.authentication_method":                    {"OAUTH", "PAT"},
 	"resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.power_bi_model.storage_mode":                             {"DIRECT_QUERY", "DUAL", "IMPORT"},
 	"resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.tables[*].storage_mode":                                  {"DIRECT_QUERY", "DUAL", "IMPORT"},
@@ -180,6 +185,9 @@ var EnumFields = map[string][]string{
 	"resources.jobs.*.tasks[*].new_cluster.kind":                                                                         {"CLASSIC_PREVIEW"},
 	"resources.jobs.*.tasks[*].new_cluster.runtime_engine":                                                               {"NULL", "PHOTON", "STANDARD"},
 	"resources.jobs.*.tasks[*].notebook_task.source":                                                                     {"GIT", "WORKSPACE"},
+	"resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity":                      {"REFRESH_GRANULARITY_DAY", "REFRESH_GRANULARITY_MONTH", "REFRESH_GRANULARITY_QUARTER", "REFRESH_GRANULARITY_YEAR"},
+	"resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.mode":                                            {"REFRESH_POLICY_MODE_HYBRID", "REFRESH_POLICY_MODE_IMPORT_ONLY"},
+	"resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity":                      {"REFRESH_GRANULARITY_DAY", "REFRESH_GRANULARITY_MONTH", "REFRESH_GRANULARITY_QUARTER", "REFRESH_GRANULARITY_YEAR"},
 	"resources.jobs.*.tasks[*].power_bi_task.power_bi_model.authentication_method":                                       {"OAUTH", "PAT"},
 	"resources.jobs.*.tasks[*].power_bi_task.power_bi_model.storage_mode":                                                {"DIRECT_QUERY", "DUAL", "IMPORT"},
 	"resources.jobs.*.tasks[*].power_bi_task.tables[*].storage_mode":                                                     {"DIRECT_QUERY", "DUAL", "IMPORT"},
@@ -357,6 +365,15 @@ var EnumFields = map[string][]string{
 	"resources.vector_search_indexes.*.index_type":                          {"DELTA_SYNC", "DIRECT_ACCESS"},
 
 	"resources.volumes.*.volume_type": {"EXTERNAL", "MANAGED"},
+
+	"resources.zero_ops_agents.*.automatic_maintenance.mode":                        {"BASIC_RETRY_ONLY", "NO_AUTOMATIC_MAINTENANCE"},
+	"resources.zero_ops_agents.*.notifications[*].event_type":                       {"ZERO_OPS_NEW_INSIGHT"},
+	"resources.zero_ops_agents.*.pause_status":                                      {"PAUSED", "UNPAUSED"},
+	"resources.zero_ops_agents.*.permissions[*].level":                              {"CAN_MANAGE", "CAN_MANAGE_INSIGHTS", "CAN_VIEW"},
+	"resources.zero_ops_agents.*.scope.include[*].all_accessible.resource_types[*]": {"JOB"},
+	"resources.zero_ops_agents.*.scope.include[*].owner.resource_types[*]":          {"JOB"},
+	"resources.zero_ops_agents.*.scope.include[*].run_as.resource_types[*]":         {"JOB"},
+	"resources.zero_ops_agents.*.scope.include[*].tag.resource_types[*]":            {"JOB"},
 
 	"variables.*.type": {"complex"},
 

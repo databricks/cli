@@ -1,0 +1,9 @@
+setup_builtin_parser
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch get-builtin-parser-version "$BUILTIN/versions/1"
+trace $CLI lakewatch get-builtin-parser-version "$BUILTIN/versions/latest"
+trace musterr $CLI lakewatch get-builtin-parser-version "$BUILTIN/versions/99"
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch

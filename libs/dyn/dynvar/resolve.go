@@ -37,6 +37,13 @@ func Resolve(in dyn.Value, fn Lookup) (out dyn.Value, err error) {
 	return resolver{in: in, fn: fn}.run()
 }
 
+// ResolveWithNilHook is [Resolve], and also calls onNilInterpolated each time a
+// reference that resolves to null is part of a longer string, where it is
+// written as the text "<nil>".
+func ResolveWithNilHook(in dyn.Value, fn Lookup, onNilInterpolated func()) (out dyn.Value, err error) {
+	return resolver{in: in, fn: fn, onNilInterpolated: onNilInterpolated}.run()
+}
+
 // ReferenceError is returned for an unresolved variable reference. Suggestions
 // are carried as data so callers (which can import libs/diag) format them.
 type ReferenceError struct {
@@ -62,6 +69,8 @@ type resolver struct { //nolint:recvcheck // value receiver for run(), pointer f
 
 	// Memoization for lookups.
 	lookups map[string]lookupResult
+
+	onNilInterpolated func()
 }
 
 func (r resolver) run() (out dyn.Value, err error) {
@@ -188,6 +197,9 @@ func (r *resolver) resolveRef(ref Ref, seen []string) (dyn.Value, error) {
 			// Only allow primitive types to be converted to string.
 			switch resolved[j].Kind() {
 			case dyn.KindString, dyn.KindBool, dyn.KindInt, dyn.KindFloat, dyn.KindTime, dyn.KindNil:
+				if resolved[j].Kind() == dyn.KindNil && r.onNilInterpolated != nil {
+					r.onNilInterpolated()
+				}
 				s = fmt.Sprint(resolved[j].AsAny())
 			default:
 				return dyn.InvalidValue, fmt.Errorf("cannot interpolate non-primitive value of type %s into string", resolved[j].Kind())
@@ -243,6 +255,10 @@ func (r *resolver) resolveKey(key string, seen []string) (dyn.Value, error) {
 func (r *resolver) replaceVariableReferences() (dyn.Value, error) {
 	// Walk the input and replace all variable references.
 	return dyn.Walk(r.in, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+		// Only strings with a reference were resolved; skip the others before building their path.
+		if v.Kind() != dyn.KindString {
+			return v, nil
+		}
 		nv, ok := r.resolved[p.String()]
 		if !ok {
 			// No variable reference; return the original value.

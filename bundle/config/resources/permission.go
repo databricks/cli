@@ -58,8 +58,9 @@ var PermissionOrder = map[string]int{
 	"CAN_MANAGE_RUN":                 14,
 	"CAN_MANAGE_STAGING_VERSIONS":    15,
 	"CAN_MANAGE_PRODUCTION_VERSIONS": 16,
-	"CAN_MANAGE":                     17,
-	"IS_OWNER":                       18,
+	"CAN_MANAGE_INSIGHTS":            17,
+	"CAN_MANAGE":                     18,
+	"IS_OWNER":                       19,
 	// One known exception from this order: for SQL Warehouses, CAN_USE and CAN_RUN cannot be ordered and must be upgraded to CAN_MONITOR.
 	// We're not doing that currently.
 }

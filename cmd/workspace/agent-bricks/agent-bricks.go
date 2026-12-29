@@ -845,6 +845,12 @@ func newUpdateCustomLlmModular() *cobra.Command {
 		}
 		updateCustomLlmReq.Id = &args[0]
 
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if updateCustomLlmReq.CustomLlm == nil {
+			updateCustomLlmReq.CustomLlm = new(customllms.CustomLlm)
+		}
+
 		response, err := c.UpdateCustomLlm(ctx, updateCustomLlmReq)
 		if err != nil {
 			return err

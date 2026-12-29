@@ -194,6 +194,10 @@ Warning: build failed my_wheel, error: exit status 1, output: build tool is not 
              notebook_path: /Users/{{workspace_user_name}}/notebook
 
 >>> [CLI] bundle destroy --auto-approve
+Warning: lib/helper.whl: no matching files
+  at artifacts.helper.files[0].source
+  in databricks.yml:11:17
+
 The following resources will be deleted:
   delete resources.jobs.my_job
 

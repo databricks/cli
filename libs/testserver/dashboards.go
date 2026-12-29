@@ -1,10 +1,9 @@
 package testserver
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
 	"strconv"
@@ -14,33 +13,30 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-// Generate 32 character hex string for dashboard ID
-func generateDashboardId() (string, error) {
-	randomBytes := make([]byte, 16)
-	_, err := rand.Read(randomBytes)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(randomBytes), nil
-}
-
 // Transform the serialized dashboard to mimic remote behavior.
 func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSchema string) string {
+	decoder := json.NewDecoder(strings.NewReader(serializedDashboard))
+	decoder.UseNumber()
 	var dashboardContent map[string]any
-	err := json.Unmarshal([]byte(serializedDashboard), &dashboardContent)
-	if err != nil {
+	if decoder.Decode(&dashboardContent) != nil {
+		return serializedDashboard
+	}
+	var trailing any
+	if decoder.Decode(&trailing) != io.EOF {
 		return serializedDashboard
 	}
 
 	// Track whether we modify the parsed content below.
 	mutated := false
 
-	// Add pageType to each page in the pages array (as of June 2025, this is an undocumented Lakeview API behavior)
+	// Lakeview's undocumented page default applies only when pageType is absent.
 	if pages, ok := dashboardContent["pages"].([]any); ok {
 		for _, page := range pages {
 			if pageMap, ok := page.(map[string]any); ok {
-				pageMap["pageType"] = "PAGE_TYPE_CANVAS"
-				mutated = true
+				if _, exists := pageMap["pageType"]; !exists {
+					pageMap["pageType"] = "PAGE_TYPE_CANVAS"
+					mutated = true
+				}
 			}
 		}
 	}
@@ -119,7 +115,7 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 	}
 
 	var err error
-	dashboard.DashboardId, err = generateDashboardId()
+	dashboard.DashboardId, err = s.randomHexID()
 	if err != nil {
 		return Response{
 			StatusCode: 500,
@@ -148,7 +144,7 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 			fmt.Sprintf("A node with name '%s' already exists under the specified parent", dashboard.DisplayName))
 	}
 
-	dashboard.CreateTime = nextTimestamp()
+	dashboard.CreateTime = s.nextTimestamp()
 	dashboard.UpdateTime = dashboard.CreateTime
 
 	inputSerializedDashboard := dashboard.SerializedDashboard
@@ -203,6 +199,15 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		}
 	}
 	updated := *dashboard
+	if updateReq.Etag != "" && updateReq.Etag != dashboard.Etag {
+		return Response{
+			StatusCode: http.StatusConflict,
+			Body: map[string]string{
+				"error_code": "ABORTED",
+				"message":    "The dashboard was modified. Fetch it again before updating.",
+			},
+		}
+	}
 	if resp, ok := updated.bumpEtag(); !ok {
 		return resp
 	}
@@ -227,7 +232,7 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		updated.SerializedDashboard = transformSerializedDashboard(updateReq.SerializedDashboard, datasetCatalog, datasetSchema)
 	}
 	updated.WarehouseId = updateReq.WarehouseId
-	updated.UpdateTime = nextTimestamp()
+	updated.UpdateTime = s.nextTimestamp()
 
 	// Write stages a stale value: like a real backend, the first read after an update
 	// returns the pre-update value. Tests that read right after an update wait for the
@@ -261,7 +266,7 @@ func (s *FakeWorkspace) DashboardPublish(req Request) Response {
 		WarehouseId:        dashboard.WarehouseId,
 		DisplayName:        dashboard.DisplayName,
 		EmbedCredentials:   publishReq.EmbedCredentials,
-		RevisionCreateTime: nextTimestamp(),
+		RevisionCreateTime: s.nextTimestamp(),
 		ForceSendFields:    []string{"EmbedCredentials"},
 	}
 
@@ -465,7 +470,7 @@ func (s *FakeWorkspace) WorkspaceImportOverDashboard(filePath string, body []byt
 	}
 	updated.InputSerializedDashboard = string(body)
 	updated.SerializedDashboard = transformSerializedDashboard(string(body), "", "")
-	updated.UpdateTime = nextTimestamp()
+	updated.UpdateTime = s.nextTimestamp()
 	s.Dashboards.Write(updated.DashboardId, &updated)
 
 	entry.Data = []byte(updated.SerializedDashboard)
