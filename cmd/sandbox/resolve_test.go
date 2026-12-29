@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -342,13 +343,16 @@ func TestCheckNameIsNotID(t *testing.T) {
 	err := checkNameIsNotID(ctx, newLookupAPI(t, http.StatusOK), testSandboxID, named)
 	assert.EqualError(t, err, `"`+testSandboxID+`" is both the name of sandbox other-sandbox-1 and the ID of another sandbox — pass sandboxes/other-sandbox-1 or sandboxes/`+testSandboxID+` to say which one to delete`)
 
-	// Not found, or not an ID the server accepts: the name is the only match.
 	assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusNotFound), testSandboxID, named))
-	assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusBadRequest), testSandboxID, named))
 
-	err = checkNameIsNotID(ctx, newLookupAPI(t, http.StatusForbidden), testSandboxID, named)
-	assert.ErrorContains(t, err, `failed to check whether "`+testSandboxID+`" is also a sandbox ID`)
-	assert.ErrorContains(t, err, "pass sandboxes/other-sandbox-1 to delete it")
+	// Any other answer is inconclusive, so the delete stops.
+	for _, status := range []int{http.StatusBadRequest, http.StatusForbidden, http.StatusConflict} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			err := checkNameIsNotID(ctx, newLookupAPI(t, status), testSandboxID, named)
+			assert.ErrorContains(t, err, `failed to check whether "`+testSandboxID+`" is also a sandbox ID`)
+			assert.ErrorContains(t, err, `pass sandboxes/other-sandbox-1 to delete the sandbox named "`+testSandboxID+`"`)
+		})
+	}
 }
 
 func TestCheckNameIsNotIDSkipsNamesThatCannotBeIDs(t *testing.T) {

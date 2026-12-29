@@ -124,14 +124,14 @@ func checkNameIsNotID(ctx context.Context, api *sandboxAPI, name string, sb *sdk
 	switch {
 	case err == nil:
 		return fmt.Errorf("%q is both the name of sandbox %s and the ID of another sandbox — pass sandboxes/%s or sandboxes/%s to say which one to delete", name, sandboxResourceID(sb), sandboxResourceID(sb), name)
-	case errors.Is(err, apierr.ErrNotFound), errors.Is(err, apierr.ErrBadRequest):
-		// No sandbox has this ID, or the server accepts no such ID: the name
-		// is the only match.
+	case errors.Is(err, apierr.ErrNotFound):
+		// No sandbox has this ID, so the name is the only match.
 		return nil
 	default:
-		// A 403 too: the user may have meant a sandbox they can't read, and
-		// deleting the named one instead is what this check prevents.
-		return fmt.Errorf("failed to check whether %q is also a sandbox ID: %w — pass sandboxes/%s to delete it", name, err, sandboxResourceID(sb))
+		// Any other answer leaves open that the user meant a sandbox with
+		// this ID, and deleting the name match instead is what this check
+		// prevents.
+		return fmt.Errorf("failed to check whether %q is also a sandbox ID: %w — pass sandboxes/%s to delete the sandbox named %q", name, err, sandboxResourceID(sb), name)
 	}
 }
 
