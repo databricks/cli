@@ -450,6 +450,12 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 		logdiag.LogError(ctx, err)
 		return nil
 	}
+	if len(b.Select) > 0 {
+		if err := b.DeploymentBundle.CheckRenamesMoveOnlySelected(b.WorkspaceClient(ctx), plan, false); err != nil {
+			logdiag.LogError(ctx, err)
+			return nil
+		}
+	}
 	return plan
 }
 

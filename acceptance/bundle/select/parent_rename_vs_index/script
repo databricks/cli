@@ -1,0 +1,16 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+# Vector search indexes are not addressed by a name under the schema the way volumes are, and a
+# full deploy does not re-key them after a rename either, so --select does not refuse to leave
+# one out.
+title "Renaming the schema with only the schema selected is not refused on the index"
+trace update_file.py databricks.yml "name: myschema1" "name: myschema1_renamed"
+trace $CLI bundle plan --select schemas.schema1
+
+title "A full plan recreates the index rather than re-keying it"
+trace $CLI bundle plan

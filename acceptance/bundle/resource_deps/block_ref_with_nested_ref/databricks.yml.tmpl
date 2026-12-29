@@ -1,0 +1,21 @@
+bundle:
+  name: block-ref-$UNIQUE_NAME
+
+resources:
+  jobs:
+    upstream:
+      name: upstream-$UNIQUE_NAME
+    a:
+      name: a-$UNIQUE_NAME
+      tasks:
+        - task_key: check
+          condition_task:
+            op: NOT_EQUAL
+            left: ${resources.jobs.upstream.id}
+            right: "0"
+    b:
+      name: b-$UNIQUE_NAME
+      tasks:
+        - task_key: check
+          # The same task as in a, whose left operand is itself a reference.
+          condition_task: ${resources.jobs.a.tasks[0].condition_task}

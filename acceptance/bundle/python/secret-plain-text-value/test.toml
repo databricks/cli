@@ -1,0 +1,7 @@
+Badness = "A secret defined in Python with a plain text value, or with a variable that has a plain text default, passes validation and is deployed. The same secrets in YAML are rejected with 'Secret value must be a variable reference' and 'Variable used for secret value must not have a default value'. Secrets defined in Python should be rejected with the same errors."
+
+Cloud = false # the check is client-side; a real workspace would only add the deployed secrets
+RecordRequests = true
+
+# secrets are only supported in the current version of the wheel
+EnvMatrix.PYDAB_VERSION = ["current"]

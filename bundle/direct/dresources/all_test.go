@@ -360,7 +360,7 @@ var testConfig map[string]any = map[string]any{
 		Title:           "my-genie-space",
 		WarehouseId:     "test-warehouse-id",
 		ParentPath:      "/Workspace/Users/user@example.com",
-		SerializedSpace: "{}",
+		SerializedSpace: `{"version":2}`,
 	},
 
 	"genie_agents": &resources.GenieAgent{

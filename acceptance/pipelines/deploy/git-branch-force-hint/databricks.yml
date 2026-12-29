@@ -1,0 +1,9 @@
+bundle:
+  name: test-pipeline-git-branch
+  git:
+    branch: release
+
+resources:
+  pipelines:
+    my_pipeline:
+      name: test-pipeline

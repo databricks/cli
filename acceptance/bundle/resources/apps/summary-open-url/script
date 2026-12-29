@@ -1,0 +1,15 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "The deployed app is listed without a URL"
+trace $CLI bundle summary
+trace $CLI bundle summary -o json | jq '.resources.apps.myapp | {id, url}'
+
+title "The deployed app cannot be opened"
+trace musterr $CLI bundle open myapp

@@ -1,0 +1,54 @@
+
+>>> [CLI] bundle validate
+Name: block-ref-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/block-ref-[UNIQUE_NAME]/default
+
+Validation OK!
+
+>>> [CLI] bundle deploy
+Bundle "block-ref-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/block-ref-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/block-ref-[UNIQUE_NAME]/default/files...
+Created jobs.a
+Created jobs.b
+Created jobs.upstream
+Files: 2 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== a gets the ID of upstream, b gets the text of the reference
+
+>>> [CLI] jobs get $(read_id.py a) | jq '.settings.tasks[0].condition_task'
+{
+  "left": "[UPSTREAM_ID]",
+  "op": "NOT_EQUAL",
+  "right": "0"
+}
+
+>>> [CLI] jobs get $(read_id.py b) | jq '.settings.tasks[0].condition_task'
+{
+  "left": "${resources.jobs.upstream.id}",
+  "op": "NOT_EQUAL",
+  "right": "0"
+}
+
+=== The next plan of the unchanged bundle updates b
+
+>>> [CLI] bundle plan
+update jobs.b
+  ~ tasks[task_key='check'].condition_task.left:
+      - "${resources.jobs.upstream.id}"
+      + "[UPSTREAM_ID]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.a
+  delete resources.jobs.b
+  delete resources.jobs.upstream
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/block-ref-[UNIQUE_NAME]/default
+
+Destroy: 3 deleted
