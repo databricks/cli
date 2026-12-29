@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"fmt"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"go/format"
 	"os"
 	"path"
@@ -15,7 +16,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resourcedefaults"
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -70,7 +70,7 @@ func (t *tnode) insert(p string) (*tnode, error) {
 				return nil, fmt.Errorf("%s: unsupported component %s on %s", p, c, elem)
 			}
 			key = k
-			index, ok := structvar.GetStructInfo(elem).Fields[k]
+			index, ok := structinfo.StructOf(elem).Fields[k]
 			if !ok {
 				return nil, fmt.Errorf("%s: no field %q in %s", p, k, elem)
 			}
@@ -245,7 +245,7 @@ type field struct {
 }
 
 func structField(v string, st reflect.Type, k string) field {
-	info := structvar.GetStructInfo(st)
+	info := structinfo.StructOf(st)
 	expr, guards := selector(v, st, info.Fields[k])
 	f := field{key: k, goName: info.GolangNames[k], typ: st.FieldByIndex(info.Fields[k]).Type, expr: expr, guards: guards, forceEmpty: info.ForceEmpty[k]}
 	if index, ok := info.ForceSendFieldsIndex[k]; ok {

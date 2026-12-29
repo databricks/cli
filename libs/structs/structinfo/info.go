@@ -10,7 +10,6 @@ import (
 	"unsafe"
 
 	"github.com/databricks/cli/libs/structs/structtag"
-	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
@@ -266,7 +265,7 @@ func locate(typ reflect.Type, index []int) Loc {
 }
 
 func buildStruct(t *Type) {
-	info := structvar.GetStructInfo(t.Typ)
+	info := StructOf(t.Typ)
 	for _, g := range info.ForceSendGroups {
 		t.FSFs = append(t.FSFs, locate(t.Typ, g))
 	}
@@ -326,7 +325,7 @@ func finish(ts []*Type) {
 				has |= RuleStrings
 			default:
 			}
-			if t.Kind == KindStruct && structvar.IsSDKNativeType(t.Typ) {
+			if t.Kind == KindStruct && IsSDKNativeType(t.Typ) {
 				// Represented as a string in the configuration: nothing to visit inside.
 				has &^= RuleStrings
 			}

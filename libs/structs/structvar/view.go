@@ -2,6 +2,7 @@ package structvar
 
 import (
 	"encoding/json"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"iter"
 	"reflect"
 	"slices"
@@ -245,7 +246,7 @@ func (x View) Kind() Kind {
 		if ref != "" {
 			return KindString
 		}
-		if IsSDKNativeType(v.Type()) {
+		if structinfo.IsSDKNativeType(v.Type()) {
 			if _, ok := sdkNativeString(v, opts); ok {
 				return KindString
 			}
@@ -343,7 +344,7 @@ func (x View) isZero() bool {
 }
 
 // field returns the view of the struct field k, and whether it is represented.
-func (x View) field(info *StructInfo, sv reflect.Value, k string, fv reflect.Value, isForced bool) (View, bool) {
+func (x View) field(info *structinfo.Struct, sv reflect.Value, k string, fv reflect.Value, isForced bool) (View, bool) {
 	var opts option
 	if fv.Kind() == reflect.Interface {
 		opts = includeZero | fromInterface
@@ -379,7 +380,7 @@ func (x View) hasFields(v reflect.Value) bool {
 // The traversal helpers take a callback rather than returning an iterator so that
 // walking a value does not allocate a closure per visited node.
 func (x View) eachField(v reflect.Value, fn func(string, bool, View) bool) bool {
-	info := GetStructInfo(v.Type())
+	info := structinfo.StructOf(v.Type())
 
 	// Mark the fields listed in the struct's ForceSendFields, read once per visit.
 	var forcedBuf [128]bool
@@ -390,7 +391,7 @@ func (x View) eachField(v reflect.Value, fn func(string, bool, View) bool) bool 
 		forced = make([]bool, len(info.List))
 	}
 	for g, index := range info.ForceSendGroups {
-		names := FieldByIndex(v, index)
+		names := structinfo.FieldByIndex(v, index)
 		if !names.IsValid() {
 			continue
 		}
@@ -403,7 +404,7 @@ func (x View) eachField(v reflect.Value, fn func(string, bool, View) bool) bool 
 
 	for i := range info.List {
 		f := &info.List[i]
-		fv := FieldByIndex(v, f.Index)
+		fv := structinfo.FieldByIndex(v, f.Index)
 		if !fv.IsValid() {
 			continue
 		}
@@ -455,7 +456,7 @@ func (x View) eachMapItem(fn func(string, bool, View) bool) bool {
 	v, _ := x.deref()
 	switch {
 	case !v.IsValid():
-	case v.Kind() == reflect.Struct && !IsSDKNativeType(v.Type()):
+	case v.Kind() == reflect.Struct && !structinfo.IsSDKNativeType(v.Type()):
 		return x.eachField(v, fn)
 	case v.Kind() == reflect.Map:
 		keys := v.MapKeys()
@@ -510,12 +511,12 @@ func (x View) Get(k string) View {
 	v, _ := x.deref()
 	switch v.Kind() {
 	case reflect.Struct:
-		info := GetStructInfo(v.Type())
+		info := structinfo.StructOf(v.Type())
 		index, ok := info.Fields[k]
 		if !ok {
 			return View{}
 		}
-		fv := FieldByIndex(v, index)
+		fv := structinfo.FieldByIndex(v, index)
 		if !fv.IsValid() {
 			return View{}
 		}
