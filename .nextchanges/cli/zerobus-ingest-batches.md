@@ -1,0 +1,1 @@
+* Send large `databricks zerobus ingest` input in batches, try later batches after input failures or one availability failure, stop after two availability failures in a row, and report each failed batch. ([#8694](https://github.com/databricks/cli/pull/8694))
