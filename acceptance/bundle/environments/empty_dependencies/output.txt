@@ -8,8 +8,6 @@ Workspace:
 
 Validation OK!
 
->>> musterr [CLI] bundle plan 2>&1 | grep "^Panic Payload"
-Panic Payload: expected kind sequence, got nil
+=== Plan and deploy with the empty task libraries
 
->>> musterr [CLI] bundle deploy 2>&1 | grep "^Panic Payload"
-Panic Payload: expected kind sequence, got nil
+=== Plan with only the empty environment dependencies

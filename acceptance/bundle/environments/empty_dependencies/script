@@ -1,4 +1,14 @@
 trace $CLI bundle validate
-# The stack trace differs between builds, so only the panic message is recorded.
-trace musterr $CLI bundle plan 2>&1 | grep "^Panic Payload"
-trace musterr $CLI bundle deploy 2>&1 | grep "^Panic Payload"
+
+# Stack traces differ between builds, so they go to LOG files; the function
+# each trace names shows which key panicked.
+title "Plan and deploy with the empty task libraries"
+musterr $CLI bundle plan &> LOG.plan-libraries
+contains.py 'Panic Payload: expected kind sequence, got nil' 'libraries.expandLibraries' < LOG.plan-libraries > /dev/null
+musterr $CLI bundle deploy &> LOG.deploy-libraries
+contains.py 'Panic Payload: expected kind sequence, got nil' 'libraries.expandLibraries' < LOG.deploy-libraries > /dev/null
+
+title "Plan with only the empty environment dependencies"
+update_file.py databricks.yml '          libraries:' '          # libraries:'
+musterr $CLI bundle plan &> LOG.plan-dependencies
+contains.py 'Panic Payload: expected kind sequence, got nil' 'libraries.expandEnvironmentDeps' < LOG.plan-dependencies > /dev/null
