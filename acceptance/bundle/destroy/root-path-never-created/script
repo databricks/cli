@@ -1,13 +1,12 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
-# Double slash keeps Windows from rewriting the path.
-BUNDLES_DIR="//Workspace/Users/${CURRENT_USER_NAME}/.bundle"
+BUNDLES_DIR="/Workspace/Users/${CURRENT_USER_NAME}/.bundle"
 
 cleanup() {
     title "Destroy deletes the job once root_path exists"
-    trace $CLI workspace mkdirs "${BUNDLES_DIR}/test-bundle-${UNIQUE_NAME}/default"
+    trace MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "${BUNDLES_DIR}/test-bundle-${UNIQUE_NAME}/default"
     trace $CLI bundle destroy --auto-approve
-    trace $CLI workspace delete "${BUNDLES_DIR}/custom-paths-${UNIQUE_NAME}" --recursive
+    trace MSYS_NO_PATHCONV=1 $CLI workspace delete "${BUNDLES_DIR}/custom-paths-${UNIQUE_NAME}" --recursive
 }
 trap cleanup EXIT
 
