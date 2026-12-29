@@ -14,9 +14,15 @@ trace $CLI apps-settings update-custom-template dashboard --json "$template"
 title "Stored template"
 $CLI apps-settings get-custom-template dashboard | jq '{name, description, path}'
 
-title "The template name is immutable"
-trace musterr $CLI apps-settings update-custom-template dashboard \
-    --json '{"name":"other"}'
-
 title "Recorded requests"
 trace print_requests.py --get //apps-settings
+
+# KD-35: The modular command uses the path name in the body, so validation
+# reaches the missing Git fields instead of rejecting the name change.
+# KD-14: The omitted manifest has no name or version on the modular SDK.
+title "A template name that conflicts with the path"
+{
+    trace musterr $CLI apps-settings update-custom-template dashboard \
+        --json '{"name":"other"}'
+    trace print_requests.py --get //apps-settings
+} &> out.conflict.$DATABRICKS_CLI_GO_SDK.txt 9>&2

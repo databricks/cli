@@ -27,12 +27,6 @@
   "path": "templates/reports"
 }
 
-=== The template name is immutable
-
->>> musterr [CLI] apps-settings update-custom-template dashboard \
-    --json '{"name":"other"}'
-Error: The template name cannot be changed.
-
 === Recorded requests
 
 >>> print_requests.py --get //apps-settings
@@ -55,17 +49,5 @@ Error: The template name cannot be changed.
   "method": "GET",
   "path": "/api/2.0/apps-settings/templates/dashboard"
 }
-{
-  "method": "PUT",
-  "path": "/api/2.0/apps-settings/templates/dashboard",
-  "body": {
-    "git_provider": "",
-    "git_repo": "",
-    "manifest": {
-      "name": "",
-      "version": 0
-    },
-    "name": "other",
-    "path": ""
-  }
-}
+
+=== A template name that conflicts with the path

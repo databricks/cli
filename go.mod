@@ -19,6 +19,7 @@ require (
 	github.com/databricks/databricks-sdk-go v0.215.0 // Apache-2.0
 	github.com/databricks/sdk-go/accessmanagement v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.19.0 // Apache-2.0
+	github.com/databricks/sdk-go/apps v0.21.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/authentication v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/cleanrooms v0.15.0 // Apache-2.0
@@ -27,11 +28,14 @@ require (
 	github.com/databricks/sdk-go/computemigrations v0.9.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.6.0 // Apache-2.0
 	github.com/databricks/sdk-go/customllms v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/environments v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/experiments v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/jobs v0.28.0 // Apache-2.0
 	github.com/databricks/sdk-go/lakeview v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/marketplaces v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/modelserving v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/modelservingquery v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/networking v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/notificationdestinations v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/oauth v0.15.0 // Apache-2.0

@@ -1,5 +1,5 @@
-# Only create-workspace-base-environment, refresh-workspace-base-environment and
-# update-workspace-base-environment also run with the modular setting.
-# Both settings select the classic command until the group switches SDKs.
+# Both SDKs share output.txt. Cases in libs/sdkgo/KNOWN_DIFFERENCES.md
+# record differences in out.<name>.legacy.txt and out.<name>.modular.txt.
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

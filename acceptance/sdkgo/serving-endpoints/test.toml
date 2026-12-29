@@ -1,4 +1,5 @@
-# Each command runs once on each Go SDK in the matrix, which holds only the classic one
-# until these commands support the modular one.
+# Both SDKs share output.txt. Cases in libs/sdkgo/KNOWN_DIFFERENCES.md
+# record differences in out.<name>.legacy.txt and out.<name>.modular.txt.
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

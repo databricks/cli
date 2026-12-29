@@ -13,9 +13,11 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/experimental/api"
 	"github.com/databricks/databricks-sdk-go/service/apps"
+	appsv1 "github.com/databricks/sdk-go/apps/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -44,31 +46,31 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newCreateSpace())
+	cmd.AddCommand(newCreateSpace(ctx))
 	cmd.AddCommand(newCreateUpdate())
 	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newDeleteAppThumbnail())
-	cmd.AddCommand(newDeleteSpace())
+	cmd.AddCommand(newDeleteAppThumbnail(ctx))
+	cmd.AddCommand(newDeleteSpace(ctx))
 	cmd.AddCommand(newDeploy())
-	cmd.AddCommand(newGet())
-	cmd.AddCommand(newGetAppDeploymentScanFinding())
-	cmd.AddCommand(newGetDeployment())
+	cmd.AddCommand(newGet(ctx))
+	cmd.AddCommand(newGetAppDeploymentScanFinding(ctx))
+	cmd.AddCommand(newGetDeployment(ctx))
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
-	cmd.AddCommand(newGetSpace())
-	cmd.AddCommand(newGetSpaceOperation())
-	cmd.AddCommand(newGetUpdate())
+	cmd.AddCommand(newGetSpace(ctx))
+	cmd.AddCommand(newGetSpaceOperation(ctx))
+	cmd.AddCommand(newGetUpdate(ctx))
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newListAppDeploymentScanFindings())
+	cmd.AddCommand(newListAppDeploymentScanFindings(ctx))
 	cmd.AddCommand(newListDeployments())
-	cmd.AddCommand(newListSpaces())
+	cmd.AddCommand(newListSpaces(ctx))
 	cmd.AddCommand(newRollback())
 	cmd.AddCommand(newSetPermissions())
 	cmd.AddCommand(newStart())
 	cmd.AddCommand(newStop())
 	cmd.AddCommand(newUpdate())
 	cmd.AddCommand(newUpdateAppDeploymentScanFinding())
-	cmd.AddCommand(newUpdateAppThumbnail())
+	cmd.AddCommand(newUpdateAppThumbnail(ctx))
 	cmd.AddCommand(newUpdatePermissions())
 	cmd.AddCommand(newUpdateSpace())
 
@@ -85,6 +87,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 var createOverrides []func(
 	*cobra.Command,
 	*apps.CreateAppRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*appsv1.CreateAppRequest,
 )
 
 func newCreate() *cobra.Command {
@@ -220,7 +230,19 @@ var createSpaceOverrides []func(
 	*apps.CreateSpaceRequest,
 )
 
-func newCreateSpace() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createSpaceModularOverrides []func(
+	*cobra.Command,
+	*appsv1.CreateSpaceRequest,
+)
+
+func newCreateSpace(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newCreateSpaceLegacy, newCreateSpaceModular)
+}
+
+func newCreateSpaceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createSpaceReq apps.CreateSpaceRequest
@@ -349,6 +371,120 @@ Create an app space.
 	return cmd
 }
 
+func newCreateSpaceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createSpaceReq appsv1.CreateSpaceRequest
+	createSpaceReq.Space = &appsv1.Space{}
+	var createSpaceJson flags.JsonFlag
+
+	var createSpaceSkipWait bool
+	var createSpaceTimeout time.Duration
+
+	cmd.Flags().BoolVar(&createSpaceSkipWait, "no-wait", createSpaceSkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&createSpaceTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+
+	cmd.Flags().Var(&createSpaceJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createSpaceReq.Space.AssumeGroupId, "assume-group-id", `The group whose permissions users assume via Role Authorization for apps in this space.`)
+	flags.PtrVar(cmd.Flags(), &createSpaceReq.Space.Description, "description", `The description of the app space.`)
+	flags.PtrVar(cmd.Flags(), &createSpaceReq.Space.UsagePolicyId, "usage-policy-id", `The usage policy ID for managing cost at the space level.`)
+
+	cmd.Use = "create-space NAME"
+	cmd.Short = `*Beta* Create an app space.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Create an app space.
+
+  Creates a new app space.
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the get-space-operation command.
+
+  Arguments:
+    NAME: The name of the app space. The name must contain only lowercase
+      alphanumeric characters and hyphens. It must be unique within the
+      workspace. It can't start or end with a hyphen, and it can't be changed
+      after the space is created.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'name' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createSpaceJson, createSpaceReq.Space, &climodMapping, "apps/v1.Space")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createSpaceReq.Space.Name = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createSpaceReq.Space.Name == nil {
+			createSpaceReq.Space.Name = new(string)
+		}
+
+		wait, err := c.CreateSpace(ctx, createSpaceReq)
+		if err != nil {
+			return err
+		}
+		if createSpaceSkipWait {
+			operation, err := c.GetSpaceOperation(ctx, appsv1.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+		response, err := sdkgo.WaitOperation(ctx, "create-space", createSpaceTimeout, wait.Wait)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createSpaceModularOverrides {
+		fn(cmd, &createSpaceReq)
+	}
+
+	return cmd
+}
+
 // start create-update command
 
 // Slice with functions to override default command behavior.
@@ -356,6 +492,14 @@ Create an app space.
 var createUpdateOverrides []func(
 	*cobra.Command,
 	*apps.AsyncUpdateAppRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createUpdateModularOverrides []func(
+	*cobra.Command,
+	*appsv1.AsyncUpdateAppRequest,
 )
 
 func newCreateUpdate() *cobra.Command {
@@ -488,6 +632,14 @@ var deleteOverrides []func(
 	*apps.DeleteAppRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*appsv1.DeleteAppRequest,
+)
+
 func newDelete() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -547,7 +699,19 @@ var deleteAppThumbnailOverrides []func(
 	*apps.DeleteAppThumbnailRequest,
 )
 
-func newDeleteAppThumbnail() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteAppThumbnailModularOverrides []func(
+	*cobra.Command,
+	*appsv1.DeleteAppThumbnailRequest,
+)
+
+func newDeleteAppThumbnail(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newDeleteAppThumbnailLegacy, newDeleteAppThumbnailModular)
+}
+
+func newDeleteAppThumbnailLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteAppThumbnailReq apps.DeleteAppThumbnailRequest
@@ -597,6 +761,59 @@ func newDeleteAppThumbnail() *cobra.Command {
 	return cmd
 }
 
+func newDeleteAppThumbnailModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteAppThumbnailReq appsv1.DeleteAppThumbnailRequest
+
+	cmd.Use = "delete-app-thumbnail NAME"
+	cmd.Short = `Delete an app thumbnail.`
+	cmd.Long = `Delete an app thumbnail.
+
+  Deletes the thumbnail for an app. Requires the CAN MANAGE permission on the
+  app.
+
+  Arguments:
+    NAME: The name of the app.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteAppThumbnailReq.Name = &args[0]
+
+		err = c.DeleteAppThumbnail(ctx, deleteAppThumbnailReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteAppThumbnailModularOverrides {
+		fn(cmd, &deleteAppThumbnailReq)
+	}
+
+	return cmd
+}
+
 // start delete-space command
 
 // Slice with functions to override default command behavior.
@@ -606,7 +823,19 @@ var deleteSpaceOverrides []func(
 	*apps.DeleteSpaceRequest,
 )
 
-func newDeleteSpace() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteSpaceModularOverrides []func(
+	*cobra.Command,
+	*appsv1.DeleteSpaceRequest,
+)
+
+func newDeleteSpace(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newDeleteSpaceLegacy, newDeleteSpaceModular)
+}
+
+func newDeleteSpaceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteSpaceReq apps.DeleteSpaceRequest
@@ -701,6 +930,81 @@ Delete an app space.
 	return cmd
 }
 
+func newDeleteSpaceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteSpaceReq appsv1.DeleteSpaceRequest
+
+	var deleteSpaceSkipWait bool
+	var deleteSpaceTimeout time.Duration
+
+	cmd.Flags().BoolVar(&deleteSpaceSkipWait, "no-wait", deleteSpaceSkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&deleteSpaceTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+
+	cmd.Use = "delete-space NAME"
+	cmd.Short = `*Beta* Delete an app space.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Delete an app space.
+
+  Deletes the app space with the supplied name. Spaces are identified by name,
+  not by id. The workspace's default space can't be deleted.
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the get-space-operation command.
+
+  Arguments:
+    NAME: The name of the app space.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteSpaceReq.Name = &args[0]
+
+		wait, err := c.DeleteSpace(ctx, deleteSpaceReq)
+		if err != nil {
+			return err
+		}
+		if deleteSpaceSkipWait {
+			operation, err := c.GetSpaceOperation(ctx, appsv1.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+		return sdkgo.WaitOperationDone(ctx, "delete-space", deleteSpaceTimeout, wait.Wait)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteSpaceModularOverrides {
+		fn(cmd, &deleteSpaceReq)
+	}
+
+	return cmd
+}
+
 // start deploy command
 
 // Slice with functions to override default command behavior.
@@ -708,6 +1012,14 @@ Delete an app space.
 var deployOverrides []func(
 	*cobra.Command,
 	*apps.CreateAppDeploymentRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deployModularOverrides []func(
+	*cobra.Command,
+	*appsv1.CreateAppDeploymentRequest,
 )
 
 func newDeploy() *cobra.Command {
@@ -822,7 +1134,19 @@ var getOverrides []func(
 	*apps.GetAppRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*appsv1.GetAppRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq apps.GetAppRequest
@@ -872,6 +1196,58 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq appsv1.GetAppRequest
+
+	cmd.Use = "get NAME"
+	cmd.Short = `Get an app.`
+	cmd.Long = `Get an app.
+
+  Retrieves information for the app with the supplied name.
+
+  Arguments:
+    NAME: The name of the app.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.Name = &args[0]
+
+		response, err := c.GetApp(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start get-app-deployment-scan-finding command
 
 // Slice with functions to override default command behavior.
@@ -881,7 +1257,19 @@ var getAppDeploymentScanFindingOverrides []func(
 	*apps.GetAppDeploymentScanFindingRequest,
 )
 
-func newGetAppDeploymentScanFinding() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getAppDeploymentScanFindingModularOverrides []func(
+	*cobra.Command,
+	*appsv1.GetAppDeploymentScanFindingRequest,
+)
+
+func newGetAppDeploymentScanFinding(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newGetAppDeploymentScanFindingLegacy, newGetAppDeploymentScanFindingModular)
+}
+
+func newGetAppDeploymentScanFindingLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getAppDeploymentScanFindingReq apps.GetAppDeploymentScanFindingRequest
@@ -934,6 +1322,61 @@ Get an app deployment scan finding.
 	return cmd
 }
 
+func newGetAppDeploymentScanFindingModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getAppDeploymentScanFindingReq appsv1.GetAppDeploymentScanFindingRequest
+
+	cmd.Use = "get-app-deployment-scan-finding NAME"
+	cmd.Short = `*Beta* Get an app deployment scan finding.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get an app deployment scan finding.
+
+  Retrieves a single security scan finding for an app deployment.
+
+  Arguments:
+    NAME: The resource name of the finding, in the form
+      apps/{app}/deployments/{deployment}/scanFindings/{finding_id}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getAppDeploymentScanFindingReq.Name = &args[0]
+
+		response, err := c.GetAppDeploymentScanFinding(ctx, getAppDeploymentScanFindingReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getAppDeploymentScanFindingModularOverrides {
+		fn(cmd, &getAppDeploymentScanFindingReq)
+	}
+
+	return cmd
+}
+
 // start get-deployment command
 
 // Slice with functions to override default command behavior.
@@ -943,7 +1386,19 @@ var getDeploymentOverrides []func(
 	*apps.GetAppDeploymentRequest,
 )
 
-func newGetDeployment() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getDeploymentModularOverrides []func(
+	*cobra.Command,
+	*appsv1.GetAppDeploymentRequest,
+)
+
+func newGetDeployment(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newGetDeploymentLegacy, newGetDeploymentModular)
+}
+
+func newGetDeploymentLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getDeploymentReq apps.GetAppDeploymentRequest
@@ -990,6 +1445,61 @@ func newGetDeployment() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range getDeploymentOverrides {
+		fn(cmd, &getDeploymentReq)
+	}
+
+	return cmd
+}
+
+func newGetDeploymentModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getDeploymentReq appsv1.GetAppDeploymentRequest
+
+	cmd.Use = "get-deployment APP_NAME DEPLOYMENT_ID"
+	cmd.Short = `Get an app deployment.`
+	cmd.Long = `Get an app deployment.
+
+  Retrieves information for the app deployment with the supplied name and
+  deployment id.
+
+  Arguments:
+    APP_NAME: The name of the app.
+    DEPLOYMENT_ID: The unique id of the deployment.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getDeploymentReq.AppName = &args[0]
+		getDeploymentReq.DeploymentId = &args[1]
+
+		response, err := c.GetAppDeployment(ctx, getDeploymentReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getDeploymentModularOverrides {
 		fn(cmd, &getDeploymentReq)
 	}
 
@@ -1124,7 +1634,19 @@ var getSpaceOverrides []func(
 	*apps.GetSpaceRequest,
 )
 
-func newGetSpace() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getSpaceModularOverrides []func(
+	*cobra.Command,
+	*appsv1.GetSpaceRequest,
+)
+
+func newGetSpace(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newGetSpaceLegacy, newGetSpaceModular)
+}
+
+func newGetSpaceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getSpaceReq apps.GetSpaceRequest
@@ -1177,6 +1699,61 @@ Get an app space.
 	return cmd
 }
 
+func newGetSpaceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getSpaceReq appsv1.GetSpaceRequest
+
+	cmd.Use = "get-space NAME"
+	cmd.Short = `*Beta* Get an app space.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get an app space.
+
+  Retrieves information for the app space with the supplied name. Spaces are
+  identified by name, not by id.
+
+  Arguments:
+    NAME: The name of the app space.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getSpaceReq.Name = &args[0]
+
+		response, err := c.GetSpace(ctx, getSpaceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getSpaceModularOverrides {
+		fn(cmd, &getSpaceReq)
+	}
+
+	return cmd
+}
+
 // start get-space-operation command
 
 // Slice with functions to override default command behavior.
@@ -1186,7 +1763,19 @@ var getSpaceOperationOverrides []func(
 	*apps.GetOperationRequest,
 )
 
-func newGetSpaceOperation() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getSpaceOperationModularOverrides []func(
+	*cobra.Command,
+	*appsv1.GetOperationRequest,
+)
+
+func newGetSpaceOperation(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newGetSpaceOperationLegacy, newGetSpaceOperationModular)
+}
+
+func newGetSpaceOperationLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getSpaceOperationReq apps.GetOperationRequest
@@ -1238,6 +1827,60 @@ Get the status of an app space operation.
 	return cmd
 }
 
+func newGetSpaceOperationModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getSpaceOperationReq appsv1.GetOperationRequest
+
+	cmd.Use = "get-space-operation NAME"
+	cmd.Short = `*Beta* Get the status of an app space operation.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get the status of an app space operation.
+
+  Gets the status of an app space update operation.
+
+  Arguments:
+    NAME: The name of the operation resource.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getSpaceOperationReq.Name = &args[0]
+
+		response, err := c.GetSpaceOperation(ctx, getSpaceOperationReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getSpaceOperationModularOverrides {
+		fn(cmd, &getSpaceOperationReq)
+	}
+
+	return cmd
+}
+
 // start get-update command
 
 // Slice with functions to override default command behavior.
@@ -1247,7 +1890,19 @@ var getUpdateOverrides []func(
 	*apps.GetAppUpdateRequest,
 )
 
-func newGetUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getUpdateModularOverrides []func(
+	*cobra.Command,
+	*appsv1.GetAppUpdateRequest,
+)
+
+func newGetUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newGetUpdateLegacy, newGetUpdateModular)
+}
+
+func newGetUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getUpdateReq apps.GetAppUpdateRequest
@@ -1297,6 +1952,58 @@ func newGetUpdate() *cobra.Command {
 	return cmd
 }
 
+func newGetUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getUpdateReq appsv1.GetAppUpdateRequest
+
+	cmd.Use = "get-update APP_NAME"
+	cmd.Short = `Get an app update.`
+	cmd.Long = `Get an app update.
+
+  Gets the status of an app update.
+
+  Arguments:
+    APP_NAME: The name of the app.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getUpdateReq.AppName = &args[0]
+
+		response, err := c.GetAppUpdate(ctx, getUpdateReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getUpdateModularOverrides {
+		fn(cmd, &getUpdateReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -1304,6 +2011,14 @@ func newGetUpdate() *cobra.Command {
 var listOverrides []func(
 	*cobra.Command,
 	*apps.ListAppsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*appsv1.ListAppsRequest,
 )
 
 func newList() *cobra.Command {
@@ -1377,7 +2092,19 @@ var listAppDeploymentScanFindingsOverrides []func(
 	*apps.ListAppDeploymentScanFindingsRequest,
 )
 
-func newListAppDeploymentScanFindings() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listAppDeploymentScanFindingsModularOverrides []func(
+	*cobra.Command,
+	*appsv1.ListAppDeploymentScanFindingsRequest,
+)
+
+func newListAppDeploymentScanFindings(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newListAppDeploymentScanFindingsLegacy, newListAppDeploymentScanFindingsModular)
+}
+
+func newListAppDeploymentScanFindingsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listAppDeploymentScanFindingsReq apps.ListAppDeploymentScanFindingsRequest
@@ -1446,6 +2173,71 @@ List app deployment scan findings.
 	return cmd
 }
 
+func newListAppDeploymentScanFindingsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listAppDeploymentScanFindingsReq appsv1.ListAppDeploymentScanFindingsRequest
+	var listAppDeploymentScanFindingsLimit int
+	flags.PtrVar(cmd.Flags(), &listAppDeploymentScanFindingsReq.PageSize, "page-size", `Upper bound for the number of findings returned.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listAppDeploymentScanFindingsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listAppDeploymentScanFindingsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-app-deployment-scan-findings PARENT"
+	cmd.Short = `*Beta* List app deployment scan findings.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List app deployment scan findings.
+
+  Lists the security scan findings for an app deployment.
+
+  Arguments:
+    PARENT: The parent deployment whose findings to list, in the form
+      apps/{app}/deployments/{deployment}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		listAppDeploymentScanFindingsReq.Parent = &args[0]
+
+		if listAppDeploymentScanFindingsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listAppDeploymentScanFindingsLimit)
+		}
+		if listAppDeploymentScanFindingsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listAppDeploymentScanFindingsLimit)
+		}
+		items := c.ListAppDeploymentScanFindingsIter(sdkgo.WithPaginationUserAgent(ctx), listAppDeploymentScanFindingsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listAppDeploymentScanFindingsModularOverrides {
+		fn(cmd, &listAppDeploymentScanFindingsReq)
+	}
+
+	return cmd
+}
+
 // start list-deployments command
 
 // Slice with functions to override default command behavior.
@@ -1453,6 +2245,14 @@ List app deployment scan findings.
 var listDeploymentsOverrides []func(
 	*cobra.Command,
 	*apps.ListAppDeploymentsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listDeploymentsModularOverrides []func(
+	*cobra.Command,
+	*appsv1.ListAppDeploymentsRequest,
 )
 
 func newListDeployments() *cobra.Command {
@@ -1531,7 +2331,19 @@ var listSpacesOverrides []func(
 	*apps.ListSpacesRequest,
 )
 
-func newListSpaces() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listSpacesModularOverrides []func(
+	*cobra.Command,
+	*appsv1.ListSpacesRequest,
+)
+
+func newListSpaces(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newListSpacesLegacy, newListSpacesModular)
+}
+
+func newListSpacesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listSpacesReq apps.ListSpacesRequest
@@ -1594,6 +2406,66 @@ List app spaces.
 	return cmd
 }
 
+func newListSpacesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listSpacesReq appsv1.ListSpacesRequest
+	var listSpacesLimit int
+	flags.PtrVar(cmd.Flags(), &listSpacesReq.PageSize, "page-size", `Upper bound for items returned.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listSpacesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listSpacesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-spaces"
+	cmd.Short = `*Beta* List app spaces.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List app spaces.
+
+  Lists all app spaces in the workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listSpacesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listSpacesLimit)
+		}
+		if listSpacesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listSpacesLimit)
+		}
+		items := c.ListSpacesIter(sdkgo.WithPaginationUserAgent(ctx), listSpacesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listSpacesModularOverrides {
+		fn(cmd, &listSpacesReq)
+	}
+
+	return cmd
+}
+
 // start rollback command
 
 // Slice with functions to override default command behavior.
@@ -1601,6 +2473,14 @@ List app spaces.
 var rollbackOverrides []func(
 	*cobra.Command,
 	*apps.RollbackAppDeploymentRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var rollbackModularOverrides []func(
+	*cobra.Command,
+	*appsv1.RollbackAppDeploymentRequest,
 )
 
 func newRollback() *cobra.Command {
@@ -1796,6 +2676,14 @@ var startOverrides []func(
 	*apps.StartAppRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var startModularOverrides []func(
+	*cobra.Command,
+	*appsv1.StartAppRequest,
+)
+
 func newStart() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1879,6 +2767,14 @@ var stopOverrides []func(
 	*apps.StopAppRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var stopModularOverrides []func(
+	*cobra.Command,
+	*appsv1.StopAppRequest,
+)
+
 func newStop() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1960,6 +2856,14 @@ func newStop() *cobra.Command {
 var updateOverrides []func(
 	*cobra.Command,
 	*apps.UpdateAppRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*appsv1.UpdateAppRequest,
 )
 
 func newUpdate() *cobra.Command {
@@ -2068,6 +2972,14 @@ var updateAppDeploymentScanFindingOverrides []func(
 	*apps.UpdateAppDeploymentScanFindingRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateAppDeploymentScanFindingModularOverrides []func(
+	*cobra.Command,
+	*appsv1.UpdateAppDeploymentScanFindingRequest,
+)
+
 func newUpdateAppDeploymentScanFinding() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -2156,7 +3068,19 @@ var updateAppThumbnailOverrides []func(
 	*apps.UpdateAppThumbnailRequest,
 )
 
-func newUpdateAppThumbnail() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateAppThumbnailModularOverrides []func(
+	*cobra.Command,
+	*appsv1.UpdateAppThumbnailRequest,
+)
+
+func newUpdateAppThumbnail(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "apps", newUpdateAppThumbnailLegacy, newUpdateAppThumbnailModular)
+}
+
+func newUpdateAppThumbnailLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateAppThumbnailReq apps.UpdateAppThumbnailRequest
@@ -2219,6 +3143,75 @@ func newUpdateAppThumbnail() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateAppThumbnailOverrides {
+		fn(cmd, &updateAppThumbnailReq)
+	}
+
+	return cmd
+}
+
+func newUpdateAppThumbnailModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateAppThumbnailReq appsv1.UpdateAppThumbnailRequest
+	var updateAppThumbnailJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateAppThumbnailJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "update-app-thumbnail NAME"
+	cmd.Short = `Update an app thumbnail.`
+	cmd.Long = `Update an app thumbnail.
+
+  Sets or replaces the thumbnail for an app. Requires the CAN MANAGE permission
+  on the app. The response is an empty object and does not include the stored
+  image.
+
+  Arguments:
+    NAME: The name of the app.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, appsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateAppThumbnailJson, &updateAppThumbnailReq, &climodMapping, "apps/v1.UpdateAppThumbnailRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateAppThumbnailReq.Name = &args[0]
+
+		response, err := c.UpdateAppThumbnail(ctx, updateAppThumbnailReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateAppThumbnailModularOverrides {
 		fn(cmd, &updateAppThumbnailReq)
 	}
 
@@ -2309,6 +3302,14 @@ func newUpdatePermissions() *cobra.Command {
 var updateSpaceOverrides []func(
 	*cobra.Command,
 	*apps.UpdateSpaceRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateSpaceModularOverrides []func(
+	*cobra.Command,
+	*appsv1.UpdateSpaceRequest,
 )
 
 func newUpdateSpace() *cobra.Command {
