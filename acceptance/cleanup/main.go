@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/apps"
@@ -34,56 +35,69 @@ import (
 var ciRunID = regexp.MustCompile(`^[0-9]{1,11}$`)
 
 func main() {
-	ctx := context.Background()
 	var cliPath string
 	flag.StringVar(&cliPath, "cli", "", "path to databricks CLI binary (required)")
 	flag.Parse()
 
-	if cliPath == "" {
-		log.Errorf(ctx, "-cli: path to databricks CLI binary is required")
-		return
+	if err := run(context.Background(), cliPath); err != nil {
+		log.Errorf(context.Background(), "%s", err)
+		// A non-zero exit shows a failed cleanup on the job instead of a green step.
+		os.Exit(1)
 	}
+}
 
+// run tries both cleanups, even when the first fails, and returns every failure.
+func run(ctx context.Context, cliPath string) error {
 	runID := env.Get(ctx, "GITHUB_RUN_ID")
 	if !ciRunID.MatchString(runID) {
 		// Without a run id the prefix would match other runs' resources.
-		log.Errorf(ctx, "GITHUB_RUN_ID %q is not a valid run id (must be 1-11 digits)", runID)
-		return
+		return fmt.Errorf("GITHUB_RUN_ID %q is not a valid run id (must be 1-11 digits)", runID)
 	}
 	prefix := "ci" + runID + "x"
 
 	w, err := databricks.NewWorkspaceClient()
 	if err != nil {
-		log.Errorf(ctx, "cannot create workspace client: %s", err)
-		return
+		return fmt.Errorf("cannot create workspace client: %w", err)
 	}
 
-	if err := cleanBundles(ctx, w, cliPath, prefix); err != nil {
-		log.Errorf(ctx, "failed to clean bundles: %s", err)
+	var errs []error
+	if cliPath == "" {
+		// The app sweep below doesn't need the CLI binary, so it still runs.
+		errs = append(errs, errors.New("-cli: path to databricks CLI binary is required"))
+	} else if err := cleanBundles(ctx, w, cliPath, prefix); err != nil {
+		errs = append(errs, fmt.Errorf("failed to clean bundles: %w", err))
 	}
-	if err := cleanApps(ctx, w, prefix, appDeleteTimeout, appDeleteRetryInterval); err != nil {
-		log.Errorf(ctx, "failed to clean apps: %s", err)
+	if err := cleanApps(ctx, w, prefix, appSweepTimeout, appDeleteRetryInterval); err != nil {
+		errs = append(errs, fmt.Errorf("failed to clean apps: %w", err))
 	}
+	return errors.Join(errs...)
 }
 
-// appDeleteTimeout bounds how long cleanApps keeps trying to delete one app. The
-// Apps API refuses to delete an app that is still starting until it has been
-// starting for 20 minutes, and a run canceled mid-deploy leaves its apps starting.
-const appDeleteTimeout = 25 * time.Minute
+// appSweepTimeout bounds the whole app sweep, including its requests. The Apps
+// API refuses to delete an app that is still STARTING and was updated less than
+// 20 minutes ago, and a run canceled mid-deploy leaves its apps starting.
+const appSweepTimeout = 25 * time.Minute
 
 const appDeleteRetryInterval = 30 * time.Second
 
-// cleanApps deletes the apps this run created that the bundle destroys above
-// left behind. A deploy saves its state remotely only after it applied every
-// resource, so a test killed during an app create (a canceled or timed-out run)
-// leaves apps the remote state doesn't list. They count toward the workspace's
-// limit of 100 apps until the daily environment cleanup removes them.
+// cleanApps deletes the apps this run created that cleanBundles left behind. A
+// deploy saves its state remotely only after it applied every resource, so a
+// test killed during an app create (a canceled or timed-out run) leaves apps the
+// remote state doesn't list. They count toward the workspace's limit of 100 apps
+// until the daily environment cleanup removes them.
 func cleanApps(ctx context.Context, w *databricks.WorkspaceClient, prefix string, timeout, retryInterval time.Duration) error {
-	all, err := w.Apps.ListAll(ctx, apps.ListAppsRequest{})
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	all, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]apps.App, error) {
+		return w.Apps.ListAll(ctx, apps.ListAppsRequest{})
+	})
 	if err != nil {
 		return fmt.Errorf("cannot list apps: %w", err)
 	}
 
+	// The prefix is not at the start of the name: tests name their apps
+	// app-$UNIQUE_NAME, bar-$UNIQUE_NAME and so on.
 	var names []string
 	for _, app := range all {
 		if strings.Contains(app.Name, prefix) {
@@ -92,18 +106,18 @@ func cleanApps(ctx context.Context, w *databricks.WorkspaceClient, prefix string
 	}
 	log.Infof(ctx, "app cleanup: found %d app(s) with prefix %q", len(names), prefix)
 
-	// Capped like the destroys above, to stay under the workspace rate limit.
-	const maxConcurrentDeletes = 20
-	sem := make(chan struct{}, maxConcurrentDeletes)
+	// Capped like the destroys in cleanBundles, to stay under the workspace rate
+	// limit. An app holds a slot only while its requests are sent, not while it
+	// waits, so apps that can be deleted at once don't queue behind starting ones.
+	const maxConcurrentRequests = 20
+	slots := make(chan struct{}, maxConcurrentRequests)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var failed []string
 	for _, name := range names {
-		sem <- struct{}{}
 		wg.Go(func() {
-			defer func() { <-sem }()
-			if err := deleteApp(ctx, w, name, timeout, retryInterval); err != nil {
-				log.Infof(ctx, "app delete failed: %s: %s", name, err)
+			if err := deleteApp(ctx, w, name, slots, retryInterval); err != nil {
+				log.Warnf(ctx, "app delete failed: %s: %s", name, err)
 				mu.Lock()
 				failed = append(failed, name)
 				mu.Unlock()
@@ -120,33 +134,73 @@ func cleanApps(ctx context.Context, w *databricks.WorkspaceClient, prefix string
 	return nil
 }
 
-// deleteApp deletes the app, repeating the request while the API refuses it
-// with a 400 (an app that is still starting), until it succeeds, the app is
-// gone or being deleted, or the timeout passes.
-func deleteApp(ctx context.Context, w *databricks.WorkspaceClient, name string, timeout, retryInterval time.Duration) error {
-	deadline := time.Now().Add(timeout)
+// deleteApp deletes the app. While the API refuses the delete because the app's
+// compute is in a transitional state (most often STARTING), it waits and tries
+// again until ctx is done. A gone app, or one being deleted, counts as deleted.
+// It sends its requests while holding one of slots.
+func deleteApp(ctx context.Context, w *databricks.WorkspaceClient, name string, slots chan struct{}, retryInterval time.Duration) error {
+	waiting := false
 	for {
-		_, err := w.Apps.DeleteByName(ctx, name)
-		if err == nil || apierr.IsMissing(err) {
-			return nil
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			return fmt.Errorf("gave up before deleting: %w", ctx.Err())
 		}
-		if apiErr, ok := errors.AsType[*apierr.APIError](err); !ok || apiErr.StatusCode != http.StatusBadRequest {
+		retryAfter, err := tryDeleteApp(ctx, w, name)
+		<-slots
+		if err == nil || !retryAfter {
 			return err
 		}
-		// A delete applied before its response was lost leaves the app deleting,
-		// and the API refuses to delete it again.
-		app, getErr := w.Apps.GetByName(ctx, name)
-		if apierr.IsMissing(getErr) || (getErr == nil && app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting) {
-			return nil
-		}
-		if time.Now().Add(retryInterval).After(deadline) {
-			return err
+
+		if !waiting {
+			log.Warnf(ctx, "app %s compute is still settling: waiting until it can be deleted", name)
+			waiting = true
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("%w (gave up waiting: %w)", err, ctx.Err())
 		case <-time.After(retryInterval):
 		}
+	}
+}
+
+// tryDeleteApp sends one delete, repeated on transient errors. It reports
+// whether a refused delete is worth trying again later: the API refuses it with
+// a 400 while the compute is in a transitional state.
+func tryDeleteApp(ctx context.Context, w *databricks.WorkspaceClient, name string) (bool, error) {
+	err := retry.Delete(ctx, apierr.IsMissing, func(ctx context.Context) error {
+		_, err := w.Apps.DeleteByName(ctx, name)
+		return err
+	})
+	if err == nil || apierr.IsMissing(err) {
+		return false, nil
+	}
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); !ok || apiErr.StatusCode != http.StatusBadRequest {
+		return false, err
+	}
+
+	app, getErr := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*apps.App, error) {
+		return w.Apps.GetByName(ctx, name)
+	})
+	if apierr.IsMissing(getErr) {
+		return false, nil
+	}
+	if getErr != nil {
+		return false, fmt.Errorf("%w (reading the app failed: %w)", err, getErr)
+	}
+	var state apps.ComputeState
+	if app.ComputeStatus != nil {
+		state = app.ComputeStatus.State
+	}
+	switch state {
+	case apps.ComputeStateDeleting:
+		// A delete applied before its response was lost.
+		return false, nil
+	case apps.ComputeStateStarting, apps.ComputeStateUpdating, apps.ComputeStateStopping:
+		// The API refuses deletes in each of these, and each ends by itself.
+		return true, fmt.Errorf("%w (compute is %s)", err, state)
+	default:
+		return false, err
 	}
 }
 
@@ -174,13 +228,21 @@ func cleanBundles(ctx context.Context, w *databricks.WorkspaceClient, execPath, 
 	// there and only descend into this run's subtrees. This avoids walking the
 	// thousands of directories other runs may have leaked under .bundle.
 	var roots []string
+	var listErrs []error
 	for _, bundleRoot := range bundleRoots {
-		for _, child := range listChildDirs(ctx, w, bundleRoot) {
+		children, err := listChildDirs(ctx, w, bundleRoot)
+		listErrs = append(listErrs, err)
+		for _, child := range children {
 			if strings.Contains(path.Base(child), prefix) {
-				roots = append(roots, findDeploymentRoots(ctx, w, child)...)
+				found, err := findDeploymentRoots(ctx, w, child)
+				roots = append(roots, found...)
+				listErrs = append(listErrs, err)
 			}
 		}
 	}
+	// A directory that could not be listed may hold deployments of this run, so
+	// the sweep is incomplete; the deployments found are still destroyed.
+	listErr := errors.Join(listErrs...)
 	slices.Sort(roots)
 
 	log.Infof(ctx, "bundle cleanup: found %d deployment(s) with prefix %q", len(roots), prefix)
@@ -214,10 +276,11 @@ func cleanBundles(ctx context.Context, w *databricks.WorkspaceClient, execPath, 
 
 	slices.Sort(failed)
 	log.Infof(ctx, "bundle cleanup: destroyed %d/%d deployment(s) in %s", len(roots)-len(failed), len(roots), time.Since(start))
+	var destroyErr error
 	if len(failed) > 0 {
-		return fmt.Errorf("failed to destroy %d deployment(s): %s", len(failed), strings.Join(failed, ", "))
+		destroyErr = fmt.Errorf("failed to destroy %d deployment(s): %s", len(failed), strings.Join(failed, ", "))
 	}
-	return nil
+	return errors.Join(listErr, destroyErr)
 }
 
 // findDeploymentRoots walks the workspace tree under dir and returns the paths
@@ -225,33 +288,41 @@ func cleanBundles(ctx context.Context, w *databricks.WorkspaceClient, execPath, 
 // a "state" or "files" child, which the bundle deploy writes beneath the
 // resolved workspace.root_path. This works regardless of whether the root is
 // the default ~/.bundle/<name>/<target> or a custom ~/.bundle/<...> override.
-func findDeploymentRoots(ctx context.Context, w *databricks.WorkspaceClient, dir string) []string {
+// It walks the whole tree even when a listing fails, and returns those errors.
+func findDeploymentRoots(ctx context.Context, w *databricks.WorkspaceClient, dir string) ([]string, error) {
+	children, err := listChildDirs(ctx, w, dir)
 	var childDirs []string
-	for _, child := range listChildDirs(ctx, w, dir) {
+	for _, child := range children {
 		if base := path.Base(child); base == "state" || base == "files" {
 			// dir is a deployment root; don't descend into its internals.
-			return []string{dir}
+			return []string{dir}, nil
 		}
 		childDirs = append(childDirs, child)
 	}
 
 	var roots []string
+	errs := []error{err}
 	for _, child := range childDirs {
-		roots = append(roots, findDeploymentRoots(ctx, w, child)...)
+		found, err := findDeploymentRoots(ctx, w, child)
+		roots = append(roots, found...)
+		errs = append(errs, err)
 	}
-	return roots
+	return roots, errors.Join(errs...)
 }
 
 // listChildDirs returns the immediate subdirectory paths of dir. A missing dir
-// (nothing was deployed under it) yields nil silently; any other listing error
-// is logged loudly but does not stop the overall sweep.
-func listChildDirs(ctx context.Context, w *databricks.WorkspaceClient, dir string) []string {
-	objects, err := w.Workspace.ListAll(ctx, workspace.ListWorkspaceRequest{Path: dir})
+// (nothing was deployed under it) yields nil silently. The listing is repeated
+// on transient errors; any other error is logged and returned.
+func listChildDirs(ctx context.Context, w *databricks.WorkspaceClient, dir string) ([]string, error) {
+	objects, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]workspace.ObjectInfo, error) {
+		return w.Workspace.ListAll(ctx, workspace.ListWorkspaceRequest{Path: dir})
+	})
+	if errors.Is(err, apierr.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
-		if !errors.Is(err, apierr.ErrNotFound) {
-			log.Infof(ctx, "WARNING: bundle cleanup incomplete, cannot list %s: %s", dir, err)
-		}
-		return nil
+		log.Warnf(ctx, "bundle cleanup incomplete, cannot list %s: %s", dir, err)
+		return nil, fmt.Errorf("cannot list %s: %w", dir, err)
 	}
 	var dirs []string
 	for _, o := range objects {
@@ -259,7 +330,7 @@ func listChildDirs(ctx context.Context, w *databricks.WorkspaceClient, dir strin
 			dirs = append(dirs, o.Path)
 		}
 	}
-	return dirs
+	return dirs, nil
 }
 
 // destroyBundle destroys the bundle deployed at rootPath using the CLI binary,
