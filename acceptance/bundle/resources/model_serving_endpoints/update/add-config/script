@@ -11,4 +11,4 @@ trace $CLI bundle deploy
 title "Add a config without auto_capture_config, the only block in it with immutable fields"
 trace update_file.py databricks.yml "#ADD_CONFIG#" ""
 trace $CLI bundle plan
-trace $CLI bundle plan -o json | jq '.plan[] | {action, config_change: (.changes.config | {action, reason})}'
+trace $CLI bundle plan -o json | plan_filter.py --no-skipped resources.model_serving_endpoints.my_endpoint
