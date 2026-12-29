@@ -96,6 +96,7 @@ Detected changes in 1 resource(s):
 
 Resource: resources.jobs.job
   permissions[group_name='test-group'].level: replace
+  permissions[service_principal_name='[APP_ID]'].level: skip (multiple entries name the same principal)
 
 
 
@@ -110,5 +111,5 @@ Resource: resources.jobs.job
          - service_principal_name: ${resources.service_principals.sp.application_id}
            level: CAN_VIEW
 
->>> [CLI] bundle config-remote-sync -o json | jq -c '{status, skippedChanges}' | contains.py '"status":"partial"' '"reason":"ambiguous_permissions"'
-{"status":"partial","skippedChanges":[{"resourceKey":"resources.jobs.job","reason":"ambiguous_permissions","entries":["[service_principal_name='${resources.service_principals.alias.application_id}']","[service_principal_name='${resources.service_principals.sp.application_id}']"]}]}
+>>> [CLI] bundle config-remote-sync -o json | jq -c '{status, skippedChanges}' | contains.py '"status":"partial"' '"reason":"permissions_ambiguous"'
+{"status":"partial","skippedChanges":[{"resourceKey":"resources.jobs.job","reason":"permissions_ambiguous","entries":["[service_principal_name='${resources.service_principals.alias.application_id}']","[service_principal_name='${resources.service_principals.sp.application_id}']"]}]}

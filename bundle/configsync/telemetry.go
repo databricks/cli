@@ -175,10 +175,12 @@ func (s *Stats) CollectChangeStats(ctx context.Context, changes Changes) {
 			perType = &protos.BundleConfigRemoteSyncResourceChanges{ResourceType: resourceType}
 			s.PerResourceType[resourceType] = perType
 		}
-		// Only Add/Replace/Remove reach this function: ExtractChanges filters
-		// out Skip operations and convertChangeDesc never produces Unknown,
-		// so the totals always equal the per-operation breakdown.
+		// Skips are changes left unapplied with a reason, so they stay out of
+		// the counts and the totals equal the per-operation breakdown.
 		for fieldPath, change := range resourceChanges {
+			if change.Operation == OperationSkip || change.Operation == OperationUnknown {
+				continue
+			}
 			s.ChangesTotal++
 			perType.ChangesCount++
 			switch change.Operation {
@@ -192,6 +194,7 @@ func (s *Stats) CollectChangeStats(ctx context.Context, changes Changes) {
 				s.RemoveCount++
 				perType.RemoveCount++
 			case OperationUnknown, OperationSkip:
+				// Unreachable: filtered out above.
 			}
 			if isRecreateForcing(resourceType, fieldPath) {
 				s.RecreateForcingChanges++

@@ -44,4 +44,4 @@ cp databricks.yml databricks.yml.backup
 trace $CLI bundle config-remote-sync --save | contains.py 'Sync is incomplete' 'service_principals.alias.application_id' 'service_principals.sp.application_id' 'Edit these entries by hand'
 trace diff.py databricks.yml.backup databricks.yml
 contains.py 'level: CAN_MANAGE' 'service_principal_name: ${resources.service_principals.alias.application_id}' 'service_principal_name: ${resources.service_principals.sp.application_id}' < databricks.yml > /dev/null
-trace $CLI bundle config-remote-sync -o json | jq -c '{status, skippedChanges}' | contains.py '"status":"partial"' '"reason":"ambiguous_permissions"'
+trace $CLI bundle config-remote-sync -o json | jq -c '{status, skippedChanges}' | contains.py '"status":"partial"' '"reason":"permissions_ambiguous"'

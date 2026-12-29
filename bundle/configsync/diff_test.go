@@ -1198,6 +1198,101 @@ resources:
 	}, changes)
 }
 
+func TestExtractChangesAmbiguousPermissions(t *testing.T) {
+	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
+resources:
+  jobs:
+    my_job:
+      permissions:
+        - level: CAN_VIEW
+          user_name: shared@example.com
+        - level: CAN_MANAGE
+          user_name: shared@example.com
+`))
+	require.NoError(t, err)
+	b := &bundle.Bundle{}
+	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return value, nil }))
+
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.my_job": {},
+		"resources.jobs.my_job.permissions": {
+			Action:      deployplan.Update,
+			RemoteState: &dresources.PermissionsState{ObjectID: "/jobs/123"},
+			Changes: deployplan.Changes{
+				// Both declared entries resolve to this principal, so the level edit
+				// cannot be attributed to one of them.
+				"[user_name='shared@example.com'].level": {
+					Action: deployplan.Update, Old: "CAN_MANAGE", New: "CAN_VIEW", Remote: "CAN_VIEW",
+				},
+			},
+		},
+	}}
+
+	changes, skipped, err := ExtractChanges(t.Context(), b, plan)
+	require.NoError(t, err)
+	assert.Equal(t, Changes{
+		"resources.jobs.my_job": {
+			"permissions[user_name='shared@example.com'].level": {
+				Operation: OperationSkip,
+				Reason:    ambiguousPermissionsReason,
+			},
+		},
+	}, changes)
+	assert.Equal(t, []SkippedChange{{
+		ResourceKey: "resources.jobs.my_job",
+		Reason:      SkipReasonAmbiguousPermissions,
+		Entries:     []string{"[user_name='shared@example.com']", "[user_name='shared@example.com']"},
+	}}, skipped)
+}
+
+func TestExtractChangesAmbiguousWholeListPermissions(t *testing.T) {
+	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
+resources:
+  jobs:
+    my_job:
+      permissions:
+        - level: CAN_VIEW
+          user_name: shared@example.com
+        - level: CAN_MANAGE
+          user_name: shared@example.com
+`))
+	require.NoError(t, err)
+	b := &bundle.Bundle{}
+	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return value, nil }))
+
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.my_job": {},
+		"resources.jobs.my_job.permissions": {
+			Action:      deployplan.Update,
+			RemoteState: &dresources.PermissionsState{ObjectID: "/jobs/123"},
+			Changes: deployplan.Changes{
+				// No path: the change covers the whole list.
+				"": {
+					Action: deployplan.Update,
+					Old:    dresources.StatePermission{Level: iam.PermissionLevelCanView, UserName: "shared@example.com"},
+					Remote: dresources.StatePermission{Level: iam.PermissionLevelCanManage, UserName: "shared@example.com"},
+				},
+			},
+		},
+	}}
+
+	changes, skipped, err := ExtractChanges(t.Context(), b, plan)
+	require.NoError(t, err)
+	assert.Equal(t, Changes{
+		"resources.jobs.my_job": {
+			"permissions[user_name='shared@example.com']": {
+				Operation: OperationSkip,
+				Reason:    ambiguousPermissionsReason,
+			},
+		},
+	}, changes)
+	assert.Equal(t, []SkippedChange{{
+		ResourceKey: "resources.jobs.my_job",
+		Reason:      SkipReasonAmbiguousPermissions,
+		Entries:     []string{"[user_name='shared@example.com']", "[user_name='shared@example.com']"},
+	}}, skipped)
+}
+
 func TestWithoutCurrentUserDefaults(t *testing.T) {
 	permissions := []dresources.StatePermission{
 		{Level: iam.PermissionLevelIsOwner, UserName: "me@example.com"},

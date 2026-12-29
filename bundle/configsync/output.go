@@ -42,7 +42,7 @@ const (
 	SkipReasonClusterPolicyReadFailed       = "cluster_policy_read_failed"
 	SkipReasonPermissionsPermissionDenied   = "permissions_permission_denied"
 	SkipReasonPermissionsReadFailed         = "permissions_read_failed"
-	SkipReasonAmbiguousPermissions          = "ambiguous_permissions"
+	SkipReasonAmbiguousPermissions          = "permissions_ambiguous"
 	SkipReasonConfigOnlyFields              = "config_only_fields"
 	SkipReasonUnappliedChanges              = "unapplied_changes"
 	SkipReasonResourceNotInConfig           = "resource_not_in_config"
@@ -70,7 +70,7 @@ func (s SkippedChange) describe() string {
 	case SkipReasonPermissionsReadFailed:
 		return fmt.Sprintf("Left the permissions of %s unchanged: they could not be read: %s", s.ResourceKey, s.Error)
 	case SkipReasonAmbiguousPermissions:
-		return fmt.Sprintf("Left entries of %s unchanged: multiple entries name the same principal: %s. Edit these entries by hand.", s.ResourceKey, strings.Join(s.Entries, ", "))
+		return fmt.Sprintf("Left entries of %s unchanged: %s: %s. Edit these entries by hand.", s.ResourceKey, ambiguousPermissionsReason, strings.Join(s.Entries, ", "))
 	case SkipReasonConfigOnlyFields:
 		return fmt.Sprintf("Left some changes to %s unapplied: replacing them as a whole would drop fields only the config sets.", s.ResourceKey)
 	case SkipReasonUnappliedChanges:

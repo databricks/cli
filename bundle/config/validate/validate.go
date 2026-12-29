@@ -7,14 +7,13 @@ import (
 )
 
 func Validate(ctx context.Context, b *bundle.Bundle) {
-	mutators := []bundle.ReadOnlyMutator{
+	bundle.ApplyParallel(ctx, b,
 		FastValidate(),
 
 		// Slow mutators that require network or file i/o. These are only
 		// run in the `bundle validate` command.
 		FilesToSync(),
 		ValidateFolderPermissions(),
-	}
-	mutators = append(mutators, ValidateSyncPatterns())
-	bundle.ApplyParallel(ctx, b, mutators...)
+		ValidateSyncPatterns(),
+	)
 }

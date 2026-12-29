@@ -28,6 +28,10 @@ import (
 
 const permissionsReadLimit = 10
 
+// ambiguousPermissionsReason says why a change that several declared entries resolve to
+// is left unapplied: which of them to write it to cannot be told apart.
+const ambiguousPermissionsReason = "multiple entries name the same principal"
+
 // addPermissionsChanges adds remote permission changes to the permissions field of their
 // resource: per principal where the config declares permissions, and as a whole for deployed
 // resources that declare none. remote holds the ACLs read by readRemotePermissions.
@@ -97,6 +101,7 @@ func addDeclaredPermissionsChanges(ctx context.Context, changes Changes, b *bund
 					if len(selectors) > 1 {
 						if !deployed || !structdiff.IsEqual(changeDesc.Old, changeDesc.Remote) {
 							ambiguous[key] = selectors
+							changes.set(parentKey, "permissions"+key, &ConfigChangeDesc{Operation: OperationSkip, Reason: ambiguousPermissionsReason})
 						}
 						continue
 					}
@@ -128,6 +133,7 @@ func addDeclaredPermissionsChanges(ctx context.Context, changes Changes, b *bund
 		if len(selectors) > 1 {
 			if !change.remoteUnchanged {
 				ambiguous[nodes[0].String()] = selectors
+				changes.set(parentKey, fieldPath, &ConfigChangeDesc{Operation: OperationSkip, Reason: ambiguousPermissionsReason})
 			}
 			continue
 		}
