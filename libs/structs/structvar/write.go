@@ -3,6 +3,7 @@ package structvar
 import (
 	"errors"
 	"fmt"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"maps"
 	"reflect"
 	"slices"
@@ -49,7 +50,7 @@ func (sv *StructVar) Set(path *structpath.PathNode, value any) error {
 		last := cs[len(cs)-1].key
 		err = walkTo(reflect.ValueOf(sv.Value), cs[:len(cs)-1], func(v reflect.Value) error {
 			if v = derefAlloc(v); v.Kind() == reflect.Struct {
-				removeForceSend(v, GetStructInfo(v.Type()), last)
+				removeForceSend(v, structinfo.StructOf(v.Type()), last)
 			}
 			return nil
 		})
@@ -182,12 +183,12 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 			}
 			sv.Locations = sv.Locations.WithSequence(path.Parent(), keep)
 		case v.Kind() == reflect.Struct && last.isKey:
-			info := GetStructInfo(v.Type())
+			info := structinfo.StructOf(v.Type())
 			index, ok := info.Fields[last.key]
 			if !ok {
 				return fmt.Errorf("no field %q at %s", last.key, path.Parent())
 			}
-			if f := FieldByIndex(v, index); f.IsValid() {
+			if f := structinfo.FieldByIndex(v, index); f.IsValid() {
 				f.SetZero()
 			}
 			removeForceSend(v, info, last.key)
@@ -439,12 +440,12 @@ func (sv *StructVar) SetReference(path *structpath.PathNode, ref string) error {
 	return nil
 }
 
-func addForceSend(v reflect.Value, info *StructInfo, k string) {
+func addForceSend(v reflect.Value, info *structinfo.Struct, k string) {
 	index, ok := info.ForceSendFieldsIndex[k]
 	if !ok {
 		return
 	}
-	fsf := GetOrNewFieldByIndex(v, index)
+	fsf := structinfo.GetOrNewFieldByIndex(v, index)
 	name := info.GolangNames[k]
 	if slices.Contains(fsf.Interface().([]string), name) {
 		return
@@ -452,12 +453,12 @@ func addForceSend(v reflect.Value, info *StructInfo, k string) {
 	fsf.Set(reflect.Append(fsf, reflect.ValueOf(name)))
 }
 
-func removeForceSend(v reflect.Value, info *StructInfo, k string) {
+func removeForceSend(v reflect.Value, info *structinfo.Struct, k string) {
 	index, ok := info.ForceSendFieldsIndex[k]
 	if !ok {
 		return
 	}
-	fsf := FieldByIndex(v, index)
+	fsf := structinfo.FieldByIndex(v, index)
 	if !fsf.IsValid() {
 		return
 	}
@@ -492,11 +493,11 @@ func exists(v reflect.Value, path []pathComponent) bool {
 		}
 		switch {
 		case c.isKey && v.Kind() == reflect.Struct:
-			index, ok := GetStructInfo(v.Type()).Fields[c.key]
+			index, ok := structinfo.StructOf(v.Type()).Fields[c.key]
 			if !ok {
 				return false
 			}
-			v = FieldByIndex(v, index)
+			v = structinfo.FieldByIndex(v, index)
 			if !v.IsValid() {
 				return false
 			}
@@ -569,12 +570,12 @@ func updateChild(v reflect.Value, c pathComponent, fn func(reflect.Value) (bool,
 
 	switch {
 	case c.isKey && v.Kind() == reflect.Struct:
-		info := GetStructInfo(v.Type())
+		info := structinfo.StructOf(v.Type())
 		index, ok := info.Fields[c.key]
 		if !ok {
 			return fmt.Errorf("no field %q", c.key)
 		}
-		zero, err := fn(GetOrNewFieldByIndex(v, index))
+		zero, err := fn(structinfo.GetOrNewFieldByIndex(v, index))
 		if err != nil {
 			return err
 		}

@@ -3,6 +3,7 @@ package structvar
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"io"
 	"reflect"
 	"strconv"
@@ -307,7 +308,7 @@ func (d *decoder) decode(dst reflect.Value, src source, path *structpath.PathNod
 
 	switch typ.Kind() {
 	case reflect.Struct:
-		if IsSDKNativeType(typ) {
+		if structinfo.IsSDKNativeType(typ) {
 			s, ok := d.decodeString(src, path)
 			if !ok {
 				return nil, false, nil
@@ -478,7 +479,7 @@ func (d *decoder) decodeStruct(dst reflect.Value, src source, path *structpath.P
 	}
 
 	dst.SetZero()
-	info := GetStructInfo(dst.Type())
+	info := structinfo.StructOf(dst.Type())
 	n.keys = make(map[string]*dnode, len(pairs))
 	for _, p := range pairs {
 		index, ok := info.Fields[p.key]
@@ -517,7 +518,7 @@ func (d *decoder) decodeStruct(dst reflect.Value, src source, path *structpath.P
 		if !ok {
 			continue
 		}
-		GetOrNewFieldByIndex(dst, index).Set(fv)
+		structinfo.GetOrNewFieldByIndex(dst, index).Set(fv)
 		fn.keyLocs = p.keyLocations()
 		n.keys[p.key] = fn
 

@@ -2,6 +2,7 @@ package structvar
 
 import (
 	"fmt"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"reflect"
 	"slices"
 
@@ -108,7 +109,7 @@ func hasStructs(t reflect.Type, seen []reflect.Type) bool {
 	}
 	switch t.Kind() {
 	case reflect.Struct:
-		return !IsSDKNativeType(t)
+		return !structinfo.IsSDKNativeType(t)
 	case reflect.Map, reflect.Slice:
 		return hasStructs(t.Elem(), append(seen, t))
 	default:
@@ -125,7 +126,7 @@ func fillMissing(v any, t reflect.Type, seen []reflect.Type) any {
 	}
 	switch t.Kind() {
 	case reflect.Struct:
-		if IsSDKNativeType(t) {
+		if structinfo.IsSDKNativeType(t) {
 			return v
 		}
 		m, ok := v.(map[string]any)
@@ -133,7 +134,7 @@ func fillMissing(v any, t reflect.Type, seen []reflect.Type) any {
 			return v // null or a reference
 		}
 		seen = append(seen, t)
-		info := GetStructInfo(t)
+		info := structinfo.StructOf(t)
 		for _, k := range info.FieldNames {
 			ft := t.FieldByIndex(info.Fields[k]).Type
 			if c, ok := m[k]; ok {
@@ -176,7 +177,7 @@ func zeroTree(t reflect.Type, seen []reflect.Type) (any, bool) {
 	switch t.Kind() {
 	case reflect.Struct:
 		// An SDK native type (e.g. a duration) is a string that "" does not decode into.
-		if IsSDKNativeType(t) {
+		if structinfo.IsSDKNativeType(t) {
 			return nil, false
 		}
 		return fillMissing(map[string]any{}, t, seen), true
@@ -214,13 +215,13 @@ func structType(x View) (reflect.Type, bool) {
 		}
 		t = t.Elem()
 	}
-	return t, t.Kind() == reflect.Struct && !IsSDKNativeType(t)
+	return t, t.Kind() == reflect.Struct && !structinfo.IsSDKNativeType(t)
 }
 
 // fillableFieldType returns the type of the struct field with JSON name k, if a field of
 // that type is given a zero value when it is not set (see convert.IncludeMissingFields).
 func fillableFieldType(t reflect.Type, k string) (reflect.Type, bool) {
-	info := GetStructInfo(t)
+	info := structinfo.StructOf(t)
 	index, ok := info.Fields[k]
 	if !ok {
 		return nil, false
@@ -229,7 +230,7 @@ func fillableFieldType(t reflect.Type, k string) (reflect.Type, bool) {
 	for ft.Kind() == reflect.Pointer {
 		ft = ft.Elem()
 	}
-	if IsSDKNativeType(ft) {
+	if structinfo.IsSDKNativeType(ft) {
 		return nil, false
 	}
 	switch ft.Kind() {
@@ -269,7 +270,7 @@ func lookupKeys(x View) []string {
 		keys = append(keys, k)
 	}
 	if t, ok := structType(x); ok {
-		for _, k := range GetStructInfo(t).FieldNames {
+		for _, k := range structinfo.StructOf(t).FieldNames {
 			if _, ok := fillableFieldType(t, k); ok && !slices.Contains(keys, k) {
 				keys = append(keys, k)
 			}
