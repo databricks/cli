@@ -2,9 +2,9 @@ package sdkgo
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -315,28 +315,22 @@ var severityName = map[diag.Severity]string{diag.Error: "error", diag.Warning: "
 // renderValue writes v with sorted map keys and the Go type of every value, so that
 // int64(1) and float64(1) differ.
 func renderValue(v any) string {
-	rv := reflect.ValueOf(v)
-	if !rv.IsValid() {
+	var parts []string
+	switch v := v.(type) {
+	case nil:
 		return "nil"
-	}
-	switch rv.Kind() {
-	case reflect.Map:
-		keys := rv.MapKeys()
-		slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
-		var parts []string
-		for _, k := range keys {
-			parts = append(parts, fmt.Sprintf("%q: %s", k.String(), renderValue(rv.MapIndex(k).Interface())))
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			parts = append(parts, fmt.Sprintf("%q: %s", k, renderValue(v[k])))
 		}
-		return fmt.Sprintf("%s{%s}", rv.Type(), strings.Join(parts, ", "))
-	case reflect.Slice:
-		var parts []string
-		for i := range rv.Len() {
-			parts = append(parts, renderValue(rv.Index(i).Interface()))
+	case []any:
+		for _, e := range v {
+			parts = append(parts, renderValue(e))
 		}
-		return fmt.Sprintf("%s{%s}", rv.Type(), strings.Join(parts, ", "))
 	default:
-		return fmt.Sprintf("%s(%#v)", rv.Type(), v)
+		return fmt.Sprintf("%T(%#v)", v, v)
 	}
+	return fmt.Sprintf("%T{%s}", v, strings.Join(parts, ", "))
 }
 
 // checkGolden compares got with testdata/<name>.golden. With -update the file is
