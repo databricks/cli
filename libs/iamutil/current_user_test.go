@@ -750,10 +750,13 @@ func TestGetUserPrincipalRejectsAssumedGroup(t *testing.T) {
 	require.ErrorIs(t, err, ErrGroupPrincipal)
 	assert.Nil(t, user)
 
-	// Commands that only identify the caller still get the group.
-	group, err := GetCurrentUser(t.Context(), w)
-	require.NoError(t, err)
-	assert.Equal(t, "data-engineers", group.UserName)
+	user, err = GetCurrentUser(t.Context(), w)
+	require.ErrorIs(t, err, ErrGroupPrincipal)
+	assert.Nil(t, user)
+
+	user, err = GetCurrentUserOnce(t.Context(), w)
+	require.ErrorIs(t, err, ErrGroupPrincipal)
+	assert.Nil(t, user)
 }
 
 func TestGetUserPrincipalReturnsUser(t *testing.T) {

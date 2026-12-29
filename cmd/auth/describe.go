@@ -30,7 +30,7 @@ var authTemplate = `{{"Host:" | bold}} {{.Status.Details.Host}}
 {{"User:" | bold}} {{.Status.Username}}
 {{- end}}
 {{- if .Status.AssumedGroup}}
-Credentials authenticate as an assumed group whose name could not be read.
+Credentials authenticate as an assumed group.
 {{- end}}
 {{"Authenticated with:" | bold}} {{.Status.Details.AuthType}}
 {{- if .Status.TokenStorage}}

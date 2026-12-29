@@ -1,9 +1,9 @@
 
-=== Describe succeeds with an assumed group and shows the group as the user
+=== Describe reports an assumed group with identity/me
 
 >>> [CLI] auth describe
 Host: [DATABRICKS_URL]
-User: data-engineers
+Credentials authenticate as an assumed group.
 Authenticated with: pat
 -----
 Current configuration:
@@ -16,3 +16,11 @@ Current configuration:
   ✓ rate_limit: 1000000000 (from DATABRICKS_RATE_LIMIT environment variable)
   ✓ cloud: AWS
   ✓ discovery_url: [DATABRICKS_URL]/oidc/.well-known/oauth-authorization-server
+
+=== Describe omits the username for an assumed group in JSON
+
+>>> [CLI] auth describe -o json | jq '{status, has_username: has("username")}'
+{
+  "status": "success",
+  "has_username": false
+}

@@ -76,24 +76,15 @@ type currentPrincipal struct {
 	group bool
 }
 
-// GetCurrentUser reads identity/me, falling back to SCIM /Me on failure. Identity/me returns
-// assumed groups as groups and omits Groups, Roles and Entitlements. SCIM rejects assumed
-// groups and returns ErrGroupPrincipal.
+// GetCurrentUser reads identity/me, falling back to SCIM /Me on failure. Identity/me omits
+// Groups, Roles and Entitlements. Both routes return ErrGroupPrincipal for assumed groups.
 func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
-	p, err := readPrincipal(ctx, w, true, "")
-	if err != nil {
-		return nil, err
-	}
-	return p.user, nil
+	return userPrincipal(ctx, w, true, "")
 }
 
 // GetCurrentUserOnce is GetCurrentUser without CLI retries on the SCIM fallback.
 func GetCurrentUserOnce(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
-	p, err := readPrincipal(ctx, w, false, "")
-	if err != nil {
-		return nil, err
-	}
-	return p.user, nil
+	return userPrincipal(ctx, w, false, "")
 }
 
 // GetUserPrincipal is GetCurrentUser for commands that act as a user or service principal,
