@@ -40,6 +40,8 @@ env:
 
 === Try to run the app
 
+>>> cat LOG.run.txt | contains.py "[APP_URL]" > /dev/null
+
 === App should be in the running state
 
 >>> [CLI] apps get "app-[UNIQUE_NAME]" | app_status_fields
@@ -73,6 +75,8 @@ env:
 }
 
 === Try to run the app again
+
+>>> cat LOG.run.txt | contains.py "[APP_URL]" > /dev/null
 
 === App should be in the running state
 
