@@ -372,6 +372,30 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			expected: true,
 		},
 		{
+			path:     "dir;(x).wh?",
+			expected: true,
+		},
+		{
+			path:     "dist;'v2'.wh?",
+			expected: true,
+		},
+		{
+			path:     "pkg==latest",
+			expected: true,
+		},
+		{
+			path:     "pkg==*",
+			expected: true,
+		},
+		{
+			path:     "pkg~=*",
+			expected: true,
+		},
+		{
+			path:     "pkg==1.*",
+			expected: false,
+		},
+		{
 			path:     "dir;'x'[ab].whl",
 			expected: true,
 		},

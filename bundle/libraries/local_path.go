@@ -100,10 +100,10 @@ const requirementExtrasPattern = `\[\s*(?:` + requirementNamePattern + `(?:\s*,\
 
 // requirementRegex matches a PEP 508 requirement without a marker or URL: a name, optional
 // extras and optional version specifiers separated by commas, such as
-// zope.interface[test] >= 6.0, < 7 or pkg===2.0. A trailing comma is accepted, as
-// packageRegex does.
+// zope.interface[test] >= 6.0, < 7 or pkg===2.0. Other versions follow PEP 440, with ".*"
+// only after == or !=. A trailing comma is accepted, as packageRegex does.
 var requirementRegex = sync.OnceValue(func() *regexp.Regexp {
-	specifier := `(?:===\s*[^\s,;()]+|(?:==|!=|<=|>=|~=|<|>)\s*[A-Za-z0-9_.*+!-]+)`
+	specifier := `(?:===\s*[^\s,;()]+|(?:==|!=)\s*` + pep440Regex + `(?:\.\*)?|(?:<=|>=|~=|<|>)\s*` + pep440Regex + `)`
 	specifiers := specifier + `(?:\s*,\s*` + specifier + `)*\s*,?`
 	return regexp.MustCompile(`^(` + requirementNamePattern + `)\s*(` + requirementExtrasPattern + `)?\s*(?:` + specifiers + `|\(\s*` + specifiers + `\s*\))?$`)
 })
@@ -125,7 +125,7 @@ var markerRegex = sync.OnceValue(func() *regexp.Regexp {
 })
 
 // quotedStringRegex matches a quoted string in a marker. Outside one, a marker never
-// contains "/", "\", "*" or "[", so a value such as dir;(old)/pkg-* is a path or glob.
+// contains "/", "\", "*", "?" or "[", so a value such as dir;(old)/pkg-* is a path or glob.
 var quotedStringRegex = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`'[^']*'|"[^"]*"`)
 })
@@ -137,7 +137,7 @@ var trailingBracketsRegex = sync.OnceValue(func() *regexp.Regexp {
 })
 
 // isRequirement reports whether pip reads dep as a requirement rather than a local file.
-// A ";" starts an environment marker only when a marker follows, with no "/", "\", "*" or "["
+// A ";" starts an environment marker only when a marker follows, with no "/", "\", "*", "?" or "["
 // outside its quoted strings and the whole value doesn't name a library or archive file;
 // otherwise it is part of a path or glob (dir;x/pkg-*, dist;'v2'.tar.gz), and a requirement
 // can't contain it. A direct reference
@@ -147,7 +147,7 @@ var trailingBracketsRegex = sync.OnceValue(func() *regexp.Regexp {
 func isRequirement(dep string) bool {
 	spec := dep
 	if before, marker, ok := strings.Cut(dep, ";"); ok {
-		if !markerRegex().MatchString(marker) || strings.ContainsAny(quotedStringRegex().ReplaceAllString(marker, ""), `/\*[`) ||
+		if !markerRegex().MatchString(marker) || strings.ContainsAny(quotedStringRegex().ReplaceAllString(marker, ""), `/\*?[`) ||
 			hasLibraryFileExtension(trailingBracketsRegex().ReplaceAllString(dep, "")) {
 			return false
 		}
