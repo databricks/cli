@@ -84,6 +84,17 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 }
 
 // Create creates the resource and records its state.
+//
+// A create request that fails uncertainly, for a resource with name_field and create_time_field, is
+// recovered by looking the resource up by name (lookUpCreated) and binding it (bind). Limits:
+//   - Ours is told from another only by create time and creator: a resource the same identity
+//     creates under the name within the window is taken, and a later destroy deletes it. So after a
+//     deletion freed the name during the deploy, a resource found is not taken.
+//   - The lookup and a repeated create are not atomic.
+//   - A deploy killed while waiting for a bound resource to settle leaves it untracked, and so does
+//     a refusal of what is in fact ours; 'bundle deployment bind' takes it.
+//   - A create rejected without having applied, or refused, drops a state entry at the name (see
+//     dropStaleName); one that may have applied keeps it.
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
 	var newID string
 	var remoteState any
