@@ -220,59 +220,91 @@ func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
 
 // The Jobs API adds the single-node settings to a cluster spec with a policy at every location
 // a job holds one (https://github.com/databricks/cli/issues/9573). The profile and ResourceClass
-// keys are pinned to the values it adds, so another value there is still drift.
+// keys are pinned to the values it adds, so another value there is still drift. A spec without
+// a policy reads back as authored, so there the same keys are an out-of-band edit.
 func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
 	tests := []struct {
-		name   string
-		field  string
-		remote any
-		action deployplan.ActionType
-		reason string
+		name     string
+		policyID string
+		field    string
+		remote   any
+		action   deployplan.ActionType
+		reason   string
 	}{
 		{
-			name:   "spark_conf with only single-node keys",
+			name:     "spark_conf with only single-node keys",
+			policyID: "p1",
+			field:    "spark_conf",
+			remote:   map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"},
+			action:   deployplan.Skip,
+			reason:   deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:     "spark.master key, as when spark_conf declares other keys",
+			policyID: "p1",
+			field:    "spark_conf['spark.master']",
+			remote:   "local[*, 4]",
+			action:   deployplan.Skip,
+			reason:   deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:     "custom_tags with a policy tag and the single-node tag",
+			policyID: "p1",
+			field:    "custom_tags",
+			remote:   map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
+			action:   deployplan.Skip,
+			reason:   deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:     "profile other than singleNode",
+			policyID: "p1",
+			field:    "spark_conf['spark.databricks.cluster.profile']",
+			remote:   "serverless",
+			action:   deployplan.Update,
+		},
+		{
+			name:     "ResourceClass other than SingleNode",
+			policyID: "p1",
+			field:    "custom_tags['ResourceClass']",
+			remote:   "Other",
+			action:   deployplan.Update,
+		},
+		{
+			name:   "spark_conf with only single-node keys without a policy",
 			field:  "spark_conf",
 			remote: map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"},
-			action: deployplan.Skip,
-			reason: deployplan.ReasonBackendDefault,
-		},
-		{
-			name:   "custom_tags with a policy tag and the single-node tag",
-			field:  "custom_tags",
-			remote: map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
-			action: deployplan.Skip,
-			reason: deployplan.ReasonSetByPolicy,
-		},
-		{
-			name:   "profile other than singleNode",
-			field:  "spark_conf['spark.databricks.cluster.profile']",
-			remote: "serverless",
 			action: deployplan.Update,
 		},
 		{
-			name:   "ResourceClass other than SingleNode",
-			field:  "custom_tags['ResourceClass']",
-			remote: "Other",
+			name:   "spark.master without a policy",
+			field:  "spark_conf['spark.master']",
+			remote: "local[*, 4]",
+			action: deployplan.Update,
+		},
+		{
+			name:   "ResourceClass SingleNode without a policy",
+			field:  "custom_tags",
+			remote: map[string]string{"ResourceClass": "SingleNode"},
 			action: deployplan.Update,
 		},
 	}
 
 	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
 	require.NoError(t, err)
-	spec := &compute.ClusterSpec{PolicyId: "p1"}
-	newState := &jobs.JobSettings{
-		JobClusters: []jobs.JobCluster{{JobClusterKey: "c", NewCluster: spec}},
-		Tasks: []jobs.Task{
-			{TaskKey: "t", NewCluster: spec},
-			{TaskKey: "f", ForEachTask: &jobs.ForEachTask{Task: jobs.Task{TaskKey: "inner", NewCluster: spec}}},
-		},
-	}
 	locations := map[string]string{
 		"job cluster":   "job_clusters[job_cluster_key='c'].new_cluster.",
 		"task cluster":  "tasks[task_key='t'].new_cluster.",
 		"for_each task": "tasks[task_key='f'].for_each_task.task.new_cluster.",
 	}
 	for _, tt := range tests {
+		spec := &compute.ClusterSpec{PolicyId: tt.policyID}
+		newState := &jobs.JobSettings{
+			JobClusters: []jobs.JobCluster{{JobClusterKey: "c", NewCluster: spec}},
+			Tasks: []jobs.Task{
+				{TaskKey: "t", NewCluster: spec},
+				{TaskKey: "f", ForEachTask: &jobs.ForEachTask{Task: jobs.Task{TaskKey: "inner", NewCluster: spec}}},
+			},
+		}
 		for location, prefix := range locations {
 			t.Run(tt.name+"/"+location, func(t *testing.T) {
 				api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()

@@ -1585,7 +1585,7 @@ func shouldSkipRemoteAddition(ctx context.Context, cfg *dresources.ResourceLifec
 		return "", "", false
 	}
 	if policyID, isPolicy := gate.(string); isPolicy && rule.WhenSet.String() == clusterPolicyGate {
-		return policies.classifyPolicyAddition(ctx, cfg, policyID, object, path, path.SkipPrefix(rule.Field.Len()), ch.Remote)
+		return policies.classifyPolicyAddition(ctx, cfg, rule, policyID, object, path, path.SkipPrefix(rule.Field.Len()), ch.Remote)
 	}
 	return deployplan.ReasonRemoteAddition, "", true
 }

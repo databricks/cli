@@ -61,7 +61,11 @@ func (c *ResourceLifecycleConfig) ProvidedIDRules() []FieldRule {
 // IsBackendDefault reports whether remote, the remote value at path, matches any of
 // the backend-default rules (and the rule's allowed values, if specified).
 func (c *ResourceLifecycleConfig) IsBackendDefault(path *structpath.PathNode, remote any) bool {
-	for _, rule := range c.BackendDefaults {
+	return isBackendDefault(c.BackendDefaults, path, remote)
+}
+
+func isBackendDefault(rules []BackendDefaultRule, path *structpath.PathNode, remote any) bool {
+	for _, rule := range rules {
 		if !path.HasPatternPrefix(rule.Field) {
 			continue
 		}
@@ -96,17 +100,27 @@ func matchesAllowedValue(remote any, values []json.RawMessage) bool {
 // coming back set from the remote is an addition by the backend, not drift.
 //
 // When WhenSet is a cluster spec's policy_id, the planner checks such a field against the
-// policy: it is skipped as set_by_policy when the policy or backend_defaults supply every
-// value in it, and reported as an update otherwise, such as a value a removed policy element
-// left behind. It stays remote_addition, unchecked, when the policy cannot be checked: the
-// policy cannot be read, its ID is a reference to a policy this deploy creates, or the field
-// is libraries, which a policy lists outside its definition.
+// policy: it is skipped as set_by_policy when the policy, the resource's backend_defaults or
+// the rule's own BackendDefaults supply every value in it, and reported as an update otherwise,
+// such as a value a removed policy element left behind. It stays remote_addition, unchecked,
+// when the policy cannot be checked: the policy cannot be read, its ID is a reference to a
+// policy this deploy creates, or the field is libraries, which a policy lists outside its
+// definition.
 //
 // Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
-// path within that object, relative to it, whose value gates the rule.
+// path within that object, relative to it, whose value gates the rule. BackendDefaults holds
+// the values the backend adds to the object only while WhenSet is set, with fields relative
+// to the object; only a policy_id gate reads them.
 type RemoteAdditionRule struct {
-	Field   *structpath.PatternNode `yaml:"field"`
-	WhenSet *structpath.PathNode    `yaml:"when_set"`
+	Field           *structpath.PatternNode `yaml:"field"`
+	WhenSet         *structpath.PathNode    `yaml:"when_set"`
+	BackendDefaults []BackendDefaultRule    `yaml:"backend_defaults,omitempty"`
+}
+
+// IsBackendDefault reports whether remote, the remote value at relPath within the object, is
+// one of the rule's BackendDefaults.
+func (r RemoteAdditionRule) IsBackendDefault(relPath *structpath.PathNode, remote any) bool {
+	return isBackendDefault(r.BackendDefaults, relPath, remote)
 }
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
