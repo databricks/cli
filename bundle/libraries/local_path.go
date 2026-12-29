@@ -125,7 +125,7 @@ var markerRegex = sync.OnceValue(func() *regexp.Regexp {
 })
 
 // quotedStringRegex matches a quoted string in a marker. Outside one, a marker never
-// contains "/", "*" or "[", so a value such as dir;(old)/pkg-* is a path or glob.
+// contains "/", "\", "*" or "[", so a value such as dir;(old)/pkg-* is a path or glob.
 var quotedStringRegex = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`'[^']*'|"[^"]*"`)
 })
@@ -137,7 +137,7 @@ var trailingBracketsRegex = sync.OnceValue(func() *regexp.Regexp {
 })
 
 // isRequirement reports whether pip reads dep as a requirement rather than a local file.
-// A ";" starts an environment marker only when a marker follows, with no "/", "*" or "["
+// A ";" starts an environment marker only when a marker follows, with no "/", "\", "*" or "["
 // outside its quoted strings; otherwise it is part of a path or glob (dir;x/pkg-*), and a
 // requirement can't contain it. A direct reference
 // ("name @ URL") is a requirement wherever the URL points. A value that names a library or
@@ -146,7 +146,7 @@ var trailingBracketsRegex = sync.OnceValue(func() *regexp.Regexp {
 func isRequirement(dep string) bool {
 	spec := dep
 	if before, marker, ok := strings.Cut(dep, ";"); ok {
-		if !markerRegex().MatchString(marker) || strings.ContainsAny(quotedStringRegex().ReplaceAllString(marker, ""), "/*[") {
+		if !markerRegex().MatchString(marker) || strings.ContainsAny(quotedStringRegex().ReplaceAllString(marker, ""), `/\*[`) {
 			return false
 		}
 		spec = strings.TrimSpace(before)

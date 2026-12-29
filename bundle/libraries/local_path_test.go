@@ -356,6 +356,10 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			expected: true,
 		},
 		{
+			path:     `dir;(old)\pkg-1.0-py3-none-any.whl`,
+			expected: true,
+		},
+		{
 			path:     "dir;'x'[ab].whl",
 			expected: true,
 		},
