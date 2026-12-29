@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
@@ -168,9 +169,9 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 		t.Fatal("the signal did not end the helper")
 	}
 
-	state, err := autoinstall.Load(t.Context())
+	state, err := consent.Load(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{ConsentAsked: true, ID: "treatment-machine"}, state)
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
 	assert.Equal(t, []string{"consent AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN"}, eventKinds(ws.received()))
 }
@@ -211,9 +212,9 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 				t.Fatal("the signal did not end the helper")
 			}
 
-			state, err := autoinstall.Load(t.Context())
+			state, err := consent.Load(t.Context())
 			require.NoError(t, err)
-			assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+			assert.Equal(t, consent.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 		})
 	}
 }

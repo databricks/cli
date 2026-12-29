@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/testutil"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -1112,25 +1112,25 @@ func TestMaybeHint_SilentAfterTheToolsWereTurnedDown(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		envVar  *string
-		consent autoinstall.Consent
+		consent consent.Status
 	}{
-		{name: "stored opt-out", consent: autoinstall.ConsentOptedOut},
+		{name: "stored opt-out", consent: consent.OptedOut},
 		{name: "env var off", envVar: new("false")},
 		{name: "env var set empty", envVar: new("")},
 		{name: "env var unparseable", envVar: new("maybe")},
-		{name: "env var off wins over stored consent", envVar: new("false"), consent: autoinstall.ConsentGiven},
-		{name: "env var on keeps stored opt-out", envVar: new("true"), consent: autoinstall.ConsentOptedOut},
+		{name: "env var off wins over stored consent", envVar: new("false"), consent: consent.Given},
+		{name: "env var on keeps stored opt-out", envVar: new("true"), consent: consent.OptedOut},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setClaudeAgent(t)
 			home, cacheDir := t.TempDir(), t.TempDir()
 			ctx, stderr := sessionCtx(t, home, cacheDir, true)
-			if tc.consent != autoinstall.ConsentUnknown {
-				_, err := autoinstall.SetConsent(ctx, tc.consent)
+			if tc.consent != consent.Unknown {
+				_, err := consent.Set(ctx, tc.consent)
 				require.NoError(t, err)
 			}
 			if tc.envVar != nil {
-				ctx = env.Set(ctx, autoinstall.EnvVar, *tc.envVar)
+				ctx = env.Set(ctx, consent.EnvVar, *tc.envVar)
 			}
 
 			assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
@@ -1149,7 +1149,7 @@ func TestMaybeHint_RegistryAgentSilentAfterAnOptOut(t *testing.T) {
 	home := t.TempDir()
 	ctx, stderr := claudeCtx(t, home)
 	ctx = telemetry.WithNewLogger(ctx)
-	_, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut)
+	_, err := consent.Set(ctx, consent.OptedOut)
 	require.NoError(t, err)
 
 	assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
@@ -1157,7 +1157,7 @@ func TestMaybeHint_RegistryAgentSilentAfterAnOptOut(t *testing.T) {
 	assert.Empty(t, hintKinds(t, ctx))
 
 	// Without the opt-out it is hinted, so no marker was claimed above.
-	_, err = autoinstall.SetConsent(ctx, autoinstall.ConsentGiven)
+	_, err = consent.Set(ctx, consent.Given)
 	require.NoError(t, err)
 	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Contains(t, stderr.String(), hintText+" --agents "+NameCursor)
@@ -1170,13 +1170,13 @@ func TestMaybeHint_HintedAgainAfterTheOptOutIsLifted(t *testing.T) {
 	home, cacheDir := t.TempDir(), t.TempDir()
 
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
-	_, err := autoinstall.SetConsent(ctx1, autoinstall.ConsentOptedOut)
+	_, err := consent.Set(ctx1, consent.OptedOut)
 	require.NoError(t, err)
 	runHint(ctx1, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr1.String())
 
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	_, err = autoinstall.SetConsent(ctx2, autoinstall.ConsentGiven)
+	_, err = consent.Set(ctx2, consent.Given)
 	require.NoError(t, err)
 	runHint(ctx2, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr2.String())
@@ -1200,7 +1200,7 @@ func TestMaybeHint_PrintedWithoutAnOptOut(t *testing.T) {
 		{
 			name: "stored consent",
 			setup: func(t *testing.T, ctx context.Context, home string) {
-				_, err := autoinstall.SetConsent(ctx, autoinstall.ConsentGiven)
+				_, err := consent.Set(ctx, consent.Given)
 				require.NoError(t, err)
 			},
 		},
@@ -1223,7 +1223,7 @@ func TestMaybeHint_PrintedWithoutAnOptOut(t *testing.T) {
 				tc.setup(t, ctx, home)
 			}
 			if tc.envVar != nil {
-				ctx = env.Set(ctx, autoinstall.EnvVar, *tc.envVar)
+				ctx = env.Set(ctx, consent.EnvVar, *tc.envVar)
 			}
 
 			runHint(ctx, regularCmd(), noPluginRecorded)
@@ -1243,7 +1243,7 @@ func TestMaybeHint_WithheldHintSilentAfterTheCommandTurnedTheToolsDown(t *testin
 		{
 			name: "opt-out stored",
 			turnOff: func(t *testing.T, ctx context.Context) {
-				_, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut)
+				_, err := consent.Set(ctx, consent.OptedOut)
 				require.NoError(t, err)
 			},
 		},
@@ -1251,8 +1251,8 @@ func TestMaybeHint_WithheldHintSilentAfterTheCommandTurnedTheToolsDown(t *testin
 			// A "no" counts even when storing it failed.
 			name: "declined in this process, state unreadable",
 			turnOff: func(t *testing.T, ctx context.Context) {
-				t.Cleanup(autoinstall.ResetDeclined)
-				_, _ = autoinstall.Decline(ctx)
+				t.Cleanup(consent.ResetDeclined)
+				_, _ = consent.Decline(ctx)
 				home, err := env.UserHomeDir(ctx)
 				require.NoError(t, err)
 				writeAutoInstallState(t, home, "{")

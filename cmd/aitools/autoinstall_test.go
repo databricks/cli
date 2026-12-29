@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -39,32 +39,32 @@ func TestAutoInstallToggleLogsTheConsentEvent(t *testing.T) {
 	tests := []struct {
 		name   string
 		enable bool
-		prior  autoinstall.Consent
+		prior  consent.Status
 		// wantPrevious is the previous consent of the event; empty when the
 		// run logs none.
 		wantPrevious protos.AitoolsStoredConsent
 	}{
 		{name: "enable on a machine whose user never answered", enable: true, wantPrevious: protos.AitoolsStoredConsentUnknown},
-		{name: "enable after an opt-out", enable: true, prior: autoinstall.ConsentOptedOut, wantPrevious: protos.AitoolsStoredConsentOptedOut},
-		{name: "enable after a consent", enable: true, prior: autoinstall.ConsentGiven},
+		{name: "enable after an opt-out", enable: true, prior: consent.OptedOut, wantPrevious: protos.AitoolsStoredConsentOptedOut},
+		{name: "enable after a consent", enable: true, prior: consent.Given},
 		{name: "disable on a machine whose user never answered", wantPrevious: protos.AitoolsStoredConsentUnknown},
-		{name: "disable after a consent", prior: autoinstall.ConsentGiven, wantPrevious: protos.AitoolsStoredConsentConsented},
-		{name: "disable after an opt-out", prior: autoinstall.ConsentOptedOut},
+		{name: "disable after a consent", prior: consent.Given, wantPrevious: protos.AitoolsStoredConsentConsented},
+		{name: "disable after an opt-out", prior: consent.OptedOut},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateCommandEnv(t)
-			if tc.prior != autoinstall.ConsentUnknown {
-				_, err := autoinstall.SetConsent(t.Context(), tc.prior)
+			if tc.prior != consent.Unknown {
+				_, err := consent.Set(t.Context(), tc.prior)
 				require.NoError(t, err)
 			}
 
 			ctx, _, err := runWithTelemetry(t, newAutoInstallToggleCmd(tc.enable))
 			require.NoError(t, err)
 
-			occasion, answer, stored := protos.AitoolsConsentOccasionAutoInstallDisable, protos.AitoolsConsentAnswerOptedOut, autoinstall.ConsentOptedOut
+			occasion, answer, stored := protos.AitoolsConsentOccasionAutoInstallDisable, protos.AitoolsConsentAnswerOptedOut, consent.OptedOut
 			if tc.enable {
-				occasion, answer, stored = protos.AitoolsConsentOccasionAutoInstallEnable, protos.AitoolsConsentAnswerConsented, autoinstall.ConsentGiven
+				occasion, answer, stored = protos.AitoolsConsentOccasionAutoInstallEnable, protos.AitoolsConsentAnswerConsented, consent.Given
 			}
 			var want []protos.DatabricksCliLog
 			if tc.wantPrevious != "" {
@@ -72,7 +72,7 @@ func TestAutoInstallToggleLogsTheConsentEvent(t *testing.T) {
 			}
 			assert.Equal(t, want, consentEvents(ctx))
 			assert.Len(t, telemetry.BufferedEvents(ctx), len(want), "the run logs no other event")
-			state, err := autoinstall.Load(ctx)
+			state, err := consent.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, stored, state.Consent())
 		})
@@ -86,15 +86,15 @@ func TestAutoInstallToggleLogsTheConsentEvent(t *testing.T) {
 func TestAutoInstallToggleWaitsForTelemetryAuth(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		prior    autoinstall.Consent
+		prior    consent.Status
 		wantWait bool
 	}{
-		{name: "a change", prior: autoinstall.ConsentOptedOut, wantWait: true},
-		{name: "no change", prior: autoinstall.ConsentGiven},
+		{name: "a change", prior: consent.OptedOut, wantWait: true},
+		{name: "no change", prior: consent.Given},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateCommandEnv(t)
-			_, err := autoinstall.SetConsent(t.Context(), tc.prior)
+			_, err := consent.Set(t.Context(), tc.prior)
 			require.NoError(t, err)
 			release := blockTelemetryAuth(t)
 			if tc.wantWait {
@@ -131,10 +131,10 @@ func TestPrintAutoInstallSettingAgentFeaturesDisabled(t *testing.T) {
 // them is not taken for a fix.
 func TestPrintAutoInstallSettingBothOverrides(t *testing.T) {
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	ctx = env.Set(ctx, autoinstall.EnvVar, "false")
+	ctx = env.Set(ctx, consent.EnvVar, "false")
 	ctx = env.Set(ctx, skills.AgentFeaturesDisabledEnv, "1")
 	printAutoInstallSetting(ctx, true)
-	assert.Contains(t, stderr.String(), autoinstall.EnvVar+" and "+skills.AgentFeaturesDisabledEnv+
+	assert.Contains(t, stderr.String(), consent.EnvVar+" and "+skills.AgentFeaturesDisabledEnv+
 		" still disable it in this environment; unset both to let it run.")
 	assert.NotContains(t, stderr.String(), "unset it to let it run")
 }
