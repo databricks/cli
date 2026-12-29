@@ -6,8 +6,8 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
-# Masks the policy ID, which plan JSON prints in reason_details.
-read_id.py family_policy > /dev/null
+# Masks the resource IDs, which plan JSON prints in reason_details.
+replace_ids.py
 job_id=$(read_id.py my_job)
 
 title "The job is checked against the definition the backend computes from the family and the overrides"
