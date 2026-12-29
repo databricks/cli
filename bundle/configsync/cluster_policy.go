@@ -290,7 +290,7 @@ func isRequiredField(remote any, path *structpath.PathNode) bool {
 	if !parentValue.IsValid() || parentValue.Kind() != reflect.Struct {
 		return false
 	}
-	field, _, ok := structaccess.FindStructFieldByKeyType(parentValue.Type(), key)
+	field, ok := structaccess.FindStructFieldByKeyType(parentValue.Type(), key)
 	return ok && !structtag.JSONTag(field.Tag.Get("json")).OmitEmpty()
 }
 

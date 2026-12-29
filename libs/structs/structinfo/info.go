@@ -9,7 +9,6 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
@@ -271,9 +270,8 @@ func buildStruct(t *Type) {
 	}
 	for _, fi := range info.List {
 		sf := t.Typ.FieldByIndex(fi.Index)
-		bt := structtag.BundleTag(sf.Tag.Get("bundle"))
 		f := Field{
-			Hidden:   bt.Internal() || bt.ReadOnly(),
+			Hidden:   fi.Hidden,
 			Key:      fi.Key,
 			GoName:   fi.GolangName,
 			Loc:      locate(t.Typ, fi.Index),
