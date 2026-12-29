@@ -1,0 +1,34 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  cluster_policies:
+    # No definition in the config: the backend computes it from the family and the overrides.
+    family_policy:
+      name: test-policy-$UNIQUE_NAME
+      policy_family_id: job-cluster
+      policy_family_definition_overrides:
+        custom_tags.Team:
+          type: fixed
+          value: from-override
+
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      job_clusters:
+        - job_cluster_key: job_cluster
+          new_cluster:
+            policy_id: ${resources.cluster_policies.family_policy.id}
+            # The family supplies some required values only as defaults, such as aws_attributes.first_on_demand.
+            apply_policy_default_values: true
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+      tasks:
+        - task_key: main
+          job_cluster_key: job_cluster
+          spark_python_task:
+            python_file: ./hello_world.py

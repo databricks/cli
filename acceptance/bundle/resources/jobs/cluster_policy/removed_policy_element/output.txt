@@ -28,27 +28,19 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== Removing a policy element leaves its value on the job
-
->>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
-Updated cluster_policies.my_policy
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
-
->>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster.spark_env_vars'
-{
-  "PIP_INDEX_URL": "https://pypi.example.test/simple"
-}
-
-=== The value no element supplies is drift
+=== Removing a policy element: the plan checks the job against the policy as this deploy leaves it
 
 >>> [CLI] bundle plan
+update cluster_policies.my_policy
+  ~ definition:
+      - "{\"spark_env_vars.PIP_INDEX_URL\":{\"type\":\"fixed\",\"value\":\"https://pypi.example.test/simple\"},\"spark_version\":{\"type\":…"
+      + "{\"spark_version\":{\"type\":…"
+
 update jobs.my_job
   - job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars:
       @ {PIP_INDEX_URL: "https://pypi.example.test/simple"}
 
-Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
   | with_entries(select(.key | test("spark_env_vars|spark_version")))'
@@ -67,19 +59,26 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
   }
 }
 
-=== Deploying removes it: PIP_INDEX_URL was its only key, so the cluster has no spark_env_vars
+=== One deploy removes the element and its value: PIP_INDEX_URL was the only env var, so the cluster has none
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated cluster_policies.my_policy
 Updated jobs.my_job
-Files: 0 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
 false
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== A job that still refers to a policy removed from the config
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.jobs.my_job: ${resources.cluster_policies.my_policy.id} refers to resources.cluster_policies.my_policy, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.my_job too, or add resources.cluster_policies.my_policy back to the configuration
+
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

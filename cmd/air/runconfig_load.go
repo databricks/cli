@@ -69,21 +69,29 @@ func readNonEmptyRunConfig(path string) (*yaml.Node, []byte, error) {
 	return document, raw, nil
 }
 
+type runConfigLoadMode int
+
+const (
+	submitRunConfig runConfigLoadMode = iota
+	sshRunConfig
+	dryRunConfig
+)
+
 // loadRunConfigWithOverrides decodes a run YAML config, applies any --override
 // KEY=VALUE entries to its ordered YAML tree, then re-decodes (with unknown keys
 // rejected) and structurally validates the result. The serialized tree is kept
 // for training_config.yaml, while validation may normalize the typed config used
 // to submit the workload. ctx is used only to log applied overrides.
 func loadRunConfigWithOverrides(ctx context.Context, path string, overrides []string) (*runConfig, error) {
-	return loadRunConfigFor(ctx, path, overrides, false)
+	return loadRunConfigFor(ctx, path, overrides, submitRunConfig)
 }
 
 // loadSSHRunConfig is loadRunConfigWithOverrides for `air ssh`, whose config has no command.
 func loadSSHRunConfig(ctx context.Context, path string, overrides []string) (*runConfig, error) {
-	return loadRunConfigFor(ctx, path, overrides, true)
+	return loadRunConfigFor(ctx, path, overrides, sshRunConfig)
 }
 
-func loadRunConfigFor(ctx context.Context, path string, overrides []string, sshSession bool) (*runConfig, error) {
+func loadRunConfigFor(ctx context.Context, path string, overrides []string, mode runConfigLoadMode) (*runConfig, error) {
 	var document *yaml.Node
 	var validationYAML []byte
 	var err error
@@ -95,7 +103,10 @@ func loadRunConfigFor(ctx context.Context, path string, overrides []string, sshS
 	if err != nil {
 		return nil, err
 	}
-	return finishRunConfigLoad(path, document, validationYAML, sshSession)
+	if mode == dryRunConfig {
+		return finishDryRunConfigLoad(path, document, validationYAML, len(overrides) > 0)
+	}
+	return finishRunConfigLoad(path, document, validationYAML, mode == sshRunConfig)
 }
 
 // readConfigWithOverrides reads a YAML config and applies --override KEY=VALUE
@@ -174,6 +185,15 @@ func finishRunConfigLoad(path string, document *yaml.Node, validationYAML []byte
 	if err != nil {
 		return nil, err
 	}
+	preserveExplicitCodeSourceNulls(document, cfg)
+	if err := validateRunConfig(cfg, sshSession); err != nil {
+		return nil, err
+	}
+
+	return finalizeRunConfig(path, document, cfg)
+}
+
+func preserveExplicitCodeSourceNulls(document *yaml.Node, cfg *runConfig) {
 	// YAML decodes omitted and null pointers alike. Preserve explicit nulls so validation rejects them.
 	if cfg.CodeSource != nil {
 		if cfg.CodeSource.Type == nil && codeSourceFieldPresent(document, "type") {
@@ -183,10 +203,9 @@ func finishRunConfigLoad(path string, document *yaml.Node, validationYAML []byte
 			cfg.CodeSource.LegacySnapshot = &snapshotSourceConfig{}
 		}
 	}
-	if err := validateRunConfig(cfg, sshSession); err != nil {
-		return nil, err
-	}
+}
 
+func finalizeRunConfig(path string, document *yaml.Node, cfg *runConfig) (*runConfig, error) {
 	stripYAMLComments(document)
 	artifactYAML, err := yaml.Marshal(document)
 	if err != nil {
@@ -207,7 +226,7 @@ func checkUnknownConfigFields(path string, root *yaml.Node) error {
 // checkUnknownConfigFields does for the run config. command is the command whose
 // -h lists schema's fields.
 func checkUnknownSchemaFields(path string, root *yaml.Node, schema configField, command string) error {
-	return configProblemsError(path, unknownConfigFields(root, schema, schema.path, nil, command))
+	return configProblemsError(path, unknownConfigFields(root, schema, schema.path, nil, command, "", nil))
 }
 
 // configProblemsError reports the problems with a config file, one per line when there are several.
@@ -406,11 +425,11 @@ func indirectType(t reflect.Type) reflect.Type {
 // unknownConfigFields describes each key under node that field's schema does not
 // define. helpPath is the nearest documented ancestor, since a hidden field and
 // everything below it have no `-h config.<field>` page. Sequences add no path
-// segment, matching how the schema addresses list elements.
+// segment to the schema path. objectPath preserves indices for typo suppression.
 //
 // Aliases are never followed: one may point at its own ancestor, and the strict
 // decode checks whatever they expand to.
-func unknownConfigFields(node *yaml.Node, field configField, helpPath string, keys []string, command string) []string {
+func unknownConfigFields(node *yaml.Node, field configField, helpPath string, keys []string, command, objectPath string, explainedMissing map[string]bool) []string {
 	// Only objects have schema-defined keys; free-form maps and leaves do not.
 	if len(field.children) == 0 {
 		return nil
@@ -418,17 +437,37 @@ func unknownConfigFields(node *yaml.Node, field configField, helpPath string, ke
 	var unknown []string
 	switch node.Kind {
 	case yaml.SequenceNode:
+		// The decoder omits null sequence entries. An alias can resolve to
+		// null, so avoid attributing missing fields by index in that case.
+		if slices.ContainsFunc(node.Content, func(element *yaml.Node) bool { return element.Kind == yaml.AliasNode }) {
+			explainedMissing = nil
+		}
+		index := 0
 		for _, element := range node.Content {
-			if element.Kind == yaml.MappingNode {
-				unknown = append(unknown, unknownConfigFields(element, field, helpPath, keys, command)...)
+			if isNullNode(element) {
+				continue
 			}
+			if element.Kind == yaml.MappingNode {
+				indexedPath := fmt.Sprintf("%s[%d]", objectPath, index)
+				unknown = append(unknown, unknownConfigFields(element, field, helpPath, keys, command, indexedPath, explainedMissing)...)
+			}
+			index++
 		}
 	case yaml.MappingNode:
+		if objectPath != "" {
+			objectPath += "."
+		}
+		merge, _ := mappingValue(node, "<<")
 		eachConfigKey(node, field, keys, func(key, value *yaml.Node, child configField, found bool, keyPath []string) {
 			if !found {
 				msg := fmt.Sprintf("line %d: unknown field %q", key.Line, strings.Join(keyPath, "."))
 				if suggestion, ok := suggestConfigField(key.Value, visibleConfigChildNames(field), command); ok {
 					msg += fmt.Sprintf("; did you mean %q? Run", suggestion)
+					if explainedMissing != nil && merge == nil {
+						if suggested, _ := mappingValue(node, suggestion); suggested == nil {
+							explainedMissing[objectPath+suggestion] = true
+						}
+					}
 				} else {
 					msg += "; run"
 				}
@@ -439,7 +478,7 @@ func unknownConfigFields(node *yaml.Node, field configField, helpPath string, ke
 			if helpPath == field.path && !child.hidden {
 				childHelpPath = child.path
 			}
-			unknown = append(unknown, unknownConfigFields(value, child, childHelpPath, keyPath, command)...)
+			unknown = append(unknown, unknownConfigFields(value, child, childHelpPath, keyPath, command, objectPath+key.Value, explainedMissing)...)
 		})
 	default:
 		// Scalars hold no keys, and aliases are left to the decoder.

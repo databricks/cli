@@ -1,0 +1,31 @@
+Badness = "A cluster with lifecycle.started: true that is resizing, as an autoscaling cluster does on its own, reads as not started: plan reports an update of an unchanged bundle, and deploy sends clusters/start, which the API rejects with INVALID_STATE. A resizing cluster is started, so plan should report no changes and deploy should succeed."
+# Local only: a test cannot hold a real cluster in RESIZING.
+Cloud = false
+RecordRequests = true
+
+Ignore = [".databricks"]
+
+# The fake server does not model RESIZING, so the cluster is stubbed and the test binds it.
+[[Server]]
+Pattern = "GET /api/2.1/clusters/get"
+Response.Body = '''{
+  "cluster_id": "1126-000000-resizing",
+  "cluster_name": "my-cluster",
+  "spark_version": "15.4.x-scala2.12",
+  "node_type_id": "i3.xlarge",
+  "driver_node_type_id": "i3.xlarge",
+  "autotermination_minutes": 60,
+  "autoscale": {"min_workers": 1, "max_workers": 4},
+  "state": "RESIZING"
+}'''
+
+[[Server]]
+Pattern = "GET /api/2.0/libraries/cluster-status"
+Response.Body = '''{"cluster_id": "1126-000000-resizing"}'''
+
+# The error clusters/start returns for a cluster that is not TERMINATED, as recorded for a running
+# one in ../lifecycle-started.
+[[Server]]
+Pattern = "POST /api/2.1/clusters/start"
+Response.StatusCode = 400
+Response.Body = '''{"error_code": "INVALID_STATE", "message": "Cluster 1126-000000-resizing is in unexpected state Resizing."}'''

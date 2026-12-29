@@ -204,7 +204,8 @@ class ConnectorOptions:
 
     tiktok_ads_options: VariableOrOptional[TikTokAdsOptions] = None
     """
-    [Public Preview] TikTok Ads specific options for ingestion
+    [Public Preview] TikTok Ads options for this object, such as the lookback window, sync start date and
+    custom report definition.
     """
 
     zendesk_support_options: VariableOrOptional[ZendeskSupportOptions] = None
@@ -338,7 +339,8 @@ class ConnectorOptionsDict(TypedDict, total=False):
 
     tiktok_ads_options: VariableOrOptional[TikTokAdsOptionsParam]
     """
-    [Public Preview] TikTok Ads specific options for ingestion
+    [Public Preview] TikTok Ads options for this object, such as the lookback window, sync start date and
+    custom report definition.
     """
 
     zendesk_support_options: VariableOrOptional[ZendeskSupportOptionsParam]

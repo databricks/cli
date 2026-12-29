@@ -1,0 +1,9 @@
+experiment_name: queue-wait
+command: nvidia-smi
+compute:
+  accelerator_type: GPU_1xA10
+  num_accelerators: 1
+environment:
+  version: 4
+  dependencies: []
+max_retries: 0

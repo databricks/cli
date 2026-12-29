@@ -1,0 +1,7 @@
+Badness = "With artifacts_dynamic_version, every config-remote-sync replaces a local wheel library (./dist/*.whl) in the YAML with the workspace path of the wheel the last deploy uploaded, although nobody edited the library, and reports success. The next deploy deletes that upload, so the job points at a missing file. The sync should leave a library the config writes as a local path alone."
+Cloud = true
+
+RecordRequests = false
+Ignore = [".databricks", "databricks.yml", "databricks.yml.backup", ".venv", "build", "dist", "my_pkg.egg-info"]
+
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"

@@ -1,0 +1,38 @@
+
+=== Bind a cluster that matches the config and is autoscaling right now
+
+>>> [CLI] bundle deployment bind my_cluster 1126-000000-resizing --auto-approve
+Successfully bound cluster with an id '1126-000000-resizing'
+Run 'bundle deploy' to deploy changes to your workspace
+
+=== Plan reports lifecycle.started as not set
+
+>>> [CLI] bundle plan
+update clusters.my_cluster
+  + lifecycle: {started: true} (remote: not set)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== Deploy tries to start the cluster and fails
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot update resources.clusters.my_cluster: updating id=1126-000000-resizing: Cluster 1126-000000-resizing is in unexpected state Resizing. (400 INVALID_STATE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.1/clusters/start
+HTTP Status: 400 Bad Request
+API error_code: INVALID_STATE
+API message: Cluster 1126-000000-resizing is in unexpected state Resizing.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //clusters
+{
+  "method": "POST",
+  "path": "/api/2.1/clusters/start",
+  "body": {
+    "cluster_id": "1126-000000-resizing"
+  }
+}
