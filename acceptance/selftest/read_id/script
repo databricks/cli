@@ -1,7 +1,5 @@
 mkdir -p .databricks/bundle/default
-cat > .databricks/bundle/default/resources.json <<'JSON'
-{"state": {"resources.jobs.foo": {"__id__": "1001"}}}
-JSON
+cp state.json .databricks/bundle/default/resources.json
 
 # A missing name prints no line, so the call fails rather than move the next ID up into its line.
 trace musterr read_id.py missing foo
