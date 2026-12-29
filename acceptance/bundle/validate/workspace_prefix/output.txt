@@ -112,12 +112,12 @@ json.workspace.state_path = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefi
 
 === A value passed with --var
 
->>> [CLI] bundle validate -o json --var 'from_outside=/Workspace${workspace.file_path}/from_var.py' 2>/dev/null | outside
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle validate -o json --var 'from_outside=/Workspace${workspace.file_path}/from_var.py' 2>/dev/null | outside
 json.resources.jobs.job.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/from_var.py";
 
 === A value passed in an environment variable
 
->>> BUNDLE_VAR_from_outside='/Workspace${workspace.file_path}/from_env.py' [CLI] bundle validate -o json 2>/dev/null | outside
+>>> MSYS_NO_PATHCONV=1 BUNDLE_VAR_from_outside='/Workspace${workspace.file_path}/from_env.py' [CLI] bundle validate -o json 2>/dev/null | outside
 json.resources.jobs.job.tasks[0].spark_python_task.python_file = "/Workspace/Workspace/Users/[USERNAME]/.bundle/workspace-prefix/default/files/from_env.py";
 
 === A value from the variables file

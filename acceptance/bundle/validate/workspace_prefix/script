@@ -9,11 +9,12 @@ outside() {
 title "References to each workspace path in resource strings and variables"
 trace $CLI bundle validate -o json | paths
 
+# Git Bash on Windows would turn the leading-/ values below into Windows paths.
 title "A value passed with --var"
-trace $CLI bundle validate -o json --var 'from_outside=/Workspace${workspace.file_path}/from_var.py' 2>/dev/null | outside
+trace MSYS_NO_PATHCONV=1 $CLI bundle validate -o json --var 'from_outside=/Workspace${workspace.file_path}/from_var.py' 2>/dev/null | outside
 
 title "A value passed in an environment variable"
-trace BUNDLE_VAR_from_outside='/Workspace${workspace.file_path}/from_env.py' $CLI bundle validate -o json 2>/dev/null | outside
+trace MSYS_NO_PATHCONV=1 BUNDLE_VAR_from_outside='/Workspace${workspace.file_path}/from_env.py' $CLI bundle validate -o json 2>/dev/null | outside
 
 title "A value from the variables file"
 trace $CLI bundle validate -o json -t from_file 2>/dev/null | outside
