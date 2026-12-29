@@ -18,5 +18,10 @@ def add_init_script(cluster: Cluster) -> Cluster:
                     destination="/Workspace${workspace.file_path}/init.sh",
                 ),
             ),
+            InitScriptInfo(
+                workspace=WorkspaceStorageInfo(
+                    destination="/Workspace/${workspace.file_path}/init_slash.sh",
+                ),
+            ),
         ],
     )
