@@ -1,0 +1,18 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace as-test-sp $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "The service principal deploys an experiment with a permission declared under user_name"
+trace as-test-sp $CLI bundle deploy
+
+# The API returns the grant under service_principal_name, so the plan finds no change only
+# if the declared user_name is matched against it. The service principal runs the commands
+# below: ${workspace.current_user.userName} in the config resolves to its application ID.
+title "The plan finds no permissions change"
+trace as-test-sp $CLI bundle plan
+
+title "config-remote-sync finds no change"
+trace as-test-sp $CLI bundle config-remote-sync
