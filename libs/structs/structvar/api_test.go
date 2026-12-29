@@ -635,3 +635,14 @@ func TestDeleteLeavesACopyOfTheSequenceUnchanged(t *testing.T) {
 	assert.Equal(t, []int{2, 3}, c.Nums)
 	assert.Equal(t, []int{1, 2, 3}, saved.Nums)
 }
+
+func TestWritesLeaveTheRefsMapTheStructVarWasCreatedWith(t *testing.T) {
+	var c apiConfig
+	refs := map[string]string{"count": "${var.c}", "queue.enabled": "${var.q}"}
+	sv := &structvar.StructVar{Value: &c, Refs: refs}
+	require.NoError(t, sv.Set(structpath.MustParsePath("count"), 3))
+	require.NoError(t, sv.SetReference(structpath.MustParsePath("tasks[0].timeout_seconds"), "${var.t}"))
+	require.NoError(t, sv.Set(structpath.MustParsePath("queue"), nil))
+	assert.Equal(t, map[string]string{"count": "${var.c}", "queue.enabled": "${var.q}"}, refs)
+	assert.Equal(t, map[string]string{"tasks[0].timeout_seconds": "${var.t}"}, sv.Refs)
+}
