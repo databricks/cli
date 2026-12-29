@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio/cmdiotest"
@@ -49,25 +50,28 @@ func pollOf(userAgents *[]string, objects ...*warehouse) WaitFor[warehouse] {
 	}
 }
 
-func noBackoff(int) time.Duration { return 0 }
+// The tests of wait that sleep between polls run in a synctest bubble, so the classic SDK's
+// sleeps take no real time.
 
 func TestWaitReturnsTheObjectThatReachesASuccessState(t *testing.T) {
-	var userAgents, shown []string
-	running := &warehouse{State: "RUNNING", Health: &health{Summary: "up"}}
-	w := pollOf(&userAgents,
-		&warehouse{State: "STARTING"},
-		&warehouse{State: "STARTING", Health: &health{Summary: "starting"}},
-		running,
-	)
-	got, err := wait(t.Context(), time.Minute, w, func(m string) { shown = append(shown, m) }, noBackoff)
-	require.NoError(t, err)
-	assert.Same(t, running, got)
-	// The first object has no Health, so it shows nothing, as the classic commands do.
-	assert.Equal(t, []string{"starting", "up"}, shown)
-	require.Len(t, userAgents, 3)
-	for _, ua := range userAgents {
-		assert.Contains(t, ua, "sdk-feature/long-running")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var userAgents, shown []string
+		running := &warehouse{State: "RUNNING", Health: &health{Summary: "up"}}
+		w := pollOf(&userAgents,
+			&warehouse{State: "STARTING"},
+			&warehouse{State: "STARTING", Health: &health{Summary: "starting"}},
+			running,
+		)
+		got, err := wait(t.Context(), time.Minute, w, func(m string) { shown = append(shown, m) })
+		require.NoError(t, err)
+		assert.Same(t, running, got)
+		// The first object has no Health, so it shows nothing, as the classic commands do.
+		assert.Equal(t, []string{"starting", "up"}, shown)
+		require.Len(t, userAgents, 3)
+		for _, ua := range userAgents {
+			assert.Contains(t, ua, "sdk-feature/long-running")
+		}
+	})
 }
 
 func TestWaitFailsInAFailureStateWithTheClassicMessage(t *testing.T) {
@@ -112,7 +116,7 @@ func TestWaitFailsInAFailureStateWithTheClassicMessage(t *testing.T) {
 			w := pollOf(&userAgents, tc.object)
 			w.Success = tc.success
 			w.Message = tc.message
-			_, err := wait(t.Context(), time.Minute, w, func(string) {}, noBackoff)
+			_, err := wait(t.Context(), time.Minute, w, func(string) {})
 			assert.EqualError(t, err, tc.err)
 			assert.Len(t, userAgents, 1)
 		})
@@ -120,12 +124,14 @@ func TestWaitFailsInAFailureStateWithTheClassicMessage(t *testing.T) {
 }
 
 func TestWaitShowsTheStateOfAnObjectWithoutAStatusMessage(t *testing.T) {
-	var userAgents, shown []string
-	w := pollOf(&userAgents, &warehouse{State: "STARTING"}, &warehouse{State: "RUNNING"})
-	w.Message = nil
-	_, err := wait(t.Context(), time.Minute, w, func(m string) { shown = append(shown, m) }, noBackoff)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"current status: STARTING", "current status: RUNNING"}, shown)
+	synctest.Test(t, func(t *testing.T) {
+		var userAgents, shown []string
+		w := pollOf(&userAgents, &warehouse{State: "STARTING"}, &warehouse{State: "RUNNING"})
+		w.Message = nil
+		_, err := wait(t.Context(), time.Minute, w, func(m string) { shown = append(shown, m) })
+		require.NoError(t, err)
+		assert.Equal(t, []string{"current status: STARTING", "current status: RUNNING"}, shown)
+	})
 }
 
 func TestWaitReturnsThePollError(t *testing.T) {
@@ -134,7 +140,7 @@ func TestWaitReturnsThePollError(t *testing.T) {
 		Poll:  func(context.Context) (*warehouse, error) { return nil, failed },
 		State: warehouseState,
 	}
-	_, err := wait(t.Context(), time.Minute, w, func(string) {}, noBackoff)
+	_, err := wait(t.Context(), time.Minute, w, func(string) {})
 	// The command renders an API error of sdk-go only when nothing wraps it.
 	assert.Same(t, failed, err)
 }
@@ -157,33 +163,75 @@ func TestWaitTimesOutWithTheLastStatusMessage(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			var userAgents []string
-			w := pollOf(&userAgents, &warehouse{State: "STARTING", Health: &health{Summary: "queued"}})
-			if tc.cancel {
-				poll := w.Poll
-				w.Poll = func(ctx context.Context) (*warehouse, error) {
-					cancel()
-					return poll(ctx)
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				var userAgents []string
+				w := pollOf(&userAgents, &warehouse{State: "STARTING", Health: &health{Summary: "queued"}})
+				if tc.cancel {
+					poll := w.Poll
+					w.Poll = func(ctx context.Context) (*warehouse, error) {
+						cancel()
+						return poll(ctx)
+					}
 				}
-			}
-			sleep := func(int) time.Duration { return time.Hour }
-			_, err := wait(ctx, tc.timeout, w, func(string) {}, sleep)
-			assert.EqualError(t, err, "timed out: queued")
-			assert.Len(t, userAgents, 1)
+				// The classic SDK sleeps at least a second before the second poll, so the wait
+				// ends during that sleep.
+				_, err := wait(ctx, tc.timeout, w, func(string) {})
+				assert.EqualError(t, err, "timed out: queued")
+				assert.Len(t, userAgents, 1)
+			})
 		})
 	}
 }
 
+func TestWaitTimesOutAfter20MinutesForAZeroTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var userAgents []string
+		w := pollOf(&userAgents, &warehouse{State: "STARTING", Health: &health{Summary: "queued"}})
+		start := time.Now()
+		_, err := wait(t.Context(), 0, w, func(string) {})
+		assert.EqualError(t, err, "timed out: queued")
+		assert.Equal(t, 20*time.Minute, time.Since(start))
+	})
+}
+
 func TestWaitPollsWithoutALimitForANegativeTimeout(t *testing.T) {
-	var userAgents []string
-	w := pollOf(&userAgents, &warehouse{State: "STARTING"}, &warehouse{State: "STARTING"},
-		&warehouse{State: "RUNNING"})
-	sleep := func(int) time.Duration { return time.Millisecond }
-	_, err := wait(t.Context(), -1, w, func(string) {}, sleep)
-	require.NoError(t, err)
-	assert.Len(t, userAgents, 3)
+	synctest.Test(t, func(t *testing.T) {
+		var userAgents []string
+		w := pollOf(&userAgents, &warehouse{State: "STARTING"}, &warehouse{State: "STARTING"},
+			&warehouse{State: "RUNNING"})
+		_, err := wait(t.Context(), -1, w, func(string) {})
+		require.NoError(t, err)
+		assert.Len(t, userAgents, 3)
+	})
+}
+
+func TestWaitSleepsAsTheClassicSDKBetweenPolls(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var polls []time.Time
+		w := WaitFor[warehouse]{
+			Poll: func(context.Context) (*warehouse, error) {
+				polls = append(polls, time.Now())
+				if len(polls) == 13 {
+					return &warehouse{State: "RUNNING"}, nil
+				}
+				return &warehouse{State: "STARTING"}, nil
+			},
+			Success: []string{"RUNNING"},
+			State:   warehouseState,
+		}
+		_, err := wait(t.Context(), -1, w, func(string) {})
+		require.NoError(t, err)
+		require.Len(t, polls, 13)
+		// A second per attempt, at most 10 seconds, with 50 to 750 milliseconds of jitter.
+		for attempt := 1; attempt < len(polls); attempt++ {
+			base := min(time.Duration(attempt)*time.Second, 10*time.Second)
+			sleep := polls[attempt].Sub(polls[attempt-1])
+			assert.GreaterOrEqual(t, sleep, base+50*time.Millisecond, "attempt %d", attempt)
+			assert.LessOrEqual(t, sleep, base+750*time.Millisecond, "attempt %d", attempt)
+		}
+	})
 }
 
 func TestWaitShowsTheStatusMessageInASpinner(t *testing.T) {
@@ -218,30 +266,4 @@ func TestWaitShowsTheStatusMessageInASpinner(t *testing.T) {
 	got, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "RUNNING", got.State)
-}
-
-func TestBackoffIsTheClassicSDKs(t *testing.T) {
-	for _, tc := range []struct {
-		attempt int
-		base    time.Duration
-	}{
-		{
-			attempt: 1,
-			base:    time.Second,
-		},
-		{
-			attempt: 4,
-			base:    4 * time.Second,
-		},
-		{
-			attempt: 30,
-			base:    10 * time.Second,
-		},
-	} {
-		for range 100 {
-			sleep := backoff(tc.attempt)
-			assert.GreaterOrEqual(t, sleep, tc.base+50*time.Millisecond)
-			assert.LessOrEqual(t, sleep, tc.base+750*time.Millisecond)
-		}
-	}
 }

@@ -181,8 +181,8 @@ func (r *ResourcePipeline) DoCreate(ctx context.Context, config *PipelineState) 
 			get: func(ctx context.Context) (*pipelines.CreatePipelineResponse, error) {
 				return r.findStampedPipeline(ctx, config.Name, filter, stamp)
 			},
-			createTime:      nil,
-			createdByCaller: nil,
+			createTime: nil,
+			createdBy:  nil,
 			// Unless allow_duplicate_names is set, a repeated request is rejected when the first one
 			// created the pipeline after the lookup missed it; the next lookup then finds it.
 			alreadyExists: isPipelineNameTaken,

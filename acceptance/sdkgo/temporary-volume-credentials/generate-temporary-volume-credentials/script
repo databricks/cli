@@ -1,0 +1,4 @@
+trace $CLI temporary-volume-credentials generate-temporary-volume-credentials --volume-id 11111111-2222-3333-4444-555555555555 --operation WRITE_VOLUME
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/temporary-volume-credentials

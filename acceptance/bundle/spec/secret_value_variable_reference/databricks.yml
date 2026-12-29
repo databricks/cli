@@ -1,0 +1,46 @@
+bundle:
+  name: test-bundle
+
+variables:
+  with_default:
+    default: plain-secret-value
+  complex_with_default:
+    type: complex
+    default:
+      password: plain-secret-value
+
+resources:
+  secrets:
+    my_secret:
+      catalog_name: main
+      schema_name: default
+      name: my_secret
+      value: ${variables.with_default}
+
+targets:
+  variables_reference: {}
+  pure_var_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${var.with_default}
+  dotted_value_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${variables.with_default.value}
+  dotted_default_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${variables.with_default.default}
+  complex_field_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${variables.complex_with_default.value.password}
+  complex_default_field_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${variables.complex_with_default.default.password}

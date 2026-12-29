@@ -1,0 +1,2 @@
+# Pins that presets silently drop a pipeline's continuous and set development to true even when the user wrote false.
+trace $CLI bundle validate -o json | jq '.resources.pipelines.my_pipeline | {continuous, development}'

@@ -45,6 +45,6 @@ title "'both' is gone from both blocks; 'keep' survives"
 trace diff.py databricks.yml.backup databricks.yml
 # grep -c exits non-zero on a count of zero, which would abort the script under
 # bash -e before the second assertion runs.
-musterr trace grep -c "task_key: both" databricks.yml
+trace musterr grep -c "task_key: both" databricks.yml
 trace grep -c "task_key: keep" databricks.yml
 rm databricks.yml.backup

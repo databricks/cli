@@ -70,7 +70,7 @@ Error: --project is required when using --branch or --endpoint
 
 === Extra arguments should be passed through with full path:
 
->>> [CLI] psql projects/my-project/branches/main/endpoints/primary -- -c SELECT 1
+>>> [CLI] psql projects/my-project/branches/main/endpoints/primary -- -c "SELECT 1"
 Project: My Project
 Branch: main
 Endpoint: primary
@@ -81,7 +81,7 @@ PGSSLMODE=require
 
 === Extra arguments should be passed through with project flag:
 
->>> [CLI] psql --project auto-project -- --echo-all -d my-db
+>>> [CLI] psql --project auto-project -- --echo-all -d "my-db"
 Project: Auto Project
 Branch: default-branch
 Endpoint: read-write-ep

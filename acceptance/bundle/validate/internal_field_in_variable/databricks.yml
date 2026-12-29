@@ -1,0 +1,20 @@
+bundle:
+  name: test-bundle
+
+variables:
+  app:
+    type: complex
+    default:
+      name: my-app
+      source_code_path: ./app
+      thumbnail: ./logo.png
+  run_id:
+    default: 2
+
+resources:
+  apps:
+    my_app: ${var.app}
+  job_runs:
+    my_run:
+      job_id: 1
+      resolved_job_id: ${var.run_id}

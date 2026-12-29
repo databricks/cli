@@ -6,6 +6,8 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
+# Masks the policy ID, which plan JSON prints in reason_details.
+read_id.py my_policy > /dev/null
 job_id=$(read_id.py my_job)
 
 title "An out-of-band change to a config-owned tag is drift, even with a policy attached"

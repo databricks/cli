@@ -4,9 +4,13 @@ cleanup() {
 trap cleanup EXIT
 
 title "A failed upload after create keeps the app in state and leaves the thumbnail out of it"
-trace $CLI bundle deploy
-trace jq '.state["resources.apps.mykey"].state.thumbnail' .databricks/bundle/default/resources.json
-
-title "The next deploy retries the upload"
-trace $CLI bundle plan
+fault.py "PATCH /api/2.0/apps/myappname/thumbnail" 400 0 1 INVALID_PARAMETER_VALUE
 trace musterr $CLI bundle deploy
+trace print_requests.py //apps '^//api/2.0/bundle'
+trace jq '.state["resources.apps.mykey"].state | {thumbnail, source_code_digest}' .databricks/bundle/default/resources.json
+
+title "The next deploy uploads the thumbnail and deploys the app"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //apps '^//api/2.0/bundle'
+trace $CLI bundle plan

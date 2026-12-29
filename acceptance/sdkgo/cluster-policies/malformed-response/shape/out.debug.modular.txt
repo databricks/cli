@@ -1,0 +1,1 @@
+Info: failed execution pid=PID exit_code=1 error="failed to unmarshal response body: json: cannot unmarshal array into Go value of type clusterpolicies.policyWire"

@@ -1,0 +1,4 @@
+# Windows prints the project folders with backslashes.
+[[Repls]]
+Old = '(\[TEST_TMP_DIR\])\\home\\\.databricks\\labs\\foo\\(lib|cache|config)'
+New = '${1}/home/.databricks/labs/foo/${2}'

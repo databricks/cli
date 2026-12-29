@@ -1,0 +1,12 @@
+export BROWSER="discovery_browser.py"
+
+title "Discovery forwards the group in the nested authorization request"
+trace $CLI auth login --profile discovered --group-id ' 42 ' --scopes identity
+trace $CLI auth token --profile discovered -o text
+
+title "Profile-only login retains the discovered group and scopes"
+export BROWSER="browser.py"
+trace $CLI auth login --profile discovered
+trace authorization_requests
+
+mv home/.databrickscfg out.databrickscfg

@@ -1,24 +1,26 @@
-title "Resource keys starting with digits deploy when no permissions are set"
+title "Resource keys starting with digits deploy"
 trace $CLI bundle deploy
+replace_ids.py
 
-title "A reference to such a key is not resolved: job ref is deployed with the literal name"
+title "A reference to such a key resolves: job ref is deployed with the id of jobs.00_job"
 trace print_state.py | gron.py | grep 'jobs.ref.state.name'
 
-title "With permissions on the job, plan and deploy fail"
+title "With permissions on the job, plan and deploy succeed"
 update_file.py databricks.yml '#ADD_JOB_PERMS#' ''
-trace musterr $CLI bundle plan
-trace musterr $CLI bundle deploy
+trace $CLI bundle plan
+trace $CLI bundle deploy
 
-title "The failed deploy added no permissions to the state"
-trace print_state.py | gron.py | contains.py '!permissions' | grep 'state.name ='
+title "The deploy recorded the job permissions on the id of jobs.00_job in the state"
+trace print_state.py | gron.py | grep 'jobs.00_job.permissions.state'
 
-title "Pipeline permissions and schema grants fail the same way"
+title "Pipeline permissions and schema grants plan and deploy the same way"
 grep -v JOB_PERMS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 update_file.py databricks.yml '#ADD_OTHER_PERMS#' ''
-# sort_lines.py: the per-resource errors are logged in random order.
-trace musterr $CLI bundle plan 2>&1 | sort_lines.py
+trace $CLI bundle plan
+trace $CLI bundle deploy
 
-title "A secret scope fails even without permissions: the CLI always plans its ACLs"
+title "A secret scope with permissions plans and deploys the same way"
 grep -v OTHER_PERMS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 update_file.py databricks.yml '#ADD_SCOPE#' ''
-trace musterr $CLI bundle plan
+trace $CLI bundle plan
+trace $CLI bundle deploy

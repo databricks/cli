@@ -1,7 +1,7 @@
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Error: no value assigned to required variable myvar. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_myvar environment variable, or .databricks/bundle/<target>/variable-overrides.json
 
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> cat "[OUTPUT_DIR]/out.requests.txt" | jq -r 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.error_message'
 no value assigned to required variable myvar. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_myvar environment variable, or [REDACTED_REL_PATH](json)

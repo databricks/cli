@@ -1,0 +1,24 @@
+
+>>> [CLI] queries delete "[UUID]"
+
+>>> [CLI] queries get "[UUID]" | gron.py | grep lifecycle_state
+json.lifecycle_state = "TRASHED";
+
+>>> musterr [CLI] queries delete missing
+Error: Query not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/queries
+{
+  "method": "DELETE",
+  "path": "/api/2.0/sql/queries/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/queries/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/sql/queries/missing"
+}

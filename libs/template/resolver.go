@@ -239,3 +239,18 @@ func (r Resolver) Resolve(ctx context.Context) (*Template, error) {
 
 	return tmpl, nil
 }
+
+// Initialize materializes a resolved template and records its initialization.
+func (r Resolver) Initialize(ctx context.Context) (*InitResult, error) {
+	tmpl, err := r.Resolve(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tmpl.Reader.Cleanup(ctx)
+	if err := tmpl.Writer.Materialize(ctx, tmpl.Reader); err != nil {
+		return nil, err
+	}
+	tmpl.Writer.WriteLocalBundleMarkers(ctx)
+	tmpl.Writer.LogTelemetry(ctx)
+	return tmpl.Writer.InitResult(), nil
+}

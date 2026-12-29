@@ -1,0 +1,9 @@
+# The first poll finds the table provisioning, so the command polls again.
+trace $CLI online-tables create --name main.default.trips_online --json '{"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}}' --timeout 5m
+trace $CLI online-tables create --name main.default.trips_no_wait --json '{"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}}' --no-wait
+
+# A create onto a taken name fails.
+trace musterr $CLI online-tables create --name main.default.trips_online --json '{"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}}' --no-wait
+
+title "Recorded requests"
+trace print_requests.py --get //online-tables

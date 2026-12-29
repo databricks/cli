@@ -1,9 +1,19 @@
-# The test server keeps no pipeline events, so the listing is empty.
+# The two updates give the pipeline two create_update events to list.
 PIPELINE_ID=$($CLI pipelines create --json '{"name": "events"}' | jq -r .pipeline_id)
+$CLI pipelines start-update $PIPELINE_ID > LOG.first-update
+$CLI pipelines start-update $PIPELINE_ID > LOG.second-update
 rm -f "$OUT_REQUESTS"
 
-title "the query flags"
+title "a filter that matches no event"
 trace $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='ERROR'" --max-results 5
+
+title "each page after the first sends only max_results and the token"
+trace $CLI pipelines list-pipeline-events $PIPELINE_ID --max-results 1
+
+# The API accepts the filter both SDKs repeat with the next page's token.
+title "a filter that more than a page of events matches"
+trace $CLI pipelines list-pipeline-events $PIPELINE_ID \
+    --filter "level='INFO'" --max-results 1
 
 title "a pipeline that doesn't exist"
 trace musterr $CLI pipelines list-pipeline-events 00000000-0000-0000-0000-000000000000

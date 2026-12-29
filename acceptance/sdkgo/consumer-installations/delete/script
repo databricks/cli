@@ -1,12 +1,25 @@
 $CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi > LOG.kept
 $CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi_copy > LOG.deleted
 INSTALLATION_ID=$(installation_id < LOG.deleted)
+orphan_installation
 rm -f "$OUT_REQUESTS"
 
 trace $CLI consumer-installations delete $TAXI_LISTING_ID $INSTALLATION_ID
 
 title "only the other installation of the listing is left"
 trace $CLI consumer-installations list-listing-installations $TAXI_LISTING_ID | marketplace_ids
+
+title "A missing installation"
+trace musterr $CLI consumer-installations delete $TAXI_LISTING_ID $INSTALLATION_ID
+
+title "A missing listing, which the API looks up first"
+trace musterr $CLI consumer-installations delete $MISSING_ID $INSTALLATION_ID
+
+title "An installation of a listing that no longer reaches the consumer, which the API can't delete"
+trace musterr $CLI consumer-installations delete $OCEAN_LISTING_ID $OCEAN_INSTALLATION_ID
+
+title "so it stays, next to the kept installation"
+trace $CLI consumer-installations list | marketplace_ids
 
 title "Recorded requests"
 trace print_requests.py //marketplace-consumer

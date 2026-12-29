@@ -1,0 +1,21 @@
+title "empty or conflicting inputs fail before any request"
+trace musterr $CLI pipelines query
+trace musterr $CLI pipelines query "SELECT 1" --dataset main.default.people
+trace musterr $CLI pipelines query --dataset= "SELECT 1"
+trace musterr $CLI pipelines query --dataset ""
+trace musterr $CLI pipelines query ""
+trace musterr $CLI pipelines query "   "
+trace musterr $CLI pipelines query SELECT 1
+trace musterr $CLI pipelines query "SELECT 1" -n 2147483647
+# No API request is made; the client setup only reads the host metadata.
+trace print_requests.py //api/2.0
+
+title "SQL fetches up to 100 rows by default"
+trace $CLI pipelines query "SELECT id FROM main.default.people"
+trace $CLI pipelines query "SELECT id FROM main.default.people" --output json
+trace print_requests.py //api/2.0/sql/statements
+
+title "an explicit -n caps the rows shown, without a hint"
+trace $CLI pipelines query "SELECT id FROM main.default.people" -n 2
+trace $CLI pipelines query "SELECT id FROM main.default.people" -n 2 --output json
+trace print_requests.py //api/2.0/sql/statements

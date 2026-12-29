@@ -1,0 +1,39 @@
+
+>>> [CLI] knowledge-assistants sync-knowledge-sources "knowledge-assistants/[UUID]"
+
+>>> musterr [CLI] knowledge-assistants sync-knowledge-sources \
+    "knowledge-assistants/[MISSING_ID]"
+Error: knowledge-assistants/[MISSING_ID] does not exist
+
+=== Only file-based sources have an ingestion cutoff after sync
+[
+  {
+    "source_type": "files",
+    "knowledge_cutoff_time": "[TIMESTAMP]"
+  },
+  {
+    "source_type": "index"
+  },
+  {
+    "source_type": "file_table",
+    "knowledge_cutoff_time": "[TIMESTAMP]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants/[UUID]/knowledge-sources:sync",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants/[MISSING_ID]/knowledge-sources:sync",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[UUID]/knowledge-sources"
+}

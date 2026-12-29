@@ -1,0 +1,10 @@
+# The stub takes any policy ID, so the run whose --json names another policy_id than the
+# argument records which of the two the request's path holds.
+[[Server]]
+Pattern = "PATCH /api/2.1/accounts/abc-123/budget-policies/{policy_id}"
+Response.Body = '{"policy_id": "policy-1", "policy_name": "team-a", "binding_workspace_ids": [1234]}'
+
+[[Server]]
+Pattern = "PATCH /api/2.1/accounts/abc-123/budget-policies/missing"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Budget policy missing does not exist."}'

@@ -1,0 +1,22 @@
+$CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 --json '{
+    "regions": ["us-east-1", "us-west-2"],
+    "workspace_sets": [{
+        "name": "set-1", "workspace_ids": ["1234", "5678"],
+        "replicate_workspace_assets": true
+    }],
+    "initial_primary_region": "us-east-1"
+}' > LOG.create
+rm -f "$OUT_REQUESTS"
+
+GROUP_NAME=$(jq -r .name LOG.create)
+trace $CLI account disaster-recovery refresh-asset-replication-config \
+    "$GROUP_NAME" --validate-only
+trace $CLI account disaster-recovery refresh-asset-replication-config "$GROUP_NAME"
+trace $CLI account disaster-recovery refresh-asset-replication-config \
+    "$GROUP_NAME" --json '{"validate_only": true}'
+
+trace musterr $CLI account disaster-recovery refresh-asset-replication-config \
+    accounts/abc-123/failover-groups/missing
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

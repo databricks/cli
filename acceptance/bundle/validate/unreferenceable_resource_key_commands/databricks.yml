@@ -1,0 +1,9 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    "0job_":
+      name: job 0job_
+    "1job_":
+      name: job 1job_

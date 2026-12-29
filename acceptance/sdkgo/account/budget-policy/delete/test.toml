@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "DELETE /api/2.1/accounts/abc-123/budget-policies/policy-1"
+Response.Body = '{}'

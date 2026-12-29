@@ -1,0 +1,13 @@
+$CLI postgres create-project proj-1 >> LOG.setup
+$CLI postgres create-branch projects/proj-1 br-nowait --no-expiry >> LOG.setup
+$CLI postgres create-branch projects/proj-1 br-wait --no-expiry >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+title "with --no-wait, the command starts the operation and gets it once"
+trace $CLI postgres delete-branch projects/proj-1/branches/br-nowait --no-wait
+
+title "without --no-wait, the command waits for the operation"
+trace $CLI postgres delete-branch projects/proj-1/branches/br-wait
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

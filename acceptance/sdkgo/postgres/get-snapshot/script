@@ -1,0 +1,9 @@
+create_pg_project
+create_pg_snapshot backup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-snapshot projects/proj-1/snapshots/backup
+trace musterr $CLI postgres get-snapshot projects/proj-1/snapshots/missing
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

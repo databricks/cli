@@ -1,0 +1,11 @@
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: unexpected updated resources: [{jobs my_job}]
+
+Name: my_project
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+
+Found 1 error

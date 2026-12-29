@@ -40,7 +40,7 @@ Exit code: 1
 
 === 429 is retried
 
->>> [CLI] api get /api/2.0/test/echo
+>>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/test/echo
 {
   "ok": true
 }
@@ -57,7 +57,7 @@ Exit code: 1
 
 === 503 is retried
 
->>> [CLI] api get /api/2.0/test/echo
+>>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/test/echo
 {
   "ok": true
 }
@@ -74,7 +74,7 @@ Exit code: 1
 
 === A GET answered with 500 once is retried
 
->>> [CLI] api get /api/2.0/test/echo
+>>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/test/echo
 {
   "ok": true
 }
@@ -91,7 +91,7 @@ Exit code: 1
 
 === A POST answered with 500 is not retried
 
->>> musterr [CLI] api post /api/2.0/test/echo --json {}
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] api post /api/2.0/test/echo --json '{}'
 Error: Fault injected by test.
 
 >>> print_requests.py --method POST //test/echo --del-field headers

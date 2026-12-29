@@ -31,13 +31,13 @@ $CLI aitools auto-install enable &> LOG.enable-reset-1
 print_telemetry &> LOG.enable-reset-1-telemetry
 
 title "a global uninstall that removes nothing leaves it on"
-musterr trace $CLI aitools uninstall --scope=global
+trace musterr $CLI aitools uninstall --scope=global
 trace print_consent_events
 trace auto_install_state
 
 title "a global uninstall of a mistyped skill leaves it on"
 $CLI aitools install --skills-only --scope=global --agents=cursor &> LOG.install-global
-musterr trace $CLI aitools uninstall --scope=global --skills databricks-tset
+trace musterr $CLI aitools uninstall --scope=global --skills databricks-tset
 trace print_consent_events
 trace auto_install_state
 

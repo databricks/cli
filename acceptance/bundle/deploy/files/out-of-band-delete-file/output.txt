@@ -1,0 +1,22 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Delete b.py in the workspace out-of-band
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace delete "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py"
+
+=== A redeploy with no local change writes nothing under files/, so b.py stays missing
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_file_writes
+
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py"
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py) doesn't exist.

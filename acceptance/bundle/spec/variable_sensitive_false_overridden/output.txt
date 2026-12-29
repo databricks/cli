@@ -1,0 +1,3 @@
+
+>>> BUNDLE_VAR_token=abc [CLI] bundle validate -o json | gron.py | grep 'variables.token.sensitive'
+json.variables.token.sensitive = true;

@@ -11,7 +11,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change, add and remove fields at every depth; add a job and remove one
 
->>> ptytest --svg -- [CLI] bundle plan
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
 --- snapshot: fields (120x40) ---
 update jobs.etl
   ~ description:

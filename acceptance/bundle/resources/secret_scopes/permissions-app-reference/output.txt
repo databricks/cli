@@ -15,14 +15,14 @@ app service principal: [APP_SP_CLIENT_ID]
   "path": "/api/2.0/secrets/acls/put",
   "body": {
     "permission": "READ",
-    "principal": "${resources.apps.myapp.service_principal_client_id}",
-    "scope": "appsecrets"
+    "principal": "[APP_SP_CLIENT_ID]",
+    "scope": "appsecrets-[UNIQUE_NAME]"
   }
 }
 
->>> [CLI] secrets list-acls appsecrets
+>>> [CLI] secrets list-acls appsecrets-[UNIQUE_NAME] | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
-{"permission":"READ","principal":"${resources.apps.myapp.service_principal_client_id}"}
+{"permission":"READ","principal":"[APP_SP_CLIENT_ID]"}
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

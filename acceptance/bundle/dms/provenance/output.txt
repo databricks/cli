@@ -55,7 +55,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The plan is a no-op and records the deployment_history feature
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan "$@" -o json | jq 'del(.plan)'
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -66,12 +66,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan "$@"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === The service denormalizes them onto the deployment, so a reader gets the provenance of the latest version
 
->>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]" | jq '{target_name, deployment_mode, git_info, workspace_info}'
 {
   "target_name": "dev",
   "deployment_mode": "DEPLOYMENT_MODE_DEVELOPMENT",
@@ -88,7 +88,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === The service lists the deployed job
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",

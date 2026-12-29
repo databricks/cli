@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .artifacts
 {
   "my_prebuilt_whl": {
     "files": [

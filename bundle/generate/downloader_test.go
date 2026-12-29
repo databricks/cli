@@ -610,3 +610,72 @@ func TestDownloader_MarkFileForDownload_Collision(t *testing.T) {
 	err := downloader.markFileForDownload(ctx, &silver)
 	assert.EqualError(t, err, "/p/bronze/t.py and /p/silver/t.py would both be saved as src/t.py; rename one of them in the workspace and update the task or library that refers to it")
 }
+
+func TestDownloader_RelativePath(t *testing.T) {
+	tests := []struct {
+		name     string
+		basePath string
+		fullPath string
+		want     string
+	}{
+		{
+			name:     "no base path",
+			fullPath: "/Workspace/p/sub/nb",
+			want:     "nb",
+		},
+		{
+			name:     "below the base path",
+			basePath: "/Workspace/p",
+			fullPath: "/Workspace/p/sub/nb",
+			want:     "sub/nb",
+		},
+		{
+			name:     "base path without the /Workspace prefix",
+			basePath: "/Users/u/p",
+			fullPath: "/Workspace/Users/u/p/sub/nb",
+			want:     "sub/nb",
+		},
+		{
+			name:     "path without the /Workspace prefix",
+			basePath: "/Workspace/Users/u/p",
+			fullPath: "/Users/u/p/sub/nb",
+			want:     "sub/nb",
+		},
+		{
+			name:     "outside the base path",
+			basePath: "/Workspace/p",
+			fullPath: "/Workspace/other/nb",
+			want:     "nb",
+		},
+		{
+			name:     "sibling sharing a name prefix",
+			basePath: "/Workspace/p",
+			fullPath: "/Workspace/p2/nb",
+			want:     "nb",
+		},
+		{
+			name:     "repeated slashes",
+			basePath: "/Workspace//p/",
+			fullPath: "/Workspace/p//sub/nb",
+			want:     "sub/nb",
+		},
+		{
+			name:     "dot segments",
+			basePath: "/Workspace/x/../p",
+			fullPath: "/Workspace/p/./sub/nb",
+			want:     "sub/nb",
+		},
+		{
+			name:     "dot segments leaving the base path",
+			basePath: "/Workspace/p",
+			fullPath: "/Workspace/p/../other/nb",
+			want:     "nb",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			n := &Downloader{basePath: tc.basePath}
+			assert.Equal(t, tc.want, n.relativePath(tc.fullPath))
+		})
+	}
+}

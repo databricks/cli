@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -114,7 +113,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 	if recordsHistory != nil {
 		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
-	if err := b.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
@@ -141,7 +140,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
-	plan, err := b.CalculatePlan(ctx, client, configRoot)
+	plan, err := b.CalculatePlan(ctx, client, configRoot, nil)
 	if err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
@@ -159,23 +158,23 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			dependsOn = entry.DependsOn
 		}
 
-		// Copy etag from remote state for resources that use etag-based drift
-		// detection (dashboards, genie spaces, and genie agents). The etag comes
-		// from remote, not the user. If we don't store it in state, we won't
-		// detect remote drift correctly and the next plan shows a bogus update.
-		if (strings.Contains(resourceKey, ".dashboards.") || strings.Contains(resourceKey, ".genie_spaces.") || strings.Contains(resourceKey, ".genie_agents.")) && entry != nil && entry.RemoteState != nil {
+		adapter, err := b.getAdapterForKey(resourceKey)
+		if err != nil {
+			os.Remove(tmpStatePath)
+			return nil, err
+		}
+
+		// Copy the remote etag for opted-in resources and for Genie Spaces,
+		// whose existing plan diffs also need the bound baseline. The etag
+		// comes from remote, not the user. Without it, consent checks miss
+		// remote edits and the next plan can show a bogus update.
+		if (adapter.ResourceConfig().RequireEtag || config.GetResourceTypeFromKey(resourceKey) == "genie_spaces") && entry != nil && entry.RemoteState != nil {
 			etag, err := structaccess.Get(entry.RemoteState, structpath.NewStringKey(nil, "etag"))
 			if err == nil && etag != nil {
 				if etagStr, ok := etag.(string); ok && etagStr != "" {
 					_ = structaccess.Set(sv.Value, structpath.NewStringKey(nil, "etag"), etagStr)
 				}
 			}
-		}
-
-		adapter, err := b.getAdapterForKey(resourceKey)
-		if err != nil {
-			os.Remove(tmpStatePath)
-			return nil, err
 		}
 
 		// Record the internal ID from the remote state, as every save during deploy does.
@@ -186,9 +185,16 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			}
 		}
 
+		// The state comes from the config, but bind deploys nothing.
+		state, err := adapter.StateWithoutApply(sv.Value)
+		if err != nil {
+			os.Remove(tmpStatePath)
+			return nil, fmt.Errorf("preparing state: %w", err)
+		}
+
 		// Compact hashed_fields fields so the persisted state stays small. Not needed for
 		// correctness — the next plan (CalculatePlan) compacts the saved state on read.
-		compacted, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
+		compacted, err := dresources.CompactState(adapter.ResourceConfig(), state)
 		if err != nil {
 			os.Remove(tmpStatePath)
 			return nil, fmt.Errorf("compacting state: %w", err)
@@ -199,7 +205,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			os.Remove(tmpStatePath)
 			return nil, err
 		}
-		if err := b.StateDB.UpgradeToWrite(); err != nil {
+		if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 			os.Remove(tmpStatePath)
 			return nil, err
 		}
@@ -228,7 +234,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		resourceState, _ := b.StateDB.GetResourceEntry(resourceKey)
 		dmsMetadata = &DMSBindMetadata{Serial: b.StateDB.Data.Serial, ResourceState: resourceState}
 	}
-	plan, err = b.CalculatePlan(ctx, client, configRoot)
+	plan, err = b.CalculatePlan(ctx, client, configRoot, nil)
 	if _, ferr := b.StateDB.Finalize(ctx); ferr != nil {
 		log.Warnf(ctx, "failed to finalize state: %v", ferr)
 	}
@@ -283,7 +289,7 @@ func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey st
 	if recordsHistory != nil {
 		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
-	if err := b.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 		return nil, err
 	}
 

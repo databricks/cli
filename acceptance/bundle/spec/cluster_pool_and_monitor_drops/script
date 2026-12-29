@@ -1,0 +1,5 @@
+# Pins that a pool cluster loses its node types and a paused preset drops a quality monitor's schedule, with no warning.
+trace $CLI bundle validate -o json | jq '{
+  cluster: .resources.clusters.my_cluster | {instance_pool_id, node_type_id, driver_node_type_id},
+  monitor_schedule: .resources.quality_monitors.my_monitor.schedule
+}'

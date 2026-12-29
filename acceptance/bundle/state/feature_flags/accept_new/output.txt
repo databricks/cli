@@ -1,10 +1,10 @@
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged"
 create jobs.my_job
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> cmp [STATE_FILE] .databricks/bundle/default/resources.json
+>>> cmp "[STATE_FILE]" .databricks/bundle/default/resources.json
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
@@ -13,5 +13,5 @@ Created jobs.my_job
 Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> jq .state_version .databricks/bundle/default/resources.json
+>>> jq '.state_version' .databricks/bundle/default/resources.json
 3

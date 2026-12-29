@@ -229,6 +229,24 @@ func FieldPatterns() []dyn.Pattern {
 	}
 }
 
+var clusterPolicyLibrariesPattern = dyn.NewPattern(
+	dyn.Key("resources"),
+	dyn.Key("cluster_policies"),
+	dyn.AnyKey(),
+	dyn.Key("libraries"),
+)
+
+// LibraryListPatterns returns the fields that hold lists of compute.Library entries.
+// Cluster policy libraries are not uploaded or expanded, so only validation uses them.
+func LibraryListPatterns() []dyn.Pattern {
+	return []dyn.Pattern{
+		taskLibrariesPattern,
+		forEachTaskLibrariesPattern,
+		clusterLibrariesPattern,
+		clusterPolicyLibrariesPattern,
+	}
+}
+
 func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	expanders := []expandPattern{
 		{
@@ -263,6 +281,11 @@ func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		var err error
 		for _, expander := range expanders {
 			v, err = dyn.MapByPattern(v, expander.pattern, func(p dyn.Path, lv dyn.Value) (dyn.Value, error) {
+				// A task libraries or environment dependencies key with no value, as left when
+				// every entry is commented out, has nothing to expand.
+				if lv.Kind() == dyn.KindNil {
+					return lv, nil
+				}
 				d, output := expander.fn(ctx, b, p, lv)
 				diags = diags.Extend(d)
 				return dyn.NewValue(output, lv.Locations()), nil

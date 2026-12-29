@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.clusters.target.workload_type
 {
   "clients": {
     "jobs": "${resources.clusters.source.is_single_node}",

@@ -1,0 +1,27 @@
+
+>>> [CLI] knowledge-assistants get-knowledge-assistant "knowledge-assistants/[UUID]"
+{
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "description": "Answer HR questions.",
+  "display_name": "HR",
+  "instructions": "Cite the handbook.",
+  "name": "knowledge-assistants/[UUID]",
+  "state": "ACTIVE"
+}
+
+>>> musterr [CLI] knowledge-assistants get-knowledge-assistant \
+    "knowledge-assistants/[MISSING_ID]"
+Error: knowledge-assistants/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[MISSING_ID]"
+}

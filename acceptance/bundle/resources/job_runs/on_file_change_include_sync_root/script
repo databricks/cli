@@ -1,5 +1,5 @@
 cleanup() {
-    withdir bundle trace $CLI bundle destroy --auto-approve
+    trace withdir bundle $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
 
@@ -12,7 +12,7 @@ file_triggers() {
 }
 
 title "first deploy"
-withdir bundle trace $CLI bundle deploy
+trace withdir bundle $CLI bundle deploy
 withdir bundle replace_ids.py
 trace file_triggers
 

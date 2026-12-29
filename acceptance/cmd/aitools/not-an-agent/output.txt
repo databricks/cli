@@ -4,7 +4,7 @@
 >>> CLAUDECODE=1 [CLI] jobs list
 Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 
->>> CLAUDECODE=1 [CLI] fs --help
+>>> CLAUDECODE=1 [CLI] fs --help | tail -n 2
 
 Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
 You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
@@ -13,7 +13,7 @@ You MUST read and follow the skill that matches your TASK (not only this command
 
 Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
 
->>> CLAUDECODE=1 [CLI] --help
+>>> CLAUDECODE=1 [CLI] --help | tail -n 2
 
 Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
 
@@ -38,7 +38,7 @@ Coding agent: you MUST run databricks skills list, then read and follow the skil
 
 === Without the variable, help still shows on the same session
 
->>> CLAUDECODE=1 [CLI] fs --help
+>>> CLAUDECODE=1 [CLI] fs --help | tail -n 2
 
 Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
 You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
@@ -49,18 +49,18 @@ Coding agent: you MUST read and follow this skill before you continue or finish:
 
 === With the variable set, the help has no skills footer
 
->>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] fs --help
+>>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] fs --help | tail -n 3
   -t, --target string        bundle target to use (if applicable)
 
 Use "databricks fs [command] --help" for more information about a command.
 
->>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] --help
+>>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] --help | tail -n 2
 
 Use "databricks [command] --help" for more information about a command.
 
 === With the variable set, quickstart is still the agent variant
 
->>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] quickstart
+>>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] quickstart | contains.py 'databricks skills list' > LOG.quickstart-agent
 
 === With the variable set, auto-install enable says it is still stopped here
 
@@ -70,7 +70,7 @@ DATABRICKS_NOT_AN_AGENT still stops it in this environment; unset it to let it r
 
 === A false value leaves help hints on
 
->>> DATABRICKS_NOT_AN_AGENT=0 CLAUDECODE=1 [CLI] fs --help
+>>> DATABRICKS_NOT_AN_AGENT=0 CLAUDECODE=1 [CLI] fs --help | tail -n 2
 
 Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
 

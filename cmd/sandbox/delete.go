@@ -39,7 +39,7 @@ Examples:
 				profile = w.Config.Host
 			}
 
-			sandboxID, err := resolveLocalID(ctx, profile, args[0])
+			sandboxID, byName, err := resolveLocalIDByName(ctx, profile, args[0])
 			if err != nil {
 				return err
 			}
@@ -51,6 +51,12 @@ Examples:
 					return fmt.Errorf("no sandbox named %q — `databricks sandbox list` shows available IDs", sandboxID)
 				}
 				return fmt.Errorf("failed to look up sandbox %s: %w", sandboxID, err)
+			}
+
+			if byName {
+				if err := checkCachedName(ctx, profile, args[0], entry); err != nil {
+					return err
+				}
 			}
 
 			if !autoApprove {

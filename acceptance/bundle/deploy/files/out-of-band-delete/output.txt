@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === After the initial deploy the python_file exists
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py" | get_status_fields
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
@@ -16,16 +16,16 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === A sync snapshot from an older CLI, which created the deleted files directory again empty: the next deploy uploads the files again and saves the object ID
 
->>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+>>> [CLI] workspace delete --recursive "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files"
 
->>> [CLI] workspace mkdirs /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+>>> [CLI] workspace mkdirs "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py" | get_status_fields
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
@@ -33,7 +33,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Delete the remote bundle directory out-of-band (simulates deleting it in the UI)
 
->>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete
+>>> [CLI] workspace delete --recursive "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete"
 
 === Redeploy uploads the files again
 
@@ -43,7 +43,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py" | get_status_fields
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
@@ -58,14 +58,14 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Delete only the files directory out-of-band
 
->>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+>>> [CLI] workspace delete --recursive "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files"
 
 === A dry run reports the files as pending and does not recreate the directory
 
->>> [CLI] bundle sync --dry-run --output text
+>>> [CLI] bundle sync --dry-run --output text > LOG.sync
 Warn: Running in dry-run mode. No actual changes will be made.
 
->>> musterr [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+>>> musterr [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files"
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files) doesn't exist.
 
 === bundle validate recreates the files directory without uploading anything
@@ -79,7 +79,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files" | get_status_fields
 {
   "object_type": "DIRECTORY",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files"
@@ -92,7 +92,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py" | get_status_fields
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
@@ -100,7 +100,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === The files directory is created but the mkdirs response fails: the next deploy still uploads the files again
 
->>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+>>> [CLI] workspace delete --recursive "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files"
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files...
@@ -117,7 +117,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py" | get_status_fields
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
@@ -125,16 +125,16 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === The files directory is created again by hand: the next deploy still uploads the files again
 
->>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+>>> [CLI] workspace delete --recursive "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files"
 
->>> [CLI] workspace mkdirs /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+>>> [CLI] workspace mkdirs "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py" | get_status_fields
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
@@ -149,11 +149,11 @@ Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files
+>>> [CLI] workspace delete --recursive "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files"
 
 >>> [CLI] bundle deployment unbind foo -t nested_state
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files" | get_status_fields
 {
   "object_type": "DIRECTORY",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files"
@@ -166,7 +166,7 @@ Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files/hello_world.py" | get_status_fields
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files/hello_world.py"
@@ -181,14 +181,14 @@ Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files
+>>> [CLI] workspace delete --recursive "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files"
 
 >>> [CLI] bundle deploy -t nested_artifacts
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files/hello_world.py" | get_status_fields
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files/hello_world.py"

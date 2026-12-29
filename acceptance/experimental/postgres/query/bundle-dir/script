@@ -1,0 +1,12 @@
+# The query command's --target names a Postgres instance or autoscaling path,
+# not a bundle target, so a databricks.yml in the working directory must not
+# change how it is resolved.
+
+title "Provisioned instance name"
+trace musterr $CLI experimental postgres query --target my-instance "SELECT 1"
+
+title "Autoscaling resource path"
+trace musterr $CLI experimental postgres query --target projects/missing "SELECT 1"
+
+title "Granular flags are not affected"
+trace musterr $CLI experimental postgres query --project missing "SELECT 1"

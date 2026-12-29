@@ -1,0 +1,9 @@
+create_environment team GPU
+rm -f "$OUT_REQUESTS"
+
+trace $CLI environments get-workspace-base-environment workspace-base-environments/team
+trace musterr $CLI environments get-workspace-base-environment \
+    workspace-base-environments/missing
+
+title "Recorded requests"
+trace print_requests.py --get //environments

@@ -1,0 +1,15 @@
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:clear_permissions"
+
+# The mutator removes the copy from the secret scope, so validate doesn't reject this entry:
+# it is reported with a warning.
+permissions:
+  - level: CAN_VIEW

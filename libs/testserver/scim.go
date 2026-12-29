@@ -113,12 +113,12 @@ func newSCIMResource(resourceType, id string, body []byte) (scimResource, *Respo
 func (s *FakeWorkspace) SCIMCreate(resourceType string, req Request) Response {
 	defer s.LockUnlock()()
 
-	resource, errResponse := newSCIMResource(resourceType, strconv.FormatInt(nextID(), 10), req.Body)
+	resource, errResponse := newSCIMResource(resourceType, strconv.FormatInt(s.nextID(), 10), req.Body)
 	if errResponse != nil {
 		return *errResponse
 	}
 	if _, ok := resource["applicationId"]; resourceType == "ServicePrincipals" && !ok {
-		resource["applicationId"] = nextUUID()
+		resource["applicationId"] = s.nextUUID()
 	}
 	s.scimResources(resourceType)[resource["id"].(string)] = resource
 	return Response{StatusCode: http.StatusCreated, Body: resource}

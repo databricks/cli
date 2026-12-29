@@ -1,0 +1,43 @@
+
+>>> [CLI] genie get-message "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]"
+{
+  "attachments": [
+    {
+      "attachment_id": "[ATTACHMENT_ID]",
+      "query": {
+        "query": "SELECT 7",
+        "query_result_metadata": {
+          "row_count": 1
+        },
+        "statement_id": "statement-1"
+      }
+    }
+  ],
+  "content": "How many orders?",
+  "conversation_id": "[CONVERSATION_ID]",
+  "created_timestamp": [UNIX_TIME_MILLIS],
+  "feedback": {
+    "comment": "Useful",
+    "rating": "POSITIVE"
+  },
+  "last_updated_timestamp": [UNIX_TIME_MILLIS],
+  "message_id": "[MESSAGE_ID]",
+  "space_id": "[SPACE_ID]",
+  "status": "COMPLETED",
+  "user_id": [USERID]
+}
+
+>>> musterr [CLI] genie get-message "[SPACE_ID]" "[CONVERSATION_ID]" missing
+Error: Genie message not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/missing"
+}

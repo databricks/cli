@@ -1,0 +1,58 @@
+
+>>> [CLI] feature-engineering list-materialized-features --page-size 1
+[
+  {
+    "cron_schedule_trigger": {
+      "cron_expression": "0 0 * * * ?",
+      "mode": "MANUAL"
+    },
+    "feature_name": "main.sales.amount",
+    "materialized_feature_id": "[UUID][0]",
+    "pipeline_schedule_state": "ACTIVE"
+  },
+  {
+    "external_trigger": {},
+    "feature_name": "main.sales.quantity",
+    "materialization_set_id": "[UUID][1]",
+    "materialized_feature_id": "[UUID][2]",
+    "pipeline_schedule_state": "ACTIVE"
+  }
+]
+
+>>> [CLI] feature-engineering list-materialized-features \
+    --feature-name main.sales.quantity
+[
+  {
+    "external_trigger": {},
+    "feature_name": "main.sales.quantity",
+    "materialization_set_id": "[UUID][1]",
+    "materialized_feature_id": "[UUID][2]",
+    "pipeline_schedule_state": "ACTIVE"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/materialized-features",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/materialized-features",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/materialized-features",
+  "q": {
+    "feature_name": "main.sales.quantity"
+  }
+}

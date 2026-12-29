@@ -1,0 +1,34 @@
+
+>>> ptytest --svg --size 120x24 -- [CLI] air pools get <<'TAPE'
+--- snapshot: all-pools (120x24) ---
+   POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+   pool-8xh100-alpha  GPU_8xH100  16        16    0     3
+   pool-1xa10-beta    GPU_1xA10   4         3     1     0
+   pool-1xh100-gamma  GPU_1xH100  2         0     2     0
+
+   POOL       RUN   KIND      OWNER            PRIORITY     GPUS  STATE          STARTED  MLFLOW
+▸  pool-8xh…  8841  job       bob@team.test    NORMAL          8  ● RUNNING      -        …a6d7e8f9a01
+   pool-8xh…  8839  job       erin@team.test   NORMAL          8  ● STARTING     -        -
+   pool-8xh…  8850  job       alice@team.test  HIGH            8  ● PENDING      -        -
+   pool-8xh…  4113  notebook  cara@team.test   -               8  ● PENDING      -        -
+   pool-8xh…  8846  job       dan@team.test    PREEMPTABLE     8  ● PENDING      -        -
+   pool-1xa…  8790  job       alice@team.test  NORMAL          1  ● RUNNING      -        -
+   pool-1xa…  7002  notebook  cara@team.test   -               1  ● TERMINATING  -        -
+   pool-1xa…  -     -         bob@team.test    HIGH            1  ● UNKNOWN      -        -
+↑/↓ navigate · ←/→ page · tab pool · i info · L logs · r reload · q quit  ·  row 1/8
+--- end snapshot ---
+--- snapshot: one-pool (120x24) ---
+   POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+▸  pool-8xh100-alpha  GPU_8xH100  16        16    0     3
+   pool-1xa10-beta    GPU_1xA10   4         3     1     0
+   pool-1xh100-gamma  GPU_1xH100  2         0     2     0
+
+   RUN   KIND      OWNER            PRIORITY     GPUS  STATE       STARTED  MLFLOW
+▸  8841  job       bob@team.test    NORMAL          8  ● RUNNING   -        …a6d7e8f9a01
+   8839  job       erin@team.test   NORMAL          8  ● STARTING  -        -
+   8850  job       alice@team.test  HIGH            8  ● PENDING   -        -
+   4113  notebook  cara@team.test   -               8  ● PENDING   -        -
+   8846  job       dan@team.test    PREEMPTABLE     8  ● PENDING   -        -
+↑/↓ navigate · ←/→ page · tab pool · i info · L logs · r reload · q quit  ·  row 1/5
+--- end snapshot ---
+exit code: 0

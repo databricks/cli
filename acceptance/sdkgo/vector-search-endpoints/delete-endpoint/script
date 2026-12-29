@@ -1,0 +1,7 @@
+trace $CLI vector-search-endpoints delete-endpoint search
+
+title "Recorded requests"
+trace print_requests.py --get //vector-search/endpoints
+
+title "The endpoint is gone"
+trace musterr $CLI vector-search-endpoints get-endpoint search

@@ -1,3 +1,8 @@
+# Delta sync indexes do an initial sync from the source table, which can stretch
+# out for large tables. Matches the terraform provider's defaultIndexProvisionTimeout.
+# https://github.com/databricks/terraform-provider-databricks/blob/c79d82d9582ab6670468bbff303199906d47905f/vectorsearch/resource_vector_search_index.go#L19
+settle_timeout: 75m
+
 provided_id_fields:
   - field: name
     reason: id_field

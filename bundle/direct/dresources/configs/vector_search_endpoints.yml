@@ -1,3 +1,5 @@
+settle_timeout: 60m
+
 provided_id_fields:
   # The endpoint API has no rename; the endpoint is fetched by name.
   - field: name
@@ -13,3 +15,6 @@ ignore_remote_changes:
 stable_output_fields:
   # endpoint_uuid (the permissions object ID) is assigned at creation and kept on update.
   - field: endpoint_uuid
+  # Assigned by the backend at creation and kept on update.
+  - field: creation_timestamp
+  - field: creator

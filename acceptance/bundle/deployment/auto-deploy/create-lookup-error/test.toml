@@ -1,3 +1,7 @@
+# The stubbed 500 on the trigger lookup is what this test checks, with the attempts it takes;
+# a fault on it would change both.
+FaultSkip = ["GET /api/2.0/git-webhooks/webhook-triggers"]
+
 [[Server]]
 Pattern = "GET /api/2.0/git-webhooks/webhook-triggers"
 Response.StatusCode = 500

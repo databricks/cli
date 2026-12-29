@@ -1,0 +1,19 @@
+
+>>> [CLI] ai-gateway get-skill skills/Main.Default.Reports
+{
+  "comment": "Monthly reports",
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "metastore_id": "[UUID]",
+  "name": "skills/main.default.reports",
+  "updated_by": "[USERNAME]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/skills
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/skills/Main.Default.Reports"
+}

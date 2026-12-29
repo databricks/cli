@@ -3,6 +3,7 @@
 # Volumes are used at their root, and Volume to Volume uses two volumes, so a copy that resolves
 # the target against the source volume, or mishandles a volume root, fails.
 export DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD="$MULTIPART"
+export DATABRICKS_FILES_DOWNLOAD_ENGINE="$DOWNLOAD"
 
 CATALOG_NAME="main"
 SCHEMA_NAME="default"

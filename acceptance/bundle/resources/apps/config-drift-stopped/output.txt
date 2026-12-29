@@ -13,7 +13,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml original_value changed_value
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan[].changes | with_entries(select(.key | startswith("config")))'
 {
   "config.env[0].value": {
     "action": "update",
@@ -24,12 +24,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Stop the app: the backend clears the active deployment
 
->>> [CLI] apps stop [UNIQUE_NAME]
+>>> [CLI] apps stop [UNIQUE_NAME] | jq '.compute_status.state'
 "STOPPED"
 
 === Same config change is now skipped: no active deployment to compare against
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan[].changes | with_entries(select(.key | startswith("config")))'
 {
   "config": {
     "action": "skip",

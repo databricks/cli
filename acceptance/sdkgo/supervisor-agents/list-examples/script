@@ -1,0 +1,11 @@
+setup_example
+$CLI supervisor-agents create-example "$AGENT" --json '{
+    "question": "What is the return policy?", "guidelines": ["Link the policy."]
+}' > LOG.returns
+rm -f "$OUT_REQUESTS"
+
+trace $CLI supervisor-agents list-examples "$AGENT" --page-size 1
+trace musterr $CLI supervisor-agents list-examples "supervisor-agents/$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //supervisor-agents

@@ -26,9 +26,11 @@ import (
 // request, with the reason. TestCreateRecoveryCoverage fails for a resource that neither recovers
 // nor is listed here, and for a listed resource that recovers.
 //
-// A resource recovers in one of three ways:
+// A resource recovers in one of four ways:
 //   - its create is idempotent (a PUT, or a set of the desired value), so DoCreate wraps the error
 //     with retrySafe and DeploymentUnit.Create repeats the request;
+//   - its create request carries an idempotency token, so DoCreate repeats it with the same token
+//     (repeatTokenCreate, createRepeatsWithToken);
 //   - the bundle chooses its name and the API keeps it unique, so DoCreate calls recoverCreate,
 //     which looks the resource up by name and uses it if it was created after the first request;
 //   - the create request marks the resource as this deploy's (jobs and pipelines carry the
@@ -55,15 +57,19 @@ var createRecoveryOptOut = map[string]string{
 	"internal_immutable_snapshots": "the snapshot is an immutable upload, and it is not known whether a second upload to the same path is accepted",
 
 	// Candidates: these could recover, each with a change of its own.
-	"job_runs":             "candidate: DoCreate mints the run-now idempotency token per request; repeating the request with the same token would return the run it started",
-	"genie_agents":         "candidate: the backend assigns the agent id when omitted; recovery with an explicitly supplied id is not implemented",
-	"materialization_sets": "candidate: DoCreate mints the request_id per request; repeating the request with the same request_id would return the set it created",
-	"cluster_policies":     "candidate: policy names are unique and the read response has created_at_timestamp, but the backend assigns the id, so the lookup has to go by name",
-	"apps":                 "candidate: app names are unique and the read response has create_time, but DoCreate already handles an app that is being deleted, and recovery has to fit with that",
-	"database_instances":   "candidate: instance names are unique and the read response has creation_time; not done yet",
-	"experiments":          "candidate: experiment names are unique and the read response has creation_time, but libs/testserver has neither get-by-name nor creation_time",
-	"models":               "candidate: model names are unique and the read response has creation_timestamp, but libs/testserver does not set it",
-	"postgres_data_apis":   "candidate: a database has one Data API, but the read response takes its spec from the status, which can be empty while it is being enabled, so a recovered Data API needs a wait the create operation would otherwise do",
+	"genie_agents":       "candidate: the backend assigns the agent id when omitted; recovery with an explicitly supplied id is not implemented",
+	"experiments":        "candidate: experiment names are unique and the read response has creation_time, but libs/testserver has neither get-by-name nor creation_time",
+	"models":             "candidate: model names are unique and the read response has creation_timestamp, but libs/testserver does not set it",
+	"postgres_data_apis": "candidate: a database has one Data API, but the read response takes its spec from the status, which can be empty while it is being enabled, so a recovered Data API needs a wait the create operation would otherwise do",
+}
+
+// createRepeatsWithToken lists the resources whose create request carries an idempotency token
+// minted once per DoCreate (repeatTokenCreate). They recover by sending the request again with the
+// same token, which the backend answers with what the first request created, so a resend is not a
+// second resource. Their own tests check that one run or set results.
+var createRepeatsWithToken = map[string]bool{
+	"job_runs":             true,
+	"materialization_sets": true,
 }
 
 // mutatingRequest is the method and path of a request that is not a read.
@@ -90,6 +96,8 @@ type faultTransport struct {
 	failAt   int
 	applied  bool
 	injected *mutatingRequest
+	// lost is the response body the server sent to the injected request when it was applied.
+	lost     []byte
 	requests []mutatingRequest
 }
 
@@ -115,8 +123,14 @@ func (f *faultTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		_, _ = io.Copy(io.Discard, resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		f.mu.Lock()
+		f.lost = body
+		f.mu.Unlock()
 	}
 	return &http.Response{
 		StatusCode: http.StatusGatewayTimeout,
@@ -242,7 +256,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 					require.NoError(t, err)
 					require.NotNil(t, remote)
 
-					if applied && !repeated {
+					if applied && !repeated && !createRepeatsWithToken[resourceType] {
 						// The resource exists, so the recovery must find it rather than send the request
 						// again, which for a backend-assigned id would create a second one.
 						sent := 0

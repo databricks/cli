@@ -1,7 +1,7 @@
 
 === create secret scope with duplicate permissions
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan > out.plan.txt
 
 >>> [CLI] bundle deploy
 Bundle "secret-scope-collapse-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/secret-scope-collapse-[UNIQUE_NAME]/default
@@ -11,7 +11,7 @@ Created secret_scopes.my_scope.permissions
 Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq ".[] | select(.name == \"test-scope-collapse-[UNIQUE_NAME]\")"
 {
   "backend_type": "DATABRICKS",
   "name": "test-scope-collapse-[UNIQUE_NAME]"
@@ -19,7 +19,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === verify permissions are collapsed correctly
 
->>> [CLI] secrets list-acls test-scope-collapse-[UNIQUE_NAME]
+>>> [CLI] secrets list-acls test-scope-collapse-[UNIQUE_NAME] | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"WRITE","principal":"deco-test-user@databricks.com"}
 {"permission":"WRITE","principal":"users"}

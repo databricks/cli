@@ -28,6 +28,9 @@ import (
 // human-readable text view.
 type getData struct {
 	RunID string `json:"run_id"`
+	// RunName is the Jobs run name from runs/get. It is empty for unnamed runs.
+	// See MLflowRunName for the separate MLflow run name.
+	RunName string `json:"run_name"`
 	// TaskKey is the AI runtime task shown (see selectAirTask), or null for a
 	// run without one.
 	TaskKey         *string `json:"task_key"`
@@ -67,6 +70,9 @@ type getData struct {
 	User            *string `json:"user"`
 	AcceleratorType *string `json:"accelerator_type"`
 	NumAccelerators *int    `json:"num_accelerators"`
+	// UnityCatalogImage is the image reference configured on the selected task.
+	// It is omitted when unset.
+	UnityCatalogImage string `json:"unity_catalog_image,omitempty"`
 	// PriorityClass is omitted rather than null when unset; only GPU Pool runs carry one.
 	PriorityClass *string `json:"priority_class,omitempty"`
 	// EnvironmentVersion and BaseEnvironment come from the run's serverless
@@ -121,7 +127,8 @@ type getData struct {
 // used only when .Data.Sweep is set. It reads from the JSON envelope, so every
 // field is reached through ".Data".
 const getTemplate = `Sweep Run ID: {{.Data.RunID}}
-Status:       {{if .Data.DisplayStatus}}{{.Data.DisplayStatus}}{{else}}{{.Data.Status}}{{end}}
+{{if .Data.RunName}}Job Run Name: {{.Data.RunName}}
+{{end}}Status:       {{if .Data.DisplayStatus}}{{.Data.DisplayStatus}}{{else}}{{.Data.Status}}{{end}}
 Total:        {{.Data.Sweep.Total}}
 Completed:    {{.Data.Sweep.Completed}}
 Succeeded:    {{.Data.Sweep.Succeeded}}
@@ -198,12 +205,12 @@ may yet be retried.`,
 
 	// Resolve and authenticate the workspace client up front so an auth failure
 	// fails fast here, before any run status or config is fetched or printed.
-	// ErrAlreadyPrinted passes through (it was handled upstream); other failures
+	// Bundle diagnostics, already printed, get an envelope of their own; other failures
 	// become an actionable auth error (JSON envelope in -o json mode).
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		err := root.MustWorkspaceClient(cmd, args)
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
-			return err
+			return renderBundleDiagnosticsError(cmd, err)
 		}
 		return authError(cmd.Context(), cmd, err)
 	}
@@ -317,6 +324,7 @@ may yet be retried.`,
 			// A sweep has no single status, config, or timing, so lead with the
 			// job run link and render the foreach summary table (getTemplate).
 			fmt.Fprintf(out, "Job Link: %s\n\n", hyperlink(ctx, out, data.DashboardURL, data.DashboardURL))
+			data.RunName = stripControl(data.RunName)
 			return renderEnvelope(ctx, data)
 		}
 		data.DisplayStatus = detailedDisplayRunStatus(run, statusMessage)
@@ -367,14 +375,15 @@ func taskView(run *jobs.Run, key string) (*jobs.Run, getData, error) {
 	return selected, data, nil
 }
 
-// enrichFromAiRuntimeTask fills the config path, experiment, and accelerators
-// from the run's ai_runtime_task. Best-effort: empty fields leave the existing
-// "N/A" fallbacks in place.
+// enrichFromAiRuntimeTask fills the config path, experiment, accelerators, and
+// optional image reference from the run's ai_runtime_task. The experiment and
+// accelerator fields keep their "N/A" fallbacks when empty.
 func enrichFromAiRuntimeTask(run *jobs.Run, data *getData) {
 	task := aiRuntimeTaskOf(run)
 	if task == nil {
 		return
 	}
+	data.UnityCatalogImage = task.UnityCatalogImagePath
 	if len(task.Deployments) > 0 {
 		d := task.Deployments[0]
 		if d.CommandPath != "" {
@@ -404,6 +413,7 @@ func aiRuntimeTaskOf(run *jobs.Run) *jobs.AiRuntimeTask {
 func buildGetData(run *jobs.Run) getData {
 	data := getData{
 		RunID:             strconv.FormatInt(run.RunId, 10),
+		RunName:           run.RunName,
 		Status:            displayRunStatus(run),
 		DisplayStatus:     displayRunStatus(run),
 		TerminationReason: terminationReason(run),

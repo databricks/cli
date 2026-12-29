@@ -1,5 +1,8 @@
 trace $CLI consumer-fulfillments get $TAXI_LISTING_ID
 trace $CLI consumer-fulfillments get $TAXI_LISTING_ID --page-size 1
 
+title "A missing listing"
+trace musterr $CLI consumer-fulfillments get $MISSING_ID
+
 title "Recorded requests"
 trace print_requests.py --get //marketplace-consumer

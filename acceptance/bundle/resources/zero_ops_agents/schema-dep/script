@@ -1,0 +1,5 @@
+trace $CLI bundle plan -o json | plan_filter.py resources.zero_ops_agents.agent1
+trace $CLI bundle deploy
+replace_ids.py
+trace print_requests.py //zero-ops
+trace $CLI bundle plan

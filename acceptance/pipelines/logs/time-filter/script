@@ -1,0 +1,7 @@
+trace $CLI pipelines deploy
+rm "$OUT_REQUESTS"
+
+# Years before 2000 keep the timestamps out of the [TIMESTAMP] replacement.
+title "Time filters with a UTC offset"
+trace $CLI pipelines logs --update-id u1 --start-time 1999-01-15T10:30:00+02:00 --end-time 1999-01-15T12:00:00-05:00
+trace print_requests.py //pipelines --get

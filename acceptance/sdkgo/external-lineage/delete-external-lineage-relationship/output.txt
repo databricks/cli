@@ -1,0 +1,40 @@
+
+>>> musterr [CLI] external-lineage delete-external-lineage-relationship \
+  --json '{"external_lineage_relationship":'"{"source":{"external_metadata":{"name":"orders"}},
+  "target":{"table":{"name":"main.sales.orders"}}}"'}'
+Warning: unknown field: external_lineage_relationship
+  in (inline):1:3
+
+Error: Both source and target are required.
+
+=== Delete the same edge with its source and target in the query
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api delete "/api/2.0/lineage-tracking/external-lineage?external_lineage_relationship.source.external_metadata.name=orders&external_lineage_relationship.target.table.name=main.sales.orders"
+null
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] api delete "/api/2.0/lineage-tracking/external-lineage?external_lineage_relationship.source.external_metadata.name=orders&external_lineage_relationship.target.table.name=main.sales.orders"
+Error: Relationship does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //external-lineage
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lineage-tracking/external-lineage"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lineage-tracking/external-lineage",
+  "q": {
+    "external_lineage_relationship.source.external_metadata.name": "orders",
+    "external_lineage_relationship.target.table.name": "main.sales.orders"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lineage-tracking/external-lineage",
+  "q": {
+    "external_lineage_relationship.source.external_metadata.name": "orders",
+    "external_lineage_relationship.target.table.name": "main.sales.orders"
+  }
+}

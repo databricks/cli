@@ -1,0 +1,5 @@
+
+>>> [CLI] notification-destinations get old
+{
+  "id": "new"
+}

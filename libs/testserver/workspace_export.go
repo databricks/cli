@@ -60,13 +60,8 @@ func (c jupyterCell) cellSource() (string, bool) {
 func exportObject(objectPath string, entry FileEntry, format workspace.ExportFormat) ([]byte, Response) {
 	if entry.Info.ObjectType != workspace.ObjectTypeNotebook {
 		if format == workspace.ExportFormatJupyter {
-			return nil, Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "BAD_REQUEST",
-					"message":    fmt.Sprintf("Exporting a FILE asset at %s in JUPYTER format is not supported.", objectPath),
-				},
-			}
+			return nil, apiError(http.StatusBadRequest, "BAD_REQUEST",
+				fmt.Sprintf("Exporting a FILE asset at %s in JUPYTER format is not supported.", objectPath))
 		}
 		return entry.Data, Response{}
 	}

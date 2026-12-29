@@ -1,7 +1,7 @@
 
 === Base values
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | fields
 {
   "cluster": {
     "autoscale": {
@@ -25,7 +25,7 @@
 
 === The target sets autoscale to null
 
->>> [CLI] bundle validate -o json -t single_node
+>>> [CLI] bundle validate -o json -t single_node | fields
 {
   "cluster": {
     "autoscale": {

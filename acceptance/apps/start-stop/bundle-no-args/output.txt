@@ -1,0 +1,85 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created apps.myapp
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Start from the project directory
+
+>>> [CLI] apps start
+Starting app 'myapp' from project configuration
+✔ App 'myapp' started successfully (status: ACTIVE)
+
+🔗 myapp-123.cloud.databricksapps.com
+
+
+=== Start again: already running
+
+>>> [CLI] apps start
+Starting app 'myapp' from project configuration
+✔ App 'myapp' is already running (status: ACTIVE)
+
+🔗 myapp-123.cloud.databricksapps.com
+
+
+=== Start again with NAME and -o json: exit 0, no output
+
+>>> [CLI] apps start myapp -o json
+
+=== Start again from the project directory with -o json: already running is not an error
+
+>>> [CLI] apps start -o json
+
+=== Stop from the project directory
+
+>>> [CLI] apps stop
+Stopping app 'myapp' from project configuration
+⚠ App 'myapp' stopped but is unavailable (compute: STOPPED, app: UNAVAILABLE)
+
+=== Stop again: already stopped
+
+>>> [CLI] apps stop
+Stopping app 'myapp' from project configuration
+⚠ App 'myapp' stopped but is unavailable (compute: STOPPED, app: UNAVAILABLE)
+
+🔗 myapp-123.cloud.databricksapps.com
+
+
+=== Stop again with NAME and -o json: exit 0, no output
+
+>>> [CLI] apps stop myapp -o json
+
+=== Stop again from the project directory with -o json: already stopped is not an error
+
+>>> [CLI] apps stop -o json
+
+=== Start from the project directory with --no-wait
+
+>>> [CLI] apps start --no-wait
+Starting app 'myapp' from project configuration
+✔ App 'myapp' started successfully (status: ACTIVE)
+
+🔗 myapp-123.cloud.databricksapps.com
+
+
+=== Stop from the project directory with --no-wait
+
+>>> [CLI] apps stop --no-wait
+Stopping app 'myapp' from project configuration
+⚠ App 'myapp' stopped but is unavailable (compute: STOPPED, app: UNAVAILABLE)
+
+=== Start from the project directory with -o json
+
+>>> [CLI] apps start -o json | gron.py | grep compute_status
+json.compute_status.message = "App compute is active.";
+json.compute_status.state = "ACTIVE";
+
+=== Stop from the project directory with -o json
+
+>>> [CLI] apps stop -o json | gron.py | grep compute_status
+json.compute_status.message = "Start the app compute to deploy the app.";
+json.compute_status.state = "STOPPED";
+
+>>> [CLI] bundle destroy --auto-approve &> LOG.destroy

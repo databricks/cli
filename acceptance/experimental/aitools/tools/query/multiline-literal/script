@@ -1,0 +1,5 @@
+# lit.sql has a string literal whose lines start with "--", are empty, or are indented.
+trace $CLI experimental aitools tools query --output json --file lit.sql
+
+title "statement on the wire"
+trace print_requests.py //api/2.0/sql/statements | gron.py | grep body.statement

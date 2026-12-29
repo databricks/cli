@@ -1,0 +1,19 @@
+
+>>> [CLI] account settings-v2 get-public-account-setting setting-1
+{
+  "boolean_val": {
+    "value": true
+  },
+  "effective_boolean_val": {
+    "value": true
+  },
+  "name": "setting-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.1/accounts/abc-123/settings/setting-1"
+}

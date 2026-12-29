@@ -1,0 +1,24 @@
+
+>>> [CLI] alerts delete "[UUID]"
+
+>>> [CLI] alerts get "[UUID]" | gron.py | grep lifecycle_state
+json.lifecycle_state = "TRASHED";
+
+>>> musterr [CLI] alerts delete missing
+Error: Alert not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/alerts
+{
+  "method": "DELETE",
+  "path": "/api/2.0/sql/alerts/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/alerts/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/sql/alerts/missing"
+}

@@ -8,5 +8,11 @@ trace $CLI compute-migrations create FILE files/etl.py --request-id 11111111-222
 title "An asset that a migration holds"
 trace musterr $CLI compute-migrations create JOB jobs/123
 
+# KD-14: a migration without its required asset_type.
+title "--json without asset_type"
+trace musterr $CLI compute-migrations create --json '{"asset_uri": "jobs/1"}'
+
+# KD-14: the legacy command sends "asset_type": "" for a migration without asset_type,
+# which the modular command leaves out.
 title "Recorded requests"
-trace print_requests.py //compute-migrations
+trace print_requests.py //compute-migrations &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

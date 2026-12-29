@@ -1,0 +1,40 @@
+
+>>> [CLI] system-schemas list [UUID]
+[
+  {
+    "schema": "access",
+    "state": "ENABLE_COMPLETED"
+  },
+  {
+    "schema": "billing",
+    "state": "ENABLE_COMPLETED"
+  },
+  {
+    "schema": "compute",
+    "state": "AVAILABLE"
+  }
+]
+
+>>> [CLI] system-schemas list [UUID] --max-results 2
+[
+  {
+    "schema": "access",
+    "state": "ENABLE_COMPLETED"
+  },
+  {
+    "schema": "billing",
+    "state": "ENABLE_COMPLETED"
+  },
+  {
+    "schema": "compute",
+    "state": "AVAILABLE"
+  }
+]
+
+>>> [CLI] system-schemas list [UUID] \
+    --max-results 0 > LOG.zero
+
+=== Recorded requests
+
+>>> print_requests.py --get //systemschemas \
+    &> out.requests.[SDK].txt
