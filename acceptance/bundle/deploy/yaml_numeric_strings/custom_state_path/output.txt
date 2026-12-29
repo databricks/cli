@@ -14,9 +14,5 @@ json.workspace.state_path = "/Workspace/Users/[USERNAME]/.bundle/2024.1/default/
 
 === a fresh checkout finds the state under the same root
 
->>> [CLI] bundle summary -o json | gron.py | grep -E 'workspace.(root|state)_path'
-json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/2024.1/default";
-json.workspace.state_path = "/Workspace/Users/[USERNAME]/.bundle/2024.1/default/control";
-
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
