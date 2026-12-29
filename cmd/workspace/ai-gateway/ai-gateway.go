@@ -11,8 +11,10 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	aigateway "github.com/databricks/sdk-go/aigateway/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -42,26 +44,26 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateMcpService())
-	cmd.AddCommand(newCreateMcpServiceUserMappedCredential())
-	cmd.AddCommand(newCreateModelProviderService())
-	cmd.AddCommand(newCreateModelService())
-	cmd.AddCommand(newCreateSkill())
+	cmd.AddCommand(newCreateMcpService(ctx))
+	cmd.AddCommand(newCreateMcpServiceUserMappedCredential(ctx))
+	cmd.AddCommand(newCreateModelProviderService(ctx))
+	cmd.AddCommand(newCreateModelService(ctx))
+	cmd.AddCommand(newCreateSkill(ctx))
 	cmd.AddCommand(newDeleteMcpService())
-	cmd.AddCommand(newDeleteMcpServiceUserMappedCredential())
+	cmd.AddCommand(newDeleteMcpServiceUserMappedCredential(ctx))
 	cmd.AddCommand(newDeleteModelProviderService())
 	cmd.AddCommand(newDeleteModelService())
 	cmd.AddCommand(newDeleteSkill())
-	cmd.AddCommand(newFinalizeSkill())
-	cmd.AddCommand(newGetMcpService())
-	cmd.AddCommand(newGetMcpServiceUserMappedCredential())
-	cmd.AddCommand(newGetModelProviderService())
-	cmd.AddCommand(newGetModelService())
-	cmd.AddCommand(newGetSkill())
-	cmd.AddCommand(newListMcpServices())
-	cmd.AddCommand(newListModelProviderServices())
-	cmd.AddCommand(newListModelServices())
-	cmd.AddCommand(newListSkills())
+	cmd.AddCommand(newFinalizeSkill(ctx))
+	cmd.AddCommand(newGetMcpService(ctx))
+	cmd.AddCommand(newGetMcpServiceUserMappedCredential(ctx))
+	cmd.AddCommand(newGetModelProviderService(ctx))
+	cmd.AddCommand(newGetModelService(ctx))
+	cmd.AddCommand(newGetSkill(ctx))
+	cmd.AddCommand(newListMcpServices(ctx))
+	cmd.AddCommand(newListModelProviderServices(ctx))
+	cmd.AddCommand(newListModelServices(ctx))
+	cmd.AddCommand(newListSkills(ctx))
 	cmd.AddCommand(newUpdateMcpService())
 	cmd.AddCommand(newUpdateModelProviderService())
 	cmd.AddCommand(newUpdateModelService())
@@ -82,7 +84,19 @@ var createMcpServiceOverrides []func(
 	*catalog.CreateMcpServiceRequest,
 )
 
-func newCreateMcpService() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createMcpServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.CreateMcpServiceRequest,
+)
+
+func newCreateMcpService(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newCreateMcpServiceLegacy, newCreateMcpServiceModular)
+}
+
+func newCreateMcpServiceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createMcpServiceReq catalog.CreateMcpServiceRequest
@@ -165,6 +179,89 @@ func newCreateMcpService() *cobra.Command {
 	return cmd
 }
 
+func newCreateMcpServiceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createMcpServiceReq aigateway.CreateMcpServiceRequest
+	createMcpServiceReq.McpService = &aigateway.McpService{}
+	var createMcpServiceJson flags.JsonFlag
+
+	cmd.Flags().Var(&createMcpServiceJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createMcpServiceReq.McpService.Comment, "comment", `User-provided description.`)
+	flags.PtrVar(cmd.Flags(), &createMcpServiceReq.McpService.Name, "name", `Resource name of the MCP service.`)
+
+	cmd.Use = "create-mcp-service PARENT MCP_SERVICE_ID"
+	cmd.Short = `Create an MCP service.`
+	cmd.Long = `Create an MCP service.
+
+  Creates an MCP service in a Unity Catalog schema. An MCP (Model Context
+  Protocol) service is a governed securable that registers an MCP server and
+  exposes its tools for discovery, access control, and invocation. Specify its
+  name in mcp_service_id.
+
+  You must be the owner of the parent schema or have the CREATE_SERVICE and
+  USE_SCHEMA privileges on the parent schema and USE_CATALOG on the parent
+  catalog. You also need USE_CONNECTION on the connection the MCP service
+  references.
+
+  Arguments:
+    PARENT: Name of the parent schema. Format: schemas/{catalog}.{schema}. Each
+      {...} component is capped at 255 characters individually.
+    MCP_SERVICE_ID: Name of the MCP service within the parent schema. The name must not
+      contain periods, spaces, forward slashes, percent signs, or control
+      characters, and it is stored in lowercase.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createMcpServiceJson, createMcpServiceReq.McpService, &climodMapping, "aigateway/v1.McpService")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		createMcpServiceReq.Parent = &args[0]
+		createMcpServiceReq.McpServiceId = &args[1]
+
+		response, err := c.CreateMcpService(ctx, createMcpServiceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createMcpServiceModularOverrides {
+		fn(cmd, &createMcpServiceReq)
+	}
+
+	return cmd
+}
+
 // start create-mcp-service-user-mapped-credential command
 
 // Slice with functions to override default command behavior.
@@ -174,7 +271,19 @@ var createMcpServiceUserMappedCredentialOverrides []func(
 	*catalog.CreateMcpServiceUserMappedCredentialRequest,
 )
 
-func newCreateMcpServiceUserMappedCredential() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createMcpServiceUserMappedCredentialModularOverrides []func(
+	*cobra.Command,
+	*aigateway.CreateMcpServiceUserMappedCredentialRequest,
+)
+
+func newCreateMcpServiceUserMappedCredential(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newCreateMcpServiceUserMappedCredentialLegacy, newCreateMcpServiceUserMappedCredentialModular)
+}
+
+func newCreateMcpServiceUserMappedCredentialLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createMcpServiceUserMappedCredentialReq catalog.CreateMcpServiceUserMappedCredentialRequest
@@ -250,6 +359,82 @@ Create an MCP service user credential.
 	return cmd
 }
 
+func newCreateMcpServiceUserMappedCredentialModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createMcpServiceUserMappedCredentialReq aigateway.CreateMcpServiceUserMappedCredentialRequest
+	createMcpServiceUserMappedCredentialReq.Login = &aigateway.McpServiceUserMappedCredentialLogin{}
+	var createMcpServiceUserMappedCredentialJson flags.JsonFlag
+
+	cmd.Flags().Var(&createMcpServiceUserMappedCredentialJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "create-mcp-service-user-mapped-credential NAME"
+	cmd.Short = `*Beta* Create an MCP service user credential.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Create an MCP service user credential.
+
+  Logs the caller in to an MCP service: creates their per-user OAuth credential,
+  or re-authenticates it if one already exists. The request body carries the
+  OAuth exchange fields.
+
+  You must be the owner of the MCP service or have EXECUTE on it, plus
+  USE_CATALOG on the parent catalog and USE_SCHEMA on the parent schema.
+
+  Arguments:
+    NAME: Resource name of the MCP service. Format:
+      mcp-services/{catalog}.{schema}.{mcp_service}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createMcpServiceUserMappedCredentialJson, createMcpServiceUserMappedCredentialReq.Login, &climodMapping, "aigateway/v1.McpServiceUserMappedCredentialLogin")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		createMcpServiceUserMappedCredentialReq.Name = &args[0]
+
+		response, err := c.CreateMcpServiceUserMappedCredential(ctx, createMcpServiceUserMappedCredentialReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createMcpServiceUserMappedCredentialModularOverrides {
+		fn(cmd, &createMcpServiceUserMappedCredentialReq)
+	}
+
+	return cmd
+}
+
 // start create-model-provider-service command
 
 // Slice with functions to override default command behavior.
@@ -259,7 +444,19 @@ var createModelProviderServiceOverrides []func(
 	*catalog.CreateModelProviderServiceRequest,
 )
 
-func newCreateModelProviderService() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModelProviderServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.CreateModelProviderServiceRequest,
+)
+
+func newCreateModelProviderService(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newCreateModelProviderServiceLegacy, newCreateModelProviderServiceModular)
+}
+
+func newCreateModelProviderServiceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createModelProviderServiceReq catalog.CreateModelProviderServiceRequest
@@ -345,6 +542,92 @@ func newCreateModelProviderService() *cobra.Command {
 	return cmd
 }
 
+func newCreateModelProviderServiceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createModelProviderServiceReq aigateway.CreateModelProviderServiceRequest
+	createModelProviderServiceReq.ModelProviderService = &aigateway.ModelProviderService{}
+	var createModelProviderServiceJson flags.JsonFlag
+
+	cmd.Flags().Var(&createModelProviderServiceJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createModelProviderServiceReq.ModelProviderService.Comment, "comment", `User-provided description.`)
+	flags.PtrVar(cmd.Flags(), &createModelProviderServiceReq.ModelProviderService.Name, "name", `Resource name of the provider service.`)
+
+	cmd.Use = "create-model-provider-service PARENT MODEL_PROVIDER_SERVICE_ID"
+	cmd.Short = `Create a model provider service.`
+	cmd.Long = `Create a model provider service.
+
+  Creates a model provider service in a Unity Catalog schema. A model provider
+  service stores authentication and request configuration for an external model
+  provider, such as OpenAI, Azure OpenAI, or Amazon Bedrock. Model services
+  reference it to invoke the provider. Specify its name in
+  model_provider_service_id.
+
+  You must be the owner of the parent schema or have the CREATE_SERVICE and
+  USE_SCHEMA privileges on the parent schema and USE_CATALOG on the parent
+  catalog. Inline credentials additionally require CREATE_CONNECTION on the
+  parent schema. When using a Unity Catalog service credential, you must have
+  ACCESS on that credential.
+
+  Arguments:
+    PARENT: Name of the parent schema. Format: schemas/{catalog}.{schema}. Each
+      {...} component is capped at 255 characters individually.
+    MODEL_PROVIDER_SERVICE_ID: Name of the model provider service within the parent schema. The name must
+      not contain periods, spaces, forward slashes, percent signs, or control
+      characters, must not end in _DO_NOT_MODIFY, and must not exceed 241
+      characters. It is stored in lowercase.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createModelProviderServiceJson, createModelProviderServiceReq.ModelProviderService, &climodMapping, "aigateway/v1.ModelProviderService")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		createModelProviderServiceReq.Parent = &args[0]
+		createModelProviderServiceReq.ModelProviderServiceId = &args[1]
+
+		response, err := c.CreateModelProviderService(ctx, createModelProviderServiceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModelProviderServiceModularOverrides {
+		fn(cmd, &createModelProviderServiceReq)
+	}
+
+	return cmd
+}
+
 // start create-model-service command
 
 // Slice with functions to override default command behavior.
@@ -354,7 +637,19 @@ var createModelServiceOverrides []func(
 	*catalog.CreateModelServiceRequest,
 )
 
-func newCreateModelService() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModelServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.CreateModelServiceRequest,
+)
+
+func newCreateModelService(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newCreateModelServiceLegacy, newCreateModelServiceModular)
+}
+
+func newCreateModelServiceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createModelServiceReq catalog.CreateModelServiceRequest
@@ -440,6 +735,91 @@ func newCreateModelService() *cobra.Command {
 	return cmd
 }
 
+func newCreateModelServiceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createModelServiceReq aigateway.CreateModelServiceRequest
+	createModelServiceReq.ModelService = &aigateway.ModelService{}
+	var createModelServiceJson flags.JsonFlag
+
+	cmd.Flags().Var(&createModelServiceJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createModelServiceReq.ModelService.Comment, "comment", `User-provided description.`)
+	flags.PtrVar(cmd.Flags(), &createModelServiceReq.ModelService.Name, "name", `Resource name of the model service.`)
+
+	cmd.Use = "create-model-service PARENT MODEL_SERVICE_ID"
+	cmd.Short = `Create a model service.`
+	cmd.Long = `Create a model service.
+
+  Creates a model service in a Unity Catalog schema. A model service is a
+  governed AI Gateway endpoint that routes inference requests to one or more
+  model destinations. Specify its name in model_service_id.
+
+  You must be the owner of the parent schema or have the CREATE_SERVICE and
+  USE_SCHEMA privileges on the parent schema and USE_CATALOG on the parent
+  catalog. For every destination, you also need USE_CATALOG and USE_SCHEMA
+  on its parent and EXECUTE on the referenced Unity Catalog model or model
+  provider service. A provisioned-throughput destination additionally requires
+  CAN_MANAGE on its Model Serving endpoint. Configuring an inference table
+  additionally requires CREATE_TABLE.
+
+  Arguments:
+    PARENT: Name of the parent schema. Format: schemas/{catalog}.{schema}. Each
+      {...} component is capped at 255 characters individually.
+    MODEL_SERVICE_ID: Name of the model service within the parent schema. The name must not
+      contain periods, spaces, forward slashes, percent signs, or control
+      characters, and it is stored in lowercase.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createModelServiceJson, createModelServiceReq.ModelService, &climodMapping, "aigateway/v1.ModelService")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		createModelServiceReq.Parent = &args[0]
+		createModelServiceReq.ModelServiceId = &args[1]
+
+		response, err := c.CreateModelService(ctx, createModelServiceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModelServiceModularOverrides {
+		fn(cmd, &createModelServiceReq)
+	}
+
+	return cmd
+}
+
 // start create-skill command
 
 // Slice with functions to override default command behavior.
@@ -449,7 +829,19 @@ var createSkillOverrides []func(
 	*catalog.CreateSkillRequest,
 )
 
-func newCreateSkill() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createSkillModularOverrides []func(
+	*cobra.Command,
+	*aigateway.CreateSkillRequest,
+)
+
+func newCreateSkill(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newCreateSkillLegacy, newCreateSkillModular)
+}
+
+func newCreateSkillLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createSkillReq catalog.CreateSkillRequest
@@ -541,6 +933,99 @@ Create a skill.
 	return cmd
 }
 
+func newCreateSkillModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createSkillReq aigateway.CreateSkillRequest
+	createSkillReq.Skill = &aigateway.Skill{}
+	var createSkillJson flags.JsonFlag
+
+	cmd.Flags().Var(&createSkillJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createSkillReq.Skill.Comment, "comment", `User-provided comment for the skill, which you can change with UpdateSkill.`)
+	flags.PtrVar(cmd.Flags(), &createSkillReq.Skill.Name, "name", `Resource name of the skill.`)
+
+	cmd.Use = "create-skill PARENT SKILL_ID"
+	cmd.Short = `*Beta* Create a skill.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Create a skill.
+
+  Creates a skill in a Unity Catalog schema and provisions its managed bundle
+  storage. Specify its name in skill_id. The request contains an optional
+  comment but no bundle bytes.
+
+  To publish a skill:
+
+  1. Call CreateSkill to create the skill in Unity Catalog. 2. Upload every
+  bundle file, including SKILL.md at the bundle root, with the Files API: PUT
+  /api/2.0/fs/files/Skills/{catalog}/{schema}/{skill}/{file_path}. The
+  CreateSkill caller owns the skill and can upload. Other callers need
+  READ_VOLUME and WRITE_VOLUME on the skill. 3. Call FinalizeSkill to
+  validate SKILL.md and set the skill's bundle_name and description from
+  its frontmatter name and description.
+
+  You must be the owner of the parent schema or have CREATE_VOLUME and
+  USE_SCHEMA on it, plus USE_CATALOG on the parent catalog.
+
+  Arguments:
+    PARENT: Name of the parent schema. Format: schemas/{catalog}.{schema}. Each
+      {...} component is capped at 255 characters individually.
+    SKILL_ID: Name of the skill within the parent schema. The name must not contain
+      periods, spaces, forward slashes, percent signs, or control characters,
+      and it is stored in lowercase. It is independent of the bundle name read
+      from SKILL.md.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createSkillJson, createSkillReq.Skill, &climodMapping, "aigateway/v1.Skill")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		createSkillReq.Parent = &args[0]
+		createSkillReq.SkillId = &args[1]
+
+		response, err := c.CreateSkill(ctx, createSkillReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createSkillModularOverrides {
+		fn(cmd, &createSkillReq)
+	}
+
+	return cmd
+}
+
 // start delete-mcp-service command
 
 // Slice with functions to override default command behavior.
@@ -548,6 +1033,14 @@ Create a skill.
 var deleteMcpServiceOverrides []func(
 	*cobra.Command,
 	*catalog.DeleteMcpServiceRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteMcpServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.DeleteMcpServiceRequest,
 )
 
 func newDeleteMcpService() *cobra.Command {
@@ -617,7 +1110,19 @@ var deleteMcpServiceUserMappedCredentialOverrides []func(
 	*catalog.DeleteMcpServiceUserMappedCredentialRequest,
 )
 
-func newDeleteMcpServiceUserMappedCredential() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteMcpServiceUserMappedCredentialModularOverrides []func(
+	*cobra.Command,
+	*aigateway.DeleteMcpServiceUserMappedCredentialRequest,
+)
+
+func newDeleteMcpServiceUserMappedCredential(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newDeleteMcpServiceUserMappedCredentialLegacy, newDeleteMcpServiceUserMappedCredentialModular)
+}
+
+func newDeleteMcpServiceUserMappedCredentialLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteMcpServiceUserMappedCredentialReq catalog.DeleteMcpServiceUserMappedCredentialRequest
@@ -674,6 +1179,65 @@ Delete an MCP service user credential.
 	return cmd
 }
 
+func newDeleteMcpServiceUserMappedCredentialModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteMcpServiceUserMappedCredentialReq aigateway.DeleteMcpServiceUserMappedCredentialRequest
+
+	cmd.Use = "delete-mcp-service-user-mapped-credential NAME"
+	cmd.Short = `*Beta* Delete an MCP service user credential.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Delete an MCP service user credential.
+
+  Revokes (deletes) the caller's per-user OAuth credential for an MCP service
+  (logout).
+
+  You must be the owner of the MCP service or have EXECUTE on it, plus
+  USE_CATALOG on the parent catalog and USE_SCHEMA on the parent schema.
+
+  Arguments:
+    NAME: Resource name of the MCP service. Format:
+      mcp-services/{catalog}.{schema}.{mcp_service}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteMcpServiceUserMappedCredentialReq.Name = &args[0]
+
+		response, err := c.DeleteMcpServiceUserMappedCredential(ctx, deleteMcpServiceUserMappedCredentialReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteMcpServiceUserMappedCredentialModularOverrides {
+		fn(cmd, &deleteMcpServiceUserMappedCredentialReq)
+	}
+
+	return cmd
+}
+
 // start delete-model-provider-service command
 
 // Slice with functions to override default command behavior.
@@ -681,6 +1245,14 @@ Delete an MCP service user credential.
 var deleteModelProviderServiceOverrides []func(
 	*cobra.Command,
 	*catalog.DeleteModelProviderServiceRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModelProviderServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.DeleteModelProviderServiceRequest,
 )
 
 func newDeleteModelProviderService() *cobra.Command {
@@ -751,6 +1323,14 @@ var deleteModelServiceOverrides []func(
 	*catalog.DeleteModelServiceRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModelServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.DeleteModelServiceRequest,
+)
+
 func newDeleteModelService() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -816,6 +1396,14 @@ func newDeleteModelService() *cobra.Command {
 var deleteSkillOverrides []func(
 	*cobra.Command,
 	*catalog.DeleteSkillRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteSkillModularOverrides []func(
+	*cobra.Command,
+	*aigateway.DeleteSkillRequest,
 )
 
 func newDeleteSkill() *cobra.Command {
@@ -888,7 +1476,19 @@ var finalizeSkillOverrides []func(
 	*catalog.FinalizeSkillRequest,
 )
 
-func newFinalizeSkill() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var finalizeSkillModularOverrides []func(
+	*cobra.Command,
+	*aigateway.FinalizeSkillRequest,
+)
+
+func newFinalizeSkill(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newFinalizeSkillLegacy, newFinalizeSkillModular)
+}
+
+func newFinalizeSkillLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var finalizeSkillReq catalog.FinalizeSkillRequest
@@ -953,6 +1553,73 @@ Finalize a skill.
 	return cmd
 }
 
+func newFinalizeSkillModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var finalizeSkillReq aigateway.FinalizeSkillRequest
+
+	cmd.Use = "finalize-skill NAME"
+	cmd.Short = `*Beta* Finalize a skill.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Finalize a skill.
+
+  Finalizes a skill after its bundle files are uploaded or changed through the
+  Files API. Call it again after every bundle change. This method reads SKILL.md
+  through the Files API using the caller's authorization. Its YAML frontmatter
+  must contain an agentskills.io-compliant name and a nonblank description
+  within the configured UTF-8 byte limit. On success, it replaces bundle_name
+  and description; refreshes finalize_time, update_time, and updated_by;
+  and returns the updated skill. comment is preserved. Re-finalization uses
+  the latest SKILL.md and is last-write-wins without an etag precondition.
+  Validation failures do not change metadata.
+
+  You must be the owner of the skill or have READ_VOLUME on it, plus
+  USE_CATALOG on the parent catalog and USE_SCHEMA on the parent schema.
+
+  Arguments:
+    NAME: Full resource name of the skill. Format:
+      skills/{catalog}.{schema}.{skill}. Each {...} component is capped at
+      255 characters individually.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		finalizeSkillReq.Name = &args[0]
+
+		response, err := c.FinalizeSkill(ctx, finalizeSkillReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range finalizeSkillModularOverrides {
+		fn(cmd, &finalizeSkillReq)
+	}
+
+	return cmd
+}
+
 // start get-mcp-service command
 
 // Slice with functions to override default command behavior.
@@ -962,7 +1629,19 @@ var getMcpServiceOverrides []func(
 	*catalog.GetMcpServiceRequest,
 )
 
-func newGetMcpService() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getMcpServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.GetMcpServiceRequest,
+)
+
+func newGetMcpService(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newGetMcpServiceLegacy, newGetMcpServiceModular)
+}
+
+func newGetMcpServiceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getMcpServiceReq catalog.GetMcpServiceRequest
@@ -1018,6 +1697,64 @@ func newGetMcpService() *cobra.Command {
 	return cmd
 }
 
+func newGetMcpServiceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getMcpServiceReq aigateway.GetMcpServiceRequest
+
+	cmd.Use = "get-mcp-service NAME"
+	cmd.Short = `Get an MCP service.`
+	cmd.Long = `Get an MCP service.
+
+  Returns the MCP service identified by its resource name.
+
+  You must be the owner of the MCP service or have EXECUTE, READ_METADATA,
+  or MANAGE on it, plus USE_CATALOG on the parent catalog and USE_SCHEMA
+  on the parent schema.
+
+  Arguments:
+    NAME: Resource name of the MCP service. Format:
+      mcp-services/{catalog}.{schema}.{mcp_service}. Each {...} component is
+      capped at 255 characters individually.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		getMcpServiceReq.Name = &args[0]
+
+		response, err := c.GetMcpService(ctx, getMcpServiceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getMcpServiceModularOverrides {
+		fn(cmd, &getMcpServiceReq)
+	}
+
+	return cmd
+}
+
 // start get-mcp-service-user-mapped-credential command
 
 // Slice with functions to override default command behavior.
@@ -1027,7 +1764,19 @@ var getMcpServiceUserMappedCredentialOverrides []func(
 	*catalog.GetMcpServiceUserMappedCredentialRequest,
 )
 
-func newGetMcpServiceUserMappedCredential() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getMcpServiceUserMappedCredentialModularOverrides []func(
+	*cobra.Command,
+	*aigateway.GetMcpServiceUserMappedCredentialRequest,
+)
+
+func newGetMcpServiceUserMappedCredential(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newGetMcpServiceUserMappedCredentialLegacy, newGetMcpServiceUserMappedCredentialModular)
+}
+
+func newGetMcpServiceUserMappedCredentialLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getMcpServiceUserMappedCredentialReq catalog.GetMcpServiceUserMappedCredentialRequest
@@ -1088,6 +1837,69 @@ Get MCP service user credential status.
 	return cmd
 }
 
+func newGetMcpServiceUserMappedCredentialModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getMcpServiceUserMappedCredentialReq aigateway.GetMcpServiceUserMappedCredentialRequest
+
+	cmd.Use = "get-mcp-service-user-mapped-credential NAME"
+	cmd.Short = `*Beta* Get MCP service user credential status.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get MCP service user credential status.
+
+  Returns the caller's per-user OAuth login state for an MCP service. Read
+  provisioning_info.state: ACTIVE means the caller is logged in and the
+  credential is usable; any other state (for example a failed or
+  still-provisioning login) means the login has not completed and the caller
+  should log in again. If the caller has no credential yet, the RPC returns
+  NOT_FOUND.
+
+  You must be the owner of the MCP service or have EXECUTE on it, plus
+  USE_CATALOG on the parent catalog and USE_SCHEMA on the parent schema.
+
+  Arguments:
+    NAME: Resource name of the MCP service. Format:
+      mcp-services/{catalog}.{schema}.{mcp_service}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		getMcpServiceUserMappedCredentialReq.Name = &args[0]
+
+		response, err := c.GetMcpServiceUserMappedCredential(ctx, getMcpServiceUserMappedCredentialReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getMcpServiceUserMappedCredentialModularOverrides {
+		fn(cmd, &getMcpServiceUserMappedCredentialReq)
+	}
+
+	return cmd
+}
+
 // start get-model-provider-service command
 
 // Slice with functions to override default command behavior.
@@ -1097,7 +1909,19 @@ var getModelProviderServiceOverrides []func(
 	*catalog.GetModelProviderServiceRequest,
 )
 
-func newGetModelProviderService() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModelProviderServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.GetModelProviderServiceRequest,
+)
+
+func newGetModelProviderService(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newGetModelProviderServiceLegacy, newGetModelProviderServiceModular)
+}
+
+func newGetModelProviderServiceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getModelProviderServiceReq catalog.GetModelProviderServiceRequest
@@ -1153,6 +1977,64 @@ func newGetModelProviderService() *cobra.Command {
 	return cmd
 }
 
+func newGetModelProviderServiceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getModelProviderServiceReq aigateway.GetModelProviderServiceRequest
+
+	cmd.Use = "get-model-provider-service NAME"
+	cmd.Short = `Get a model provider service.`
+	cmd.Long = `Get a model provider service.
+
+  Returns the model provider service identified by its resource name.
+
+  You must be the owner of the model provider service or have EXECUTE,
+  READ_METADATA, or MANAGE on it, plus USE_CATALOG on the parent catalog
+  and USE_SCHEMA on the parent schema.
+
+  Arguments:
+    NAME: Resource name of the model provider service. Format:
+      model-provider-services/{catalog}.{schema}.{model_provider_service}.
+      Each {...} component is capped at 255 characters individually.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		getModelProviderServiceReq.Name = &args[0]
+
+		response, err := c.GetModelProviderService(ctx, getModelProviderServiceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModelProviderServiceModularOverrides {
+		fn(cmd, &getModelProviderServiceReq)
+	}
+
+	return cmd
+}
+
 // start get-model-service command
 
 // Slice with functions to override default command behavior.
@@ -1162,7 +2044,19 @@ var getModelServiceOverrides []func(
 	*catalog.GetModelServiceRequest,
 )
 
-func newGetModelService() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModelServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.GetModelServiceRequest,
+)
+
+func newGetModelService(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newGetModelServiceLegacy, newGetModelServiceModular)
+}
+
+func newGetModelServiceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getModelServiceReq catalog.GetModelServiceRequest
@@ -1218,6 +2112,64 @@ func newGetModelService() *cobra.Command {
 	return cmd
 }
 
+func newGetModelServiceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getModelServiceReq aigateway.GetModelServiceRequest
+
+	cmd.Use = "get-model-service NAME"
+	cmd.Short = `Get a model service.`
+	cmd.Long = `Get a model service.
+
+  Returns the model service identified by its resource name.
+
+  You must be the owner of the model service or have EXECUTE, READ_METADATA,
+  or MANAGE on it, plus USE_CATALOG on the parent catalog and USE_SCHEMA
+  on the parent schema.
+
+  Arguments:
+    NAME: Resource name of the model service. Format:
+      model-services/{catalog}.{schema}.{model_service}. Each {...}
+      component is capped at 255 characters individually.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		getModelServiceReq.Name = &args[0]
+
+		response, err := c.GetModelService(ctx, getModelServiceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModelServiceModularOverrides {
+		fn(cmd, &getModelServiceReq)
+	}
+
+	return cmd
+}
+
 // start get-skill command
 
 // Slice with functions to override default command behavior.
@@ -1227,7 +2179,19 @@ var getSkillOverrides []func(
 	*catalog.GetSkillRequest,
 )
 
-func newGetSkill() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getSkillModularOverrides []func(
+	*cobra.Command,
+	*aigateway.GetSkillRequest,
+)
+
+func newGetSkill(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newGetSkillLegacy, newGetSkillModular)
+}
+
+func newGetSkillLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getSkillReq catalog.GetSkillRequest
@@ -1285,6 +2249,66 @@ Get a skill.
 	return cmd
 }
 
+func newGetSkillModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getSkillReq aigateway.GetSkillRequest
+
+	cmd.Use = "get-skill NAME"
+	cmd.Short = `*Beta* Get a skill.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get a skill.
+
+  Returns the skill identified by its resource name.
+
+  You must be the owner of the skill or have READ_VOLUME, READ_METADATA, or
+  MANAGE on it, plus USE_CATALOG on the parent catalog and USE_SCHEMA on
+  the parent schema.
+
+  Arguments:
+    NAME: Full resource name of the skill. Format:
+      skills/{catalog}.{schema}.{skill}. Each {...} component is capped at
+      255 characters individually.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		getSkillReq.Name = &args[0]
+
+		response, err := c.GetSkill(ctx, getSkillReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getSkillModularOverrides {
+		fn(cmd, &getSkillReq)
+	}
+
+	return cmd
+}
+
 // start list-mcp-services command
 
 // Slice with functions to override default command behavior.
@@ -1294,7 +2318,19 @@ var listMcpServicesOverrides []func(
 	*catalog.ListMcpServicesRequest,
 )
 
-func newListMcpServices() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listMcpServicesModularOverrides []func(
+	*cobra.Command,
+	*aigateway.ListMcpServicesRequest,
+)
+
+func newListMcpServices(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newListMcpServicesLegacy, newListMcpServicesModular)
+}
+
+func newListMcpServicesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listMcpServicesReq catalog.ListMcpServicesRequest
@@ -1363,6 +2399,72 @@ func newListMcpServices() *cobra.Command {
 	return cmd
 }
 
+func newListMcpServicesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listMcpServicesReq aigateway.ListMcpServicesRequest
+	var listMcpServicesLimit int
+	flags.PtrVar(cmd.Flags(), &listMcpServicesReq.PageSize, "page-size", `Maximum number of MCP services to return.`)
+	flags.PtrVar(cmd.Flags(), &listMcpServicesReq.Parent, "parent", `Parent schema to list within, in the form schemas/{catalog}.{schema}.`)
+	flags.EnumVar(cmd.Flags(), &listMcpServicesReq.View, "view", "ListMcpServicesRequestView", `Fields to return for each service. Supported values: [BASIC, FULL]`, "BASIC", "FULL")
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listMcpServicesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listMcpServicesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-mcp-services"
+	cmd.Short = `List MCP services.`
+	cmd.Long = `List MCP services.
+
+  Lists the MCP services in a Unity Catalog schema. Provide parent as
+  schemas/{catalog}.{schema}. Results are paginated; pass the returned
+  next_page_token to fetch subsequent pages.
+
+  Requires USE_CATALOG on the parent catalog and USE_SCHEMA on the parent
+  schema. Only MCP services the caller can access (as owner or through
+  EXECUTE, READ_METADATA, or MANAGE) are returned.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listMcpServicesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listMcpServicesLimit)
+		}
+		if listMcpServicesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listMcpServicesLimit)
+		}
+		items := c.ListMcpServicesIter(sdkgo.WithPaginationUserAgent(ctx), listMcpServicesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listMcpServicesModularOverrides {
+		fn(cmd, &listMcpServicesReq)
+	}
+
+	return cmd
+}
+
 // start list-model-provider-services command
 
 // Slice with functions to override default command behavior.
@@ -1372,7 +2474,19 @@ var listModelProviderServicesOverrides []func(
 	*catalog.ListModelProviderServicesRequest,
 )
 
-func newListModelProviderServices() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModelProviderServicesModularOverrides []func(
+	*cobra.Command,
+	*aigateway.ListModelProviderServicesRequest,
+)
+
+func newListModelProviderServices(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newListModelProviderServicesLegacy, newListModelProviderServicesModular)
+}
+
+func newListModelProviderServicesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listModelProviderServicesReq catalog.ListModelProviderServicesRequest
@@ -1441,6 +2555,72 @@ func newListModelProviderServices() *cobra.Command {
 	return cmd
 }
 
+func newListModelProviderServicesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listModelProviderServicesReq aigateway.ListModelProviderServicesRequest
+	var listModelProviderServicesLimit int
+	flags.PtrVar(cmd.Flags(), &listModelProviderServicesReq.PageSize, "page-size", `Maximum number of provider services to return.`)
+	flags.PtrVar(cmd.Flags(), &listModelProviderServicesReq.Parent, "parent", `Parent schema to list within, in the form schemas/{catalog}.{schema}.`)
+	flags.EnumVar(cmd.Flags(), &listModelProviderServicesReq.View, "view", "ListModelProviderServicesRequestView", `Fields to return for each service. Supported values: [BASIC, FULL]`, "BASIC", "FULL")
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listModelProviderServicesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listModelProviderServicesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-model-provider-services"
+	cmd.Short = `List model provider services.`
+	cmd.Long = `List model provider services.
+
+  Lists the model provider services in a Unity Catalog schema. Provide parent
+  as schemas/{catalog}.{schema}. Results are paginated; pass the returned
+  next_page_token to fetch subsequent pages.
+
+  Requires USE_CATALOG on the parent catalog and USE_SCHEMA on the parent
+  schema. Only model provider services the caller can access (as owner or
+  through EXECUTE, READ_METADATA, or MANAGE) are returned.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listModelProviderServicesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listModelProviderServicesLimit)
+		}
+		if listModelProviderServicesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listModelProviderServicesLimit)
+		}
+		items := c.ListModelProviderServicesIter(sdkgo.WithPaginationUserAgent(ctx), listModelProviderServicesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModelProviderServicesModularOverrides {
+		fn(cmd, &listModelProviderServicesReq)
+	}
+
+	return cmd
+}
+
 // start list-model-services command
 
 // Slice with functions to override default command behavior.
@@ -1450,7 +2630,19 @@ var listModelServicesOverrides []func(
 	*catalog.ListModelServicesRequest,
 )
 
-func newListModelServices() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModelServicesModularOverrides []func(
+	*cobra.Command,
+	*aigateway.ListModelServicesRequest,
+)
+
+func newListModelServices(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newListModelServicesLegacy, newListModelServicesModular)
+}
+
+func newListModelServicesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listModelServicesReq catalog.ListModelServicesRequest
@@ -1519,6 +2711,72 @@ func newListModelServices() *cobra.Command {
 	return cmd
 }
 
+func newListModelServicesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listModelServicesReq aigateway.ListModelServicesRequest
+	var listModelServicesLimit int
+	flags.PtrVar(cmd.Flags(), &listModelServicesReq.PageSize, "page-size", `Maximum number of model services to return.`)
+	flags.PtrVar(cmd.Flags(), &listModelServicesReq.Parent, "parent", `Parent schema to list within, in the form schemas/{catalog}.{schema}.`)
+	flags.EnumVar(cmd.Flags(), &listModelServicesReq.View, "view", "ListModelServicesRequestView", `Fields to return for each service. Supported values: [BASIC, FULL]`, "BASIC", "FULL")
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listModelServicesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listModelServicesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-model-services"
+	cmd.Short = `List model services.`
+	cmd.Long = `List model services.
+
+  Lists the model services in a Unity Catalog schema. Provide parent as
+  schemas/{catalog}.{schema}. Results are paginated; pass the returned
+  next_page_token to fetch subsequent pages.
+
+  Requires USE_CATALOG on the parent catalog and USE_SCHEMA on the parent
+  schema. Only model services the caller can access (as owner or through
+  EXECUTE, READ_METADATA, or MANAGE) are returned by default.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listModelServicesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listModelServicesLimit)
+		}
+		if listModelServicesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listModelServicesLimit)
+		}
+		items := c.ListModelServicesIter(sdkgo.WithPaginationUserAgent(ctx), listModelServicesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModelServicesModularOverrides {
+		fn(cmd, &listModelServicesReq)
+	}
+
+	return cmd
+}
+
 // start list-skills command
 
 // Slice with functions to override default command behavior.
@@ -1528,7 +2786,19 @@ var listSkillsOverrides []func(
 	*catalog.ListSkillsRequest,
 )
 
-func newListSkills() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listSkillsModularOverrides []func(
+	*cobra.Command,
+	*aigateway.ListSkillsRequest,
+)
+
+func newListSkills(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "ai-gateway", newListSkillsLegacy, newListSkillsModular)
+}
+
+func newListSkillsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listSkillsReq catalog.ListSkillsRequest
@@ -1605,6 +2875,79 @@ List skills.
 	return cmd
 }
 
+func newListSkillsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listSkillsReq aigateway.ListSkillsRequest
+	var listSkillsLimit int
+	flags.PtrVar(cmd.Flags(), &listSkillsReq.PageSize, "page-size", `Maximum number of skills to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listSkillsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listSkillsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-skills PARENT"
+	cmd.Short = `*Beta* List skills.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List skills.
+
+  Lists skills in a Unity Catalog schema. Provide parent as
+  schemas/{catalog}.{schema}. Results are paginated; pass the returned
+  next_page_token to fetch subsequent pages.
+
+  Requires USE_CATALOG on the parent catalog and USE_SCHEMA on the parent
+  schema. Only skills the caller can access as owner or through READ_VOLUME,
+  READ_METADATA, or MANAGE are returned.
+
+  Arguments:
+    PARENT: Name of the parent schema. Format: schemas/{catalog}.{schema}. Each
+      {...} component is capped at 255 characters individually. Required:
+      skill listing is schema-scoped, so parent must be set; an unset or empty
+      parent is rejected with INVALID_PARAMETER_VALUE.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, aigateway.NewClient)
+		if err != nil {
+			return err
+		}
+		listSkillsReq.Parent = &args[0]
+
+		if listSkillsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listSkillsLimit)
+		}
+		if listSkillsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listSkillsLimit)
+		}
+		items := c.ListSkillsIter(sdkgo.WithPaginationUserAgent(ctx), listSkillsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listSkillsModularOverrides {
+		fn(cmd, &listSkillsReq)
+	}
+
+	return cmd
+}
+
 // start update-mcp-service command
 
 // Slice with functions to override default command behavior.
@@ -1612,6 +2955,14 @@ List skills.
 var updateMcpServiceOverrides []func(
 	*cobra.Command,
 	*catalog.UpdateMcpServiceRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateMcpServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.UpdateMcpServiceRequest,
 )
 
 func newUpdateMcpService() *cobra.Command {
@@ -1712,6 +3063,14 @@ func newUpdateMcpService() *cobra.Command {
 var updateModelProviderServiceOverrides []func(
 	*cobra.Command,
 	*catalog.UpdateModelProviderServiceRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModelProviderServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.UpdateModelProviderServiceRequest,
 )
 
 func newUpdateModelProviderService() *cobra.Command {
@@ -1834,6 +3193,14 @@ var updateModelServiceOverrides []func(
 	*catalog.UpdateModelServiceRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModelServiceModularOverrides []func(
+	*cobra.Command,
+	*aigateway.UpdateModelServiceRequest,
+)
+
 func newUpdateModelService() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1939,6 +3306,14 @@ func newUpdateModelService() *cobra.Command {
 var updateSkillOverrides []func(
 	*cobra.Command,
 	*catalog.UpdateSkillRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateSkillModularOverrides []func(
+	*cobra.Command,
+	*aigateway.UpdateSkillRequest,
 )
 
 func newUpdateSkill() *cobra.Command {

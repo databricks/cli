@@ -1,0 +1,1 @@
+* Support the modular Go SDK for 33 commands across `ai-gateway`, `vector-search-endpoints` and `vector-search-indexes` with `DATABRICKS_CLI_GO_SDK=modular`. The classic SDK remains the default. ([#9399](https://github.com/databricks/cli/pull/9399))

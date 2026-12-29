@@ -1,0 +1,12 @@
+title "Selected SDK"
+sdk=$DATABRICKS_CLI_GO_SDK
+$CLI ai-gateway list-skills schemas/main.default --debug 2>&1 |
+    contains.py "Using the $sdk Go SDK for ai-gateway commands" > LOG.sdk
+
+# KD-17 compares only the selector message because debug logs include timestamps.
+grep -o 'Using the .* Go SDK for .* commands' LOG.sdk > out.log.$sdk.txt
+
+title "The default is the classic SDK"
+env -u DATABRICKS_CLI_GO_SDK \
+    $CLI ai-gateway list-skills schemas/main.default --debug 2>&1 |
+    contains.py 'Using the legacy Go SDK for ai-gateway commands' > LOG.unset
