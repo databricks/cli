@@ -1,4 +1,6 @@
-package structvar
+// Package structinfo holds cached, per-type information about structs: the fields by JSON
+// name, which of them omit empty values, and the ForceSendFields that governs each.
+package structinfo
 
 import (
 	"reflect"
@@ -12,9 +14,9 @@ import (
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 )
 
-// StructInfo holds the type information of a struct for converting between
+// Struct holds the type information of a struct for converting between
 // the configuration tree and the typed value: JSON names, omitempty, ForceSendFields.
-type StructInfo struct {
+type Struct struct {
 	// FieldNames is ordered list of fields
 	FieldNames []string
 
@@ -39,7 +41,7 @@ type StructInfo struct {
 
 	// List holds the fields in FieldNames order, with everything traversal needs, so
 	// that visiting a struct does no lookups by name.
-	List []FieldInfo
+	List []StructField
 
 	// ForceSendGroups holds the distinct ForceSendFields index paths; a struct with
 	// embedded structs can have several.
@@ -50,8 +52,8 @@ type StructInfo struct {
 	ForceSendTargets []map[string]int
 }
 
-// FieldInfo describes a field of a struct.
-type FieldInfo struct {
+// StructField describes a field of a struct.
+type StructField struct {
 	Key        string
 	Index      []int
 	GolangName string
@@ -63,27 +65,27 @@ type FieldInfo struct {
 	// [structpath.NewDotString]), which is true for every JSON name in practice.
 	Dot bool
 
-	// ForceSendGroup is the index in [StructInfo.ForceSendGroups] of the
+	// ForceSendGroup is the index in [Struct.ForceSendGroups] of the
 	// ForceSendFields governing the field, or -1.
 	ForceSendGroup int
 }
 
-var structInfoCache sync.Map // reflect.Type -> *StructInfo
+var structCache sync.Map // reflect.Type -> *Struct
 
-// GetStructInfo returns the [StructInfo] for the given type.
+// StructOf returns the [Struct] for the given type.
 // It lazily populates a cache, so the first call for a given
 // type is slower than subsequent calls for that same type.
-func GetStructInfo(typ reflect.Type) *StructInfo {
-	if si, ok := structInfoCache.Load(typ); ok {
-		return si.(*StructInfo)
+func StructOf(typ reflect.Type) *Struct {
+	if si, ok := structCache.Load(typ); ok {
+		return si.(*Struct)
 	}
-	si, _ := structInfoCache.LoadOrStore(typ, buildStructInfo(typ))
-	return si.(*StructInfo)
+	si, _ := structCache.LoadOrStore(typ, newStruct(typ))
+	return si.(*Struct)
 }
 
-// buildStructInfo populates a new [StructInfo] for the given type.
-func buildStructInfo(typ reflect.Type) *StructInfo {
-	out := &StructInfo{
+// newStruct populates a new [Struct] for the given type.
+func newStruct(typ reflect.Type) *Struct {
+	out := &Struct{
 		Fields:               make(map[string][]int),
 		ForceEmpty:           make(map[string]bool),
 		GolangNames:          make(map[string]string),
@@ -152,7 +154,7 @@ func buildStructInfo(typ reflect.Type) *StructInfo {
 				out.ForceSendFieldsIndex[name] = forceSendFieldsIndex
 				group = forceSendGroup(out, forceSendFieldsIndex)
 			}
-			out.List = append(out.List, FieldInfo{
+			out.List = append(out.List, StructField{
 				Key:            name,
 				Index:          out.Fields[name],
 				GolangName:     sf.Name,
@@ -180,7 +182,7 @@ func buildStructInfo(typ reflect.Type) *StructInfo {
 
 // forceSendGroup returns the index of the ForceSendFields path index in
 // out.ForceSendGroups, adding it if needed.
-func forceSendGroup(out *StructInfo, index []int) int {
+func forceSendGroup(out *Struct, index []int) int {
 	for i, g := range out.ForceSendGroups {
 		if slices.Equal(g, index) {
 			return i
@@ -191,8 +193,8 @@ func forceSendGroup(out *StructInfo, index []int) int {
 }
 
 // IsForceSend reports whether the field named k is listed in the ForceSendFields
-// that governs it (see StructInfo.ForceSendFieldsIndex).
-func (s *StructInfo) IsForceSend(v reflect.Value, k string) bool {
+// that governs it (see Struct.ForceSendFieldsIndex).
+func (s *Struct) IsForceSend(v reflect.Value, k string) bool {
 	index, ok := s.ForceSendFieldsIndex[k]
 	if !ok {
 		return false
@@ -201,7 +203,7 @@ func (s *StructInfo) IsForceSend(v reflect.Value, k string) bool {
 	if !fsf.IsValid() {
 		return false
 	}
-	return containsString(fsf, s.GolangNames[k])
+	return slices.Contains(fsf.Interface().([]string), s.GolangNames[k])
 }
 
 // FieldByIndex resolves the value at the given index path, dereferencing embedded

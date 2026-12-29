@@ -5,6 +5,7 @@ import (
 	"cmp"
 	_ "embed"
 	"fmt"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"go/format"
 	"os"
 	"path"
@@ -16,7 +17,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
@@ -32,7 +32,7 @@ func generateResourcesIterate(file string) error {
 	g := newGen("", false)
 	g.aliases["config"] = true
 	rt := reflect.TypeFor[config.Resources]()
-	info := structvar.GetStructInfo(rt)
+	info := structinfo.StructOf(rt)
 
 	type resourceType struct {
 		key, field string
@@ -51,7 +51,7 @@ func generateResourcesIterate(file string) error {
 			return fmt.Errorf("resources.%s: expected a map of pointers, got %s", f.Key, ft)
 		}
 		t := resourceType{key: f.Key, field: rt.FieldByIndex(f.Index).Name, elem: ft.Elem().Elem()}
-		ei := structvar.GetStructInfo(t.elem)
+		ei := structinfo.StructOf(t.elem)
 		if idx, ok := ei.Fields["permissions"]; ok {
 			pf := t.elem.FieldByIndex(idx)
 			if !isPermissionsSlice(pf.Type) {

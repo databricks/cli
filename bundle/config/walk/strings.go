@@ -1,6 +1,7 @@
 package walk
 
 import (
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"maps"
 	"reflect"
 	"slices"
@@ -9,7 +10,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // Mode selects the strings [Strings] visits.
@@ -172,10 +172,10 @@ func (c *stringsWalk) value(n *Node, v reflect.Value) {
 			v.SetMapIndex(k, e)
 		}
 	case reflect.Struct:
-		info := structvar.GetStructInfo(v.Type())
+		info := structinfo.StructOf(v.Type())
 		for _, f := range info.List {
 			ch := n.Child(f.Key)
-			c.value(&ch, structvar.FieldByIndex(v, f.Index))
+			c.value(&ch, structinfo.FieldByIndex(v, f.Index))
 		}
 	default:
 	}

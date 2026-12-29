@@ -2,6 +2,7 @@ package structvar
 
 import (
 	"fmt"
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"maps"
 	"reflect"
 	"slices"
@@ -84,7 +85,7 @@ func typeAt(t reflect.Type, path []pathComponent) reflect.Type {
 		}
 		switch {
 		case c.isKey && t.Kind() == reflect.Struct:
-			index, ok := GetStructInfo(t).Fields[c.key]
+			index, ok := structinfo.StructOf(t).Fields[c.key]
 			if !ok {
 				return nil
 			}

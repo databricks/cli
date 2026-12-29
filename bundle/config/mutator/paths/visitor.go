@@ -1,13 +1,13 @@
 package paths
 
 import (
+	"github.com/databricks/cli/libs/structs/structinfo"
 	"maps"
 	"reflect"
 	"slices"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // VisitFunc is called for every path value. It may rewrite the value through the
@@ -76,7 +76,7 @@ func visit(fn VisitFunc, a visitArgs) error {
 // It is only called for empty values.
 func isForced(owner any, key string) bool {
 	v := reflect.ValueOf(owner).Elem()
-	return structvar.GetStructInfo(v.Type()).IsForceSend(v, key)
+	return structinfo.StructOf(v.Type()).IsForceSend(v, key)
 }
 
 // sortedKeys returns the keys of a resource map in the order the paths are visited.
