@@ -8,9 +8,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out-of-band: add a scope the bundle cannot declare (e.g. via account-level update)
 
->>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/apps/myappname/update --json {"app": {"name": "myappname", "user_api_scopes": ["sql", "files.files", "jobs"]}, "update_mask": "user_api_scopes"}
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/apps/myappname/update --json '{"app": {"name": "myappname", "user_api_scopes": ["sql", "files.files", "jobs"]}, "update_mask": "user_api_scopes"}' > /dev/null
 
->>> [CLI] apps get myappname
+>>> [CLI] apps get myappname | jq .user_api_scopes
 [
   "sql",
   "files.files",
@@ -35,9 +35,9 @@ Updated apps.mykey
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests > out.description.requests.json
 
->>> [CLI] apps get myappname
+>>> [CLI] apps get myappname | jq '{description, user_api_scopes}'
 {
   "description": "MY_APP_DESCRIPTION",
   "user_api_scopes": [
@@ -48,7 +48,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Change the declared scopes
 
->>> update_file.py databricks.yml [sql, files.files] [sql, iam.access-control:read]
+>>> update_file.py databricks.yml "[sql, files.files]" "[sql, iam.access-control:read]"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -56,9 +56,9 @@ Updated apps.mykey
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests > out.scopes.requests.json
 
->>> [CLI] apps get myappname
+>>> [CLI] apps get myappname | jq .user_api_scopes
 [
   "sql",
   "iam.access-control:read"
@@ -66,7 +66,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Out-of-band: remove a declared scope; plan reports the drift and deploy restores it
 
->>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/apps/myappname/update --json {"app": {"name": "myappname", "user_api_scopes": ["sql"]}, "update_mask": "user_api_scopes"}
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/apps/myappname/update --json '{"app": {"name": "myappname", "user_api_scopes": ["sql"]}, "update_mask": "user_api_scopes"}' > /dev/null
 
 >>> [CLI] bundle plan
 update apps.mykey
@@ -82,9 +82,9 @@ Updated apps.mykey
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests > out.restore.requests.json
 
->>> [CLI] apps get myappname
+>>> [CLI] apps get myappname | jq .user_api_scopes
 [
   "sql",
   "iam.access-control:read"

@@ -136,7 +136,7 @@ func TestSchemaCreateRecoveryRejectsSchemaOfAnotherUser(t *testing.T) {
 		currentUser: testserver.TestUser.UserName,
 	}
 	_, err := s.createSchema(t)
-	require.EqualError(t, err, "schema main.s exists but was created by another user")
+	require.EqualError(t, err, "schema main.s exists but was created by someone-else@example.com, not by the deploying identity "+testserver.TestUser.UserName)
 	requireStatus(t, err, 504)
 	assert.Equal(t, 1, s.createCount)
 }

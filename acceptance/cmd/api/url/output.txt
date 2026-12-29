@@ -1,7 +1,7 @@
 
 === An absolute URL is sent to the configured host; only its path and query are used
 
->>> [CLI] api get https://other.test/api/2.0/test/echo?from=url
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "https://other.test/api/2.0/test/echo?from=url"
 {
   "ok": true
 }
@@ -17,7 +17,7 @@
 
 === Percent-encoded characters in the query are decoded once by the server
 
->>> [CLI] api get /api/2.0/test/echo?name=a%20b&path=%2Fx
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/test/echo?name=a%20b&path=%2Fx"
 {
   "ok": true
 }
@@ -34,7 +34,7 @@
 
 === A fragment is not sent
 
->>> [CLI] api get /api/2.0/test/echo?x=1#frag
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/test/echo?x=1#frag"
 {
   "ok": true
 }

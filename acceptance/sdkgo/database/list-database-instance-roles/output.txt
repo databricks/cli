@@ -1,0 +1,57 @@
+
+>>> [CLI] database list-database-instance-roles orders
+[
+  {
+    "instance_name": "orders",
+    "name": "analysts"
+  },
+  {
+    "instance_name": "orders",
+    "name": "writers"
+  }
+]
+
+>>> [CLI] database list-database-instance-roles orders --page-size 1 -o json
+[
+  {
+    "instance_name": "orders",
+    "name": "analysts"
+  },
+  {
+    "instance_name": "orders",
+    "name": "writers"
+  }
+]
+
+>>> musterr [CLI] database list-database-instance-roles orders --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/roles"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/roles",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/roles",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/roles",
+  "q": {
+    "page_token": "bad"
+  }
+}

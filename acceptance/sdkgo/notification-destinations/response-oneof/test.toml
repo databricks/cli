@@ -1,0 +1,13 @@
+# The test server refuses to store two destination types.
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/both"
+Response.Body = '''
+{
+  "id": "both",
+  "config": {
+    "email": {"addresses": ["ops@example.test"]},
+    "slack": {"url_set": true}
+  }
+}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }

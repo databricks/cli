@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //data_sharing_activation_info
 {
   "method": "GET",
   "path": "/api/2.1/unity-catalog/public/data_sharing_activation_info/[ACTIVATION_TOKEN]"

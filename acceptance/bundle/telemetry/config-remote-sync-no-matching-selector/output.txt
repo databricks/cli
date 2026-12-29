@@ -6,7 +6,7 @@ Created jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:999999 -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:999999" -o json
 {
   "status": "skipped",
   "error": "no deployed jobs resource with id 999999; deployed jobs ids in state: [FOO_ID]",
@@ -15,7 +15,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "changes": {}
 }
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> cat "[OUTPUT_DIR]/out.requests.txt" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | {error_message, error_category}'
 {
   "error_message": "no deployed jobs resource with id 999999; deployed jobs ids in state: [FOO_ID]",
   "error_category": "NO_MATCHING_SELECTOR"

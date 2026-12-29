@@ -1,0 +1,36 @@
+
+>>> [CLI] genie-agents get-genie-agent "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e"
+{
+  "create_time": "[TIMESTAMP]",
+  "definition": {
+    "resources": {
+      "tables": [
+        {
+          "identifier": "main.sales.orders"
+        }
+      ]
+    }
+  },
+  "description": "Order history",
+  "display_name": "Sales",
+  "effective_parent_path": "/Users/[USERNAME]",
+  "etag": "1",
+  "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> musterr [CLI] genie-agents get-genie-agent agents/missing
+Error: Genie Agent not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie/agents
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/agents/01f0a1b2c3d4e5f60718293a4b5c6d7e"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/agents/missing"
+}

@@ -10,11 +10,11 @@ Error: expected to have The canonical identifier of the job to update
 
 === --json replaces top-level fields and adds a task, keeping the job's other task
 
->>> [CLI] jobs update --json {"job_id": [JOB_ID], "new_settings": {"name": "renamed", "tags": {"team": "a"}, "tasks": [{"task_key": "second", "notebook_task": {"notebook_path": "notebooks/second"}}]}}
+>>> [CLI] jobs update --json '{"job_id": '[JOB_ID]', "new_settings": {"name": "renamed", "tags": {"team": "a"}, "tasks": [{"task_key": "second", "notebook_task": {"notebook_path": "notebooks/second"}}]}}'
 
 === the job is updated
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get [JOB_ID] | job_fields
 {
   "name": "renamed",
   "tags": {
@@ -28,11 +28,11 @@ Error: expected to have The canonical identifier of the job to update
 
 === --json removes a top-level field and a task by its key
 
->>> [CLI] jobs update --json {"job_id": [JOB_ID], "fields_to_remove": ["tags", "tasks/main"]}
+>>> [CLI] jobs update --json '{"job_id": '[JOB_ID]', "fields_to_remove": ["tags", "tasks/main"]}'
 
 === the job is updated
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get [JOB_ID] | job_fields
 {
   "name": "renamed",
   "tasks": [
@@ -42,18 +42,18 @@ Error: expected to have The canonical identifier of the job to update
 
 === --json with a quoted integer
 
->>> [CLI] jobs update --json {"job_id": "[OTHER_JOB_ID]", "new_settings": {"max_concurrent_runs": 2}}
+>>> [CLI] jobs update --json '{"job_id": "'[OTHER_JOB_ID]'", "new_settings": {"max_concurrent_runs": 2}}'
 
 === an unknown field in --json warns
 
->>> [CLI] jobs update --json {"job_id": [OTHER_JOB_ID], "not_a_field": true}
+>>> [CLI] jobs update --json '{"job_id": '[OTHER_JOB_ID]', "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:34
 
 
 === the other job is updated
 
->>> [CLI] jobs get [OTHER_JOB_ID]
+>>> [CLI] jobs get [OTHER_JOB_ID] | job_fields
 {
   "name": "second",
   "max_concurrent_runs": 2,

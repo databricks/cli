@@ -1,0 +1,36 @@
+unset MSYS_NO_PATHCONV
+envsubst < databricks.yml.tmpl > databricks.yml
+envsubst < space.geniespace.json.tmpl > space.geniespace.json
+
+cleanup() {
+    for STATUS in 504 503; do
+        if [ -f "LOG.sdk-$STATUS.json" ]; then
+            python3 "$TESTDIR/../../print_sdk_logs.py" < "LOG.sdk-$STATUS.json" > "LOG.http-$STATUS.json" || true
+        fi
+    done
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+SPACE_ID=$(read_id.py my_space)
+
+OLD="Analyze sales orders by date"
+for STATUS in 504 503; do
+    title "An update whose response is lost after a $STATUS goes through and leaves no drift"
+    NEW="Analyze sales orders by week $STATUS"
+    trace update_file.py space.geniespace.json "$OLD" "$NEW"
+    OLD=$NEW
+    trace $CLI bundle plan -o json > "LOG.plan-$STATUS.json"
+    ERROR_CODE=DEADLINE_EXCEEDED
+    if [ "$STATUS" = 503 ]; then
+        ERROR_CODE=UNAVAILABLE
+    fi
+    fault.py --after-handler "PATCH /api/2.0/genie/spaces/*" "$STATUS" 0 1 "$ERROR_CODE"
+    trace $CLI --log-level=debug --log-format=json --log-file="LOG.sdk-$STATUS.json" bundle deploy --plan "LOG.plan-$STATUS.json"
+    $CLI genie get-space "$SPACE_ID" --include-serialized-space > "LOG.remote-$STATUS.json"
+    print_state.py > "LOG.state-$STATUS.json"
+    trace python3 assert_recovery.py "$STATUS" "$NEW" "$SPACE_ID"
+    trace $CLI bundle plan -o json > "LOG.next-plan-$STATUS.json"
+    trace verify_no_drift.py "LOG.next-plan-$STATUS.json"
+done

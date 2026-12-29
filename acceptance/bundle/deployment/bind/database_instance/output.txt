@@ -1,5 +1,5 @@
 
->>> [CLI] bundle deployment bind database_instance1 [UUID] --auto-approve
+>>> [CLI] bundle deployment bind database_instance1 "[UUID]" --auto-approve
 Successfully bound database_instance with an id '[UUID]'
 Run 'bundle deploy' to deploy changes to your workspace
 

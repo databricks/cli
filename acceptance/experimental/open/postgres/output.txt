@@ -37,10 +37,10 @@
 
 === UID lookup failures report an actionable error
 
->>> [CLI] experimental open --url postgres_projects projects/project-slug
+>>> musterr [CLI] experimental open --url postgres_projects projects/project-slug
 Error: project "projects/project-slug" has no UID; cannot determine its workspace URL
 
->>> [CLI] experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
+>>> musterr [CLI] experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
 Error: resolve branch UID for "projects/project-slug/branches/branch-slug": Fault injected by test.
 
 Host:      [DATABRICKS_URL]
@@ -51,7 +51,7 @@ Next steps:
   - Check your identity: databricks auth describe
   - Consider setting up a profile: databricks auth login --profile <name>
 
->>> [CLI] experimental open --url postgres_snapshots projects/project-slug/snapshots/no-access
+>>> musterr [CLI] experimental open --url postgres_snapshots projects/project-slug/snapshots/no-access
 Error: resolve branch UID for "projects/project-slug/branches/branch-slug": Fault injected by test.
 
 Host:      [DATABRICKS_URL]
@@ -64,7 +64,7 @@ Next steps:
 
 === Postgres names must identify the expected resource type
 
->>> [CLI] experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug
+>>> musterr [CLI] experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug
 Error: invalid Postgres resource name "projects/project-slug/branches/branch-slug"; expected projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}
 
 === open a Postgres collection in the browser

@@ -1,0 +1,55 @@
+
+>>> [CLI] experiments get-logged-model "m-[HEX_ID][0]"
+{
+  "model": {
+    "data": {
+      "metrics": [
+        {
+          "key": "score",
+          "model_id": "m-[HEX_ID][0]",
+          "run_id": "[HEX_ID][1]",
+          "timestamp": 1600000001000,
+          "value": 0.75
+        }
+      ],
+      "params": [
+        {
+          "key": "depth",
+          "value": "3"
+        }
+      ]
+    },
+    "info": {
+      "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/models/m-[HEX_ID][0]/artifacts",
+      "creation_timestamp_ms": [UNIX_TIME_MILLIS][0],
+      "creator_id": [USERID],
+      "experiment_id": "[ID]",
+      "last_updated_timestamp_ms": [UNIX_TIME_MILLIS][1],
+      "model_id": "m-[HEX_ID][0]",
+      "name": "classifier",
+      "source_run_id": "[HEX_ID][1]",
+      "status": "LOGGED_MODEL_PENDING",
+      "tags": [
+        {
+          "key": "team",
+          "value": "ranking"
+        }
+      ]
+    }
+  }
+}
+
+>>> musterr [CLI] experiments get-logged-model missing
+Error: Logged model missing not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/logged-models/m-[HEX_ID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/logged-models/missing"
+}

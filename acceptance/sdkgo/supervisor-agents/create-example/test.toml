@@ -1,0 +1,3 @@
+Badness = """
+The generated command uses fmt.Sscan to read GUIDELINES into a []string, which
+always fails with 'invalid GUIDELINES'. Pass the list with --json instead."""

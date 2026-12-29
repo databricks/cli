@@ -1,7 +1,7 @@
 
 === with --no-wait, the command starts the operation and gets it once, still running
 
->>> [CLI] postgres create-cdf-config projects/proj-1/branches/br-1/databases/db-nowait main default public --no-wait
+>>> [CLI] postgres create-cdf-config "projects/proj-1/branches/br-1/databases/db-nowait" main default public --no-wait
 {
   "done": false,
   "metadata": {
@@ -12,10 +12,12 @@
 
 === without --no-wait, the command waits for the operation and prints the CDF config
 
->>> [CLI] postgres create-cdf-config projects/proj-1/branches/br-1/databases/db-wait main default public
+>>> [CLI] postgres create-cdf-config "projects/proj-1/branches/production/databases/appdb" main default public
 {
   "catalog": "main",
-  "name": "projects/proj-1/branches/br-1/databases/db-wait/cdf-configs/cdf-1",
+  "cdf_config_id": "public",
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-1/branches/production/databases/appdb/cdf-configs/public",
   "postgres_schema": "public",
   "schema": "default"
 }
@@ -38,7 +40,7 @@
 }
 {
   "method": "POST",
-  "path": "/api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-wait/cdf-configs",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/cdf-configs",
   "body": {
     "catalog": "main",
     "postgres_schema": "public",
@@ -47,5 +49,5 @@
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-wait/operations/op-2"
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/operations/[UUID]"
 }

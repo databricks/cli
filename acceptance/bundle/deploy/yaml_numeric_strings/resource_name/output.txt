@@ -10,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] secrets put-secret 7 my-key --string-value my-secret-value
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq -r '.[].name'
 7
 
 === the unquoted number keeps the scope and its secret
@@ -23,8 +23,8 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-name/defa
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq -r '.[].name'
 7
 
->>> [CLI] secrets get-secret 7 my-key
+>>> [CLI] secrets get-secret 7 my-key | jq -r .value
 bXktc2VjcmV0LXZhbHVl

@@ -1,0 +1,23 @@
+
+>>> [CLI] model-registry delete-comment "[UUID]"
+
+>>> musterr [CLI] model-registry delete-comment "[UUID]"
+Error: Comment not found: [UUID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/comments/delete",
+  "q": {
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/comments/delete",
+  "q": {
+    "id": "[UUID]"
+  }
+}

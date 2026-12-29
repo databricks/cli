@@ -1,0 +1,24 @@
+create_space() {
+    $CLI genie create-space "$TEST_DEFAULT_WAREHOUSE_ID" "$1" \
+        --title Sales --description "Order history" > LOG.space
+    SPACE=$(jq -er .space_id LOG.space)
+    add_repl "$SPACE" SPACE_ID
+}
+
+start_chat() {
+    create_space "$(cat "$TESTDIR/../space.json")"
+    $CLI genie start-conversation "$SPACE" "How many orders?" --no-wait > LOG.start
+    CHAT=$(jq -er .conversation_id LOG.start)
+    MSG=$(jq -er .message_id LOG.start)
+    ATT=$(jq -er '.message.attachments[0].attachment_id' LOG.start)
+    add_repl "$CHAT" CONVERSATION_ID
+    add_repl "$MSG" MESSAGE_ID
+    add_repl "$ATT" ATTACHMENT_ID
+}
+
+create_eval_run() {
+    create_space "$(cat "$TESTDIR/../space.json")"
+    $CLI genie genie-create-eval-run "$SPACE" > LOG.run
+    RUN=$(jq -er .eval_run_id LOG.run)
+    add_repl "$RUN" EVAL_RUN_ID
+}

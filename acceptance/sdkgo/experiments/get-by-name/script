@@ -1,0 +1,8 @@
+create_experiment
+rm -f "$OUT_REQUESTS"
+
+trace MSYS_NO_PATHCONV=1 $CLI experiments get-by-name /Shared/training
+trace MSYS_NO_PATHCONV=1 musterr $CLI experiments get-by-name /Shared/missing
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

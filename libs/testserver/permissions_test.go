@@ -448,6 +448,55 @@ func TestPermissionsOfJobThatAnAppAndAPatchGrant(t *testing.T) {
 	}}, servicePrincipals)
 }
 
+// A PUT or a PATCH of a job's permissions that names an app's service principal by its
+// application ID shows the app's service principal name as the entry's display name, as
+// dogfood does (read 2026-12-18), and keeps a user's name as the user's display name.
+func TestPermissionsOfJobThatNameAnAppsServicePrincipal(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	app := workspace.AppsUpsert(Request{
+		URL:  &url.URL{},
+		Body: []byte(`{"name": "my-app"}`),
+	}, "")
+	require.Equal(t, 0, app.StatusCode)
+	clientId := app.Body.(apps.App).ServicePrincipalClientId
+	body := `{"access_control_list": [{"user_name": "` + TestUser.UserName +
+		`", "permission_level": "IS_OWNER"}, {"service_principal_name": "` + clientId +
+		`", "permission_level": "CAN_MANAGE_RUN"}]}`
+
+	want := []iam.AccessControlResponse{
+		{
+			UserName:    TestUser.UserName,
+			DisplayName: TestUser.UserName,
+			AllPermissions: []iam.Permission{{
+				PermissionLevel: "IS_OWNER",
+				ForceSendFields: []string{"Inherited"},
+			}},
+		},
+		{
+			ServicePrincipalName: clientId,
+			DisplayName:          "app-my-app",
+			AllPermissions: []iam.Permission{{
+				PermissionLevel: "CAN_MANAGE_RUN",
+				ForceSendFields: []string{"Inherited"},
+			}},
+		},
+		defaultPermissions("jobs")[0],
+	}
+	for _, method := range []string{http.MethodPut, http.MethodPatch} {
+		t.Run(method, func(t *testing.T) {
+			jobId := strconv.FormatInt(createJob(t, workspace), 10)
+			update := permissionsRequestWithBody(workspace, method, "", "jobs", jobId,
+				"dbapi123", body)
+			require.Equal(t, 0, update.StatusCode)
+
+			get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId,
+				"dbapi123")
+			require.Equal(t, 0, get.StatusCode)
+			assert.Equal(t, want, get.Body.(iam.ObjectPermissions).AccessControlList)
+		})
+	}
+}
+
 // The API's Manage check refuses a guest's GET, PUT and PATCH on a pipeline that it can't
 // manage, and lets a guest that may manage it through.
 func TestPermissionsOfPipelineForGuest(t *testing.T) {

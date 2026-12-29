@@ -221,6 +221,21 @@ func TestRunDryRunValidatesBackendWithoutMutation(t *testing.T) {
 	assert.Equal(t, "flag-token", runOptions["idempotency_token"])
 }
 
+func TestRunDryRunLocalErrorsSkipWorkspaceValidation(t *testing.T) {
+	var requests []dryRunRequest
+	srv := dryRunServer(t, validateConfigResponse{}, &requests)
+	config := minimalConfig + "max_retries: -1\ntimeout_minutes: 0\n"
+
+	result := runDryRunCmd(t, dryRunValidationTimeout, flags.OutputText, srv.URL, config, "--dry-run")
+	require.Error(t, result.err)
+	assert.Contains(t, result.err.Error(), "max_retries must be >= 0")
+	assert.Contains(t, result.err.Error(), "timeout_minutes must be >= 1")
+	for _, request := range requests {
+		// Creating the test client can trigger SDK discovery.
+		assert.Equal(t, "/.well-known/databricks-config", request.path)
+	}
+}
+
 func TestRunDryRunConfigValidationHasDeadline(t *testing.T) {
 	requestCanceled := make(chan struct{}, 1)
 	srv := testserver.New(t)

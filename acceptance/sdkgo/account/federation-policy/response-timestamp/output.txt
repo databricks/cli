@@ -1,4 +1,6 @@
 
+>>> [CLI] account federation-policy get policy-2 &> out.get.[SDK].txt
+
 === Recorded requests
 
 >>> print_requests.py --get //accounts/

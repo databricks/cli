@@ -1,0 +1,40 @@
+
+>>> [CLI] recipients get buyer
+{
+  "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+  "authentication_type": "TOKEN",
+  "comment": "Sales team",
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "id": "[UUID][1]",
+  "metastore_id": "[UUID][2]",
+  "name": "buyer",
+  "owner": "[USERNAME]",
+  "tokens": [
+    {
+      "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+      "created_at": [UNIX_TIME_MILLIS],
+      "created_by": "[USERNAME]",
+      "id": "[UUID][3]",
+      "updated_at": [UNIX_TIME_MILLIS],
+      "updated_by": "[USERNAME]"
+    }
+  ],
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] recipients get missing
+Error: Recipient 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/recipients
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/recipients/buyer"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/recipients/missing"
+}

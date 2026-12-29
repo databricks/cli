@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Remove user_api_scopes from the config; the mask must include it with no value in the body
 
->>> update_file.py databricks.yml user_api_scopes: [sql, files.files] 
+>>> update_file.py databricks.yml "user_api_scopes: [sql, files.files]" ""
 
 >>> [CLI] bundle plan
 update apps.mykey
@@ -22,9 +22,9 @@ Updated apps.mykey
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests > out.deploy.requests.json
 
->>> [CLI] apps get myappname
+>>> [CLI] apps get myappname | jq .user_api_scopes
 null
 
 >>> [CLI] bundle destroy --auto-approve

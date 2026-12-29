@@ -13,7 +13,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-
 
->>> update_file.py databricks.yml comment: c1 comment: c2
+>>> update_file.py databricks.yml "comment: c1" "comment: c2"
 
 >>> musterr [CLI] bundle deploy -q
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -33,7 +33,7 @@ Exit code: [KILLED]
 
 === The model's new path was recorded before its update, so the plan updates it there
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | jq .plan | normalize_uc_payload.py created_at updated_at
 {
   "resources.registered_models.model1": {
     "depends_on": [
@@ -153,7 +153,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] registered-models get main.test-schema-renamed-[UNIQUE_NAME].mymodel
+>>> [CLI] registered-models get "main.test-schema-renamed-[UNIQUE_NAME].mymodel" | jq '{full_name, comment, created_at}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mymodel",
   "comment": "c2",

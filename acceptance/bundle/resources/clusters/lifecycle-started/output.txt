@@ -21,12 +21,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] clusters get [UUID]
+>>> [CLI] clusters get "[UUID]" | jq '.state'
 "RUNNING"
 
 === Start the cluster while it is running
 
->>> musterr [CLI] clusters start [UUID] --log-file LOG.start --log-level debug
+>>> musterr [CLI] clusters start "[UUID]" --log-file LOG.start --log-level debug
 Error: Cluster [UUID] is in unexpected state Running.
 
 >>> print_requests.py //clusters/start
@@ -38,12 +38,12 @@ Error: Cluster [UUID] is in unexpected state Running.
   }
 }
 
->>> [CLI] clusters get [UUID]
+>>> [CLI] clusters get "[UUID]" | jq '.state'
 "RUNNING"
 
 === Stop cluster externally while config says started=true: plan detects drift
 
->>> [CLI] clusters delete [UUID]
+>>> [CLI] clusters delete "[UUID]" | jq '.state'
 "TERMINATED"
 
 >>> [CLI] bundle plan -q
@@ -75,15 +75,15 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] clusters get [UUID]
+>>> [CLI] clusters get "[UUID]" | jq '.state'
 "RUNNING"
 
 === Deploy with started=false while cluster is stopped: cluster stays terminated
 
->>> [CLI] clusters delete [UUID]
+>>> [CLI] clusters delete "[UUID]" | jq '.state'
 "TERMINATED"
 
->>> update_file.py databricks.yml started: true started: false
+>>> update_file.py databricks.yml "started: true" "started: false"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -99,12 +99,12 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] clusters get [UUID]
+>>> [CLI] clusters get "[UUID]" | jq '.state'
 "TERMINATED"
 
 === Deploy with started=true: cluster restarted
 
->>> update_file.py databricks.yml started: false started: true
+>>> update_file.py databricks.yml "started: false" "started: true"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -121,7 +121,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] clusters get [UUID]
+>>> [CLI] clusters get "[UUID]" | jq '.state'
 "RUNNING"
 
 >>> [CLI] bundle destroy --auto-approve

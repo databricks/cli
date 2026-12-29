@@ -1,0 +1,26 @@
+
+>>> [CLI] supervisor-agents get-example "supervisor-agents/[UUID][0]/examples/[UUID][1]"
+{
+  "example_id": "[UUID][1]",
+  "guidelines": [
+    "Use the orders tool.",
+    "Include the shipment date."
+  ],
+  "name": "supervisor-agents/[UUID][0]/examples/[UUID][1]",
+  "question": "How many orders shipped?"
+}
+
+>>> musterr [CLI] supervisor-agents get-example "supervisor-agents/[UUID][0]/examples/[MISSING_ID]"
+Error: supervisor-agents/[UUID][0]/examples/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //supervisor-agents
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents/[UUID][0]/examples/[UUID][1]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents/[UUID][0]/examples/[MISSING_ID]"
+}

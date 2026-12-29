@@ -69,8 +69,8 @@ func effectivePipelineScheduleState(
 // populateMaterializationSetMember fills the fields the backend assigns on create, then redacts
 // the INPUT_ONLY destination fields the way the response path does. Storing them redacted is what
 // makes a read here match a read from a real workspace, which an echoing fake hides.
-func populateMaterializationSetMember(member ml.MaterializedFeature, setID string) ml.MaterializedFeature {
-	member.MaterializedFeatureId = nextUUID()
+func populateMaterializationSetMember(s *FakeWorkspace, member ml.MaterializedFeature, setID string) ml.MaterializedFeature {
+	member.MaterializedFeatureId = s.nextUUID()
 	member.MaterializationSetId = setID
 	member.IsOnline = member.OnlineStoreConfig != nil
 	member.PipelineScheduleState = effectivePipelineScheduleState(member.PipelineScheduleState) //nolint:staticcheck // SA1019: the service still defaults schedule state
@@ -329,6 +329,20 @@ func (s *FakeWorkspace) validateSawtoothMaterializedFeatures(
 func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 	defer s.LockUnlock()()
 
+	// A repeat with the request_id of an earlier create gets that create's response, as the
+	// endpoint's idempotency token promises.
+	requestID := req.URL.Query().Get("request_id")
+	if previous, ok := s.MaterializationSetCreates[requestID]; ok && requestID != "" {
+		return previous
+	}
+	response := s.createMaterializationSet(req)
+	if requestID != "" {
+		s.MaterializationSetCreates[requestID] = response
+	}
+	return response
+}
+
+func (s *FakeWorkspace) createMaterializationSet(req Request) Response {
 	var set ml.MaterializationSet
 	if err := json.Unmarshal(req.Body, &set); err != nil {
 		return materializationSetInternalError(err)
@@ -341,7 +355,7 @@ func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 	if bad := validateSingleCronScheduleMode(set.MaterializedFeatures); bad != nil {
 		return *bad
 	}
-	set.MaterializationSetId = nextUUID()
+	set.MaterializationSetId = s.nextUUID()
 
 	// The operation record is reserved here, so what follows is the operation's outcome rather
 	// than a rejected request: the backend reaches these rules inside the batch create it calls
@@ -359,7 +373,7 @@ func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 			set.MaterializedFeatures, bad.errorCode, bad.message, nil)
 	}
 	for i, member := range set.MaterializedFeatures {
-		set.MaterializedFeatures[i] = populateMaterializationSetMember(member, set.MaterializationSetId)
+		set.MaterializedFeatures[i] = populateMaterializationSetMember(s, member, set.MaterializationSetId)
 	}
 
 	s.MaterializationSets[set.MaterializationSetId] = set
@@ -390,7 +404,7 @@ func (s *FakeWorkspace) materializationSetOperationResponse(
 	}
 
 	operation := ml.Operation{
-		Name:     "operations/" + nextUUID(),
+		Name:     "operations/" + s.nextUUID(),
 		Done:     true,
 		Metadata: metadata,
 		Response: response,
@@ -479,7 +493,7 @@ func (s *FakeWorkspace) materializationSetFailedOperationResponse(
 	}
 
 	operation := ml.Operation{
-		Name:     "operations/" + nextUUID(),
+		Name:     "operations/" + s.nextUUID(),
 		Done:     true,
 		Metadata: metadata,
 		Error: &ml.DatabricksServiceExceptionWithDetailsProto{

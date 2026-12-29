@@ -1,9 +1,9 @@
 
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate -t production
 
->>> print_requests.py //pipelines
+>>> print_requests.py //pipelines > out.create_requests.json
 
->>> print_state.py
+>>> print_state.py > out.old_state.json
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
   in databricks.yml:22:7
 
@@ -24,9 +24,9 @@ Consider using a adding a top-level permissions section such as the following:
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
   in databricks.yml:5:3
 
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 
->>> [CLI] pipelines get [UUID][1]
+>>> [CLI] pipelines get [UUID][1] > out.pipelines_get.json
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle deployment migrate
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
@@ -58,7 +58,7 @@ The state file is not synchronized to the workspace yet. To do that and finalize
 To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/production/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/production/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/production/terraform/terraform.tfstate
 
 
->>> print_state.py
+>>> print_state.py > out.new_state.json
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
@@ -83,7 +83,7 @@ See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more
 
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan -o json
+>>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan -o json | nostamp > out.plan.json
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
   in databricks.yml:22:7
 

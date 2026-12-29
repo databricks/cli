@@ -1,0 +1,9 @@
+create_experiment
+
+# KD-18: Only the classic SDK accepts a comma before fractional seconds.
+title "Create an issue with a non-RFC 3339 timestamp"
+{
+    trace_fails_on_modular $CLI experiments create-issue "experiments/$EXP" Slow LOW \
+        --last-seen-time 3030-01-02T03:04:05,5Z
+    trace print_requests.py //issues
+} &> out.comma.$DATABRICKS_CLI_GO_SDK.txt 9>&2

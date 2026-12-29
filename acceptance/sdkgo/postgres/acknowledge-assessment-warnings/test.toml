@@ -1,5 +1,5 @@
-# The test server models no migration. The operation of a-nowait is still running when
-# --no-wait gets it, and the one of a-wait is done.
+# Both cases need stubs. The server does not model acknowledging assessment warnings.
+# The --no-wait case needs an operation that is still running on the first poll.
 [[Server]]
 Pattern = "POST /api/2.0/postgres/migrations/mig-1/assessments/a-nowait/acknowledgeWarnings"
 Response.Body = '{"name": "migrations/mig-1/operations/op-nowait", "done": false}'

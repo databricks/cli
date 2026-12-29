@@ -113,7 +113,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 	if recordsHistory != nil {
 		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
-	if err := b.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
-	plan, err := b.CalculatePlan(ctx, client, configRoot)
+	plan, err := b.CalculatePlan(ctx, client, configRoot, nil)
 	if err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
@@ -205,7 +205,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			os.Remove(tmpStatePath)
 			return nil, err
 		}
-		if err := b.StateDB.UpgradeToWrite(); err != nil {
+		if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 			os.Remove(tmpStatePath)
 			return nil, err
 		}
@@ -234,7 +234,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		resourceState, _ := b.StateDB.GetResourceEntry(resourceKey)
 		dmsMetadata = &DMSBindMetadata{Serial: b.StateDB.Data.Serial, ResourceState: resourceState}
 	}
-	plan, err = b.CalculatePlan(ctx, client, configRoot)
+	plan, err = b.CalculatePlan(ctx, client, configRoot, nil)
 	if _, ferr := b.StateDB.Finalize(ctx); ferr != nil {
 		log.Warnf(ctx, "failed to finalize state: %v", ferr)
 	}
@@ -289,7 +289,7 @@ func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey st
 	if recordsHistory != nil {
 		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
-	if err := b.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 		return nil, err
 	}
 

@@ -10,7 +10,7 @@ unset DATABRICKS_TOKEN
 unset DATABRICKS_CONFIG_PROFILE
 
 title "default_profile is used when no --profile flag and no DATABRICKS_CONFIG_PROFILE"
-MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/clusters/list
+trace MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/clusters/list
 trace print_requests.py --get //api/2.0/clusters/list | contains.py "X-Databricks-Workspace-Id"
 
 title "--profile overrides default_profile (negative case)"

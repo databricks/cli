@@ -1,0 +1,44 @@
+
+>>> [CLI] agent-kit get-memory "memory-stores/preferences/entries/tea" \
+    --view MANAGED_MEMORY_ENTRY_VIEW_BASIC
+{
+  "actor_id": "alice",
+  "create_time": "[TIMESTAMP]",
+  "name": "memory-stores/preferences/entries/tea",
+  "path": "/drinks/tea",
+  "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> [CLI] agent-kit get-memory "memory-stores/preferences/entries/tea"
+{
+  "actor_id": "alice",
+  "content": "Green tea",
+  "create_time": "[TIMESTAMP]",
+  "name": "memory-stores/preferences/entries/tea",
+  "path": "/drinks/tea",
+  "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] agent-kit get-memory "memory-stores/preferences/entries/missing"
+Error: memory-stores/preferences/entries/missing does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries/tea",
+  "q": {
+    "view": "MANAGED_MEMORY_ENTRY_VIEW_BASIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries/tea"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries/missing"
+}

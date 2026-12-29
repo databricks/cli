@@ -1,0 +1,29 @@
+export DATABRICKS_BUNDLE_ENGINE=
+
+page_names() {
+    jq -c '{etag, pages: [.serialized_dashboard | fromjson | .pages[]?.displayName]}'
+}
+
+title "Replay a prior terraform deployment of one dashboard"
+trace replay_tfstate.py terraform-requests.json terraform.tfstate
+replace_ids.py
+DASHBOARD_ID=$(read_id.py dashboard1)
+
+title "Migrate while the dashboard is not in the configuration: it is recorded without an etag"
+trace $CLI bundle deployment migrate 2>&1 | contains.py 'Migrated 1 resources'
+trace print_state.py | jq -c '.state'
+
+title "Add the dashboard back to the configuration"
+trace update_file.py databricks.yml '#READD#' ''
+trace $CLI bundle plan
+
+title "Edit the dashboard outside the bundle"
+$CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{"pages":[{"name":"ui","displayName":"Edited in the UI"}]}' --warehouse-id 123456 > LOG.remote-update
+trace $CLI lakeview get "$DASHBOARD_ID" | page_names
+
+title "Neither plan nor deploy reports the remote edit, and deploy overwrites it without --force"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI lakeview get "$DASHBOARD_ID" | page_names
+
+rm "$OUT_REQUESTS"

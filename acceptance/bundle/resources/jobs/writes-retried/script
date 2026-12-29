@@ -1,0 +1,65 @@
+deploy() {
+    envsubst < databricks.yml.tmpl > databricks.yml
+    $CLI bundle deploy
+}
+
+permission_puts() {
+    print_requests.py --get //permissions/jobs --del-field headers --oneline | jq -r 'select(.method == "PUT") | .method + " " + .path'
+    rm -f "$OUT_REQUESTS"
+}
+
+# Bundle apply repeats a failed write with retry.With, so the transport doesn't also repeat it
+# within each attempt: three failures mean three PUTs, not nine.
+title "A permissions create that keeps failing is sent three times"
+export JOB_NAME="foo-$UNIQUE_NAME" LEVEL=CAN_VIEW
+fault.py "PUT /api/2.0/permissions/jobs/*" 500 0 3 INTERNAL_ERROR
+trace musterr deploy
+trace permission_puts
+trace deploy > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+
+title "A permissions update that keeps failing is sent three times"
+export LEVEL=CAN_MANAGE_RUN
+fault.py "PUT /api/2.0/permissions/jobs/*" 500 0 3 INTERNAL_ERROR
+trace musterr deploy
+trace permission_puts
+trace deploy > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+
+# A job update leaves the same settings however often it is applied, so it is repeated after a
+# cut-off response as after a 5xx.
+title "A job update whose response is cut off is repeated"
+export JOB_NAME="renamed-$UNIQUE_NAME"
+fault.py "POST /api/2.2/jobs/reset" truncate 0 1
+trace deploy
+trace print_requests.py --get //jobs/reset --del-field headers --del-field body --oneline
+rm -f "$OUT_REQUESTS"
+
+# The lock is released with one delete: after a cut-off response the delete has most likely
+# landed, and another deployer may already hold the lock a repeat would remove. The lock is read
+# back instead, and found gone.
+title "A lock release whose response is cut off is not repeated"
+fault.py --body-contains deploy.lock "POST /api/2.0/workspace/delete" truncate 0 1
+trace deploy
+trace print_requests.py --get //workspace/delete --del-field headers --oneline | jq -c 'select(.body.path | endswith("deploy.lock")) | .body.path'
+rm -f "$OUT_REQUESTS"
+
+title "A job delete that keeps failing is sent three times"
+fault.py "POST /api/2.2/jobs/delete" 500 0 3 INTERNAL_ERROR
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py --get //jobs/delete --del-field headers --del-field body --oneline
+trace $CLI bundle destroy --auto-approve > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+
+# A permissions create is a PUT of the whole list, safe to repeat after a cut-off response too.
+title "A permissions create whose response is cut off is repeated"
+fault.py "PUT /api/2.0/permissions/jobs/*" truncate 0 1
+trace deploy
+trace permission_puts
+rm -f "$OUT_REQUESTS"
+
+title "A permissions update whose response is cut off is repeated"
+export LEVEL=CAN_VIEW
+fault.py "PUT /api/2.0/permissions/jobs/*" truncate 0 1
+trace deploy
+trace permission_puts

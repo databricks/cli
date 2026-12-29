@@ -1,10 +1,5 @@
-# The postgres commands, for the migration of generated commands to the modular Go SDK
-# (github.com/databricks/sdk-go). Each runs with both SDKs, which must send and print the
-# same: output.txt is shared. Until internal/cligen puts this group on the modular one,
-# both variants run the classic command. A known difference of
-# libs/sdkgo/KNOWN_DIFFERENCES.md writes its output to out.<name>.legacy.txt and
-# out.<name>.modular.txt instead. The tests under acceptance/sdkgo are temporary: they are
-# deleted once the migration is done.
+# Both SDKs share output.txt unless a case records a known difference.
+# These tests are temporary and will be deleted after the migration.
 RecordRequests = true
 EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
 EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
@@ -13,3 +8,8 @@ EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
 # The test server derives each endpoint's host from a new UUID.
 Old = 'ep-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]+'
 New = '[ENDPOINT_UID]'
+
+[[Repls]]
+# The branch UID contains a truncated UUID.
+Old = 'br-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]+'
+New = '[BRANCH_UID]'

@@ -1,7 +1,7 @@
 
 === install --scope=project skips the user-only Codex plugin and points at --skills-only
 
->>> [CLI] aitools install --scope=project --agents=codex --output json
+>>> musterr [CLI] aitools install --scope=project --agents=codex --output json
 {
   "scope": "project",
   "agents": [

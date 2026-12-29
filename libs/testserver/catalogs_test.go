@@ -2,6 +2,7 @@ package testserver
 
 import (
 	"encoding/json"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -42,6 +43,28 @@ func TestCatalogsCreate_AllowsNonEmptyName(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "my_catalog", body.Name)
 	assert.Equal(t, "my_catalog", body.FullName)
+}
+
+func TestCatalogConfigFollowsCatalogRenameAndDelete(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
+	created := w.CatalogsCreate(Request{Body: []byte(`{"name":"main"}`)})
+	require.Zero(t, created.StatusCode)
+	config := w.CatalogConfigsCreate(Request{
+		Body: []byte(`{"included_schemas":{"names":["sales"]}}`),
+	}, "main")
+	require.Zero(t, config.StatusCode)
+
+	renamed := w.CatalogsUpdate(Request{Body: []byte(`{"new_name":"renamed"}`)}, "main")
+	require.Zero(t, renamed.StatusCode)
+	assert.NotContains(t, w.CatalogConfigs, "main")
+	moved := w.CatalogConfigs["renamed"]
+	assert.Equal(t, "catalogs/renamed/config", moved.Name)
+	require.NotNil(t, moved.IncludedSchemas)
+	assert.Equal(t, []string{"sales"}, moved.IncludedSchemas.Names)
+
+	deleted := w.CatalogsDelete(Request{URL: &url.URL{}}, "renamed")
+	require.Zero(t, deleted.StatusCode)
+	assert.NotContains(t, w.CatalogConfigs, "renamed")
 }
 
 func TestValidateCustomMaxRetentionHours(t *testing.T) {

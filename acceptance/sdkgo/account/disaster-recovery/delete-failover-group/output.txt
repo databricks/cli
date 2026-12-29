@@ -1,5 +1,5 @@
 
->>> [CLI] account disaster-recovery delete-failover-group accounts/abc-123/failover-groups/fg-1 --etag RENUAAABs+M/2w==
+>>> [CLI] account disaster-recovery delete-failover-group accounts/abc-123/failover-groups/fg-1 --etag 'RENUAAABs+M/2w=='
 
 === Recorded requests
 

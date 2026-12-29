@@ -1,0 +1,7 @@
+trace musterr $CLI bundle deploy
+
+title "Nothing is uploaded and no job is created"
+trace print_requests.py --keep //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+
+title "The artifacts directory is not cleaned up"
+trace print_requests.py //api/2.0/workspace/delete | jq 'select(.body.path | contains("/foo/bar/artifacts"))'

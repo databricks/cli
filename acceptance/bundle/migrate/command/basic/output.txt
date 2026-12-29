@@ -4,9 +4,10 @@ Error: This command migrates the existing Terraform state file (terraform.tfstat
 
 New bundles use the direct engine automatically, no migration is needed.
 
+
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate -t dev
 
->>> [CLI] bundle deployment migrate
+>>> [CLI] bundle deployment migrate 2>&1 | contains.py 'Migrated 3 resources'
 Success! Migrated 3 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/dev/resources.json
 
 Validate the migration by running "databricks bundle plan", there should be no actions planned.
@@ -18,7 +19,7 @@ To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/dev/resources.js
 
 >>> diff out.original_state.json out.backup_state.json
 
->>> jq .state."resources.pipelines.test_pipeline".state.tags.volume_storage_location out.new_state.json
+>>> jq '.state."resources.pipelines.test_pipeline".state.tags.volume_storage_location' out.new_state.json | contains.py 's3://'
 "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][1]"
 
 === Should show that it's already migrated
@@ -27,13 +28,13 @@ To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/dev/resources.js
 Error: already using direct engine
 Details: [TEST_TMP_DIR]/.databricks/bundle/dev/resources.json: local direct state serial=6 lineage="[UUID][2]"
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan | contains.py "3 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan | contains.py "3 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle deploy
+>>> DATABRICKS_BUNDLE_ENGINE="" [CLI] bundle deploy
 Bundle "migrate-basic-test" path: /Workspace/Users/[USERNAME]/.bundle/migrate-basic-test/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-basic-test/dev/files...
 Files: 3 uploaded, 0 deleted
@@ -54,7 +55,7 @@ resources.json: remote direct state serial=6 lineage="[UUID][2]"
 
 === Extra plan: should have no drift
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan | contains.py "3 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 === Update databricks.yml, run plan & update
@@ -74,7 +75,7 @@ update pipelines.test_pipeline
 
 Plan: 0 to add, 2 to change, 0 to delete, 1 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan -o json
+>>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan -o json | nostamp > out.plan_update.json
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-basic-test/dev/files...

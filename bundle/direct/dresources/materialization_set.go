@@ -179,11 +179,15 @@ func withLowercaseFeatureNames(set ml.MaterializationSet) ml.MaterializationSet 
 func (r *ResourceMaterializationSet) DoCreate(ctx context.Context, config *ml.MaterializationSet) (string, *ml.MaterializationSet, error) {
 	// The endpoint takes an idempotency token, and a repeated request carrying one already used
 	// returns the operation the first request with the same idempotency token created. Minted here
-	// so the token the server sees is the one this call chose.
-	operation, err := r.client.FeatureEngineering.CreateMaterializationSet(ctx, ml.CreateMaterializationSetRequest{
+	// so the token the server sees is the one this call chose, and once, so that a repeat after a
+	// lost response gets the set the first request created.
+	req := ml.CreateMaterializationSetRequest{
 		MaterializationSet: withLowercaseFeatureNames(*config),
 		RequestId:          uuid.New().String(),
 		ForceSendFields:    nil,
+	}
+	operation, err := repeatTokenCreate(ctx, func(ctx context.Context) (ml.CreateMaterializationSetOperationInterface, error) {
+		return r.client.FeatureEngineering.CreateMaterializationSet(ctx, req)
 	})
 	if err != nil {
 		return "", nil, err
