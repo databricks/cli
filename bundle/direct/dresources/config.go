@@ -155,8 +155,10 @@ type ResourceLifecycleConfig struct {
 	// It also counts as a stable output (StableOutputFields) without being listed there.
 	InternalIDField string `yaml:"internal_id_field,omitempty"`
 
-	// NameField: the state field holding the resource's ID, a name the bundle chooses and the API
-	// keeps unique (an app's name). When a create is rejected because the name is taken, the
+	// NameField: the state field holding the resource's name, which the bundle chooses and the API
+	// keeps unique (an app's name). The name is the ID, or with parent_id_fields composes it, as a
+	// schema's catalog_name.name does through IDFromState. It must be the one field in
+	// provided_id_fields or updatable_id_fields. When a create is rejected because the name is taken, the
 	// framework reads the resource there, and if its Status says it is being deleted, waits for it
 	// to be gone and creates it again. A create that fails uncertainly is recovered by reading the
 	// resource there too (see CreateTimeField).
