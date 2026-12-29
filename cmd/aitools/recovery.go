@@ -460,10 +460,10 @@ func skillsAgentRerun(inv installInvocation, it agentPlanItem) installInvocation
 // plugin agent that could not be set up. The skill files alternative starts
 // with removing the plugin when the agent already has one, since --skills-only
 // skips such an agent.
-func pluginFailureText(ctx context.Context, inv installInvocation, it agentPlanItem, err error) (reason, recovery string) {
+func pluginFailureText(ctx context.Context, deps installer.Deps, inv installInvocation, it agentPlanItem, err error) (reason, recovery string) {
 	a := it.agent
 	skillFiles := skillsOnlyCommand(inv, it)
-	if pluginAlreadyInstalledFn(ctx, a, inv.scope) {
+	if deps.PluginInstalled(ctx, a, inv.scope) {
 		skillFiles = pluginRemovalStep(ctx, a, inv.scope) + ", then run: " + skillFiles
 	}
 	blocked, ok := errors.AsType[*installer.BlockedError](err)

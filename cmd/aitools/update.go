@@ -146,6 +146,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	installed := agents.DetectInstalled(ctx)
 	src := &installer.GitHubManifestSource{}
 	skillNames := splitAndTrim(f.skills)
+	deps := updateDeps()
 
 	// A failed or skipped plugin update, or a check whose manifest could
 	// not be fetched, is only a warning, unless every attempt failed and
@@ -188,7 +189,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		var rel installer.Release
 		var refErr error
 		if !f.keepModified {
-			rel, refErr = updateResolveReleaseFn(ctx, scope)
+			rel, refErr = deps.ResolveRelease(ctx, scope)
 		}
 		ref := rel.Ref
 		if rel.LookupErr != nil {
@@ -212,7 +213,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		// copies instead.
 		var migrationCandidates []pluginMigrationCandidate
 		if !f.keepModified {
-			migrationCandidates, err = pluginMigrationCandidatesForScope(ctx, scope, state)
+			migrationCandidates, err = pluginMigrationCandidatesForScope(ctx, deps, scope, state)
 			if err != nil {
 				return err
 			}
@@ -231,7 +232,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		// Update plugin agents through their own CLI (check mode and
 		// auto-install skip this).
 		if !f.check && !f.keepModified && refErr == nil {
-			pluginUpdates, err := updatePluginsFn(ctx, scope, ref)
+			pluginUpdates, err := deps.UpdatePlugins(ctx, scope, ref)
 			if err != nil {
 				return err
 			}
@@ -247,7 +248,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", pu.Agent, versionToken(pu.Version)))
 			}
 
-			migrated, err := migrateLegacyRawSkillsToPlugins(ctx, scope, ref, migrationCandidates)
+			migrated, err := migrateLegacyRawSkillsToPlugins(ctx, deps, scope, ref, migrationCandidates)
 			if err != nil {
 				return err
 			}
@@ -298,7 +299,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			// agent that has the plugin, and records no plugin for it (see
 			// planTools), so an update leaves such an agent out too, unless
 			// the agent already has skill files of ours.
-			fileAgents, keptPlugins, err := excludeUnrecordedPluginAgents(ctx, scope, fileAgents, state)
+			fileAgents, keptPlugins, err := excludeUnrecordedPluginAgents(ctx, deps, scope, fileAgents, state)
 			if err != nil {
 				return err
 			}
@@ -308,7 +309,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			// them, as it does not migrate them either.
 			if !f.check && !f.keepModified {
 				for _, a := range manifestPlugins {
-					if err := updateCleanupLegacyFn(ctx, a, scope); err != nil {
+					if err := deps.CleanupLegacy(ctx, a, scope); err != nil {
 						log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", a.DisplayName, err)
 					}
 				}
@@ -325,7 +326,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				continue
 			}
 
-			result, err := updateSkillsFn(ctx, src, fileAgents, opts)
+			result, err := deps.UpdateSkills(ctx, src, fileAgents, opts)
 			// A check that reported a plugin installed outside aitools in
 			// this scope has something installed to report.
 			if len(scopeExternal) > 0 && errors.Is(err, installer.ErrNothingInstalled) {
@@ -364,7 +365,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	return nil
 }
 
-func pluginMigrationCandidatesForScope(ctx context.Context, scope string, state *installer.InstallState) ([]pluginMigrationCandidate, error) {
+func pluginMigrationCandidatesForScope(ctx context.Context, deps installer.Deps, scope string, state *installer.InstallState) ([]pluginMigrationCandidate, error) {
 	var candidates []pluginMigrationCandidate
 	for _, agent := range agents.Registry {
 		if agent.Plugin == nil {
@@ -390,7 +391,7 @@ func pluginMigrationCandidatesForScope(ctx context.Context, scope string, state 
 		if !agent.HasBinary(ctx) {
 			continue
 		}
-		hasRawSkills, err := hasManagedRawSkillsForAgentFn(ctx, agent, scope)
+		hasRawSkills, err := deps.HasManagedRawSkills(ctx, agent, scope)
 		if err != nil {
 			return nil, err
 		}
@@ -408,7 +409,7 @@ func printPluginMigrationCheckResults(ctx context.Context, candidates []pluginMi
 	}
 }
 
-func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, candidates []pluginMigrationCandidate) (bool, error) {
+func migrateLegacyRawSkillsToPlugins(ctx context.Context, deps installer.Deps, scope, ref string, candidates []pluginMigrationCandidate) (bool, error) {
 	if len(candidates) == 0 {
 		return false, nil
 	}
@@ -418,7 +419,7 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, can
 	for _, candidate := range candidates {
 		agent := candidate.agent
 		cmdio.LogString(ctx, fmt.Sprintf("Installing databricks plugin for %s...", agent.DisplayName))
-		rec, err := updateInstallPluginForAgentFn(ctx, agent, candidate.nativeScope, ref)
+		rec, err := deps.InstallPlugin(ctx, agent, candidate.nativeScope, ref)
 		if err != nil {
 			cmdio.LogString(ctx, cmdio.Yellow(ctx, fmt.Sprintf("Skipped %s: %v", agent.DisplayName, err)))
 			continue
@@ -429,11 +430,11 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, can
 	if len(records) == 0 {
 		return false, nil
 	}
-	if err := updateRecordPluginInstallsFn(ctx, scope, records, ref); err != nil {
+	if err := deps.RecordPlugins(ctx, scope, records, ref); err != nil {
 		return false, err
 	}
 	for _, result := range migrated {
-		if err := updateCleanupLegacyFn(ctx, result.agent, scope); err != nil {
+		if err := deps.CleanupLegacy(ctx, result.agent, scope); err != nil {
 			log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", result.agent.DisplayName, err)
 		}
 		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", result.agent.DisplayName, versionToken(result.record.Version)))
@@ -582,12 +583,12 @@ func excludePluginAgents(ctx context.Context, scope string, installed []*agents.
 // of ours keeps them up to date, and so does an agent the user put on raw
 // skills (install --skills-only), even when an edited skill means none of its
 // skill files count as ours. kept lists the agents split off.
-func excludeUnrecordedPluginAgents(ctx context.Context, scope string, fileAgents []*agents.Agent, state *installer.InstallState) (rest, kept []*agents.Agent, err error) {
+func excludeUnrecordedPluginAgents(ctx context.Context, deps installer.Deps, scope string, fileAgents []*agents.Agent, state *installer.InstallState) (rest, kept []*agents.Agent, err error) {
 	rest = make([]*agents.Agent, 0, len(fileAgents))
 	for _, a := range fileAgents {
 		skillsOnly := state != nil && slices.Contains(state.SkillsOnlyAgents, a.Name)
-		if a.Plugin != nil && !skillsOnly && pluginAlreadyInstalledFn(ctx, a, scope) {
-			hasRawSkills, err := hasManagedRawSkillsForAgentFn(ctx, a, scope)
+		if a.Plugin != nil && !skillsOnly && deps.PluginInstalled(ctx, a, scope) {
+			hasRawSkills, err := deps.HasManagedRawSkills(ctx, a, scope)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -610,4 +611,15 @@ func hasKnownPluginRecord(state *installer.InstallState) bool {
 		}
 	}
 	return false
+}
+
+// updateDeps returns the operations of an update: those of installDeps, with
+// the plugin install, plugin record, and legacy cleanup through update's own
+// seams.
+func updateDeps() installer.Deps {
+	deps := installDeps()
+	deps.InstallPlugin = updateInstallPluginForAgentFn
+	deps.RecordPlugins = updateRecordPluginInstallsFn
+	deps.CleanupLegacy = updateCleanupLegacyFn
+	return deps
 }
