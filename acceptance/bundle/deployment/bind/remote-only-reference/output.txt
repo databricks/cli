@@ -7,7 +7,7 @@
 Successfully bound cluster with an id '[CLUSTER_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq .state | keys .databricks/bundle/default/resources.json
+>>> jq '.state | keys' .databricks/bundle/default/resources.json
 [
   "resources.clusters.c"
 ]

@@ -9,7 +9,7 @@
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq {serial, lineage_left_behind: (.lineage == "left-behind"), keys: (.state | keys)} .databricks/bundle/default/resources.json
+>>> jq '{serial, lineage_left_behind: (.lineage == "left-behind"), keys: (.state | keys)}' .databricks/bundle/default/resources.json
 {
   "serial": 1,
   "lineage_left_behind": false,

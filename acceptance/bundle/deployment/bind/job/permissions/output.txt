@@ -10,7 +10,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 === The state records the job, and its permissions are left to the next deploy
 
->>> jq .state | keys .databricks/bundle/default/resources.json
+>>> jq '.state | keys' .databricks/bundle/default/resources.json
 [
   "resources.jobs.foo"
 ]
