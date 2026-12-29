@@ -10,9 +10,11 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/zip-missing-direct
 Error: no such directory: /Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files
 
 
-=== That directory exists
+=== That directory exists and holds nothing of the archive
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files" | jq '{object_type}'
 {
   "object_type": "DIRECTORY"
 }
+
+>>> list "/Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files"

@@ -9,6 +9,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+list() {
+  MSYS_NO_PATHCONV=1 $CLI workspace list -o json "$1" | jq -r 'sort_by(.path)[] | "\(.object_type) \(.path | sub(".*/files"; ""))"'
+}
+
 # Built here and not committed because the archive is binary.
 python3 -c "
 import sys, zipfile
@@ -20,5 +24,7 @@ trace ziplist.py fixtures.zip
 title "Deploy fails and reports the bundle's file path as a missing directory"
 trace musterr $CLI bundle deploy
 
-title "That directory exists"
+title "That directory exists and holds nothing of the archive"
 trace MSYS_NO_PATHCONV=1 $CLI workspace get-status "$remote" | jq '{object_type}'
+# Empty: neither cases/ nor fixtures.zip was created.
+trace list "$remote"
