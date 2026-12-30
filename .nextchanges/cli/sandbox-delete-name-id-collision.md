@@ -1,0 +1,1 @@
+* `databricks sandbox delete <name>` now refuses when the local cache knows `<name>` only as a sandbox's name and another sandbox has that ID, instead of deleting the named one; once `sandbox list` has cached both, `<name>` deletes the sandbox with that ID, as before. ([#9579](https://github.com/databricks/cli/pull/9579))

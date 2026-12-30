@@ -1,0 +1,116 @@
+
+>>> [CLI] bundle deploy
+Bundle "select-predeploy-checks" path: /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default/files...
+Created dashboards.edited
+Created jobs.consumer
+Created jobs.other
+Created jobs.producer
+Created jobs.running
+Created jobs.uses_dashboard
+Created schemas.notes
+Files: 3 uploaded, 0 deleted
+Resources: 7 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A remote edit of the dashboard does not block a deploy of another job
+
+>>> [CLI] bundle plan --select jobs.other
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 6 not selected
+
+>>> [CLI] bundle deploy --select jobs.other
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 6 not selected
+
+=== It blocks a deploy that selects the dashboard, or a job that refers to it
+
+>>> musterr [CLI] bundle deploy --select dashboards.edited
+Error: dashboard "edited" has been modified remotely
+  at resources.dashboards.edited
+  in databricks.yml:31:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> musterr [CLI] bundle deploy --select jobs.uses_dashboard
+Error: dashboard "edited" has been modified remotely
+  at resources.dashboards.edited
+  in databricks.yml:31:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+=== Dropping a reference to a job does not make the selection check every resource
+
+>>> update_file.py databricks.yml '${resources.jobs.other.name}' 'other'
+
+>>> [CLI] bundle deploy --select schemas.notes
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 6 not selected
+
+=== Deleting a job something still refers to fails in planning, not on the unrelated dashboard
+
+>>> musterr [CLI] bundle deploy --select jobs.producer
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default/files...
+Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
+
+Files: 1 uploaded, 0 deleted
+
+=== A running job blocks every deploy: the files and artifacts it runs from are uploaded with any selection
+
+>>> musterr [CLI] bundle deploy --select jobs.other
+Error: job [RUNNING_ID] is running
+
+
+=== And a deploy of the whole bundle, with --force past the dashboard
+
+>>> musterr [CLI] bundle deploy
+Error: dashboard "edited" has been modified remotely
+  at resources.dashboards.edited
+  in databricks.yml:31:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> musterr [CLI] bundle deploy --force
+Error: job [RUNNING_ID] is running
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.edited
+  delete resources.jobs.consumer
+  delete resources.jobs.other
+  delete resources.jobs.producer
+  delete resources.jobs.running
+  delete resources.jobs.uses_dashboard
+  delete resources.schemas.notes
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.notes
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default
+
+Destroy: 7 deleted

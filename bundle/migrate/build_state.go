@@ -454,14 +454,6 @@ func reconcileIDFields(ctx context.Context, adapter *dresources.Adapter, group, 
 				return fmt.Errorf("id field %q: expected string values, got config %T and deployed %T", rule.Field.String(), configVal, deployedVal)
 			}
 
-			// References are extracted by state field name, so one in a renamed field (a secret
-			// scope's name) is never resolved: it stays a literal template here, and the plan
-			// compares that same literal, so there is no config value to reconcile. Other fields
-			// had their references resolved above, and a resolved value may contain "${".
-			if renamed && dynvar.ContainsVariableReference(configStr) {
-				continue
-			}
-
 			// UC identifier names are case-insensitive and UC strips trailing slashes from
 			// storage paths, so a config value that differs from the deployed one only by that
 			// normalization is not a real change: keep the config value (it converges).

@@ -44,6 +44,8 @@ func (f *fakeVariant) ExecCLI(binary string, env []string, args ...string) (stri
 // WithT returns the same fake, so that calls through the copy land in calls.
 func (f *fakeVariant) WithT(t *testing.T) invariant.Variant { return f }
 
+func (f *fakeVariant) WithoutDeadline() invariant.Variant { return f }
+
 func (f *fakeVariant) ReplayTFState(requestsFile, tfstateFile string) {
 	f.calls = append(f.calls, "replay")
 }

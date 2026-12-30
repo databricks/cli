@@ -1,5 +1,5 @@
 
-=== Plan: b and e still have a reference to resolve
+=== Plan: b and e have no reference left to resolve, f only a.id
 
 >>> plan_filter.py resources.jobs.b < plan.json
 {
@@ -24,9 +24,6 @@
       "queue": {
         "enabled": true
       }
-    },
-    "vars": {
-      "description": "like a: run with ${param}"
     }
   }
 }
@@ -54,24 +51,58 @@
       "queue": {
         "enabled": true
       }
-    },
-    "vars": {
-      "description": "like d: run with ${resources.jobs.d.id}"
     }
   }
 }
 
-=== Deploy fails for b
+>>> plan_filter.py resources.jobs.f < plan.json
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.a",
+      "label": "${resources.jobs.a.description}"
+    },
+    {
+      "node": "resources.jobs.a",
+      "label": "${resources.jobs.a.id}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
+      },
+      "description": "like a: run with ${param}, a is ${resources.jobs.a.id}",
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "job f",
+      "queue": {
+        "enabled": true
+      }
+    },
+    "vars": {
+      "description": "like a: run with $${param}, a is ${resources.jobs.a.id}"
+    }
+  }
+}
+
+=== Deploy creates all jobs
 Created jobs.a
+Created jobs.b
 Created jobs.c
 Created jobs.d
 Created jobs.e
-Error: cannot create resources.jobs.b: cannot resolve "${param}": internal error: param: missing entry in the plan
+Created jobs.f
 
-=== Jobs created: e gets d's ID instead of the literal
+=== Jobs created: b, e and f keep the literal
 
 >>> print_requests.py //jobs/create --nostamp | jq -s -c 'map({name: .body.name, description: .body.description}) | sort_by(.name)[]'
 {"name":"job a","description":"run with ${param}"}
+{"name":"job b","description":"like a: run with ${param}"}
 {"name":"job c","description":"run with ${param}"}
 {"name":"job d","description":"run with ${resources.jobs.d.id}"}
-{"name":"job e","description":"like d: run with [D_ID]"}
+{"name":"job e","description":"like d: run with ${resources.jobs.d.id}"}
+{"name":"job f","description":"like a: run with ${param}, a is [A_ID]"}

@@ -1,0 +1,9 @@
+title "Bind a cluster that matches the config and is autoscaling right now"
+trace $CLI bundle deployment bind my_cluster 1126-000000-resizing --auto-approve
+
+title "Plan reports lifecycle.started as not set"
+trace $CLI bundle plan
+
+title "Deploy tries to start the cluster and fails"
+trace musterr $CLI bundle deploy
+trace print_requests.py //clusters

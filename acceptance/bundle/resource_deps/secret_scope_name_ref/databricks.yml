@@ -14,3 +14,19 @@ resources:
     scope:
       # The config field is "name" but the state field is "scope".
       name: ${resources.jobs.foo.name}-scope
+      # The ACLs take the scope name from ${resources.secret_scopes.scope.name}.
+      permissions:
+        - level: READ
+          group_name: users
+
+    # The job id is known only once deploy has created jobs.foo.
+    by_id:
+      name: scope-${resources.jobs.foo.id}
+
+    keyvault:
+      name: keyvault-scope
+      backend_type: AZURE_KEYVAULT
+      keyvault_metadata:
+        # The state field is backend_azure_keyvault.dns_name.
+        dns_name: https://${resources.jobs.foo.name}.vault.azure.net/
+        resource_id: my-vault-id

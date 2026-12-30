@@ -2,9 +2,10 @@
 === Workspace command
 
 >>> DATABRICKS_LITESWAP_TARGET=dms [CLI] clusters list
-ID    Name                State
-4321  some-test-cluster   
-9876  some-other-cluster  
+ID                    Name                  State
+4321                  some-test-cluster     
+9876                  some-other-cluster    
+[TEST_DEFAULT_CLUSTER_ID]  DEFAULT Test Cluster  RUNNING
 
 >>> print_requests.py --get //clusters/list
 {
@@ -60,9 +61,10 @@ Validation OK!
 === No header when unset
 
 >>> [CLI] clusters list
-ID    Name                State
-4321  some-test-cluster   
-9876  some-other-cluster  
+ID                    Name                  State
+4321                  some-test-cluster     
+9876                  some-other-cluster    
+[TEST_DEFAULT_CLUSTER_ID]  DEFAULT Test Cluster  RUNNING
 
 >>> print_requests.py --get //clusters/list | contains.py "!X-Databricks-Traffic-Id"
 {
