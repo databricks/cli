@@ -12,10 +12,17 @@
 >>> musterr [CLI] bundle deploy
 Bundle "vs-endpoint-504-other-identity-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-other-identity-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-other-identity-[UNIQUE_NAME]/default/files...
-Created vector_search_endpoints.my_endpoint
+Error: cannot create resources.vector_search_endpoints.my_endpoint: vs-endpoint-[UNIQUE_NAME] exists but was created by [TEST_SP_APPLICATION_ID], not by the deploying identity [USERNAME]: Fault injected by test. (504 TEMPORARILY_UNAVAILABLE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/vector-search/endpoints
+HTTP Status: 504 Gateway Timeout
+API error_code: TEMPORARILY_UNAVAILABLE
+API message: Fault injected by test.
+
 Files: 0 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
-Unexpected success
-
-Exit code: 1
+>>> print_requests.py --get --summary //vector-search/endpoints
+POST /api/2.0/vector-search/endpoints
+POST /api/2.0/vector-search/endpoints
+GET /api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]

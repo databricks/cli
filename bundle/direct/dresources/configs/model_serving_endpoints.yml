@@ -1,6 +1,7 @@
 # A create that fails uncertainly may have created the endpoint: the framework finds it by name.
 name_field: name
 create_time_field: endpoint_details.creation_timestamp
+creator_field: endpoint_details.creator
 
 settle_timeout: 35m
 
