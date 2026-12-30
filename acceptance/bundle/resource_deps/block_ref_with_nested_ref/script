@@ -10,9 +10,15 @@ trace $CLI bundle validate
 trace $CLI bundle deploy
 replace_ids.py
 
-title "a gets the ID of upstream, b gets the text of the reference"
-trace $CLI jobs get $(read_id.py a) | jq '.settings.tasks[0].condition_task'
-trace $CLI jobs get $(read_id.py b) | jq '.settings.tasks[0].condition_task'
+title "a gets the ID of upstream, b gets the text of the reference in condition_task"
+trace $CLI jobs get $(read_id.py a) | job_fields
+trace $CLI jobs get $(read_id.py b) | job_fields
 
 title "The next plan of the unchanged bundle updates b"
 trace $CLI bundle plan
+
+title "Deploy from a saved plan into a fresh deployment: the plan holds the text of the reference in b's tags, which the Jobs API rejects"
+trace $CLI bundle destroy --auto-approve > LOG.destroy 2>&1
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.jobs.b < plan.json | gron.py | grep new_state.value.tags
+trace musterr $CLI bundle deploy --plan plan.json

@@ -1,5 +1,5 @@
-Badness = "A reference to a block of another resource (condition_task: ${resources.jobs.a.tasks[0].condition_task}) copies the block before the references inside it are resolved: deploy sends b the literal text '${resources.jobs.upstream.id}', and the next plan of the unchanged bundle updates b. b should get the ID of upstream, as a does."
+Badness = "A reference to a block of another resource copies the block before the references inside it are resolved: deploy sends b the literal text '${resources.jobs.upstream.id}' in condition_task.left (condition_task: ${resources.jobs.a.tasks[0].condition_task}), and the next plan of the unchanged bundle updates b. With bundle deploy --plan, b's tags (tags: ${resources.jobs.a.tags}) get the text too and the Jobs API rejects b. b should get the ID of upstream, as a does. (https://github.com/databricks/cli/issues/9593, OSS-807)"
 Cloud = true
 RecordRequests = false
 
-Ignore = ["databricks.yml"]
+Ignore = ["databricks.yml", "plan.json"]
