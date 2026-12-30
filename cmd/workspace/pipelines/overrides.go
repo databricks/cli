@@ -65,6 +65,24 @@ func init() {
 			// if we initialize it again, CLI crashes
 			opts := pipelinesCli.StopCommandOpts{SkipInitContext: true}
 
+			// The flags are those of the API command; with a KEY they mean the same.
+			noWait, err := cmd.Flags().GetBool("no-wait")
+			if err != nil {
+				return err
+			}
+			opts.NoWait = noWait
+			// The API command's default timeout is not applied, to keep the runner's own limit.
+			if cmd.Flags().Changed("timeout") {
+				timeout, err := cmd.Flags().GetDuration("timeout")
+				if err != nil {
+					return err
+				}
+				if timeout <= 0 {
+					return errors.New("--timeout must be positive")
+				}
+				opts.Timeout = timeout
+			}
+
 			return pipelinesCli.StopCommand(opts).RunE(cmd, args)
 		}
 

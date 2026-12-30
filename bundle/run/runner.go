@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
@@ -33,10 +34,20 @@ type Runner interface {
 	Restart(ctx context.Context, opts *Options) (output.RunOutput, error)
 
 	// Cancel the underlying workflow.
-	Cancel(ctx context.Context) error
+	Cancel(ctx context.Context, opts CancelOptions) error
 
 	// Runners support parsing and completion of additional positional arguments.
 	argsHandler
+}
+
+// CancelOptions configures [Runner.Cancel].
+type CancelOptions struct {
+	// NoWait returns once the cancel request is accepted, without waiting for the workload to stop.
+	NoWait bool
+
+	// Timeout replaces the runner's own limit on the wait for pipelines and apps when positive.
+	// Jobs keep their limit of 24 hours.
+	Timeout time.Duration
 }
 
 // IsRunnable returns a filter that only allows runnable resources.

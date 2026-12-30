@@ -305,7 +305,7 @@ func (r *jobRunner) convertPythonParams(opts *Options) error {
 	return nil
 }
 
-func (r *jobRunner) Cancel(ctx context.Context) error {
+func (r *jobRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 	w := r.bundle.WorkspaceClient(ctx)
 	jobID, err := strconv.ParseInt(r.job.ID, 10, 64)
 	if err != nil {
@@ -331,7 +331,7 @@ func (r *jobRunner) Cancel(ctx context.Context) error {
 			wait, err := w.Jobs.CancelRun(errCtx, jobs.CancelRun{
 				RunId: runId,
 			})
-			if err != nil {
+			if err != nil || opts.NoWait {
 				return err
 			}
 			// Waits for the Terminated or Skipped state
@@ -364,7 +364,7 @@ func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutpu
 
 	sp := cmdio.NewSpinner(ctx)
 	sp.Update("Canceling all active job runs")
-	err = r.Cancel(ctx)
+	err = r.Cancel(ctx, CancelOptions{})
 	sp.Close()
 	if err != nil {
 		return nil, err

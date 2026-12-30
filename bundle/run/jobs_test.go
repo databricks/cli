@@ -98,7 +98,46 @@ func TestJobRunnerCancel(t *testing.T) {
 		RunId: 2,
 	}).Return(mockWait, nil)
 
-	err := runner.Cancel(t.Context())
+	err := runner.Cancel(t.Context(), CancelOptions{})
+	require.NoError(t, err)
+}
+
+func TestJobRunnerCancelNoWait(t *testing.T) {
+	job := &resources.Job{
+		ID: "123",
+	}
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{
+					"test_job": job,
+				},
+			},
+		},
+	}
+
+	runner := jobRunner{key: "test", bundle: b, job: job}
+
+	m := mocks.NewMockWorkspaceClient(t)
+	b.SetWorkpaceClient(m.WorkspaceClient)
+
+	jobApi := m.GetMockJobsAPI()
+	jobApi.EXPECT().ListRunsAll(mock.Anything, jobs.ListRunsRequest{
+		ActiveOnly: true,
+		JobId:      123,
+	}).Return([]jobs.BaseRun{{RunId: 1}}, nil)
+
+	mockWait := &jobs.WaitGetRunJobTerminatedOrSkipped[struct{}]{
+		Poll: func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
+			t.Fatal("Cancel with NoWait must not wait for the run to end")
+			return nil, nil
+		},
+	}
+	jobApi.EXPECT().CancelRun(mock.Anything, jobs.CancelRun{
+		RunId: 1,
+	}).Return(mockWait, nil)
+
+	err := runner.Cancel(t.Context(), CancelOptions{NoWait: true})
 	require.NoError(t, err)
 }
 
@@ -129,7 +168,7 @@ func TestJobRunnerCancelWithNoActiveRuns(t *testing.T) {
 
 	jobApi.AssertNotCalled(t, "CancelRun")
 
-	err := runner.Cancel(t.Context())
+	err := runner.Cancel(t.Context(), CancelOptions{})
 	require.NoError(t, err)
 }
 

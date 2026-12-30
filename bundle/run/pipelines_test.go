@@ -47,7 +47,7 @@ func TestPipelineRunnerCancel(t *testing.T) {
 		PipelineId: "123",
 	}).Return(mockWait, nil)
 
-	err := runner.Cancel(t.Context())
+	err := runner.Cancel(t.Context(), CancelOptions{})
 	require.NoError(t, err)
 }
 

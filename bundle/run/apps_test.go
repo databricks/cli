@@ -268,7 +268,7 @@ func TestStopApp(t *testing.T) {
 		app:    b.Config.Resources.Apps["my_app"],
 	}
 
-	err := r.Cancel(ctx)
+	err := r.Cancel(ctx, CancelOptions{})
 	require.NoError(t, err)
 }
 

@@ -208,7 +208,7 @@ func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, p
 	}
 }
 
-func (r *pipelineRunner) Cancel(ctx context.Context) error {
+func (r *pipelineRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 	w := r.bundle.WorkspaceClient(ctx)
 	wait, err := w.Pipelines.Stop(ctx, pipelines.StopRequest{
 		PipelineId: r.pipeline.ID,
@@ -216,9 +216,16 @@ func (r *pipelineRunner) Cancel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if opts.NoWait {
+		return nil
+	}
 
 	// Waits for the Idle state of the pipeline
-	_, err = wait.GetWithTimeout(jobRunTimeout)
+	timeout := jobRunTimeout
+	if opts.Timeout > 0 {
+		timeout = opts.Timeout
+	}
+	_, err = wait.GetWithTimeout(timeout)
 	return err
 }
 
@@ -237,7 +244,7 @@ func (r *pipelineRunner) Restart(ctx context.Context, opts *Options) (output.Run
 
 	sp := cmdio.NewSpinner(ctx)
 	sp.Update("Canceling the active pipeline update")
-	err := r.Cancel(ctx)
+	err := r.Cancel(ctx, CancelOptions{})
 	sp.Close()
 	if err != nil {
 		return nil, err
