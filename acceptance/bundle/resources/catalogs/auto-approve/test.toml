@@ -1,4 +1,4 @@
-Badness = "Removing the catalog while the schema still references ${resources.catalogs.bar.name} fails planning only after the files were already uploaded. Because of that reference, the --auto-approve prompt this test is meant to cover is never reached."
+Badness = "The approval prompt lists only resources.schemas.foo, not the catalog that the same deploy deletes: catalogs are not in the deploy approval list (bundle/phases/approval.go), so the prompt does not warn about the catalog and its data."
 
 Cloud = true
 RecordRequests = false
@@ -7,5 +7,6 @@ Ignore = [
     ".databricks",
     "databricks.yml",
     "catalog.yml",
+    "schema.yml",
     "test-file-*.txt",
 ]

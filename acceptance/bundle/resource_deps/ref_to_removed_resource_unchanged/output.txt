@@ -11,13 +11,15 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> musterr [CLI] bundle plan
 Error: cannot plan resources.experiments.exp: ${resources.jobs.bar.id} refers to resources.jobs.bar, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.experiments.exp too, or add resources.jobs.bar back to the configuration
+  at resources.experiments.exp.tags[0].value
+  in databricks.yml:12:18
 
 
 >>> musterr [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: cannot plan resources.experiments.exp: ${resources.jobs.bar.id} refers to resources.jobs.bar, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.experiments.exp too, or add resources.jobs.bar back to the configuration
+  at resources.experiments.exp.tags[0].value
+  in databricks.yml:12:18
 
-Files: 2 uploaded, 0 deleted
 
 === bar was not deleted
 
@@ -25,6 +27,14 @@ Files: 2 uploaded, 0 deleted
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Destroy works while exp still references the removed bar
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.experiments.exp: ${resources.jobs.bar.id} refers to resources.jobs.bar, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.experiments.exp too, or add resources.jobs.bar back to the configuration
+  at resources.experiments.exp.tags[0].value
+  in databricks.yml:12:18
+
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
