@@ -49,7 +49,7 @@ over the resources it adds. A step whose port would grow the code is discussed f
 | `default…` | when the field is not set | named by the comment after its result |
 | `rewrite…` | when the field is present | named by the comment after its result |
 | `set…` | always | named by the comment after its result |
-| `check…` | when the field is present | (writes nothing; its field is its first parameter's) |
+| `check…` | when the field is present | (writes nothing; its field is its first parameter's, unless that is a whole map) |
 
 A field is present when it is set: not the zero value of its type. A parameter
 `hasX bool` (next to a parameter `x`) or `// presence(<path>)` is whether a field is present; on a
@@ -60,6 +60,10 @@ into a `*T` field.
 A rule's second result is `present bool` (false leaves the field unset), `diags diag.Diagnostics`,
 or `sources [][]int` (a rebuilt list: the old element each new one came from, so that elements keep
 their locations).
+
+A check reads a whole map (`resources.clusters`) as an argument, for lookups across the entries of a
+resource type: a reference to another resource, or a name several resources define. It runs once in the
+stage its inputs allow, not once per entry, and it is not gated on the map being set.
 
 A function that a rule names as a parameter is computed once for the rules that need it: an
 effect if it returns an error (I/O, started only if a rule that needs it runs, in parallel with the

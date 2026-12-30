@@ -101,7 +101,11 @@ func generate(dir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &generator{schema: newSchema(), imports: map[string]string{}, named: map[string]*rule{}, used: map[string]bool{}, keyFuncs: map[string]string{}}
+	s := newSchema()
+	g := &generator{schema: s, imports: map[string]string{}, named: map[string]*rule{}, used: map[string]bool{}, keyFuncs: map[string]string{}}
+	for _, r := range rules {
+		r.wholeMapArgument(s)
+	}
 	for _, r := range rules {
 		if r.kind == kindLet || r.kind == kindEffect {
 			// A parameter that names both a function and a field would read either.
@@ -210,6 +214,21 @@ func generate(dir string) ([]byte, error) {
 	}
 	out.Write(body.Bytes())
 	return format.Source(out.Bytes())
+}
+
+// wholeMapArgument makes the first parameter of a check that names a whole map (resources.jobs, with
+// no wildcard) an argument, as the others are: the check's field is then not the map, which would
+// run it only when the map is set, and the check reads the map as it is, once per stage.
+func (r *rule) wholeMapArgument(s *schema) {
+	if r.kind != kindCheck || r.own == "" || r.ownStage != "" || len(r.targets) != 1 {
+		return
+	}
+	f, ok := s.byPath[r.targetText]
+	if !ok || hasWildcard(f) || f.typ.Kind() != reflect.Map {
+		return
+	}
+	r.args[r.own] = r.targetText
+	r.own, r.targets, r.targetText = "", nil, ""
 }
 
 // orderOf is the position of rule r: files in the order of their names, rules in their order in
