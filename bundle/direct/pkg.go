@@ -46,6 +46,10 @@ type DeploymentUnit struct {
 	// createNotWaited is set by Create when MaxWait skipped or cut short a wait of the create.
 	createNotWaited bool
 	recreateDeleted bool
+	// nameFreed is set when this unit waited for the resource that held its name to be gone just
+	// before the create: the old one of a recreate, or one the plan found being deleted. The backend
+	// can hold the name for a moment after (see waitNameReleased).
+	nameFreed bool
 }
 
 // DeploymentBundle holds everything needed to deploy a bundle

@@ -1,0 +1,15 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "Changing volume_type recreates the volume. The backend still holds the name for a moment after the delete, so the first create is rejected, and the create is repeated"
+trace update_file.py databricks.yml "volume_type: MANAGED" "volume_type: EXTERNAL
+      storage_location: s3://bucket/vol1"
+fault.py "POST /api/2.1/unity-catalog/volumes" 409 0 1 RESOURCE_ALREADY_EXISTS
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog

@@ -48,6 +48,7 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 			if err := d.waitDeleted(ctx, db.GetResourceID(d.ResourceKey)); err != nil {
 				return err
 			}
+			d.nameFreed = true
 		}
 		return d.Create(ctx, db, newState)
 	}
@@ -498,6 +499,7 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 		return fmt.Errorf("waiting after deleting id=%s: %w", oldID, err)
 	}
 	d.recreateDeleted = deleted
+	d.nameFreed = true
 
 	return d.Create(ctx, db, newState)
 }

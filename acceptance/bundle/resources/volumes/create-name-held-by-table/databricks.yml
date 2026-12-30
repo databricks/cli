@@ -1,5 +1,5 @@
 bundle:
-  name: volume-name-held-$UNIQUE_NAME
+  name: volume-name-held
 
 sync:
   paths: []
@@ -9,5 +9,5 @@ resources:
     vol1:
       catalog_name: main
       schema_name: default
-      name: vol-$UNIQUE_NAME
+      name: vol
       volume_type: MANAGED
