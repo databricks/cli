@@ -36,7 +36,7 @@ func IsTimedOut(err error) bool {
 // Poll is the SDK's retries.Poll with its pauses on Sleep: it calls fn until fn succeeds or halts,
 // for up to timeout (0 is 20 minutes, a negative one is no limit).
 func Poll[T any](ctx context.Context, timeout time.Duration, fn func() (*T, *retries.Err)) (*T, error) {
-	return Run(ctx, timeout, continues, func(context.Context) (*T, error) {
+	return Run(ctx, timeout, Continues, func(context.Context) (*T, error) {
 		res, err := fn()
 		if err != nil {
 			return res, err
@@ -45,8 +45,9 @@ func Poll[T any](ctx context.Context, timeout time.Duration, fn func() (*T, *ret
 	})
 }
 
-// continues is the SDK retries.Poll's choice of what to retry: a *retries.Err that doesn't halt.
-func continues(err error) bool {
+// Continues is the SDK retries.Poll's choice of what to retry, for Run: a *retries.Err that
+// doesn't halt.
+func Continues(err error) bool {
 	if e, ok := errors.AsType[*retries.Err](err); ok {
 		return !e.Halt
 	}

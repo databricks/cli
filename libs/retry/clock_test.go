@@ -127,9 +127,10 @@ func TestPollHalts(t *testing.T) {
 
 func TestPollBackoffMatchesSDK(t *testing.T) {
 	for attempt, base := range map[int]time.Duration{1: time.Second, 3: 3 * time.Second, 10: 10 * time.Second, 25: 10 * time.Second} {
-		d := pollBackoff(attempt)
-		assert.GreaterOrEqual(t, d, base+50*time.Millisecond)
-		assert.LessOrEqual(t, d, base+750*time.Millisecond)
+		for _, d := range []time.Duration{pollBackoff(attempt), retries.RetryConfig{}.Backoff(attempt)} {
+			assert.GreaterOrEqual(t, d, base+50*time.Millisecond)
+			assert.LessOrEqual(t, d, base+750*time.Millisecond)
+		}
 	}
 }
 

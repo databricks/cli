@@ -135,6 +135,14 @@ func StartDeadline(ctx context.Context, d time.Duration) (context.Context, *Dead
 	return context.WithValue(ctx, budgetKey{}, b), &Deadline{end: time.Time{}, budget: b}
 }
 
+// Remaining is the time left until the limit, negative once it has passed.
+func (dl *Deadline) Remaining() time.Duration {
+	if dl.budget != nil {
+		return dl.budget.remaining()
+	}
+	return time.Until(dl.end)
+}
+
 // Passed reports whether the limit has passed.
 func (dl *Deadline) Passed() bool {
 	if dl.budget != nil {
@@ -176,6 +184,12 @@ func (b *budget) spend(d time.Duration) bool {
 		}
 	}
 	return b.expired
+}
+
+func (b *budget) remaining() time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.left
 }
 
 func (b *budget) isExpired() bool {

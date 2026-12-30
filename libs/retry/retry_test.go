@@ -1,11 +1,13 @@
 package retry
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -127,7 +130,9 @@ func TestWithDoesNotRetryWhenCheckFails(t *testing.T) {
 }
 
 func TestWithStopsOnContextCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(env.Set(t.Context(), IntervalMsVariable, "3600000"))
+	var logs bytes.Buffer
+	ctx := log.NewContext(t.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: log.LevelDebug})))
+	ctx, cancel := context.WithCancel(env.Set(ctx, IntervalMsVariable, "3600000"))
 	calls := 0
 	_, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
 		calls++
@@ -136,6 +141,7 @@ func TestWithStopsOnContextCancel(t *testing.T) {
 	})
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, 1, calls)
+	assert.NotContains(t, logs.String(), "retrying after")
 }
 
 func TestRetryMessage(t *testing.T) {
