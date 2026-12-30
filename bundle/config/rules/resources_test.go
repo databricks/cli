@@ -5,6 +5,8 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -74,6 +76,33 @@ func TestGitTaskSource(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.expect, gitTaskSource(tc.source, tc.written, tc.hasGitSource))
+		})
+	}
+}
+
+// A job is editable only in a development bundle deployed from a workspace with the experimental
+// YAML sync; the other jobs are locked.
+func TestSetJobEditMode(t *testing.T) {
+	const workspacePath = "/Workspace/Users/user@example.com/project"
+	for _, tc := range []struct {
+		name       string
+		runtime    bool
+		syncRoot   string
+		yamlSync   bool
+		mode       config.Mode
+		expectEdit jobs.JobEditMode
+	}{
+		{name: "development in a workspace", runtime: true, syncRoot: workspacePath, yamlSync: true, mode: config.Development, expectEdit: jobs.JobEditModeEditable},
+		{name: "production", runtime: true, syncRoot: workspacePath, yamlSync: true, mode: config.Production, expectEdit: jobs.JobEditModeUiLocked},
+		{name: "without the flag", runtime: true, syncRoot: workspacePath, mode: config.Development, expectEdit: jobs.JobEditModeUiLocked},
+		{name: "not in a workspace", syncRoot: "/some/local/path", yamlSync: true, mode: config.Development, expectEdit: jobs.JobEditModeUiLocked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := dbr.MockRuntime(t.Context(), dbr.Environment{IsDbr: tc.runtime, Version: "14.0"})
+			if tc.yamlSync {
+				ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC", "1")
+			}
+			assert.Equal(t, tc.expectEdit, setJobEditMode(ctx, tc.syncRoot, tc.mode))
 		})
 	}
 }

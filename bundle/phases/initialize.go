@@ -13,7 +13,6 @@ import (
 	"github.com/databricks/cli/bundle/config/mutator"
 	pythonmutator "github.com/databricks/cli/bundle/config/mutator/python"
 	"github.com/databricks/cli/bundle/config/validate"
-	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/trampoline"
 	"github.com/databricks/cli/libs/log"
@@ -92,7 +91,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		resourcemutator.WarnIgnoredBundlePermissions(),
 
 		// The rules of bundle/config/rules that read all resources, those of Python included: the
-		// checks of resource keys and of the fields the CLI sets itself.
+		// checks of resource keys and of the fields the CLI sets itself, and the rules marked
+		// //spec:final, which set the fields Python's models do not declare: the deployment metadata,
+		// the job's edit mode and format, and the task sources.
 		bundle.RulesStep("rules.Final", rules.Final),
 
 		// Reads (typed): resources.{catalogs,schemas,volumes}.*.{name,catalog_name,schema_name}
@@ -161,22 +162,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.apps.*.source_code_path, resources.apps.*.config (checks for duplicate source code paths and deprecated config sections)
 		// Validates app configurations by detecting duplicate source code paths and warning about deprecated config sections
 		apps.Validate(),
-
-		// Annotate resources with "deployment" metadata.
-		//
-		// We don't include this step into initializeResources because these mutators set fields that are
-		// not part of the bundle schema, and they are not meant to be specified or overridden by the user.
-		// For example, PythonMutator reports that "deployment" is not a valid field.
-		//
-		// Reads (typed): b.Config.Resources.Jobs (checks job configurations)
-		// Updates (typed): b.Config.Resources.Jobs[].JobSettings.{Deployment,EditMode,Format} (sets deployment metadata, locks UI editing, and sets format to multi-task)
-		// Annotates jobs with bundle deployment metadata and configures job settings for bundle deployments
-		metadata.AnnotateJobs(),
-
-		// Reads (typed): b.Config.Resources.Pipelines (checks pipeline configurations)
-		// Updates (typed): b.Config.Resources.Pipelines[].CreatePipeline.Deployment (sets deployment metadata for bundle deployments)
-		// Annotates pipelines with bundle deployment metadata
-		metadata.AnnotatePipelines(),
 
 		// Reads (typed): b.Config.Experimental.Scripts["post_init"] (checks if script is defined)
 		// Executes the post_init script hook defined in the bundle configuration

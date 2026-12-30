@@ -1810,16 +1810,6 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 	}
 
-	// check bundle.mode: checkProductionMode
-	if r.Bundle.Mode != "" {
-		if d := checkProductionMode(r.Bundle.Mode, b.Target, r.Workspace.CurrentUser, r.Resources); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "mode"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
 	// check resources.pipelines.*.development: deprecated
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
 		e0 := r.Resources.Pipelines[k0]
@@ -1936,6 +1926,52 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources.internal_immutable_snapshots: reject
 	if r.Resources.Snapshots != nil {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "internal_immutable_snapshots"), diag.Diagnostics{{Severity: diag.Error, Summary: "internal_immutable_snapshots must not be set in bundle configuration: the CLI sets it", Detail: ""}}))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// set resources.jobs.*.deployment: setJobDeployment
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.JobSettings.Deployment = setJobDeployment(r.Workspace.StatePath)
+	}
+
+	// set resources.pipelines.*.deployment: setPipelineDeployment
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.CreatePipeline.Deployment = setPipelineDeployment(r.Workspace.StatePath)
+	}
+
+	// set resources.jobs.*.edit_mode: setJobEditMode
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.JobSettings.EditMode = setJobEditMode(ctx, b.SyncRootPath, r.Bundle.Mode)
+	}
+
+	// set resources.jobs.*.format: setJobFormat
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.JobSettings.Format = setJobFormat()
+	}
+
+	// check bundle.mode: checkProductionMode
+	if r.Bundle.Mode != "" {
+		if d := checkProductionMode(r.Bundle.Mode, b.Target, r.Workspace.CurrentUser, r.Resources); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "mode"), d))
+		}
 	}
 	if diags.HasError() {
 		return diags

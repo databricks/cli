@@ -25,7 +25,7 @@ func (m *annotateDeployment) Name() string {
 
 func (m *annotateDeployment) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	for _, job := range b.Config.Resources.Jobs {
-		// Deployment is set by AnnotateJobs, which runs during initialize.
+		// Deployment is set by the rules of bundle/config/rules, which run during initialize.
 		job.Deployment.DeploymentId = m.deploymentID
 	}
 
