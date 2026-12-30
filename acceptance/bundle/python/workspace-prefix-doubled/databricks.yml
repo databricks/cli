@@ -19,6 +19,8 @@ resources:
       init_scripts:
         - workspace:
             destination: /Workspace${workspace.file_path}/init.sh
+        - workspace:
+            destination: /Workspace/${workspace.file_path}/init_slash.sh
     # mutators.py adds the same init script to this cluster.
     from_mutator:
       cluster_name: from_mutator

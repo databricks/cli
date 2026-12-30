@@ -22,3 +22,8 @@ resources:
     e:
       name: job e
       description: "like d: ${resources.jobs.d.description}"
+    f:
+      name: job f
+      # a.description resolves at plan time, a.id only at deploy once a is created:
+      # the literal must survive in between, also when read back from the saved plan.
+      description: "like a: ${resources.jobs.a.description}, a is ${resources.jobs.a.id}"

@@ -648,6 +648,12 @@ func (vr *variantRun) WithT(t *testing.T) invariant.Variant {
 	return &c
 }
 
+func (vr *variantRun) WithoutDeadline() invariant.Variant {
+	c := vr.WithT(vr.t).(*variantRun)
+	c.ctx = context.WithoutCancel(c.ctx)
+	return c
+}
+
 func (vr *variantRun) ExcludedBy(pairs ...string) string {
 	envSet := append(slices.Clone(vr.envset), pairs...)
 	if vr.runner.isCloud {

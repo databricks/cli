@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
@@ -292,7 +293,9 @@ func isPermissionOverlap(
 	permission resources.Permission,
 	resourcePermissions []resources.Permission,
 ) bool {
+	permission.UserName, permission.ServicePrincipalName = iamutil.NormalizePrincipal(permission.UserName, permission.ServicePrincipalName)
 	for _, rp := range resourcePermissions {
+		rp.UserName, rp.ServicePrincipalName = iamutil.NormalizePrincipal(rp.UserName, rp.ServicePrincipalName)
 		if rp.GroupName != "" && rp.GroupName == permission.GroupName {
 			return true
 		}

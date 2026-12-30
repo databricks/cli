@@ -195,6 +195,21 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    (often: an error, not a silent fallback). A marker or feature flag the
    code reads to decide whether to act is a stored value too: list who
    writes it and whether the change's new write path sets it.
+   When the change reads, migrates or rejects what an earlier release
+   wrote (state, a saved plan, a lock file), run that release on the same
+   input. Use a `Release(...)` fixture from `acceptance/fixtures/oldcli/`
+   and call its `$CLI_<version>` next to `$CLI` in the script, because a
+   test that edits the input by hand shows only the new code's view. Run
+   a plan or deploy from each CLI version through the other. Use
+   `-useversion <version>` only to rerun a whole test under an old
+   release, since it replaces `$CLI`. For what an older CLI refuses, read
+   its state check at that release's tag: `migrateState` in
+   `bundle/direct/dstate/migrate.go`, or `state.go` before that file
+   existed, which runs before any feature list is read. Read the plan
+   version check in `bundle/deployplan/plan.go` there too. Find the first
+   release that knows a new marker or feature with
+   `git tag -l 'v*' --contains <commit> --sort=version:refname | head -1`,
+   since a plain `git tag --contains` sorts by name and lists `snapshot`.
    Table: `value (line) | written when | updated when | read by | can it
    disagree with the source of truth, and what happens then?`
 8. **Every new doc comment.** List them. For Go:
@@ -291,6 +306,26 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      since Actions echoes each step's script and `env:` and Task echoes each
      command. If the new path prints nothing, ask in the review body how it
      was verified.
+   - A red check is not always a failing test. Open the failed job's log
+     (`gh run view --job <id> --log-failed`) before calling CI red or green.
+     `lint` also runs `task fmt`, so yamlfmt can fail there, for example on
+     a column-0 marker comment in an acceptance `databricks.yml`. A red
+     `lint` or `validate-generated` job is a finding: one body line naming
+     the job and the file in its diff. That can be a file the PR adds or
+     changes, or output it never touched (`bundle/schema/jsonschema.json`
+     after a struct change). Keep only a red regression-report step out of
+     the verdict ("Upload report", or the comment post on a `createComment`
+     or `updateComment` API error) when no test fails, and say so in one
+     line. Every other red step counts, such as the `test` job's check that
+     the run changed no files, which a stale `out.test.toml` fails. PR jobs
+     run on the merge commit with main: when the failing test passes
+     locally at the head commit, the cause came from main, so follow its
+     convention after rebasing. Only required checks block; list them with
+     `gh pr checks --required`. A misplaced `.nextchanges/` fragment fails
+     the required `lint` job too (`task checks`), so only a failure in the
+     `preview` render step gets one inline comment on its line instead. If
+     a job is still running, say so in Evidence; for `validate-generated`,
+     check whether `task generate-check` reads any file the PR touches.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
@@ -367,6 +402,25 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      it is dead at this commit. For a change to a shared helper under
      `acceptance/bin`, check that some golden shows each new option doing
      something.
+   - Lift each new or changed entry that skips a case or hides output
+     (`FaultSkip`, `EnvMatrixExclude`, `SuppressLines`, `Repls`, a harness
+     `t.Skip`) in a scratch copy and rerun in the mode the entry applies
+     in: `-fault '<METHOD /path> #n <kind>'` or `-faultcount all` for
+     `FaultSkip` and fault-only `SuppressLines`, a cloud run for
+     `CONFIG_Cloud` exclusions. A pass means the entry is dead; a failure
+     unlike its stated reason means the note is wrong. Check that the log
+     shows the fault fired or the variant ran, not a "Disabled via ..."
+     skip.
+   - Check its width: with the entry lifted, run a case it matches but its
+     reason does not cover: a sibling key in the entry's mode, or the same
+     key with the mode off (a local run for an exclusion whose reason is
+     cloud-only). A pass means the entry is too wide and hides coverage.
+   - When an entry keys on less than what decides the failure (a request
+     path when the variant or config decides), run each item once per
+     variant and config. An item that passes in one hides coverage there.
+   - A harness `t.Skip` that fires when setup fails (no fault placed, no
+     trigger found) hides a broken test. Ask for a failure there, with an
+     explicit exclusion for the known cases.
    - The fake server in `libs/testserver` only returns what its handlers were
      taught, so a test that records the request, or a handler that echoes a
      field back, shows what the CLI sends, not what the API accepts. When the

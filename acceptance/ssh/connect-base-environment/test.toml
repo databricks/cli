@@ -14,3 +14,12 @@ Ignore = [
 GOOS.linux = true
 GOOS.darwin = false
 GOOS.windows = false
+
+# The test server has no Databricks-provided (system) environments, so the script creates
+# system-gpu-env-id like the others. Get doesn't serve system environments, only the listing does,
+# so stub its Get as not found: the CLI must find resource IDs in the listing.
+[[Server]]
+Pattern = "GET /api/environments/v1/workspace-base-environments/system-gpu-env-id"
+Response.StatusCode = 404
+Response.Body = '{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"Workspace base environment not found."}'
+Response.Headers = { "Content-Type" = ["application/json"] }

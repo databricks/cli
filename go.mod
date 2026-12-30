@@ -16,14 +16,14 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // MIT
 	github.com/charmbracelet/x/ansi v0.12.0 // MIT
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
-	github.com/databricks/databricks-sdk-go v0.217.0 // Apache-2.0
+	github.com/databricks/databricks-sdk-go v0.218.0 // Apache-2.0
 	github.com/databricks/sdk-go/accessmanagement v0.16.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.20.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.8.0 // Apache-2.0
 	github.com/databricks/sdk-go/authentication v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/cleanrooms v0.16.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.18.0 // Apache-2.0
-	github.com/databricks/sdk-go/clusters v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusters v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/computemigrations v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/customllms v0.12.0 // Apache-2.0

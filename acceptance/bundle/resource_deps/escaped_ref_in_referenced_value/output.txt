@@ -1,5 +1,5 @@
 
-=== The plan resolves the reference, then lists the literal it put in as a reference still to resolve (vars)
+=== The plan resolves the reference and keeps the literal, with no reference left to resolve (no vars)
 
 >>> [CLI] bundle plan -o json | plan_filter.py resources.jobs.b
 {
@@ -24,14 +24,11 @@
       "queue": {
         "enabled": true
       }
-    },
-    "vars": {
-      "description": "like a: run with ${resources.jobs.a.name}"
     }
   }
 }
 
-=== Deploy resolves the literal as a reference: b gets a's name
+=== Deploy sends b the literal the plan shows, not a's name
 
 >>> [CLI] bundle deploy
 Bundle "escaped-ref-in-referenced-value" path: /Workspace/Users/[USERNAME]/.bundle/escaped-ref-in-referenced-value/default
@@ -50,7 +47,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
       "kind": "BUNDLE",
       "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-ref-in-referenced-value/default/state/metadata.json"
     },
-    "description": "like a: run with a",
+    "description": "like a: run with ${resources.jobs.a.name}",
     "edit_mode": "UI_LOCKED",
     "format": "MULTI_TASK",
     "max_concurrent_runs": 1,
