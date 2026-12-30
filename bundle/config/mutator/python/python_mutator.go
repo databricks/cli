@@ -492,8 +492,8 @@ func (m *pythonMutator) runPythonMutator(ctx context.Context, root dyn.Value, op
 
 // checkEmptyResourceKeys rejects resources that Python code added under an empty
 // key. YAML keys are rejected for it in ProcessStaticResources, which runs before
-// Python; without this check, an empty key either fails the merge with an internal
-// error or passes validate and fails later, in plan. Unlike "." or "[", it is an error
+// Python. The location parser accepts an empty key, so without this check it either
+// fails the merge with an internal error or passes validate and fails in plan. Unlike "." or "[", it is an error
 // even with b.AllowStarInResourceKey: plan never accepted such a key, so no deployed
 // resource has one. Only resource keys are checked: an empty key deeper down, such
 // as a tag name, is valid configuration.
