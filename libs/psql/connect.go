@@ -1,6 +1,7 @@
 package psql
 
 import (
+	"github.com/databricks/cli/libs/retry"
 	"context"
 	"errors"
 	"fmt"
@@ -92,10 +93,8 @@ func connectWithRetry(ctx context.Context, args, env []string, retryConfig Retry
 		if attempt > 0 {
 			cmdio.LogString(ctx, fmt.Sprintf("Connection attempt %d/%d failed, retrying in %v...", attempt, maxRetries, delay))
 
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(delay):
+			if err := retry.Sleep(ctx, delay); err != nil {
+				return err
 			}
 
 			delay = min(time.Duration(float64(delay)*retryConfig.BackoffFactor), retryConfig.MaxDelay)

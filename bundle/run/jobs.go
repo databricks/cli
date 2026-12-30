@@ -188,6 +188,7 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 		return nil, nil
 	}
 
+	waiter.Poll = pollRunTerminatedOrSkipped(ctx, w.Jobs, waiter.RunId)
 	run, err := waitForRun(ctx, waiter, monitor.onProgress, jobRunTimeout)
 	if err != nil {
 		r.logFailedTasks(ctx, waiter.RunId)
@@ -335,6 +336,7 @@ func (r *jobRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 				return err
 			}
 			// Waits for the Terminated or Skipped state
+			wait.Poll = pollRunTerminatedOrSkipped(errCtx, w.Jobs, wait.RunId)
 			_, err = waitForRun(errCtx, wait, nil, opts.waitTimeout(jobRunTimeout))
 			return err
 		})

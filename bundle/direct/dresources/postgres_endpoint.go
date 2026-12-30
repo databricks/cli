@@ -1,6 +1,7 @@
 package dresources
 
 import (
+	"github.com/databricks/cli/libs/retry"
 	"context"
 	"errors"
 	"net/http"
@@ -112,7 +113,7 @@ func (r *ResourcePostgresEndpoint) DoRead(ctx context.Context, id string) (*Post
 // This is needed because the operation can complete while internal reconciliation
 // is still in progress, which would cause subsequent operations to fail.
 func (r *ResourcePostgresEndpoint) waitForReconciliation(ctx context.Context, name string) (*PostgresEndpointRemote, error) {
-	deadline := time.Now().Add(endpointReconciliationTimeout)
+	ctx, deadline := retry.StartDeadline(ctx, endpointReconciliationTimeout)
 	for {
 		endpoint, err := r.client.Postgres.GetEndpoint(ctx, postgres.GetEndpointRequest{Name: name})
 		if err != nil {
@@ -125,15 +126,13 @@ func (r *ResourcePostgresEndpoint) waitForReconciliation(ctx context.Context, na
 		}
 
 		// Check if we've exceeded the timeout
-		if time.Now().After(deadline) {
+		if deadline.Passed() {
 			return nil, errors.New("timeout waiting for endpoint reconciliation to complete")
 		}
 
 		// Wait before polling again
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(2 * time.Second):
+		if err := retry.Sleep(ctx, 2*time.Second); err != nil {
+			return nil, err
 		}
 	}
 }
@@ -288,7 +287,7 @@ func (r *ResourcePostgresEndpoint) DoUpdate(ctx context.Context, id string, conf
 
 func (r *ResourcePostgresEndpoint) DoDelete(ctx context.Context, id string, _ *PostgresEndpointState) error {
 	// Retry loop to handle "Endpoint reconciliation still in progress" errors
-	deadline := time.Now().Add(endpointReconciliationTimeout)
+	ctx, deadline := retry.StartDeadline(ctx, endpointReconciliationTimeout)
 	for {
 		waiter, err := r.client.Postgres.DeleteEndpoint(ctx, postgres.DeleteEndpointRequest{
 			Name: id,
@@ -298,16 +297,14 @@ func (r *ResourcePostgresEndpoint) DoDelete(ctx context.Context, id string, _ *P
 			if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusConflict &&
 				strings.Contains(apiErr.Message, "reconciliation") {
 				// Check if we've exceeded the timeout
-				if time.Now().After(deadline) {
+				if deadline.Passed() {
 					return errors.New("timeout waiting for endpoint reconciliation to complete before delete")
 				}
 				// Wait and retry
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(2 * time.Second):
-					continue
+				if err := retry.Sleep(ctx, 2*time.Second); err != nil {
+					return err
 				}
+				continue
 			}
 			return err
 		}

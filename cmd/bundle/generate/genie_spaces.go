@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"github.com/databricks/cli/libs/retry"
 	"bytes"
 	"context"
 	"errors"
@@ -221,10 +222,8 @@ func (g *genieSpace) updateGenieSpaceForResource(ctx context.Context, b *bundle.
 		}
 
 		first = false
-		select {
-		case <-ctx.Done():
+		if retry.Sleep(ctx, genieSpaceWatchInterval) != nil {
 			return
-		case <-time.After(genieSpaceWatchInterval):
 		}
 	}
 }

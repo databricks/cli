@@ -248,12 +248,7 @@ func Pause(ctx context.Context, err error) error {
 // PauseFor is Pause with a pause of d.
 func PauseFor(ctx context.Context, err error, d time.Duration) error {
 	log.Warnf(ctx, "%s", retryMessage(err))
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(d):
-		return nil
-	}
+	return Sleep(ctx, d)
 }
 
 // retryMessage describes the error that triggered a retry.

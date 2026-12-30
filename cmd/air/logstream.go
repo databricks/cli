@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"github.com/databricks/cli/libs/retry"
 	"context"
 	"errors"
 	"fmt"
@@ -878,14 +879,7 @@ func waitForNextBricklensPoll(ctx context.Context, pollStarted time.Time) error 
 // sleepOrCancel waits for d, or returns early with the context error if the
 // context is canceled (e.g. Ctrl-C) so the poll loop exits promptly.
 func sleepOrCancel(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return retry.Sleep(ctx, d)
 }
 
 // drainStatic renders a single tail pass without following the run. Success

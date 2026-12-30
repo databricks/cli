@@ -161,8 +161,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		notFoundReads:  0,
 	}
 	// An app can stay DELETING for up to ~20 minutes (see Status).
-	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
-	app, err := retrier.Run(ctx, c.attempt)
+	app, err := retry.Run(ctx, computeSettleTimeout, shouldRetry, c.attempt)
 	if err != nil {
 		return "", nil, err
 	}
@@ -709,8 +708,7 @@ func isComputeTransitional(app *apps.App) bool {
 
 // waitForComputeToSettle polls the app until its compute leaves a transitional state.
 func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (*apps.App, error) {
-	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
-	return retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
+	return retry.Run(ctx, computeSettleTimeout, shouldRetry, func(ctx context.Context) (*apps.App, error) {
 		app, err := r.client.Apps.GetByName(ctx, name)
 		if err != nil {
 			return nil, retries.Halt(err)
@@ -769,8 +767,7 @@ func (*ResourceApp) StateWithoutApply(state *AppState) *AppState {
 // Ideally this should be done in Go SDK but currently only ACTIVE is marked as terminal state
 // so this would need to be addressed by Apps service team first in their proto.
 func (r *ResourceApp) waitForApp(ctx context.Context, w *databricks.WorkspaceClient, name string) (*AppRemote, error) {
-	retrier := retries.New[apps.App](retries.WithTimeout(-1), retries.WithRetryFunc(shouldRetry))
-	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
+	app, err := retry.Run(ctx, -1, shouldRetry, func(ctx context.Context) (*apps.App, error) {
 		app, err := w.Apps.GetByName(ctx, name)
 		if err != nil {
 			return nil, retries.Halt(err)

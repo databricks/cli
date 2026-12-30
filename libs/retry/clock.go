@@ -1,0 +1,164 @@
+package retry
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/databricks/cli/libs/env"
+)
+
+// FakeClockVariable names the environment variable that puts the waits of Sleep, WithTimeout and
+// Poll on a fake clock. Tests against the fake server set it: the server answers at once, so a
+// pause between two reads only costs wall time. With it set, Sleep returns at once and a timeout
+// expires once the sleeps under it add up to it, so a wait that runs out of time still makes the
+// same reads.
+const FakeClockVariable = "DATABRICKS_BUNDLE_FAKE_CLOCK"
+
+func fakeClock(ctx context.Context) bool {
+	on, _ := env.GetBool(ctx, FakeClockVariable)
+	return on
+}
+
+// Sleep waits for d, or until ctx is done, and then returns ctx.Err(). On the fake clock it returns
+// at once, counting d toward the timeouts that WithTimeout attached to ctx.
+func Sleep(ctx context.Context, d time.Duration) error {
+	if !fakeClock(ctx) {
+		timer := time.NewTimer(d)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+			return nil
+		}
+	}
+	// A context derived from a timeout learns that it ended from a goroutine, so report the
+	// timeouts this sleep ran out without waiting for ctx to end.
+	expired := false
+	for b := budgetFrom(ctx); b != nil; b = b.parent {
+		// A StartDeadline budget has no cancel: its context doesn't end at the limit.
+		if b.spend(d) && b.cancel != nil {
+			expired = true
+		}
+	}
+	if expired {
+		return context.DeadlineExceeded
+	}
+	return ctx.Err()
+}
+
+// WithTimeout is context.WithTimeout. On the fake clock the context also ends, with
+// context.DeadlineExceeded, once the Sleep calls under it have slept for timeout. The real timeout
+// stays, for the waits that don't go through Sleep, such as the SDK's waiters.
+func WithTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if !fakeClock(ctx) {
+		return context.WithTimeout(ctx, timeout)
+	}
+	realCtx, cancelReal := context.WithTimeout(ctx, timeout)
+	fake := &fakeTimeoutContext{Context: nil, done: make(chan struct{}), mu: sync.Mutex{}, err: nil}
+	b := &budget{parent: budgetFrom(ctx), cancel: func() { fake.end(context.DeadlineExceeded) }, mu: sync.Mutex{}, left: timeout, expired: false}
+	fake.Context = context.WithValue(realCtx, budgetKey{}, b)
+	stop := context.AfterFunc(realCtx, func() { fake.end(realCtx.Err()) })
+	return fake, func() {
+		stop()
+		fake.end(context.Canceled)
+		cancelReal()
+	}
+}
+
+// fakeTimeoutContext ends when its budget runs out, as well as when the real timeout or the parent
+// ends it. It has its own Done and Err: contexts derived from a context.WithCancel would take that
+// one's context.Canceled, where a timeout reports context.DeadlineExceeded.
+type fakeTimeoutContext struct {
+	context.Context
+	done chan struct{}
+	mu   sync.Mutex
+	err  error
+}
+
+func (c *fakeTimeoutContext) end(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err == nil {
+		c.err = err
+		close(c.done)
+	}
+}
+
+func (c *fakeTimeoutContext) Done() <-chan struct{} {
+	return c.done
+}
+
+func (c *fakeTimeoutContext) Err() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.err
+}
+
+// Deadline is a time limit that a loop checks between its Sleep calls.
+type Deadline struct {
+	end    time.Time
+	budget *budget
+}
+
+// StartDeadline starts a time limit of d for a loop that pauses with Sleep on the returned
+// context. Unlike WithTimeout, the context doesn't end at the limit: requests made on it run to
+// completion, and the loop decides what to do once the limit has passed. On the fake clock the
+// limit passes once the sleeps on the context add up to d.
+func StartDeadline(ctx context.Context, d time.Duration) (context.Context, *Deadline) {
+	if !fakeClock(ctx) {
+		return ctx, &Deadline{end: time.Now().Add(d), budget: nil}
+	}
+	b := &budget{parent: budgetFrom(ctx), cancel: nil, mu: sync.Mutex{}, left: d, expired: false}
+	return context.WithValue(ctx, budgetKey{}, b), &Deadline{end: time.Time{}, budget: b}
+}
+
+// Passed reports whether the limit has passed.
+func (dl *Deadline) Passed() bool {
+	if dl.budget != nil {
+		return dl.budget.isExpired()
+	}
+	return !time.Now().Before(dl.end)
+}
+
+type budgetKey struct{}
+
+func budgetFrom(ctx context.Context) *budget {
+	b, _ := ctx.Value(budgetKey{}).(*budget)
+	return b
+}
+
+// budget is the fake time left until a WithTimeout context ends. Sleeps that run at once under one
+// context each spend it in full, where real ones would overlap, so a timeout bounds one wait.
+type budget struct {
+	parent *budget
+	cancel func()
+
+	mu      sync.Mutex
+	left    time.Duration
+	expired bool
+}
+
+// spend counts d toward the budget and reports whether it has run out.
+func (b *budget) spend(d time.Duration) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.expired {
+		return true
+	}
+	b.left -= d
+	if b.left <= 0 {
+		b.expired = true
+		if b.cancel != nil {
+			b.cancel()
+		}
+	}
+	return b.expired
+}
+
+func (b *budget) isExpired() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.expired
+}

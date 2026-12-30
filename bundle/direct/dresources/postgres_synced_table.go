@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
+
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
@@ -209,7 +211,7 @@ func (r *ResourcePostgresSyncedTable) WaitAfterDelete(ctx context.Context, id st
 		timeout = min(timeout, maxWait)
 	}
 
-	_, err := retries.Poll[struct{}](ctx, timeout, func() (*struct{}, *retries.Err) {
+	_, err := retry.Poll[struct{}](ctx, timeout, func() (*struct{}, *retries.Err) {
 		_, getErr := r.client.Postgres.GetSyncedTable(ctx, postgres.GetSyncedTableRequest{Name: id})
 		if getErr != nil {
 			return nil, retries.Halt(getErr)

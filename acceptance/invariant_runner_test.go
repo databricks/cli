@@ -287,6 +287,7 @@ func buildSanitizedBaseEnv(t *testing.T, cwd, cloudEnv string) map[string]string
 	}
 	if cloudEnv == "" {
 		m[retry.IntervalMsVariable] = "1"
+		m[retry.FakeClockVariable] = "1"
 		m["DATABRICKS_CLI_DISABLE_TELEMETRY"] = "true"
 		m["DATABRICKS_CACHE_ENABLED"] = "false"
 		m["DATABRICKS_CACHE_DIR"] = os.DevNull

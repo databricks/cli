@@ -1,0 +1,134 @@
+package retry
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func fakeClockContext(t *testing.T) context.Context {
+	return env.Set(t.Context(), FakeClockVariable, "1")
+}
+
+func TestFakeClockSleepReturnsAtOnce(t *testing.T) {
+	ctx := fakeClockContext(t)
+	start := time.Now()
+	require.NoError(t, Sleep(ctx, time.Hour))
+	assert.Less(t, time.Since(start), time.Minute)
+}
+
+func TestSleepReturnsWhenContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	assert.ErrorIs(t, Sleep(ctx, time.Hour), context.Canceled)
+	assert.ErrorIs(t, Sleep(env.Set(ctx, FakeClockVariable, "1"), time.Hour), context.Canceled)
+}
+
+func TestFakeClockTimeoutEndsOnSleptTime(t *testing.T) {
+	ctx, cancel := WithTimeout(fakeClockContext(t), 10*time.Second)
+	defer cancel()
+
+	require.NoError(t, Sleep(ctx, 6*time.Second))
+	require.NoError(t, ctx.Err())
+	assert.ErrorIs(t, Sleep(ctx, 6*time.Second), context.DeadlineExceeded)
+	assert.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
+
+	// A context derived from it ends with it, with the same error.
+	child, cancelChild := context.WithCancel(ctx)
+	defer cancelChild()
+	<-child.Done()
+	assert.ErrorIs(t, child.Err(), context.DeadlineExceeded)
+}
+
+func TestFakeClockNestedTimeouts(t *testing.T) {
+	outer, cancelOuter := WithTimeout(fakeClockContext(t), 10*time.Second)
+	defer cancelOuter()
+	inner, cancelInner := WithTimeout(outer, time.Hour)
+	defer cancelInner()
+
+	// Sleeps under the inner timeout count toward the outer one too.
+	require.NoError(t, Sleep(inner, 6*time.Second))
+	assert.ErrorIs(t, Sleep(inner, 6*time.Second), context.DeadlineExceeded)
+	assert.ErrorIs(t, outer.Err(), context.DeadlineExceeded)
+}
+
+func TestFakeClockCanceledTimeoutReportsCanceled(t *testing.T) {
+	ctx, cancel := WithTimeout(fakeClockContext(t), time.Hour)
+	cancel()
+	assert.ErrorIs(t, ctx.Err(), context.Canceled)
+}
+
+func TestDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ctx  func(*testing.T) context.Context
+	}{
+		{
+			name: "real clock",
+			ctx:  func(t *testing.T) context.Context { return t.Context() },
+		},
+		{
+			name: "fake clock",
+			ctx:  fakeClockContext,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, deadline := StartDeadline(tc.ctx(t), 20*time.Millisecond)
+			assert.False(t, deadline.Passed())
+			require.NoError(t, Sleep(ctx, 30*time.Millisecond))
+			assert.True(t, deadline.Passed())
+			// The context stays usable once the limit has passed.
+			require.NoError(t, ctx.Err())
+		})
+	}
+}
+
+func TestPollFakeClock(t *testing.T) {
+	ctx := fakeClockContext(t)
+	reads := 0
+	res, err := Poll(ctx, time.Minute, func() (*int, *retries.Err) {
+		reads++
+		if reads < 3 {
+			return nil, retries.Continues("still pending")
+		}
+		return &reads, nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 3, *res)
+}
+
+func TestPollTimesOutOnSleptTime(t *testing.T) {
+	// The pauses are 1s, 2s, 3s, ... plus jitter, so a 10s timeout allows 4 reads and ends in the 4th pause.
+	ctx := fakeClockContext(t)
+	reads := 0
+	_, err := Poll[struct{}](ctx, 10*time.Second, func() (*struct{}, *retries.Err) {
+		reads++
+		return nil, retries.Continues("still pending")
+	})
+	assert.True(t, IsTimedOut(err))
+	assert.EqualError(t, err, "timed out: still pending")
+	assert.Equal(t, 4, reads)
+}
+
+func TestPollHalts(t *testing.T) {
+	failed := errors.New("failed")
+	_, err := Poll[struct{}](fakeClockContext(t), time.Minute, func() (*struct{}, *retries.Err) {
+		return nil, retries.Halt(failed)
+	})
+	assert.ErrorIs(t, err, failed)
+	assert.False(t, IsTimedOut(err))
+}
+
+func TestPollBackoffMatchesSDK(t *testing.T) {
+	for attempt, base := range map[int]time.Duration{1: time.Second, 3: 3 * time.Second, 10: 10 * time.Second, 25: 10 * time.Second} {
+		d := pollBackoff(attempt)
+		assert.GreaterOrEqual(t, d, base+50*time.Millisecond)
+		assert.LessOrEqual(t, d, base+750*time.Millisecond)
+	}
+}
