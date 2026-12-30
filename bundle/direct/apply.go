@@ -93,7 +93,7 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 //   - The lookup and a repeated create are not atomic.
 //   - A deploy killed while waiting for a bound resource to settle leaves it untracked, and so does
 //     a refusal of what is in fact ours; 'bundle deployment bind' takes it.
-//   - A create rejected without having applied, or refused, drops a state entry at the name (see
+//   - A create rejected as existing without having applied, or refused, drops a state entry at the name (see
 //     dropStaleName); one that may have applied keeps it, and so does an entry that records an internal ID.
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
 	var newID string
@@ -183,10 +183,12 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		if p.id != "" {
 			return p.failed(err)
 		}
-		// A create that may have applied keeps the entry, unless the lookup refused what holds the
-		// name: the next plan reads the resource there, which may be the one this create made. A
-		// repeat after a lookup (recovered) follows an attempt that may have applied.
-		if dresources.IsNotUsed(err) || !httptransport.IsUncertainWrite(ctx, createErr) && !writeMayHaveApplied && recovered == 0 {
+		// Only a create rejected because the name is taken says another resource holds it; one rejected
+		// for another reason, such as a 403, says nothing about the entry. A create that may have
+		// applied keeps the entry, unless the lookup refused what holds the name: the next plan reads
+		// the resource there, which may be the one this create made. A repeat after a lookup
+		// (recovered) follows an attempt that may have applied.
+		if dresources.IsNotUsed(err) || dresources.IsAlreadyExists(createErr) && !writeMayHaveApplied && recovered == 0 {
 			err = d.dropStaleName(ctx, db, newState, err)
 		}
 		if p.err != nil {
