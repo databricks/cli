@@ -98,6 +98,10 @@ func routeToTargetOverride(docs sourceDocs, target string, fc *FieldChange, othe
 			return node, ""
 		}
 	}
+	// A mapping only the target's override defines gets the new field there (see newFieldBlock).
+	if _, err := dyn.GetByPath(unselected, path[:len(path)-1]); err != nil {
+		return node, ""
+	}
 	if otherTargets {
 		return node, otherTargetsReason
 	}

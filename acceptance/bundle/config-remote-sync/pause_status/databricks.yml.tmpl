@@ -70,6 +70,11 @@ resources:
         - task_key: main
           notebook_task:
             notebook_path: /Users/{{workspace_user_name}}/notebook
+    dev_schedule_job:
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
     ui_schedule_job:
       tasks:
         - task_key: main
@@ -102,6 +107,10 @@ targets:
         shared_override_job:
           schedule: &shared_schedule
             pause_status: PAUSED
+        dev_schedule_job:
+          schedule:
+            quartz_cron_expression: "0 0 0 1 1 ?"
+            timezone_id: UTC
   prod:
     resources:
       jobs:

@@ -16,6 +16,7 @@ override_job_id="$(read_id.py override_job)"
 ui_schedule_job_id="$(read_id.py ui_schedule_job)"
 anchor_job_id="$(read_id.py anchor_job)"
 shared_override_job_id="$(read_id.py shared_override_job)"
+dev_schedule_job_id="$(read_id.py dev_schedule_job)"
 tags_job_id="$(read_id.py tags_job)"
 
 set_pause_status() {
@@ -26,6 +27,7 @@ set_pause_status() {
   edit_resource.py jobs $override_job_id <<< "r['schedule']['pause_status'] = '$1'"
   edit_resource.py jobs $anchor_job_id <<< "r['schedule']['pause_status'] = '$1'"
   edit_resource.py jobs $shared_override_job_id <<< "r['schedule']['pause_status'] = '$1'"
+  edit_resource.py jobs $dev_schedule_job_id <<< "r['schedule']['pause_status'] = '$1'"
   edit_resource.py jobs $ui_schedule_job_id <<< "r['schedule'] = {'quartz_cron_expression': '0 0 0 1 1 ?', 'timezone_id': 'UTC', 'pause_status': '$1'}"
 }
 
