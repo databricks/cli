@@ -30,7 +30,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === The description is cleared
 
->>> [CLI] model-registry get-model "test-model-[UNIQUE_NAME]" | jq '{name: .registered_model_databricks.name, description: .registered_model_databricks.description}'
+>>> [CLI] model-registry get-model "test-model-[UNIQUE_NAME]" | model_fields
 {
   "name": "test-model-[UNIQUE_NAME]",
   "description": ""
@@ -49,8 +49,6 @@ Updated models.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> update_file.py databricks.yml 'description: Restored' ''
-
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default/files...
 Updated models.foo
@@ -67,8 +65,8 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] model-registry get-model "test-model-[UNIQUE_NAME]" | jq .registered_model_databricks.description
-""
+>>> [CLI] model-registry get-model "test-model-[UNIQUE_NAME]" | gron.py | grep description
+json.registered_model_databricks.description = "";
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
