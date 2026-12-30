@@ -1,0 +1,26 @@
+# The test server checks no etag, so each delete below deletes a service of its own.
+for name in unpadded url-safe text nonzero-bits line-break canonical; do
+    $CLI ai-gateway create-mcp-service schemas/main.default $name >> LOG.create
+done
+
+# KD-37: an etag that the server takes, whose canonical base64 the modular command sends:
+# unpadded, URL-safe, plain text that is URL-safe base64, and nonzero padding bits.
+title "delete with an etag that the server decodes from other base64 text"
+trace $CLI ai-gateway delete-mcp-service mcp-services/main.default.unpadded --etag ZWNobyBoaQ
+trace $CLI ai-gateway delete-mcp-service mcp-services/main.default.url-safe --etag ZWNobyB-Pn4_
+trace $CLI ai-gateway delete-mcp-service mcp-services/main.default.text --etag etag-1
+trace $CLI ai-gateway delete-mcp-service mcp-services/main.default.nonzero-bits --etag ZWNobyBoaR==
+
+# KD-38: an etag that the server refuses, which the modular command refuses before it
+# sends a request: a line break.
+title "delete with an etag that the server refuses"
+trace_fails_on_modular $CLI ai-gateway delete-mcp-service mcp-services/main.default.line-break --etag $'ZWNo\nbyBoaQ==' &> out.refused.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests of the known differences"
+print_requests.py --method DELETE //unity-catalog &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+
+title "delete with an etag in canonical base64"
+trace $CLI ai-gateway delete-mcp-service mcp-services/main.default.canonical --etag ZWNobyBoaQ==
+
+title "Recorded requests"
+trace print_requests.py --method DELETE //unity-catalog

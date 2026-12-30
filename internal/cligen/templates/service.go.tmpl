@@ -714,6 +714,11 @@ func new{{.PascalName}}Modular() *cobra.Command {
 				return fmt.Errorf("invalid {{$a.Field.ConstantName}}: %s", args[{{$i}}])
 		{{- else if eq $a.GoType "string" }}
 			{{$a.Target}} = {{if $a.Pointer}}&{{end}}args[{{$i}}]
+		{{- else if eq $a.GoType "[]byte" }}
+			{{$a.Target}}, err = flags.{{$a.Decoder}}(args[{{$i}}])
+			if err != nil {
+				return fmt.Errorf("invalid {{$a.Field.ConstantName}}: %w", err)
+			}
 		{{- else if $a.Pointer }}
 			var {{$a.Field.CamelName}}Arg {{$a.GoType}}
 			_, err = fmt.Sscan(args[{{$i}}], &{{$a.Field.CamelName}}Arg)
@@ -754,6 +759,19 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- end }}
 		if {{.Target}} == nil {
 			{{.Target}} = new({{.GoType}})
+		}
+		{{- end }}
+		{{- end }}
+		{{- if $mod.RequiredBytes }}
+
+		// The classic SDK sends a required bytes field that is empty as "", and sdk-go
+		// leaves a nil one out of the request, which an update takes as keeping its value.
+		{{- /* The error names the request field, as the --json diagnostic does, since an
+		       empty positional argument and --json with the field empty or left out all
+		       reach the check. */}}
+		{{- range $mod.RequiredBytes }}
+		if len({{.Target}}) == 0 {
+			return errors.New("invalid {{.Field.Name}}: must not be empty")
 		}
 		{{- end }}
 		{{- end }}
@@ -900,6 +918,8 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- else if eq $f.Kind "timestamp" -}}
 	var {{$f.Field.CamelName}}Param string
 	cmd.Flags().StringVar(&{{$f.Field.CamelName}}Param, "{{$f.Name}}", {{$f.Field.CamelName}}Param, `{{template "modular-flag-usage" .}}`)
+	{{- else if eq $f.Kind "base64" -}}
+	flags.Base64Var(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", `{{template "modular-flag-usage" .}}`, flags.{{$f.Decoder}})
 	{{- else -}}
 	cmd.Flags().{{$f.ArgType}}(&{{$f.Target}}, "{{$f.Name}}", {{$f.Target}}, `{{template "modular-flag-usage" .}}`)
 	{{- end -}}

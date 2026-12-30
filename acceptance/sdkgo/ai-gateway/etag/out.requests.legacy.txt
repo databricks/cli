@@ -1,0 +1,35 @@
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/mcp-services/main.default.unpadded",
+  "q": {
+    "etag": "ZWNobyBoaQ"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/mcp-services/main.default.url-safe",
+  "q": {
+    "etag": "ZWNobyB-Pn4_"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/mcp-services/main.default.text",
+  "q": {
+    "etag": "etag-1"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/mcp-services/main.default.nonzero-bits",
+  "q": {
+    "etag": "ZWNobyBoaR=="
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/mcp-services/main.default.line-break",
+  "q": {
+    "etag": "ZWNo\nbyBoaQ=="
+  }
+}
