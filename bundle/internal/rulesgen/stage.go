@@ -62,6 +62,8 @@ func (g *generator) inputs(n *node) ([]input, error) {
 			switch {
 			case b.field != nil:
 				out = append(out, input{field: b.field, stage: b.stage, reader: m.rule})
+			case b.updates:
+				// Not an input: a rule that updates a field is not ordered after the other rules that do.
 			case b.bundleField != "":
 				out = append(out, input{bundleField: b.bundleField, reader: m.rule})
 			case b.let != "" || b.effect != "":
@@ -171,7 +173,7 @@ func writersOf(all *group, n *node, in input) []*node {
 		}
 		switch {
 		case in.bundleField != "":
-			if w.rule.kind == kindOutput && w.rule.output == in.bundleField {
+			if w.rule.kind == kindOutput && w.rule.output == in.bundleField || updatesField(w.rule, in.bundleField) {
 				out = append(out, w)
 			}
 		case in.field == nil || in.stage == stageRaw:

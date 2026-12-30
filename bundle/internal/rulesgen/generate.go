@@ -21,9 +21,11 @@ import (
 // binding is where the value of a parameter comes from.
 type binding struct {
 	ctx, key, path, location bool
-	// bundle is the *bundle.Bundle itself, for an effect; bundleField a field of it.
+	// bundle is the *bundle.Bundle itself, for an effect; bundleField a field of it, which the rule
+	// changes through a pointer to it when updates is set.
 	bundle      bool
 	bundleField string
+	updates     bool
 	let         string
 	// effect is the effect the parameter waits for; lazy passes its getter instead. An effect that
 	// reads fields below a map or a list is per entry: inline holds it, bound for this rule.
@@ -378,7 +380,7 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 			gr.wait(n, id)
 		}
 		if b.bundleField != "" {
-			gr.waitOutput(n, b.bundleField)
+			gr.waitBundleField(n, b.bundleField, b.updates)
 		}
 		if b.field == nil {
 			continue
@@ -452,7 +454,7 @@ func (g *generator) bindInline(gr *group, n *node, er *rule) (*node, []*node, er
 			g.used[b.effect] = true
 			gr.wait(n, id)
 		case b.bundleField != "":
-			gr.waitOutput(n, b.bundleField)
+			gr.waitBundleField(n, b.bundleField, false)
 		case b.field != nil:
 			if hasWildcard(b.field) && !sameElement(b.field, n.target) {
 				return nil, nil, er.errorf("%s reads %s of another element than %s's", p.name, b.field.path, n.rule.fn)
@@ -550,6 +552,8 @@ func (g *generator) bindParamOnly(n *node, p param) (binding, error) {
 			return binding{}, fmt.Errorf("%s reads %s of another element: not supported yet", p.name, f.path)
 		}
 		return binding{written: f}, nil
+	case strings.HasPrefix(r.args[p.name], "updates "):
+		return g.bindUpdated(n, p)
 	case r.args[p.name] != "":
 		source := r.args[p.name]
 		inner, present := strings.CutPrefix(source, "presence(")
@@ -593,6 +597,23 @@ func (g *generator) bindParamOnly(n *node, p param) (binding, error) {
 	default:
 		return binding{}, fmt.Errorf("parameter %s names nothing: add a comment after it with what it reads", p.name)
 	}
+}
+
+// bindUpdated binds a parameter the rule updates: a pointer to a field of bundle.Bundle, which the
+// rule changes. The rule reads the field as it is, and the rules that read the field wait for it.
+func (g *generator) bindUpdated(n *node, p param) (binding, error) {
+	r := n.rule
+	if r.kind == kindLet || r.kind == kindEffect {
+		return binding{}, fmt.Errorf("parameter %s updates a bundle field: only a rule does", p.name)
+	}
+	field, ok := strings.CutPrefix(r.args[p.name], "updates b.")
+	if !ok || !hasBundleField(field) {
+		return binding{}, fmt.Errorf("parameter %s: updates takes b.<Field>, a field of bundle.Bundle", p.name)
+	}
+	if !strings.HasPrefix(p.typ, "*") {
+		return binding{}, fmt.Errorf("parameter %s updates b.%s: it takes a pointer to the field", p.name, field)
+	}
+	return binding{bundleField: field, updates: true}, nil
 }
 
 // ownArg is the name a check's own field is bound under when it reads a stage of it.
@@ -716,13 +737,20 @@ func (gr *group) wait(n *node, id string) {
 	}
 }
 
-// waitOutput makes n wait for the rule that sets field of bundle.Bundle.
-func (gr *group) waitOutput(n *node, field string) {
+// waitBundleField makes n wait for the rule that sets field of bundle.Bundle, and for the rules
+// that update it. A rule that updates the field does not wait for the others that do: each changes
+// the entries it runs on, so their order does not matter.
+func (gr *group) waitBundleField(n *node, field string, updates bool) {
 	for id, w := range gr.nodes {
-		if w.rule.kind == kindOutput && w.rule.output == field {
+		if w.rule.kind == kindOutput && w.rule.output == field || !updates && updatesField(w.rule, field) {
 			gr.wait(n, id)
 		}
 	}
+}
+
+// updatesField reports whether rule r updates field of bundle.Bundle.
+func updatesField(r *rule, field string) bool {
+	return slices.ContainsFunc(r.params, func(p param) bool { return r.args[p.name] == "updates b."+field })
 }
 
 // declareEffects places the effects of the group just before the first rule that waits for any
@@ -1488,6 +1516,8 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			out[i] = "ctx"
 		case b.bundle:
 			out[i] = "b"
+		case b.bundleField != "" && b.updates:
+			out[i] = "&b." + b.bundleField
 		case b.bundleField != "":
 			out[i] = "b." + b.bundleField
 		case b.keyName != "":

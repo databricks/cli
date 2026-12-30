@@ -244,6 +244,21 @@ func TestGenerateErrors(t *testing.T) {
 			err:  "unknown directive //spec:chek",
 		},
 		{
+			name: "an updated field taken by value",
+			src:  writer("setX", "resources.dashboards.*.display_name", "string", "_ = loaded\n\treturn name", "name string, // resources.dashboards.*.display_name", "loaded map[string]string, // updates b.ResourceFilesLoaded"),
+			err:  "parameter loaded updates b.ResourceFilesLoaded: it takes a pointer to the field",
+		},
+		{
+			name: "an updated field that is not a field of the bundle",
+			src:  writer("setX", "resources.dashboards.*.display_name", "string", "_ = loaded\n\treturn name", "name string, // resources.dashboards.*.display_name", "loaded *int, // updates b.NoSuchField"),
+			err:  "parameter loaded: updates takes b.<Field>, a field of bundle.Bundle",
+		},
+		{
+			name: "an updated field in an effect",
+			src:  "func readX(\n\tloaded *map[string]string, // updates b.ResourceFilesLoaded\n) (string, error) {\n\t_ = loaded\n\treturn \"\", nil\n}\n\n" + writer("defaultX", "workspace.file_path", "string", "return readX", "readX string,"),
+			err:  "parameter loaded updates a bundle field: only a rule does",
+		},
+		{
 			name: "cycle",
 			src: writer("defaultX", "workspace.file_path", "string", "return state", "state string, // workspace.state_path") +
 				writer("defaultY", "workspace.state_path", "string", "return file", "file string, // workspace.file_path"),
@@ -459,6 +474,19 @@ func TestEnvArg(t *testing.T) {
 	src, err := generateSource(t, writer("defaultFilePath", "workspace.file_path", "string", "return dir", "dir string, // env.MY_DIR"))
 	require.NoError(t, err)
 	assert.Contains(t, src, `r.Workspace.FilePath = defaultFilePath(env.Get(ctx, "MY_DIR"))`)
+}
+
+// A rule that updates a bundle field is called with a pointer to it, and a rule that reads the
+// field runs after it. Two rules that update the field are not ordered among themselves.
+func TestUpdatedBundleFieldIsOrdered(t *testing.T) {
+	src, err := generateSource(t, writer("setLoaded", "resources.dashboards.*.display_name", "string", "(*loaded)[name] = name\n\treturn name", "name string, // resources.dashboards.*.display_name", "loaded *map[string]string, // updates b.ResourceFilesLoaded")+
+		writer("setSeen", "resources.dashboards.*.file_path", "string", "return name + seen[name]", "name string, // resources.dashboards.*.file_path", "seen map[string]string, // b.ResourceFilesLoaded")+
+		writer("setOther", "resources.genie_spaces.*.title", "string", "(*loaded)[name] = \"x\"\n\treturn name", "name string, // resources.genie_spaces.*.title", "loaded *map[string]string, // updates b.ResourceFilesLoaded"))
+	require.NoError(t, err)
+	assert.Contains(t, src, "e0.DashboardConfig.DisplayName = setLoaded(e0.DashboardConfig.DisplayName, &b.ResourceFilesLoaded)")
+	assert.Contains(t, src, "e0.FilePath = setSeen(e0.FilePath, b.ResourceFilesLoaded)")
+	assert.Less(t, strings.Index(src, "setLoaded("), strings.Index(src, "setSeen("))
+	assert.Contains(t, src, "e0.GenieSpaceConfig.Title = setOther(e0.GenieSpaceConfig.Title, &b.ResourceFilesLoaded)")
 }
 
 func generateSource(t *testing.T, src string) (string, error) {
