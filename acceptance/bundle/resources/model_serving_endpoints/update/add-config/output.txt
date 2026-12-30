@@ -15,7 +15,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 update model_serving_endpoints.my_endpoint
   + config:
-      + {served_entities: [{entity_name: "system.ai.llama_v3_2_1b_instruct", entity_version: "1", name: "llama", scale_to_zero_enabled: true, workload_size: "Small"}]}
+      + {served_entities: [{entity_name: "system.ai.llama_v3_2_1b_instruct", entity_version: "[VERSION]", name: "llama", scale_to_zero_enabled: true, workload_size: "Small"}]}
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -28,7 +28,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
         "served_entities": [
           {
             "entity_name": "system.ai.llama_v3_2_1b_instruct",
-            "entity_version": "1",
+            "entity_version": "[VERSION]",
             "name": "llama",
             "scale_to_zero_enabled": true,
             "workload_size": "Small"
@@ -51,7 +51,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
         "served_entities": [
           {
             "entity_name": "system.ai.llama_v3_2_1b_instruct",
-            "entity_version": "1",
+            "entity_version": "[VERSION]",
             "name": "llama",
             "scale_to_zero_enabled": true,
             "workload_size": "Small"
