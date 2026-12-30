@@ -1,3 +1,4 @@
+resources.materialization_sets.*.active_operation	string	ALL
 resources.materialization_sets.*.id	string	INPUT
 resources.materialization_sets.*.lifecycle	resources.Lifecycle	INPUT
 resources.materialization_sets.*.lifecycle.depends_on	[]resources.DependsOn	INPUT
@@ -54,6 +55,9 @@ resources.materialization_sets.*.materialized_features[*].operations	*ml.Materia
 resources.materialization_sets.*.materialized_features[*].operations.latest_entity_purge_operation	string	ALL
 resources.materialization_sets.*.materialized_features[*].pipeline_id	string	ALL
 resources.materialization_sets.*.materialized_features[*].pipeline_schedule_state	ml.MaterializedFeaturePipelineScheduleState	ALL
+resources.materialization_sets.*.materialized_features[*].readiness	*ml.MaterializationReadiness	ALL
+resources.materialization_sets.*.materialized_features[*].readiness.message	string	ALL
+resources.materialization_sets.*.materialized_features[*].readiness.state	ml.MaterializationReadinessState	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode	*ml.StreamingMode	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode.freshness_target	string	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode.max_rows_per_second	int	ALL
@@ -68,4 +72,7 @@ resources.materialization_sets.*.materialized_features[*].table_trigger.wait_aft
 resources.materialization_sets.*.materialized_features[*].tags	map[string]string	ALL
 resources.materialization_sets.*.materialized_features[*].tags.*	string	ALL
 resources.materialization_sets.*.modified_status	string	INPUT
+resources.materialization_sets.*.readiness	*ml.MaterializationReadiness	ALL
+resources.materialization_sets.*.readiness.message	string	ALL
+resources.materialization_sets.*.readiness.state	ml.MaterializationReadinessState	ALL
 resources.materialization_sets.*.url	string	INPUT

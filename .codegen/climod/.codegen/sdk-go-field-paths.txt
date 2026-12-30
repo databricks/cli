@@ -8230,6 +8230,7 @@ features/v1 BackfillFeaturesRequest
   RequestId                    request_id
   Tags                         tags
   BudgetPolicyId               budget_policy_id
+  RangeMode                    range_mode
 
 features/v1 BackfillOperationMetadata
   FeatureFullNames                                        feature_full_names
@@ -8245,6 +8246,7 @@ features/v1 BackfillOperationMetadata
   LastProgressTime                                        last_progress_time
   PercentComplete                                         percent_complete
   EstimatedEndTime                                        estimated_end_time
+  RangeMode                                               range_mode
   OfflineRowsWritten                                      offline_rows_written
 
 features/v1 BatchCreateMaterializedFeaturesRequest
@@ -8290,6 +8292,8 @@ features/v1 BatchCreateMaterializedFeaturesRequest
   Requests[*].MaterializedFeature.Notifications.OnDurationWarning.DestinationIds                        requests[*].materialized_feature.notifications.on_duration_warning.destination_ids
   Requests[*].MaterializedFeature.MaterializationSetId                                                  requests[*].materialized_feature.materialization_set_id
   Requests[*].MaterializedFeature.Operations.LatestEntityPurgeOperation                                 requests[*].materialized_feature.operations.latest_entity_purge_operation
+  Requests[*].MaterializedFeature.Readiness.State                                                       requests[*].materialized_feature.readiness.state
+  Requests[*].MaterializedFeature.Readiness.Message                                                     requests[*].materialized_feature.readiness.message
 
 features/v1 BatchCreateMaterializedFeaturesResponse
   MaterializedFeatures[*].MaterializedFeatureId                                                 materialized_features[*].materialized_feature_id
@@ -8334,6 +8338,8 @@ features/v1 BatchCreateMaterializedFeaturesResponse
   MaterializedFeatures[*].Notifications.OnDurationWarning.DestinationIds                        materialized_features[*].notifications.on_duration_warning.destination_ids
   MaterializedFeatures[*].MaterializationSetId                                                  materialized_features[*].materialization_set_id
   MaterializedFeatures[*].Operations.LatestEntityPurgeOperation                                 materialized_features[*].operations.latest_entity_purge_operation
+  MaterializedFeatures[*].Readiness.State                                                       materialized_features[*].readiness.state
+  MaterializedFeatures[*].Readiness.Message                                                     materialized_features[*].readiness.message
 
 features/v1 CancelOperationRequest
   Name  name
@@ -8589,6 +8595,11 @@ features/v1 CreateMaterializationSetRequest
   MaterializationSet.MaterializedFeatures[*].Notifications.OnDurationWarning.DestinationIds                        materialization_set.materialized_features[*].notifications.on_duration_warning.destination_ids
   MaterializationSet.MaterializedFeatures[*].MaterializationSetId                                                  materialization_set.materialized_features[*].materialization_set_id
   MaterializationSet.MaterializedFeatures[*].Operations.LatestEntityPurgeOperation                                 materialization_set.materialized_features[*].operations.latest_entity_purge_operation
+  MaterializationSet.MaterializedFeatures[*].Readiness.State                                                       materialization_set.materialized_features[*].readiness.state
+  MaterializationSet.MaterializedFeatures[*].Readiness.Message                                                     materialization_set.materialized_features[*].readiness.message
+  MaterializationSet.Readiness.State                                                                               materialization_set.readiness.state
+  MaterializationSet.Readiness.Message                                                                             materialization_set.readiness.message
+  MaterializationSet.ActiveOperation                                                                               materialization_set.active_operation
   RequestId                                                                                                        request_id
 
 features/v1 CreateMaterializedFeatureRequest
@@ -8634,6 +8645,8 @@ features/v1 CreateMaterializedFeatureRequest
   MaterializedFeature.Notifications.OnDurationWarning.DestinationIds                        materialized_feature.notifications.on_duration_warning.destination_ids
   MaterializedFeature.MaterializationSetId                                                  materialized_feature.materialization_set_id
   MaterializedFeature.Operations.LatestEntityPurgeOperation                                 materialized_feature.operations.latest_entity_purge_operation
+  MaterializedFeature.Readiness.State                                                       materialized_feature.readiness.state
+  MaterializedFeature.Readiness.Message                                                     materialized_feature.readiness.message
 
 features/v1 CreateStreamRequest
   Stream.Name                                                                                                             stream.name
@@ -8882,9 +8895,11 @@ features/v1 GetKafkaConfigRequest
 
 features/v1 GetMaterializationSetRequest
   MaterializationSetId  materialization_set_id
+  View                  view
 
 features/v1 GetMaterializedFeatureRequest
   MaterializedFeatureId  materialized_feature_id
+  View                   view
 
 features/v1 GetOperationRequest
   Name  name
@@ -9192,6 +9207,8 @@ features/v1 ListMaterializedFeaturesResponse
   MaterializedFeatures[*].Notifications.OnDurationWarning.DestinationIds                        materialized_features[*].notifications.on_duration_warning.destination_ids
   MaterializedFeatures[*].MaterializationSetId                                                  materialized_features[*].materialization_set_id
   MaterializedFeatures[*].Operations.LatestEntityPurgeOperation                                 materialized_features[*].operations.latest_entity_purge_operation
+  MaterializedFeatures[*].Readiness.State                                                       materialized_features[*].readiness.state
+  MaterializedFeatures[*].Readiness.Message                                                     materialized_features[*].readiness.message
   NextPageToken                                                                                 next_page_token
 
 features/v1 ListStreamsRequest
@@ -9305,6 +9322,11 @@ features/v1 MaterializationSet
   MaterializedFeatures[*].Notifications.OnDurationWarning.DestinationIds                        materialized_features[*].notifications.on_duration_warning.destination_ids
   MaterializedFeatures[*].MaterializationSetId                                                  materialized_features[*].materialization_set_id
   MaterializedFeatures[*].Operations.LatestEntityPurgeOperation                                 materialized_features[*].operations.latest_entity_purge_operation
+  MaterializedFeatures[*].Readiness.State                                                       materialized_features[*].readiness.state
+  MaterializedFeatures[*].Readiness.Message                                                     materialized_features[*].readiness.message
+  Readiness.State                                                                               readiness.state
+  Readiness.Message                                                                             readiness.message
+  ActiveOperation                                                                               active_operation
 
 features/v1 MaterializationSetOperationMetadata
   FeatureFullNames                                                               feature_full_names
@@ -9371,6 +9393,8 @@ features/v1 MaterializedFeature
   Notifications.OnDurationWarning.DestinationIds                        notifications.on_duration_warning.destination_ids
   MaterializationSetId                                                  materialization_set_id
   Operations.LatestEntityPurgeOperation                                 operations.latest_entity_purge_operation
+  Readiness.State                                                       readiness.state
+  Readiness.Message                                                     readiness.message
 
 features/v1 Operation
   Name                     name
@@ -9720,6 +9744,11 @@ features/v1 UpdateMaterializationSetRequest
   MaterializationSet.MaterializedFeatures[*].Notifications.OnDurationWarning.DestinationIds                        materialization_set.materialized_features[*].notifications.on_duration_warning.destination_ids
   MaterializationSet.MaterializedFeatures[*].MaterializationSetId                                                  materialization_set.materialized_features[*].materialization_set_id
   MaterializationSet.MaterializedFeatures[*].Operations.LatestEntityPurgeOperation                                 materialization_set.materialized_features[*].operations.latest_entity_purge_operation
+  MaterializationSet.MaterializedFeatures[*].Readiness.State                                                       materialization_set.materialized_features[*].readiness.state
+  MaterializationSet.MaterializedFeatures[*].Readiness.Message                                                     materialization_set.materialized_features[*].readiness.message
+  MaterializationSet.Readiness.State                                                                               materialization_set.readiness.state
+  MaterializationSet.Readiness.Message                                                                             materialization_set.readiness.message
+  MaterializationSet.ActiveOperation                                                                               materialization_set.active_operation
   UpdateMask                                                                                                       update_mask
   RequestId                                                                                                        request_id
 
@@ -9766,6 +9795,8 @@ features/v1 UpdateMaterializedFeatureRequest
   MaterializedFeature.Notifications.OnDurationWarning.DestinationIds                        materialized_feature.notifications.on_duration_warning.destination_ids
   MaterializedFeature.MaterializationSetId                                                  materialized_feature.materialization_set_id
   MaterializedFeature.Operations.LatestEntityPurgeOperation                                 materialized_feature.operations.latest_entity_purge_operation
+  MaterializedFeature.Readiness.State                                                       materialized_feature.readiness.state
+  MaterializedFeature.Readiness.Message                                                     materialized_feature.readiness.message
   UpdateMask                                                                                update_mask
 
 features/v1 UpdateStreamRequest
