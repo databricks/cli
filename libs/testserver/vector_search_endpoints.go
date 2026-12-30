@@ -27,7 +27,7 @@ func (s *FakeWorkspace) VectorSearchEndpointCreate(req Request) Response {
 	endpoint := vectorsearch.EndpointInfo{
 		BudgetPolicyId:          createReq.BudgetPolicyId,
 		EffectiveBudgetPolicyId: createReq.BudgetPolicyId,
-		Creator:                 s.CurrentUser().UserName,
+		Creator:                 s.MeUser(req.Token).UserName,
 		CreationTimestamp:       req.nowMilli(),
 		EndpointType:            createReq.EndpointType,
 		Id:                      s.nextUUID(),

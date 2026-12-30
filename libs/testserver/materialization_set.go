@@ -66,14 +66,23 @@ func effectivePipelineScheduleState(
 	return state
 }
 
-// populateMaterializationSetMember fills the fields the backend assigns on create, then redacts
-// the INPUT_ONLY destination fields the way the response path does. Storing them redacted is what
-// makes a read here match a read from a real workspace, which an echoing fake hides.
+// populateMaterializationSetMember fills the fields the backend assigns on create, including UTC
+// and MANUAL for a cron schedule's timezone and mode left unset, then redacts the INPUT_ONLY
+// destination fields the way the response path does. Storing them redacted is what makes a read
+// here match a read from a real workspace, which an echoing fake hides.
 func populateMaterializationSetMember(s *FakeWorkspace, member ml.MaterializedFeature, setID string) ml.MaterializedFeature {
 	member.MaterializedFeatureId = s.nextUUID()
 	member.MaterializationSetId = setID
 	member.IsOnline = member.OnlineStoreConfig != nil
 	member.PipelineScheduleState = effectivePipelineScheduleState(member.PipelineScheduleState) //nolint:staticcheck // SA1019: the service still defaults schedule state
+	if member.CronScheduleTrigger != nil {
+		trigger := *member.CronScheduleTrigger
+		if trigger.TimezoneId == "" {
+			trigger.TimezoneId = "UTC"
+		}
+		trigger.Mode = effectiveCronScheduleMode(trigger.Mode)
+		member.CronScheduleTrigger = &trigger
+	}
 	member.OfflineStoreConfig = nil
 	if member.OnlineStoreConfig != nil {
 		member.OnlineStoreConfig = &ml.OnlineStoreConfig{
@@ -593,6 +602,8 @@ func effectiveCronScheduleMode(mode ml.CronScheduleMode) ml.CronScheduleMode {
 // dropping DERIVED reads as asking to stop deriving; a DERIVED schedule's expression and timezone
 // belong to the service, so leaving them out asks for nothing. That is what keeps a sawtooth
 // feature updatable, where comparing the field as a whole would reject every update after create.
+// A member created without a timezone or mode is stored as UTC and MANUAL, so an update that sends
+// them for it, as one does after the planner skips adding them, asks for nothing either.
 func isCronScheduleChangeRequested(requested, existing *ml.CronSchedule) bool {
 	if requested == nil || existing == nil {
 		return false
