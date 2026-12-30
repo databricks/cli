@@ -18,11 +18,12 @@ trace $CLI jobs get $(read_id.py b) | job_fields
 title "The next plan of the unchanged bundle updates b"
 trace $CLI bundle plan
 
-title "Deploy from a saved plan into a fresh deployment: the CLI sends the text of the reference in b's tags"
+title "Deploy from a saved plan into a fresh deployment: the CLI sends a the ID of upstream and b the text of the reference"
 trace $CLI bundle destroy --auto-approve > LOG.destroy 2>&1
 $CLI bundle plan -o json > plan.json
 rm -f "$OUT_REQUESTS"
 # Whether the Jobs API accepts the text as a tag value differs between clouds, so the deploy's
 # exit code and output do; the request below is what the CLI sent either way.
 $CLI bundle deploy --plan plan.json > LOG.deploy-plan 2>&1 || true
-trace jq -s '.[] | select(.path=="/api/2.2/jobs/create" and (.body.name | startswith("b-"))) | .body.tags' "$OUT_REQUESTS"
+replace_ids.py
+trace print_requests.py //api/2.2/jobs/create | jq -c 'select(.body.name | test("^[ab]-")) | {name: .body.name[0:1], tags: .body.tags, condition_task: .body.tasks[0].condition_task}' | sort

@@ -53,11 +53,10 @@ update jobs.b
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
-=== Deploy from a saved plan into a fresh deployment: the CLI sends the text of the reference in b's tags
+=== Deploy from a saved plan into a fresh deployment: the CLI sends a the ID of upstream and b the text of the reference
 
 >>> [CLI] bundle destroy --auto-approve > LOG.destroy 2>&1
 
->>> jq -s '.[] | select(.path=="/api/2.2/jobs/create" and (.body.name | startswith("b-"))) | .body.tags' "[OUTPUT_DIR]/out.requests.txt"
-{
-  "upstream": "${resources.jobs.upstream.id}"
-}
+>>> print_requests.py //api/2.2/jobs/create | jq -c 'select(.body.name | test("^[ab]-")) | {name: .body.name[0:1], tags: .body.tags, condition_task: .body.tasks[0].condition_task}' | sort
+{"name":"a","tags":{"upstream":"[UPSTREAM_ID_2]"},"condition_task":{"left":"[UPSTREAM_ID_2]","op":"NOT_EQUAL","right":"0"}}
+{"name":"b","tags":{"upstream":"${resources.jobs.upstream.id}"},"condition_task":{"left":"${resources.jobs.upstream.id}","op":"NOT_EQUAL","right":"0"}}
