@@ -444,14 +444,14 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			printStatusEvent(out, current, previous)
 		})
 		err = runLogs(watchCtx, cmd, req)
-		if errors.Is(err, context.Canceled) {
+		if req.interrupted(err) {
 			return printLogInterruption(out, req)
 		}
 
 		// Re-resolve the run for the closing envelope. A STATUS event can precede
 		// the final result or be absent when MLflow serves a log snapshot.
 		status, statusErr := req.resolveStatus(watchCtx, w)
-		if errors.Is(statusErr, context.Canceled) {
+		if req.interrupted(statusErr) {
 			return printLogInterruption(out, req)
 		}
 		printTerminalEvent(out, runIDStr, status.displayState(), dashboardURL)

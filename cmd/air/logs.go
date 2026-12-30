@@ -143,7 +143,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 			profile:          cmdctx.WorkspaceClient(ctx).Config.Profile,
 		}
 		err = runLogs(streamCtx, cmd, req)
-		if req.interrupted(err) {
+		if req.jsonOutput && req.interrupted(err) {
 			return printLogInterruption(cmd.OutOrStdout(), req)
 		}
 		if downloadTo != "" || req.jsonOutput {
@@ -156,7 +156,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 }
 
 // runLogs resolves the run, validates --retry, and fetches logs. It handles error
-// reporting except for JSON stream cancellation, which the caller reports.
+// reporting except for stream cancellation, which the caller reports.
 func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	w := cmdctx.WorkspaceClient(ctx)
 
@@ -258,7 +258,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 }
 
 func (req logRequest) interrupted(err error) bool {
-	return req.jsonOutput && !req.printOnce && errors.Is(err, context.Canceled)
+	return !req.printOnce && errors.Is(err, context.Canceled)
 }
 
 func resolveLogAttempt(run *jobs.Run, requested int) (int, int64, error) {

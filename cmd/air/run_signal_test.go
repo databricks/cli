@@ -16,11 +16,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -67,64 +68,135 @@ func runSignalChild() {
 	os.Exit(0)
 }
 
-func TestJSONLogStreamInterrupt(t *testing.T) {
+const (
+	signalRunStatusPath = "/api/2.2/jobs/runs/get"
+	signalRunOutputPath = "/api/2.2/jobs/runs/get-output"
+	signalRunSubmitPath = "/api/2.2/jobs/runs/submit"
+	signalRunCancelPath = "/api/2.2/jobs/runs/cancel"
+	signalRunLogsPath   = "/api/2.0/ai-training/workflows/by-run-id/777/logs"
+	signalUserPath      = "/api/2.0/preview/scim/v2/Me"
+)
+
+type logStreamReply struct {
+	body             string
+	status           int
+	waitForInterrupt bool
+}
+
+func logStreamRunReply(lifecycle, result string) logStreamReply {
+	return logStreamReply{body: fmt.Sprintf(`{"run_id":777,"start_time":1700000000000,"state":{"life_cycle_state":%q,"result_state":%q},"tasks":[{"run_id":778,"ai_runtime_task":{"deployments":[{"compute":{"accelerator_type":"GPU_8xH100","accelerator_count":16}}]}}]}`, lifecycle, result)}
+}
+
+func TestLogStreamInterrupt(t *testing.T) {
 	const resume = "databricks air logs 777 --follow -o json"
+	const logLine = `{"time_unix_nano":1700000001000000000,"body":"step 1"}`
+	running := logStreamRunReply("RUNNING", "")
+	failed := logStreamRunReply("TERMINATED", "FAILED")
+	completed := logStreamRunReply("TERMINATED", "SUCCESS")
+	block := logStreamReply{waitForInterrupt: true}
+	fallback := logStreamReply{
+		status: http.StatusForbidden,
+		body:   `{"error_code":"FEATURE_DISABLED","message":"log source is unavailable"}`,
+	}
+	downloadReplies := map[string][]logStreamReply{
+		signalRunStatusPath: {completed, completed},
+		signalRunLogsPath:   {fallback},
+		"/chunk":            {block},
+	}
 	for _, tc := range []struct {
 		name       string
 		watch      bool
-		event      string
+		output     flags.Output
+		replies    map[string][]logStreamReply
 		logOptions []string
 		resume     string
-		statusGets int32
+		wantOutput []string
 	}{
 		{
-			name:       "watch during log fetch",
-			watch:      true,
-			event:      "logs",
+			name:   "watch during log fetch",
+			watch:  true,
+			output: flags.OutputJSON,
+			replies: map[string][]logStreamReply{
+				signalRunStatusPath: {running},
+				signalRunLogsPath:   {{body: `{"log_records":[` + logLine + `],"next_page_token":"second"}`}, block},
+			},
 			resume:     resume,
-			statusGets: 1,
+			wantOutput: []string{`"line":"step 1"`},
 		},
 		{
-			name:       "watch during closing lookup after a failed run",
-			watch:      true,
-			event:      "closing-status",
+			name:   "watch during closing lookup after a failed run",
+			watch:  true,
+			output: flags.OutputJSON,
+			replies: map[string][]logStreamReply{
+				signalRunStatusPath: {failed, block},
+				signalRunLogsPath:   {{body: `{"log_records":[` + logLine + `]}`}},
+			},
 			resume:     resume,
-			statusGets: 2,
+			wantOutput: []string{`"line":"step 1"`, `"status":"FAILED"`},
 		},
 		{
-			name:       "follow during status lookup preserves explicit defaults",
-			event:      "status",
+			name:   "follow during status lookup preserves explicit defaults",
+			output: flags.OutputJSON,
+			replies: map[string][]logStreamReply{
+				signalRunStatusPath: {block},
+			},
 			logOptions: []string{"--node", "0", "--retry", "-1"},
 			resume:     resume + " --node 0 --retry -1",
-			statusGets: 1,
 		},
 		{
-			name:       "follow during the credential check after a status error",
-			event:      "status-auth",
-			resume:     resume,
-			statusGets: 1,
+			name:   "follow during the credential check after a status error",
+			output: flags.OutputJSON,
+			replies: map[string][]logStreamReply{
+				signalRunStatusPath: {{
+					status: http.StatusForbidden,
+					body:   `{"error_code":"PERMISSION_DENIED","message":"run access denied"}`,
+				}},
+				signalUserPath: {block},
+			},
+			resume: resume,
 		},
 		{
-			name:       "follow completed run during MLflow log download",
-			event:      "mlflow-download",
-			resume:     resume,
-			statusGets: 2,
+			name:    "follow completed run during MLflow log download",
+			output:  flags.OutputJSON,
+			replies: downloadReplies,
+			resume:  resume,
 		},
 		{
-			name:       "follow during MLflow task output lookup after run terminates",
-			event:      "mlflow-transition",
+			name:   "follow during MLflow task output lookup after run terminates",
+			output: flags.OutputJSON,
+			replies: map[string][]logStreamReply{
+				signalRunStatusPath: {running, running, completed, completed},
+				signalRunLogsPath:   {fallback},
+				signalRunOutputPath: {{body: `{}`}, block},
+			},
 			logOptions: []string{"--node", "1", "--retry", "0"},
 			resume:     resume + " --node 1 --retry 0",
-			statusGets: 4,
+		},
+		{
+			name:    "text follow completed run during MLflow log download",
+			output:  flags.OutputText,
+			replies: downloadReplies,
+			resume:  "databricks air logs 777 --follow",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := newLogStreamSignalServer(t, tc.event)
-			stdout, stderr, exit := runLogStreamChild(t, fake, tc.watch, tc.logOptions, true)
+			fake := newLogStreamSignalServer(t, tc.replies)
+			stdout, stderr, exit := runLogStreamChild(t, fake, tc.watch, tc.output, tc.logOptions, true)
 			assert.Equal(t, 1, exit, stderr)
 			assert.Empty(t, stderr)
-			assert.Equal(t, tc.statusGets, fake.statusGets.Load(), "interruption should end remote reads")
-			assert.Zero(t, fake.cancels.Load(), "interruption should leave the remote run alone")
+			assert.Equal(t, len(tc.replies[signalRunStatusPath]), fake.requestCount(signalRunStatusPath))
+			assert.Zero(t, fake.requestCount(signalRunCancelPath), "interruption should leave the remote run alone")
+			for _, want := range tc.wantOutput {
+				assert.Contains(t, stdout, want)
+			}
+			assert.NotContains(t, stdout, "No logs available")
+			resume := tc.resume + " -p 'team profile'"
+			if tc.output == flags.OutputText {
+				assert.Zero(t, fake.requestCount(signalRunSubmitPath))
+				assert.Contains(t, stdout, "Streaming logs interrupted.")
+				assert.Contains(t, stdout, "To resume streaming logs:\n"+resume)
+				return
+			}
 			lines := strings.Split(strings.TrimSpace(stdout), "\n")
 			for _, line := range lines {
 				require.True(t, json.Valid([]byte(line)), "invalid JSONL record %q in %s", line, stdout)
@@ -135,18 +207,9 @@ func TestJSONLogStreamInterrupt(t *testing.T) {
 				assert.Equal(t, "SUBMITTED", submitted.Type)
 				assert.Equal(t, "777", submitted.RunID)
 				assert.Contains(t, submitted.DashboardURL, "/jobs/runs/777")
-				assert.Equal(t, int32(1), fake.submits.Load())
+				assert.Equal(t, 1, fake.requestCount(signalRunSubmitPath))
 			} else {
-				assert.Zero(t, fake.submits.Load())
-			}
-			if tc.event == "logs" || tc.event == "closing-status" {
-				assert.Contains(t, stdout, `"line":"step 1"`)
-			}
-			if tc.event == "closing-status" {
-				assert.Contains(t, stdout, `"status":"FAILED"`)
-			}
-			if tc.event == "mlflow-download" || tc.event == "mlflow-transition" {
-				assert.NotContains(t, stdout, "No logs available")
+				assert.Zero(t, fake.requestCount(signalRunSubmitPath))
 			}
 			var interrupted errorEnvelope
 			require.NoError(t, json.Unmarshal([]byte(lines[len(lines)-1]), &interrupted))
@@ -154,7 +217,7 @@ func TestJSONLogStreamInterrupt(t *testing.T) {
 			assert.Equal(t, "INTERRUPTED", interrupted.Error.Code)
 			assert.False(t, interrupted.Error.Retryable)
 			assert.Equal(t, "777", interrupted.Error.RunID)
-			assert.Equal(t, tc.resume+" -p 'team profile'", interrupted.Error.ResumeCommand)
+			assert.Equal(t, resume, interrupted.Error.ResumeCommand)
 			assert.Contains(t, interrupted.Error.Message, "Stopped streaming logs for run 777 locally.")
 			assert.Contains(t, interrupted.Error.Message, interrupted.Error.ResumeCommand)
 		})
@@ -162,105 +225,86 @@ func TestJSONLogStreamInterrupt(t *testing.T) {
 }
 
 func TestJSONLogStreamFetchFailure(t *testing.T) {
-	fake := newLogStreamSignalServer(t, "failure")
-	stdout, stderr, exit := runLogStreamChild(t, fake, true, nil, false)
+	running := logStreamRunReply("RUNNING", "")
+	fake := newLogStreamSignalServer(t, map[string][]logStreamReply{
+		signalRunStatusPath: {running, running},
+		signalRunLogsPath: {{
+			status: http.StatusGone,
+			body:   `{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"log source was removed"}`,
+		}},
+	})
+	stdout, stderr, exit := runLogStreamChild(t, fake, true, flags.OutputJSON, nil, false)
 	assert.Equal(t, 1, exit, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, int32(1), fake.logGets.Load())
-	assert.Zero(t, fake.cancels.Load())
+	assert.Equal(t, 1, fake.requestCount(signalRunLogsPath))
+	assert.Zero(t, fake.requestCount(signalRunCancelPath))
 	assert.Contains(t, stdout, `"code": "NOT_FOUND"`)
 	assert.NotContains(t, stdout, "INTERRUPTED")
 	assert.Contains(t, stdout, `"status":"RUNNING"`)
-	assert.Equal(t, int32(2), fake.statusGets.Load(), "watch still emits its closing status")
+	assert.Equal(t, 2, fake.requestCount(signalRunStatusPath), "watch still emits its closing status")
 }
 
 type logStreamSignalServer struct {
 	*httptest.Server
-	inFlight                              chan struct{}
-	submits, cancels, statusGets, logGets atomic.Int32
+	inFlight chan struct{}
+	mu       sync.Mutex
+	requests map[string]int
 }
 
-func newLogStreamSignalServer(t *testing.T, event string) *logStreamSignalServer {
+func (s *logStreamSignalServer) requestCount(path string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requests[path]
+}
+
+func newLogStreamSignalServer(t *testing.T, replies map[string][]logStreamReply) *logStreamSignalServer {
 	t.Helper()
-	fake := &logStreamSignalServer{inFlight: make(chan struct{})}
+	fake := &logStreamSignalServer{
+		inFlight: make(chan struct{}),
+		requests: make(map[string]int),
+	}
 	fake.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		block := func() {
-			close(fake.inFlight)
-			<-r.Context().Done()
+		path := r.URL.Path
+		fake.mu.Lock()
+		index := fake.requests[path]
+		fake.requests[path]++
+		fake.mu.Unlock()
+
+		switch path {
+		case signalRunStatusPath:
+			assert.Equal(t, "777", r.URL.Query().Get("run_id"))
+		case signalRunOutputPath:
+			assert.Equal(t, "778", r.URL.Query().Get("run_id"))
 		}
-		switch r.URL.Path {
+
+		if scripted, ok := replies[path]; ok {
+			if index >= len(scripted) {
+				t.Errorf("unexpected request %d for %s", index+1, path)
+				http.Error(w, "unexpected request", http.StatusBadRequest)
+				return
+			}
+			reply := scripted[index]
+			if reply.waitForInterrupt {
+				close(fake.inFlight)
+				<-r.Context().Done()
+				return
+			}
+			if reply.status != 0 {
+				w.WriteHeader(reply.status)
+			}
+			fmt.Fprint(w, reply.body)
+			return
+		}
+
+		switch path {
 		case "/.well-known/databricks-config":
 			fmt.Fprintf(w, `{"workspace_id":"42","cloud":"aws","oidc_endpoint":"http://%s/oidc"}`, r.Host)
-		case "/api/2.2/jobs/runs/submit":
-			fake.submits.Add(1)
+		case signalRunSubmitPath:
 			fmt.Fprint(w, `{"run_id":777}`)
-		case "/api/2.2/jobs/runs/cancel":
-			fake.cancels.Add(1)
+		case signalRunCancelPath:
 			fmt.Fprint(w, `{}`)
-		case "/api/2.2/jobs/runs/get":
-			assert.Equal(t, "777", r.URL.Query().Get("run_id"))
-			count := fake.statusGets.Add(1)
-			if event == "status-auth" {
-				w.WriteHeader(http.StatusForbidden)
-				fmt.Fprint(w, `{"error_code":"PERMISSION_DENIED","message":"run access denied"}`)
-				return
-			}
-			if (count == 1 && event == "status") || (count == 2 && event == "closing-status") {
-				block()
-				return
-			}
-			state := `{"life_cycle_state":"RUNNING"}`
-			const task = `{"run_id":778,"ai_runtime_task":{"deployments":[{"compute":{"accelerator_type":"GPU_8xH100","accelerator_count":16}}]}}`
-			switch event {
-			case "mlflow-download":
-				state = `{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}`
-			case "mlflow-transition":
-				if count >= 3 {
-					state = `{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}`
-				}
-			case "closing-status":
-				state = `{"life_cycle_state":"TERMINATED","result_state":"FAILED"}`
-			}
-			fmt.Fprintf(w, `{"run_id":777,"start_time":1700000000000,"state":%s,"tasks":[%s]}`, state, task)
-		case "/api/2.0/preview/scim/v2/Me":
-			if event == "status-auth" {
-				block()
-				return
-			}
-			fmt.Fprint(w, `{"userName":"user@example.test","workspace_id":42}`)
-		case "/api/2.0/ai-training/workflows/by-run-id/777/logs":
-			count := fake.logGets.Add(1)
-			switch event {
-			case "failure":
-				w.WriteHeader(http.StatusGone)
-				fmt.Fprint(w, `{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"log source was removed"}`)
-				return
-			case "mlflow-download", "mlflow-transition":
-				w.WriteHeader(http.StatusForbidden)
-				fmt.Fprint(w, `{"error_code":"FEATURE_DISABLED","message":"log source is unavailable"}`)
-				return
-			}
-			if count == 2 {
-				block()
-				return
-			}
-			page := `{"log_records":[{"time_unix_nano":1700000001000000000,"body":"step 1"}]`
-			if event == "logs" {
-				// Block the second page after watch has emitted a log line.
-				page += `,"next_page_token":"second"`
-			}
-			fmt.Fprint(w, page+"}")
-		case "/api/2.2/jobs/runs/get-output":
-			assert.Equal(t, "778", r.URL.Query().Get("run_id"))
-			if event == "mlflow-transition" && fake.statusGets.Load() >= 4 {
-				block()
-				return
-			}
-			if event == "mlflow-transition" {
-				fmt.Fprint(w, `{}`)
-				return
-			}
+		case signalRunOutputPath:
 			fmt.Fprint(w, `{"ai_runtime_task_output":{"mlflow_experiment_id":"exp1","mlflow_run_id":"run1"}}`)
 		case "/api/2.0/mlflow/artifacts/list":
 			if r.URL.Query().Get("path") == "logs" {
@@ -270,8 +314,6 @@ func newLogStreamSignalServer(t *testing.T, event string) *logStreamSignalServer
 			fmt.Fprint(w, `{"files":[{"path":"logs/node_0/logs-0.chunk.txt","file_size":12}]}`)
 		case "/api/2.0/mlflow/artifacts/credentials-for-read":
 			fmt.Fprintf(w, `{"credential_infos":[{"signed_uri":"http://%s/chunk"}]}`, r.Host)
-		case "/chunk":
-			block()
 		default:
 			fmt.Fprint(w, `{"userName":"user@example.test","workspace_id":42}`)
 		}
@@ -280,7 +322,7 @@ func newLogStreamSignalServer(t *testing.T, event string) *logStreamSignalServer
 	return fake
 }
 
-func runLogStreamChild(t *testing.T, fake *logStreamSignalServer, watch bool, logOptions []string, interrupt bool) (stdout, stderr string, exit int) {
+func runLogStreamChild(t *testing.T, fake *logStreamSignalServer, watch bool, output flags.Output, logOptions []string, interrupt bool) (stdout, stderr string, exit int) {
 	t.Helper()
 	dir := t.TempDir()
 	profiles := filepath.Join(dir, ".databrickscfg")
@@ -292,12 +334,17 @@ func runLogStreamChild(t *testing.T, fake *logStreamSignalServer, watch bool, lo
 		args = append(args, "logs", "777", "--follow")
 		args = append(args, logOptions...)
 	}
-	args = append(args, "-o", "json", "-p", "team profile")
+	args = append(args, "-o", string(output), "-p", "team profile")
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), logStreamChildEnv+"=1", "DATABRICKS_CONFIG_FILE="+profiles, "DATABRICKS_CLI_DISABLE_TELEMETRY=1")
+	cmd.Env = append(os.Environ(),
+		logStreamChildEnv+"=1",
+		"DATABRICKS_CONFIG_FILE="+profiles,
+		"DATABRICKS_CLI_DISABLE_TELEMETRY=1",
+		"DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1",
+	)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	require.NoError(t, cmd.Start())
@@ -315,7 +362,7 @@ func runLogStreamChild(t *testing.T, fake *logStreamSignalServer, watch bool, lo
 	}
 	err := <-done
 	var exitErr *exec.ExitError
-	require.ErrorAs(t, err, &exitErr)
+	require.ErrorAs(t, err, &exitErr, "stdout:\n%s\nstderr:\n%s", out.String(), errOut.String())
 	require.NoError(t, ctx.Err(), "CLI failed to unwind after the request")
 	return out.String(), errOut.String(), exitErr.ExitCode()
 }
