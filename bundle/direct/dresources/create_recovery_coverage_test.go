@@ -368,7 +368,17 @@ func TestCreateRecoveryRejectsResourceOfAnotherPrincipal(t *testing.T) {
 			require.NoError(t, err)
 
 			transport.arm(0, false)
+			start := time.Now()
 			_, repeated, err := doCreateLikeApply(ctx, adapter, state)
+			if adapter.ResourceConfig().CreateTimeField != "" && transport.injected != nil {
+				// Recovered by the framework (DeploymentUnit.Create): DoCreate returns the 504, and the
+				// resource at the name, the other principal's, goes through the framework's check.
+				apiErr, isAPIErr := errors.AsType[*apierr.APIError](err)
+				require.True(t, isAPIErr && apiErr.StatusCode == http.StatusGatewayTimeout, "%s is recovered by the framework, which needs DoCreate to return the failed create request (got %v)", resourceType, err)
+				remote, readErr := adapter.DoRead(ctx, adapter.Name(state))
+				require.NoError(t, readErr)
+				err = adapter.CheckCreated(ctx, adapter.Name(state), remote, start, err)
+			}
 			if repeated || transport.injected == nil {
 				// An idempotent create sets the desired value whoever set it before, and sends no
 				// request when the value is already set.
@@ -388,7 +398,7 @@ func TestCreateRecoveryRejectsResourceOfAnotherPrincipal(t *testing.T) {
 				require.NoError(t, err, "%s does not take a resource another principal created; remove it from createRecoveryNoCreatorCheck (%s)", resourceType, reason)
 				return
 			}
-			require.Error(t, err, "%s takes a resource that another principal created; set createdBy in its createRecovery, or add it to createRecoveryNoCreatorCheck with the reason", resourceType)
+			require.Error(t, err, "%s takes a resource that another principal created; set createdBy in its createRecovery or creator_field in its config, or add it to createRecoveryNoCreatorCheck with the reason", resourceType)
 			require.ErrorContains(t, err, "exists but was created by "+testserver.TestUserSP.UserName+", not by the deploying identity "+testserver.TestUser.UserName)
 		})
 	}
