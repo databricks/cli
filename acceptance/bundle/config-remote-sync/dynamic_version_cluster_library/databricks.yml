@@ -21,6 +21,7 @@ resources:
         - whl: ./dist/*.whl
         - whl: ./other_pkg/dist/*.whl
         - jar: /Workspace/Shared/lib.jar
+        - whl: /Workspace/Shared/lib.whl
 
 targets:
   default:

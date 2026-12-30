@@ -531,6 +531,21 @@ resources:
 				"libraries[whl='deployed.whl']":   OperationAdd,
 			},
 		},
+		// A removed wheel has the kind of the rebuilt one, but the workspace still holds a
+		// deployed wheel for each one built, so the removed one was not rebuilt.
+		{
+			name:        "cluster wheel removal written back before a deploy",
+			resourceKey: "resources.clusters.my_cluster",
+			plan: deployplan.Changes{
+				"libraries[whl='./dist/pkg.whl']":            {},
+				"libraries[whl='deployed.whl']":              {Old: "deployed.whl", Remote: "deployed.whl"},
+				"libraries[whl='/Workspace/Shared/lib.whl']": {Old: "/Workspace/Shared/lib.whl"},
+			},
+			changes: map[string]OperationType{
+				"libraries[whl='./dist/pkg.whl']": OperationRemove,
+				"libraries[whl='deployed.whl']":   OperationAdd,
+			},
+		},
 		// The keys do not say which built library replaced the deployed one that is left.
 		{
 			name:        "one of two rebuilt cluster libraries removed in the workspace",

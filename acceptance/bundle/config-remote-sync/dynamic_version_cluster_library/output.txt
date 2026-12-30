@@ -28,17 +28,17 @@ Building other_pkg...
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -22,4 +22,6 @@
-         - whl: ./other_pkg/dist/*.whl
+@@ -23,4 +23,6 @@
          - jar: /Workspace/Shared/lib.jar
+         - whl: /Workspace/Shared/lib.whl
 +        - pypi:
 +            package: requests
 
  targets:
 
-=== Remove the other library from the cluster in the UI
+=== Remove the other libraries from the cluster in the UI
 
-=== Sync: only the removed library is written
+=== Sync: only the removed libraries are written
 Building my_pkg...
 Building other_pkg...
 {
@@ -46,7 +46,8 @@ Building other_pkg...
   "skippedChanges": null,
   "changes": {
     "resources.clusters.my_cluster": {
-      "libraries[jar='/Workspace/Shared/lib.jar']": "remove"
+      "libraries[jar='/Workspace/Shared/lib.jar']": "remove",
+      "libraries[whl='/Workspace/Shared/lib.whl']": "remove"
     }
   }
 }
@@ -54,10 +55,11 @@ Building other_pkg...
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -21,5 +21,4 @@
+@@ -21,6 +21,4 @@
          - whl: ./dist/*.whl
          - whl: ./other_pkg/dist/*.whl
 -        - jar: /Workspace/Shared/lib.jar
+-        - whl: /Workspace/Shared/lib.whl
          - pypi:
              package: requests
 
