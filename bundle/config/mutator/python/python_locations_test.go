@@ -285,12 +285,12 @@ func TestFindPythonLocation_keyWithDotAndIndex(t *testing.T) {
 }
 
 func TestFindPythonLocation_keyWithEmptyPart(t *testing.T) {
-	// "a." must not be found at the location of a field a[0]
+	// job "a." must not be found at the location of job "a[0]"
 	location := diag.Location{File: "foo.py", Line: 1, Column: 2}
 	other := diag.Location{File: "foo.py", Line: 3, Column: 4}
 	locations := newPythonLocations()
 	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a."), location)
-	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a.tasks[0]"), other)
+	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a[0]"), other)
 
 	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.")))
 
