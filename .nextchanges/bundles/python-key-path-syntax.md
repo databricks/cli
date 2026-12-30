@@ -1,0 +1,1 @@
+* Report Python resource keys containing `.` or `[` with the same error and location as YAML keys, instead of failing with `failed to load locations: ... invalid path`. ([#9677](https://github.com/databricks/cli/pull/9677))
