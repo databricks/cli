@@ -84,3 +84,10 @@
 5472 resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.email_addresses[*]
 5473 resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.threshold
 5522 resources.materialization_sets.*.materialized_features[*].streaming_mode.max_rows_per_second
+5634 resources.materialization_sets.*.active_operation
+5635 resources.materialization_sets.*.materialized_features[*].readiness
+5636 resources.materialization_sets.*.materialized_features[*].readiness.message
+5637 resources.materialization_sets.*.materialized_features[*].readiness.state
+5638 resources.materialization_sets.*.readiness
+5639 resources.materialization_sets.*.readiness.message
+5640 resources.materialization_sets.*.readiness.state
