@@ -52,10 +52,7 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 			return nil, fmt.Errorf("failed to parse severity: %w", err)
 		}
 
-		path, err := convertPythonPath(parsedLine.Path)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse path: %w", err)
-		}
+		path := convertPythonPath(parsedLine.Path)
 		var paths []*structpath.PathNode
 		if path != nil {
 			paths = dyn.ToStructPaths(path)
@@ -81,12 +78,12 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 	return diags, nil
 }
 
-func convertPythonPath(path string) (dyn.Path, error) {
+func convertPythonPath(path string) dyn.Path {
 	if path == "" {
-		return nil, nil
+		return nil
 	}
 
-	return dyn.NewPathFromString(path)
+	return parsePythonLocationPath(path)
 }
 
 func convertPythonSeverity(severity pythonSeverity) (diag.Severity, error) {

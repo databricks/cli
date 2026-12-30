@@ -182,3 +182,43 @@ func TestParsePythonLocations_relativePath(t *testing.T) {
 	assert.True(t, locations.keys["foo"].exists)
 	assert.Equal(t, expected, locations.keys["foo"].location)
 }
+
+func TestParsePythonLocations_keyNotValidPathSyntax(t *testing.T) {
+	// Python joins keys with "." without escaping, so a key can be invalid path syntax
+	expected := diag.Location{File: "/Shared/foo.py", Line: 1, Column: 2}
+
+	input := `{"path": "resources.jobs.foo[bar]", "file": "/Shared/foo.py", "line": 1, "column": 2}
+{"path": "resources.jobs.reports[", "file": "/Shared/foo.py", "line": 1, "column": 2}`
+	reader := bytes.NewReader([]byte(input))
+	locations, err := parsePythonLocations("/tmp/", reader)
+
+	require.NoError(t, err)
+
+	jobs := locations.keys["resources"].keys["jobs"]
+	assert.Equal(t, expected, jobs.keys["foo[bar]"].location)
+	assert.Equal(t, expected, jobs.keys["reports["].location)
+}
+
+func TestFindPythonLocation_keyWithDot(t *testing.T) {
+	// Python writes the key "a.b" unescaped, so it is stored as two keys
+	expected := diag.Location{File: "foo.py", Line: 1, Column: 2}
+	locations := newPythonLocations()
+	putPythonLocation(locations, parsePythonLocationPath("resources.jobs.a.b"), expected)
+
+	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.b"), dyn.Key("name")))
+
+	assert.True(t, exists)
+	assert.Equal(t, expected, actual)
+}
+
+func TestFindPythonLocation_keyWithIndexSyntax(t *testing.T) {
+	// Python writes the key "x[0]" unescaped, so it is stored as a key and an index
+	expected := diag.Location{File: "foo.py", Line: 1, Column: 2}
+	locations := newPythonLocations()
+	putPythonLocation(locations, parsePythonLocationPath("resources.jobs.x[0]"), expected)
+
+	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("x[0]")))
+
+	assert.True(t, exists)
+	assert.Equal(t, expected, actual)
+}

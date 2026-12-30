@@ -60,6 +60,17 @@ func TestParsePythonDiagnostics(t *testing.T) {
 			},
 		},
 		{
+			name:  "short error with path that is not valid path syntax",
+			input: `{"severity": "error", "summary": "error summary", "path": "resources.jobs.foo[bar]"}`,
+			expected: diag.Diagnostics{
+				{
+					Severity: diag.Error,
+					Summary:  "error summary",
+					Paths:    structpath.NewPathSlice("resources", "jobs", "foo[bar]"),
+				},
+			},
+		},
+		{
 			name:     "empty file",
 			input:    "",
 			expected: diag.Diagnostics{},

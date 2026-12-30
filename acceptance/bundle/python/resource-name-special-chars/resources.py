@@ -21,6 +21,10 @@ def load_resources() -> Resources:
         resources.add_job(resource_name="reports[", job={"name": "open-bracket"})
     if "ünï" in names:
         resources.add_job(resource_name="ünï", job={"name": "unicode"})
+    if "a.b" in names:
+        resources.add_job(resource_name="a.b", job={"name": "dot"})
+    if "x[0]" in names:
+        resources.add_job(resource_name="x[0]", job={"name": "index"})
     if "foo[bar]" in names:
         resources.add_job(resource_name="foo[bar]", job={"name": "brackets"})
 

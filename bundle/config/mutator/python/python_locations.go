@@ -6,6 +6,7 @@ import (
 	"io"
 	pathlib "path"
 	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -113,10 +114,7 @@ func parsePythonLocations(bundleRoot string, input io.Reader) (*pythonLocations,
 			return nil, fmt.Errorf("failed to parse python location: %w", err)
 		}
 
-		path, err := dyn.NewPathFromString(entry.Path)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse python location: %w", err)
-		}
+		path := parsePythonLocationPath(entry.Path)
 
 		// Output can contain both relative paths and absolute paths outside of bundle root.
 		// Mutator pipeline expects all path to be absolute at this point, so make all paths absolute.
@@ -134,6 +132,24 @@ func parsePythonLocations(bundleRoot string, input io.Reader) (*pythonLocations,
 	}
 
 	return locations, nil
+}
+
+// parsePythonLocationPath parses a path written by Python, which joins the path's
+// keys with "." without escaping them. A key such as "foo[bar]" is not valid path
+// syntax; for such paths, every "."-separated part is taken as a key, so the
+// location stays attached and validate.NoPathSyntaxInResourceKey can report the
+// key with its location.
+func parsePythonLocationPath(input string) dyn.Path {
+	path, err := dyn.NewPathFromString(input)
+	if err == nil {
+		return path
+	}
+
+	path = dyn.EmptyPath
+	for key := range strings.SplitSeq(input, ".") {
+		path = path.Append(dyn.Key(key))
+	}
+	return path
 }
 
 // putPythonLocation puts the location to the trie for the given path
@@ -178,11 +194,17 @@ func findPythonLocation(locations *pythonLocations, path dyn.Path) (diag.Locatio
 
 	for _, component := range path {
 		if key := component.Key(); key != "" {
-			if _, ok := currentNode.keys[key]; !ok {
+			next, ok := currentNode.keys[key]
+			if !ok {
+				// Python writes keys unescaped, so "a.b" or "x[0]" was stored as
+				// several components, see parsePythonLocationPath
+				next, ok = findPythonLocationNode(currentNode, parsePythonLocationPath(key))
+			}
+			if !ok {
 				break
 			}
 
-			currentNode = currentNode.keys[key]
+			currentNode = next
 		} else {
 			index := component.Index()
 			if _, ok := currentNode.indexes[index]; !ok {
@@ -199,4 +221,28 @@ func findPythonLocation(locations *pythonLocations, path dyn.Path) (diag.Locatio
 	}
 
 	return lastLocation, exists
+}
+
+// findPythonLocationNode returns the node reached from node by a path of two or more
+// components, if every component exists.
+func findPythonLocationNode(node *pythonLocations, path dyn.Path) (*pythonLocations, bool) {
+	if len(path) < 2 {
+		return nil, false
+	}
+
+	for _, component := range path {
+		var next *pythonLocations
+		var ok bool
+		if key := component.Key(); key != "" {
+			next, ok = node.keys[key]
+		} else {
+			next, ok = node.indexes[component.Index()]
+		}
+		if !ok {
+			return nil, false
+		}
+		node = next
+	}
+
+	return node, true
 }
