@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path"
@@ -122,6 +124,22 @@ type WorkspaceFilesClient struct {
 
 	// File operations will be relative to this path.
 	root WorkspaceRootPath
+
+	// Store a .zip as a file instead of extracting it (see [WithZipStoredAsFile]).
+	zipStoredAsFile bool
+}
+
+// WorkspaceFilesClientOption configures a [WorkspaceFilesClient].
+type WorkspaceFilesClientOption func(*WorkspaceFilesClient)
+
+// WithZipStoredAsFile makes Write store a .zip as a file, byte for byte. Without it,
+// the import-file endpoint extracts a .zip into its parent folder: the ssh client
+// relies on that, and bundle sync keeps it (acceptance/bundle/sync/zip-extract).
+// Libraries need the archive itself at the path a job names.
+func WithZipStoredAsFile() WorkspaceFilesClientOption {
+	return func(w *WorkspaceFilesClient) {
+		w.zipStoredAsFile = true
+	}
 }
 
 // workspaceIDHeaders returns the workspace routing header map for outbound
@@ -136,18 +154,22 @@ func (w *WorkspaceFilesClient) workspaceIDHeaders() map[string]string {
 	return auth.WorkspaceIDHeaders(w.workspaceClient.Config)
 }
 
-func NewWorkspaceFilesClient(w *databricks.WorkspaceClient, root string) (Filer, error) {
+func NewWorkspaceFilesClient(w *databricks.WorkspaceClient, root string, opts ...WorkspaceFilesClientOption) (Filer, error) {
 	apiClient, err := client.New(w.Config)
 	if err != nil {
 		return nil, err
 	}
 
-	return &WorkspaceFilesClient{
+	f := &WorkspaceFilesClient{
 		workspaceClient: w,
 		apiClient:       apiClient,
 
 		root: NewWorkspaceRootPath(root),
-	}, nil
+	}
+	for _, opt := range opts {
+		opt(f)
+	}
+	return f, nil
 }
 
 func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io.Reader, mode ...WriteMode) error {
@@ -170,7 +192,18 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		return err
 	}
 
-	err = w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
+	upload := func() error {
+		return w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
+	}
+	// import-file extracts any path ending in ".zip" (case-sensitive), so store
+	// such an archive through /workspace/import with format=RAW instead.
+	if w.zipStoredAsFile && strings.HasSuffix(absPath, ".zip") {
+		upload = func() error {
+			return w.importRaw(ctx, absPath, body, overwrite)
+		}
+	}
+
+	err = upload()
 
 	// Overwrite can't change a node's type. If a node of the other type holds the
 	// path, delete it and upload again so the remote matches the local file.
@@ -180,7 +213,7 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 			return derr
 		}
 		if deleted {
-			err = w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
+			err = upload()
 		}
 	}
 
@@ -248,6 +281,37 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 	}
 
 	return err
+}
+
+// importRaw stores body as a file at absPath through the multipart form of
+// /workspace/import, which, unlike its JSON form, takes files up to the workspace
+// file size limit. Like import-file, it answers 404 when the parent folder is missing.
+func (w *WorkspaceFilesClient) importRaw(ctx context.Context, absPath string, body []byte, overwrite bool) error {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fields := [][2]string{{"path", absPath}, {"format", string(workspace.ImportFormatRaw)}}
+	if overwrite {
+		fields = append(fields, [2]string{"overwrite", "true"})
+	}
+	for _, f := range fields {
+		if err := mw.WriteField(f[0], f[1]); err != nil {
+			return err
+		}
+	}
+	content, err := mw.CreateFormFile("content", path.Base(absPath))
+	if err != nil {
+		return err
+	}
+	if _, err := content.Write(body); err != nil {
+		return err
+	}
+	if err := mw.Close(); err != nil {
+		return err
+	}
+
+	headers := map[string]string{"Content-Type": mw.FormDataContentType()}
+	maps.Copy(headers, w.workspaceIDHeaders())
+	return w.apiClient.Do(ctx, http.MethodPost, "/api/2.0/workspace/import", headers, nil, buf.Bytes(), nil)
 }
 
 // Messages import-file returns when a node of another type holds the upload's

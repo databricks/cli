@@ -2,6 +2,7 @@
 >>> ziplist.py dist/mypkg-0.1.0.zip
 mypkg-0.1.0/
 mypkg-0.1.0/setup.py
+mypkg-0.1.0/mypkg/__init__.py
 
 >>> [CLI] bundle deploy
 Bundle "zip-library-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default
@@ -18,16 +19,27 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0.zip"
 ]
 
-=== No file is at that path: the workspace extracted the archive into the upload directory
+=== The archive is stored as a file at that path, not extracted
 
->>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0.zip"
-Error: Path (/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0.zip) doesn't exist.
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0.zip" | jq '{object_type}'
+{
+  "object_type": "FILE"
+}
 
 >>> list "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal"
-DIRECTORY mypkg-0.1.0
+FILE mypkg-0.1.0.zip
 
->>> list "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0"
-FILE setup.py
+>>> cmp dist/mypkg-0.1.0.zip dist/exported.zip
+
+=== A redeploy that keeps the upload directory overwrites the stored archive
+
+>>> [CLI] bundle deploy
+Uploading dist/mypkg-0.1.0.zip...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> cmp dist/mypkg-0.1.0.zip dist/exported2.zip
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
