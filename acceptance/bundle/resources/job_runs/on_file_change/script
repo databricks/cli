@@ -61,11 +61,7 @@ update_file.py databricks.yml "      lifecycle:
         triggers:
           - on_file_change: seed.txt
 " ""
-echo "TESTLOG: timing: text plan start"
-trace $CLI bundle plan
-echo "TESTLOG: timing: text plan end, json plan start"
 $CLI bundle plan -o json > tmp.plan4.json
-echo "TESTLOG: timing: json plan end"
 title "bundle deploy"
 $CLI bundle deploy $(readplanarg tmp.plan4.json)
 trace print_requests.py //jobs/run-now
