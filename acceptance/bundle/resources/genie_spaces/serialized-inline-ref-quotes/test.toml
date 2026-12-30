@@ -1,0 +1,3 @@
+Badness = "A ${resources...} reference inside an inline serialized_space is replaced in the JSON text without escaping, so a value with a double quote makes the space sent by deploy invalid JSON. The value should be escaped, as the same value from a variable is. (https://github.com/databricks/cli/issues/9606, OSS-813)"
+Cloud = false
+RecordRequests = false
