@@ -134,7 +134,10 @@ func logRunBeforeWait(cmd *cobra.Command) {
 	originalRunE := cmd.RunE
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		noWait, err := cmd.Flags().GetBool("no-wait")
-		if err != nil || noWait {
+		if err != nil {
+			return err
+		}
+		if noWait {
 			return originalRunE(cmd, args)
 		}
 		w := cmdctx.WorkspaceClient(cmd.Context())
@@ -164,12 +167,20 @@ func (l *runLogger) RunNow(ctx context.Context, req jobs.RunNow) (*jobs.WaitGetR
 	return wait, err
 }
 
+// runURLLookupTimeout bounds the read of the run's URL, so that retries of that read cannot hold
+// back the run ID.
+const runURLLookupTimeout = 5 * time.Second
+
+// waitTimeoutDefault is what the SDK's poller waits when it is given a zero timeout.
+const waitTimeoutDefault = 20 * time.Minute
+
 // logStartedRun logs the run's ID and URL, and makes the wait's errors name the run. It runs
 // before the generated command starts its spinner, so the line is not drawn over.
 func logStartedRun[R any](ctx context.Context, api jobs.JobsInterface, wait *jobs.WaitGetRunJobTerminatedOrSkipped[R]) {
 	runID := wait.RunId
-	// One read, not retried: the ID matters more than the URL, and the wait reads the run anyway.
-	run, err := api.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+	lookupCtx, cancel := context.WithTimeout(ctx, runURLLookupTimeout)
+	run, err := api.GetRun(lookupCtx, jobs.GetRunRequest{RunId: runID})
+	cancel()
 	if err != nil || run.RunPageUrl == "" {
 		log.Debugf(ctx, "cannot get the URL of run %d: %v", runID, err)
 		cmdio.LogString(ctx, fmt.Sprintf("Run %d submitted", runID))
@@ -199,6 +210,9 @@ func runWaitError(runID int64, last *jobs.Run, timeout time.Duration, err error)
 	if _, ok := errors.AsType[*retries.ErrTimedOut](err); !ok {
 		return fmt.Errorf("run %d: %w", runID, err)
 	}
+	if timeout == 0 {
+		timeout = waitTimeoutDefault
+	}
 	msg := fmt.Sprintf("stopped waiting for run %d after %s; the run was not canceled", runID, timeout)
 	if last != nil && last.State != nil {
 		msg += fmt.Sprintf(". Its last state was %s", last.State.LifeCycleState)
@@ -206,5 +220,6 @@ func runWaitError(runID int64, last *jobs.Run, timeout time.Duration, err error)
 			msg += ": " + last.State.StateMessage
 		}
 	}
+	msg += fmt.Sprintf(". Check its state with: databricks jobs get-run %d", runID)
 	return errors.New(msg)
 }

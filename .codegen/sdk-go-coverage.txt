@@ -756,9 +756,9 @@ jobs list-runs: classic-only: the override hook in overrides.go has no modular c
 jobs list: modular
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs reset: modular
-jobs run-now: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
+jobs run-now: classic-only: the override hook in overrides.go has no modular counterpart
 jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
-jobs submit: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
+jobs submit: classic-only: the override hook in overrides.go has no modular counterpart
 jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
 jobs update: modular
 knowledge create-asset-link: modular
