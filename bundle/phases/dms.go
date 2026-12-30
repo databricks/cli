@@ -247,25 +247,21 @@ func planEntryChanges(plan *deployplan.Plan) ([]dms.ResourceChanges, error) {
 		if (entry.Action != deployplan.Update && entry.Action != deployplan.Recreate) || entry.IsStateOnly() || group == "secrets" || group == "secret_scopes" {
 			continue
 		}
+		values, err := plantext.EntryValues(entry)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
+		}
 		var changes []dms.FieldChange
-		for _, path := range slices.Sorted(maps.Keys(entry.Changes)) {
-			change := entry.Changes[path]
-			if !change.CallsBackend() {
-				continue
-			}
-			values, err := plantext.ChangeValues(entry, path)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
-			}
-			if values.Unchanged {
+		for _, path := range slices.Sorted(maps.Keys(values)) {
+			if values[path].Unchanged {
 				continue
 			}
 			changes = append(changes, dms.FieldChange{
 				Path:          path,
-				Action:        fieldChangeAction(change),
-				OldValue:      values.Old,
-				NewValue:      values.New,
-				ValuesOmitted: values.Hidden,
+				Action:        fieldChangeAction(entry.Changes[path]),
+				OldValue:      values[path].Old,
+				NewValue:      values[path].New,
+				ValuesOmitted: values[path].Hidden,
 			})
 		}
 		if len(changes) > 0 {

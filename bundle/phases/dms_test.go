@@ -203,3 +203,25 @@ func TestPlanEntryChangesLeavesOutWhatTheServiceCannotTakeOrDeployDoesNotApply(t
 		Changes: []dms.FieldChange{{Path: "name", Action: dms.FieldChangeUpdate, OldValue: new(`"a"`), NewValue: new(`"b"`)}},
 	}}, changed)
 }
+
+func TestPlanEntryChangesSendsAFieldWithChangedFieldsBelowWithoutValues(t *testing.T) {
+	// The plan prints such a field as a group of the changed fields below it, without values of
+	// its own: "~ schedule:", then "~ timezone_id: ..." below it.
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.foo": {Action: deployplan.Update, Changes: deployplan.Changes{
+			"schedule":             {Action: deployplan.Update, New: map[string]any{"quartz_cron_expression": "0 0 * * * ?", "timezone_id": "UTC"}},
+			"schedule.timezone_id": {Action: deployplan.Update, Old: "PST", New: "UTC"},
+		}},
+	}}
+
+	changed, err := planEntryChanges(plan)
+	require.NoError(t, err)
+
+	assert.Equal(t, []dms.ResourceChanges{{
+		Key: "jobs.foo",
+		Changes: []dms.FieldChange{
+			{Path: "schedule", Action: dms.FieldChangeUpdate},
+			{Path: "schedule.timezone_id", Action: dms.FieldChangeUpdate, OldValue: new(`"PST"`), NewValue: new(`"UTC"`)},
+		},
+	}}, changed)
+}
