@@ -1,0 +1,14 @@
+bundle:
+  name: dms-clear-mode-$UNIQUE_NAME
+experimental:
+  deployment_history: true
+
+resources:
+  jobs:
+    foo:
+      name: foo-$UNIQUE_NAME
+      description: first
+
+targets:
+  dev:
+    default: true
