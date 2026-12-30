@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/libs/retry"
-
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/httptransport"
@@ -880,7 +878,14 @@ func waitForNextBricklensPoll(ctx context.Context, pollStarted time.Time) error 
 // sleepOrCancel waits for d, or returns early with the context error if the
 // context is canceled (e.g. Ctrl-C) so the poll loop exits promptly.
 func sleepOrCancel(ctx context.Context, d time.Duration) error {
-	return retry.Sleep(ctx, d)
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // drainStatic renders a single tail pass without following the run. Success

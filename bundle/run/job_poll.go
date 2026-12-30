@@ -12,8 +12,8 @@ import (
 )
 
 // pollRunTerminatedOrSkipped is the SDK's WaitGetRunJobTerminatedOrSkipped with its pauses on
-// retry.Sleep, for a waiter's Poll field: the SDK's waiter sleeps on a timer that tests against
-// the fake server can't skip.
+// retry.Sleep, for a waiter's Poll field on the fake clock: the SDK's waiter sleeps on a timer of
+// its own.
 func pollRunTerminatedOrSkipped(ctx context.Context, api jobs.JobsInterface, runID int64) func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
 	return func(timeout time.Duration, callback func(*jobs.Run)) (*jobs.Run, error) {
 		ctx := useragent.InContext(ctx, "sdk-feature", "long-running")

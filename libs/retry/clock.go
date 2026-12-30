@@ -15,7 +15,9 @@ import (
 // same reads.
 const FakeClockVariable = "DATABRICKS_BUNDLE_FAKE_CLOCK"
 
-func fakeClock(ctx context.Context) bool {
+// OnFakeClock reports whether FakeClockVariable is set, for a wait that has to take another path
+// to be on the fake clock, such as one that replaces an SDK waiter.
+func OnFakeClock(ctx context.Context) bool {
 	on, _ := env.GetBool(ctx, FakeClockVariable)
 	return on
 }
@@ -23,7 +25,7 @@ func fakeClock(ctx context.Context) bool {
 // Sleep waits for d, or until ctx is done, and then returns ctx.Err(). On the fake clock it returns
 // at once, counting d toward the timeouts that WithTimeout attached to ctx.
 func Sleep(ctx context.Context, d time.Duration) error {
-	if !fakeClock(ctx) {
+	if !OnFakeClock(ctx) {
 		timer := time.NewTimer(d)
 		defer timer.Stop()
 		select {
@@ -52,7 +54,7 @@ func Sleep(ctx context.Context, d time.Duration) error {
 // context.DeadlineExceeded, once the Sleep calls under it have slept for timeout. The real timeout
 // stays, for the waits that don't go through Sleep, such as the SDK's waiters.
 func WithTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if !fakeClock(ctx) {
+	if !OnFakeClock(ctx) {
 		return context.WithTimeout(ctx, timeout)
 	}
 	realCtx, cancelReal := context.WithTimeout(ctx, timeout)
@@ -107,7 +109,7 @@ type Deadline struct {
 // completion, and the loop decides what to do once the limit has passed. On the fake clock the
 // limit passes once the sleeps on the context add up to d.
 func StartDeadline(ctx context.Context, d time.Duration) (context.Context, *Deadline) {
-	if !fakeClock(ctx) {
+	if !OnFakeClock(ctx) {
 		return ctx, &Deadline{end: time.Now().Add(d), budget: nil}
 	}
 	b := &budget{parent: budgetFrom(ctx), cancel: nil, mu: sync.Mutex{}, left: d, expired: false}
