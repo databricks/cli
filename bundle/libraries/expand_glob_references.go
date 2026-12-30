@@ -126,7 +126,13 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 		}
 
 		for _, match := range matches {
-			output = append(output, dyn.NewValue(match+extras, dep.Locations()))
+			value := match + extras
+			// A match at the sync root has lost its "./"; keep it where the bare name
+			// (my.pkg) would read as a requirement.
+			if !IsEnvironmentDependencyLocal(value) {
+				value = "./" + value
+			}
+			output = append(output, dyn.NewValue(value, dep.Locations()))
 		}
 	}
 

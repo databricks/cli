@@ -396,6 +396,18 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			expected: false,
 		},
 		{
+			path:     "pkg-1.0-py3-none-any.whl [train]",
+			expected: true,
+		},
+		{
+			path:     "lib.jar==1.0",
+			expected: true,
+		},
+		{
+			path:     "pkg-1.0.tar.gz @ https://host/x.tar.gz",
+			expected: true,
+		},
+		{
 			path:     "dir;'x'[ab].whl",
 			expected: true,
 		},

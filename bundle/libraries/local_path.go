@@ -131,19 +131,24 @@ var quotedStringRegex = sync.OnceValue(func() *regexp.Regexp {
 })
 
 // trailingBracketsRegex matches a bracket group at the end of a value, such as the extras
-// in pkg-1.0-py3-none-any.whl[train].
+// in pkg-1.0-py3-none-any.whl [train].
 var trailingBracketsRegex = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`\[[^\]]*\]$`)
+	return regexp.MustCompile(`\s*\[[^\]]*\]$`)
+})
+
+// leadingNameRegex matches the distribution name at the start of a requirement.
+var leadingNameRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^` + requirementNamePattern)
 })
 
 // isRequirement reports whether pip reads dep as a requirement rather than a local file.
 // A ";" starts an environment marker only when a marker follows, with no "/", "\", "*", "?" or "["
 // outside its quoted strings and the whole value doesn't name a library or archive file;
 // otherwise it is part of a path or glob (dir;x/pkg-*, dist;'v2'.tar.gz), and a requirement
-// can't contain it. A direct reference
-// ("name @ URL") is a requirement wherever the URL points. A value that names a library or
-// archive file, with or without a bracket group after it, is a file. Anything else is a
-// requirement if it parses as one; paths and globs with "/", "*" or a leading "." don't.
+// can't contain it. A value whose name is a library or archive file (pkg.whl [train],
+// lib.jar==1.0) is a file. A direct reference ("name @ URL") is a requirement wherever the
+// URL points. Anything else is a requirement if it parses as one; paths and globs with "/",
+// "*" or a leading "." don't.
 func isRequirement(dep string) bool {
 	spec := dep
 	if before, marker, ok := strings.Cut(dep, ";"); ok {
@@ -153,11 +158,11 @@ func isRequirement(dep string) bool {
 		}
 		spec = strings.TrimSpace(before)
 	}
+	if hasLibraryFileExtension(leadingNameRegex().FindString(spec)) {
+		return false
+	}
 	if directReferenceRegex().MatchString(spec) {
 		return true
-	}
-	if hasLibraryFileExtension(trailingBracketsRegex().ReplaceAllString(spec, "")) {
-		return false
 	}
 	m := requirementRegex().FindStringSubmatch(spec)
 	if m == nil {
