@@ -159,6 +159,12 @@ func (r *ResourceCatalog) DoUpdateWithID(ctx context.Context, id string, config 
 	return newID, response, nil
 }
 
+// IDFromState returns the name, which is the ID. It lets a resource under the catalog follow its
+// rename (see FullNameIDFields).
+func (*ResourceCatalog) IDFromState(state *CatalogState) string {
+	return state.Name
+}
+
 func (r *ResourceCatalog) DoDelete(ctx context.Context, id string, _ *CatalogState) error {
 	return r.client.Catalogs.Delete(ctx, catalog.DeleteCatalogRequest{
 		Name:            id,

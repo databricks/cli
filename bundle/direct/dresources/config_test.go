@@ -192,6 +192,7 @@ func TestResourcesYMLActionCategoriesExclusive(t *testing.T) {
 			{"provided_id_fields", rc.ProvidedIDFields},
 			{"updatable_id_fields", rc.UpdatableIDFields},
 			{"parent_id_fields", rc.ParentIDFields},
+			{"full_name_id_fields", rc.FullNameIDFields},
 		}
 		firstCat := map[string]string{}
 		for _, c := range actionCats {

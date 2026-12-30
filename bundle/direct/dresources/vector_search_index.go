@@ -181,6 +181,11 @@ func isIndexPendingDeletion(err error) bool {
 // rejects the resulting Update plan at bundle_plan.go (see also the reflection
 // test in vector_search_index_test.go which catches it earlier at unit-test time).
 
+// IDFromState returns the full name, which is the ID.
+func (*ResourceVectorSearchIndex) IDFromState(state *VectorSearchIndexState) string {
+	return state.Name
+}
+
 func (r *ResourceVectorSearchIndex) DoDelete(ctx context.Context, id string, _ *VectorSearchIndexState) error {
 	return r.client.VectorSearchIndexes.DeleteIndexByIndexName(ctx, id)
 }

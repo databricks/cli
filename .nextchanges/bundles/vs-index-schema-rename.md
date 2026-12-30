@@ -1,0 +1,1 @@
+* Fix `bundle deploy` failing on the vector search indexes in a renamed schema or catalog: they are now re-keyed to their new names instead of recreated. An index whose Delta Sync source table is in the renamed schema is still recreated, which re-runs its embedding pipeline. ([#9657](https://github.com/databricks/cli/pull/9657))

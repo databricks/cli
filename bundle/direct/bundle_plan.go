@@ -419,6 +419,17 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			}
 		}
 
+		var fullNameRenames []idRename
+		if len(adapter.ResourceConfig().FullNameIDFields) > 0 {
+			// Only the parents the name references: a re-key keeps that dependency, which orders a later
+			// delete of the resource before the parent's next rename.
+			fullNameRenames, err = b.dependencyIDRenames(entry.DependsOn)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+		}
+
 		if adapter.HasIDFromState() {
 			if err := b.recordRefTypes(resourceKey); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
@@ -570,6 +581,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 			return false
 		}
+		if err := followFullNameRenames(adapter, entry.Changes, fullNameRenames); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
+			return false
+		}
 		if b.HistoryAutoEnrolled {
 			skipDeploymentIDAttach(entry.Changes)
 		}
@@ -671,11 +686,15 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	if err := b.addParentMoves(plan); err != nil {
 		return nil, err
 	}
-
 	if len(selected) > 0 && !filterEarly {
 		if err := plan.FilterToSelected(ctx, selected); err != nil {
 			return nil, err
 		}
+	}
+
+	// After --select narrows the plan: a rename it leaves out does not move anything.
+	if err := b.checkFullNamesFollowRenames(plan); err != nil {
+		return nil, err
 	}
 
 	for _, entry := range plan.Plan {
@@ -1297,11 +1316,175 @@ func (b *DeploymentBundle) renameChange(resourceKey, field string) (*deployplan.
 	return change, nil
 }
 
+// idRename is a resource that changes its ID in this plan, such as a renamed schema: its ID before
+// (from the state) and after (from the config).
+type idRename struct {
+	key, old, new string
+}
+
+// move returns name, a full name under r's old ID, under its new one instead; false when name is not
+// under it. UC names are case-insensitive, and the ID the backend returns is lowercased.
+func (r idRename) move(name string) (string, bool) {
+	prefix := r.old + "."
+	if len(name) <= len(prefix) || !strings.EqualFold(name[:len(prefix)], prefix) {
+		return "", false
+	}
+	return r.new + "." + name[len(prefix):], true
+}
+
+// resolve returns name with the references to r's ID replaced by its new ID. A renamed resource's ID
+// is known only after the rename applies, so such a reference is still unresolved in the plan. A
+// schema's full_name is its ID.
+func (r idRename) resolve(name string) string {
+	for _, field := range []string{"id", "full_name"} {
+		name = strings.ReplaceAll(name, "${"+r.key+"."+field+"}", r.new)
+	}
+	return name
+}
+
+// dependencyIDRenames returns the renames (see idRename) of the resources among deps that change their
+// ID in this plan, each once. They are planned before their dependents.
+func (b *DeploymentBundle) dependencyIDRenames(deps []deployplan.DependsOnEntry) ([]idRename, error) {
+	var result []idRename
+	seen := map[string]bool{}
+	for _, dep := range deps {
+		if seen[dep.Node] {
+			continue
+		}
+		seen[dep.Node] = true
+		rename, err := b.idRenameOf(dep.Node)
+		if err != nil {
+			return nil, err
+		}
+		if rename != nil {
+			result = append(result, *rename)
+		}
+	}
+	return result, nil
+}
+
+// idRenameOf returns the rename of resourceKey, nil when this plan does not change its ID.
+func (b *DeploymentBundle) idRenameOf(resourceKey string) (*idRename, error) {
+	entry, err := b.Plan.ReadLockEntry(resourceKey)
+	if err != nil {
+		return nil, err
+	}
+	defer b.Plan.ReadUnlockEntry(resourceKey)
+
+	if entry == nil || !entry.ChangesID {
+		return nil, nil
+	}
+	adapter, err := b.getAdapterForKey(resourceKey)
+	if err != nil || !adapter.HasIDFromState() {
+		return nil, err
+	}
+	dbentry, ok := b.StateDB.GetResourceEntry(resourceKey)
+	sv, hasValue := b.StateCache.Load(resourceKey)
+	if !ok || dbentry.ID == "" || !hasValue {
+		return nil, nil
+	}
+	newID, err := adapter.IDFromState(sv.Value)
+	if err != nil {
+		return nil, err
+	}
+	return &idRename{key: resourceKey, old: dbentry.ID, new: newID}, nil
+}
+
+// followFullNameRenames plans a recreate of a full-name ID field (see FullNameIDFields) that only
+// swaps the ID of a dependency renamed in this plan for its new one as an update that changes the ID,
+// as followsParentRename does for a parent ID field: UC already moved the resource along with it.
+func followFullNameRenames(adapter *dresources.Adapter, changes deployplan.Changes, renames []idRename) error {
+	if len(renames) == 0 {
+		return nil
+	}
+	for _, rule := range adapter.ResourceConfig().FullNameIDFields {
+		ch := changes[rule.Field.String()]
+		if ch != nil && ch.Action == deployplan.Recreate {
+			oldName, _ := ch.Old.(string)
+			newName, _ := ch.New.(string)
+			// A name can reference several renamed parents, such as a catalog's ID and a schema's name.
+			for _, r := range renames {
+				newName = r.resolve(newName)
+			}
+			if slices.ContainsFunc(renames, func(r idRename) bool {
+				moved, ok := r.move(oldName)
+				return ok && strings.EqualFold(moved, newName)
+			}) {
+				ch.Action = deployplan.Update
+				ch.ChangesID = true
+				ch.Reason = deployplan.ReasonParentRenamed
+			}
+		}
+	}
+	return nil
+}
+
+// checkFullNamesFollowRenames refuses a plan that keeps a resource with full-name ID fields (see
+// FullNameIDFields) at a name a catalog or schema renamed in the plan moves it away from, as when
+// its name is a literal: the backend moves it, and the bundle would lose track of it. A resource
+// re-keyed or renamed in the plan has a new name already. Renames are matched by ID, not
+// by dependency: the state of a resource with a literal name records none on its parent.
+func (b *DeploymentBundle) checkFullNamesFollowRenames(plan *deployplan.Plan) error {
+	var renames []idRename
+	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
+		rename, err := b.idRenameOf(key)
+		if err != nil {
+			return err
+		}
+		if rename != nil {
+			renames = append(renames, *rename)
+		}
+	}
+	if len(renames) == 0 {
+		return nil
+	}
+	var errs []string
+	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
+		entry := plan.Plan[key]
+		// A recreate that addParentMoves sends to the moved ID has a new name already.
+		if entry.Action == deployplan.Delete || entry.Action == deployplan.Create || entry.ChangesID || entry.Action == deployplan.Recreate && entry.ID != "" {
+			continue
+		}
+		adapter, err := b.getAdapterForKey(key)
+		if err != nil {
+			return err
+		}
+		if len(adapter.ResourceConfig().FullNameIDFields) == 0 {
+			continue
+		}
+		dbentry, ok := b.StateDB.GetResourceEntry(key)
+		if !ok {
+			continue
+		}
+		for _, r := range renames {
+			// A rename that only changes case leaves the name where it is.
+			if moved, ok := r.move(dbentry.ID); ok && !strings.EqualFold(moved, dbentry.ID) {
+				errs = append(errs, fmt.Sprintf("%s: renaming %s moves it from %s to %s, which the plan does not follow; reference %s in its name, so that the deploy follows the rename",
+					key, strings.TrimPrefix(r.key, "resources."), dbentry.ID, moved, strings.TrimPrefix(r.key, "resources.")))
+				break
+			}
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(errs, "\n"))
+}
+
+// isFullNameIDField reports whether path is one of the resource's full-name ID fields (see
+// ResourceLifecycleConfig.FullNameIDFields).
+func isFullNameIDField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	_, ok := findMatchingRule(path, adapter.ResourceConfig().FullNameIDFields)
+	return ok
+}
+
 // addParentMoves handles a recreate of a resource whose parent, as recorded in its state's
 // depends_on, is renamed in the same plan. The backend moves the resource along with the parent,
 // so the recreate has to delete it at the ID the rename gives it, after the rename: the entry's ID
 // is set to that ID and the entry depends on the parent. The config may no longer reference the
-// parent (the resource moves to another one), which is why the parent comes from the state.
+// parent (the resource moves to another one), which is why the parent comes from the state. For a
+// full-name ID field the config's parents count too (see moveFullNames): the state of a name that
+// was a literal records none.
 func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 	for resourceKey, entry := range plan.Plan {
 		if entry.Action != deployplan.Recreate || entry.ID != "" {
@@ -1358,6 +1541,13 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 				parents = append(parents, dep)
 			}
 		}
+		// The parents the config references too: the state may not record the one the name now
+		// references, as when a literal name starts referencing it in this deploy.
+		moved, err := b.moveFullNames(adapter, state, entry.Changes, slices.Concat(dbentry.DependsOn, entry.DependsOn))
+		if err != nil {
+			return fmt.Errorf("%s: %w", resourceKey, err)
+		}
+		parents = append(parents, moved...)
 		if len(parents) == 0 {
 			continue
 		}
@@ -1377,6 +1567,46 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 		}
 	}
 	return nil
+}
+
+// moveFullNames sets each changed full-name ID field of state (see FullNameIDFields) that is under
+// the ID of one of deps renamed in this plan to its new full name, as the backend moves it, and
+// returns those deps. With a catalog and its schema both renamed, the schema's rename, the longer
+// old ID, gives the full name.
+func (b *DeploymentBundle) moveFullNames(adapter *dresources.Adapter, state any, changes deployplan.Changes, deps []deployplan.DependsOnEntry) ([]deployplan.DependsOnEntry, error) {
+	var moved []deployplan.DependsOnEntry
+	for pathString, ch := range changes {
+		path, err := structpath.ParsePath(pathString)
+		if err != nil {
+			return nil, err
+		}
+		if !isFullNameIDField(adapter, path) {
+			continue
+		}
+		name, _ := ch.Old.(string)
+		var parent *deployplan.DependsOnEntry
+		var newName, parentOldID string
+		for _, dep := range deps {
+			rename, err := b.idRenameOf(dep.Node)
+			if err != nil {
+				return nil, err
+			}
+			if rename == nil || len(rename.old) <= len(parentOldID) {
+				continue
+			}
+			if movedName, ok := rename.move(name); ok {
+				parent, newName, parentOldID = &dep, movedName, rename.old
+			}
+		}
+		if parent == nil {
+			continue
+		}
+		if err := structaccess.Set(state, path, newName); err != nil {
+			return nil, fmt.Errorf("setting %s: %w", pathString, err)
+		}
+		moved = append(moved, *parent)
+	}
+	return moved, nil
 }
 
 // isParentIDField reports whether path is one of the resource's parent ID fields (see

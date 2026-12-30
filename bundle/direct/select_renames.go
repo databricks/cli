@@ -130,9 +130,8 @@ func (b *DeploymentBundle) movingParent(state map[string]dstate.ResourceEntry, r
 		return "", err
 	}
 	// Only these are addressed by a full name that starts with their parent's. Others in a
-	// schema, such as synced tables and vector search indexes, are not re-keyed by a full
-	// deploy either.
-	if len(adapter.ResourceConfig().ParentIDFields) == 0 {
+	// schema, such as synced tables, are not re-keyed by a full deploy either.
+	if cfg := adapter.ResourceConfig(); len(cfg.ParentIDFields) == 0 && len(cfg.FullNameIDFields) == 0 {
 		return "", nil
 	}
 	for _, parent := range renamed {

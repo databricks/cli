@@ -66,7 +66,11 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	case deployplan.Update:
 		switch {
 		case planEntry.ChangesID && planEntry.StateOnly:
-			return d.Rekey(ctx, db, oldID, newState, planEntry)
+			newID, err := d.Rekey(ctx, db, oldID, newState, planEntry)
+			if err != nil || !planEntry.Settling {
+				return err
+			}
+			return d.waitSettled(ctx, newID, planEntry.RemoteState)
 		case planEntry.ChangesID:
 			return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
 		case planEntry.StateOnly:
@@ -655,34 +659,9 @@ func (d *DeploymentUnit) followParentRename(ctx context.Context, db *dstate.Depl
 		return oldID, nil
 	}
 
-	var parentPaths []*structpath.PathNode
-	for pathString, ch := range planEntry.Changes {
-		if ch.Reason != deployplan.ReasonParentRenamed {
-			continue
-		}
-		path, err := structpath.ParsePath(pathString)
-		if err != nil {
-			return "", err
-		}
-		parentPaths = append(parentPaths, path)
-	}
-	if len(parentPaths) == 0 {
-		return oldID, nil
-	}
-
-	// The saved state with the parent fields of the new one: what the resource is after the move.
-	state, err := d.loadPersistedState(db)
-	if err != nil {
-		return "", err
-	}
-	for _, path := range parentPaths {
-		value, err := structaccess.Get(newState, path)
-		if err != nil {
-			return "", fmt.Errorf("reading %s: %w", path, err)
-		}
-		if err := structaccess.Set(state, path, value); err != nil {
-			return "", fmt.Errorf("setting %s: %w", path, err)
-		}
+	state, err := d.movedState(db, newState, planEntry)
+	if err != nil || state == nil {
+		return oldID, err
 	}
 	movedID, err := d.Adapter.IDFromState(state)
 	if err != nil {
@@ -700,20 +679,71 @@ func (d *DeploymentUnit) followParentRename(ctx context.Context, db *dstate.Depl
 	return movedID, nil
 }
 
+// movedState returns the saved state with the fields that followed a parent's rename
+// (ReasonParentRenamed) taken from newState: what the resource is after the move. The saved state
+// can hold fields the config does not, such as a vector search index's endpoint_uuid. It returns
+// nil when no field followed a rename.
+func (d *DeploymentUnit) movedState(db *dstate.DeploymentState, newState any, planEntry *deployplan.PlanEntry) (any, error) {
+	var parentPaths []*structpath.PathNode
+	for pathString, ch := range planEntry.Changes {
+		if ch.Reason != deployplan.ReasonParentRenamed {
+			continue
+		}
+		path, err := structpath.ParsePath(pathString)
+		if err != nil {
+			return nil, err
+		}
+		parentPaths = append(parentPaths, path)
+	}
+	if len(parentPaths) == 0 {
+		return nil, nil
+	}
+
+	state, err := d.loadPersistedState(db)
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range parentPaths {
+		value, err := structaccess.Get(newState, path)
+		if err != nil {
+			return nil, fmt.Errorf("reading %s: %w", path, err)
+		}
+		if err := structaccess.Set(state, path, value); err != nil {
+			return nil, fmt.Errorf("setting %s: %w", path, err)
+		}
+	}
+	return state, nil
+}
+
 // Rekey records the resource under the ID its new state gives it, without calling the backend: a
-// rename already moved it there (see PlanEntry.StateOnly).
-func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any, planEntry *deployplan.PlanEntry) error {
+// rename already moved it there (see PlanEntry.StateOnly). It returns that ID.
+func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any, planEntry *deployplan.PlanEntry) (string, error) {
 	newID, err := d.Adapter.IDFromState(newState)
 	if err != nil {
-		return err
+		return "", err
 	}
 	log.Infof(ctx, "Re-keyed %s id=%#v (previously %#v)", d.ResourceKey, newID, oldID)
 
-	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState)
+	// Following a parent's rename, only the fields that followed it change, and those the backend
+	// already has (see recordStateOnlyChanges). Found at a new ID, the resource is recorded as the
+	// config has it.
+	state, err := d.movedState(db, newState, planEntry)
 	if err != nil {
-		return fmt.Errorf("saving state id=%s: %w", newID, err)
+		return "", err
 	}
-	return nil
+	if state == nil {
+		state = newState
+	} else {
+		state, err = recordStateOnlyChanges(state, newState, planEntry.Changes)
+		if err != nil {
+			return "", fmt.Errorf("recording changes the backend has id=%s: %w", newID, err)
+		}
+	}
+	err = d.saveState(ctx, db, newID, state, d.DependsOn, planEntry.RemoteState)
+	if err != nil {
+		return "", fmt.Errorf("saving state id=%s: %w", newID, err)
+	}
+	return newID, nil
 }
 
 // RecordState saves the resource's state at its ID without a backend call, for a state-only update

@@ -2755,12 +2755,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
-		return MapGetSettled(req.Workspace, req.Workspace.VectorSearchIndexes, req.Vars["index_name"], func(i fakeVectorSearchIndex) fakeVectorSearchIndex {
-			if i.Status != nil && !i.Status.Ready && i.Status.DetailedState == "" {
-				i.Status = &vectorsearch.VectorIndexStatus{Ready: true}
-			}
-			return i
-		})
+		return req.Workspace.VectorSearchIndexGet(req.Vars["index_name"])
 	})
 
 	server.Handle("DELETE", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {

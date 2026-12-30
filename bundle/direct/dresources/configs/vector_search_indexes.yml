@@ -3,7 +3,7 @@
 # https://github.com/databricks/terraform-provider-databricks/blob/c79d82d9582ab6670468bbff303199906d47905f/vectorsearch/resource_vector_search_index.go#L19
 settle_timeout: 75m
 
-provided_id_fields:
+full_name_id_fields:
   - field: name
     reason: id_field
 recreate_on_changes:
@@ -17,6 +17,8 @@ recreate_on_changes:
     reason: immutable
   - field: primary_key
     reason: immutable
+  # Includes source_table: a Delta Sync index whose source table's schema is renamed is recreated,
+  # which re-runs its embedding pipeline, rather than re-keyed.
   - field: delta_sync_index_spec
     reason: immutable
   - field: direct_access_index_spec

@@ -1,0 +1,51 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+# by_id and by_full_name reference the schema's ID, which the plan knows only after the rename, and
+# are re-keyed. to_literal stops referencing the schema and own_rename renames the index too: both
+# are recreated, deleted where the rename moves them. UC lowercases the new schema name.
+title "A schema rename re-keys indexes whose names reference it"
+trace update_file.py databricks.yml "name: s1" "name: S2Mixed"
+trace update_file.py databricks.yml 'main.${resources.schemas.s.name}.idx_lit' 'main.s2mixed.idx_lit'
+trace update_file.py databricks.yml 'main.${resources.schemas.s.name}.idx_own' 'main.${resources.schemas.s.name}.idx_own2'
+trace $CLI bundle plan
+trace $CLI bundle deploy --auto-approve
+trace print_state.py | jq -c '.state | to_entries[] | select(.key | contains("vector_search_indexes")) | {key, id: .value.__id__}'
+trace $CLI bundle plan
+
+title "A name that stays under the old schema name is refused: the rename would move the index away"
+trace update_file.py databricks.yml "name: S2Mixed" "name: s3"
+trace musterr $CLI bundle plan
+
+title "So is one recreated for another change, which would delete it where it no longer is"
+trace update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 512"
+trace musterr $CLI bundle plan
+
+# The saved parent being deleted is planned before the index that recorded it, so planning the
+# index never reads it while it is being planned.
+title "Moving the indexes to another endpoint and removing the old one plans reliably"
+trace update_file.py databricks.yml "name: s3" "name: S2Mixed"
+trace update_file.py databricks.yml "embedding_dimension: 512" "embedding_dimension: 768"
+trace update_file.py databricks.yml "name: vs-endpoint" "name: vs-endpoint2"
+trace update_file.py databricks.yml "    ep:" "    ep2:"
+trace update_file.py databricks.yml "vector_search_endpoints.ep.name" "vector_search_endpoints.ep2.name"
+for i in 1 2 3 4 5; do
+    $CLI bundle plan -o json > /dev/null
+done
+trace $CLI bundle plan
+
+title "A recreate whose saved state lacks the parent its name now references deletes where the rename moves it"
+trace update_file.py databricks.yml "vector_search_endpoints.ep2.name" "vector_search_endpoints.ep.name"
+trace update_file.py databricks.yml "    ep2:" "    ep:"
+trace update_file.py databricks.yml "name: vs-endpoint2" "name: vs-endpoint"
+trace update_file.py databricks.yml "name: S2Mixed" "name: s4"
+trace update_file.py databricks.yml "main.s2mixed.idx_always" 'main.${resources.schemas.s.name}.idx_always'
+trace update_file.py databricks.yml "main.s2mixed.idx_lit" 'main.${resources.schemas.s.name}.idx_lit'
+trace update_file.py databricks.yml "embedding_dimension: 256" "embedding_dimension: 128"
+trace $CLI bundle deploy --auto-approve
+trace read_state.py vector_search_indexes always_literal id
+trace $CLI bundle plan

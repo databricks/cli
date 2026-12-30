@@ -1705,3 +1705,41 @@ func TestRecreateWholeBlockAdded(t *testing.T) {
 		})
 	}
 }
+
+func TestIDRenameMove(t *testing.T) {
+	rename := idRename{old: "c.s1", new: "c.S2"}
+	tests := []struct {
+		name, want string
+		ok         bool
+	}{
+		{
+			name: "c.s1.idx",
+			want: "c.S2.idx",
+			ok:   true,
+		},
+		// UC names are case-insensitive, and the backend returns them lowercased.
+		{
+			name: "C.S1.Idx",
+			want: "c.S2.Idx",
+			ok:   true,
+		},
+		// A schema named like s1 with a suffix, and s1 itself, are not under it.
+		{
+			name: "c.s10.idx",
+		},
+		{
+			name: "c.s1",
+		},
+		{
+			name: "c.s1.",
+		},
+		{
+			name: "other.s1.idx",
+		},
+	}
+	for _, tt := range tests {
+		got, ok := rename.move(tt.name)
+		assert.Equal(t, tt.ok, ok, tt.name)
+		assert.Equal(t, tt.want, got, tt.name)
+	}
+}

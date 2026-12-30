@@ -54,9 +54,9 @@ func (b *BackendDefaultRule) UnmarshalYAML(unmarshal func(any) error) error {
 	return nil
 }
 
-// ProvidedIDRules returns the provided ID fields, the parent ID fields among them.
+// ProvidedIDRules returns the provided ID fields, the parent and full-name ID fields among them.
 func (c *ResourceLifecycleConfig) ProvidedIDRules() []FieldRule {
-	return append(slices.Clone(c.ProvidedIDFields), c.ParentIDFields...)
+	return slices.Concat(c.ProvidedIDFields, c.ParentIDFields, c.FullNameIDFields)
 }
 
 // IsBackendDefault reports whether remote, the remote value at path, matches any of
@@ -216,6 +216,14 @@ type ResourceLifecycleConfig struct {
 	// resource's own and never follows it. Requires IDFromState.
 	ParentIDFields []FieldRule `yaml:"parent_id_fields,omitempty"`
 
+	// FullNameIDFields: the ID fields that hold the resource's Unity Catalog full name
+	// (catalog.schema.name in one string, as a vector search index's name). They are provided
+	// ID fields too (see ProvidedIDRules). The backend moves the resource along with a renamed
+	// catalog or schema, so a change to one that only swaps the full name of a dependency renamed
+	// in the same plan for its new one re-keys the resource instead of recreating it at its old
+	// ID (see followFullNameRenames and addParentMoves). Requires IDFromState.
+	FullNameIDFields []FieldRule `yaml:"full_name_id_fields,omitempty"`
+
 	// NormalizeSlash: string field patterns the UC API strips trailing slashes from.
 	// A change is skipped when local and remote differ only by trailing slashes.
 	NormalizeSlash []FieldRule `yaml:"normalize_slash,omitempty"`
@@ -303,6 +311,7 @@ var empty = ResourceLifecycleConfig{
 	ProvidedIDFields:      nil,
 	UpdatableIDFields:     nil,
 	ParentIDFields:        nil,
+	FullNameIDFields:      nil,
 	NormalizeSlash:        nil,
 	NormalizeCase:         nil,
 	IgnoreRemoteAdditions: nil,

@@ -1,0 +1,3 @@
+# Creating a catalog on cloud needs a storage root; the schema_rename test covers the backend.
+Cloud = false
+RecordRequests = false

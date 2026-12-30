@@ -1,0 +1,16 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "A recreate in the same deploy as the rename deletes the index where the rename moves it"
+trace update_file.py databricks.yml "name: vs_schema_" "name: vs_schema_again_"
+trace update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 512"
+trace $CLI bundle deploy --auto-approve
+trace read_state.py vector_search_indexes my_index id
+trace $CLI vector-search-indexes get-index "main.vs_schema_again_${UNIQUE_NAME}.vs_index" | index_dimension
+trace $CLI bundle plan

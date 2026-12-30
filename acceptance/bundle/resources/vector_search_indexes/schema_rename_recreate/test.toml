@@ -1,0 +1,5 @@
+# The recreate deletes the index and waits for the deletion, which on cloud only completes once
+# the index has finished provisioning: no wait cap, so this runs in the nightly job (CloudSlow from
+# ../test.toml).
+Cloud = true
+RecordRequests = false

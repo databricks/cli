@@ -1,0 +1,16 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "The comment is edited in the workspace and in the config, and the schema is renamed"
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.1/unity-catalog/volumes/main.myschema.myvolume" --json '{"comment":"after"}' > /dev/null
+trace update_file.py databricks.yml "comment: before" "comment: after"
+trace update_file.py databricks.yml "name: myschema" "name: myschema2"
+trace $CLI bundle deploy
+
+title "The re-key records the comment the workspace already has, so the next plan is clean"
+trace read_state.py volumes volume1 id comment
+trace $CLI bundle plan
