@@ -40,7 +40,7 @@ func (b *cloudBackend) recorded(v Variant, _ *timeline, _ *end) {
 func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 	t := v.T()
 	// A deploy cut before its first node write dies at its first write of any kind, the lock or a
-	// file upload, which comes before the WAL is opened. sampleCuts leaves these cuts out.
+	// file upload, which comes before the WAL is opened.
 	if c.writes == 0 && c.walChanges > 0 {
 		t.Skip("on cloud, a deploy can't be stopped after WAL lines but before its first node write")
 	}

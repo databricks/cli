@@ -47,7 +47,8 @@ const lastingFault = testserver.FaultBadGateway
 //
 // The suite runs locally; on cloud only by hand (INVARIANT_CLOUD_SUITES in
 // acceptance/invariant_test.go), through a proxy that fails the requests. There a subtest gets a new
-// unique name instead of a new workspace, only the node's first step runs, the end is compared on
+// unique name instead of a new workspace, only the node's first step runs unless
+// INVARIANT_CLOUD_UNSAMPLED (CloudUnsampledEnv) asks for every step, the end is compared on
 // the engine state only, and what a subtest may leave behind is deleted by listing the workspace
 // for its unique name (cloudSweepers).
 // After the interrupted deploy, the subtest checks the plan:
@@ -152,6 +153,7 @@ func runInterruptedSuite(v Variant, change configChange) {
 	}
 
 	normalize := pathNormalizer(v.UniqueName())
+	sampled := v.Cloud() && cloudSampled(v)
 	for _, node := range nodes {
 		nodeName := strings.TrimPrefix(node, "resources.")
 		t.Run(nodeName, func(t *testing.T) {
@@ -161,7 +163,7 @@ func runInterruptedSuite(v Variant, change configChange) {
 			}
 			// A cloud deploy takes minutes and leaves what a bug created again behind, so the cloud
 			// run covers only the first change, such as the create, unless asked for all.
-			if v.Cloud() && cloudSampled(v) {
+			if sampled {
 				steps = steps[:1]
 			}
 			for _, step := range steps {
