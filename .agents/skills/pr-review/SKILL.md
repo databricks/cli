@@ -45,7 +45,7 @@ different question, say which.
 
 Judge the code at `TARGET`. Separately, check what a merge into the PR's
 base branch would hit: `git rev-list --count "$BASE"..origin/main` and
-`git merge-tree --write-tree "$TARGET" origin/main`, with
+`git merge-tree --write-tree --name-only "$TARGET" origin/main`, with
 `origin/<baseRefName>` in place of `origin/main` for a stacked PR, so a
 conflict the parent PR has with main is reported once, on the parent. GitHub
 flags the conflict too, but not where things went: if files the change
@@ -93,11 +93,13 @@ acceptance tests and tools such as `tools/list_embeds.py` need a real
 checkout with `.git`. Unlike `go build ./...`, vet also type-checks
 `_test.go` files, so it catches a caller in any package main changed, tests
 included, which the grep can miss. Only its type errors are breaks; leave
-analyzer warnings to lint. If the merge stopped with conflicts, skip the tests
-until the author rebases. Skip vet too when the conflicts include a `.go`,
-`go.mod` or `go.sum` file (`git -C <dir> diff --name-only --diff-filter=U`):
+analyzer warnings to lint. Decide the conflict skips before making the
+worktree: when `git merge-tree --write-tree --name-only` exits 1, it lists
+each conflicted path after the tree. Then skip the tests until the author
+rebases. Skip vet too when a `.go`, `go.mod` or `go.sum` file conflicts:
 vet reads the markers as syntax errors and then type-checks neither that
-package nor any package importing it. The trial merge and the tests tell a
+package nor any package importing it, so nothing is left to run and no
+worktree is needed. The trial merge and the tests tell a
 text conflict in an edited function, which needs a resolution, from a semantic
 one, which vet and the tests catch.
 If you made a worktree, clean it up with `git -C <dir> merge --abort`, then
