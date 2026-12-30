@@ -1,4 +1,3 @@
-Badness = "A deployed app never gets a URL: bundle summary lists it with 'URL: (not deployed)' and without url in the JSON output, and bundle open fails with 'resource does not have a URL associated with it (has it been deployed?)'. Expected the URL of the app's page in the workspace (https://HOST/apps/NAME) in the summary, and bundle open to open it, as for a deployed job or pipeline."
 Cloud = true
 
 Ignore = [".databricks", "databricks.yml"]

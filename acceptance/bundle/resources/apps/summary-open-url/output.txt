@@ -6,7 +6,7 @@ Created apps.myapp
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== The deployed app is listed without a URL
+=== The deployed app is listed with its URL
 
 >>> [CLI] bundle summary
 Name: app-url-[UNIQUE_NAME]
@@ -18,18 +18,19 @@ Resources:
   Apps:
     myapp:
       Name: [UNIQUE_NAME]
-      URL:  (not deployed)
+      URL:  [DATABRICKS_URL]/apps/[UNIQUE_NAME]?w=[WORKSPACE_ID]
 
 >>> [CLI] bundle summary -o json | jq '.resources.apps.myapp | {id, url}'
 {
   "id": "[UNIQUE_NAME]",
-  "url": null
+  "url": "[DATABRICKS_URL]/apps/[UNIQUE_NAME]?w=[WORKSPACE_ID]"
 }
 
-=== The deployed app cannot be opened
+=== The deployed app opens at its URL
 
->>> musterr [CLI] bundle open myapp
-Error: resource does not have a URL associated with it (has it been deployed?)
+>>> [CLI] bundle open myapp
+Opening browser at [DATABRICKS_URL]/apps/[UNIQUE_NAME]?w=[WORKSPACE_ID]
+[DATABRICKS_URL]/apps/[UNIQUE_NAME]?w=[WORKSPACE_ID]
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
