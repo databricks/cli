@@ -1,11 +1,8 @@
 # Index provisioning can outlast the script timeout, and no assertion here needs an online index
 # (plan, requests and the index spec only), so cap the wait as ../../basic/test.toml does. The cap
-# also bounds destroy's wait for the deletion; recreate's own wait stays uncapped, as the new index
-# needs the name.
+# also bounds destroy's wait for the deletion. It stays nightly-only (CloudSlow from the parent):
+# recreate's own wait for the deletion is uncapped, as the new index needs the name.
 Env.DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT = "30"
-
-# No longer slow once the wait is capped, so run it on every PR.
-CloudSlow = false
 
 # Drops the warning the cap causes; see ../../basic/test.toml.
 [[Repls]]
