@@ -186,21 +186,26 @@ func WithPause[T any](ctx context.Context, pause time.Duration, check func(conte
 	}
 }
 
-// Poll is the SDK's retries.Poll, except that IntervalMsVariable, when set, replaces its pause
+// IsContinue reports whether err asks a retries poller to poll again: a retries.Err that does not
+// halt. It is the predicate of the SDK's retries.Poll, which the SDK does not export.
+func IsContinue(err error) bool {
+	e, ok := errors.AsType[*retries.Err](err)
+	return ok && !e.Halt
+}
+
+// Poll is the SDK's retries.Poll, except that a positive IntervalMsVariable replaces its pause
 // between polls (one second, growing to ten, plus jitter), as it replaces With's pause. A test
-// whose fake keeps a resource pending for a poll or two then doesn't sleep for seconds.
+// whose fake keeps a resource pending for a poll or two then doesn't sleep for seconds. Nothing
+// caps the polls as MaxRetries caps With's attempts, so an override of 0 keeps the SDK's pause.
 func Poll[T any](ctx context.Context, timeout time.Duration, fn func() (*T, *retries.Err)) (*T, error) {
 	pause := Interval(ctx, -1)
-	if pause < 0 {
+	if pause <= 0 {
 		return retries.Poll(ctx, timeout, fn)
 	}
-	// The SDK's poller takes no pause, so the polls run as one attempt of it: it still applies the
-	// timeout, and a poll left to repeat after the deadline makes it return retries.ErrTimedOut.
-	isContinue := func(err error) bool {
-		e, ok := errors.AsType[*retries.Err](err)
-		return ok && !e.Halt
-	}
-	return retries.New[T](retries.WithTimeout(timeout), retries.WithRetryFunc(isContinue)).Run(ctx, func(ctx context.Context) (*T, error) {
+	// retries.New has no option to set its backoff, so the polls run as one attempt of it: it still
+	// applies the timeout, and a poll left to repeat after the deadline makes it return
+	// retries.ErrTimedOut.
+	return retries.New[T](retries.WithTimeout(timeout), retries.WithRetryFunc(IsContinue)).Run(ctx, func(ctx context.Context) (*T, error) {
 		for {
 			result, err := fn()
 			if err == nil {

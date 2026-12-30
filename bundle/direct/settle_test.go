@@ -401,6 +401,7 @@ func TestSettlePausesTheRetryIntervalOverride(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, waited)
 		assert.Equal(t, 2, r.count)
+		// The known pending state is the first poll, checked without a read, so two reads follow two pauses.
 		assert.Equal(t, 2*time.Millisecond, time.Since(start))
 	})
 }
