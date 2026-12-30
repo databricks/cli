@@ -97,7 +97,7 @@ func CompactState(cfg *ResourceLifecycleConfig, state any) (any, error) {
 		s, ok := current.(string)
 		if !ok {
 			// hashed_fields values are serialized to a string before the deploy engine
-			// runs (e.g. ConfigureDashboardSerializedDashboard), so a non-string here is a
+			// runs (e.g. setSerializedDashboard), so a non-string here is a
 			// broken invariant / programming error, not a user error — fail loudly.
 			panic(fmt.Sprintf("hashed_fields field %q must be a string, got %T", field, current))
 		}

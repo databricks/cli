@@ -14,6 +14,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/libraries"
@@ -24,6 +25,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/cli/libs/utils"
+	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -1123,4 +1125,128 @@ func referencedVariableName(refPath *structpath.PathNode) (string, bool) {
 		return refPath.KeyAt(1), true
 	}
 	return "", false
+}
+
+// The serialized dashboard is the content of file_path when the bundle does not set it, and the
+// inline value otherwise. The content is read here, as the workspace cannot read a dashboard file
+// through the file system.
+func setSerializedDashboard(
+	serialized any, // resources.dashboards.*.serialized_dashboard
+	present bool, // presence
+	filePath string, // resources.dashboards.*.file_path
+	loaded *map[string]string, // updates b.ResourceFilesLoaded
+	path *structpath.PathNode,
+	readDashboardFile func() (string, error),
+) (
+	value any, // resources.dashboards.*.serialized_dashboard
+	diags diag.Diagnostics,
+) {
+	return loadSerialized(serialized, present, filePath, loaded, path, "serialized_dashboard", readDashboardFile)
+}
+
+// The serialized space is the content of file_path when the bundle does not set it, and the inline
+// value otherwise.
+func setSerializedSpace(
+	serialized any, // resources.genie_spaces.*.serialized_space
+	present bool, // presence
+	filePath string, // resources.genie_spaces.*.file_path
+	loaded *map[string]string, // updates b.ResourceFilesLoaded
+	path *structpath.PathNode,
+	readGenieSpaceFile func() (string, error),
+) (
+	value any, // resources.genie_spaces.*.serialized_space
+	diags diag.Diagnostics,
+) {
+	return loadSerialized(serialized, present, filePath, loaded, path, "serialized_space", readGenieSpaceFile)
+}
+
+func readDashboardFile(
+	root vfs.Path, // b.SyncRoot
+	filePath string, // resources.dashboards.*.file_path
+) (string, error) {
+	contents, err := root.ReadFile(filePath)
+	if err != nil {
+		return "", fmt.Errorf("failed to read serialized dashboard from file_path %s: %w", filePath, err)
+	}
+	return string(contents), nil
+}
+
+func readGenieSpaceFile(
+	root vfs.Path, // b.SyncRoot
+	filePath string, // resources.genie_spaces.*.file_path
+) (string, error) {
+	contents, err := root.ReadFile(filePath)
+	if err != nil {
+		return "", fmt.Errorf("failed to read serialized genie space from file_path %s: %w", filePath, err)
+	}
+	return string(contents), nil
+}
+
+// loadSerialized is the value of a serialized field of a resource with a file_path. An unset field
+// takes the content of the file, and the file is recorded for the resource. A set field is valid
+// only when an earlier pass loaded it from the same file_path: Python may have edited it, so it is
+// normalized as inline. The user setting it as well as file_path is an error.
+func loadSerialized(
+	value any,
+	present bool,
+	filePath string,
+	loaded *map[string]string,
+	path *structpath.PathNode,
+	field string,
+	readFile func() (string, error),
+) (any, diag.Diagnostics) {
+	if filePath == "" {
+		return inlineSerialized(value, path, field)
+	}
+	resource := path.Parent().String()
+	if !present {
+		contents, err := readFile()
+		if err != nil {
+			return nil, diag.FromErr(err)
+		}
+		if *loaded == nil {
+			*loaded = map[string]string{}
+		}
+		(*loaded)[resource] = filePath
+		return contents, nil
+	}
+	// The content may be the old file's or Python's own, so it is neither kept nor replaced without
+	// the user saying which.
+	from, wasLoaded := (*loaded)[resource]
+	switch {
+	case !wasLoaded:
+		return value, diag.Diagnostics{{
+			Severity: diag.Error,
+			Summary:  fmt.Sprintf("both file_path and %s are set; specify only one", field),
+			Paths:    []*structpath.PathNode{path},
+		}}
+	case from != filePath:
+		return value, diag.Diagnostics{{
+			Severity: diag.Error,
+			Summary:  mutator.FilePathChangedSummary(from, filePath, field),
+			Paths:    []*structpath.PathNode{structpath.NewStringKey(path.Parent(), "file_path")},
+		}}
+	}
+	return inlineSerialized(value, path, field)
+}
+
+// inlineSerialized marshals an inline map of a serialized field to a JSON string. The string is kept
+// as it is, and a sequence is rejected: a top-level sequence is valid JSON, but not a dashboard or a
+// space.
+func inlineSerialized(value any, path *structpath.PathNode, field string) (any, diag.Diagnostics) {
+	s, ok, kind, err := InlineJSON(value)
+	if err != nil {
+		return value, diag.FromErr(fmt.Errorf("failed to marshal inline %s: %w", field, err))
+	}
+	if kind != "" {
+		return value, diag.Diagnostics{{
+			Severity: diag.Error,
+			Summary:  fmt.Sprintf("%s must be a string or map, got %s", field, kind),
+			Paths:    []*structpath.PathNode{path},
+		}}
+	}
+	if ok {
+		return s, nil
+	}
+	return value, nil
 }

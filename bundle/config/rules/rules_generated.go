@@ -1011,6 +1011,8 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
+	var effs effects
+	defer effs.wait()
 
 	// rewrite resources.clusters.*: rewriteInstancePool
 	for k0 := range r.Resources.Clusters {
@@ -1268,7 +1270,7 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 	}
 
 	// set resources.dashboards.*.parent_path: setParentPath
-	for k0 := range r.Resources.Dashboards {
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
 		if e0 := r.Resources.Dashboards[k0]; e0 != nil {
 			if v, ok := setParentPath(e0.DashboardConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "dashboards", k0, "parent_path"))); ok {
 				e0.DashboardConfig.ParentPath = v
@@ -1279,11 +1281,21 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 				e0.DashboardConfig.ParentPath = ""
 				forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", false)
 			}
+			// set resources.dashboards.*.serialized_dashboard: setSerializedDashboard
+			{
+				effReadDashboardFile := effect2(&effs, false, readDashboardFile, val(b.SyncRoot), val(e0.FilePath))
+				v, d := setSerializedDashboard(e0.DashboardConfig.SerializedDashboard, e0.DashboardConfig.SerializedDashboard != nil, e0.FilePath, &b.ResourceFilesLoaded, structpath.NewPath(nil, "resources", "dashboards", k0, "serialized_dashboard"), effReadDashboardFile.get)
+				diags = diags.Extend(located(r, d))
+				if d.HasError() {
+					return diags
+				}
+				e0.DashboardConfig.SerializedDashboard = v
+			}
 		}
 	}
 
 	// set resources.genie_spaces.*.parent_path: setParentPath
-	for k0 := range r.Resources.GenieSpaces {
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
 		if e0 := r.Resources.GenieSpaces[k0]; e0 != nil {
 			if v, ok := setParentPath(e0.GenieSpaceConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "parent_path"))); ok {
 				e0.GenieSpaceConfig.ParentPath = v
@@ -1293,6 +1305,16 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 			} else {
 				e0.GenieSpaceConfig.ParentPath = ""
 				forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
+			}
+			// set resources.genie_spaces.*.serialized_space: setSerializedSpace
+			{
+				effReadGenieSpaceFile := effect2(&effs, false, readGenieSpaceFile, val(b.SyncRoot), val(e0.FilePath))
+				v, d := setSerializedSpace(e0.GenieSpaceConfig.SerializedSpace, e0.GenieSpaceConfig.SerializedSpace != nil, e0.FilePath, &b.ResourceFilesLoaded, structpath.NewPath(nil, "resources", "genie_spaces", k0, "serialized_space"), effReadGenieSpaceFile.get)
+				diags = diags.Extend(located(r, d))
+				if d.HasError() {
+					return diags
+				}
+				e0.GenieSpaceConfig.SerializedSpace = v
 			}
 		}
 	}
