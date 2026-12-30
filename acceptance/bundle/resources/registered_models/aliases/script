@@ -38,7 +38,7 @@ trace print_requests.py //unity-catalog/models
 title "No aliases section: 'champion' is skipped as unmanaged, not drift"
 $CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
 trace plan_aliases
-trace $CLI bundle plan
+trace jq -r '.plan["resources.registered_models.model1"].action' tmp.plan.json
 
 title "Declare aliases: 'champion' moves to version 2 and 'challenger' points at version 1"
 update_file.py databricks.yml "      schema_name: default" "      schema_name: default
@@ -52,7 +52,7 @@ deploy_and_show "Updated registered_models.model1"
 title "Redeploy is a no-op: the fields the backend fills in on each alias are skipped as output_only"
 $CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
 trace plan_aliases
-trace $CLI bundle plan
+trace jq -r '.plan["resources.registered_models.model1"].action' tmp.plan.json
 
 title "Drift: out of band, 'champion' moves back to version 1 and 'challenger' is deleted; deploy restores both"
 $CLI registered-models set-alias "$MODEL" champion 1 > /dev/null
