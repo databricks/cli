@@ -13,29 +13,29 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml "#ADD_CONFIG#" ""
 
 >>> [CLI] bundle plan
-recreate model_serving_endpoints.my_endpoint
-  + config: (forces recreate)
-      + {served_entities: [{entity_name: "system.ai.llama_v3_2_1b_instruct", entity_version: "1", name: "llama", scale_to_zero_enabled: true, workload_size: "Small"}]}
+update model_serving_endpoints.my_endpoint
+  + config:
+      + {served_entities: [{entity_name: "system.ai.llama_v3_2_1b_instruct", entity_version: "[VERSION]", name: "llama", scale_to_zero_enabled: true, workload_size: "Small"}]}
 
-Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json | plan_filter.py --no-skipped resources.model_serving_endpoints.my_endpoint
 {
-  "action": "recreate",
+  "action": "update",
   "new_state": {
     "value": {
       "config": {
         "served_entities": [
           {
             "entity_name": "system.ai.llama_v3_2_1b_instruct",
-            "entity_version": "1",
+            "entity_version": "[VERSION]",
             "name": "llama",
             "scale_to_zero_enabled": true,
             "workload_size": "Small"
           }
         ]
       },
-      "name": "test-endpoint-[UNIQUE_NAME]",
+      "name": "[MY_ENDPOINT_ID]",
       "tags": [
         {
           "key": "team",
@@ -46,13 +46,12 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
   },
   "changes": {
     "config": {
-      "action": "recreate",
-      "reason": "immutable",
+      "action": "update",
       "new": {
         "served_entities": [
           {
             "entity_name": "system.ai.llama_v3_2_1b_instruct",
-            "entity_version": "1",
+            "entity_version": "[VERSION]",
             "name": "llama",
             "scale_to_zero_enabled": true,
             "workload_size": "Small"
@@ -62,6 +61,16 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
     }
   }
 }
+
+=== Deploy updates the endpoint in place
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-[UNIQUE_NAME]/default/files...
+Updated model_serving_endpoints.my_endpoint
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+Same endpoint: true
+Served entities: ["llama"]
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
