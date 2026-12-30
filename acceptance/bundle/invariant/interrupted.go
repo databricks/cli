@@ -491,6 +491,9 @@ func (f *resourceFault) want(stateRecorded, waitFailed bool) []string {
 		return []string{"update"}
 	case f.action == "update" && !f.appliedNothing() && stateRecorded && !waitFailed:
 		return []string{"skip"}
+	case f.action == "update" && !f.appliedNothing() && stateRecorded && f.step.read:
+		// The wait's poll failed: as for a create, a skip means the remote settled since.
+		return []string{"update", "skip"}
 	default:
 		return []string{f.action}
 	}

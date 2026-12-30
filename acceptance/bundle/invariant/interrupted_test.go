@@ -168,6 +168,13 @@ func TestWant(t *testing.T) {
 			want:          []string{"skip"},
 		},
 		{
+			name:          "update recorded, a read in the wait after it failed",
+			fault:         &resourceFault{action: "update", step: laterRead, kind: before},
+			stateRecorded: true,
+			waitFailed:    true,
+			want:          []string{"update", "skip"},
+		},
+		{
 			name:          "update recorded, the wait after it failed",
 			fault:         &resourceFault{action: "update", step: later, kind: before},
 			stateRecorded: true,
