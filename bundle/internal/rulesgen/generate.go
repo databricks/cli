@@ -90,6 +90,8 @@ type generator struct {
 	// known holds the tests ("x != nil") that the loops and guards around the node being written
 	// have made, so that its arguments need not repeat them.
 	known map[string]bool
+	// wrote is the expression of the field the node just written assigns, if any.
+	wrote string
 }
 
 func generate(dir string) ([]byte, error) {
@@ -186,6 +188,10 @@ func generate(dir string) ([]byte, error) {
 	// The standard library first, then the rest, as goimports groups them.
 	for _, std := range []bool{true, false} {
 		for _, imp := range slices.Sorted(maps.Keys(g.imports)) {
+			// A loop that keeps no order needs no slices or maps.
+			if (imp == "slices" || imp == "maps") && !bytes.Contains(body.Bytes(), []byte(imp+".")) {
+				continue
+			}
 			if !strings.Contains(imp, ".") == std {
 				line(&out, "%q", imp)
 			}
@@ -735,7 +741,12 @@ func (gr *group) sort() ([]*node, error) {
 			if !ready {
 				continue
 			}
+			// A let that may run runs first: it reads nothing a loop writes, and between two rules on
+			// one map it would split their loop.
 			shared := sharedLoops(prev, n)
+			if n.rule.kind == kindLet {
+				shared = 1 << 20
+			}
 			if next == nil || shared > nextShared || shared == nextShared && (n.order < next.order || n.order == next.order && n.id < next.id) {
 				next, nextShared = n, shared
 			}
@@ -752,7 +763,9 @@ func (gr *group) sort() ([]*node, error) {
 		}
 		done[next.id] = true
 		out = append(out, next)
-		prev = next
+		if next.rule.kind != kindLet {
+			prev = next
+		}
 	}
 	return out, nil
 }
@@ -765,13 +778,22 @@ func sharedLoops(a, b *node) int {
 	}
 	shared := 0
 	for i := 0; i < len(a.target.segs) && i < len(b.target.segs) && a.target.segs[i] == b.target.segs[i]; i++ {
-		// The last segment of a field on an entry is the entry itself: its loop differs (it may run
-		// on nil entries) only when the rule asks whether the entry is set.
 		if isWildcard(a.target.segs[i]) {
-			shared++
+			shared += 2
 		}
 	}
+	// A rule that also runs on nil entries skips the entry's nil test: next to one like it, it shares
+	// one more header.
+	if shared > 0 && onNilEntry(a) == onNilEntry(b) {
+		shared++
+	}
 	return shared
+}
+
+// onNilEntry reports whether rule node n runs on a map entry that may be nil: its field is the
+// entry, and it asks whether the entry is set.
+func onNilEntry(n *node) bool {
+	return isWildcard(n.target.segs[len(n.target.segs)-1]) && slices.ContainsFunc(n.args, func(b binding) bool { return b.present && b.field == n.target })
 }
 
 // looped reports whether node n is a rule whose loops a neighbor may share: not a let or an effect.
@@ -787,6 +809,8 @@ type loop struct {
 	// container is the map or the list; container[key] is the entry itself, which a rule on the
 	// entry reads and writes.
 	container string
+	// bound: elem holds the entry (a pointer, or the address of a list element), which reads can use.
+	bound bool
 }
 
 func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
@@ -796,18 +820,71 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 	for _, name := range slices.Sorted(maps.Keys(gr.raw)) {
 		g.emitRaw(&body, gr.raw[name])
 	}
+	// The headers and the code of each rule first: whether a rule after a check shares the check's
+	// loop decides what the loop declares.
+	type emitted struct {
+		units []unit
+		text  string
+		// check: an error of this check ends the run once its loops close.
+		check bool
+		// wrote is the field the rule assigns: a header that tests it is not shared after the rule.
+		wrote   string
+		ordered bool
+	}
+	out := make([]emitted, len(order))
+	for i, n := range order {
+		if n.rule.kind == kindLet || n.rule.kind == kindEffect {
+			continue
+		}
+		units, text, err := g.emitNode(n)
+		if err != nil {
+			return err
+		}
+		if len(n.rule.disable) > 0 {
+			// Inside the loops, so that rules of every command can share them.
+			g.imports["slices"] = "slices"
+			quoted := make([]string, len(n.rule.disable))
+			for j, c := range n.rule.disable {
+				quoted[j] = strconv.Quote(c)
+			}
+			units = append(units, unit{head: fmt.Sprintf("if !slices.Contains([]string{%s}, b.Command) {", strings.Join(quoted, ", ")), shared: true})
+		}
+		// An error of a check ends the run after the last of its fields, as an error of a mutator
+		// ends the run after all it reports. A table of warnings has no error.
+		lastOfRule := i < len(order)-1 && !slices.ContainsFunc(order[i+1:], func(o *node) bool { return o.rule == n.rule })
+		check := n.rule.kind == kindCheck && lastOfRule && n.rule.table != tableDeprecated && n.rule.table != tableNoref && n.rule.table != tableUnresolved
+		// ordered: the rule's results depend on the order of the entries: it reports, fails, merges
+		// or waits for an effect.
+		ordered := n.rule.kind == kindCheck || n.rule.second == "diag.Diagnostics" || n.rule.table == tableMerge ||
+			slices.ContainsFunc(n.args, func(b binding) bool { return b.effect != "" || b.inline != nil })
+		out[i] = emitted{units: units, text: text, check: check, wrote: g.wrote, ordered: ordered}
+	}
+	shared := func(a, b []unit, n int) int {
+		c := 0
+		for c < n && c < len(a) && c < len(b) && a[c].shared && b[c].shared && a[c].head == b[c].head {
+			c++
+		}
+		return c
+	}
+	// entryLoop is the index of the first loop among units: an error of a check below it skips the
+	// later rules for that entry only.
+	entryLoop := func(units []unit) int {
+		return slices.IndexFunc(units, func(u unit) bool { return u.loop })
+	}
+
 	// open holds the loop and guard headers around the rules written last: the next rule shares
 	// those its own headers start with, so that consecutive rules on the same map or list run in one
 	// loop over it.
 	var open []unit
-	// checked is whether a check ran in the open loops: an error of it ends the run once they close,
-	// and the rules after it in them run only while there is no error, so that none of them sees an
-	// entry that failed a check.
-	checked := false
+	// checked is whether a check ran in the open loops; flagged, that the entry loop declares failed.
+	checked, flagged, flaggedAt := false, false, 0
 	closeTo := func(n int) {
 		for len(open) > n {
 			open = open[:len(open)-1]
 			line(&body, "}")
+		}
+		if flagged && n <= flaggedAt {
+			flagged = false
 		}
 		if n == 0 && checked {
 			line(&body, "if diags.HasError() {\nreturn diags\n}")
@@ -831,54 +908,79 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 			}
 			continue
 		}
-		// An error of a check ends the run after the last of its fields, as an error of a
-		// mutator ends the run after all it reports. After the last rule the run ends anyway.
-		lastOfRule := i < len(order)-1 && !slices.ContainsFunc(order[i+1:], func(o *node) bool { return o.rule == n.rule })
-		units, text, err := g.emitNode(n)
-		if err != nil {
-			return err
-		}
-		if len(n.rule.disable) > 0 {
-			// Inside the loops, so that rules of every command can share them.
-			g.imports["slices"] = "slices"
-			quoted := make([]string, len(n.rule.disable))
-			for j, c := range n.rule.disable {
-				quoted[j] = strconv.Quote(c)
-			}
-			units = append(units, unit{head: fmt.Sprintf("if !slices.Contains([]string{%s}, b.Command) {", strings.Join(quoted, ", ")), shared: true})
-		}
-		common := 0
-		for common < len(open) && common < len(units) && open[common].shared && units[common].shared && open[common].head == units[common].head {
-			common++
-		}
+		e := out[i]
+		common := shared(open, e.units, len(open))
 		closeTo(common)
 		if len(open) == 0 {
 			line(&body, "")
-		}
-		for _, u := range units[common:] {
-			line(&body, "%s", u.head)
-			open = append(open, u)
 		}
 		if n.target != nil {
 			line(&body, "// %s %s: %s", n.rule.kind, n.target.path, n.rule.fn)
 		} else {
 			line(&body, "// %s", n.id)
 		}
+		declared := false
+		for j, u := range e.units[common:] {
+			head := u.head
+			if u.loop && strings.Contains(u.head, "slices.Sorted(maps.Keys(") {
+				// The keys are sorted only for the rules in this loop that need an order.
+				depth := j + common + 1
+				ordered := false
+				for k := i; k < len(order) && out[k].units != nil && shared(e.units, out[k].units, depth) == depth; k++ {
+					ordered = ordered || out[k].ordered
+				}
+				if !ordered {
+					head = unsortedLoop(u.head)
+				}
+			}
+			line(&body, "%s", head)
+			open = append(open, u)
+			// A check here and a rule after it in this entry: the entry records the check's error.
+			if j+common == entryLoop(e.units) && e.check && !flagged {
+				el := j + common
+				for k := i + 1; k < len(order) && out[k].units != nil; k++ {
+					if shared(e.units, out[k].units, el+1) == el+1 {
+						line(&body, "failed := false")
+						flagged, flaggedAt, declared = true, el, true
+						break
+					}
+				}
+			}
+		}
+		text := e.text
+		inEntry := flagged && len(open) > flaggedAt
 		switch {
-		case checked:
-			text = "if !diags.HasError() {\n" + text + "}\n"
-		case declares(text):
+		case inEntry && e.check && declared:
+			// The first check of the entry: nothing failed yet.
+			text = "before := len(diags)\n" + text + "failed = diags[before:].HasError()\n"
+		case inEntry && e.check:
+			text = "if !failed {\nbefore := len(diags)\n" + text + "failed = diags[before:].HasError()\n}\n"
+		case inEntry:
+			text = "if !failed {\n" + text + "}\n"
+		}
+		if declares(text) {
 			// Each rule keeps its temporaries apart from those of the rules around it.
 			text = "{\n" + text + "}\n"
 		}
 		body.WriteString(text)
-		if n.rule.kind == kindCheck && lastOfRule {
+		if e.wrote != "" {
+			for k := range open {
+				for _, t := range open[k].tests {
+					if t == e.wrote || strings.HasPrefix(t, e.wrote+".") || strings.HasPrefix(t, e.wrote+"[") {
+						open[k].shared = false
+					}
+				}
+			}
+		}
+		if e.check {
 			checked = true
 			if len(open) == 0 {
 				closeTo(0)
 			}
 		}
 	}
+	// The stage returns diags next anyway.
+	checked = false
 	closeTo(0)
 	doc := gr.doc
 	if doc == "" {
@@ -1008,6 +1110,31 @@ type unit struct {
 	head string
 	// shared is whether a following rule with the same header may run in the same block.
 	shared bool
+	// loop: the header of a loop over the entries of a map or a list.
+	loop bool
+	// tests are the fields the header tests: a rule that writes one of them ends the sharing.
+	tests []string
+}
+
+// unsortedLoop is the header of a loop over a map's keys in any order, from one in sorted order.
+func unsortedLoop(head string) string {
+	first, rest, _ := strings.Cut(head, "\n")
+	key := strings.Fields(first)[2] // for _, <key> := range ...
+	m := first[strings.Index(first, "maps.Keys(")+len("maps.Keys(") : strings.LastIndex(first, "))")]
+	out := "for " + key + " := range " + m + " {"
+	if rest != "" {
+		out += "\n" + rest
+	}
+	return out
+}
+
+// nilUnit is the header that tests the pointers nils (each "x != nil") on the way to a field.
+func nilUnit(nils []string) unit {
+	u := unit{head: "if " + strings.Join(nils, " && ") + " {", shared: true}
+	for _, c := range nils {
+		u.tests = append(u.tests, strings.TrimSuffix(c, " != nil"))
+	}
+	return u
 }
 
 // declares reports whether text declares a variable in its outermost block.
@@ -1045,7 +1172,7 @@ func (g *generator) emitNode(n *node) ([]unit, string, error) {
 				continue
 			}
 			if len(nils) > 0 {
-				units = append(units, unit{head: "if " + strings.Join(nils, " && ") + " {", shared: true})
+				units = append(units, nilUnit(nils))
 				for _, c := range nils {
 					g.known[c] = true
 				}
@@ -1058,16 +1185,18 @@ func (g *generator) emitNode(n *node) ([]unit, string, error) {
 			// A rule on the entry itself reads it in the container; only a pointer needs its nil test.
 			// The test is a block of its own, so that a rule that also runs on nil entries can share
 			// the loop.
-			bind, guard := "", ""
+			bind, guard, bound := "", "", false
 			switch {
 			case j == len(steps)-1 && (!st.ptr || wantsNil):
 			case st.ptr:
 				guard = fmt.Sprintf("if %s := %s[%s]; %s != nil {", elem, cur, key, elem)
+				bound = true
 			case st.list:
 				bind = fmt.Sprintf("\n%s := &%s[%s]", elem, cur, key)
 			default:
 				bind = fmt.Sprintf("\n%s := %s[%s]", elem, cur, key)
 			}
+			bound = bound || bind != "" && st.list
 			var head string
 			if st.list {
 				head = fmt.Sprintf("for %s := range %s {%s", key, cur, bind)
@@ -1076,31 +1205,48 @@ func (g *generator) emitNode(n *node) ([]unit, string, error) {
 				g.imports["maps"] = "maps"
 				head = fmt.Sprintf("for _, %s := range slices.Sorted(maps.Keys(%s)) {%s", key, cur, bind)
 			}
-			units = append(units, unit{head: head, shared: true})
+			units = append(units, unit{head: head, shared: true, loop: true})
 			if guard != "" {
-				units = append(units, unit{head: guard, shared: true})
+				units = append(units, unit{head: guard, shared: true, tests: []string{cur + "[" + key + "]"}})
 				g.known[cur+"["+key+"] != nil"] = true
 				g.known[elem+" != nil"] = true
 			}
-			loops = append(loops, loop{segs: st.segs, key: key, elem: elem, container: cur})
+			loops = append(loops, loop{segs: st.segs, key: key, elem: elem, container: cur, bound: bound})
 			cur = elem
 		}
 		if len(nils) > 0 {
-			units = append(units, unit{head: "if " + strings.Join(nils, " && ") + " {", shared: true})
+			units = append(units, nilUnit(nils))
 			for _, c := range nils {
 				g.known[c] = true
 			}
 		}
+	}
+	var target string
+	if n.target != nil {
+		target, _ = g.access(n.target, loops)
+	}
+	// The test that the rule's own field is present is a header too, so that the next rule on the
+	// field shares it.
+	gate := ""
+	switch {
+	case r.kind == kindRewrite && r.inPlace && n.target.typ.Kind() != reflect.Struct && !g.known[target+" != "+g.zero(n.target.typ)],
+		r.kind == kindRewrite && !r.inPlace,
+		r.kind == kindCheck && r.table == "" && n.target != nil && r.ownPresence == "":
+		gate = g.presentExpr(n.target, target, loops)
+	}
+	if gate != "" && gate != "true" {
+		units = append(units, unit{head: "if " + gate + " {", shared: true, tests: []string{target}})
+		g.known[gate] = true
+	}
+	g.wrote = ""
+	if r.kind == kindDefault || r.kind == kindSet || r.kind == kindRewrite && !r.inPlace {
+		g.wrote = target
 	}
 	var out bytes.Buffer
 	w := &out
 	a := g.args(n, loops)
 	w.WriteString(a.prelude)
 	call := fmt.Sprintf("%s(%s)", r.fn, strings.Join(a.exprs, ", "))
-	var target string
-	if n.target != nil {
-		target, _ = g.access(n.target, loops)
-	}
 	switch r.kind {
 	case kindDefault:
 		cond := target + " == " + g.zero(n.target.typ)
@@ -1130,30 +1276,16 @@ func (g *generator) emitNode(n *node) ([]unit, string, error) {
 		if r.inPlace {
 			// A struct held by value is always there (and need not be comparable): the rule runs on it
 			// as it is.
-			guarded := n.target.typ.Kind() != reflect.Struct && !g.known[target+" != "+g.zero(n.target.typ)]
-			if guarded {
-				line(w, "if %s {", g.presentExpr(n.target, target, loops))
-			}
 			w.WriteString(a.effects)
 			if r.second == "diag.Diagnostics" {
 				line(w, "d := %s\ndiags = diags.Extend(located(r, d))\nif d.HasError() {\nreturn diags\n}", call)
 			} else {
 				line(w, "%s", call)
 			}
-			if guarded {
-				line(w, "}")
-			}
 		} else {
-			// A rewrite runs on a present field only.
-			gate := g.presentExpr(n.target, target, loops)
-			if gate != "" && gate != "true" {
-				line(w, "if %s {", gate)
-			}
+			// A rewrite runs on a present field only (the gate above).
 			w.WriteString(a.effects)
 			g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) }, g.forceSendOf(n.target, target))
-			if gate != "" && gate != "true" {
-				line(w, "}")
-			}
 		}
 	case kindCheck:
 		w.WriteString(a.effects)
@@ -1170,23 +1302,13 @@ func (g *generator) emitNode(n *node) ([]unit, string, error) {
 			case "effective":
 				place = "placeAtEffective"
 			}
-			// A check runs on a present field, unless it asks for presence(<its field>).
-			gate := "true"
-			if r.ownPresence == "" {
-				gate = g.presentExpr(n.target, target, loops)
-			}
-			if gate != "true" {
-				line(w, "if %s {", gate)
-			}
+			// A check runs on a present field (the gate above), unless it asks for presence(<its field>).
 			path := g.pathExpr(n.target, loops)
 			if strings.Contains(call, path) {
 				// The rule takes its path too: build it once.
 				line(w, "p := %s\nif d := %s; len(d) > 0 {\ndiags = diags.Extend(%s(r, p, d))\n}", path, strings.ReplaceAll(call, path, "p"), place)
 			} else {
 				line(w, "if d := %s; len(d) > 0 {\ndiags = diags.Extend(%s(r, %s, d))\n}", call, place, path)
-			}
-			if gate != "true" {
-				line(w, "}")
 			}
 		}
 	case kindOutput:
@@ -1336,7 +1458,7 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 		case b.stage == stageRaw && !b.live:
 			out[i] = rawName(b)
 		default:
-			expr, nils := g.access(b.field, loops)
+			expr, nils := g.accessRead(b.field, loops)
 			// The guard of a rule on its field already tests the pointers on the way to it.
 			if b.addr {
 				nils = nil
@@ -1368,10 +1490,10 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 // presentExpr is whether field f, read as expr, is present: not the zero value of its type (a
 // pointer to false is present). A struct held by value is always there.
 func (g *generator) presentExpr(f *configField, expr string, _ []loop) string {
-	switch f.typ.Kind() {
-	case reflect.Struct:
+	if f.typ.Kind() == reflect.Struct {
 		return "true"
-	case reflect.Bool:
+	}
+	if f.typ.Kind() == reflect.Bool {
 		return expr
 	}
 	return expr + " != " + g.zero(f.typ)
@@ -1399,6 +1521,17 @@ func (g *generator) access(f *configField, loops []loop) (string, []string) {
 		}
 	}
 	return cur, nils
+}
+
+// accessRead is access for a read: an entry that its loop holds in a variable is read from it.
+func (g *generator) accessRead(f *configField, loops []loop) (string, []string) {
+	expr, nils := g.access(f, loops)
+	for _, l := range loops {
+		if l.bound {
+			expr = strings.Replace(expr, l.container+"["+l.key+"]", l.elem, 1)
+		}
+	}
+	return expr, nils
 }
 
 // pathExpr builds the path of f at the current map keys and list indexes.
