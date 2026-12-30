@@ -54,7 +54,8 @@ const lastingFault = testserver.FaultBadGateway
 // After the interrupted deploy, the subtest checks the plan:
 //   - If the interrupted request was the node's create and it failed before applying, nothing
 //     exists, so the plan must create the node. Otherwise the plan must update the node, not
-//     create a second one (resourceFault.want).
+//     create a second one, or skip it if a read after the create failed and the state recorded
+//     the create (resourceFault.want).
 //   - The nodes that depend on the node were blocked, so the plan must not skip them. They
 //     include a resource's own permissions or grants.
 //   - A deploy that found out the work is done may succeed. Then nothing may be left to plan.
@@ -476,14 +477,15 @@ func (f *resourceFault) String() string {
 }
 
 // want returns the target's actions the plan may show after the interrupted deploy: the
-// reference's, unless the deploy got further. A create that applied leaves an update, or a skip
-// once the state recorded it and the remote is ready, as a serving endpoint with no served
-// entities is at once; for an update, see InterruptedUpdate. stateRecorded: the state already
-// holds the target as the reference's end does. waitFailed: the deploy failed in the wait after
-// the update.
+// reference's, unless the deploy got further. A create that applied leaves an update. After a
+// read that failed, a skip too once the state recorded the create: the planner updates a resource
+// that is still settling, so a skip means the remote is ready, as a serving endpoint with nothing to
+// serve is at once. A failed write may have left work the state can't show, such as an app's
+// deployment. For an update, see InterruptedUpdate. stateRecorded: the state already holds the
+// target as the reference's end does. waitFailed: the deploy failed in the wait after the update.
 func (f *resourceFault) want(stateRecorded, waitFailed bool) []string {
 	switch {
-	case f.action == "create" && !f.appliedNothing() && stateRecorded:
+	case f.action == "create" && !f.appliedNothing() && stateRecorded && f.step.read:
 		return []string{"update", "skip"}
 	case f.action == "create" && !f.appliedNothing():
 		return []string{"update"}

@@ -280,9 +280,9 @@ func (s *FakeWorkspace) ServingEndpointCreate(req Request) Response {
 		endpoint.TelemetryConfig = nil
 	}
 
-	// An endpoint with nothing to serve has no config to apply: AWS reports it NOT_UPDATING at once
+	// An endpoint created without a config has none to apply: AWS reports it NOT_UPDATING at once
 	// (seen 2026-12-30).
-	if !endpointServesAnything(createReq.Config) {
+	if createReq.Config == nil {
 		endpoint.State.ConfigUpdate = serving.EndpointStateConfigUpdateNotUpdating
 	}
 
@@ -316,11 +316,6 @@ func (s *FakeWorkspace) ServingEndpointGet(name string) Response {
 	}
 
 	return Response{Body: endpoint}
-}
-
-// endpointServesAnything reports whether a create's config has served entities or models.
-func endpointServesAnything(config *serving.EndpointCoreConfigInput) bool {
-	return config != nil && (len(config.ServedEntities) > 0 || len(config.ServedModels) > 0)
 }
 
 // endpointUpdating reports whether a config update is in progress.

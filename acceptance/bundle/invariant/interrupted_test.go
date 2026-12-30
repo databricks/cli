@@ -116,6 +116,7 @@ func TestResourceFault(t *testing.T) {
 func TestWant(t *testing.T) {
 	first := changeStep{first: true}
 	later := changeStep{}
+	laterRead := changeStep{read: true}
 	tests := []struct {
 		name          string
 		fault         *resourceFault
@@ -135,9 +136,15 @@ func TestWant(t *testing.T) {
 		},
 		{
 			name:          "create recorded, a later read failed",
-			fault:         &resourceFault{action: "create", step: later, kind: before},
+			fault:         &resourceFault{action: "create", step: laterRead, kind: before},
 			stateRecorded: true,
 			want:          []string{"update", "skip"},
+		},
+		{
+			name:          "create recorded, a later write failed",
+			fault:         &resourceFault{action: "create", step: later, kind: before},
+			stateRecorded: true,
+			want:          []string{"update"},
 		},
 		{
 			name:  "create interrupted later",
