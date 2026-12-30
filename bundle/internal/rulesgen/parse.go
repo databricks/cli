@@ -63,8 +63,11 @@ type rule struct {
 	params []param
 	// args holds the //spec:arg directives by parameter.
 	args map[string]string
-	// second is the type of the second result: "", "bool" or "diag.Diagnostics".
+	// second is the type of the second result: "", "bool", "diag.Diagnostics" or "[][]int".
 	second string
+	// third is the type of a third result, diag.Diagnostics after the sources of a rewrite that
+	// rebuilds a list: "" otherwise.
+	third string
 	// inPlace: a rewrite that returns no value changes its field through a pointer to it.
 	inPlace bool
 	// table is the directive of a table line (reject, deprecated, unresolved): a check with no
@@ -432,6 +435,9 @@ func (r *rule) parseResultComments(fset *token.FileSet, fn *ast.FuncDecl, commen
 	if r.kind == kindOutput || len(res.List) < 2 && res.NumFields() < 2 {
 		return nil
 	}
+	if len(res.List) == 3 && types.ExprString(res.List[1].Type) == "[][]int" && (len(res.List[1].Names) == 0 || res.List[1].Names[0].Name != "sources") {
+		return r.errorf("the second result, a [][]int, gives the old element of each new one: name it sources")
+	}
 	last := res.List[len(res.List)-1]
 	if types.ExprString(last.Type) == "[][]int" && (len(last.Names) == 0 || last.Names[len(last.Names)-1].Name != "sources") {
 		return r.errorf("the second result, a [][]int, gives the old element of each new one: name it sources")
@@ -581,11 +587,20 @@ func (r *rule) parseResults(results *ast.FieldList) error {
 		}
 		return nil
 	}
-	if n == 0 || n > 2 {
+	if n == 0 || n > 3 {
 		return r.errorf("a rule returns a value, and optionally a bool or diag.Diagnostics")
 	}
 	if n == 2 {
 		r.second = types.ExprString(results.List[len(results.List)-1].Type)
+	}
+	if n == 3 {
+		// A rewrite that rebuilds a list reports diagnostics as well: (T, sources [][]int, diag.Diagnostics).
+		r.second = types.ExprString(results.List[1].Type)
+		r.third = types.ExprString(results.List[2].Type)
+		if r.kind != kindRewrite || r.second != "[][]int" || r.third != "diag.Diagnostics" {
+			return r.errorf("only a rewrite returns (T, sources [][]int, diag.Diagnostics)")
+		}
+		return nil
 	}
 	allowed := map[string][]string{
 		kindDefault: {"", "bool", "diag.Diagnostics"},
