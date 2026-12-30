@@ -106,7 +106,9 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	// createErr is the error of the latest DoCreate; err may replace it with a lookup's.
 	var err, createErr error
 	// The first create request, from which a resource found by name counts as created by this deploy;
-	// after a deletion freed the name, the repeat that follows (what held the name was not ours).
+	// after a deletion freed the name, the repeat that follows (what held the name was not ours). The
+	// repeats before it are forgotten with it (recovered), so that a repeat rejected for certain after
+	// it is not looked up.
 	start := time.Now()
 	// Set when the SDK may have applied an attempt of the latest DoCreate that then failed with
 	// "already exists" (see httptransport.WriteMayHaveApplied).
@@ -156,7 +158,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 					break
 				}
 				released++
-				start = time.Now()
+				start, recovered = time.Now(), 0
 				continue
 			}
 			if recovered == retry.MaxRetries {

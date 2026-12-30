@@ -371,9 +371,8 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: retry.MaxRetries + 1,
 		},
 		{
-			// Another deployment by the same identity may have created it since the name was freed.
 			// The window starts again at the repeat, as a recreate's create does once the old resource
-			// is gone.
+			// is gone. A resource the same identity created there in the meantime is taken as ours.
 			name:        "binds what a repeat after the lookup waited for a deletion created, and updates it to the config",
 			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
 			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: gatewayTimeout, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"}}},
@@ -397,7 +396,8 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: maxNameReleases + 1,
 		},
 		{
-			// As after waitNameReleased: the resource that takes the freed name is someone else's.
+			// A repeat rejected for certain after the name was freed is not looked up, as after
+			// waitNameReleased.
 			name:        "keeps the error of a repeat after the lookup waited for a deletion, without binding",
 			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
 			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: taken, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"}}},
@@ -406,13 +406,26 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: 2,
 		},
 		{
-			// The resource that takes the freed name is someone else's, even within the window.
+			// A repeat rejected for certain is not looked up, whatever its window would say.
 			name:        "keeps the error of a repeat after a deletion freed the name, without a lookup",
 			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
 			steps:       []recoverCreateStep{{err: taken}, {err: taken, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"}}},
 			size:        2,
 			wantErr:     "taken",
 			wantCreates: 2,
+		},
+		{
+			// The repeats before the deletion freed the name are forgotten with the window: the one
+			// after it, rejected for certain, is not looked up.
+			name: "keeps the error of a repeat rejected after a deletion that a lookup after a 504 waited for, without binding",
+			steps: []recoverCreateStep{
+				{err: gatewayTimeout},
+				{err: taken, applied: &recoverBoundRemote{Name: "foo", State: "deleting-once"}},
+				{err: taken, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"}},
+			},
+			size:        2,
+			wantErr:     "taken",
+			wantCreates: 3,
 		},
 		{
 			// The repeat after a lookup that found it missing is rejected for another identity's resource.
@@ -557,4 +570,55 @@ func TestCreateBacksOffAfterTheLookupWaitedForADeletion(t *testing.T) {
 		assert.GreaterOrEqual(t, time.Since(start), time.Second)
 		assert.Equal(t, 2, r.creates)
 	})
+}
+
+// After a deletion freed the name, the window starts at the repeat: a resource created after the
+// first create request, but more than createTimeSkew before the repeat, is not this deploy's.
+func TestCreateRefusesWhatPrecedesTheRepeatAfterADeletion(t *testing.T) {
+	gatewayTimeout := &apierr.APIError{StatusCode: 504, ErrorCode: "DEADLINE_EXCEEDED", Message: "gateway timeout"}
+	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	for _, tt := range []struct {
+		name string
+		// first is the error of the first create, whose handling waits for the deletion.
+		first error
+	}{
+		{name: "the lookup waited for the deletion", first: gatewayTimeout},
+		{name: "a rejection waited for the deletion", first: taken},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				testRefusesWhatPrecedesTheRepeat(t, tt.first)
+			})
+		})
+	}
+}
+
+func testRefusesWhatPrecedesTheRepeat(t *testing.T, first error) {
+	// The pause before the repeat outlasts createTimeSkew.
+	ctx := dresources.WithCurrentUser(env.Set(t.Context(), retry.IntervalMsVariable, "120000"), "me")
+	gatewayTimeout := &apierr.APIError{StatusCode: 504, ErrorCode: "DEADLINE_EXCEEDED", Message: "gateway timeout"}
+	early := &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: time.Now().Add(time.Second).UnixMilli(), CreatedBy: "me"}
+	r := &recoverBoundResource{
+		backend: map[string]*recoverBoundRemote{"foo": {Name: "foo", State: "deleting-once"}},
+		steps:   []recoverCreateStep{{err: first}, {err: gatewayTimeout, applied: early}},
+	}
+	adapter, err := dresources.NewAdapter(r, "fake", nil)
+	require.NoError(t, err)
+	cfg := *adapter.ResourceConfig()
+	cfg.NameField = "name"
+	cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
+	cfg.CreateTimeField = "created_at"
+	cfg.CreatorField = "created_by"
+	adapter, err = adapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	db := &dstate.DeploymentState{}
+	require.NoError(t, db.Open(t.Context(), filepath.Join(t.TempDir(), "resources.json"), dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+	// Closes the state file, which Windows does not let the temporary directory's cleanup remove.
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+	err = d.Create(ctx, db, &recoverBoundState{Name: "foo", Size: 2})
+	assert.ErrorContains(t, err, "foo exists but was not created by this deployment")
+	assert.Equal(t, 2, r.creates)
+	assert.Equal(t, 0, r.updates)
 }
