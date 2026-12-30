@@ -1006,6 +1006,12 @@ func (r Root) GetLocationsOfExact(path *structpath.PathNode) []diag.Location {
 	return r.locations.Exact(path)
 }
 
+// IsWrittenAt reports whether the configuration value at path is written somewhere: whether
+// [Root.GetLocationsOfExact] has any.
+func (r Root) IsWrittenAt(path *structpath.PathNode) bool {
+	return r.locations.HasExact(path)
+}
+
 // GetLocationOfExact returns the primary location of [Root.GetLocationsOfExact].
 func (r Root) GetLocationOfExact(path *structpath.PathNode) diag.Location {
 	return firstLocation(r.GetLocationsOfExact(path))

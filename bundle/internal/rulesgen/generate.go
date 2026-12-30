@@ -92,6 +92,8 @@ type generator struct {
 	known map[string]bool
 	// wrote is the expression of the field the node just written assigns, if any.
 	wrote string
+	// keyFuncs are the key functions of the merges, declared once for the file.
+	keyFuncs map[string]string
 }
 
 func generate(dir string) ([]byte, error) {
@@ -99,7 +101,7 @@ func generate(dir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &generator{schema: newSchema(), imports: map[string]string{}, named: map[string]*rule{}, used: map[string]bool{}}
+	g := &generator{schema: newSchema(), imports: map[string]string{}, named: map[string]*rule{}, used: map[string]bool{}, keyFuncs: map[string]string{}}
 	for _, r := range rules {
 		if r.kind == kindLet || r.kind == kindEffect {
 			// A parameter that names both a function and a field would read either.
@@ -199,6 +201,13 @@ func generate(dir string) ([]byte, error) {
 		line(&out, "")
 	}
 	line(&out, ")")
+	if len(g.keyFuncs) > 0 {
+		line(&out, "\n// The keys of the merged lists.\nvar (")
+		for _, name := range slices.Sorted(maps.Keys(g.keyFuncs)) {
+			line(&out, "%s = %s", name, g.keyFuncs[name])
+		}
+		line(&out, ")")
+	}
 	out.Write(body.Bytes())
 	return format.Source(out.Bytes())
 }
@@ -832,6 +841,8 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 		ordered bool
 	}
 	out := make([]emitted, len(order))
+	// commandTests names, once per stage, whether b.Command is one a rule runs for.
+	commandTests := map[string]string{}
 	for i, n := range order {
 		if n.rule.kind == kindLet || n.rule.kind == kindEffect {
 			continue
@@ -847,7 +858,13 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 			for j, c := range n.rule.disable {
 				quoted[j] = strconv.Quote(c)
 			}
-			units = append(units, unit{head: fmt.Sprintf("if !slices.Contains([]string{%s}, b.Command) {", strings.Join(quoted, ", ")), shared: true})
+			cond := fmt.Sprintf("!slices.Contains([]string{%s}, b.Command)", strings.Join(quoted, ", "))
+			name, ok := commandTests[cond]
+			if !ok {
+				name = fmt.Sprintf("forCommand%d", len(commandTests)+1)
+				commandTests[cond] = name
+			}
+			units = append(units, unit{head: "if " + name + " {", shared: true})
 		}
 		// An error of a check ends the run after the last of its fields, as an error of a mutator
 		// ends the run after all it reports. A table of warnings has no error.
@@ -992,6 +1009,9 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 	}
 	if usesEffects {
 		line(w, "var effs effects\ndefer effs.wait()")
+	}
+	for _, cond := range slices.Sorted(maps.Keys(commandTests)) {
+		line(w, "%s := %s", commandTests[cond], cond)
 	}
 	w.Write(body.Bytes())
 	line(w, "return diags\n}")
@@ -1337,7 +1357,8 @@ func (g *generator) emitMerge(w *bytes.Buffer, n *node, target string, loops []l
 			goKey = f.Name
 		}
 	}
-	key, keyFn := "e."+goKey, fmt.Sprintf("stringKey(%q)", keyField)
+	key, keyFn := "e."+goKey, "key"+goKey
+	g.keyFuncs[keyFn] = fmt.Sprintf("stringKey(%q)", keyField)
 	if mode == "lowercase" {
 		key, keyFn = "lowercaseOnly(e."+goKey+")", "lowercaseKey"
 	}
@@ -1355,7 +1376,7 @@ func (g *generator) emitTable(w *bytes.Buffer, n *node, target string, loops []l
 	switch r.table {
 	case tableDeprecated:
 		// Deprecated is what the user wrote: a value a rule sets, or a zero the user wrote, is not.
-		cond = "len(r.GetLocationsOfExact(" + g.pathExpr(n.target, loops) + ")) > 0"
+		cond = "isWritten(r, " + g.pathExpr(n.target, loops) + ")"
 		severity, summary, detail = "diag.Warning", key+" is deprecated", r.detail
 	case tableNoref:
 		g.imports["github.com/databricks/cli/libs/structs/structvar"] = "structvar"
@@ -1424,7 +1445,7 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 		case b.literal != "":
 			out[i] = b.literal
 		case b.written != nil:
-			out[i] = "len(r.GetLocationsOfExact(" + g.pathExpr(b.written, loops) + ")) > 0"
+			out[i] = "isWritten(r, " + g.pathExpr(b.written, loops) + ")"
 		case b.let != "":
 			out[i] = namedVar(g.named[b.let])
 		case b.inline != nil:
@@ -1483,7 +1504,20 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			out[i] = "deref(" + out[i] + ")"
 		}
 	}
-	// All effects of the call start before the first wait, so that they run at the same time.
+	// All effects of the call start before the first wait, so that they run at the same time; a
+	// single one starts when it is waited for.
+	if strings.Count(gets.String(), ".get()") < 2 {
+		var kept []string
+		for l := range strings.SplitSeq(strings.TrimSuffix(starts.String(), "\n"), "\n") {
+			if !strings.HasSuffix(l, ".start()") {
+				kept = append(kept, l)
+			}
+		}
+		starts.Reset()
+		if len(kept) > 0 && kept[0] != "" {
+			starts.WriteString(strings.Join(kept, "\n") + "\n")
+		}
+	}
 	return callArgs{exprs: out, prelude: prelude.String(), effects: starts.String() + gets.String()}
 }
 
@@ -1564,6 +1598,9 @@ func (g *generator) assign(w *bytes.Buffer, target, call, second string, typ ref
 		// A zero that is set is sent: the SDK records it in ForceSendFields.
 		line(w, "if v, ok := %s; ok {\n%s = %s\nif v == %s {\nforceSend(&%s, %q, true)\n}\n} else {\n%s = %s\nforceSend(&%s, %q, false)\n}",
 			call, target, v, g.zero(typ), forceSend[0], forceSend[1], target, g.zero(typ), forceSend[0], forceSend[1])
+	case second == "bool" && wrap && typ.Elem().Comparable():
+		// An equal value stays where it is.
+		line(w, "if v, ok := %s; ok {\nif %s == nil || *%s != v {\n%s = new(v)\n}\n} else {\n%s = nil\n}", call, target, target, target, target)
 	case second == "bool":
 		line(w, "if v, ok := %s; ok {\n%s = %s\n} else {\n%s = %s\n}", call, target, v, target, g.zero(typ))
 	case second == "diag.Diagnostics":

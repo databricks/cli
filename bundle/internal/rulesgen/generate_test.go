@@ -272,7 +272,7 @@ func TestPerEntryEffectIsCreatedInsideTheGuard(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `			if e0.DashboardConfig.SerializedDashboard == nil {
 				effReadFile := effect1(&effs, false, readFile, val(e0.FilePath))
-				effReadFile.start()`)
+				argReadFile, err := effReadFile.get()`)
 }
 
 // Initialize calls the stages around the steps that make them stages: the resolution of the
@@ -310,7 +310,6 @@ func TestEffectOfADefaultStartsOnlyWhenTheFieldIsNotSet(t *testing.T) {
 		effReadUser.start()
 	}`)
 	assert.Contains(t, string(src), `	if r.Workspace.CurrentUser == nil {
-		effReadUser.start()
 		argReadUser, err := effReadUser.get()`)
 }
 
@@ -366,7 +365,7 @@ func TestPointerFieldsAreValues(t *testing.T) {
 func TestWrittenAndSetZero(t *testing.T) {
 	src, err := generateSource(t, "func setWorkers(\n\tn int, // resources.jobs.*.job_clusters[*].new_cluster.num_workers\n\twritten bool, // written\n) (\n\tout int, // resources.jobs.*.job_clusters[*].new_cluster.num_workers\n\tpresent bool,\n) {\n\treturn n, written\n}\n")
 	require.NoError(t, err)
-	assert.Contains(t, src, `len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "num_workers"))) > 0`)
+	assert.Contains(t, src, `isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "num_workers"))`)
 	assert.Contains(t, src, `forceSend(&e1.NewCluster.ForceSendFields, "NumWorkers", true)`)
 }
 
@@ -439,7 +438,7 @@ func TestMergeTable(t *testing.T) {
 	src, err := generateSource(t, "//spec:merge resources.jobs.*.tasks task_key sorted\n\n"+
 		"func rewriteCluster(\n\tcluster *compute.ClusterSpec, // resources.jobs.*.tasks[*].new_cluster\n) {\n\tcluster.NodeTypeId = \"\"\n}\n")
 	require.NoError(t, err)
-	merge := strings.Index(src, `mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "tasks"), e0.JobSettings.Tasks, func(e jobs.Task) string { return e.TaskKey }, "task_key", stringKey("task_key"), true)`)
+	merge := strings.Index(src, `mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "tasks"), e0.JobSettings.Tasks, func(e jobs.Task) string { return e.TaskKey }, "task_key", keyTaskKey, true)`)
 	require.GreaterOrEqual(t, merge, 0)
 	assert.Greater(t, strings.Index(src, "rewriteCluster(e1.NewCluster)"), merge)
 }
