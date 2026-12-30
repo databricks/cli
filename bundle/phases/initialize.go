@@ -27,8 +27,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 	bundle.ApplySeqContext(ctx, b,
 
-		mutator.ValidateSecretValueIsVariable(),
-
 		// The rules of bundle/config/rules that run on the configuration as written, before variables
 		// are resolved: the checks of what the user wrote, the sync paths and root, the current user,
 		// the Git details, the sync mode, the workspace paths and the defaults of development mode.

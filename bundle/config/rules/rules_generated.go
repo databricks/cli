@@ -75,6 +75,28 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// output Telemetry.RunAsSet
 	b.Telemetry.RunAsSet = runAsSetTelemetry(r.RunAs != nil)
 
+	// check resources.secrets.*.value: checkSecretValue
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
+		failed := false
+		if e0 := r.Resources.Secrets[k0]; e0 != nil {
+			{
+				before := len(diags)
+				p := structpath.NewPath(nil, "resources", "secrets", k0, "value")
+				if d := checkSecretValue(e0.Secret.Value, e0.Secret.Value != "", isWritten(r, p), k0, p, r.Variables, b.Config); len(d) > 0 {
+					diags = diags.Extend(placeAtExact(r, p, d))
+				}
+				failed = diags[before:].HasError()
+			}
+		}
+		// check resources.secrets.*: checkResourceDefined
+		if !failed {
+			p := structpath.NewPath(nil, "resources", "secrets", k0)
+			if d := checkResourceDefined(r.Resources.Secrets[k0] != nil, k0, p); len(d) > 0 {
+				diags = diags.Extend(placeAtExact(r, p, d))
+			}
+		}
+	}
+
 	// check resources.alerts.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
 		{
@@ -455,16 +477,6 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 	}
 
-	// check resources.secrets.*: checkResourceDefined
-	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
-		{
-			p := structpath.NewPath(nil, "resources", "secrets", k0)
-			if d := checkResourceDefined(r.Resources.Secrets[k0] != nil, k0, p); len(d) > 0 {
-				diags = diags.Extend(placeAtExact(r, p, d))
-			}
-		}
-	}
-
 	// check resources.sql_warehouses.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.SqlWarehouses)) {
 		{
@@ -513,6 +525,9 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 				diags = diags.Extend(placeAtExact(r, p, d))
 			}
 		}
+	}
+	if diags.HasError() {
+		return diags
 	}
 
 	// check resources.zero_ops_agents.*: checkResourceDefined
@@ -2309,6 +2324,19 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 				if d := checkMaterializedFeatureMembers(e0.MaterializationSet.MaterializedFeatures, k0); len(d) > 0 {
 					diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "materialization_sets", k0, "materialized_features"), d))
 				}
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.secrets.*: checkSecretEntry
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
+		{
+			p := structpath.NewPath(nil, "resources", "secrets", k0)
+			if d := checkSecretEntry(r.Resources.Secrets[k0] != nil, k0, p); len(d) > 0 {
+				diags = diags.Extend(placeAtExact(r, p, d))
 			}
 		}
 	}
