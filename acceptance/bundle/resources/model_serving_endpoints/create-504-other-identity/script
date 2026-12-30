@@ -2,8 +2,8 @@ TEST_SP_APPLICATION_ID=$(as-test-sp $CLI current-user me | jq -r .userName)
 add_repl "$TEST_SP_APPLICATION_ID" TEST_SP_APPLICATION_ID
 
 cleanup() {
-    $CLI bundle destroy --auto-approve > /dev/null 2>&1 || true
-    as-test-sp $CLI serving-endpoints delete test-endpoint >> /dev/null 2>&1 || true
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    as-test-sp $CLI serving-endpoints delete test-endpoint >> LOG.cleanup 2>&1 || true
     rm -f "$OUT_REQUESTS"
 }
 trap cleanup EXIT

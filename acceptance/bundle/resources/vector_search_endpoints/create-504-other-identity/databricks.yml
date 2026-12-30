@@ -1,5 +1,5 @@
 bundle:
-  name: vs-endpoint-504-other-identity-$UNIQUE_NAME
+  name: vs-endpoint-504-other-identity
 
 sync:
   paths: []
@@ -7,5 +7,5 @@ sync:
 resources:
   vector_search_endpoints:
     my_endpoint:
-      name: vs-endpoint-$UNIQUE_NAME
+      name: vs-endpoint-other-identity
       endpoint_type: STANDARD

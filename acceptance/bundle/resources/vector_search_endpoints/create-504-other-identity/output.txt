@@ -1,18 +1,18 @@
 
 === Outside the bundle, another identity creates an endpoint with the name the bundle uses
 
->>> as-test-sp [CLI] vector-search-endpoints create-endpoint "vs-endpoint-[UNIQUE_NAME]" STANDARD --no-wait | jq '{name, creator}'
+>>> as-test-sp [CLI] vector-search-endpoints create-endpoint "vs-endpoint-other-identity" STANDARD --no-wait | jq '{name, creator}'
 {
-  "name": "vs-endpoint-[UNIQUE_NAME]",
+  "name": "vs-endpoint-other-identity",
   "creator": "[TEST_SP_APPLICATION_ID]"
 }
 
 === The bundle's create request fails with a 504 that the backend did not apply: deploy fails, as the endpoint is not the deploying identity's
 
 >>> musterr [CLI] bundle deploy
-Bundle "vs-endpoint-504-other-identity-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-other-identity-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-other-identity-[UNIQUE_NAME]/default/files...
-Error: cannot create resources.vector_search_endpoints.my_endpoint: vs-endpoint-[UNIQUE_NAME] exists but was created by [TEST_SP_APPLICATION_ID], not by the deploying identity [USERNAME]: Fault injected by test. (504 TEMPORARILY_UNAVAILABLE)
+Bundle "vs-endpoint-504-other-identity" path: /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-other-identity/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-other-identity/default/files...
+Error: cannot create resources.vector_search_endpoints.my_endpoint: vs-endpoint-other-identity exists but was created by [TEST_SP_APPLICATION_ID], not by the deploying identity [USERNAME]: Fault injected by test. (504 TEMPORARILY_UNAVAILABLE)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/vector-search/endpoints
 HTTP Status: 504 Gateway Timeout
@@ -25,4 +25,4 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 >>> print_requests.py --get --summary //vector-search/endpoints
 POST /api/2.0/vector-search/endpoints
 POST /api/2.0/vector-search/endpoints
-GET /api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]
+GET /api/2.0/vector-search/endpoints/vs-endpoint-other-identity

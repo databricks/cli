@@ -31,7 +31,7 @@ func (s *FakeWorkspace) VectorSearchEndpointCreate(req Request) Response {
 		CreationTimestamp:       req.nowMilli(),
 		EndpointType:            createReq.EndpointType,
 		Id:                      s.nextUUID(),
-		LastUpdatedUser:         s.MeUser(req.Token).UserName,
+		LastUpdatedUser:         s.CurrentUser().UserName,
 		Name:                    createReq.Name,
 		EndpointStatus: &vectorsearch.EndpointStatus{
 			// Online from the first read after the create (see MapGetSettled).
