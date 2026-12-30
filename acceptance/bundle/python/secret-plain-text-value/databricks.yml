@@ -1,0 +1,13 @@
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+variables:
+  with_default:
+    description: A variable whose default is stored in plain text
+    default: plain-text-default
+
+python:
+  resources:
+    - "resources:load_resources"

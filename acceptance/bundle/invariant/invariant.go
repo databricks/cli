@@ -81,6 +81,9 @@ type Variant interface {
 	// WithT returns a copy of the variant for the subtest t. It uses the same bundle dir and
 	// workspace, and its failures fail t.
 	WithT(t *testing.T) Variant
+	// WithoutDeadline returns a copy of the variant whose commands the variant's timeout doesn't
+	// cut short, for a cleanup that bounds its own wait, such as a cloud sweep.
+	WithoutDeadline() Variant
 	// ExcludedBy returns the name of the EnvMatrixExclude rule that excludes the subtest named by
 	// the extra pair SUBTEST=<name> in this variant, or "" if none does. A suite skips the subtests
 	// excluded this way. A full TestInvariant run fails for a SUBTEST rule that excluded nothing.
@@ -192,6 +195,10 @@ type tracking struct {
 
 func (v *trackedVariant) WithT(t *testing.T) Variant {
 	return &trackedVariant{Variant: v.Variant.WithT(t), tracking: v.tracking}
+}
+
+func (v *trackedVariant) WithoutDeadline() Variant {
+	return &trackedVariant{Variant: v.Variant.WithoutDeadline(), tracking: v.tracking}
 }
 
 func (v *trackedVariant) ReadPlan() bool {

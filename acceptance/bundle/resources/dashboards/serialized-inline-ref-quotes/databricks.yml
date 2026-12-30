@@ -1,0 +1,24 @@
+bundle:
+  name: dashboard-inline-ref-quotes
+
+variables:
+  layer:
+    default: the "gold" layer
+
+resources:
+  schemas:
+    gold:
+      catalog_name: main
+      name: gold
+      comment: the "gold" layer
+  dashboards:
+    d:
+      display_name: d
+      warehouse_id: abc
+      serialized_dashboard:
+        pages:
+          # Both references have the same value.
+          - name: from_variable
+            displayName: ${var.layer}
+          - name: from_resource
+            displayName: ${resources.schemas.gold.comment}

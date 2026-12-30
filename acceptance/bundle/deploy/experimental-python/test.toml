@@ -1,1 +1,4 @@
 Fixtures.wheel = true
+
+# Shares its uv environment with bundle/python, see the comment there.
+Env.UV_COMPILE_BYTECODE = "1"

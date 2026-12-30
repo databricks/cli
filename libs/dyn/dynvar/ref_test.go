@@ -46,6 +46,28 @@ func TestUnescape(t *testing.T) {
 	assert.Equal(t, "no refs", Unescape("no refs"))
 }
 
+func TestEscape(t *testing.T) {
+	assert.Equal(t, "$${a.b}", Escape("${a.b}"))
+	assert.Equal(t, "$$${a.b}", Escape("$${a.b}"))
+
+	for _, s := range []string{
+		"${a.b}",
+		"$${a.b}",
+		"$$${a.b}",
+		"x ${a} $${b} $$${c}",
+		"trailing $",
+		"$",
+		"${2fa.token}",
+		"${",
+		"no refs",
+		"",
+	} {
+		escaped := Escape(s)
+		assert.Equal(t, s, Unescape(escaped), "input %q", s)
+		assert.False(t, ContainsVariableReference(escaped), "input %q", s)
+	}
+}
+
 func TestReplaceRef(t *testing.T) {
 	tests := []struct {
 		in   string

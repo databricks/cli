@@ -104,13 +104,15 @@ func updateRegistryModel(req Request, request ml.UpdateModelRequest) Response {
 		return registryModelMissing(request.Name)
 	}
 
-	// MLflow rejects a missing description and an explicit empty string. A bundle
-	// clear omits the field, while --json can send the empty string.
-	if request.Description == "" {
+	// MLflow rejects an update without a description, but an explicit empty string clears it.
+	if request.Description == "" && !slices.Contains(request.ForceSendFields, "Description") {
 		return apiError(400, "INVALID_PARAMETER_VALUE", "Description cannot be empty.")
 	}
 
 	model.Description = request.Description
+	if request.Description == "" && !slices.Contains(model.ForceSendFields, "Description") {
+		model.ForceSendFields = append(model.ForceSendFields, "Description")
+	}
 	return Response{Body: ml.UpdateModelResponse{RegisteredModel: model.snapshot()}}
 }
 
@@ -128,6 +130,8 @@ func getRegistryModel(req Request) Response {
 			Description:    model.Description,
 			Tags:           model.Tags,
 			LatestVersions: model.latestVersions(nil),
+			// A cleared description reads back as "", as on the registry.
+			ForceSendFields: model.ForceSendFields,
 		},
 	}}
 }

@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go"
@@ -26,38 +25,15 @@ func (d *ResourceDatabaseInstance) DoRead(ctx context.Context, id string) (*data
 }
 
 func (d *ResourceDatabaseInstance) DoCreate(ctx context.Context, config *database.DatabaseInstance) (string, *database.DatabaseInstance, error) {
-	create := func(ctx context.Context) (*database.DatabaseInstance, error) {
-		waiter, err := d.client.Database.CreateDatabaseInstance(ctx, database.CreateDatabaseInstanceRequest{
-			DatabaseInstance: *config,
-		})
-		if err != nil {
-			return nil, err
-		}
-		return waiter.Response, nil
-	}
-	start := time.Now()
-	instance, err := create(ctx)
-	if err != nil {
-		// The bundle chooses the instance name, and the API keeps it unique in the workspace.
-		instance, err = recoverCreate(ctx, createRecovery[database.DatabaseInstance, *database.DatabaseInstance]{
-			name:  "database instance " + config.Name,
-			start: start,
-			get: func(ctx context.Context) (*database.DatabaseInstance, error) {
-				return d.client.Database.GetDatabaseInstanceByName(ctx, config.Name)
-			},
-			createTime:    func(found *database.DatabaseInstance) (time.Time, bool) { return rfc3339Time(found.CreationTime) },
-			alreadyExists: IsAlreadyExists,
-			createdBy:     func(found *database.DatabaseInstance) string { return found.Creator },
-			use:           useFound[database.DatabaseInstance],
-			create:        repeatCreate(create),
-		}, err)
-	}
+	waiter, err := d.client.Database.CreateDatabaseInstance(ctx, database.CreateDatabaseInstanceRequest{
+		DatabaseInstance: *config,
+	})
 	if err != nil {
 		return "", nil, err
 	}
 	// The remote state is read back by the framework once Status finds the instance available.
 	Pending(ctx)
-	return instance.Name, nil, nil
+	return waiter.Response.Name, nil, nil
 }
 
 func (d *ResourceDatabaseInstance) DoUpdate(ctx context.Context, id string, config *database.DatabaseInstance, _ *PlanEntry) (*database.DatabaseInstance, error) {

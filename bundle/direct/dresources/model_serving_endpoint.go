@@ -171,36 +171,11 @@ func (r *ResourceModelServingEndpoint) DoRead(ctx context.Context, id string) (*
 }
 
 func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *serving.CreateServingEndpoint) (string, *ModelServingEndpointRemote, error) {
-	create := func(ctx context.Context) (*serving.ServingEndpointDetailed, error) {
-		waiter, err := r.client.ServingEndpoints.Create(ctx, *config)
-		if err != nil {
-			return nil, err
-		}
-		return waiter.Response, nil
-	}
-	start := time.Now()
-	endpoint, err := create(ctx)
+	waiter, err := r.client.ServingEndpoints.Create(ctx, *config)
 	if err != nil {
-		// Endpoint names are chosen by the bundle and unique in the workspace. The framework waits
-		// for a recovered endpoint to settle as it does for one the first request created.
-		endpoint, err = recoverCreate(ctx, createRecovery[serving.ServingEndpointDetailed, *serving.ServingEndpointDetailed]{
-			name:  "serving endpoint " + config.Name,
-			start: start,
-			get: func(ctx context.Context) (*serving.ServingEndpointDetailed, error) {
-				return r.client.ServingEndpoints.Get(ctx, serving.GetServingEndpointRequest{Name: config.Name})
-			},
-			createTime: func(found *serving.ServingEndpointDetailed) (time.Time, bool) {
-				return unixMilliTime(found.CreationTimestamp)
-			},
-			alreadyExists: IsAlreadyExists,
-			createdBy:     nil,
-			use:           useFound[serving.ServingEndpointDetailed],
-			create:        repeatCreate(create),
-		}, err)
-		if err != nil {
-			return "", nil, err
-		}
+		return "", nil, err
 	}
+	endpoint := waiter.Response
 
 	Pending(ctx)
 	return endpoint.Name, nil, nil

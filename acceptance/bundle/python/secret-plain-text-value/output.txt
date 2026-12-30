@@ -1,0 +1,33 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate
+Name: my_project
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+
+Validation OK!
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy &> LOG.deploy
+
+>>> print_requests.py --sort //unity-catalog/secrets
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "name": "plain_text",
+    "schema_name": "default",
+    "value": "plain-text-secret"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "name": "variable_with_default",
+    "schema_name": "default",
+    "value": "plain-text-default"
+  }
+}

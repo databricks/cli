@@ -1,0 +1,20 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json | gron.py | grep workspace.destination
+Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/init.sh". Please update this to "${workspace.file_path}/init.sh".
+  at resources.clusters.from_yaml.init_scripts[0].workspace.destination
+  in databricks.yml:21:26
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Warning: substring "/Workspace/${workspace.file_path}" found in "/Workspace/${workspace.file_path}/init_slash.sh". Please update this to "${workspace.file_path}/init_slash.sh".
+  at resources.clusters.from_yaml.init_scripts[1].workspace.destination
+  in databricks.yml:23:26
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+json.resources.clusters.from_mutator.init_scripts[0].workspace.destination = "/Workspace/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init.sh";
+json.resources.clusters.from_mutator.init_scripts[1].workspace.destination = "/Workspace//Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init_slash.sh";
+json.resources.clusters.from_python.init_scripts[0].workspace.destination = "/Workspace/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init.sh";
+json.resources.clusters.from_python.init_scripts[1].workspace.destination = "/Workspace//Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init_slash.sh";
+json.resources.clusters.from_yaml.init_scripts[0].workspace.destination = "/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init.sh";
+json.resources.clusters.from_yaml.init_scripts[1].workspace.destination = "/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init_slash.sh";

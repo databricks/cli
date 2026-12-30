@@ -44,11 +44,80 @@
         }
       }
     },
-    "resources.secret_scopes.scope": {
+    "resources.secret_scopes.by_id": {
+      "depends_on": [
+        {
+          "node": "resources.jobs.foo",
+          "label": "${resources.jobs.foo.id}"
+        }
+      ],
       "action": "create",
       "new_state": {
         "value": {
-          "scope": "${resources.jobs.foo.name}-scope"
+          "scope": "scope-${resources.jobs.foo.id}"
+        },
+        "vars": {
+          "scope": "scope-${resources.jobs.foo.id}"
+        }
+      }
+    },
+    "resources.secret_scopes.keyvault": {
+      "depends_on": [
+        {
+          "node": "resources.jobs.foo",
+          "label": "${resources.jobs.foo.name}"
+        }
+      ],
+      "action": "create",
+      "new_state": {
+        "value": {
+          "backend_azure_keyvault": {
+            "dns_name": "https://my-job.vault.azure.net/",
+            "resource_id": "my-vault-id"
+          },
+          "scope": "keyvault-scope",
+          "scope_backend_type": "AZURE_KEYVAULT"
+        }
+      }
+    },
+    "resources.secret_scopes.scope": {
+      "depends_on": [
+        {
+          "node": "resources.jobs.foo",
+          "label": "${resources.jobs.foo.name}"
+        }
+      ],
+      "action": "create",
+      "new_state": {
+        "value": {
+          "scope": "my-job-scope"
+        }
+      }
+    },
+    "resources.secret_scopes.scope.permissions": {
+      "depends_on": [
+        {
+          "node": "resources.secret_scopes.scope",
+          "label": "${resources.secret_scopes.scope.name}"
+        }
+      ],
+      "action": "create",
+      "new_state": {
+        "value": {
+          "scope_name": "",
+          "acls": [
+            {
+              "permission": "READ",
+              "principal": "users"
+            },
+            {
+              "permission": "MANAGE",
+              "principal": "[USERNAME]"
+            }
+          ]
+        },
+        "vars": {
+          "scope_name": "${resources.secret_scopes.scope.name}"
         }
       }
     }
