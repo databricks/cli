@@ -57,6 +57,9 @@ Examples:
 				if err := checkCachedName(ctx, profile, args[0], entry); err != nil {
 					return err
 				}
+				if err := checkNameIsNotID(ctx, api, args[0], entry); err != nil {
+					return err
+				}
 			}
 
 			if !autoApprove {

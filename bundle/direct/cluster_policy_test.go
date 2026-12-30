@@ -722,6 +722,76 @@ func TestRemoteAdditionAutoSparkVersionChangedByDeploy(t *testing.T) {
 	}
 }
 
+// The backend stores an ML version the policy supplies without "-ml" and sets use_ml_runtime
+// (https://github.com/databricks/cli/issues/9573).
+func TestUseMLRuntimeSuppliedByPolicy(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+	const fixedML = `{"spark_version": {"type": "fixed", "value": "auto:latest-ml"}}`
+	const defaultML = `{"spark_version": {"type": "unlimited", "defaultValue": "auto:latest-ml"}}`
+	for _, tt := range []struct {
+		name          string
+		planned       string
+		current       string
+		applyDefaults bool
+		sparkVersion  string
+		action        deployplan.ActionType
+		details       string
+	}{
+		{
+			name:    "fixed ML version",
+			planned: fixedML,
+			action:  deployplan.Skip,
+			details: "policy fixed key=my_policy id=p1",
+		},
+		{
+			name:          "ML default with apply_policy_default_values",
+			planned:       defaultML,
+			applyDefaults: true,
+			action:        deployplan.Skip,
+			details:       "policy default key=my_policy id=p1",
+		},
+		{
+			name:    "ML default without apply_policy_default_values",
+			planned: defaultML,
+			action:  deployplan.Update,
+		},
+		{
+			name:    "version without ML",
+			planned: `{"spark_version": {"type": "fixed", "value": "auto:latest-lts"}}`,
+			action:  deployplan.Update,
+		},
+		{
+			// The update drops the value the earlier version of the policy left.
+			name:    "ML version replaced by this deploy",
+			planned: `{"spark_version": {"type": "fixed", "value": "auto:latest-lts"}}`,
+			current: fixedML,
+			action:  deployplan.Update,
+		},
+		{
+			name:         "version declared in the config",
+			planned:      fixedML,
+			sparkVersion: "16.4.x-scala2.12",
+			action:       deployplan.Update,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			planned := func(string) (string, string, bool) { return tt.planned, tt.current, true }
+			policies := newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, map[string]string{"p1": "resources.cluster_policies.my_policy"}, allInBundle)
+			newState := &jobs.JobSettings{JobClusters: []jobs.JobCluster{{
+				JobClusterKey: "c",
+				NewCluster:    &compute.ClusterSpec{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults, SparkVersion: tt.sparkVersion},
+			}}}
+			const field = "job_clusters[job_cluster_key='c'].new_cluster.use_ml_runtime"
+			changes := deployplan.Changes{field: &deployplan.ChangeDesc{Remote: true}}
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, policies, changes, newState, nil, nil))
+			assert.Equal(t, tt.action, changes[field].Action)
+			assert.Equal(t, tt.details, changes[field].ReasonDetails)
+		})
+	}
+}
+
 // A literal policy ID only orders the job after the policy: applying the policy does not read
 // it back for the job, as it does for a reference.
 func TestLiteralPolicyIDIsNotAReferringDependent(t *testing.T) {

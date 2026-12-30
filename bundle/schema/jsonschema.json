@@ -16824,6 +16824,41 @@
                 }
               ]
             },
+            "ml.MaterializationReadiness": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Readiness of a materialized feature or materialization set.",
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "ml.MaterializationReadinessState": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Readiness state of a materialized feature or materialization set.",
+                  "enum": [
+                    "PENDING",
+                    "READY",
+                    "FAILED"
+                  ],
+                  "enumDescriptions": [
+                    "[Private Preview]",
+                    "[Private Preview]",
+                    "[Private Preview]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "ml.MaterializationSuccessNotification": {
               "oneOf": [
                 {

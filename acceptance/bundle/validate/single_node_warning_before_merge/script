@@ -1,0 +1,4 @@
+# The policy may set the single-node configuration, so a cluster with policy_id gets no warning.
+# Both clusters below have policy_id and num_workers: 0 once the target is merged.
+trace $CLI bundle validate -t dev
+trace $CLI bundle validate -t dev -o json 2>LOG.validate | jq '[.resources.clusters.my_cluster, .resources.jobs.my_job.job_clusters[].new_cluster] | map({policy_id, num_workers})'

@@ -282,6 +282,13 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 		}
 		return deployplan.ReasonSetByPolicy, policyReasonDetails(valueType, key, policyID), true
 	}
+	// The backend stores the "-ml" of an ML version the policy supplies as use_ml_runtime: true,
+	// so that is the policy's while the config leaves spark_version to the policy.
+	if valueType, ok := definition.SuppliesMLRuntime(applyDefaults == true); ok && relPath.String() == "use_ml_runtime" && remote == true {
+		if version, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "spark_version")); version == nil {
+			return deployplan.ReasonSetByPolicy, policyReasonDetails(valueType, key, policyID), true
+		}
+	}
 	types := make(map[string]bool)
 	backendDefault := false
 	supplied := true
