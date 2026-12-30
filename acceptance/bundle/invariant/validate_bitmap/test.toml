@@ -2,4 +2,4 @@
 Cloud = false
 
 # Neither validate nor the bitmap uses the deployment metadata service.
-EnvMatrix.DMS = []
+EnvMatrix.DMS = [""]
