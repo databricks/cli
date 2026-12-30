@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -245,4 +246,108 @@ func TestMaterializedFeatureMembersAcceptsDistinctMembers(t *testing.T) {
 		materializedFeature("main.myschema.feat", "store"),
 		materializedFeature("main.myschema.feat", "other-store"),
 	}, "set1"))
+}
+
+// A Python wheel task with local libraries on a job cluster older than DBR 13.1 is an error, and the
+// error for the job says which cluster it is. A serverless job cluster has no Spark version to check.
+func TestPythonWheelDBRJobClusters(t *testing.T) {
+	wheel := []compute.Library{{Whl: "./dist/test.whl"}}
+	jobsByKey := map[string]*resources.Job{
+		"old": {JobSettings: jobs.JobSettings{
+			JobClusters: []jobs.JobCluster{{JobClusterKey: "cluster1", NewCluster: &compute.ClusterSpec{SparkVersion: "12.2.x-scala2.12"}}},
+			Tasks:       []jobs.Task{{TaskKey: "key1", PythonWheelTask: &jobs.PythonWheelTask{}, JobClusterKey: "cluster1", Libraries: wheel}},
+		}},
+		"serverless": {JobSettings: jobs.JobSettings{
+			JobClusters: []jobs.JobCluster{{JobClusterKey: "shared", ServerlessCompute: &jobs.JobClusterServerlessCompute{}}},
+			Tasks:       []jobs.Task{{TaskKey: "wheel", PythonWheelTask: &jobs.PythonWheelTask{}, JobClusterKey: "shared", EnvironmentKey: "env", Libraries: nil}},
+			Environments: []jobs.JobEnvironment{{EnvironmentKey: "env", Spec: &compute.Environment{
+				EnvironmentVersion: "4",
+				Dependencies:       []string{"./dist/test.whl"},
+			}}},
+		}},
+	}
+	diags := checkPythonWheelDBR(t.Context(), jobsByKey, nil, false, noSparkVersions(t))
+	require.Len(t, diags, 2)
+	assert.Equal(t, "job cluster cluster1 uses incompatible DBR version 12.2.x-scala2.12", diags[0].Summary)
+	assert.Equal(t, "Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.", diags[1].Summary)
+}
+
+// An existing cluster is read through the getter; a reference to a cluster of the bundle is read from
+// its definition, and the getter is not called for it.
+func TestPythonWheelDBRExistingClusters(t *testing.T) {
+	wheel := []compute.Library{{Whl: "./dist/test.whl"}}
+	jobsByKey := map[string]*resources.Job{
+		"job": {JobSettings: jobs.JobSettings{Tasks: []jobs.Task{
+			{TaskKey: "by_id", PythonWheelTask: &jobs.PythonWheelTask{}, ExistingClusterId: "test-key-1", Libraries: wheel},
+			{TaskKey: "by_ref", PythonWheelTask: &jobs.PythonWheelTask{}, ExistingClusterId: "${resources.clusters.bundle_cluster.id}", Libraries: wheel},
+		}}},
+	}
+	clusters := map[string]*resources.Cluster{
+		"bundle_cluster": {ClusterSpec: compute.ClusterSpec{SparkVersion: "12.2.x-scala2.12"}},
+	}
+	getter := func() (map[string]string, error) {
+		return map[string]string{"test-key-1": "13.2.x-scala2.12"}, nil
+	}
+	diags := checkPythonWheelDBR(t.Context(), jobsByKey, clusters, false, getter)
+	require.Len(t, diags, 2)
+	assert.Equal(t, "task by_ref uses cluster with incompatible DBR version 12.2.x-scala2.12", diags[0].Summary)
+}
+
+// The wrapper installs local libraries on any compute: no cluster is read.
+func TestPythonWheelDBRWithWrapperReadsNoCluster(t *testing.T) {
+	jobsByKey := map[string]*resources.Job{
+		"job": {JobSettings: jobs.JobSettings{Tasks: []jobs.Task{{
+			TaskKey: "key1", PythonWheelTask: &jobs.PythonWheelTask{}, ExistingClusterId: "test-key-1",
+			Libraries: []compute.Library{{Whl: "./dist/test.whl"}},
+		}}}},
+	}
+	assert.Empty(t, checkPythonWheelDBR(t.Context(), jobsByKey, nil, true, noSparkVersions(t)))
+}
+
+// A task that needs no existing cluster does not read one: the getter is only called when it is.
+func TestPythonWheelDBRReadsNoClusterForNewCluster(t *testing.T) {
+	jobsByKey := map[string]*resources.Job{
+		"job": {JobSettings: jobs.JobSettings{Tasks: []jobs.Task{{
+			TaskKey: "key1", PythonWheelTask: &jobs.PythonWheelTask{},
+			NewCluster: &compute.ClusterSpec{SparkVersion: "13.3.x-scala2.12"},
+			Libraries:  []compute.Library{{Whl: "./dist/test.whl"}},
+		}}}},
+	}
+	assert.Empty(t, checkPythonWheelDBR(t.Context(), jobsByKey, nil, false, noSparkVersions(t)))
+}
+
+// noSparkVersions is the getter of a rule that must not read a cluster.
+func noSparkVersions(t *testing.T) func() (map[string]string, error) {
+	return func() (map[string]string, error) {
+		t.Error("a cluster was read")
+		return nil, nil
+	}
+}
+
+func TestWheelWrapperSourceLinked(t *testing.T) {
+	assert.Len(t, checkWheelWrapperSourceLinked(true, true), 1)
+	assert.Empty(t, checkWheelWrapperSourceLinked(true, false))
+	assert.Empty(t, checkWheelWrapperSourceLinked(false, true))
+}
+
+func TestLowerThanExpectedVersion(t *testing.T) {
+	testCases := map[string]bool{
+		"13.1.x-scala2.12":                false,
+		"13.2.x-scala2.12":                false,
+		"13.3.x-scala2.12":                false,
+		"14.0.x-scala2.12":                false,
+		"14.1.x-scala2.12":                false,
+		"13.x-snapshot-scala-2.12":        false,
+		"13.x-rc-scala-2.12":              false,
+		"client.1.10-scala2.12":           false,
+		"latest-stable-gpu-scala2.11":     false,
+		"1.":                              false,
+		"10.4.x-aarch64-photon-scala2.12": true,
+		"10.4.x-scala2.12":                true,
+		"13.0.x-scala2.12":                true,
+		"5.0.x-rc-gpu-ml-scala2.11":       true,
+	}
+	for k, v := range testCases {
+		assert.Equal(t, v, lowerThanExpectedVersion(k), k)
+	}
 }

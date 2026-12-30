@@ -9,14 +9,17 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -29,6 +32,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/zeroops"
+	"golang.org/x/mod/semver"
 )
 
 // The rules of resources that are not presets: fixups, and checks of keys and fields.
@@ -581,6 +585,174 @@ func checkLifecycleDependsOn(
 		return cmp.Compare(a.Paths[0].String(), b.Paths[0].String())
 	})
 	return diags
+}
+
+// The python wheel wrapper installs local libraries on any compute, but it is not available in
+// source-linked deployment mode.
+func checkWheelWrapperSourceLinked(
+	pythonWheelWrapperOn bool,
+	sourceLinkedMode bool,
+) diag.Diagnostics {
+	if pythonWheelWrapperOn && sourceLinkedMode {
+		return warning("Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'", "")
+	}
+	return nil
+}
+
+// The python wheel wrapper is on when the user enables it.
+func pythonWheelWrapperOn(
+	wrapper *bool, // experimental.python_wheel_wrapper
+) bool {
+	return config.IsExplicitlyEnabled(wrapper)
+}
+
+// The deployment is source-linked when its sync mode, as the bundle computes it, is in place.
+func sourceLinkedMode(
+	syncMode config.SyncMode, // workspace.sync_mode
+	immutableFolder *bool, // experimental.immutable_folder
+	sourceLinked *bool, // presets.source_linked_deployment
+) bool {
+	return config.EffectiveSyncMode(syncMode, immutableFolder, sourceLinked) == config.SyncModeInPlace
+}
+
+// The Spark version of each existing cluster that a task with local libraries runs on, by its ID. A
+// cluster that cannot be read is logged and left out, and its task is not checked. A reference to a
+// cluster of the bundle is read from its definition instead.
+//
+//spec:effect sync
+func clusterSparkVersions(
+	ctx context.Context,
+	b *bundle.Bundle,
+	jobsByKey map[string]*resources.Job, // resources.jobs
+) (map[string]string, error) {
+	ids := map[string]bool{}
+	for _, tasks := range libraries.TasksWithLocalLibrariesByJob(jobsByKey) {
+		for _, task := range tasks {
+			if id := task.ExistingClusterId; id != "" && !strings.HasPrefix(id, "${") {
+				ids[id] = true
+			}
+		}
+	}
+	versions := map[string]string{}
+	if len(ids) == 0 {
+		return versions, nil
+	}
+	workspaceClient, err := b.WorkspaceClientE(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		details, err := workspaceClient.Clusters.GetByClusterId(ctx, id)
+		if err != nil {
+			log.Warnf(ctx, "unable to get spark version for cluster %s, err: %s", id, err.Error())
+			continue
+		}
+		versions[id] = details.SparkVersion
+	}
+	return versions, nil
+}
+
+// A Python wheel task with local libraries needs compute of DBR 13.1 or later, unless the wrapper is
+// on. The Spark versions of existing clusters are read only when a task needs one.
+func checkPythonWheelDBR(
+	ctx context.Context,
+	jobsByKey map[string]*resources.Job, // resources.jobs
+	clusters map[string]*resources.Cluster, // resources.clusters
+	pythonWheelWrapperOn bool,
+	clusterSparkVersions func() (map[string]string, error),
+) diag.Diagnostics {
+	if pythonWheelWrapperOn {
+		return nil
+	}
+	var diags diag.Diagnostics
+	var versions map[string]string
+	tasksByJob := libraries.TasksWithLocalLibrariesByJob(jobsByKey)
+	for _, jobKey := range slices.Sorted(maps.Keys(tasksByJob)) {
+		job := jobsByKey[jobKey]
+		for _, task := range tasksByJob[jobKey] {
+			if task.NewCluster != nil && lowerThanExpectedVersion(task.NewCluster.SparkVersion) {
+				diags = diags.Extend(failure(fmt.Sprintf("task %s uses cluster with incompatible DBR version %s", task.TaskKey, task.NewCluster.SparkVersion), ""))
+				continue
+			}
+
+			if task.JobClusterKey != "" {
+				// The key names a job cluster of the task's own job; other jobs may reuse it.
+				for _, cluster := range job.JobClusters {
+					if task.JobClusterKey == cluster.JobClusterKey && cluster.NewCluster != nil && cluster.NewCluster.SparkVersion != "" && lowerThanExpectedVersion(cluster.NewCluster.SparkVersion) {
+						diags = diags.Extend(failure(fmt.Sprintf("job cluster %s uses incompatible DBR version %s", cluster.JobClusterKey, cluster.NewCluster.SparkVersion), ""))
+						continue
+					}
+				}
+			}
+
+			if task.ExistingClusterId != "" {
+				var version string
+				if strings.HasPrefix(task.ExistingClusterId, "${") {
+					p, ok := structpath.PureReferenceToPath(task.ExistingClusterId)
+					if !ok || p.Len() < 3 {
+						log.Warnf(ctx, "unable to parse cluster key from %s", task.ExistingClusterId)
+						continue
+					}
+					if p.KeyAt(0) != "resources" || p.KeyAt(1) != "clusters" {
+						log.Warnf(ctx, "incorrect variable reference for cluster id %s", task.ExistingClusterId)
+						continue
+					}
+					cluster, ok := clusters[p.KeyAt(2)]
+					if !ok {
+						log.Warnf(ctx, "unable to find cluster with key %s", p.KeyAt(2))
+						continue
+					}
+					version = cluster.SparkVersion
+				} else {
+					if versions == nil {
+						var err error
+						if versions, err = clusterSparkVersions(); err != nil {
+							return diags.Extend(diag.FromErr(err))
+						}
+					}
+					v, ok := versions[task.ExistingClusterId]
+					if !ok {
+						continue
+					}
+					version = v
+				}
+				if lowerThanExpectedVersion(version) {
+					diags = diags.Extend(failure(fmt.Sprintf("task %s uses cluster with incompatible DBR version %s", task.TaskKey, version), ""))
+					continue
+				}
+			}
+		}
+	}
+	if len(diags) > 0 {
+		diags = diags.Extend(failure("Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.", ""))
+	}
+	return diags
+}
+
+// lowerThanExpectedVersion reports whether a DBR version is older than 13.1. A version that is not
+// a number, such as "latest-stable", is taken as compatible: its minor version is unknown.
+func lowerThanExpectedVersion(sparkVersion string) bool {
+	parts := strings.Split(sparkVersion, ".")
+	if len(parts) < 2 {
+		return false
+	}
+
+	if len(parts[1]) > 0 && parts[1][0] == 'x' { // treat versions like 13.x as the very latest minor (13.99)
+		parts[1] = "99"
+	}
+
+	// if any of the version parts are not numbers, we can't compare
+	// so consider it as compatible version
+	if _, err := strconv.Atoi(parts[0]); err != nil {
+		return false
+	}
+
+	if _, err := strconv.Atoi(parts[1]); err != nil {
+		return false
+	}
+
+	v := "v" + parts[0] + "." + parts[1]
+	return semver.Compare(v, "v13.1") < 0
 }
 
 // The parent folder of a dashboard or a genie space is in the workspace file system. An unset one
