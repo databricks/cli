@@ -7,11 +7,11 @@
     }
   },
   "status": {
-    "postgres_role": "app_role",
     "attributes": {
       "bypassrls": false,
       "createdb": true,
       "createrole": false
-    }
+    },
+    "postgres_role": "app_role"
   }
 }

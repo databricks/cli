@@ -93,7 +93,7 @@ retry --expect-exit-code 0 "$BASH" -c '
 jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .create_time == $b[0].create_time' LOG.state.json > /dev/null
 $CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.after.json
 jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
-jq '{spec: {attributes: .spec.attributes}, status: {postgres_role: .status.postgres_role, attributes: .status.attributes}}' LOG.state.json > out.state.repair.json
+jq -S '{spec: {attributes: .spec.attributes}, status: {postgres_role: .status.postgres_role, attributes: .status.attributes}}' LOG.state.json > out.state.repair.json
 jq -s 'map({method, path, q, body: {spec: {attributes: .body.spec.attributes}}})' LOG.writes.external.json > out.requests.external.json
 jq -s 'map({method, path, q, body: {spec: {attributes: .body.spec.attributes}}})' LOG.writes.repair.json > out.requests.repair.json
 cp LOG.plan.after.json out.plan.after_repair.json

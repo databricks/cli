@@ -93,7 +93,7 @@ retry --expect-exit-code 0 "$BASH" -c '
 jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .uid == $b[0].uid' LOG.state.json > /dev/null
 $CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > LOG.plan.after.json
 jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
-jq '{name, uid, spec: (.spec | {display_name, history_retention_duration, default_endpoint_settings: (.default_endpoint_settings | {autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration})}), status: (.status | {display_name, history_retention_duration, pg_version, default_endpoint_settings: (.default_endpoint_settings | {autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration})})}' LOG.state.json > out.state.repair.json
+jq '{name, uid, spec: (.spec | {display_name, history_retention_duration, default_endpoint_settings: (.default_endpoint_settings | {autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration})}), status: (.status | {display_name, history_retention_duration, pg_version, default_endpoint_settings: (.default_endpoint_settings | {autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration})})} | (.spec.default_endpoint_settings.autoscaling_limit_max_cu, .status.default_endpoint_settings.autoscaling_limit_max_cu) |= . + 0' LOG.state.json > out.state.repair.json
 jq -s 'map({method, path, q, body: {spec: {display_name: .body.spec.display_name}}})' LOG.writes.external.json > out.requests.external.json
 jq -s 'map({method, path, q, body: {spec: {display_name: .body.spec.display_name}}})' LOG.writes.repair.json > out.requests.repair.json
 cp LOG.plan.after.json out.plan.after_repair.json

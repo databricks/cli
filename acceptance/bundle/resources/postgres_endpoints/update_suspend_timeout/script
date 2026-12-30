@@ -70,7 +70,7 @@ MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$endpoint_name" 'length 
 endpoint_poll timeout 600s
 endpoint_update repair timeout
 jq -s 'map({method, path, q, spec: (.body.spec | {suspend_timeout_duration})})' LOG.writes.external.json > out.requests.external.json
-jq '{spec: (.spec | {endpoint_type, disabled, autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration, settings: {pg_settings: {statement_timeout: .settings.pg_settings.statement_timeout}}}), status: (.status | {endpoint_type, disabled, autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration, settings: {pg_settings: {statement_timeout: .settings.pg_settings.statement_timeout}}})}' LOG.state.json > out.state.repair.json
+jq '{spec: (.spec | {endpoint_type, disabled, autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration, settings: {pg_settings: {statement_timeout: .settings.pg_settings.statement_timeout}}}), status: (.status | {endpoint_type, disabled, autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration, settings: {pg_settings: {statement_timeout: .settings.pg_settings.statement_timeout}}})} | (.spec.autoscaling_limit_max_cu, .status.autoscaling_limit_max_cu) |= . + 0' LOG.state.json > out.state.repair.json
 cp LOG.plan.after.json out.plan.after_repair.json
 trace $CLI bundle destroy --auto-approve
 trap - EXIT
