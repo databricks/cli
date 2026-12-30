@@ -196,10 +196,10 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, r
 	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, false)
 
 	// Flush WAL to local state file before deleting remote files.
-	// Warn instead of hard-error: resources are already deleted, so proceed
-	// with file cleanup regardless of whether state flush succeeds.
-	// With state_path outside root_path, deleting root_path keeps the remote state, so it is
-	// deleted below. A failed flush stops the destroy before that, keeping both states for a rerun.
+	// With state_path under root_path, a failed flush only warns: the resources are already
+	// deleted and deleting root_path removes the remote state too, so cleanup proceeds.
+	// With state_path outside root_path, the remote state is deleted separately below, so a
+	// failed flush fails the destroy before that, keeping both states for a rerun.
 	stateOutsideRoot := statePathOutsideRoot(b)
 	if _, err := b.DeploymentBundle.StateDB.Finalize(ctx); err != nil {
 		if stateOutsideRoot {
