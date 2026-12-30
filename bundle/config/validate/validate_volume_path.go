@@ -20,6 +20,12 @@ func (m *validateVolumePath) Name() string {
 
 func (m *validateVolumePath) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
+	// A bundle deployed before non-absolute paths were rejected must still be destroyable.
+	notAbsoluteSeverity := diag.Error
+	if b.AllowStarInResourceKey {
+		notAbsoluteSeverity = diag.Warning
+	}
+
 	// Define paths to check and their corresponding config field names
 	pathChecks := []struct {
 		path       string
@@ -45,7 +51,7 @@ func (m *validateVolumePath) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 				example = "/Workspace/... or /Volumes/..."
 			}
 			diags = diags.Append(diag.Diagnostic{
-				Severity:  diag.Error,
+				Severity:  notAbsoluteSeverity,
 				Summary:   fmt.Sprintf("%s %s is not an absolute path: it must start with /, for example %s", check.configName, check.path, example),
 				Detail:    "For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace",
 				Locations: b.Config.GetLocationsOf(check.configPath),

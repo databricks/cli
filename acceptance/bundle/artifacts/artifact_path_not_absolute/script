@@ -5,3 +5,8 @@ trace print_requests.py //api/2.0/workspace-files/import-file //api/2.2/jobs --o
 title "Relative artifact_path is rejected"
 update_file.py databricks.yml dbfs:/my/artifacts my/artifacts
 trace musterr $CLI bundle validate
+trace musterr $CLI bundle deploy
+trace print_requests.py //api/2.0/workspace-files/import-file //api/2.2/jobs --oneline
+
+title "destroy only warns, so a bundle deployed with such a path can still be removed"
+trace $CLI bundle destroy --auto-approve

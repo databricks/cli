@@ -5,7 +5,9 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestValidateVolumePathNotAbsolute(t *testing.T) {
@@ -69,4 +71,14 @@ func TestValidateVolumePathNotAbsolute(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestValidateVolumePathNotAbsoluteWarnsOnTeardown(t *testing.T) {
+	b := &bundle.Bundle{
+		Config:                 config.Root{Workspace: config.Workspace{ArtifactPath: "dbfs:/my/artifacts"}},
+		AllowStarInResourceKey: true,
+	}
+	diags := ValidateVolumePath().Apply(t.Context(), b)
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Warning, diags[0].Severity)
 }
