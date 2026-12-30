@@ -91,18 +91,49 @@ func val[T any](v T) value[T] { return value[T]{v} }
 // the keys of its elements (key) are set, distinct and, when sorted, in order. The merge reads the
 // whole configuration, so it is skipped when it would not change it.
 func mergeByKey[T any](r *config.Root, path *structpath.PathNode, elems []T, key func(T) string, keyField string, keyFn func(structvar.View) string, sorted bool) error {
-	if !r.IsReferenceAt(path) {
-		keys := make([]string, 0, len(elems))
-		for _, e := range elems {
-			if k := key(e); k != "" && !slices.Contains(keys, k) {
-				keys = append(keys, k)
-			}
-		}
-		if len(keys) == len(elems) && (!sorted || slices.IsSorted(keys)) {
-			return nil
-		}
+	if !needsMerge(elems, key, sorted) && !r.IsReferenceAt(path) {
+		return nil
 	}
 	return r.MergeElementsByKey(path, keyField, keyFn, sorted)
+}
+
+// needsMerge reports whether the keys of elems are not all set and distinct or, with sorted, not
+// in increasing order.
+func needsMerge[T any](elems []T, key func(T) string, sorted bool) bool {
+	if sorted {
+		prev := ""
+		for _, e := range elems {
+			k := key(e)
+			if k == "" || k <= prev {
+				return true
+			}
+			prev = k
+		}
+		return false
+	}
+	if len(elems) <= 16 {
+		for i, e := range elems {
+			k := key(e)
+			if k == "" {
+				return true
+			}
+			for _, o := range elems[:i] {
+				if key(o) == k {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	seen := make(map[string]struct{}, len(elems))
+	for _, e := range elems {
+		k := key(e)
+		if _, dup := seen[k]; dup || k == "" {
+			return true
+		}
+		seen[k] = struct{}{}
+	}
+	return false
 }
 
 // stringKey is the key of a list element: its field, a string (absent is the empty string).
@@ -152,6 +183,11 @@ func forceSend(fields *[]string, name string, set bool) {
 	case !set && i >= 0:
 		*fields = slices.Delete(*fields, i, i+1)
 	}
+}
+
+// isWritten reports whether the user wrote the value at path (a rule's `written` parameter).
+func isWritten(r *config.Root, path *structpath.PathNode) bool {
+	return r.IsWrittenAt(path)
 }
 
 // deref is the value a pointer points to, the zero value for nil: a *T field read into a T.

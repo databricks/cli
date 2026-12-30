@@ -152,6 +152,16 @@ func (l *Locations) Exact(path *structpath.PathNode) []diag.Location {
 	return l.lookup(p).Get()
 }
 
+// HasExact reports whether [Locations.Exact] of path has any, without copying them.
+func (l *Locations) HasExact(path *structpath.PathNode) bool {
+	p, ok := components(path)
+	if !ok {
+		return false
+	}
+	n := l.lookup(p)
+	return n != nil && len(n.locs) > 0
+}
+
 // Nearest returns the locations of the value at path or, if it has none, of the
 // closest ancestor that has some. Use it to point diagnostics at the most specific
 // place there is, not to decide where a value was defined.
