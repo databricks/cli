@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path"
@@ -278,11 +280,38 @@ func (w *WorkspaceFilesClient) upload(ctx context.Context, absPath, urlPath stri
 	if !w.zipStoredAsFile || !strings.HasSuffix(absPath, ".zip") {
 		return w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
 	}
-	opts := []workspace.UploadOption{workspace.UploadFormat(workspace.ImportFormatRaw)}
+	return w.importRaw(ctx, absPath, body, overwrite)
+}
+
+// importRaw sends the multipart form of /workspace/import with format=RAW. It doesn't
+// use the SDK's Workspace.Upload, which sends any non-empty WorkspaceID as the routing
+// header, including the CLI-only "none" sentinel that the bundle client keeps.
+func (w *WorkspaceFilesClient) importRaw(ctx context.Context, absPath string, body []byte, overwrite bool) error {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fields := [][2]string{{"path", absPath}, {"format", string(workspace.ImportFormatRaw)}}
 	if overwrite {
-		opts = append(opts, workspace.UploadOverwrite())
+		fields = append(fields, [2]string{"overwrite", "true"})
 	}
-	return w.workspaceClient.Workspace.Upload(ctx, absPath, bytes.NewReader(body), opts...)
+	for _, f := range fields {
+		if err := mw.WriteField(f[0], f[1]); err != nil {
+			return err
+		}
+	}
+	content, err := mw.CreateFormFile("content", path.Base(absPath))
+	if err != nil {
+		return err
+	}
+	if _, err := content.Write(body); err != nil {
+		return err
+	}
+	if err := mw.Close(); err != nil {
+		return err
+	}
+
+	headers := map[string]string{"Content-Type": mw.FormDataContentType()}
+	maps.Copy(headers, w.workspaceIDHeaders())
+	return w.apiClient.Do(ctx, http.MethodPost, "/api/2.0/workspace/import", headers, nil, buf.Bytes(), nil)
 }
 
 // Messages import-file returns when a node of another type holds the upload's
