@@ -58,8 +58,15 @@ func TestPipelineRunnerCancelTimeout(t *testing.T) {
 		opts    CancelOptions
 		wantGot time.Duration
 	}{
-		{name: "runner limit", opts: CancelOptions{}, wantGot: jobRunTimeout},
-		{name: "timeout option", opts: CancelOptions{Timeout: 48 * time.Hour}, wantGot: 48 * time.Hour},
+		{
+			name:    "runner limit",
+			wantGot: jobRunTimeout,
+		},
+		{
+			name:    "timeout option",
+			opts:    CancelOptions{Timeout: 48 * time.Hour},
+			wantGot: 48 * time.Hour,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pipeline := &resources.Pipeline{ID: "123"}
