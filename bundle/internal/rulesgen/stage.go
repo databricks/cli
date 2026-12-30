@@ -32,8 +32,8 @@ var stages = []struct {
 }{
 	{"AsWritten", "runs before variables are resolved: the defaults, the rules that write bundle.* and workspace.*, which references can point to, and the rules that read a field as written (@raw)."},
 	{"Resolved", "runs after the variables outside resources are resolved: the other rules on fields outside resources."},
-	{"NormalizeResources", "runs on the resources each time some are added or changed: the rules that read nothing outside the resource they write."},
-	{"InitializeResources", "runs on resources once, when they are added: the rules that apply settings of the bundle, such as the presets, to them."},
+	{"NormalizeResources", "runs on the resources each time some are added or changed: the rules that read nothing outside the resource they write, other than defaults."},
+	{"InitializeResources", "runs on resources once, when they are added: the rules that apply settings of the bundle, such as the presets, to them, and the defaults of resources."},
 	{"Final", "runs after all resources are loaded, those of Python included: the checks and outputs that read resources, and the rules marked //spec:final."},
 }
 
@@ -131,7 +131,9 @@ func (g *generator) bounds(n *node, in []input) (floor, ceil int, err error) {
 			own := !slices.ContainsFunc(in, func(i input) bool {
 				return i.bundleField == "" && (i.field == nil || !inResource(i.field, n.target))
 			})
-			if own {
+			// A default waits for the presets of the resource it sets, which run in InitializeResources,
+			// and runs once the resource is added: it never starts in NormalizeResources.
+			if own && r.kind != kindDefault {
 				return runNormalize, runInitialize, nil
 			}
 			return runInitialize, runInitialize, nil

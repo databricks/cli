@@ -85,8 +85,8 @@ it does not depend on, where the validation mutators ran.
 |---|---|
 | `AsWritten` | before variables are resolved |
 | `Resolved` | after the variables outside resources are resolved |
-| `NormalizeResources` | on resources each time some are added, after their references are resolved |
-| `InitializeResources` | on resources once, when added, before the resource defaults |
+| `NormalizeResources` | on resources each time some are added, after their references are resolved; not the defaults |
+| `InitializeResources` | on resources once, when added: the presets, then the defaults of resources |
 | `Final` | after the Python code, once all resources exist; also the rules marked `//spec:final`, which set what the Python models do not declare |
 
 A rule may change a field of the bundle through a pointer (`// updates b.X`, see README.md). Rules that
