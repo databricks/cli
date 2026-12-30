@@ -18,8 +18,37 @@ trace $CLI bundle plan -o json | jq -c '.plan["resources.vector_search_indexes.l
 trace $CLI bundle deploy --auto-approve
 trace musterr $CLI vector-search-indexes get-index main.s1b.lit
 
-title "A schema that references an index its rename would have to move first is refused as a cycle"
+title "A schema that references an index moving out of it waits for its recreate, which deletes it before the rename"
 trace update_file.py databricks.yml 'main.${resources.schemas.s1.name}.idx' 'main.${resources.schemas.s2.name}.idx'
 trace update_file.py databricks.yml "name: s1b" 'name: s1c
       comment: ${resources.vector_search_indexes.idx.name}'
+trace $CLI bundle deploy --auto-approve
+trace $CLI vector-search-indexes get-index main.s2.idx | jq -r .name
+trace musterr $CLI vector-search-indexes get-index main.s1c.idx
+
+# s1 waits for s2, so s1 takes the name s2 gives up.
+title "A recreate under a schema's old name that another rename takes over is planned"
+trace update_file.py databricks.yml 'comment: ${resources.vector_search_indexes.idx.name}' 'comment: ${resources.schemas.s2.name}'
+trace update_file.py databricks.yml "name: s2" "name: s3"
+trace update_file.py databricks.yml "name: s1c" "name: s2"
+trace update_file.py databricks.yml 'main.${resources.schemas.s2.name}.idx' 'main.${resources.schemas.s1.name}.idx'
+trace update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 512"
+trace $CLI bundle deploy --auto-approve
+trace $CLI vector-search-indexes get-index main.s2.idx | index_dimension
+trace musterr $CLI vector-search-indexes get-index main.s3.idx
+
+title "A new index under the old name of a schema renamed in the same deploy is refused"
+trace update_file.py databricks.yml "name: s3" "name: s4"
+cat >> databricks.yml <<'YAML'
+    fresh:
+      name: main.s3.fresh
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
+YAML
 trace musterr $CLI bundle plan

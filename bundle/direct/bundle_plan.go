@@ -1466,7 +1466,7 @@ func (b *DeploymentBundle) checkFullNamesFollowRenames(plan *deployplan.Plan, re
 	var errs []string
 	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
 		entry := plan.Plan[key]
-		if entry.Action == deployplan.Delete || entry.Action == deployplan.Create {
+		if entry.Action == deployplan.Delete {
 			continue
 		}
 		adapter, err := b.getAdapterForKey(key)
@@ -1476,11 +1476,26 @@ func (b *DeploymentBundle) checkFullNamesFollowRenames(plan *deployplan.Plan, re
 		if len(adapter.ResourceConfig().FullNameIDFields) == 0 {
 			continue
 		}
+		if entry.Action == deployplan.Create {
+			name, err := b.createdFullName(adapter, key, renames)
+			if err != nil {
+				return err
+			}
+			if msg := checkNotVacated(name, vacated); msg != "" {
+				errs = append(errs, key+": "+msg)
+			}
+			continue
+		}
 		dbentry, ok := b.StateDB.GetResourceEntry(key)
 		if !ok {
 			continue
 		}
-		if msg := checkFullNameFollowsRenames(adapter, entry, dbentry.ID, renames, vacated); msg != "" {
+		// A rename that waits for a recreated resource applies after it deleted the old one.
+		moving := renames
+		if entry.Action == deployplan.Recreate {
+			moving = slices.DeleteFunc(slices.Clone(renames), func(r idRename) bool { return waitsFor(plan, r.key, key) })
+		}
+		if msg := checkFullNameFollowsRenames(adapter, entry, dbentry.ID, moving, renames, vacated); msg != "" {
 			errs = append(errs, key+": "+msg)
 		}
 	}
@@ -1491,9 +1506,9 @@ func (b *DeploymentBundle) checkFullNamesFollowRenames(plan *deployplan.Plan, re
 }
 
 // checkFullNameFollowsRenames returns why checkFullNamesFollowRenames refuses entry, whose state
-// records id, or "".
-func checkFullNameFollowsRenames(adapter *dresources.Adapter, entry *deployplan.PlanEntry, id string, renames, vacated []idRename) string {
-	if rename, moved, ok := innermostMove(renames, id); ok {
+// records id and which the moving renames move, or "".
+func checkFullNameFollowsRenames(adapter *dresources.Adapter, entry *deployplan.PlanEntry, id string, moving, renames, vacated []idRename) string {
+	if rename, moved, ok := innermostMove(moving, id); ok {
 		planned := id
 		switch {
 		case entry.Action == deployplan.Recreate && entry.ID != "":
@@ -1520,12 +1535,73 @@ func checkFullNameFollowsRenames(adapter *dresources.Adapter, entry *deployplan.
 	if !ok {
 		return ""
 	}
-	if r, _, ok := innermostMove(vacated, name); ok {
-		parent := strings.TrimPrefix(r.key, "resources.")
-		return fmt.Sprintf("its new name %s is under %s, which renaming %s moves to %s, so the recreate would delete it and then fail to create it; reference %s in its name",
-			name, r.old, parent, r.new, parent)
+	return checkNotVacated(name, vacated)
+}
+
+// checkNotVacated returns why a resource created at name, under an ID a rename vacates (see
+// vacatedIDs), is refused, or "": created before the rename it moves away from the name the state
+// records, after it the parent is gone.
+func checkNotVacated(name string, vacated []idRename) string {
+	r, _, ok := innermostMove(vacated, name)
+	if !ok {
+		return ""
 	}
-	return ""
+	parent := strings.TrimPrefix(r.key, "resources.")
+	return fmt.Sprintf("its new name %s is under %s, which renaming %s moves to %s; reference %s in its name",
+		name, r.old, parent, r.new, parent)
+}
+
+// createdFullName returns the full name the resource key is created at, with the references to
+// renamed IDs resolved, or "" when it references an ID the plan does not know yet.
+func (b *DeploymentBundle) createdFullName(adapter *dresources.Adapter, key string, renames []idRename) (string, error) {
+	sv, ok := b.StateCache.Load(key)
+	if !ok {
+		return "", nil
+	}
+	for pathString, ref := range sv.Refs {
+		path, err := structpath.ParsePath(pathString)
+		if err != nil {
+			return "", err
+		}
+		if !isFullNameIDField(adapter, path) {
+			continue
+		}
+		for _, r := range renames {
+			ref = r.resolve(ref)
+		}
+		if strings.Contains(ref, "${") {
+			return "", nil
+		}
+		return ref, nil
+	}
+	return adapter.IDFromState(sv.Value)
+}
+
+// waitsFor reports whether the resource from depends on to in plan, directly or not.
+func waitsFor(plan *deployplan.Plan, from, to string) bool {
+	seen := map[string]bool{}
+	stack := []string{from}
+	for len(stack) > 0 {
+		key := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		entry := plan.Plan[key]
+		if seen[key] || entry == nil || entry.Action == deployplan.Delete {
+			continue
+		}
+		seen[key] = true
+		for _, dep := range entry.DependsOn {
+			if dep.Node == to {
+				return true
+			}
+			stack = append(stack, dep.Node)
+		}
+	}
+	return false
+}
+
+// takenOver reports whether one of renames moves a parent to id.
+func takenOver(renames []idRename, id string) bool {
+	return slices.ContainsFunc(renames, func(r idRename) bool { return strings.EqualFold(r.new, id) })
 }
 
 // innermostMove returns the rename among renames with the longest old ID that name is under, and
@@ -1566,17 +1642,19 @@ func plannedFullName(adapter *dresources.Adapter, changes deployplan.Changes, re
 
 // vacatedIDs returns, as renames of their own, the IDs no parent has once renames apply: each
 // rename's old ID, and that ID as the renames of its outer parents move it (a schema's old name in
-// its renamed catalog). Their new ID is where the rename moves them; a case-only rename vacates
-// nothing.
+// its renamed catalog), unless another rename moves a parent there. Their new ID is where the
+// rename moves them; a case-only rename vacates nothing.
 func vacatedIDs(renames []idRename) []idRename {
 	var result []idRename
 	for _, r := range renames {
 		if strings.EqualFold(r.old, r.new) {
 			continue
 		}
-		result = append(result, r)
+		if !takenOver(renames, r.old) {
+			result = append(result, r)
+		}
 		for _, outer := range renames {
-			if moved, ok := outer.move(r.old); ok && !strings.EqualFold(moved, r.new) {
+			if moved, ok := outer.move(r.old); ok && !strings.EqualFold(moved, r.new) && !takenOver(renames, moved) {
 				result = append(result, idRename{key: r.key, old: moved, new: r.new})
 			}
 		}
@@ -1632,6 +1710,10 @@ func isFullNameIDField(adapter *dresources.Adapter, path *structpath.PathNode) b
 // full-name ID field the config's parents count too (see moveFullNames): the state of a name that
 // was a literal records none.
 func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
+	renames, err := b.planIDRenames(plan)
+	if err != nil {
+		return err
+	}
 	for resourceKey, entry := range plan.Plan {
 		if entry.Action != deployplan.Recreate || entry.ID != "" {
 			continue
@@ -1655,6 +1737,11 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 		refTypes, _ := b.refTypes.Load(resourceKey)
 		var parents []deployplan.DependsOnEntry
 		for _, dep := range dbentry.DependsOn {
+			// A parent that waits for the resource is renamed after the recreate deleted it at its
+			// saved ID; an edge to it would close a cycle.
+			if waitsFor(plan, dep.Node, resourceKey) {
+				continue
+			}
 			rename, err := b.dependencyRename(dep.Label)
 			if err != nil {
 				return fmt.Errorf("%s: %w", resourceKey, err)
@@ -1689,7 +1776,10 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 		}
 		// The parents the config references too: the state may not record the one the name now
 		// references, as when a literal name starts referencing it in this deploy.
-		moved, err := b.moveFullNames(adapter, state, entry.Changes, slices.Concat(dbentry.DependsOn, entry.DependsOn))
+		deps := slices.DeleteFunc(slices.Concat(dbentry.DependsOn, entry.DependsOn), func(dep deployplan.DependsOnEntry) bool {
+			return waitsFor(plan, dep.Node, resourceKey)
+		})
+		moved, err := b.moveFullNames(adapter, state, entry.Changes, deps, renames)
 		if err != nil {
 			return fmt.Errorf("%s: %w", resourceKey, err)
 		}
@@ -1719,15 +1809,37 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 // the ID of one of deps renamed in this plan to its new full name, as the backend moves it, and
 // returns those deps. With a catalog and its schema both renamed, the schema's rename, the longer
 // old ID, gives the full name.
-func (b *DeploymentBundle) moveFullNames(adapter *dresources.Adapter, state any, changes deployplan.Changes, deps []deployplan.DependsOnEntry) ([]deployplan.DependsOnEntry, error) {
-	var moved []deployplan.DependsOnEntry
+func (b *DeploymentBundle) moveFullNames(adapter *dresources.Adapter, state any, changes deployplan.Changes, deps []deployplan.DependsOnEntry, renames []idRename) ([]deployplan.DependsOnEntry, error) {
+	fields := map[string]*deployplan.ChangeDesc{}
 	for pathString, ch := range changes {
 		path, err := structpath.ParsePath(pathString)
 		if err != nil {
 			return nil, err
 		}
-		if !isFullNameIDField(adapter, path) {
+		if isFullNameIDField(adapter, path) {
+			fields[pathString] = ch
+		}
+	}
+	// A name the config keeps is moved too when another rename takes over the parent's old ID.
+	for _, rule := range adapter.ResourceConfig().FullNameIDFields {
+		pathString := rule.Field.String()
+		if _, ok := fields[pathString]; ok {
 			continue
+		}
+		path, err := structpath.ParsePath(pathString)
+		if err != nil {
+			continue // a pattern, not one field
+		}
+		if value, err := structaccess.Get(state, path); err == nil {
+			fields[pathString] = &deployplan.ChangeDesc{Old: value, New: value}
+		}
+	}
+	var moved []deployplan.DependsOnEntry
+	for _, pathString := range slices.Sorted(maps.Keys(fields)) {
+		ch := fields[pathString]
+		path, err := structpath.ParsePath(pathString)
+		if err != nil {
+			return nil, err
 		}
 		name, _ := ch.Old.(string)
 		configName, _ := ch.New.(string)
@@ -1745,9 +1857,9 @@ func (b *DeploymentBundle) moveFullNames(adapter *dresources.Adapter, state any,
 			if !ok {
 				continue
 			}
-			// A config name still under the parent's old ID does not follow the rename:
-			// checkFullNamesFollowRenames refuses it.
-			if _, under := rename.move(rename.resolve(configName)); under {
+			// A config name still under the parent's old ID does not follow the rename, unless
+			// another rename moves a parent there: checkFullNamesFollowRenames refuses it.
+			if _, under := rename.move(rename.resolve(configName)); under && !takenOver(renames, rename.old) {
 				continue
 			}
 			parent, newName, parentOldID = &dep, movedName, rename.old
