@@ -1,5 +1,6 @@
 Cloud = false
-EnvMatrix.READPLAN = ["", "1"]
+# Saved plan only: the plain deploys below already cover replanning, so the no-plan run added no coverage.
+EnvMatrix.READPLAN = ["1"]
 
 Ignore = [
     "databricks.yml",
