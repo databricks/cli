@@ -290,6 +290,17 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantSize:    1,
 		},
 		{
+			// The first request applied, but the lookup missed it: the repeat's rejection is certain,
+			// yet the resource there may be the one this deploy created.
+			name:        "keeps the entry at the name when a repeat after a lookup is rejected and the next lookup fails",
+			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: taken, applied: &recoverBoundRemote{Name: "foo", Size: 2, CreatedAt: now, CreatedBy: "me", State: "forbidden"}}},
+			size:        2,
+			staleID:     true,
+			wantErr:     "taken",
+			wantCreates: 2,
+			wantSize:    1,
+		},
+		{
 			// Rejected for certain: the resource there is someone else's.
 			name:        "drops the entry at the name when the create is rejected as existing",
 			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"},
