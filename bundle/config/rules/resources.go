@@ -92,6 +92,46 @@ func rewriteTaskCompute(
 	}
 }
 
+// The backend treats a task as git-sourced only when its source is GIT, not when the job has a
+// git_source, so the repo-relative paths of such a job are rejected without it. Each task block
+// that takes a source gets GIT unless the user wrote one, an empty one too. These run in Final,
+// after the Python code, so that Python does not see the value. A task has one task type, which
+// the API requires, so each block is decided on its own.
+
+// gitTaskSource is the source of a task block: GIT for a git_source job's block that has none.
+func gitTaskSource(source jobs.Source, written, hasGitSource bool) jobs.Source {
+	if !hasGitSource || written || source != "" {
+		return source
+	}
+	return jobs.SourceGit
+}
+
+// The blocks whose source the user can write as empty: those with a ForceSendFields.
+//
+//spec:final
+func setTaskSourceWritten(
+	source jobs.Source, // resources.jobs.*.tasks[*].{dbt_task.source, gen_ai_compute_task.source, notebook_task.source, for_each_task.task.dbt_task.source, for_each_task.task.gen_ai_compute_task.source, for_each_task.task.notebook_task.source}
+	written bool, // written
+	hasGitSource bool, // presence(resources.jobs.*.git_source)
+) (
+	taskSource jobs.Source, // resources.jobs.*.tasks[*].{dbt_task.source, gen_ai_compute_task.source, notebook_task.source, for_each_task.task.dbt_task.source, for_each_task.task.gen_ai_compute_task.source, for_each_task.task.notebook_task.source}
+) {
+	return gitTaskSource(source, written, hasGitSource)
+}
+
+// spark_python_task and sql_task.file have no ForceSendFields: an empty source there is no source,
+// whatever the user wrote.
+//
+//spec:final
+func setTaskSource(
+	source jobs.Source, // resources.jobs.*.tasks[*].{spark_python_task.source, sql_task.file.source, for_each_task.task.spark_python_task.source, for_each_task.task.sql_task.file.source}
+	hasGitSource bool, // presence(resources.jobs.*.git_source)
+) (
+	taskSource jobs.Source, // resources.jobs.*.tasks[*].{spark_python_task.source, sql_task.file.source, for_each_task.task.spark_python_task.source, for_each_task.task.sql_task.file.source}
+) {
+	return gitTaskSource(source, false, hasGitSource)
+}
+
 // Copied from
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/resource_cluster.go
 // https://github.com/databricks/terraform-provider-databricks/blob/a8c92bb/clusters/clusters_api.go#L440
