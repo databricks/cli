@@ -18,19 +18,19 @@ Resources:
   Apps:
     myapp:
       Name: [UNIQUE_NAME]
-      URL:  [DATABRICKS_URL]/apps/[UNIQUE_NAME]?w=[WORKSPACE_ID]
+      URL:  [DATABRICKS_URL]/apps/[UNIQUE_NAME]
 
 >>> [CLI] bundle summary -o json | jq '.resources.apps.myapp | {id, url}'
 {
   "id": "[UNIQUE_NAME]",
-  "url": "[DATABRICKS_URL]/apps/[UNIQUE_NAME]?w=[WORKSPACE_ID]"
+  "url": "[DATABRICKS_URL]/apps/[UNIQUE_NAME]"
 }
 
 === The deployed app opens at its URL
 
 >>> [CLI] bundle open myapp
-Opening browser at [DATABRICKS_URL]/apps/[UNIQUE_NAME]?w=[WORKSPACE_ID]
-[DATABRICKS_URL]/apps/[UNIQUE_NAME]?w=[WORKSPACE_ID]
+Opening browser at [DATABRICKS_URL]/apps/[UNIQUE_NAME]
+[DATABRICKS_URL]/apps/[UNIQUE_NAME]
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
