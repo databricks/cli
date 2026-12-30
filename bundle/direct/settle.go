@@ -138,19 +138,14 @@ const maxNameReleases = 3
 // warning, whether or not it had to wait for a deletion.
 func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err error, released int) (bool, error) {
 	name := d.Adapter.Name(newState)
-	if name == "" || !dresources.IsAlreadyExists(err) {
+	// Without Status, only a deletion this unit waited for can have freed the name: skip the read.
+	if name == "" || !dresources.IsAlreadyExists(err) || !d.Adapter.HasStatus() && !d.nameFreed {
 		return false, nil
 	}
 	remote, readErr := d.Adapter.DoRead(ctx, name)
 	switch {
 	case apierr.IsMissing(readErr):
-		// Gone since the create was rejected, if a deletion freed the name: one this unit waited for
-		// before the create (nameFreed), or one the resource can report. Otherwise what holds the
-		// name may be no such resource, as a table that holds a volume's name, and a repeat fails
-		// the same way.
-		if !d.nameFreed && !d.Adapter.HasStatus() {
-			return false, nil
-		}
+		// Gone since the create was rejected.
 	case readErr != nil:
 		return false, nil //nolint:nilerr // The create's rejection stays its result; the read only decides whether to repeat it.
 	default:
