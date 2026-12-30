@@ -86,7 +86,7 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	missing = slices.DeleteFunc(missing, func(f direct.MissingReferenceTarget) bool {
 		// The plan does not see the references the wrapper moves, so they neither fail it nor
 		// make the id references fail it.
-		if beforeWheelWrapper && len(f.Path) > 0 && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
+		if beforeWheelWrapper && f.Path != nil && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
 			return true
 		}
 		// Deploy adds the immutable-folder snapshot to the config after this check.
@@ -108,9 +108,9 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			summary += fmt.Sprintf("; plan and deploy fail on it unless %s is still deployed and --select leaves %s out", f.Target, f.Node)
 		}
 		d := diag.Diagnostics{{Severity: severity, Summary: summary}}
-		if len(f.Path) > 0 && (!m.afterBuild || !reorderedByBuild(b, f.Path)) {
-			d[0].Locations = f.Value.Locations()
-			d[0].Paths = dyn.ToStructPaths(f.Path)
+		if f.Path != nil && (!m.afterBuild || !reorderedByBuild(b, f.Path)) {
+			d[0].Locations = f.Locations
+			d[0].Paths = []*structpath.PathNode{f.Path}
 		}
 		diags = append(diags, d...)
 	}
@@ -121,16 +121,24 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 // typed config, so its entries no longer line up with their locations in the files: secret scope
 // ACLs (SecretScopeFixups deduplicates and sorts them) and, with the python wheel wrapper, job task
 // libraries (the wrapper drops the wheel libraries of the tasks it wraps).
-func reorderedByBuild(b *bundle.Bundle, path dyn.Path) bool {
-	if len(path) < 4 || path[0].Key() != "resources" {
+func reorderedByBuild(b *bundle.Bundle, path *structpath.PathNode) bool {
+	nodes := path.AsSlice()
+	key := func(i int) string {
+		if i >= len(nodes) {
+			return ""
+		}
+		k, _ := nodes[i].StringKey()
+		return k
+	}
+	if len(nodes) < 4 || key(0) != "resources" {
 		return false
 	}
-	switch path[1].Key() {
+	switch key(1) {
 	case "secret_scopes":
-		return path[3].Key() == "permissions"
+		return key(3) == "permissions"
 	case "jobs":
 		wrapper := b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper)
-		return wrapper && len(path) >= 6 && path[3].Key() == "tasks" && path[5].Key() == "libraries"
+		return wrapper && len(nodes) >= 6 && key(3) == "tasks" && key(5) == "libraries"
 	}
 	return false
 }
