@@ -1,0 +1,43 @@
+
+=== Sync with no remote edit: the rebuilt wheel is not reported
+Building my_pkg...
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {}
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+=== Add a library to the cluster in the UI
+
+=== Sync: the added library is written next to ./dist/*.whl
+Building my_pkg...
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.clusters.my_cluster": {
+      "libraries[pypi='requests;']": "add"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -16,4 +16,6 @@
+       libraries:
+         - whl: ./dist/*.whl
++        - pypi:
++            package: requests
+
+ targets:
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.clusters.my_cluster
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dynamic-version-cluster-library/default
+
+Destroy: 1 deleted

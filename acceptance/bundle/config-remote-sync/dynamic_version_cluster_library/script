@@ -1,0 +1,32 @@
+#!/bin/bash
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# The artifact is built with setuptools, as in dynamic_version_wheel_path.
+uv venv -q .venv
+venv_activate
+uv pip install -q --no-index setuptools
+
+$CLI bundle deploy &> LOG.deploy
+cluster_id="$(read_id.py my_cluster)"
+
+sync_ui() {
+  $CLI bundle config-remote-sync --save -o json --select-ids clusters:$cluster_id | jq '{status, skippedChanges, changes: (.changes | map_values(map_values([.operation, .reason // empty] | join(": "))))}'
+}
+
+title "Sync with no remote edit: the rebuilt wheel is not reported"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+title "Add a library to the cluster in the UI"
+$CLI libraries install --json "{\"cluster_id\": \"$cluster_id\", \"libraries\": [{\"pypi\": {\"package\": \"requests\"}}]}"
+
+title "Sync: the added library is written next to ./dist/*.whl"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

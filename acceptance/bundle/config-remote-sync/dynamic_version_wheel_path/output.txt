@@ -39,6 +39,27 @@ Building my_pkg...
 === The next deploy uploads a new wheel, and the job's library exists
 FILE
 
+=== Add a library in the UI
+
+=== Sync: the remote list holds the deployed wheel path next to the added library, so it is skipped
+Building my_pkg...
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "unapplied_changes"
+    }
+  ],
+  "changes": {
+    "resources.jobs.my_job": {
+      "tasks[task_key='main'].libraries": "skip: libraries were added in the workspace next to one the bundle builds, and writing them would replace its local path"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
 === Replace the library in the UI
 
 === Sync: the replaced library is reported and written

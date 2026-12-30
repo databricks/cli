@@ -16,7 +16,7 @@ $CLI bundle deploy &> LOG.deploy
 job_id="$(read_id.py my_job)"
 
 sync_ui() {
-  $CLI bundle config-remote-sync --save -o json --select-ids jobs:$job_id | jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}'
+  $CLI bundle config-remote-sync --save -o json --select-ids jobs:$job_id | jq '{status, skippedChanges, changes: (.changes | map_values(map_values([.operation, .reason // empty] | join(": "))))}'
 }
 
 title "Change only max_concurrent_runs in the UI"
@@ -40,6 +40,19 @@ title "The next deploy uploads a new wheel, and the job's library exists"
 $CLI bundle deploy &> LOG.redeploy
 whl="$($CLI jobs get $job_id | jq -r '.settings.tasks[0].libraries[0].whl')"
 $CLI workspace get-status "$whl" | jq -r .object_type
+
+title "Add a library in the UI"
+edit_resource.py jobs $job_id <<EOF
+r["tasks"][0]["libraries"].append({"pypi": {"package": "requests"}})
+EOF
+
+title "Sync: the remote list holds the deployed wheel path next to the added library, so it is skipped"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+# The next step starts from the deployed libraries.
+$CLI bundle deploy &> LOG.reset
 
 title "Replace the library in the UI"
 edit_resource.py jobs $job_id <<EOF
