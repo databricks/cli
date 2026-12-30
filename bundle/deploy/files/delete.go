@@ -34,10 +34,17 @@ func (m *delete) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			}
 		}
 		attempted = true
-		return b.WorkspaceClient(ctx).Workspace.Delete(ctx, workspace.Delete{
+		err := b.WorkspaceClient(ctx).Workspace.Delete(ctx, workspace.Delete{
 			Path:      b.Config.Workspace.RootPath,
 			Recursive: true,
 		})
+		// A deployment whose file, artifact and state paths are all outside root_path never
+		// creates it, so there is nothing to delete.
+		if apierr.IsMissing(err) {
+			log.Debugf(ctx, "%s does not exist", b.Config.Workspace.RootPath)
+			return nil
+		}
+		return err
 	})
 	if err != nil {
 		return diag.FromErr(err)
@@ -55,7 +62,7 @@ func (m *delete) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 // earlierRootDeleteLanded reads the lock back before the root delete is repeated. Another run
 // may have taken the lock since, and repeating the delete would remove its files, so a lock that
-// is not ours stops the repeat with an error. The root directory holds the lock file, but a
+// is not ours stops the repeat with an error. The root directory usually holds the lock file, but a
 // recursive delete is not atomic: it can remove the lock and fail on another child. A missing lock
 // with the root still there does not show that no other run deployed in between, so that case
 // fails too, and the next destroy starts over under a fresh lock.

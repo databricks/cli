@@ -1,4 +1,9 @@
 
+=== Before the first deploy there is no deployment
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
+
 >>> [CLI] bundle deploy
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/files...
@@ -7,23 +12,23 @@ Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
-No active deployment found to destroy!
-
-=== The job still exists
-
->>> [CLI] jobs get "[FOO_ID]" | gron.py | grep settings.name
-json.settings.name = "test-job-[UNIQUE_NAME]";
-
-=== Destroy deletes the job once root_path exists
-
->>> MSYS_NO_PATHCONV=1 [CLI] workspace mkdirs "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default"
-
->>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.foo
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
-
 Destroy: 1 deleted
+
+=== The job is deleted
+
+>>> musterr [CLI] jobs get "[FOO_ID]" 2>&1 | contains.py "does not exist" > /dev/null
+
+=== The remote state no longer lists the job
+
+>>> [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json" | jq -c '.state'
+{}
+
+=== A second destroy finds nothing to delete
+
+>>> [CLI] bundle destroy --auto-approve
+Destroy: 0 deleted
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace delete "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]" --recursive
