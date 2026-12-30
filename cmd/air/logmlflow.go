@@ -131,6 +131,10 @@ func fetchMLflowLogTail(ctx context.Context, w *databricks.WorkspaceClient, out 
 	if err != nil {
 		return false, err
 	}
+	// A tail walk can return partial or empty output after a failed chunk read.
+	if canceled := ctx.Err(); req.interrupted(canceled) {
+		return false, canceled
+	}
 	if len(lines) == 0 {
 		emitNoLogs(out, req, status)
 		return status.downloadOutcome(), nil
@@ -261,6 +265,10 @@ func resolveMLflowLogPath(ctx context.Context, w *databricks.WorkspaceClient, re
 		return "", "", err
 	}
 	ids := mlflowIDsForTask(ctx, w, taskRunID)
+	// mlflowIDsForTask returns nil when Ctrl-C cancels the lookup.
+	if canceled := ctx.Err(); req.interrupted(canceled) {
+		return "", "", canceled
+	}
 	if ids == nil || ids.RunID == "" {
 		return "", "", nil
 	}

@@ -444,12 +444,19 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			printStatusEvent(out, current, previous)
 		})
 		err = runLogs(watchCtx, cmd, req)
+		if errors.Is(err, context.Canceled) {
+			return printLogInterruption(out, w.Config.Profile, req, false)
+		}
 
 		// Re-resolve the run for the closing envelope. STATUS events only fire on
 		// the Bricklens path, so the terminal status must come from the run's
 		// actual state — correct whether Bricklens or the MLflow fallback served
 		// the logs.
-		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, req), dashboardURL)
+		status := watchTerminalStatus(watchCtx, w, req)
+		if errors.Is(watchCtx.Err(), context.Canceled) {
+			return printLogInterruption(out, w.Config.Profile, req, false)
+		}
+		printTerminalEvent(out, runIDStr, status, dashboardURL)
 		return err
 	}
 
@@ -560,7 +567,7 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 
 // notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C), or
 // on the first of the extra signals, which lets the log stream unwind and print
-// resume guidance via handleWatchResult; the CLI root installs no signal handler
+// resume guidance. The CLI root installs no signal handler
 // of its own. `air ssh` also passes SIGHUP and SIGTERM, as client.Run catches
 // them, so a closed terminal or a kill still deletes the session's scope and
 // cancels a run nobody connected to. The caller must defer the returned stop.

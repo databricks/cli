@@ -58,6 +58,9 @@ type Details struct {
 	Logs []string `json:"logs,omitempty"`
 	// Events are events of an endpoint, newest first.
 	Events []Event `json:"events,omitempty"`
+	// RunID and ResumeCommand identify an interrupted log stream and how to reattach.
+	RunID         string `json:"run_id,omitempty"`
+	ResumeCommand string `json:"resume_command,omitempty"`
 }
 
 // Event is an event of an endpoint: when it was written (RFC 3339, UTC), the config version it

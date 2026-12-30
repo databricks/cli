@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/cmd/root"
 )
 
 // seenRecord keys the dedup set. Older responses without record IDs fall back
@@ -265,6 +267,31 @@ func printTerminalEvent(out io.Writer, runID, status, dashboardURL string) {
 		return
 	}
 	fmt.Fprintln(out, string(b))
+}
+
+func printLogInterruption(out io.Writer, profile string, req logRequest, retrySet bool) error {
+	runID := strconv.FormatInt(req.runID, 10)
+	args := []string{"logs", runID, "--follow", "-o", "json"}
+	if req.nodeSet {
+		args = append(args, "--node", strconv.Itoa(req.node))
+	}
+	if retrySet {
+		args = append(args, "--retry", strconv.Itoa(req.attempt))
+	}
+	resume := airRunCommand(profile, args...)
+	if err := json.NewEncoder(out).Encode(errorEnvelope{
+		V:  envelopeVersion,
+		TS: time.Now().UTC().Format(time.RFC3339),
+		Error: jsonError{
+			Code:    codeInterrupted,
+			Kind:    "PERMANENT",
+			Message: fmt.Sprintf("Stopped streaming logs for run %s locally. To reconnect, use\n  %s", runID, resume),
+			Details: errorDetails{RunID: runID, ResumeCommand: resume},
+		},
+	}); err != nil {
+		return err
+	}
+	return root.ErrAlreadyPrinted
 }
 
 const (

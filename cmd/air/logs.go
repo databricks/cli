@@ -119,18 +119,15 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 			tailLines = tail
 		}
 
-		// Only the streaming path prints resume guidance, so only it catches the
-		// interrupt: without this a Ctrl-C kills the process before
-		// handleWatchResult runs. Printing, download and JSON keep the default
-		// handling.
+		// Only follow catches Ctrl-C so it can print resume guidance.
 		streamCtx := ctx
-		if follow && root.OutputType(cmd) != flags.OutputJSON {
+		if follow {
 			var stop context.CancelFunc
 			streamCtx, stop = notifyInterrupt(ctx)
 			defer stop()
 		}
 
-		err = runLogs(streamCtx, cmd, logRequest{
+		req := logRequest{
 			runID:            runID,
 			node:             node,
 			nodeSet:          cmd.Flags().Changed("node"),
@@ -143,24 +140,34 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 			jsonOutput:       root.OutputType(cmd) == flags.OutputJSON,
 			printOnce:        !follow,
 			profile:          cmdctx.WorkspaceClient(ctx).Config.Profile,
-		})
-		if downloadTo != "" || root.OutputType(cmd) == flags.OutputJSON {
+		}
+		err = runLogs(streamCtx, cmd, req)
+		if req.interrupted(err) {
+			return printLogInterruption(cmd.OutOrStdout(), req.profile, req, cmd.Flags().Changed("retry"))
+		}
+		if downloadTo != "" || req.jsonOutput {
 			return err
 		}
-		return handleWatchResult(cmd.OutOrStdout(), cmdctx.WorkspaceClient(ctx).Config.Profile, args[0], err)
+		return handleWatchResult(cmd.OutOrStdout(), req.profile, args[0], err)
 	}
 
 	return cmd
 }
 
 // runLogs resolves the run, validates --retry, and fetches logs. It handles error
-// reporting; the backend selection lives in fetchLogs.
+// reporting except for JSON stream cancellation, which the caller reports.
 func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	w := cmdctx.WorkspaceClient(ctx)
 
 	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: req.runID})
 	if err != nil {
+		if req.interrupted(err) {
+			return err
+		}
 		if credErr := credentialError(ctx, w, err); credErr != nil {
+			if req.interrupted(credErr) {
+				return credErr
+			}
 			return authError(ctx, cmd, credErr)
 		}
 		if errors.Is(err, apierr.ErrResourceDoesNotExist) {
@@ -230,6 +237,9 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	}
 	success, err := fetchLogs(ctx, w, out, req, status)
 	if err != nil {
+		if req.interrupted(err) {
+			return err
+		}
 		if errors.Is(err, apierr.ErrResourceDoesNotExist) {
 			return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
 				fmt.Errorf("run %d not found: check the run ID and that it is a job run ID", req.runID))
@@ -244,6 +254,10 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 		return root.ErrAlreadyPrinted
 	}
 	return nil
+}
+
+func (req logRequest) interrupted(err error) bool {
+	return req.jsonOutput && !req.printOnce && errors.Is(err, context.Canceled)
 }
 
 func resolveLogAttempt(run *jobs.Run, requested int) (int, int64, error) {
