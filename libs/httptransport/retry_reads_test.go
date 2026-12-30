@@ -265,6 +265,19 @@ func TestRetryReadsGivesUpBeforeDeadline(t *testing.T) {
 	assert.Equal(t, []string{"GET"}, *received)
 }
 
+func TestRetryReadsHTTPTimeoutCountsFakePauses(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.FakeClockVariable, "1")
+	base, received := scriptedTransport(t, statuses(500, 500, 500)...)
+	// After the 1s pause, the 2s one would end at the 3s timeout, so the second 500 is returned.
+	cfg := &config.Config{HTTPTransport: base, HTTPTimeoutSeconds: 3}
+	RetryReads(cfg)
+
+	status, _, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 500, status)
+	assert.Equal(t, []string{"GET", "GET"}, *received)
+}
+
 func TestWithoutReadRetries(t *testing.T) {
 	base, received := scriptedTransport(t, statuses(500)...)
 	cfg := &config.Config{HTTPTransport: base}

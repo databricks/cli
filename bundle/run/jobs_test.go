@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/url"
@@ -468,4 +469,21 @@ func isRunNowOfJob(jobID int64) func(jobs.RunNow) bool {
 	return func(req jobs.RunNow) bool {
 		return req.JobId == jobID && req.IdempotencyToken != ""
 	}
+}
+
+func TestWaitForRunDeadlineCountsFakePauses(t *testing.T) {
+	ctx := env.Set(env.Set(t.Context(), retry.FakeClockVariable, "1"), retry.IntervalMsVariable, "1000")
+	// Each wait sees progress, polls for 4s and then loses the connection; with the 1s retry pause,
+	// two of them fill the 10s.
+	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
+	waits := 0
+	poll := func(ctx context.Context, _ time.Duration, onProgress func(*jobs.Run)) (*jobs.Run, error) {
+		waits++
+		onProgress(&jobs.Run{RunId: 1})
+		require.NoError(t, retry.Sleep(ctx, 4*time.Second))
+		return nil, eof
+	}
+	_, err := waitForRun(ctx, fakeWaiter(nil, nil, &[]time.Duration{}), poll, func(*jobs.Run) {}, 10*time.Second)
+	assert.EqualError(t, err, "timed out after 10s waiting for run 1")
+	assert.Equal(t, 2, waits)
 }

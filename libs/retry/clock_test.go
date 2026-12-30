@@ -204,3 +204,16 @@ func TestPollCallbackSpendsTheTimeout(t *testing.T) {
 	assert.True(t, IsTimedOut(err))
 	assert.Equal(t, 2, reads)
 }
+
+func TestPollTimeoutDoesNotCutCallbackPauses(t *testing.T) {
+	var sleepErrs []error
+	_, err := Poll[struct{}](fakeClockContext(t), 5*time.Second, func(ctx context.Context) (*struct{}, *retries.Err) {
+		// Retries of a read past the poll's timeout, which the SDK's poll doesn't cut short either.
+		sleepErrs = append(sleepErrs, Sleep(ctx, 4*time.Second), Sleep(ctx, 4*time.Second))
+		_, hasDeadline := TimeLeft(ctx)
+		assert.False(t, hasDeadline)
+		return nil, retries.Continues("still pending")
+	})
+	assert.True(t, IsTimedOut(err))
+	assert.Equal(t, []error{nil, nil}, sleepErrs)
+}

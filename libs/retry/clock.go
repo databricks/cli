@@ -50,6 +50,9 @@ func Sleep(ctx context.Context, d time.Duration) error {
 		if b.spend(charge) && b.cancel != nil {
 			expired = true
 		}
+		if b.alsoSpends != nil {
+			b.alsoSpends.spend(charge)
+		}
 	}
 	if expired {
 		if err := ctx.Err(); err != nil {
@@ -183,6 +186,9 @@ func budgetFrom(ctx context.Context) *budget {
 type budget struct {
 	parent *budget
 	cancel func()
+	// alsoSpends is a timeout that the sleeps under this budget count toward without being cut
+	// short by it: a Poll's, for the context its callback gets.
+	alsoSpends *budget
 
 	mu      sync.Mutex
 	left    time.Duration
@@ -192,7 +198,7 @@ type budget struct {
 // newBudget starts a budget of left under the budgets of ctx. A budget of zero or less has run out:
 // a real timer of that length has already fired.
 func newBudget(ctx context.Context, left time.Duration, cancel func()) *budget {
-	b := &budget{parent: budgetFrom(ctx), cancel: cancel, mu: sync.Mutex{}, left: left, expired: left <= 0}
+	b := &budget{parent: budgetFrom(ctx), cancel: cancel, alsoSpends: nil, mu: sync.Mutex{}, left: left, expired: left <= 0}
 	if b.expired && cancel != nil {
 		cancel()
 	}
