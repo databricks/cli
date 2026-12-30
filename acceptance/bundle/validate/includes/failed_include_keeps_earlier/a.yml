@@ -1,0 +1,4 @@
+resources:
+  jobs:
+    from_a:
+      name: from_a
