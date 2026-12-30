@@ -502,8 +502,9 @@ func TestFilterClusterPolicyValuesDropsPolicyValueAtDottedLeaf(t *testing.T) {
 	assert.Empty(t, changes)
 }
 
-// The Jobs API adds the single-node settings to a job cluster spec only when it has a policy
-// (https://github.com/databricks/cli/issues/9573), so only there are they not written back.
+// The Jobs API adds the single-node settings to a job cluster spec only when it has a policy and
+// is_single_node (https://github.com/databricks/cli/issues/9573), so only there are they not
+// written back.
 func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlySingleNodeWithPolicy(t *testing.T) {
 	sparkConf := map[string]any{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"}
 	for _, location := range []string{"task", "shared", "for_each"} {

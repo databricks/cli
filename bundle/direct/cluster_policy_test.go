@@ -220,10 +220,11 @@ func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
 	assert.Equal(t, deployplan.Update, changes[leftOver].Action)
 }
 
-// The Jobs API adds the single-node settings to a cluster spec with a policy at every location
-// a job holds one (https://github.com/databricks/cli/issues/9573). The profile and ResourceClass
-// keys are pinned to the values it adds, so another value there is still drift. A spec without
-// a policy reads back as authored, so there the same keys are an out-of-band edit.
+// The Jobs API adds the single-node settings to a cluster spec with a policy and is_single_node
+// at every location a job holds one (https://github.com/databricks/cli/issues/9573). The profile
+// and ResourceClass keys are pinned to the values it adds, so another value there is still drift.
+// A spec without a policy or without is_single_node reads back as authored, so there the same
+// keys are an out-of-band edit.
 func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
 	tests := []struct {
 		name     string
