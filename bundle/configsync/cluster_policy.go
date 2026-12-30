@@ -218,8 +218,21 @@ func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath *structpath.PathNo
 	if err != nil {
 		return false, err
 	}
+	// The backend stores the "-ml" of an ML version the policy supplies as use_ml_runtime: true,
+	// so that is the policy's while the config leaves spark_version to the policy.
+	_, mlRuntime := definition.SuppliesMLRuntime(applyDefaults == true)
+	if mlRuntime {
+		version, err := f.authoredValue(structpath.NewStringKey(clusterPath, "spark_version"))
+		if err != nil {
+			return false, err
+		}
+		mlRuntime = version == nil
+	}
 	for _, leaf := range leaves {
 		relPath := leaf.path.SkipPrefix(clusterPath.Len())
+		if mlRuntime && relPath.String() == "use_ml_runtime" && leaf.value == true {
+			continue
+		}
 		if !definition.IsPolicyValue(relPath, leaf.value, applyDefaults == true) && !isRuleDefault(rule, relPath, leaf.value) {
 			return false, nil
 		}

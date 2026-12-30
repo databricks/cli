@@ -557,6 +557,75 @@ func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlyWithPolicy(t *testi
 	}
 }
 
+// The backend stores an ML version the policy supplies without "-ml" and sets use_ml_runtime
+// (https://github.com/databricks/cli/issues/9573), so that is not written back either.
+func TestFilterClusterPolicyValuesDropsUseMLRuntimeOfPolicyVersion(t *testing.T) {
+	tests := []struct {
+		name          string
+		definition    string
+		applyDefaults bool
+		sparkVersion  string
+		want          bool
+	}{
+		{
+			name:       "fixed ML version",
+			definition: `{"spark_version":{"type":"fixed","value":"auto:latest-ml"}}`,
+		},
+		{
+			name:          "ML default with apply flag",
+			definition:    `{"spark_version":{"type":"unlimited","defaultValue":"auto:latest-ml"}}`,
+			applyDefaults: true,
+		},
+		{
+			name:       "ML default without apply flag",
+			definition: `{"spark_version":{"type":"unlimited","defaultValue":"auto:latest-ml"}}`,
+			want:       true,
+		},
+		{
+			name:       "version without ML",
+			definition: `{"spark_version":{"type":"fixed","value":"auto:latest-lts"}}`,
+			want:       true,
+		},
+		{
+			name:         "version declared in the config",
+			definition:   `{"spark_version":{"type":"fixed","value":"auto:latest-ml"}}`,
+			sparkVersion: "16.4.x-scala2.12",
+			want:         true,
+		},
+	}
+	for _, location := range []string{"task", "shared", "for_each"} {
+		for _, tt := range tests {
+			t.Run(location+"/"+tt.name, func(t *testing.T) {
+				config := map[string]any{"policy_id": "policy", "apply_policy_default_values": tt.applyDefaults}
+				if tt.sparkVersion != "" {
+					config["spark_version"] = tt.sparkVersion
+				}
+				key, prefix, configRoot := policyClusterLocation(location, config)
+				_, _, remoteRoot := policyClusterLocation(location, map[string]any{"policy_id": "policy", "use_ml_runtime": true})
+				b := policyTestBundle(t, key, configRoot)
+				client := mocks.NewMockWorkspaceClient(t)
+				b.SetWorkpaceClient(client.WorkspaceClient)
+				client.GetMockClusterPoliciesAPI().EXPECT().GetByPolicyId(mock.Anything, "policy").
+					Return(&compute.Policy{Definition: tt.definition}, nil).Once()
+				path := prefix + "use_ml_runtime"
+				entry := &deployplan.PlanEntry{
+					RemoteState: typedPolicyResource(t, location, remoteRoot),
+					Changes:     deployplan.Changes{path: {Action: deployplan.Skip, Reason: deployplan.ReasonSetByPolicy, Remote: true}},
+				}
+
+				filtered, skipped, err := filterPolicyTestChanges(t, b, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{key: entry}})
+				require.NoError(t, err)
+				assert.Empty(t, skipped)
+				if !tt.want {
+					assert.Empty(t, filtered)
+					return
+				}
+				assert.Equal(t, configsync.Changes{key: {path: {Operation: configsync.OperationAdd, Value: true}}}, filtered)
+			})
+		}
+	}
+}
+
 func TestFilterClusterPolicyValuesKeepsCompleteLogConfigurationWhenStorageChanges(t *testing.T) {
 	key, prefix, config := policyClusterLocation("task", map[string]any{
 		"policy_id": "policy", "apply_policy_default_values": true,
