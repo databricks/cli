@@ -1,0 +1,27 @@
+
+=== Outside the bundle, create a volume with the name the bundle uses, but of another volume_type
+
+>>> [CLI] volumes create main default "vol-[UNIQUE_NAME]" EXTERNAL --storage-location s3://bucket/vol-[UNIQUE_NAME] | gron.py | grep volume_type
+json.volume_type = "EXTERNAL";
+
+=== The bundle's create request fails with a 504 that the backend did not apply: deploy does not take the volume, since the update to the config would recreate it
+
+>>> musterr [CLI] bundle deploy
+Bundle "volume-504-foreign-type-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/volume-504-foreign-type-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/volume-504-foreign-type-[UNIQUE_NAME]/default/files...
+Error: cannot create resources.volumes.vol1: main.default.vol-[UNIQUE_NAME] exists with volume_type "EXTERNAL" (config: "MANAGED"), which needs a recreate to match the config, so it is not taken as created by this deployment: Fault injected by test. (504 TEMPORARILY_UNAVAILABLE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.1/unity-catalog/volumes
+HTTP Status: 504 Gateway Timeout
+API error_code: TEMPORARILY_UNAVAILABLE
+API message: Fault injected by test.
+
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+=== The volume is left as it was, and the bundle has no state for it
+
+>>> [CLI] bundle plan
+create volumes.vol1
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

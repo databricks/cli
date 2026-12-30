@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -581,6 +582,12 @@ func (a *Adapter) validate() error {
 		if err := structaccess.ValidatePath(stateType, path); err != nil {
 			return fmt.Errorf("name_field: %w", err)
 		}
+		// The name is the ID, or composes it with the parent's: it must be the field that makes it.
+		cfg := a.resourceConfig
+		idFields := append(slices.Clone(cfg.ProvidedIDFields), cfg.UpdatableIDFields...)
+		if len(idFields) != 1 || idFields[0].Field.String() != cfg.NameField {
+			return fmt.Errorf("name_field %s must be the one field in provided_id_fields or updatable_id_fields", cfg.NameField)
+		}
 		a.namePath = path
 	}
 
@@ -995,11 +1002,19 @@ func (a *Adapter) InternalID(state any) (string, error) {
 	return id, nil
 }
 
-// Name returns the ID that state names the resource by (NameField), or "" for a resource type
-// without one.
+// Name returns the ID that state names the resource by: NameField, composed with the parent's ID
+// by IDFromState when the resource has one (a schema's is catalog.schema), or "" for a resource
+// type without NameField.
 func (a *Adapter) Name(state any) string {
 	if a.namePath == nil {
 		return ""
+	}
+	if a.idFromState != nil {
+		id, err := a.IDFromState(state)
+		if err != nil {
+			return ""
+		}
+		return id
 	}
 	value, err := structaccess.Get(state, a.namePath)
 	if err != nil {

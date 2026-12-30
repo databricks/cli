@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,8 @@ type recoverBoundState struct {
 	Name string `json:"name"`
 	Size int    `json:"size,omitempty"`
 	Kind string `json:"kind,omitempty"`
+	// UID is the internal ID for a case that sets internal_id_field.
+	UID string `json:"uid,omitempty"`
 }
 
 // recoverBoundRemote is the resource as the fake backend holds it.
@@ -158,6 +161,13 @@ func TestCreateRecoversByBinding(t *testing.T) {
 		zeroCap bool
 		// staleID records the resource at its name before the deploy, as for one the plan found missing.
 		staleID bool
+		// internalID sets internal_id_field, and staleUID is the internal ID the stale entry records.
+		internalID bool
+		staleUID   string
+		// noUser leaves the deploying identity unknown.
+		noUser bool
+		// wantID is the ID recorded in the state, "foo" when empty.
+		wantID string
 
 		wantErr     string
 		wantCreates int
@@ -173,6 +183,16 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: 1,
 			wantUpdates: 1,
 			wantSize:    2,
+		},
+		{
+			// As a create that succeeded records it; UC, for one, lowercases a schema's name.
+			name:        "records the ID the backend gives the resource it binds",
+			stored:      &recoverBoundRemote{Name: "FOO", Size: 2, CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			wantCreates: 1,
+			wantSize:    2,
+			wantID:      "FOO",
 		},
 		{
 			name:        "binds without an update when the resource matches the config",
@@ -198,6 +218,16 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			size:        2,
 			wantErr:     "foo exists but was created by other, not by the deploying identity me",
 			staleID:     true,
+			wantCreates: 1,
+		},
+		{
+			// An empty creator would match an empty identity: the resource can't be told from another's.
+			name:        "keeps the create's error when the deploying identity is not known",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now},
+			steps:       []recoverCreateStep{{err: gatewayTimeout}},
+			size:        2,
+			noUser:      true,
+			wantErr:     "gateway timeout",
 			wantCreates: 1,
 		},
 		{
@@ -311,6 +341,29 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: 1,
 		},
 		{
+			// An entry recorded before the internal ID was: nothing tells ours from what holds the name.
+			name:        "drops the entry at the name without an internal ID when the create is rejected as existing",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: taken}},
+			size:        2,
+			staleID:     true,
+			internalID:  true,
+			wantErr:     "taken; foo is no longer recorded in the state",
+			wantCreates: 1,
+		},
+		{
+			name:        "keeps the entry at the name with an internal ID when the create is rejected as existing",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: taken}},
+			size:        2,
+			staleID:     true,
+			internalID:  true,
+			staleUID:    "u1",
+			wantErr:     "taken",
+			wantCreates: 1,
+			wantSize:    1,
+		},
+		{
 			name:        "gives up after retry.MaxRetries repeats of a create whose resource stays missing",
 			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: gatewayTimeout}, {err: gatewayTimeout}, {err: gatewayTimeout}},
 			size:        2,
@@ -404,7 +457,9 @@ func TestCreateRecoversByBinding(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-			ctx = dresources.WithCurrentUser(ctx, "me")
+			if !tt.noUser {
+				ctx = dresources.WithCurrentUser(ctx, "me")
+			}
 			r := &recoverBoundResource{backend: map[string]*recoverBoundRemote{}, steps: tt.steps}
 			if tt.stored != nil {
 				r.backend["foo"] = tt.stored
@@ -413,19 +468,27 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			require.NoError(t, err)
 			cfg := *adapter.ResourceConfig()
 			cfg.NameField = "name"
+			cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
 			cfg.CreateTimeField = "created_at"
 			cfg.CreatorField = "created_by"
 			cfg.SettleTimeout = tt.settleTimeout
 			cfg.RecreateOnChanges = []dresources.FieldRule{{Field: mustParsePattern(t, "kind"), Reason: "immutable"}}
+			if tt.internalID {
+				cfg.InternalIDField = "uid"
+			}
 			adapter, err = adapter.WithResourceConfig(&cfg)
 			require.NoError(t, err)
 			path := filepath.Join(t.TempDir(), "resources.json")
-			db := &dstate.DeploymentState{}
-			require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
 			if tt.staleID {
-				require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "foo", &recoverBoundState{Name: "foo", Size: 1}, nil))
+				// Recorded by an earlier deploy: the deploy reads the entry's state as it opened it.
+				earlier := &dstate.DeploymentState{}
+				require.NoError(t, earlier.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+				require.NoError(t, earlier.SaveState(t.Context(), d.ResourceKey, "foo", &recoverBoundState{Name: "foo", Size: 1, UID: tt.staleUID}, nil))
+				finalizeEmptyIDState(t, earlier)
 			}
+			db := &dstate.DeploymentState{}
+			require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
 			if tt.zeroCap {
 				d.MaxWait = 0
 			}
@@ -448,7 +511,7 @@ func TestCreateRecoversByBinding(t *testing.T) {
 				return
 			}
 			require.True(t, ok)
-			assert.Equal(t, "foo", entry.ID)
+			assert.Equal(t, cmp.Or(tt.wantID, "foo"), entry.ID)
 			var recorded recoverBoundState
 			require.NoError(t, json.Unmarshal(entry.State, &recorded))
 			assert.Equal(t, tt.wantSize, recorded.Size)
@@ -476,6 +539,7 @@ func TestCreateBacksOffAfterTheLookupWaitedForADeletion(t *testing.T) {
 		require.NoError(t, err)
 		cfg := *adapter.ResourceConfig()
 		cfg.NameField = "name"
+		cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
 		cfg.CreateTimeField = "created_at"
 		adapter, err = adapter.WithResourceConfig(&cfg)
 		require.NoError(t, err)
