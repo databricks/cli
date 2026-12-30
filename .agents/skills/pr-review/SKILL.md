@@ -337,12 +337,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      `files` globs match. Then run only depguard, from the repo root:
      ```bash
      go tool -modfile=tools/go.mod golangci-lint run \
-       --enable-only depguard ./...
+       --allow-parallel-runners --enable-only depguard ./...
      ```
      The globs match absolute paths; a probe they miss passes silently.
-   - For an import ban, put the probe outside the banned package's own
-     imports, and read the whole lint output, not only the exit code. A
-     compile error in the probe can end the run before the ban is reported.
+   - For an import ban, put the probe in a package the banned package does
+     not import, since importing it back is a cycle that fails to compile.
+     Read the whole lint output, not only the exit code: a compile error in
+     the probe can end the run before the ban is reported.
    - For a linter version bump, run the old and new versions on the same tree
      with `//nolint` directives removed, and diff the findings. Use
      `task --force lint-go-root` or `task --force lint-python`, since Task
