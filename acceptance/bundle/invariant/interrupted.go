@@ -229,13 +229,14 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 		verifyNoDriftJSON(t, planJSON, "detected", capsWait(v))
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
-		// Only an update has a state to compare: v1's deploy wrote it.
-		stateRecorded := fault.action == "update" && sameNodeState(t, reference, readState(v), got, target)
+		// For an update v1's deploy wrote the state; a create interrupted before anything was
+		// created leaves none.
+		stateRecorded := stateWritten(v) && sameNodeState(t, reference, readState(v), got, target)
 		// The engine saves the state of an update before its wait, so the state
 		// doesn't tell a failed wait from a failed read after it; the error does.
 		waitFailed := strings.Contains(stdout+stderr, "waiting after updating")
 		want := fault.want(stateRecorded, waitFailed)
-		assert.Equalf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, want, target, planJSON)
+		assert.Containsf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, strings.Join(want, " or "), target, planJSON)
 		for _, dependent := range dependents(plan, target) {
 			// A dependent that the change leaves alone is rightly skipped.
 			if referencePlan.Plan[dependent].Action == "skip" {
@@ -474,18 +475,22 @@ func (f *resourceFault) String() string {
 	return fmt.Sprintf("a backend error on %s (%s at %s, failed %v)", f.target, f.kind, f.step.name, f.failed)
 }
 
-// want returns the target's action the plan must show after the interrupted deploy: the
-// reference's, unless the deploy got further. A create that applied leaves an update; for an
-// update, see InterruptedUpdate. stateRecorded: the state already holds the target as the
-// reference's end does. waitFailed: the deploy failed in the wait after the update.
-func (f *resourceFault) want(stateRecorded, waitFailed bool) string {
+// want returns the target's actions the plan may show after the interrupted deploy: the
+// reference's, unless the deploy got further. A create that applied leaves an update, or a skip
+// once the state recorded it and the remote is ready, as a serving endpoint with no served
+// entities is at once; for an update, see InterruptedUpdate. stateRecorded: the state already
+// holds the target as the reference's end does. waitFailed: the deploy failed in the wait after
+// the update.
+func (f *resourceFault) want(stateRecorded, waitFailed bool) []string {
 	switch {
+	case f.action == "create" && !f.appliedNothing() && stateRecorded:
+		return []string{"update", "skip"}
 	case f.action == "create" && !f.appliedNothing():
-		return "update"
+		return []string{"update"}
 	case f.action == "update" && !f.appliedNothing() && stateRecorded && !waitFailed:
-		return "skip"
+		return []string{"skip"}
 	default:
-		return f.action
+		return []string{f.action}
 	}
 }
 

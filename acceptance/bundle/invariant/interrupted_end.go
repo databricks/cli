@@ -39,6 +39,12 @@ func statePath(v Variant) string {
 	return filepath.Join(v.TmpDir(), ".databricks", "bundle", "default", "resources.json")
 }
 
+// stateWritten reports whether a deploy wrote the engine state.
+func stateWritten(v Variant) bool {
+	_, err := os.Stat(statePath(v))
+	return err == nil
+}
+
 func readState(v Variant) []byte {
 	raw, err := os.ReadFile(statePath(v))
 	require.NoError(v.T(), err)

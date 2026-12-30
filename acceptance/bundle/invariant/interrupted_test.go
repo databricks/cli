@@ -121,45 +121,51 @@ func TestWant(t *testing.T) {
 		fault         *resourceFault
 		stateRecorded bool
 		waitFailed    bool
-		want          string
+		want          []string
 	}{
 		{
 			name:  "create failed before it applied",
 			fault: &resourceFault{action: "create", step: first, kind: before},
-			want:  "create",
+			want:  []string{"create"},
 		},
 		{
 			name:  "create applied",
 			fault: &resourceFault{action: "create", step: first, kind: after},
-			want:  "update",
+			want:  []string{"update"},
+		},
+		{
+			name:          "create recorded, a later read failed",
+			fault:         &resourceFault{action: "create", step: later, kind: before},
+			stateRecorded: true,
+			want:          []string{"update", "skip"},
 		},
 		{
 			name:  "create interrupted later",
 			fault: &resourceFault{action: "create", step: later, kind: before},
-			want:  "update",
+			want:  []string{"update"},
 		},
 		{
 			name:  "update failed before it applied",
 			fault: &resourceFault{action: "update", step: first, kind: before},
-			want:  "update",
+			want:  []string{"update"},
 		},
 		{
 			name:  "update applied, state not recorded",
 			fault: &resourceFault{action: "update", step: first, kind: after},
-			want:  "update",
+			want:  []string{"update"},
 		},
 		{
 			name:          "update recorded, a later read failed",
 			fault:         &resourceFault{action: "update", step: later, kind: before},
 			stateRecorded: true,
-			want:          "skip",
+			want:          []string{"skip"},
 		},
 		{
 			name:          "update recorded, the wait after it failed",
 			fault:         &resourceFault{action: "update", step: later, kind: before},
 			stateRecorded: true,
 			waitFailed:    true,
-			want:          "update",
+			want:          []string{"update"},
 		},
 	}
 	for _, tt := range tests {
