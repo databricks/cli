@@ -23,7 +23,7 @@ const (
 	// the bundle (the presets) to it.
 	runInitialize
 	// runFinal runs after all resources are loaded, Python's included: the checks and outputs
-	// that read resources.
+	// that read resources, and the rules marked //spec:final.
 	runFinal
 )
 
@@ -34,7 +34,7 @@ var stages = []struct {
 	{"Resolved", "runs after the variables outside resources are resolved: the other rules on fields outside resources."},
 	{"NormalizeResources", "runs on the resources each time some are added or changed: the rules that read nothing outside the resource they write."},
 	{"InitializeResources", "runs on resources once, when they are added: the rules that apply settings of the bundle, such as the presets, to them."},
-	{"Final", "runs after all resources are loaded, those of Python included: the checks and outputs that read resources."},
+	{"Final", "runs after all resources are loaded, those of Python included: the checks and outputs that read resources, and the rules marked //spec:final."},
 }
 
 // input is a value a node reads: a field (at a stage) or a field of bundle.Bundle. reader is the
@@ -109,11 +109,17 @@ func (g *generator) bounds(n *node, in []input) (floor, ceil int, err error) {
 	raw := slices.ContainsFunc(in, func(i input) bool { return i.stage == stageRaw })
 	readsResources := n.target != nil && underResources(n.target.path) ||
 		slices.ContainsFunc(in, func(i input) bool { return i.field != nil && underResources(i.field.path) })
+	if r.final && (r.kind == kindCheck || r.kind == kindOutput || n.target == nil || !underResources(n.target.path)) {
+		return 0, 0, r.errorf("//spec:final is for a default, a rewrite or a set on resources")
+	}
 	switch r.kind {
 	case kindDefault, kindRewrite, kindSet:
 		if underResources(n.target.path) {
 			if raw {
 				return 0, 0, r.errorf("a rule on resources reads @raw: resources are written after the variables are resolved")
+			}
+			if r.final {
+				return runFinal, runFinal, nil
 			}
 			own := !slices.ContainsFunc(in, func(i input) bool {
 				return i.field == nil || !inResource(i.field, n.target)

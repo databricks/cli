@@ -73,6 +73,9 @@ type rule struct {
 	detail string
 	// source is the function's signature and body, for finding two rules that are the same.
 	source string
+	// final: a default, a rewrite or a set on resources that runs in the Final stage, after the
+	// Python code, for a value the Python models must not see (//spec:final).
+	final bool
 	// disable lists the commands the rule does not run in (//spec:disable): those that only
 	// read or remove a deployment, for checks of what they need not deploy.
 	disable []string
@@ -294,6 +297,13 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 				return nil, r.errorf("//spec:locations takes exact or effective")
 			}
 			r.locations = rest
+			continue
+		}
+		if kind == "final" {
+			if rest != "" {
+				return nil, r.errorf("//spec:final takes no arguments")
+			}
+			r.final = true
 			continue
 		}
 		if kind == "disable" {
