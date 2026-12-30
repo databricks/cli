@@ -1,6 +1,6 @@
 
 >>> musterr [CLI] bundle validate
-Error: workspace.root_path relative/root is not an absolute path: it must start with /Workspace/
+Error: workspace.root_path relative/root is not an absolute path: it must start with /, for example /Workspace/...
   at workspace.root_path
   in databricks.yml:5:14
 

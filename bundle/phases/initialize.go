@@ -138,7 +138,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// and variables prefixes
 		mutator.ResolveVariableReferencesWithoutResources(),
 
-		// Check for invalid use of /Volumes in workspace paths
+		// Check that workspace paths are absolute and use /Volumes only for artifact_path
 		validate.ValidateVolumePath(),
 
 		// ApplyTargetMode sets default values for 'presets' section.
