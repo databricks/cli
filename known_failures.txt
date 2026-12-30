@@ -27,3 +27,9 @@ acceptance TestAccept/bundle/run/app-with-job/DMS=true  # go/cli/dashboard/error
 
 # go/cli/dashboard/error/4531 go/cli/dashboard/error/4532 go/cli/dashboard/error/4533: AWS test account at its 10000 users+service principals cap, app creates fail RESOURCE_EXHAUSTED; waiting for an account-side fix, added 2026-12-10
 
+
+# go/cli/dashboard/error/5952 go/cli/dashboard/error/5953: test workspaces reject compute_type ("not enabled for this workspace") since 2026-12-29; waiting for the workspace feature to be turned on, added 2026-12-30
+acceptance TestAccept/bundle/resources/apps/compute-type/declared/DMS=
+acceptance TestAccept/bundle/resources/apps/compute-type/declared/DMS=true
+acceptance TestAccept/bundle/resources/apps/compute-type/added/DMS=
+acceptance TestAccept/bundle/resources/apps/compute-type/added/DMS=true
