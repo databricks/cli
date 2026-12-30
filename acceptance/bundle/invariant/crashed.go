@@ -84,7 +84,9 @@ func runCrashed(v Variant, second func(v Variant)) {
 
 	var backend crashBackend
 	if v.Cloud() {
-		backend = newCloudBackend(v, second)
+		cloud := newCloudBackend(v, second)
+		defer cloud.sweepReference()
+		backend = cloud
 	} else {
 		backend = newReplayBackend(v)
 	}

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -59,9 +60,23 @@ func ForgetDeploy(v Variant) {
 	v.MustCLI("workspace", "delete", "--recursive", "/Workspace/Users/"+v.CurrentUser()+"/.bundle/test-bundle-"+v.UniqueName()+"/default/state")
 }
 
+// sweepReference returns the sweep of what the variant's bundle, as named now, leaves behind of the
+// types in plan, to call after its destroy and to defer: a failure before the destroy would leave
+// everything behind in a run without a batch sweep. It runs once. Deferred, not a cleanup: the
+// proxy sends requests with the variant's context, which is canceled before its cleanups run.
+func sweepReference(v Variant, plan interruptedPlan) func() {
+	name := v.UniqueName()
+	return sync.OnceFunc(func() { sweepNamed(v, plan, name) })
+}
+
 // sweepSubtest deletes what a cloud subtest may have left behind of the types in plan: whatever
 // has the subtest's unique name. A leftover fails the subtest.
 func sweepSubtest(v Variant, plan interruptedPlan) {
+	sweepNamed(v, plan, v.UniqueName())
+}
+
+// sweepNamed deletes whatever of the types in plan has marker in its name. A leftover fails the test.
+func sweepNamed(v Variant, plan interruptedPlan, marker string) {
 	t := v.T()
 	// Not nil, which Sweep takes for every type: a plan without resources leaves the bundle's files.
 	types := make([]string, 0, len(plan.Plan))
@@ -70,7 +85,6 @@ func sweepSubtest(v Variant, plan interruptedPlan) {
 			types = append(types, rt)
 		}
 	}
-	marker := v.UniqueName()
 	// The subtest's context is canceled before its cleanups run, and the variant's timeout would
 	// cut the sweep's wait short.
 	ctx := context.WithoutCancel(t.Context())
