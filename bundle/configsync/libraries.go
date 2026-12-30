@@ -148,11 +148,12 @@ func remoteKeepsReplaced(planChanges deployplan.Changes, path *structpath.PathNo
 // replacedElements reports, for the elements of list with the given key, whether the workspace
 // kept any deployed element that is no longer in the config, and whether it removed a library the
 // build rebuilt. A rebuilt library keeps its kind, so its deployed element has the same key as the
-// built one. Until the next deploy, a removal an earlier sync wrote leaves a deployed element gone
-// from both the config and the workspace, so a rebuilt library counts as removed only when the
-// workspace kept fewer deployed elements than the build made.
+// built one, and it is in the upload directory. Until the next deploy, a removal an earlier sync
+// wrote leaves a deployed element gone from both the config and the workspace, so a rebuilt
+// library counts as removed only when the workspace kept fewer deployed elements in the upload
+// directory than the config adds.
 func replacedElements(planChanges deployplan.Changes, list *structpath.PathNode, key string) (kept, gone bool) {
-	var built, keptCount, goneCount int
+	var built, keptCount, keptUploaded, goneCount int
 	for planPath, change := range planChanges {
 		p, err := structpath.ParsePath(planPath)
 		if err != nil || p.Len() != list.Len()+1 || !p.HasPrefix(list) {
@@ -168,11 +169,14 @@ func replacedElements(planChanges deployplan.Changes, list *structpath.PathNode,
 			// Added in the workspace, or still in the config.
 		case structdiff.IsEqual(change.Old, change.Remote):
 			keptCount++
+			if isUploaded(change.Old) {
+				keptUploaded++
+			}
 		default:
 			goneCount++
 		}
 	}
-	return keptCount > 0, goneCount > 0 && built > keptCount
+	return keptCount > 0, goneCount > 0 && built > keptUploaded
 }
 
 // containsElement reports whether list is a slice that holds element.

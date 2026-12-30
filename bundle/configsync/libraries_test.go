@@ -113,6 +113,12 @@ resources:
 	// deployed with, in the bundle's upload directory.
 	uploadedWheel := "/Workspace/artifacts/.internal/pkg.whl"
 	uploadedLibraries := []compute.Library{{Whl: uploadedWheel}, deployedLibraries[1]}
+	// The build uploads each library it rebuilds to the upload directory, so the deployed wheels
+	// of a cluster's rebuilt libraries are there.
+	deployedWheel := "/Workspace/artifacts/.internal/deployed.whl"
+	deployedOtherWheel := "/Workspace/artifacts/.internal/deployed_other.whl"
+	deployedWheelKey := "libraries[whl='" + deployedWheel + "']"
+	deployedOtherWheelKey := "libraries[whl='" + deployedOtherWheel + "']"
 	numpy := compute.Library{Pypi: &compute.PythonPyPiLibrary{Package: "numpy"}}
 	tests := []struct {
 		name        string
@@ -478,11 +484,11 @@ resources:
 			resourceKey: "resources.clusters.my_cluster",
 			plan: deployplan.Changes{
 				"libraries[whl='./dist/pkg.whl']": {},
-				"libraries[whl='deployed.whl']":   {Old: "deployed.whl", Remote: "deployed.whl"},
+				deployedWheelKey:                  {Old: deployedWheel, Remote: deployedWheel},
 			},
 			changes: map[string]OperationType{
 				"libraries[whl='./dist/pkg.whl']": OperationRemove,
-				"libraries[whl='deployed.whl']":   OperationAdd,
+				deployedWheelKey:                  OperationAdd,
 			},
 		},
 		// The added library is its own change, which is written without the rebuilt one.
@@ -491,12 +497,12 @@ resources:
 			resourceKey: "resources.clusters.my_cluster",
 			plan: deployplan.Changes{
 				"libraries[whl='./dist/pkg.whl']": {},
-				"libraries[whl='deployed.whl']":   {Old: "deployed.whl", Remote: "deployed.whl"},
+				deployedWheelKey:                  {Old: deployedWheel, Remote: deployedWheel},
 				"libraries[pypi='numpy;']":        {Remote: numpy},
 			},
 			changes: map[string]OperationType{
 				"libraries[whl='./dist/pkg.whl']": OperationRemove,
-				"libraries[whl='deployed.whl']":   OperationAdd,
+				deployedWheelKey:                  OperationAdd,
 				"libraries[pypi='numpy;']":        OperationAdd,
 			},
 			kept: []string{"libraries[pypi='numpy;']"},
@@ -506,12 +512,12 @@ resources:
 			resourceKey: "resources.clusters.my_cluster",
 			plan: deployplan.Changes{
 				"libraries[whl='./dist/pkg.whl']":            {},
-				"libraries[whl='deployed.whl']":              {Old: "deployed.whl", Remote: "deployed.whl"},
+				deployedWheelKey:                             {Old: deployedWheel, Remote: deployedWheel},
 				"libraries[jar='/Workspace/Shared/lib.jar']": {Old: "/Workspace/Shared/lib.jar", New: "/Workspace/Shared/lib.jar"},
 			},
 			changes: map[string]OperationType{
 				"libraries[whl='./dist/pkg.whl']":            OperationRemove,
-				"libraries[whl='deployed.whl']":              OperationAdd,
+				deployedWheelKey:                             OperationAdd,
 				"libraries[jar='/Workspace/Shared/lib.jar']": OperationRemove,
 			},
 			kept: []string{"libraries[jar='/Workspace/Shared/lib.jar']"},
@@ -523,27 +529,51 @@ resources:
 			resourceKey: "resources.clusters.my_cluster",
 			plan: deployplan.Changes{
 				"libraries[whl='./dist/pkg.whl']":            {},
-				"libraries[whl='deployed.whl']":              {Old: "deployed.whl", Remote: "deployed.whl"},
+				deployedWheelKey:                             {Old: deployedWheel, Remote: deployedWheel},
 				"libraries[jar='/Workspace/Shared/lib.jar']": {Old: "/Workspace/Shared/lib.jar"},
 			},
 			changes: map[string]OperationType{
 				"libraries[whl='./dist/pkg.whl']": OperationRemove,
-				"libraries[whl='deployed.whl']":   OperationAdd,
+				deployedWheelKey:                  OperationAdd,
 			},
 		},
 		// A removed wheel has the kind of the rebuilt one, but the workspace still holds a
-		// deployed wheel for each one built, so the removed one was not rebuilt.
+		// deployed wheel in the upload directory for each one built, so the removed one was not
+		// rebuilt.
 		{
 			name:        "cluster wheel removal written back before a deploy",
 			resourceKey: "resources.clusters.my_cluster",
 			plan: deployplan.Changes{
 				"libraries[whl='./dist/pkg.whl']":            {},
-				"libraries[whl='deployed.whl']":              {Old: "deployed.whl", Remote: "deployed.whl"},
+				deployedWheelKey:                             {Old: deployedWheel, Remote: deployedWheel},
 				"libraries[whl='/Workspace/Shared/lib.whl']": {Old: "/Workspace/Shared/lib.whl"},
 			},
 			changes: map[string]OperationType{
 				"libraries[whl='./dist/pkg.whl']": OperationRemove,
-				"libraries[whl='deployed.whl']":   OperationAdd,
+				deployedWheelKey:                  OperationAdd,
+			},
+		},
+		// The wheel removed from the config is still deployed and in the workspace, but it is not
+		// in the upload directory, so it is not the rebuilt one.
+		{
+			name:        "rebuilt cluster library removed in the workspace next to a wheel removed from the config",
+			resourceKey: "resources.clusters.my_cluster",
+			plan: deployplan.Changes{
+				"libraries[whl='./dist/pkg.whl']":          {},
+				deployedWheelKey:                           {Old: deployedWheel},
+				"libraries[whl='/Workspace/Shared/x.whl']": {Old: "/Workspace/Shared/x.whl", Remote: "/Workspace/Shared/x.whl"},
+			},
+			changes: map[string]OperationType{
+				"libraries[whl='./dist/pkg.whl']":          OperationRemove,
+				"libraries[whl='/Workspace/Shared/x.whl']": OperationAdd,
+			},
+			kept: []string{
+				"libraries[whl='./dist/pkg.whl']",
+				"libraries[whl='/Workspace/Shared/x.whl']",
+			},
+			marked: []string{
+				"libraries[whl='./dist/pkg.whl']",
+				"libraries[whl='/Workspace/Shared/x.whl']",
 			},
 		},
 		// The keys do not say which built library replaced the deployed one that is left.
@@ -551,25 +581,25 @@ resources:
 			name:        "one of two rebuilt cluster libraries removed in the workspace",
 			resourceKey: "resources.clusters.my_cluster",
 			plan: deployplan.Changes{
-				"libraries[whl='./dist/pkg.whl']":     {},
-				"libraries[whl='./dist/other.whl']":   {},
-				"libraries[whl='deployed.whl']":       {Old: "deployed.whl"},
-				"libraries[whl='deployed_other.whl']": {Old: "deployed_other.whl", Remote: "deployed_other.whl"},
+				"libraries[whl='./dist/pkg.whl']":   {},
+				"libraries[whl='./dist/other.whl']": {},
+				deployedWheelKey:                    {Old: deployedWheel},
+				deployedOtherWheelKey:               {Old: deployedOtherWheel, Remote: deployedOtherWheel},
 			},
 			changes: map[string]OperationType{
-				"libraries[whl='./dist/pkg.whl']":     OperationRemove,
-				"libraries[whl='./dist/other.whl']":   OperationRemove,
-				"libraries[whl='deployed_other.whl']": OperationAdd,
+				"libraries[whl='./dist/pkg.whl']":   OperationRemove,
+				"libraries[whl='./dist/other.whl']": OperationRemove,
+				deployedOtherWheelKey:               OperationAdd,
 			},
 			kept: []string{
 				"libraries[whl='./dist/pkg.whl']",
 				"libraries[whl='./dist/other.whl']",
-				"libraries[whl='deployed_other.whl']",
+				deployedOtherWheelKey,
 			},
 			marked: []string{
 				"libraries[whl='./dist/pkg.whl']",
 				"libraries[whl='./dist/other.whl']",
-				"libraries[whl='deployed_other.whl']",
+				deployedOtherWheelKey,
 			},
 		},
 		// The deployed library is gone from the remote as from the config, so the plan skips it
@@ -579,7 +609,7 @@ resources:
 			resourceKey: "resources.clusters.my_cluster",
 			plan: deployplan.Changes{
 				"libraries[whl='./dist/pkg.whl']": {},
-				"libraries[whl='deployed.whl']":   {Old: "deployed.whl"},
+				deployedWheelKey:                  {Old: deployedWheel},
 			},
 			changes: map[string]OperationType{"libraries[whl='./dist/pkg.whl']": OperationRemove},
 			kept:    []string{"libraries[whl='./dist/pkg.whl']"},
@@ -589,7 +619,7 @@ resources:
 			resourceKey: "resources.clusters.my_cluster",
 			plan: deployplan.Changes{
 				"libraries[whl='./dist/pkg.whl']": {},
-				"libraries[whl='deployed.whl']":   {Old: "deployed.whl"},
+				deployedWheelKey:                  {Old: deployedWheel},
 				"libraries[whl='other.whl']":      {Remote: "other.whl"},
 			},
 			changes: map[string]OperationType{
