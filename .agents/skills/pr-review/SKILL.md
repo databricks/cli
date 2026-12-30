@@ -142,7 +142,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    for a before and after on a realistic input, with the cold first call
    timed apart from warm calls, instead of a claim. Ask for a benchmark case
    on an input that takes the expensive path, not only the shipped input,
-   which can hide an allocation cliff.
+   which can hide an allocation cliff. A `sync.OnceValue` that moves work
+   out of `init()` or a package-level `var`, as
+   `.agents/rules/style-guide-go.md` requires, needs only the list of inputs.
    Table: `cache (line) | key | inputs the result depends on | covered? |
    hits and misses | calls per CLI process at BASE / TARGET`
 2. **One mechanism per job.** Does the change add a second way to do
