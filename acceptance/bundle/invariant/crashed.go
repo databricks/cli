@@ -49,7 +49,9 @@ import (
 // deploy of its own in a new bundle, which a proxy makes die at the cut (cloudBackend); only node
 // writes count as events, since file uploads get errors the CLI retries; and only each node's first
 // write and first WAL line are cut, unless INVARIANT_CLOUD_UNSAMPLED (CloudUnsampledEnv) asks for
-// every cut. The end has no backend there, so only the engine state is compared.
+// every cut a cloud deploy can be stopped at: the cuts after WAL lines but before the first node
+// write skip there (cloudBackend.reachCut). The end has no backend there, so only the engine state
+// is compared.
 func CrashedCreate(v Variant) {
 	runCrashed(v, nil)
 }

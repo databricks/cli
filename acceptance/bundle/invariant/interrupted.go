@@ -128,6 +128,8 @@ func runInterruptedSuite(v Variant, change configChange) {
 	// One resource at a time, so every run sends the reference deploy's requests in the same order.
 	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
 
+	// Read before anything is deployed, so a bad value fails at once.
+	sampled := v.Cloud() && cloudSampled(v)
 	if v.Cloud() {
 		// v1's plan names every node, and is known before anything is deployed.
 		v1PlanJSON := v.MustCLI("bundle", "plan", "-o", "json")
@@ -153,7 +155,6 @@ func runInterruptedSuite(v Variant, change configChange) {
 	}
 
 	normalize := pathNormalizer(v.UniqueName())
-	sampled := v.Cloud() && cloudSampled(v)
 	for _, node := range nodes {
 		nodeName := strings.TrimPrefix(node, "resources.")
 		t.Run(nodeName, func(t *testing.T) {

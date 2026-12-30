@@ -14,7 +14,8 @@ import (
 // whole batch: a file the harness uses counts as code of every suite.
 
 // CloudUnsampledEnv set to true makes the cloud runs of the interrupted and crashed suites run every
-// step and every cut, as on the fake server, instead of a sample of each node's.
+// step and every cut a cloud deploy can be stopped at, instead of a sample of each node's. The cuts
+// after WAL lines but before the first node write, which the fake server runs, skip on cloud.
 const CloudUnsampledEnv = "INVARIANT_CLOUD_UNSAMPLED"
 
 // cloudSampled reports whether a cloud run samples the steps and cuts: by default it does, since
