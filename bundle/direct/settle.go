@@ -128,24 +128,28 @@ const maxNameReleases = 3
 // waitNameReleased reports whether err rejected a create because the name is taken by a resource
 // being deleted, after waiting for that resource to be gone, so the create can be repeated. Only a
 // resource with a name_field can tell. A read at the name that finds nothing counts as the name
-// freed only for a resource that can report a deletion (Status), or after this unit waited for
-// one before the create (nameFreed). Any other err, a resource that holds the name and is not
-// being deleted, or a read that fails, leaves err as the create's result. A wait that fails
-// returns its error, which replaces err.
+// freed once, and again only after this unit waited for a deletion (nameFreed). Any other err, a
+// resource that holds the name and is not being deleted, or a read that fails, leaves err as the
+// create's result. A wait that fails returns its error, which replaces err.
 //
 // released counts the repeats so far. Before each, it pauses a little longer, as the backend can
 // hold the name for a moment after a read finds the resource gone, and logs the usual retry
 // warning, whether or not it had to wait for a deletion.
 func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err error, released int) (bool, error) {
 	name := d.Adapter.Name(newState)
-	// Without Status, only a deletion this unit waited for can have freed the name: skip the read.
-	if name == "" || !dresources.IsAlreadyExists(err) || !d.Adapter.HasStatus() && !d.nameFreed {
+	if name == "" || !dresources.IsAlreadyExists(err) {
 		return false, nil
 	}
 	remote, readErr := d.Adapter.DoRead(ctx, name)
 	switch {
 	case apierr.IsMissing(readErr):
-		// Gone since the create was rejected.
+		// Gone since the create was rejected: the backend can hold a name for a moment after a
+		// deletion, which may be one under another key of this deploy. That is worth one repeat; more
+		// only after a deletion this unit waited for (nameFreed), since what holds the name may be no
+		// such resource, as a table that holds a volume's name, and each repeat fails the same way.
+		if released > 0 && !d.nameFreed {
+			return false, nil
+		}
 	case readErr != nil:
 		return false, nil //nolint:nilerr // The create's rejection stays its result; the read only decides whether to repeat it.
 	default:
@@ -158,6 +162,7 @@ func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err
 		if err := d.waitDeleted(ctx, name); err != nil {
 			return false, err
 		}
+		d.nameFreed = true
 	}
 	if err := retry.PauseFor(ctx, err, retry.Interval(ctx, time.Second<<released)); err != nil {
 		return false, err

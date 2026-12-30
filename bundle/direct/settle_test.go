@@ -312,20 +312,28 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 			wantErr:     "taken",
 		},
 		{
-			// The backend can hold a name for a moment after a read finds the resource gone.
-			name:        "held for a moment after it is gone",
+			// What holds the name may be no resource of this kind, as a table holds a volume's name:
+			// without a deletion this unit waited for, a read that finds nothing is worth one repeat.
+			name:        "gone again without a deletion it waited for",
 			reads:       []string{"gone"},
 			createErrs:  []error{taken, taken},
-			wantCreates: 3,
+			wantCreates: 2,
 			wantReads:   2,
+			wantErr:     "taken",
+		},
+		{
+			// The backend can hold a name for a moment after a deletion this unit waited for.
+			name:        "held for a moment after a deletion it waited for",
+			reads:       []string{"deleting", "gone"},
+			createErrs:  []error{taken, taken},
+			wantCreates: 3,
 		},
 		{
 			// The backend can hold a name briefly after the resource is gone, but not forever.
 			name:        "repeats are bounded",
-			reads:       []string{"gone"},
+			reads:       []string{"deleting", "gone"},
 			createErrs:  []error{taken, taken, taken, taken, taken},
 			wantCreates: 1 + maxNameReleases,
-			wantReads:   maxNameReleases,
 			wantErr:     "taken",
 		},
 	} {
@@ -362,12 +370,12 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 	}
 }
 
-// The repeats after a name release back off: the backend can hold a name for a moment after a read
-// finds the resource gone. Two repeats pause 1s and then 2s.
+// The repeats after a name release back off: the backend can hold a name for a moment after a
+// deletion. Two repeats pause 1s and then 2s.
 func TestCreateBacksOffAfterANameRelease(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
-		r := &scriptedResource{reads: []string{"gone"}, createErrs: []error{taken, taken}}
+		r := &scriptedResource{reads: []string{"deleting", "gone"}, createErrs: []error{taken, taken}}
 		adapter, err := dresources.NewAdapter(r, "fake", nil)
 		require.NoError(t, err)
 		cfg := *adapter.ResourceConfig()

@@ -270,6 +270,7 @@ func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start 
 		if err := d.waitDeleted(ctx, name); err != nil {
 			return nil, false, false, err
 		}
+		d.nameFreed = true
 		return nil, false, true, nil
 	}
 	if released {
