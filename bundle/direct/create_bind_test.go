@@ -429,6 +429,20 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			wantCreates: 3,
 		},
 		{
+			// What holds the name came after the deletion that freed it, so the entry at the name goes,
+			// as for a first create rejected as existing.
+			name: "drops the entry at the name when a repeat after a deletion that a lookup after a 504 waited for is rejected as existing",
+			steps: []recoverCreateStep{
+				{err: gatewayTimeout},
+				{err: taken, applied: &recoverBoundRemote{Name: "foo", State: "deleting-once"}},
+				{err: taken, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "other"}},
+			},
+			size:        2,
+			staleID:     true,
+			wantErr:     "taken; foo is no longer recorded in the state",
+			wantCreates: 3,
+		},
+		{
 			// A freed name does not forget the earlier repeats: one may have applied, and the entry stays.
 			name: "keeps the entry at the name when a repeat after a deletion that a lookup after a 504 waited for is denied",
 			steps: []recoverCreateStep{

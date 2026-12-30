@@ -193,8 +193,10 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		}
 		// A create that may have applied keeps the entry, unless the lookup refused what holds the
 		// name: the next plan reads the resource there, which may be the one this create made. A
-		// repeat after a lookup (recovered) follows an attempt that may have applied.
-		if dresources.IsNotUsed(err) || !httptransport.IsUncertainWrite(ctx, createErr) && !writeMayHaveApplied && recovered == 0 {
+		// repeat after a lookup (recovered) follows an attempt that may have applied, unless a
+		// deletion freed the name since and the repeat is rejected as existing: what holds the name
+		// came after the deletion, and is not looked up (afterLookup).
+		if dresources.IsNotUsed(err) || !httptransport.IsUncertainWrite(ctx, createErr) && !writeMayHaveApplied && (recovered == 0 || dresources.IsAlreadyExists(createErr) && !afterLookup) {
 			err = d.dropStaleName(ctx, db, newState, err)
 		}
 		if p.err != nil {
