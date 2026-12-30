@@ -83,7 +83,7 @@ it does not depend on, where the validation mutators ran.
 | `Resolved` | after the variables outside resources are resolved |
 | `NormalizeResources` | on resources each time some are added, after their references are resolved |
 | `InitializeResources` | on resources once, when added, before the resource defaults |
-| `Final` | after the Python code, once all resources exist |
+| `Final` | after the Python code, once all resources exist; also the rules marked `//spec:final`, which set what the Python models do not declare |
 
 A command that needs part of initialize gets an entry: a generated function that runs only the
 rules that compute its targets.
@@ -123,9 +123,10 @@ not rules, and change with the SDK.
 
 - One walk per container: fusing the loops makes diagnostics come in the order of the entries, not
   of the rules.
-- A stage after path translation, or path translation as rules, for the app thumbnail, `Annotate*`
-  and `artifacts.Prepare`.
-- The default task source: as a rule it runs before the Python code, which then sees `source: GIT`.
+- A stage after path translation, or path translation as rules, for the app thumbnail and
+  `artifacts.Prepare`.
+- A check of resources as written after Python: `@raw` on a check of resources runs in `AsWritten`,
+  before Python's resources exist, so the single node cluster warning cannot be a rule yet.
 
 ## Not done, on purpose
 
