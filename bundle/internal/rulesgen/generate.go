@@ -1021,7 +1021,13 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 				line(w, "if %s {", gate)
 			}
 			w.WriteString(a.effects)
-			g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) }, g.forceSendOf(n.target, target))
+			if r.third != "" {
+				// The rule rebuilt a list and reports diagnostics: nil sources mean it kept the list.
+				g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
+				line(w, "{\nv, sources, d := %s\ndiags = diags.Extend(located(r, d))\nif d.HasError() {\nreturn diags\n}\nif sources != nil {\n%s = v\nr.UpdateSequence(%s, sources)\n}\n}", call, target, g.pathExpr(n.target, loops))
+			} else {
+				g.assign(w, target, call, r.second, n.target.typ, g.wraps(r, n.target), func() string { return g.pathExpr(n.target, loops) }, g.forceSendOf(n.target, target))
+			}
 			if gate != "" && gate != "true" {
 				line(w, "}")
 			}

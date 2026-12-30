@@ -115,8 +115,10 @@ func (g *generator) bounds(n *node, in []input) (floor, ceil int, err error) {
 			if raw {
 				return 0, 0, r.errorf("a rule on resources reads @raw: resources are written after the variables are resolved")
 			}
+			// A bundle field that no output sets, such as the bundle root, is the same for every
+			// resource, so it does not keep the rule from running on each normalization.
 			own := !slices.ContainsFunc(in, func(i input) bool {
-				return i.field == nil || !inResource(i.field, n.target)
+				return i.bundleField == "" && (i.field == nil || !inResource(i.field, n.target))
 			})
 			if own {
 				return runNormalize, runInitialize, nil
