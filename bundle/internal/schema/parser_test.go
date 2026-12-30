@@ -71,31 +71,23 @@ func TestExtractAnnotationsNestedEmbeddedSDKType(t *testing.T) {
 	assert.Equal(t, clijson.LaunchStagePublicBeta, got.LaunchStage)
 }
 
-// TestPostgresResourcesHaveLaunchStageOverride asserts every Postgres resource
-// type is pinned to its expected stage (Beta, or Private Preview for the Data
-// API) via a launch-stage override, so an upstream stage change cannot silently
-// alter its label (see annotation.OverrideLaunchStage).
-//
-// postgresResources is spelled out explicitly so the expected set is visible on
-// the page, but it is also cross-checked against the Postgres resources actually
-// declared on config.Resources: a new resource missing from this list fails the
-// completeness check, which is the reminder to add it here AND to
-// launchStageOverrides in bundle/internal/annotation/preview.go.
-func TestPostgresResourcesHaveLaunchStageOverride(t *testing.T) {
+// Postgres resources follow the API's launch stage, except for the Data API,
+// which remains in Private Preview. Cover every Postgres resource so new ones
+// require an explicit launch-stage decision.
+func TestPostgresResourceLaunchStages(t *testing.T) {
 	postgresResources := map[reflect.Type]clijson.LaunchStage{
-		reflect.TypeFor[resources.PostgresBranch]():           clijson.LaunchStagePublicBeta,
-		reflect.TypeFor[resources.PostgresCatalog]():          clijson.LaunchStagePublicBeta,
+		reflect.TypeFor[resources.PostgresBranch]():           clijson.LaunchStageGA,
+		reflect.TypeFor[resources.PostgresCatalog]():          clijson.LaunchStageGA,
 		reflect.TypeFor[resources.PostgresDataApi]():          clijson.LaunchStagePrivatePreview,
-		reflect.TypeFor[resources.PostgresDatabase]():         clijson.LaunchStagePublicBeta,
-		reflect.TypeFor[resources.PostgresEndpoint]():         clijson.LaunchStagePublicBeta,
-		reflect.TypeFor[resources.PostgresProject]():          clijson.LaunchStagePublicBeta,
-		reflect.TypeFor[resources.PostgresRole]():             clijson.LaunchStagePublicBeta,
-		reflect.TypeFor[resources.PostgresSnapshotSchedule](): clijson.LaunchStagePublicBeta,
-		reflect.TypeFor[resources.PostgresSyncedTable]():      clijson.LaunchStagePublicBeta,
+		reflect.TypeFor[resources.PostgresDatabase]():         clijson.LaunchStageGA,
+		reflect.TypeFor[resources.PostgresEndpoint]():         clijson.LaunchStageGA,
+		reflect.TypeFor[resources.PostgresProject]():          clijson.LaunchStageGA,
+		reflect.TypeFor[resources.PostgresRole]():             clijson.LaunchStageGA,
+		reflect.TypeFor[resources.PostgresSnapshotSchedule](): clijson.LaunchStageGA,
+		reflect.TypeFor[resources.PostgresSyncedTable]():      clijson.LaunchStageGA,
 	}
 
-	// The list must cover every Postgres resource on config.Resources, so a
-	// newly added one can't slip through unpinned.
+	// Cross-check against config.Resources so no Postgres resource is missed.
 	listed := make(map[reflect.Type]bool, len(postgresResources))
 	for typ := range postgresResources {
 		listed[typ] = true
@@ -116,37 +108,40 @@ func TestPostgresResourcesHaveLaunchStageOverride(t *testing.T) {
 
 	for typ, want := range postgresResources {
 		typePath := getPath(typ)
-		// A configured type returns its override for any input; an unconfigured
-		// one returns the input unchanged, so a GA input that survives as GA
-		// (rather than becoming Beta) means the override is missing.
 		stage := annotation.OverrideLaunchStage(typePath, clijson.LaunchStageGA)
-		assert.Equalf(t, want, stage,
-			"resource %s has no launch-stage override; add it to launchStageOverrides in bundle/internal/annotation/preview.go", typePath)
+		assert.Equalf(t, want, stage, "unexpected launch stage for resource %s", typePath)
+
+		annotations, err := newParser(nil).extractAnnotations(typ)
+		require.NoError(t, err)
+		if want == clijson.LaunchStageGA {
+			assert.Empty(t, annotations[typePath].Self.LaunchStage, typePath)
+		} else {
+			assert.Equal(t, want, annotations[typePath].Self.LaunchStage, typePath)
+		}
 	}
 }
 
-// TestExtractAnnotationsOverridesLaunchStage feeds a GA launch stage for a real
-// field of an overridden resource and asserts extractAnnotations rewrites it to
-// the override, so an upstream stage change does not alter the label.
-// auth_method is a field of postgres.RoleRoleSpec, embedded by
-// resources.PostgresRole.
-func TestExtractAnnotationsOverridesLaunchStage(t *testing.T) {
-	p := newParser(map[string]*clijson.SchemaJSON{
-		"postgres.RoleRoleSpec": {
-			Fields: map[string]*clijson.SchemaFieldJSON{
-				"auth_method": {
-					Description: "How the role authenticates.",
-					LaunchStage: "GA",
+func TestExtractAnnotationsPreservesPostgresLaunchStage(t *testing.T) {
+	for _, stage := range append([]clijson.LaunchStage{""}, clijson.LaunchStages...) {
+		t.Run(string(stage), func(t *testing.T) {
+			p := newParser(map[string]*clijson.SchemaJSON{
+				"postgres.RoleRoleSpec": {
+					Fields: map[string]*clijson.SchemaFieldJSON{
+						"auth_method": {
+							Description: "How the role authenticates.",
+							LaunchStage: string(stage),
+						},
+					},
 				},
-			},
-		},
-	})
+			})
 
-	annotations, err := p.extractAnnotations(reflect.TypeFor[resources.PostgresRole]())
-	require.NoError(t, err)
+			annotations, err := p.extractAnnotations(reflect.TypeFor[resources.PostgresRole]())
+			require.NoError(t, err)
 
-	got := annotations[getPath(reflect.TypeFor[resources.PostgresRole]())].Fields["auth_method"]
-	assert.Equal(t, clijson.LaunchStagePublicBeta, got.LaunchStage)
+			got := annotations[getPath(reflect.TypeFor[resources.PostgresRole]())].Fields["auth_method"]
+			assert.Equal(t, stage, got.LaunchStage)
+		})
+	}
 }
 
 // TestExtractAnnotationsStampsTypeLaunchStage asserts a resource type in the
@@ -155,14 +150,14 @@ func TestExtractAnnotationsOverridesLaunchStage(t *testing.T) {
 // contract carries no type-level stage, so the override map is the only source.
 func TestExtractAnnotationsStampsTypeLaunchStage(t *testing.T) {
 	p := newParser(map[string]*clijson.SchemaJSON{
-		"postgres.RoleRoleSpec": {Fields: map[string]*clijson.SchemaFieldJSON{}},
+		"postgres.DataApiDataApiSpec": {Fields: map[string]*clijson.SchemaFieldJSON{}},
 	})
 
-	annotations, err := p.extractAnnotations(reflect.TypeFor[resources.PostgresRole]())
+	annotations, err := p.extractAnnotations(reflect.TypeFor[resources.PostgresDataApi]())
 	require.NoError(t, err)
 
-	self := annotations[getPath(reflect.TypeFor[resources.PostgresRole]())].Self
-	assert.Equal(t, clijson.LaunchStagePublicBeta, self.LaunchStage)
+	self := annotations[getPath(reflect.TypeFor[resources.PostgresDataApi]())].Self
+	assert.Equal(t, clijson.LaunchStagePrivatePreview, self.LaunchStage)
 }
 
 func TestNormalizeLaunchStage(t *testing.T) {

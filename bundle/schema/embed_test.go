@@ -66,6 +66,46 @@ func TestJsonSchema(t *testing.T) {
 	assert.Contains(t, providers.OneOf[0].Enum, "bitbucketServer")
 }
 
+func TestPostgresLaunchStages(t *testing.T) {
+	var s jsonschema.Schema
+	require.NoError(t, json.Unmarshal(schema.Bytes, &s))
+
+	for _, resource := range []string{
+		"PostgresBranch",
+		"PostgresCatalog",
+		"PostgresDatabase",
+		"PostgresEndpoint",
+		"PostgresProject",
+		"PostgresRole",
+		"PostgresSnapshotSchedule",
+		"PostgresSyncedTable",
+	} {
+		t.Run(resource, func(t *testing.T) {
+			definition := walk(s.Definitions, "github.com", "databricks", "cli", "bundle", "config", "resources."+resource)
+			require.NotEmpty(t, definition.OneOf)
+			object := definition.OneOf[0]
+			assert.Empty(t, object.LaunchStage)
+			assert.NotContains(t, object.Description, "[Beta]")
+			for name, field := range object.Properties {
+				assert.NotEqual(t, "PUBLIC_BETA", field.LaunchStage, name)
+				assert.NotContains(t, field.Description, "[Beta]", name)
+			}
+		})
+	}
+
+	dataAPI := walk(s.Definitions, "github.com", "databricks", "cli", "bundle", "config", "resources.PostgresDataApi")
+	assert.Equal(t, "PRIVATE_PREVIEW", dataAPI.OneOf[0].LaunchStage)
+	assert.True(t, dataAPI.OneOf[0].DoNotSuggest)
+
+	syncedTable := walk(s.Definitions, "github.com", "databricks", "cli", "bundle", "config", "resources.PostgresSyncedTable")
+	for _, name := range []string{"accelerated_sync", "extra_columns"} {
+		field := syncedTable.OneOf[0].Properties[name]
+		require.NotNil(t, field, name)
+		assert.Equal(t, "PRIVATE_PREVIEW", field.LaunchStage, name)
+		assert.True(t, field.DoNotSuggest, name)
+	}
+}
+
 // JSON Schema requires enum values to be unique; strict validators (e.g. OPA)
 // reject the whole schema otherwise. Duplicates slip in when an enum is
 // hand-authored in annotations.yml for a field cli.json also defines, since the
