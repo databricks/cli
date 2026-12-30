@@ -2348,6 +2348,12 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
+	// check checkDuplicateUCNames
+	diags = diags.Extend(located(r, checkDuplicateUCNames(r.Resources.Catalogs, r.Resources.Schemas, r.Resources.Volumes)))
+	if diags.HasError() {
+		return diags
+	}
+
 	// check resources.materialization_sets.*.materialized_features: checkMaterializedFeatureMembers
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.MaterializationSets)) {
 		if e0 := r.Resources.MaterializationSets[k0]; e0 != nil {

@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -350,4 +351,47 @@ func TestLowerThanExpectedVersion(t *testing.T) {
 	for k, v := range testCases {
 		assert.Equal(t, v, lowerThanExpectedVersion(k), k)
 	}
+}
+
+// Several resources that define one UC name are warned about, once per name, in the order of the names.
+func TestDuplicateUCNames(t *testing.T) {
+	diags := checkDuplicateUCNames(
+		map[string]*resources.Catalog{
+			"cat_b": {CreateCatalog: catalog.CreateCatalog{Name: "cat"}},
+			"cat_a": {CreateCatalog: catalog.CreateCatalog{Name: "cat"}},
+		},
+		map[string]*resources.Schema{
+			"schema_b": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
+			"schema_a": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
+		},
+		map[string]*resources.Volume{
+			"vol_b": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "x", Name: "v"}},
+			"vol_a": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "x", Name: "v"}},
+		},
+	)
+	require.Len(t, diags, 3)
+	assert.Equal(t, "catalog cat is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b", diags[0].Summary)
+	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[1].Summary)
+	assert.Equal(t, "volume main.x.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[2].Summary)
+}
+
+// A schema whose catalog is a captured reference is compared by the name the reference stands for: a
+// schema from YAML and one from Python with the same names are the same schema.
+func TestDuplicateUCNamesComparesCapturedNames(t *testing.T) {
+	diags := checkDuplicateUCNames(
+		map[string]*resources.Catalog{
+			"c": {CreateCatalog: catalog.CreateCatalog{Name: "main"}},
+		},
+		map[string]*resources.Schema{
+			"schema_a": {CreateSchema: catalog.CreateSchema{CatalogName: "${resources.catalogs.c.name}", Name: "s"}},
+			"schema_b": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
+		},
+		map[string]*resources.Volume{
+			"vol_a": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "${resources.catalogs.c.name}", SchemaName: "${resources.schemas.schema_a.name}", Name: "v"}},
+			"vol_b": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "s", Name: "v"}},
+		},
+	)
+	require.Len(t, diags, 2)
+	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[0].Summary)
+	assert.Equal(t, "volume main.s.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[1].Summary)
 }

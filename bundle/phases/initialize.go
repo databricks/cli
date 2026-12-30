@@ -92,11 +92,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// checks of resource keys and of the fields the CLI sets itself.
 		bundle.RulesStep("rules.Final", rules.Final),
 
-		// Reads (typed): resources.{catalogs,schemas,volumes}.*.{name,catalog_name,schema_name}
-		// Warns about UC names that several bundle resources define. Runs after PythonMutator
-		// so it sees the whole configuration once.
-		resourcemutator.WarnDuplicateUCNames(),
-
 		// Reads (dynamic and typed): resources.*.** (searches for ${resources.*} references), resources.*.*.{grants,permissions,lifecycle.depends_on}
 		// Updates (typed): resources.pipelines.*.lifecycle.depends_on (adds the grants and permissions of the resources a pipeline depends on)
 		// Runs after all Python mutators so that it sees the final config, including pipelines and grants added from Python.

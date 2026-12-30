@@ -67,7 +67,9 @@ func placeAtEffective(r *config.Root, p *structpath.PathNode, diags diag.Diagnos
 func located(r *config.Root, diags diag.Diagnostics) diag.Diagnostics {
 	for i := range diags {
 		if len(diags[i].Paths) > 0 && len(diags[i].Locations) == 0 {
-			diags[i].Locations = r.GetLocationsOf(diags[i].Paths[0])
+			for _, p := range diags[i].Paths {
+				diags[i].Locations = append(diags[i].Locations, r.GetLocationsOf(p)...)
+			}
 		}
 	}
 	return diags

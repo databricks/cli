@@ -755,6 +755,98 @@ func lowerThanExpectedVersion(sparkVersion string) bool {
 	return semver.Compare(v, "v13.1") < 0
 }
 
+// Unity Catalog names are unique, so the second resource that defines a name fails to create. A
+// catalog or schema named by a reference to a bundle resource has the name that resource defines.
+func checkDuplicateUCNames(
+	catalogs map[string]*resources.Catalog, // resources.catalogs
+	schemas map[string]*resources.Schema, // resources.schemas
+	volumes map[string]*resources.Volume, // resources.volumes
+) diag.Diagnostics {
+	// ucName is a resource type and its UC name; unused parts stay empty.
+	type ucName struct{ kind, catalog, schema, name string }
+	groups := map[ucName][]string{}
+	for k, c := range catalogs {
+		if c != nil && c.Name != "" {
+			n := ucName{kind: "catalogs", name: c.Name}
+			groups[n] = append(groups[n], k)
+		}
+	}
+	for k, s := range schemas {
+		if s != nil && s.CatalogName != "" && s.Name != "" {
+			n := ucName{kind: "schemas", catalog: ucNameOf(catalogs, schemas, s.CatalogName), name: s.Name}
+			groups[n] = append(groups[n], k)
+		}
+	}
+	for k, v := range volumes {
+		if v != nil && v.CatalogName != "" && v.SchemaName != "" && v.Name != "" {
+			n := ucName{kind: "volumes", catalog: ucNameOf(catalogs, schemas, v.CatalogName), schema: ucNameOf(catalogs, schemas, v.SchemaName), name: v.Name}
+			groups[n] = append(groups[n], k)
+		}
+	}
+
+	var diags diag.Diagnostics
+	for n, keys := range groups {
+		if len(keys) < 2 {
+			continue
+		}
+		slices.Sort(keys)
+		var fullName string
+		switch n.kind {
+		case "catalogs":
+			fullName = "catalog " + n.name
+		case "schemas":
+			fullName = "schema " + n.catalog + "." + n.name
+		default:
+			fullName = "volume " + n.catalog + "." + n.schema + "." + n.name
+		}
+		var paths []*structpath.PathNode
+		var names []string
+		for _, k := range keys {
+			p := structpath.NewPath(nil, "resources", n.kind, k)
+			paths = append(paths, p)
+			names = append(names, p.String())
+		}
+		d := warning(fmt.Sprintf("%s is defined by several resources: %s", fullName, strings.Join(names, ", ")), "Unity Catalog names are unique, so deploy fails when it creates the second one.")
+		d[0].Paths = paths
+		diags = diags.Extend(d)
+	}
+	slices.SortFunc(diags, func(x, y diag.Diagnostic) int { return strings.Compare(x.Summary, y.Summary) })
+	return diags
+}
+
+// ucNameOf is the name that a ${resources.catalogs.<key>.name} or ${resources.schemas.<key>.name}
+// reference stands for, and any other value unchanged: the references are those that the capture of
+// UC dependencies wrote.
+func ucNameOf(
+	catalogs map[string]*resources.Catalog,
+	schemas map[string]*resources.Schema,
+	value string,
+) string {
+	rest, ok := strings.CutPrefix(value, "${resources.")
+	if !ok {
+		return value
+	}
+	rest, ok = strings.CutSuffix(rest, ".name}")
+	if !ok {
+		return value
+	}
+	kind, key, ok := strings.Cut(rest, ".")
+	if !ok {
+		return value
+	}
+	switch kind {
+	case "catalogs":
+		if c := catalogs[key]; c != nil {
+			return c.Name
+		}
+	case "schemas":
+		if s := schemas[key]; s != nil {
+			return s.Name
+		}
+	}
+	return value
+}
+
 // The parent folder of a dashboard or a genie space is in the workspace file system. An unset one
 // is left to the default, below workspace.resource_path, which has the prefix already; a written
 // empty one is the workspace root.
