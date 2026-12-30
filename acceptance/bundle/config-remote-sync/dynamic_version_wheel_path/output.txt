@@ -53,7 +53,7 @@ Building my_pkg...
   ],
   "changes": {
     "resources.jobs.my_job": {
-      "tasks[task_key='main'].libraries": "skip: libraries were added in the workspace next to one the bundle builds, and writing them would replace its local path"
+      "tasks[task_key='main'].libraries": "skip: libraries were changed in the workspace next to one the bundle builds, and writing the change would replace its local path"
     }
   }
 }
@@ -74,7 +74,7 @@ Building my_pkg...
   ],
   "changes": {
     "resources.jobs.my_job": {
-      "tasks[task_key='main'].libraries": "skip: libraries were added in the workspace next to one the bundle builds, and writing them would replace its local path"
+      "tasks[task_key='main'].libraries": "skip: libraries were changed in the workspace next to one the bundle builds, and writing the change would replace its local path"
     }
   }
 }

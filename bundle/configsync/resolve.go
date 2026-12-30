@@ -719,7 +719,7 @@ const outsideConfigReason = "defined outside the YAML configuration, such as by 
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
 
-const rebuiltLibraryReason = "libraries were added in the workspace next to one the bundle builds, and writing them would replace its local path"
+const rebuiltLibraryReason = "libraries were changed in the workspace next to one the bundle builds, and writing the change would replace its local path"
 
 // touchesFields reports whether a change at path, a merged-index path, writes into one of
 // fields or replaces a value that contains one. Removing such a value writes nothing back,
