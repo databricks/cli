@@ -160,6 +160,41 @@ func TestSweepRetriesAFailedList(t *testing.T) {
 	assert.Contains(t, logged, "sweep: list registered_models, attempt 2: "+assert.AnError.Error())
 }
 
+// failingList makes typ's list fail every time and counts the calls.
+func failingList(t *testing.T, typ string) *int {
+	var deleted []string
+	withSweepers(t, map[string][]SweptObject{typ: nil}, nil, &deleted)
+	calls := 0
+	cloudSweepers[typ] = sweeper{list: func(context.Context, SweepAPI, string) ([]SweptObject, error) {
+		calls++
+		return nil, assert.AnError
+	}}
+	return &calls
+}
+
+func TestSweepGivesUpAfterListAttempts(t *testing.T) {
+	calls := failingList(t, "registered_models")
+	_, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", Wait: time.Minute, Poll: time.Millisecond, Logf: t.Logf})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, 3, *calls)
+}
+
+func TestSweepStopsRetryingOnADoneContext(t *testing.T) {
+	calls := failingList(t, "registered_models")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := Sweep(ctx, nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", Wait: time.Minute, Poll: time.Hour, Logf: t.Logf})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, 1, *calls)
+}
+
+func TestCountLimitedRetriesAFailedList(t *testing.T) {
+	calls := failingList(t, "apps")
+	_, err := CountLimited(t.Context(), nil, "apps", t.Logf, time.Millisecond)
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, 3, *calls)
+}
+
 func TestSweepWaitsForADeleteThatFinishesLater(t *testing.T) {
 	// The app is gone a moment after its delete, as a cloud app is.
 	var deletedAt time.Time
@@ -194,7 +229,7 @@ func TestCountLimitedSkipsHostedModels(t *testing.T) {
 	}}
 	withSweepers(t, store, nil, &deleted)
 
-	n, err := CountLimited(t.Context(), nil, "model_serving_endpoints")
+	n, err := CountLimited(t.Context(), nil, "model_serving_endpoints", t.Logf, time.Millisecond)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 }

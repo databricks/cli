@@ -124,7 +124,7 @@ func startCloudBatch(t *testing.T, marker string) {
 		failCloudBatch(t, &record, "PREFLIGHT: workspace client: %s", err)
 	}
 	for _, typ := range slices.Sorted(maps.Keys(limitedTypes)) {
-		n, err := invariant.CountLimited(ctx, api, typ)
+		n, err := invariant.CountLimited(ctx, api, typ, t.Logf, invariant.CloudPoll)
 		if err != nil {
 			failCloudBatch(t, &record, "PREFLIGHT: count %s: %s", typ, err)
 		}

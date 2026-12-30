@@ -281,13 +281,23 @@ func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, e
 const listAttempts = 3
 
 func listMatching(ctx context.Context, api SweepAPI, t, substr string, match func(string) bool, logf func(string, ...any), poll time.Duration) ([]SweptObject, error) {
+	found, err := retryList(ctx, t, logf, poll, func() ([]SweptObject, error) { return cloudSweepers[t].list(ctx, api, substr) })
+	if err != nil {
+		return nil, fmt.Errorf("sweep: %w", err)
+	}
+	return slices.DeleteFunc(found, func(o SweptObject) bool { return !match(o.Name) }), nil
+}
+
+// retryList calls list until it succeeds, listAttempts times at most, poll apart, and not after ctx
+// is done. It logs each failed attempt.
+func retryList[T any](ctx context.Context, t string, logf func(string, ...any), poll time.Duration, list func() (T, error)) (T, error) {
 	for i := 1; ; i++ {
-		found, err := cloudSweepers[t].list(ctx, api, substr)
+		v, err := list()
 		if err == nil {
-			return slices.DeleteFunc(found, func(o SweptObject) bool { return !match(o.Name) }), nil
+			return v, nil
 		}
 		if i == listAttempts || ctx.Err() != nil {
-			return nil, fmt.Errorf("sweep: list %s, after %d attempts: %w", t, i, err)
+			return v, fmt.Errorf("list %s, after %d attempts: %w", t, i, err)
 		}
 		logf("sweep: list %s, attempt %d: %s", t, i, err)
 		select {
@@ -300,8 +310,12 @@ func listMatching(ctx context.Context, api SweepAPI, t, substr string, match fun
 // CountLimited returns how many objects of a limited type the workspace has, a cluster only when
 // not terminated: a terminated one stays listed for 30 days but runs nothing. It leaves out serving
 // endpoints whose name starts with "databricks-": those are the foundation models Databricks hosts
-// in every workspace, one more with each model release.
-func CountLimited(ctx context.Context, api SweepAPI, typ string) (int, error) {
+// in every workspace, one more with each model release. A list is retried as in Sweep.
+func CountLimited(ctx context.Context, api SweepAPI, typ string, logf func(string, ...any), poll time.Duration) (int, error) {
+	return retryList(ctx, typ, logf, poll, func() (int, error) { return countLimited(ctx, api, typ) })
+}
+
+func countLimited(ctx context.Context, api SweepAPI, typ string) (int, error) {
 	if typ != "clusters" {
 		found, err := cloudSweepers[typ].list(ctx, api, "")
 		if typ == "model_serving_endpoints" {
