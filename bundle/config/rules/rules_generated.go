@@ -1563,7 +1563,7 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 }
 
 // Final runs after all resources are loaded, those of Python included: the checks and outputs that
-// read resources. Each rule runs after the values it reads.
+// read resources, and the rules marked //spec:final. Each rule runs after the values it reads.
 func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config

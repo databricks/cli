@@ -30,7 +30,7 @@ the five functions around the steps that are not rules:
 | `Resolved` | after the variables outside resources are resolved | the other rules on fields outside resources |
 | `NormalizeResources` | on resources each time some are added or changed, from YAML or Python | the rules on resources that read nothing outside the resource they write |
 | `InitializeResources` | on resources once, when they are added | the other rules on resources: those that apply settings of the bundle, such as the presets |
-| `Final` | after all resources are loaded, those of Python included | the checks of resolved values (nothing reads a check, so its error ends the run after everything it does not depend on) and the outputs that read resources |
+| `Final` | after all resources are loaded, those of Python included | the checks of resolved values (nothing reads a check, so its error ends the run after everything it does not depend on), the outputs that read resources, and the rules marked `//spec:final` |
 
 A rule runs in the earliest stage its kind allows that comes after the stages of the rules that
 write what it reads. A rule that would have to run after the latest stage allowed for it (a
@@ -102,6 +102,10 @@ effect, named by the function and computed once for the rules that need it. One 
 `T, error` is an effect (see Effects); one that returns `T` or `T, diag.Diagnostics` is a let. Its
 parameters are bound like a rule's. A function named like a field (`presets`) is an error: rename
 it.
+
+`//spec:final` (on a default, rewrite or set of resources) runs the rule in `Final`, after the Python code, for a
+value the Python models must not see, such as a field the CLI fills in: it is the only directive that says where a rule
+runs, and it is needed only for that reason.
 
 `//spec:disable <command>, ...` skips the rule in those commands (`b.Command`, the name of the
 command; "destroy" for each one that destroys a bundle): the checks of what a command that only
