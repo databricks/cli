@@ -71,17 +71,9 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		mutator.ResolveVariableReferencesOnlyResources(),
 		mutator.RecordJobRunValueTriggers(),
 
-		// Reads (typed): resources.materialization_sets.*.materialized_features
-		// Rejects a set listing two materialized features with the same member key
-		NormalizeMaterializationSetMaterializedFeatureMembers(),
-
 		// Reads (dynamic): resources.apps.*.resources (reads app resources to merge)
 		// Updates (dynamic): resources.apps.*.resources (merges app resources with the same name)
 		MergeApps(),
-
-		// Reads (dynamic): resources.{catalogs,schemas,external_locations,volumes,registered_models,vector_search_indexes}.*.grants
-		// Updates (dynamic): same paths — merges grant entries by principal and deduplicates privileges
-		MergeGrants(),
 
 		// Reads (typed): resources.{volumes,registered_models,pipelines,quality_monitors,model_serving_endpoints}.*.{catalog_name,schema_name,...}
 		// Updates (typed): same paths — converts implicit schema/catalog references to explicit ${resources.schemas/catalogs.<key>.name} syntax

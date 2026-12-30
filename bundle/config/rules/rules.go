@@ -18,15 +18,17 @@ import (
 )
 
 // placeAt gives the diagnostics of a check on path p the path and the locations they don't set:
-// the path is p, the locations are those of the first path. A diagnostic that sets locations and
-// no path keeps no path.
+// the path is p, the locations are those of the paths (a check of several entries names them
+// all). A diagnostic that sets locations and no path keeps no path.
 func placeAt(r *config.Root, p *structpath.PathNode, diags diag.Diagnostics) diag.Diagnostics {
 	for i := range diags {
 		if len(diags[i].Paths) == 0 && len(diags[i].Locations) == 0 {
 			diags[i].Paths = []*structpath.PathNode{p}
 		}
 		if len(diags[i].Locations) == 0 {
-			diags[i].Locations = r.GetLocationsOf(diags[i].Paths[0])
+			for _, path := range diags[i].Paths {
+				diags[i].Locations = append(diags[i].Locations, r.GetLocationsOf(path)...)
+			}
 		}
 	}
 	return diags

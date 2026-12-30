@@ -47,7 +47,7 @@ import (
 
 // The merges of the lists by key alone, for the code that reloads a configuration without
 // initializing it.
-//spec:entry Merges resources.jobs.*.job_clusters, resources.jobs.*.parameters, resources.jobs.*.tasks, resources.pipelines.*.clusters
+//spec:entry Merges resources.jobs.*.job_clusters, resources.jobs.*.parameters, resources.jobs.*.tasks, resources.pipelines.*.clusters, resources.catalogs.*.grants, resources.schemas.*.grants, resources.external_locations.*.grants, resources.secrets.*.grants, resources.volumes.*.grants, resources.registered_models.*.grants, resources.vector_search_indexes.*.grants, resources.catalogs.*.grants[*].privileges, resources.schemas.*.grants[*].privileges, resources.external_locations.*.grants[*].privileges, resources.secrets.*.grants[*].privileges, resources.volumes.*.grants[*].privileges, resources.registered_models.*.grants[*].privileges, resources.vector_search_indexes.*.grants[*].privileges
 
 // The sync settings alone, for the tests that load a bundle without initializing it.
 //spec:entry Sync sync.paths, sync.include, sync.exclude, SyncRoot, SyncRootPath
