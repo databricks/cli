@@ -1,5 +1,5 @@
 
-=== A host with ?o= is kept as written in the configuration and in references
+=== A host with ?o= is kept as written in the configuration and in references, and workspace_id stays empty
 
 >>> [CLI] bundle validate -t t -o json | jq "{ws: .workspace, d: .resources.jobs.j.description}"
 {
