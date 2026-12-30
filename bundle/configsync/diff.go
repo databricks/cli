@@ -49,7 +49,7 @@ type ConfigChangeDesc struct {
 	// remote edit.
 	remoteUnchanged bool
 
-	// holdsRebuiltLibrary marks a change that DropRebuiltLibraries found to hold libraries added
+	// holdsRebuiltLibrary marks a change that DropRebuiltLibraries found to hold libraries changed
 	// in the workspace along with the deployed path of a library the build rebuilt. Writing it
 	// would put that path in place of the local one, so ResolveChanges leaves it unapplied.
 	holdsRebuiltLibrary bool

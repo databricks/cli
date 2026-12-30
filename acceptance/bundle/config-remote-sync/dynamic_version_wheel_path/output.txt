@@ -60,6 +60,27 @@ Building my_pkg...
 
 >>> diff.py databricks.yml.backup databricks.yml
 
+=== Remove the other library in the UI
+
+=== Sync: the remote list still holds the deployed wheel path, so it is skipped
+Building my_pkg...
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "unapplied_changes"
+    }
+  ],
+  "changes": {
+    "resources.jobs.my_job": {
+      "tasks[task_key='main'].libraries": "skip: libraries were added in the workspace next to one the bundle builds, and writing them would replace its local path"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
 === Replace the library in the UI
 
 === Sync: the replaced library is reported and written
@@ -82,8 +103,8 @@ Building my_pkg...
            libraries:
 -            - whl: ./dist/*.whl
 +            - whl: /Workspace/Shared/other_pkg-0.1-py3-none-any.whl
-
- targets:
+             - pypi:
+                 package: requests
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

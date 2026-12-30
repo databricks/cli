@@ -26,13 +26,71 @@ Building my_pkg...
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -16,4 +16,6 @@
-       libraries:
+@@ -17,4 +17,6 @@
          - whl: ./dist/*.whl
+         - jar: /Workspace/Shared/lib.jar
 +        - pypi:
 +            package: requests
 
  targets:
+
+=== Remove the other library from the cluster in the UI
+
+=== Sync: only the removed library is written
+Building my_pkg...
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.clusters.my_cluster": {
+      "libraries[jar='/Workspace/Shared/lib.jar']": "remove"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -16,5 +16,4 @@
+       libraries:
+         - whl: ./dist/*.whl
+-        - jar: /Workspace/Shared/lib.jar
+         - pypi:
+             package: requests
+
+=== Sync again before a deploy: nothing is written
+Building my_pkg...
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {}
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+=== Remove the wheel from the cluster in the UI
+
+=== Sync: the removal of ./dist/*.whl is written
+Building my_pkg...
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.clusters.my_cluster": {
+      "libraries[whl='/Workspace/Users/[USERNAME]/.bundle/dynamic-version-cluster-library/default/artifacts/.internal/my_pkg-0.1+[UNIX_TIME_NANOS]-py3-none-any.whl']": "remove"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -15,5 +15,4 @@
+       num_workers: 1
+       libraries:
+-        - whl: ./dist/*.whl
+         - pypi:
+             package: requests
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

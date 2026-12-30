@@ -28,17 +28,18 @@ func LocalLibraryFields(b *bundle.Bundle) []dyn.Path {
 }
 
 // DropRebuiltLibraries removes each change that touches one of fields, the library fields that
-// held a local path before a successful build, when nobody edited what it touches in the
+// held a local path before a successful build, when nobody edited the library it touches in the
 // workspace. The build points such a field at the library it has just built, whose upload path
 // differs from the deployed one when the version does, such as with artifacts_dynamic_version, so
 // the plan reports a change nobody made. Writing it would put the deployed path in place of the
 // local one, and the next deploy deletes that upload.
 //
-// When the workspace only added libraries next to the deployed ones, such a change is removed
-// all the same, and a change that adds a library on its own, as in a cluster's libraries, is
-// written as before. A change whose remote value holds the added libraries along with the
-// deployed ones, such as a task's whole library list, would write the deployed path too, so it
-// is marked for ResolveChanges to leave unapplied.
+// Each library is decided on its own: one whose deployed element is still in the workspace was
+// not edited, whatever else was added to or removed from its list. A change of another library,
+// such as one added to or removed from a cluster, is written as before, and so is a library
+// removed or replaced in the workspace. A change whose remote value is a list that still holds
+// the deployed element, such as a task's libraries once their number changes, would write the
+// deployed path too, so it is marked for ResolveChanges to leave unapplied.
 func DropRebuiltLibraries(b *bundle.Bundle, plan *deployplan.Plan, changes Changes, fields []dyn.Path) {
 	for resourceKey, resourceChanges := range changes {
 		resourcePath := resourceKeyPath(resourceKey).String()
@@ -53,17 +54,33 @@ func DropRebuiltLibraries(b *bundle.Bundle, plan *deployplan.Plan, changes Chang
 			if err != nil {
 				continue
 			}
-			scope, ok := editScope(fields, resolved.path, path, change.Operation)
-			// A library removed or replaced in the workspace is written back.
-			if !ok || !remoteOnlyAddedAt(planChanges, scope) {
+			list, key, ok := editScope(fields, resolved.path, path, change.Operation)
+			if !ok {
 				continue
 			}
 			own := planChanges[fieldPath]
 			switch {
-			case structdiff.IsEqual(own.Old, own.Remote):
+			case !structdiff.IsEqual(own.Old, own.Remote):
+				// Edited in the workspace, so written unless a list it is in still holds a
+				// rebuilt library's deployed element.
+				if remoteKeepsReplaced(planChanges, path) {
+					change.holdsRebuiltLibrary = true
+				}
+			case key == "":
+				// Compared by position, the remote value at path is the deployed one, so the
+				// change carries no edit.
 				delete(resourceChanges, fieldPath)
-			case isSet(own.Old):
-				change.holdsRebuiltLibrary = true
+			default:
+				// The plan keys an element by its library path, which the build changes, so the
+				// rebuilt library shows as the built one removed and the deployed one added, and
+				// a library removed or replaced in the workspace as its deployed element gone.
+				// The keys do not say which deployed element a built one replaces.
+				switch kept, gone := replacedElements(planChanges, list, key); {
+				case !gone:
+					delete(resourceChanges, fieldPath)
+				case kept:
+					change.holdsRebuiltLibrary = true
+				}
 			}
 		}
 		if len(resourceChanges) == 0 {
@@ -72,13 +89,11 @@ func DropRebuiltLibraries(b *bundle.Bundle, plan *deployplan.Plan, changes Chang
 	}
 }
 
-// editScope returns the path under which the plan shows a remote edit of what path, a change at
-// a resource, touches in fields, and false if it touches none of them. resolved is the full path
-// with merged indices (see resolveSelectors). The scope is path itself, except in a keyed list
-// such as a cluster's libraries, where it is the whole list: the plan keys an element by its
-// library path, which the build changes, so a library removed or replaced in the workspace shows
-// under other keys.
-func editScope(fields []dyn.Path, resolved *structpath.PatternNode, path *structpath.PathNode, operation OperationType) (*structpath.PathNode, bool) {
+// editScope reports whether path, a change at a resource, touches one of fields. resolved is the
+// full path with merged indices (see resolveSelectors). In a keyed list such as a cluster's
+// libraries, it also returns the list and the key of the element path selects; in a list compared
+// by position, the key is empty.
+func editScope(fields []dyn.Path, resolved *structpath.PatternNode, path *structpath.PathNode, operation OperationType) (*structpath.PathNode, string, bool) {
 	nodes := path.AsSlice()
 	resourceDepth := resolved.Len() - len(nodes)
 	for i, field := range fields {
@@ -88,53 +103,73 @@ func editScope(fields []dyn.Path, resolved *structpath.PatternNode, path *struct
 		// The component of path that selects an element of the field, if path reaches one.
 		element := len(field) - resourceDepth
 		if element < len(nodes) {
-			if _, _, keyed := nodes[element].KeyValue(); keyed {
-				return path.Prefix(element), true
+			if key, _, keyed := nodes[element].KeyValue(); keyed {
+				return path.Prefix(element), key, true
 			}
 		}
-		return path, true
+		return path, "", true
 	}
-	return nil, false
+	return nil, "", false
 }
 
-// remoteOnlyAddedAt reports whether the remote value at path is the deployed one, with at most
-// values or list elements added to it. The plan has a change, skipped ones included, at each path
-// where the config differs from the deployed or the remote value, so the values differ at path
-// only if they differ in such a change at, under or above it.
-func remoteOnlyAddedAt(planChanges deployplan.Changes, path *structpath.PathNode) bool {
+// remoteKeepsReplaced reports whether a change at or above path holds a list whose remote value
+// still holds a deployed element that the config replaced, such as a library the build gave a new
+// path. The plan compares a list as a whole once its length changes, so writing it would write
+// the deployed element too.
+func remoteKeepsReplaced(planChanges deployplan.Changes, path *structpath.PathNode) bool {
 	for planPath, change := range planChanges {
 		p, err := structpath.ParsePath(planPath)
-		if err != nil {
-			return false
+		if err != nil || !path.HasPrefix(p) {
+			continue
 		}
-		if (p.HasPrefix(path) || path.HasPrefix(p)) && !onlyAdded(change.Old, change.Remote) {
-			return false
+		deployed := indirect(reflect.ValueOf(change.Old))
+		if deployed.Kind() != reflect.Slice {
+			continue
+		}
+		config, remote := indirect(reflect.ValueOf(change.New)), indirect(reflect.ValueOf(change.Remote))
+		for i := range deployed.Len() {
+			element := deployed.Index(i).Interface()
+			if !containsElement(config, element) && containsElement(remote, element) {
+				return true
+			}
 		}
 	}
-	return true
+	return false
 }
 
-// onlyAdded reports whether remote is deployed, a value where deployed has none, or a list that
-// still holds each element of the deployed one. The element-wise check works for a list the plan
-// compares as a whole once its length changes, such as a task's libraries.
-func onlyAdded(deployed, remote any) bool {
-	d, r := indirect(reflect.ValueOf(deployed)), indirect(reflect.ValueOf(remote))
-	if !d.IsValid() || structdiff.IsEqual(deployed, remote) {
-		return true
+// replacedElements reports whether the plan shows elements of list with the given key that are
+// deployed and no longer in the config, and whether the workspace kept any of them or removed
+// any of them. A rebuilt library keeps its kind, so its deployed element has the same key as the
+// built one.
+func replacedElements(planChanges deployplan.Changes, list *structpath.PathNode, key string) (kept, gone bool) {
+	for planPath, change := range planChanges {
+		p, err := structpath.ParsePath(planPath)
+		if err != nil || p.Len() != list.Len()+1 || !p.HasPrefix(list) || !isSet(change.Old) || isSet(change.New) {
+			continue
+		}
+		if k, _, ok := p.KeyValue(); !ok || k != key {
+			continue
+		}
+		if structdiff.IsEqual(change.Old, change.Remote) {
+			kept = true
+		} else {
+			gone = true
+		}
 	}
-	if d.Kind() != reflect.Slice || !r.IsValid() || r.Kind() != reflect.Slice {
+	return kept, gone
+}
+
+// containsElement reports whether list is a slice that holds element.
+func containsElement(list reflect.Value, element any) bool {
+	if list.Kind() != reflect.Slice {
 		return false
 	}
-	for i := range d.Len() {
-		j := 0
-		for j < r.Len() && !structdiff.IsEqual(d.Index(i).Interface(), r.Index(j).Interface()) {
-			j++
-		}
-		if j == r.Len() {
-			return false
+	for i := range list.Len() {
+		if structdiff.IsEqual(list.Index(i).Interface(), element) {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // isSet reports whether v holds a value, not nil or a nil pointer.

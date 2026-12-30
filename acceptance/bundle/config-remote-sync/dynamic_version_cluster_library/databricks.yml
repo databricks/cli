@@ -15,6 +15,7 @@ resources:
       num_workers: 1
       libraries:
         - whl: ./dist/*.whl
+        - jar: /Workspace/Shared/lib.jar
 
 targets:
   default:

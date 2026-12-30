@@ -29,4 +29,27 @@ title "Sync: the added library is written next to ./dist/*.whl"
 cp databricks.yml databricks.yml.backup
 sync_ui
 trace diff.py databricks.yml.backup databricks.yml
+$CLI bundle deploy &> LOG.reset
+
+title "Remove the other library from the cluster in the UI"
+$CLI libraries uninstall --json "{\"cluster_id\": \"$cluster_id\", \"libraries\": [{\"jar\": \"/Workspace/Shared/lib.jar\"}]}"
+
+title "Sync: only the removed library is written"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+title "Sync again before a deploy: nothing is written"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+title "Remove the wheel from the cluster in the UI"
+whl="$($CLI libraries cluster-status $cluster_id | jq -r '.[].library.whl // empty')"
+$CLI libraries uninstall --json "{\"cluster_id\": \"$cluster_id\", \"libraries\": [{\"whl\": \"$whl\"}]}"
+
+title "Sync: the removal of ./dist/*.whl is written"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
