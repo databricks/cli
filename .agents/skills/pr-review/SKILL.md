@@ -121,7 +121,7 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    resources that aren't closed, off-by-one and ordering assumptions, and
    behavior that differs between platforms. For a new goroutine fan-out,
    write down what bounds the number live at once and what each allocates.
-   If the change ships any benchmark, run it with `-benchmem`. For bundle
+   If the change ships any Go benchmark, run it with `-benchmem`. For bundle
    config changes, run the edge inputs through `bundle validate` in a
    scratch directory and quote the real output in the comment.
    For a race, write down its preconditions: which fault (a timeout, a
