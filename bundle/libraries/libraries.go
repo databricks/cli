@@ -45,7 +45,8 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 }
 
 // FindTasksWithLocalLibraries also returns the task inside a for_each_task when it has
-// local libraries, so that a wheel used only there is built too.
+// local libraries, so that a wheel used only there is built too. A task may be listed
+// more than once; callers only check whether the list is empty.
 func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
 	var allTasks []jobs.Task
 	for _, jobTasks := range FindTasksWithLocalLibrariesByJob(b) {
@@ -61,10 +62,10 @@ func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
 	return allTasks
 }
 
-// FindTasksWithLocalLibrariesByJob is FindTasksWithLocalLibraries keyed by job, for callers
-// that need the task's own job (for example to resolve its job_cluster_key). It lists only
-// top-level tasks: its caller, the DBR check, points users at python_wheel_wrapper, which
-// does not wrap the task inside a for_each_task.
+// FindTasksWithLocalLibrariesByJob returns the top-level tasks with local libraries keyed by
+// job, for callers that need the task's own job (for example to resolve its job_cluster_key).
+// Unlike FindTasksWithLocalLibraries it leaves out the task inside a for_each_task: its
+// caller, the DBR check, points users at python_wheel_wrapper, which does not wrap that task.
 func FindTasksWithLocalLibrariesByJob(b *bundle.Bundle) map[string][]jobs.Task {
 	tasks := findAllTasks(b)
 	envs := FindAllEnvironments(b)
