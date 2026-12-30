@@ -15,7 +15,9 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type OperationType string
@@ -150,6 +152,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
 				if change != nil {
+					keepRemoteZero(change, path, changeDesc, entry.RemoteState)
 					// Old is the deployed state here.
 					change.remoteUnchanged = structdiff.IsEqual(changeDesc.Old, changeDesc.Remote)
 					resourceChanges[path] = change
@@ -177,6 +180,31 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 
 	slices.SortStableFunc(skipped, func(a, b SkippedChange) int { return strings.Compare(a.ResourceKey, b.ResourceKey) })
 	return changes, skipped, nil
+}
+
+// keepRemoteZero turns a removal of a bool or number the remote sets to false or 0 into that
+// value, for example max_concurrent_runs: 0 set in the UI. Removing the field instead would let
+// the backend default come back on the next deploy. The change holds only the zero, which
+// cannot tell set from unset, so the remote object decides: it returns the field only when the
+// API did.
+func keepRemoteZero(change *ConfigChangeDesc, path string, changeDesc *deployplan.ChangeDesc, remoteState any) {
+	if change.Operation != OperationRemove || changeDesc.Remote == nil {
+		return
+	}
+	switch reflect.ValueOf(changeDesc.Remote).Kind() {
+	case reflect.Bool, reflect.Int, reflect.Int32, reflect.Int64, reflect.Float32, reflect.Float64:
+	default:
+		return
+	}
+	node, err := structpath.ParsePath(path)
+	if err != nil {
+		return
+	}
+	if value, err := structaccess.Get(remoteState, node); err != nil || value == nil {
+		return
+	}
+	change.Operation = OperationReplace
+	change.Value = changeDesc.Remote
 }
 
 // convertPlanChange converts a plan change at path in resourceKey, returning nil when there is

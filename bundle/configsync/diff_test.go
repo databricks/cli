@@ -1553,3 +1553,43 @@ func TestConvertPlanChangeKeepsPolicyGatedAdditions(t *testing.T) {
 		})
 	}
 }
+
+// A bool or number the remote sets to false or 0 is written back as that value, since removing
+// it would let the backend default come back. The change alone holds only the zero, so the
+// remote object tells a field the API returned from one it left out.
+func TestExtractChangesKeepsZeroTheRemoteSets(t *testing.T) {
+	remote := &dresources.JobRemote{
+		Tasks: []jobs.Task{{
+			TaskKey:         "main",
+			NewCluster:      &compute.ClusterSpec{ForceSendFields: []string{"NumWorkers"}},
+			ForceSendFields: []string{"DisableAutoOptimization"},
+		}},
+		ForceSendFields: []string{"MaxConcurrentRuns"},
+	}
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.my_job": {
+			RemoteState: remote,
+			Changes: deployplan.Changes{
+				"max_concurrent_runs":                              {Action: deployplan.Update, Old: 5, New: 5, Remote: 0},
+				"tasks[task_key='main'].new_cluster.num_workers":   {Action: deployplan.Update, Old: 2, New: 2, Remote: 0},
+				"tasks[task_key='main'].disable_auto_optimization": {Action: deployplan.Update, Old: true, New: true, Remote: false},
+				// The remote leaves these out: they read back as zero and are removed.
+				"timeout_seconds":                    {Action: deployplan.Update, Old: 60, New: 60, Remote: 0},
+				"tasks[task_key='main'].max_retries": {Action: deployplan.Update, Old: 3, New: 3, Remote: 0},
+				// An empty string is removed whether the remote returns it or not.
+				"description": {Action: deployplan.Update, Old: "d", New: "d", Remote: ""},
+			},
+		},
+	}}
+
+	changes, _, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan)
+	require.NoError(t, err)
+	assert.Equal(t, ResourceChanges{
+		"max_concurrent_runs":                              {Operation: OperationReplace, Value: 0},
+		"tasks[task_key='main'].new_cluster.num_workers":   {Operation: OperationReplace, Value: 0},
+		"tasks[task_key='main'].disable_auto_optimization": {Operation: OperationReplace, Value: false},
+		"timeout_seconds":                                  {Operation: OperationRemove},
+		"tasks[task_key='main'].max_retries":               {Operation: OperationRemove},
+		"description":                                      {Operation: OperationRemove},
+	}, changes["resources.jobs.my_job"])
+}

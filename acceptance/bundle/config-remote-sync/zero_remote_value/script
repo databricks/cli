@@ -1,0 +1,27 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+add_repl "$DEFAULT_SPARK_VERSION" DEFAULT_SPARK_VERSION
+add_repl "$NODE_TYPE_ID" NODE_TYPE_ID
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Set max_concurrent_runs to 0 remotely"
+edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 0
+EOF2
+
+title "Sync"
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "Redeploy and read back"
+trace $CLI bundle deploy
+trace $CLI jobs get $job_id | jq .settings.max_concurrent_runs
+trace $CLI bundle plan

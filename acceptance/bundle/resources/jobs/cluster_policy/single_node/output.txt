@@ -133,7 +133,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
         }
       },
       "job_clusters[job_cluster_key='multi_node'].new_cluster.num_workers": {
-        "operation": "remove"
+        "operation": "replace",
+        "value": 0
       },
       "job_clusters[job_cluster_key='multi_node'].new_cluster.spark_conf": {
         "operation": "add",
@@ -149,7 +150,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
         }
       },
       "job_clusters[job_cluster_key='no_policy'].new_cluster.num_workers": {
-        "operation": "remove"
+        "operation": "replace",
+        "value": 0
       },
       "job_clusters[job_cluster_key='no_policy'].new_cluster.spark_conf": {
         "operation": "add",
@@ -174,10 +176,11 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -49,6 +49,10 @@
+@@ -49,6 +49,11 @@
              spark_version: 13.3.x-snapshot-scala2.12
              node_type_id: [NODE_TYPE_ID]
 -            num_workers: 1
++            num_workers: 0
              data_security_mode: SINGLE_USER
 +            custom_tags:
 +              ResourceClass: SingleNode
@@ -186,10 +189,11 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 +              spark.master: local[*, [CORES]]
          # A policy but not single node: the backend adds no single-node settings, so ones
          # added to it out-of-band are drift.
-@@ -58,6 +62,10 @@
+@@ -58,6 +63,11 @@
              spark_version: 13.3.x-snapshot-scala2.12
              node_type_id: [NODE_TYPE_ID]
 -            num_workers: 2
++            num_workers: 0
              data_security_mode: SINGLE_USER
 +            custom_tags:
 +              ResourceClass: SingleNode
@@ -198,7 +202,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 +              spark.master: local[*]
        tasks:
          - task_key: on_job_cluster
-@@ -85,7 +93,7 @@
+@@ -85,7 +95,7 @@
              is_single_node: true
              spark_conf:
 -              spark.sql.shuffle.partitions: "8"
