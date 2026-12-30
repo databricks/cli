@@ -28,3 +28,7 @@ trace update_file.py databricks.yml '${resources.catalogs.my_catalog.id}.${resou
 trace update_file.py databricks.yml "name: mycatalog3" "name: mycatalog4"
 trace update_file.py databricks.yml "name: myschema3" "name: myschema4"
 trace musterr $CLI bundle plan
+
+title "So is a recreate there: it would delete the index where the renames move it, then fail to create it"
+trace update_file.py databricks.yml "embedding_dimension: 1024" "embedding_dimension: 2048"
+trace musterr $CLI bundle plan

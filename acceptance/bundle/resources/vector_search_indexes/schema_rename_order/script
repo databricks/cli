@@ -1,0 +1,25 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "An index removed in the deploy that renames its schema is deleted before the rename, at its old name"
+trace python3 -c "
+import re
+p = 'databricks.yml'
+s = open(p).read()
+s = re.sub(r'    # A literal name.*?(?=    idx:)', '', s, flags=re.S)
+open(p, 'w').write(s)
+"
+trace update_file.py databricks.yml "name: s1" "name: s1b"
+trace $CLI bundle plan -o json | jq -c '.plan["resources.vector_search_indexes.lit"] | {action, depends_on}'
+trace $CLI bundle deploy --auto-approve
+trace musterr $CLI vector-search-indexes get-index main.s1b.lit
+
+title "A schema that references an index its rename would have to move first is refused as a cycle"
+trace update_file.py databricks.yml 'main.${resources.schemas.s1.name}.idx' 'main.${resources.schemas.s2.name}.idx'
+trace update_file.py databricks.yml "name: s1b" 'name: s1c
+      comment: ${resources.vector_search_indexes.idx.name}'
+trace musterr timeout 30 $CLI bundle plan

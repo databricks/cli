@@ -1,0 +1,37 @@
+bundle:
+  name: vs-index-schema-rename-order
+
+resources:
+  schemas:
+    s1:
+      catalog_name: main
+      name: s1
+    s2:
+      catalog_name: main
+      name: s2
+  vector_search_endpoints:
+    ep:
+      name: vs-endpoint
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    # A literal name: its state records no dependency on the schema.
+    lit:
+      name: main.S1.Lit
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
+    idx:
+      name: main.${resources.schemas.s1.name}.idx
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
