@@ -246,7 +246,7 @@ func (s *FakeWorkspace) PostgresProjectUpdate(req Request, name string) Response
 			}
 			group := "spec.default_endpoint_settings.suspension"
 			mask := req.URL.Query().Get("update_mask")
-			if maskSetsGroup(mask, group, projectOneofGroups[group]) || maskCovers(mask, group) {
+			if mask == "" || maskSetsGroup(mask, group, projectOneofGroups[group]) || maskCovers(mask, group) {
 				if updateProject.Spec.DefaultEndpointSettings.NoSuspension {
 					project.Status.DefaultEndpointSettings.SuspendTimeoutDuration = nil
 				} else if updateProject.Spec.DefaultEndpointSettings.SuspendTimeoutDuration != nil {
@@ -1195,7 +1195,7 @@ func (s *FakeWorkspace) PostgresEndpointUpdate(req Request, name string) Respons
 			endpoint.Status.AutoscalingLimitMaxCu = updateEndpoint.Spec.AutoscalingLimitMaxCu
 		}
 		mask, body := req.URL.Query().Get("update_mask"), requestBodyMap(req)
-		if maskSetsGroup(mask, "spec.suspension", endpointOneofGroups["spec.suspension"]) {
+		if mask == "" || maskSetsGroup(mask, "spec.suspension", endpointOneofGroups["spec.suspension"]) {
 			if updateEndpoint.Spec.NoSuspension {
 				endpoint.Status.SuspendTimeoutDuration = nil
 			} else if updateEndpoint.Spec.SuspendTimeoutDuration != nil {

@@ -315,11 +315,52 @@ func TestPostgresSuspensionStatus(t *testing.T) {
 			wantField string
 			wantValue any
 		}{
-			{name: "create no suspension", initial: `"no_suspension":true`},
-			{name: "disable suspension", initial: `"suspend_timeout_duration":"300s"`, mask: "suspension", update: `"no_suspension":true`},
-			{name: "enable suspension", initial: `"no_suspension":true`, mask: "suspension", update: `"suspend_timeout_duration":"300s"`, wantField: "suspend_timeout_duration", wantValue: "300s"},
-			{name: "ignore unselected suspension", initial: `"suspend_timeout_duration":"300s"`, mask: "unrelated", update: `"no_suspension":true`, wantField: "suspend_timeout_duration", wantValue: "300s"},
-			{name: "enclosing settings mask", initial: `"suspend_timeout_duration":"300s"`, mask: "parent", update: `"no_suspension":true`},
+			{
+				name:    "create no suspension",
+				initial: `"no_suspension":true`,
+			},
+			{
+				name:    "disable suspension",
+				initial: `"suspend_timeout_duration":"300s"`,
+				mask:    "suspension",
+				update:  `"no_suspension":true`,
+			},
+			{
+				name:      "enable suspension",
+				initial:   `"no_suspension":true`,
+				mask:      "suspension",
+				update:    `"suspend_timeout_duration":"300s"`,
+				wantField: "suspend_timeout_duration",
+				wantValue: "300s",
+			},
+			{
+				name:      "ignore unselected suspension",
+				initial:   `"suspend_timeout_duration":"300s"`,
+				mask:      "unrelated",
+				update:    `"no_suspension":true`,
+				wantField: "suspend_timeout_duration",
+				wantValue: "300s",
+			},
+			{
+				name:    "enclosing settings mask",
+				initial: `"suspend_timeout_duration":"300s"`,
+				mask:    "parent",
+				update:  `"no_suspension":true`,
+			},
+			{
+				name:      "unmasked timeout",
+				initial:   `"suspend_timeout_duration":"300s"`,
+				mask:      "unmasked",
+				update:    `"suspend_timeout_duration":"600s"`,
+				wantField: "suspend_timeout_duration",
+				wantValue: "600s",
+			},
+			{
+				name:    "unmasked no suspension",
+				initial: `"suspend_timeout_duration":"300s"`,
+				mask:    "unmasked",
+				update:  `"no_suspension":true`,
+			},
 		} {
 			if kind == "endpoint" && tc.mask == "parent" {
 				continue
@@ -369,6 +410,12 @@ func TestPostgresSuspensionStatus(t *testing.T) {
 					} else if tc.mask == "unrelated" {
 						mask = "spec.disabled"
 						body = `{"spec":{"disabled":false,` + tc.update + `}}`
+					}
+					if tc.mask == "unmasked" {
+						mask = ""
+						if kind == "endpoint" {
+							body = `{"spec":{"endpoint_type":"ENDPOINT_TYPE_READ_ONLY","autoscaling_limit_min_cu":0.5,"autoscaling_limit_max_cu":8,"settings":{"pg_settings":{"statement_timeout":"8000"}},` + tc.update + `}}`
+						}
 					}
 					request(http.MethodPatch, path+"?update_mask="+mask, body)
 				}

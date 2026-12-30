@@ -31,13 +31,13 @@ title "Restore explicit disabled: false"
 name="projects/test-pg-proj-${UNIQUE_NAME}/branches/main/endpoints/my-endpoint"
 MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$name" > LOG.before.json
 jq -e --arg name "$name" '.name == $name and (.uid | type == "string" and length > 0)' LOG.before.json > /dev/null
-update_file.py databricks.yml 'autoscaling_limit_max_cu: 2' $'autoscaling_limit_max_cu: 2\n      disabled: false'
+update_file.py databricks.yml '#ADD_DISABLED#' ''
 $CLI bundle plan -o json | plan_filter.py resources.postgres_endpoints.my_endpoint > LOG.plan.json
 jq -e '.action == "update"' LOG.plan.json > /dev/null
 : > "$OUT_REQUESTS"
 trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.json
-jq -se --arg path "/api/2.0/postgres/$name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.disabled" and (.[0].body.spec | has("disabled")) and .[0].body.spec.disabled == false' LOG.writes.json > /dev/null
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.disabled" and (.[0].body.spec | has("disabled")) and .[0].body.spec.disabled == false' LOG.writes.json > /dev/null
 retry --expect-exit-code 0 bash -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&

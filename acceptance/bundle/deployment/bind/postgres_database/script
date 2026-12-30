@@ -20,6 +20,7 @@ MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$database_name" > LOG.before.
 jq -e --arg name "$database_name" '.name == $name and (.create_time | type == "string" and length > 0)' LOG.before.json > /dev/null
 trace $CLI bundle deployment unbind database1
 bound=0
+trace $CLI bundle summary | sed 's/[[:space:]]*$//'
 : > "$OUT_REQUESTS"
 trace $CLI bundle deployment bind database1 "$database_name" --auto-approve
 bound=1
@@ -42,7 +43,7 @@ jq -e '.action == "update"' LOG.plan.json > /dev/null
 : > "$OUT_REQUESTS"
 trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.update.json
-jq -se --arg path "/api/2.0/postgres/$database_name" --arg owner "$owner_b" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.role" and .[0].body.spec.role == $owner and .[0].body.spec.postgres_database == "app_db"' LOG.writes.update.json > /dev/null
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$database_name" --arg owner "$owner_b" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.role" and .[0].body.spec.role == $owner and .[0].body.spec.postgres_database == "app_db"' LOG.writes.update.json > /dev/null
 retry --expect-exit-code 0 bash -c '
   name=$1; owner=$2; shift 2
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&

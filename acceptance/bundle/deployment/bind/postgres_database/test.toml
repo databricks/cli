@@ -1,2 +1,7 @@
 Cloud = true
 RecordRequests = true
+
+[[Repls]]
+Old = '\?[ow]=\[(WORKSPACE_ID|ALPHANUMID)\]'
+New = ''
+Order = 1000

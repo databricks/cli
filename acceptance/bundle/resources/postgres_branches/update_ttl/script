@@ -25,40 +25,31 @@ trace print_requests.py --del-body project_id,branch_id --sort '//postgres' '^//
 name="projects/test-pg-proj-${UNIQUE_NAME}/branches/dev-branch"
 source="projects/test-pg-proj-${UNIQUE_NAME}/branches/production"
 MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$name" > LOG.expiration.before.json
-cp LOG.expiration.before.json LOG.state.json
-check_lineage() {
-    python3 - "$name" "$source" LOG.expiration.before.json LOG.state.json <<'PY'
+python3 - "$name" "$source" LOG.expiration.before.json <<'PY'
 import json
 import re
 import sys
 from datetime import datetime
 from pathlib import Path
 
-name, source, baseline, current = sys.argv[1:]
+name, source, baseline = sys.argv[1:]
 assert name and source
-previous = None
-for filename in (baseline, current):
-    obj = json.loads(Path(filename).read_text())
-    status = obj["status"]
-    assert obj["name"] == name
-    assert isinstance(obj.get("uid"), str) and obj["uid"]
-    assert status["source_branch"] == source
-    lsn = status.get("source_branch_lsn")
-    assert isinstance(lsn, str) and re.fullmatch(r"[0-9A-Fa-f]+/[0-9A-Fa-f]+", lsn)
-    stamp = status.get("source_branch_time")
-    assert isinstance(stamp, str) and re.fullmatch(
-        r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)", stamp
-    )
-    parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-    assert parsed.tzinfo is not None and parsed.utcoffset() is not None
-    assert status["current_state"] == "READY"
-    identity = (obj["uid"], status["source_branch"], lsn, stamp)
-    assert previous is None or identity == previous
-    previous = identity
+obj = json.loads(Path(baseline).read_text())
+status = obj["status"]
+assert obj["name"] == name
+assert isinstance(obj.get("uid"), str) and obj["uid"]
+assert status["source_branch"] == source
+lsn = status.get("source_branch_lsn")
+assert isinstance(lsn, str) and re.fullmatch(r"[0-9A-Fa-f]+/[0-9A-Fa-f]+", lsn)
+stamp = status.get("source_branch_time")
+assert isinstance(stamp, str) and re.fullmatch(
+    r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)", stamp
+)
+parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+assert parsed.tzinfo is not None and parsed.utcoffset() is not None
+assert status["current_state"] == "READY"
 PY
-}
-check_lineage
-expected="$(jq -c '{uid,source:.status.source_branch,lsn:.status.source_branch_lsn,time:.status.source_branch_time}' LOG.expiration.before.json)"
+expected="$(jq -c '{name,uid,source:.status.source_branch,lsn:.status.source_branch_lsn,time:.status.source_branch_time}' LOG.expiration.before.json)"
 
 expiration_update() {
     local phase=$1 arm=$2
@@ -67,13 +58,12 @@ expiration_update() {
     : > "$OUT_REQUESTS"
     trace $CLI bundle deploy
     print_requests.py //api/2.0/postgres/ > "LOG.writes.$phase.json"
-    jq -se --arg path "/api/2.0/postgres/$name" --arg arm "$arm" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.expiration" and (.[0].body.spec | if $arm == "no_expiry" then has("no_expiry") and .no_expiry == true and (has("ttl") | not) and (has("expire_time") | not) else has("ttl") and .ttl == "259200s" and (has("no_expiry") | not) and (has("expire_time") | not) end)' "LOG.writes.$phase.json" > /dev/null
+    MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$name" --arg arm "$arm" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.expiration" and (.[0].body.spec | if $arm == "no_expiry" then has("no_expiry") and .no_expiry == true and (has("ttl") | not) and (has("expire_time") | not) else has("ttl") and .ttl == "259200s" and (has("no_expiry") | not) and (has("expire_time") | not) end)' "LOG.writes.$phase.json" > /dev/null
     retry --expect-exit-code 0 bash -c '
       name=$1; expected=$2; arm=$3; shift 3
       MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
-        jq -e --argjson e "$expected" --arg arm "$arm" '\''.status.current_state == "READY" and .uid == $e.uid and .status.source_branch == $e.source and .status.source_branch_lsn == $e.lsn and .status.source_branch_time == $e.time and (if $arm == "no_expiry" then (.spec | has("no_expiry")) and .spec.no_expiry == true and (.spec | has("ttl") | not) and (.spec | has("expire_time") | not) and .status.expire_time == null else true end)'\'' LOG.state.json > /dev/null
+        jq -e --argjson e "$expected" --arg arm "$arm" '\''.name == $e.name and .status.current_state == "READY" and .uid == $e.uid and .status.source_branch == $e.source and .status.source_branch_lsn == $e.lsn and .status.source_branch_time == $e.time and (if $arm == "no_expiry" then (.spec | has("no_expiry")) and .spec.no_expiry == true and (.spec | has("ttl") | not) and (.spec | has("expire_time") | not) and .status.expire_time == null else true end)'\'' LOG.state.json > /dev/null
     ' _ "$name" "$expected" "$arm" $CLI
-    check_lineage
     $CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > LOG.plan.after.json
     jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
     jq -s 'map({method, path, q, spec: (.body.spec | {ttl, no_expiry, expire_time}), presence: (.body.spec | {ttl: has("ttl"), no_expiry: has("no_expiry"), expire_time: has("expire_time")})})' "LOG.writes.$phase.json" > "out.requests.$phase.json"

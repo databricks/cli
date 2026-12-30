@@ -8,8 +8,7 @@ trap cleanup EXIT
 
 print_requests() {
     local name=$1
-    trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.${name}.json
-    rm -f "$OUT_REQUESTS"
+    trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.${name}.json
 }
 
 title "Initial deployment"
@@ -56,9 +55,8 @@ trace $CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 
-print_requests.py --keep //api/2.0/postgres/ > LOG.writes.restore.json
-jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes.createdb" and .[0].body.spec.attributes == {bypassrls:false,createdb:false,createrole:false}' LOG.writes.restore.json > /dev/null
 print_requests restore
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$role_name" 'map(select(.method != "GET")) | length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes.createdb" and .[0].body.spec.attributes == {bypassrls:false,createdb:false,createrole:false}' out.requests.restore.json > /dev/null
 
 trace retry $CLI postgres get-role "${role_name}" | role_fields
 
@@ -75,7 +73,7 @@ title "Repair external role attribute change"
 : > "$OUT_REQUESTS"
 MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$role_name?update_mask=spec.attributes" --json @requests/external.json > LOG.operation.json
 print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
-jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes" and .[0].body.spec.attributes == {bypassrls:false,createdb:true,createrole:false}' LOG.writes.external.json > /dev/null
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes" and .[0].body.spec.attributes == {bypassrls:false,createdb:true,createrole:false}' LOG.writes.external.json > /dev/null
 retry --expect-exit-code 0 bash -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
@@ -86,7 +84,7 @@ jq -e '.action == "update"' LOG.plan.json > /dev/null
 : > "$OUT_REQUESTS"
 trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
-jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes.createdb" and .[0].body.spec.attributes == {bypassrls:false,createdb:false,createrole:false}' LOG.writes.repair.json > /dev/null
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes.createdb" and .[0].body.spec.attributes == {bypassrls:false,createdb:false,createrole:false}' LOG.writes.repair.json > /dev/null
 retry --expect-exit-code 0 bash -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&

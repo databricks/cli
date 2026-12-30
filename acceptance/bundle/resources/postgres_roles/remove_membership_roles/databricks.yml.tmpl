@@ -23,5 +23,6 @@ resources:
       parent: ${resources.postgres_branches.main.id}
       role_id: test-role
       postgres_role: app_role
+      #ADD_MEMBERSHIP#membership_roles: [DATABRICKS_SUPERUSER]
       membership_roles: # REMOVE_MEMBERSHIP
         - DATABRICKS_SUPERUSER # REMOVE_MEMBERSHIP

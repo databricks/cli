@@ -65,7 +65,7 @@ jq -e --arg name "$project_name" '.name == $name and (.uid | type == "string" an
 : > "$OUT_REQUESTS"
 MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$project_name?update_mask=spec.display_name" --json @requests/external.json > LOG.operation.json
 print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
-jq -se --arg path "/api/2.0/postgres/$project_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.display_name" and .[0].body.spec.display_name == "outside"' LOG.writes.external.json > /dev/null
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$project_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.display_name" and .[0].body.spec.display_name == "outside"' LOG.writes.external.json > /dev/null
 
 retry --expect-exit-code 0 bash -c '
   name=$1; shift
@@ -78,7 +78,7 @@ jq -e '.action == "update"' LOG.plan.json > /dev/null
 : > "$OUT_REQUESTS"
 trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
-jq -se --arg path "/api/2.0/postgres/$project_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.display_name" and .[0].body.spec.display_name == "Original Name"' LOG.writes.repair.json > /dev/null
+MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$project_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.display_name" and .[0].body.spec.display_name == "Original Name"' LOG.writes.repair.json > /dev/null
 
 retry --expect-exit-code 0 bash -c '
   name=$1; shift
