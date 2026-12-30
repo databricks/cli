@@ -365,6 +365,8 @@ const (
 		"and was updated less than 20 minutes ago. Please wait before trying again."
 	appComputeUpdatingUpdateMessage = "Cannot update app test-app as its compute is in UPDATING state. " +
 		"App compute needs to be ACTIVE or STOPPED to update."
+	appComputeStartingDeployMessage = "Cannot deploy app test-app as it is not in RUNNING state: it is still starting. " +
+		"Please wait until it is RUNNING and try again."
 )
 
 func appBadRequest(message string) testserver.Response {
@@ -845,4 +847,40 @@ func TestAppDoCreate_RejectsTakenNameAfterSDKRetriedReset(t *testing.T) {
 	_, err := s.doCreate(t)
 	require.ErrorContains(t, err, "app test-app exists but was not created by this deployment")
 	requireStatus(t, err, 409)
+}
+
+// A deployment refused while the compute is still starting, as after a deploy whose wait for a new
+// app failed, is repeated once the compute settles.
+func TestAppDoUpdate_DeploysOnceComputeLeavesStarting(t *testing.T) {
+	server := testserver.New(t)
+	compute := fakeAppCompute{transitional: []apps.ComputeState{apps.ComputeStateStarting}, settled: new(apps.ComputeStateActive)}
+	compute.register(t, server)
+	succeeded := apps.AppDeployment{
+		DeploymentId: "deploy-1",
+		Status:       &apps.AppDeploymentStatus{State: apps.AppDeploymentStateSucceeded},
+	}
+	deploys := 0
+	server.Handle("POST", "/api/2.0/apps/{name}/deployments", func(req testserver.Request) any {
+		deploys++
+		// Refused until a read has found the compute settled.
+		if compute.gets <= len(compute.transitional) {
+			return appBadRequest(appComputeStartingDeployMessage)
+		}
+		return succeeded
+	})
+	server.Handle("GET", "/api/2.0/apps/{name}/deployments/{deployment_id}", func(req testserver.Request) any {
+		return succeeded
+	})
+	r := newAppForServer(t, server)
+
+	config := &AppState{Name: "test-app", SourceCodePath: "/Workspace/app", Lifecycle: &StateLifecycle{Started: new(true)}}
+	entry := &PlanEntry{
+		Changes:     deployplan.Changes{"source_code_path": {Action: deployplan.Update}},
+		RemoteState: &AppRemote{Lifecycle: &StateLifecycle{Started: new(true)}},
+	}
+	_, err := r.DoUpdate(t.Context(), "test-app", config, entry)
+	require.NoError(t, err)
+	assert.Equal(t, 0, compute.starts)
+	// appdeploy.Deploy repeats the deployment once on its own; the third follows the wait.
+	assert.Equal(t, 3, deploys)
 }

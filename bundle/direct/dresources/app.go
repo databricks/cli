@@ -501,7 +501,10 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 			}
 		}
 		deployment := appdeploy.BuildDeployment(config.SourceCodePath, config.Config, config.GitSource)
-		if err := appdeploy.Deploy(ctx, r.client, id, deployment); err != nil {
+		// The compute can still be starting, as after a deploy whose wait for a new app failed.
+		if _, err := r.retryWhileComputeSettles(ctx, id, func() error {
+			return appdeploy.Deploy(ctx, r.client, id, deployment)
+		}); err != nil {
 			return err
 		}
 	} else {
@@ -599,15 +602,18 @@ func (r *ResourceApp) DoDelete(ctx context.Context, id string, _ *AppState) erro
 }
 
 // computeUpdatingErrorMessages are the 400 BAD_REQUEST messages the Apps API returns for an
-// update or delete while the compute is UPDATING, as seen in cloud test runs:
+// update or delete while the compute is UPDATING, or a deployment while it is STARTING, as seen
+// in cloud test runs:
 //   - "Cannot update app X as its compute is in UPDATING state. App compute needs to be ACTIVE or STOPPED to update."
 //   - "Cannot delete app X as it is not terminal with state UPDATING, and was updated less than 20 minutes ago. ..."
+//   - "Cannot deploy app X as it is not in RUNNING state: it is still starting. Please wait until it is RUNNING and try again."
 //
 // The DELETING variant of the delete message is left out: Status and deleteConfirmedGone
 // handle a delete of a DELETING app, and waiting would not help.
 var computeUpdatingErrorMessages = []string{
 	"compute is in UPDATING state",
 	"not terminal with state UPDATING,",
+	"it is still starting",
 }
 
 func isComputeUpdatingError(err error) bool {
@@ -662,11 +668,12 @@ func (r *ResourceApp) retryWhileComputeSettles(ctx context.Context, name string,
 	return settled, err
 }
 
-// computeUpdatingRetryMessage is the warning logged before waiting for the compute. Like
+// computeUpdatingRetryMessage is the warning logged before waiting for the compute, which is
+// UPDATING or STARTING (see computeUpdatingErrorMessages). Like
 // libs/retry, it says "retrying after" so that acceptance tests suppress it
 // (SuppressLines.warn_retry): whether a cloud run hits the race is timing dependent.
 func computeUpdatingRetryMessage(name string) string {
-	return fmt.Sprintf("app %s compute is UPDATING: retrying after it settles (waiting up to %s)", name, computeSettleTimeout)
+	return fmt.Sprintf("app %s compute is busy: retrying after it settles (waiting up to %s)", name, computeSettleTimeout)
 }
 
 // maxAppCreateRetriesAfterNotFound bounds how often DoCreate repeats a create that found the
