@@ -747,6 +747,14 @@ func (gr *group) sort() ([]*node, error) {
 			for dep := range n.deps {
 				ready = ready && done[dep]
 			}
+			// A check that may fail ends the stage before the rules after it: none of those moves
+			// ahead of it, so that the same rules run before an error as in source order.
+			for _, c := range gr.nodes {
+				if !done[c.id] && c.rule != n.rule && c.order < n.order && mayFail(c) {
+					ready = false
+					break
+				}
+			}
 			if !ready {
 				continue
 			}
@@ -797,6 +805,12 @@ func sharedLoops(a, b *node) int {
 		shared++
 	}
 	return shared
+}
+
+// mayFail reports whether rule node n may report an error that ends its stage: a check, other than
+// a table of warnings.
+func mayFail(n *node) bool {
+	return n.rule.kind == kindCheck && n.rule.table != tableDeprecated && n.rule.table != tableNoref && n.rule.table != tableUnresolved
 }
 
 // onNilEntry reports whether rule node n runs on a map entry that may be nil: its field is the
@@ -895,6 +909,9 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 	var open []unit
 	// checked is whether a check ran in the open loops; flagged, that the entry loop declares failed.
 	checked, flagged, flaggedAt := false, false, 0
+	// cur is the index in order of the rule being written; started holds the rules written so far.
+	cur := 0
+	started := map[*rule]bool{}
 	closeTo := func(n int) {
 		for len(open) > n {
 			open = open[:len(open)-1]
@@ -903,12 +920,17 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 		if flagged && n <= flaggedAt {
 			flagged = false
 		}
-		if n == 0 && checked {
+		// The run ends once no rule that ran on some fields still has fields left, as in source
+		// order, where a rule runs on all its fields before the next.
+		if n == 0 && checked && !slices.ContainsFunc(order[cur+1:], func(o *node) bool { return started[o.rule] }) {
 			line(&body, "if diags.HasError() {\nreturn diags\n}")
 			checked = false
 		}
 	}
+
 	for i, n := range order {
+		cur = i
+		started[n.rule] = true
 		usesRoot = usesRoot || n.target != nil || n.rule.second == "diag.Diagnostics" || slices.ContainsFunc(n.args, func(b binding) bool { return b.field != nil })
 		switch n.rule.kind {
 		case kindLet, kindEffect:
@@ -955,12 +977,10 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 			// A check here and a rule after it in this entry: the entry records the check's error.
 			if j+common == entryLoop(e.units) && e.check && !flagged {
 				el := j + common
-				for k := i + 1; k < len(order) && out[k].units != nil; k++ {
-					if shared(e.units, out[k].units, el+1) == el+1 {
-						line(&body, "failed := false")
-						flagged, flaggedAt, declared = true, el, true
-						break
-					}
+				// Only the next rule can be in the same loop: the loop ends before the first that is not.
+				if k := i + 1; k < len(order) && out[k].units != nil && shared(e.units, out[k].units, el+1) == el+1 {
+					line(&body, "failed := false")
+					flagged, flaggedAt, declared = true, el, true
 				}
 			}
 		}
