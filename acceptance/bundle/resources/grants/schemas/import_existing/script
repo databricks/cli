@@ -88,7 +88,7 @@ trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 title "Approve the import and revoke grants absent from config"
 trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
 if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then
-    print_requests.py --dms --fold-pending //api/2.0/bundle > .databricks/history.differ
+    print_requests.py --dms --fold-pending //api/2.0/bundle | order_plan_entry_changes > .databricks/history.differ
 fi
 trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
 trace $CLI bundle plan

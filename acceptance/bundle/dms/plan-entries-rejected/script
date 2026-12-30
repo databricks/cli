@@ -1,6 +1,6 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 trace $CLI bundle deploy
-print_requests.py --dms //api/2.0/bundle > /dev/null
+print_requests.py --dms //api/2.0/bundle > LOG.first-deploy-requests
 
 title "The service rejects the planned changes: the deploy goes on and completes its version"
 trace update_file.py databricks.yml "description: first" "description: second"

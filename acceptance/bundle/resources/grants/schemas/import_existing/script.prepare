@@ -9,3 +9,12 @@ order_grants_changes() {
         .changes |= (to_entries | sort_by(.key | contains($principal)) | from_entries)
     '
 }
+
+# The same for the changes of the plan entries the deployment history records.
+order_plan_entry_changes() {
+    jq --arg principal "$CURRENT_USER_NAME" '
+        if (.path | endswith("/plan-entries:batchCreate")) then
+            .body.requests[].plan_entry.changes |= sort_by(.path | contains($principal))
+        else . end
+    '
+}

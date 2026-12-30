@@ -1,7 +1,7 @@
 
 >>> [CLI] bundle deploy
-Bundle "dms-plan-entries-rejected-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-rejected-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-rejected-[UNIQUE_NAME]/default/files...
+Bundle "dms-plan-entries-rejected-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-rejected-[UNIQUE_NAME]/recording_off
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-rejected-[UNIQUE_NAME]/recording_off/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -11,9 +11,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml "description: first" "description: second"
 
 >>> [CLI] bundle deploy --log-level debug --log-file LOG.deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-rejected-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-rejected-[UNIQUE_NAME]/recording_off/files...
 Updated jobs.foo
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> grep -o 'Not recording the planned changes of this deployment: .*turned off' LOG.deploy

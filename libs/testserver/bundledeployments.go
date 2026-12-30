@@ -784,6 +784,10 @@ var plannedActions = []bundledeployments.OperationActionType{
 
 var fieldChangeActions = []string{"FIELD_CHANGE_ACTION_UPDATE", "FIELD_CHANGE_ACTION_RECREATE", "FIELD_CHANGE_ACTION_UPDATE_WITH_ID"}
 
+// dmsTargetRecordingOff is the target name a test deploys to for the service to answer
+// BatchCreatePlanEntries as it does while recording changes is turned off.
+const dmsTargetRecordingOff = "recording_off"
+
 type dmsPlanEntry struct {
 	Changes []struct {
 		Path          string  `json:"path"`
@@ -886,6 +890,9 @@ func (s *FakeWorkspace) BatchCreatePlanEntries(req Request, deploymentID, versio
 	}
 	if v.Status != bundledeployments.VersionStatusVersionStatusInProgress {
 		return dmsInvalidArgument("version " + versionID + " is not in progress")
+	}
+	if d.Deployment.TargetName == dmsTargetRecordingOff {
+		return apiError(400, "FAILED_PRECONDITION", "recording changes is turned off")
 	}
 	for i, entry := range batch.Requests {
 		op, ok := d.Operations[parent+"/operations/"+entry.PlanEntryID]

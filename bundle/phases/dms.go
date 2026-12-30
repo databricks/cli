@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"net/url"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -252,16 +250,16 @@ func planEntryChanges(plan *deployplan.Plan) ([]dms.ResourceChanges, error) {
 			return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
 		}
 		var changes []dms.FieldChange
-		for _, path := range slices.Sorted(maps.Keys(values)) {
-			if values[path].Unchanged {
+		for _, v := range values {
+			if v.Unchanged {
 				continue
 			}
 			changes = append(changes, dms.FieldChange{
-				Path:          path,
-				Action:        fieldChangeAction(entry.Changes[path]),
-				OldValue:      values[path].Old,
-				NewValue:      values[path].New,
-				ValuesOmitted: values[path].Hidden,
+				Path:          v.Path,
+				Action:        fieldChangeAction(entry.Changes[v.Path]),
+				OldValue:      v.Old,
+				NewValue:      v.New,
+				ValuesOmitted: v.Hidden,
 			})
 		}
 		if len(changes) > 0 {

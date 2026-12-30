@@ -2,8 +2,8 @@
 === A first deploy only creates resources, so it records no planned changes
 
 >>> [CLI] bundle deploy
-Bundle "dms-plan-entries-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-[UNIQUE_NAME]/default/files...
+Bundle "dms-changes-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-changes-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-changes-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Created schemas.moved
 Created schemas.renamed
@@ -54,7 +54,7 @@ recreate secret_scopes.scope
 Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy --auto-approve
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-changes-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
   recreate resources.schemas.moved
@@ -160,7 +160,7 @@ update schemas.renamed
 Plan: 0 to add, 2 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-changes-[UNIQUE_NAME]/default/files...
 Updated jobs.foo
 Updated schemas.renamed
 Files: 2 uploaded, 0 deleted

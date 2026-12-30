@@ -1,9 +1,13 @@
 package dms
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,4 +100,41 @@ func TestFitPlanEntriesStaysWithinTheVersionLimit(t *testing.T) {
 	// Once not even an empty entry fits, the rest of the resources get none.
 	assert.Greater(t, len(requests), 5)
 	assert.Less(t, len(requests), len(resources))
+}
+
+func TestRecordPlanEntriesSendsAtMostAHundredEntriesPerCallAndStopsAtAFailedCall(t *testing.T) {
+	var resources []ResourceChanges
+	for i := range maxPlanEntriesPerBatch + 1 {
+		resources = append(resources, ResourceChanges{Key: fmt.Sprintf("jobs.job_%d", i), Changes: []FieldChange{changeOfSize("name", FieldChangeUpdate, 1)}})
+	}
+	path := "/api/2.0/bundle/" + testVersionName + "/plan-entries:batchCreate"
+
+	for _, failFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("failFirst=%v", failFirst), func(t *testing.T) {
+			server := testserver.New(t)
+			var sizes []int
+			server.Handle("POST", path, func(req testserver.Request) any {
+				var batch batchCreatePlanEntriesRequest
+				require.NoError(t, json.Unmarshal(req.Body, &batch))
+				sizes = append(sizes, len(batch.Requests))
+				if failFirst {
+					return testserver.Response{
+						StatusCode: http.StatusBadRequest,
+						Headers:    map[string][]string{"Content-Type": {"application/json"}},
+						Body:       map[string]string{"error_code": "FAILED_PRECONDITION", "message": "recording changes is turned off"},
+					}
+				}
+				return map[string]any{}
+			})
+
+			err := RecordPlanEntries(t.Context(), enrollmentsClient(t, server), testVersionName, resources)
+			if failFirst {
+				require.ErrorContains(t, err, "recording changes is turned off")
+				assert.Equal(t, []int{maxPlanEntriesPerBatch}, sizes)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, []int{maxPlanEntriesPerBatch, 1}, sizes)
+		})
+	}
 }

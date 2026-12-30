@@ -26,7 +26,8 @@ type FieldChange struct {
 	Path   string            `json:"path"`
 	Action FieldChangeAction `json:"action"`
 	// OldValue and NewValue are nil when the field is not set on that side, and always nil
-	// with ValuesOmitted: the service rejects values alongside it.
+	// with ValuesOmitted: the service rejects values alongside it. Both are nil for a field the
+	// plan prints as a group of the changed fields below it.
 	OldValue      *string `json:"old_value,omitempty"`
 	NewValue      *string `json:"new_value,omitempty"`
 	ValuesOmitted bool    `json:"values_omitted,omitempty"`

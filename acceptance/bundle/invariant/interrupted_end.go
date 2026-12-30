@@ -196,7 +196,7 @@ var operationLogs = []string{"PostgresOperations"}
 
 // deploymentHistory are the parts of a deployment in the deployment history service (DMS=true)
 // that record each deploy. Its Resources, the state the service keeps, are compared.
-var deploymentHistory = []string{"Versions", "Operations", "LastSuccessfulVersionID"}
+var deploymentHistory = []string{"Versions", "Operations", "PlanEntries", "LastSuccessfulVersionID"}
 
 // unorderedLists are the parts of the workspace that map an object to a set kept as a list: the
 // grants of a securable and the ACLs of a secret scope. The fake server keeps them in the order the

@@ -225,3 +225,22 @@ func TestPlanEntryChangesSendsAFieldWithChangedFieldsBelowWithoutValues(t *testi
 		},
 	}}, changed)
 }
+
+func TestPlanEntryChangesListsFieldsInPlanOrder(t *testing.T) {
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.foo": {Action: deployplan.Update, Changes: deployplan.Changes{
+			"libraries[10].whl": {Action: deployplan.Update, Old: "a", New: "b"},
+			"libraries[2].whl":  {Action: deployplan.Update, Old: "a", New: "b"},
+		}},
+	}}
+
+	changed, err := planEntryChanges(plan)
+	require.NoError(t, err)
+
+	require.Len(t, changed, 1)
+	var paths []string
+	for _, change := range changed[0].Changes {
+		paths = append(paths, change.Path)
+	}
+	assert.Equal(t, []string{"libraries[2].whl", "libraries[10].whl"}, paths)
+}
