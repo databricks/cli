@@ -130,15 +130,15 @@ func runInterruptedSuite(v Variant, change configChange) {
 
 	// Read before anything is deployed, so a bad value fails at once.
 	sampled := v.Cloud() && cloudSampled(v)
-	sweep := func() {}
+	var refSweep *referenceSweep
 	if v.Cloud() {
 		// v1's plan names every node, and is known before anything is deployed.
 		v1Plan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
 		if reason := cloudUnsweepable(v, v1Plan); reason != "" {
 			t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 		}
-		sweep = sweepReference(v, v1Plan)
-		defer sweep()
+		refSweep = newReferenceSweep(v, v1Plan)
+		defer refSweep.fallback()
 	}
 	reference := newEnd(v)
 	change.prepare(v, reference)
@@ -152,8 +152,7 @@ func runInterruptedSuite(v Variant, change configChange) {
 	VerifyNoDrift(v)
 	reference.capture(v)
 	destroy(v)
-	// The destroy only trashes some types, such as dashboards.
-	sweep()
+	refSweep.sweep()
 
 	normalize := pathNormalizer(v.UniqueName())
 	for _, node := range nodes {

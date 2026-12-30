@@ -14,8 +14,8 @@ type cloudBackend struct {
 	plan interruptedPlan
 	// sampled runs two cuts of each node (sampleCuts).
 	sampled bool
-	// sweepReference sweeps what the reference deploy leaves behind (sweepReference).
-	sweepReference func()
+	// reference sweeps what the reference deploy leaves behind.
+	reference *referenceSweep
 }
 
 func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
@@ -25,7 +25,7 @@ func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
 	if reason := cloudUnsweepable(v, plan); reason != "" {
 		t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 	}
-	return &cloudBackend{second: second, plan: plan, sampled: cloudSampled(v), sweepReference: sweepReference(v, plan)}
+	return &cloudBackend{second: second, plan: plan, sampled: cloudSampled(v), reference: newReferenceSweep(v, plan)}
 }
 
 // options keeps a cloud run to two cuts of each node, unless asked for all: each cut is a deploy,
@@ -36,7 +36,7 @@ func (b *cloudBackend) options() crashOptions { return crashOptions{sampleCuts: 
 // some types, such as dashboards, so the sweep follows.
 func (b *cloudBackend) recorded(v Variant, _ *timeline, _ *end) {
 	destroy(v)
-	b.sweepReference()
+	b.reference.sweep()
 }
 
 func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {

@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -60,13 +59,40 @@ func ForgetDeploy(v Variant) {
 	v.MustCLI("workspace", "delete", "--recursive", "/Workspace/Users/"+v.CurrentUser()+"/.bundle/test-bundle-"+v.UniqueName()+"/default/state")
 }
 
-// sweepReference returns the sweep of what the variant's bundle, as named now, leaves behind of the
-// types in plan, to call after its destroy and to defer: a failure before the destroy would leave
-// everything behind in a run without a batch sweep. It runs once. Deferred, not a cleanup: the
-// proxy sends requests with the variant's context, which is canceled before its cleanups run.
-func sweepReference(v Variant, plan interruptedPlan) func() {
-	name := v.UniqueName()
-	return sync.OnceFunc(func() { sweepNamed(v, plan, name) })
+// referenceSweep sweeps what the variant's bundle, as named when it is made, leaves behind of the
+// types in plan. Methods on a nil one do nothing.
+type referenceSweep struct {
+	v    Variant
+	plan interruptedPlan
+	name string
+	done bool
+}
+
+func newReferenceSweep(v Variant, plan interruptedPlan) *referenceSweep {
+	return &referenceSweep{v: v, plan: plan, name: v.UniqueName()}
+}
+
+// sweep runs the sweep once, after the reference's destroy, which only trashes some types, such as
+// dashboards.
+func (s *referenceSweep) sweep() {
+	if s == nil || s.done {
+		return
+	}
+	s.done = true
+	sweepNamed(s.v, s.plan, s.name)
+}
+
+// fallback is for a defer: a variant that failed before the reference's destroy would leave
+// everything behind in a run without a batch sweep. It destroys first, since the sweep deletes the
+// bundle's files and state, which a destroy needs for what a failed list leaves. A defer, not a
+// cleanup: the proxy sends requests with the variant's context, which is canceled before cleanups.
+func (s *referenceSweep) fallback() {
+	if s == nil || s.done {
+		return
+	}
+	// The failed deploy may still hold the lock.
+	_, _, _ = s.v.WithoutDeadline().RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
+	s.sweep()
 }
 
 // sweepSubtest deletes what a cloud subtest may have left behind of the types in plan: whatever
