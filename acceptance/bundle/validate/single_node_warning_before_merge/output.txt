@@ -56,22 +56,12 @@ Workspace:
 
 Found 3 warnings
 
->>> [CLI] bundle validate -t dev -o json 2>LOG.validate | jq '[.resources.clusters.my_cluster, .resources.jobs.my_job.job_clusters[].new_cluster, (.resources.jobs.my_job.tasks[] | select(.new_cluster) | .new_cluster), .resources.pipelines.my_pipeline.clusters[]] | map({policy_id, num_workers})'
-[
-  {
-    "policy_id": "my-policy",
-    "num_workers": 0
-  },
-  {
-    "policy_id": "my-policy",
-    "num_workers": 0
-  },
-  {
-    "policy_id": "my-policy",
-    "num_workers": 0
-  },
-  {
-    "policy_id": "my-policy",
-    "num_workers": 0
-  }
-]
+>>> [CLI] bundle validate -t dev -o json 2>LOG.validate | gron.py | grep -E 'policy_id|num_workers'
+json.resources.clusters.my_cluster.num_workers = 0;
+json.resources.clusters.my_cluster.policy_id = "my-policy";
+json.resources.jobs.my_job.job_clusters[0].new_cluster.num_workers = 0;
+json.resources.jobs.my_job.job_clusters[0].new_cluster.policy_id = "my-policy";
+json.resources.jobs.my_job.tasks[1].new_cluster.num_workers = 0;
+json.resources.jobs.my_job.tasks[1].new_cluster.policy_id = "my-policy";
+json.resources.pipelines.my_pipeline.clusters[0].num_workers = 0;
+json.resources.pipelines.my_pipeline.clusters[0].policy_id = "my-policy";
