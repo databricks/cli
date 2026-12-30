@@ -8,6 +8,10 @@
 Cloud = true
 EnvMatrix.DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD = ["false", "true"]
 EnvMatrix.DATABRICKS_FILES_DOWNLOAD_ENGINE = ["false", "true"]
+# Only the upload reads the multipart flag and only the download the download
+# flag, so both off and both on cover each value; the mixed cells add nothing.
+EnvMatrixExclude.multipart_only = ["DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD=true", "DATABRICKS_FILES_DOWNLOAD_ENGINE=false"]
+EnvMatrixExclude.download_only = ["DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD=false", "DATABRICKS_FILES_DOWNLOAD_ENGINE=true"]
 Ignore = ["big.bin", "local.bin"]
 # The progress lines fs cp prints for an upload to a Volume depend on timing.
 SuppressLines.upload_progress = '^Uploaded [0-9.]+ [KMG]?i?B / '
