@@ -246,6 +246,63 @@ func TestResolveRefEscaped(t *testing.T) {
 	}
 }
 
+func TestResolveRefValueHoldsLiteral(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{
+			name:  "literal placeholder",
+			value: "run with ${param}",
+			want:  "like a: run with ${param}",
+		},
+		{
+			name:  "literal that names a resource field",
+			value: "run with ${resources.jobs.a.name}",
+			want:  "like a: run with ${resources.jobs.a.name}",
+		},
+		{
+			name:  "literal with a doubled dollar",
+			value: "run with $${param}",
+			want:  "like a: run with $${param}",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sv := structvar.NewStructVar(
+				&TestObj{},
+				map[string]string{"name": "like a: ${var.name}"},
+			)
+
+			require.NoError(t, sv.ResolveRef("${var.name}", tt.value))
+
+			// A resolved value is literal text: a "${...}" in it is not a reference
+			// still to resolve, and reaches the struct as it is.
+			assert.Equal(t, tt.want, sv.Value.(*TestObj).Name)
+			assert.Empty(t, sv.Refs)
+		})
+	}
+}
+
+func TestResolveRefValueHoldsPendingReference(t *testing.T) {
+	sv := structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"name": "${var.name} ${var.other}"},
+	)
+
+	// The value spells the other reference of the same field.
+	require.NoError(t, sv.ResolveRef("${var.name}", "${var.other}"))
+	assert.Equal(t, "${var.other} ${var.other}", sv.Value.(*TestObj).Name)
+	assert.Equal(t, map[string]string{"name": "$${var.other} ${var.other}"}, sv.Refs)
+
+	// Only the real reference is substituted, not the one that came in with the value.
+	require.NoError(t, sv.ResolveRef("${var.other}", "X"))
+	assert.Equal(t, "${var.other} X", sv.Value.(*TestObj).Name)
+	assert.Empty(t, sv.Refs)
+}
+
 func TestResolveRefJobSettings(t *testing.T) {
 	// Create a realistic JobSettings based on the provided YAML config
 	jobSettings := jobs.JobSettings{

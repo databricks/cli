@@ -127,7 +127,14 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 		}
 
 		for _, match := range matches {
-			output = append(output, dyn.NewValue(match+extras, dep.Locations()))
+			value := match + extras
+			// A match at the sync root has lost its "./". Restore it only where the bare
+			// name is a file by the older rules but a requirement under the newer rules
+			// (my.pkg); other names (mypkg, a directory) expand as they always did.
+			if config.NeedsLocalDependencyPrefix(value) {
+				value = "./" + value
+			}
+			output = append(output, dyn.NewValue(value, dep.Locations()))
 		}
 	}
 

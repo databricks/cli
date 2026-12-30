@@ -220,6 +220,172 @@ func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
 	assert.Equal(t, deployplan.Update, changes[leftOver].Action)
 }
 
+// The Jobs API adds the single-node settings to a cluster spec with a policy at every location
+// a job holds one (https://github.com/databricks/cli/issues/9573). The profile and ResourceClass
+// keys are pinned to the values it adds, so another value there is still drift. A spec without
+// a policy reads back as authored, so there the same keys are an out-of-band edit.
+func TestSingleNodeSettingsInJobClusterSpecs(t *testing.T) {
+	tests := []struct {
+		name     string
+		policyID string
+		field    string
+		remote   any
+		action   deployplan.ActionType
+		reason   string
+	}{
+		{
+			name:     "spark_conf with only single-node keys",
+			policyID: "p1",
+			field:    "spark_conf",
+			remote:   map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"},
+			action:   deployplan.Skip,
+			reason:   deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:     "spark.master key, as when spark_conf declares other keys",
+			policyID: "p1",
+			field:    "spark_conf['spark.master']",
+			remote:   "local[*, 4]",
+			action:   deployplan.Skip,
+			reason:   deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:     "custom_tags with a policy tag and the single-node tag",
+			policyID: "p1",
+			field:    "custom_tags",
+			remote:   map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
+			action:   deployplan.Skip,
+			reason:   deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:     "profile other than singleNode",
+			policyID: "p1",
+			field:    "spark_conf['spark.databricks.cluster.profile']",
+			remote:   "serverless",
+			action:   deployplan.Update,
+		},
+		{
+			name:     "ResourceClass other than SingleNode",
+			policyID: "p1",
+			field:    "custom_tags['ResourceClass']",
+			remote:   "Other",
+			action:   deployplan.Update,
+		},
+		{
+			name:   "spark_conf with only single-node keys without a policy",
+			field:  "spark_conf",
+			remote: map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"},
+			action: deployplan.Update,
+		},
+		{
+			name:   "spark.master without a policy",
+			field:  "spark_conf['spark.master']",
+			remote: "local[*, 4]",
+			action: deployplan.Update,
+		},
+		{
+			name:   "ResourceClass SingleNode without a policy",
+			field:  "custom_tags",
+			remote: map[string]string{"ResourceClass": "SingleNode"},
+			action: deployplan.Update,
+		},
+	}
+
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	locations := map[string]string{
+		"job cluster":   "job_clusters[job_cluster_key='c'].new_cluster.",
+		"task cluster":  "tasks[task_key='t'].new_cluster.",
+		"for_each task": "tasks[task_key='f'].for_each_task.task.new_cluster.",
+	}
+	for _, tt := range tests {
+		spec := &compute.ClusterSpec{PolicyId: tt.policyID}
+		newState := &jobs.JobSettings{
+			JobClusters: []jobs.JobCluster{{JobClusterKey: "c", NewCluster: spec}},
+			Tasks: []jobs.Task{
+				{TaskKey: "t", NewCluster: spec},
+				{TaskKey: "f", ForEachTask: &jobs.ForEachTask{Task: jobs.Task{TaskKey: "inner", NewCluster: spec}}},
+			},
+		}
+		for location, prefix := range locations {
+			t.Run(tt.name+"/"+location, func(t *testing.T) {
+				api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+				api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: testPolicyDefinition}, nil).Maybe()
+
+				field := prefix + tt.field
+				changes := deployplan.Changes{field: &deployplan.ChangeDesc{Remote: tt.remote}}
+				require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil, allInBundle), changes, newState, nil, nil))
+				assert.Equal(t, tt.action, changes[field].Action)
+				assert.Equal(t, tt.reason, changes[field].Reason)
+			})
+		}
+	}
+}
+
+// The backend adds the single-node settings under any policy, so a bundle policy skips them
+// whatever this deploy leaves it with, even a definition the backend computes. A policy tag
+// next to them is still checked against that definition.
+func TestSingleNodeSettingsUnderBundlePolicy(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	// Strict: a bundle policy is not read.
+	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+	keys := map[string]string{"p1": "resources.cluster_policies.my_policy"}
+	sparkConf := "job_clusters[job_cluster_key='c'].new_cluster.spark_conf"
+	customTags := "job_clusters[job_cluster_key='c'].new_cluster.custom_tags"
+
+	for _, tt := range []struct {
+		name       string
+		policyID   string
+		known      bool
+		details    string
+		tagsAction deployplan.ActionType
+	}{
+		{
+			name:       "planned definition",
+			policyID:   "p1",
+			known:      true,
+			details:    "policy key=my_policy id=p1",
+			tagsAction: deployplan.Skip,
+		},
+		{
+			name:       "policy this deploy creates",
+			policyID:   "${resources.cluster_policies.my_policy.id}",
+			known:      true,
+			details:    "policy key=my_policy",
+			tagsAction: deployplan.Skip,
+		},
+		{
+			// A changed policy based on a policy family: the backend computes its definition.
+			name:       "definition unknown",
+			policyID:   "p1",
+			details:    "policy key=my_policy id=p1",
+			tagsAction: deployplan.Update,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			planned := func(key string) (string, string, bool) {
+				assert.Equal(t, "resources.cluster_policies.my_policy", key)
+				if !tt.known {
+					return "", "", false
+				}
+				return testPolicyDefinition, "", true
+			}
+			newState := &jobs.JobSettings{JobClusters: []jobs.JobCluster{{JobClusterKey: "c", NewCluster: &compute.ClusterSpec{PolicyId: tt.policyID}}}}
+			changes := deployplan.Changes{
+				sparkConf:  &deployplan.ChangeDesc{Remote: map[string]string{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"}},
+				customTags: &deployplan.ChangeDesc{Remote: map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"}},
+			}
+			policies := newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, keys, allInBundle)
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, policies, changes, newState, nil, nil))
+			assert.Equal(t, deployplan.Skip, changes[sparkConf].Action)
+			assert.Equal(t, deployplan.ReasonSetByPolicy, changes[sparkConf].Reason)
+			assert.Equal(t, tt.details, changes[sparkConf].ReasonDetails)
+			assert.Equal(t, tt.tagsAction, changes[customTags].Action)
+		})
+	}
+}
+
 // When the policy cannot be read, remote-only values stay skipped as before and the failure
 // is reported once per policy, not once per field.
 func TestRemoteAdditionWhenPolicyCannotBeRead(t *testing.T) {
@@ -552,6 +718,76 @@ func TestRemoteAdditionAutoSparkVersionChangedByDeploy(t *testing.T) {
 			changes := deployplan.Changes{"spark_version": &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"}}
 			require.NoError(t, addPerFieldActions(t.Context(), adapter, policies, changes, &dresources.ClusterState{PolicyId: "p1"}, nil, nil))
 			assert.Equal(t, tt.action, changes["spark_version"].Action)
+		})
+	}
+}
+
+// The backend stores an ML version the policy supplies without "-ml" and sets use_ml_runtime
+// (https://github.com/databricks/cli/issues/9573).
+func TestUseMLRuntimeSuppliedByPolicy(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+	const fixedML = `{"spark_version": {"type": "fixed", "value": "auto:latest-ml"}}`
+	const defaultML = `{"spark_version": {"type": "unlimited", "defaultValue": "auto:latest-ml"}}`
+	for _, tt := range []struct {
+		name          string
+		planned       string
+		current       string
+		applyDefaults bool
+		sparkVersion  string
+		action        deployplan.ActionType
+		details       string
+	}{
+		{
+			name:    "fixed ML version",
+			planned: fixedML,
+			action:  deployplan.Skip,
+			details: "policy fixed key=my_policy id=p1",
+		},
+		{
+			name:          "ML default with apply_policy_default_values",
+			planned:       defaultML,
+			applyDefaults: true,
+			action:        deployplan.Skip,
+			details:       "policy default key=my_policy id=p1",
+		},
+		{
+			name:    "ML default without apply_policy_default_values",
+			planned: defaultML,
+			action:  deployplan.Update,
+		},
+		{
+			name:    "version without ML",
+			planned: `{"spark_version": {"type": "fixed", "value": "auto:latest-lts"}}`,
+			action:  deployplan.Update,
+		},
+		{
+			// The update drops the value the earlier version of the policy left.
+			name:    "ML version replaced by this deploy",
+			planned: `{"spark_version": {"type": "fixed", "value": "auto:latest-lts"}}`,
+			current: fixedML,
+			action:  deployplan.Update,
+		},
+		{
+			name:         "version declared in the config",
+			planned:      fixedML,
+			sparkVersion: "16.4.x-scala2.12",
+			action:       deployplan.Update,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			planned := func(string) (string, string, bool) { return tt.planned, tt.current, true }
+			policies := newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, map[string]string{"p1": "resources.cluster_policies.my_policy"}, allInBundle)
+			newState := &jobs.JobSettings{JobClusters: []jobs.JobCluster{{
+				JobClusterKey: "c",
+				NewCluster:    &compute.ClusterSpec{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults, SparkVersion: tt.sparkVersion},
+			}}}
+			const field = "job_clusters[job_cluster_key='c'].new_cluster.use_ml_runtime"
+			changes := deployplan.Changes{field: &deployplan.ChangeDesc{Remote: true}}
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, policies, changes, newState, nil, nil))
+			assert.Equal(t, tt.action, changes[field].Action)
+			assert.Equal(t, tt.details, changes[field].ReasonDetails)
 		})
 	}
 }

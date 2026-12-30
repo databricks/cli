@@ -115,7 +115,7 @@ func checkSameNameUploads(b *bundle.Bundle, libs map[string][]LocationToUpdate, 
 }
 
 // sameFile returns whether a and b name one file. A file that can't be read matches
-// only the same path; the upload reports the error when it opens it.
+// only the same path; deploy reports it in [CheckSources], before the cleanup.
 func sameFile(a, b string) bool {
 	if a == b {
 		return true

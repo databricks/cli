@@ -40,6 +40,8 @@ env:
 
 === Try to run the app
 
+>>> grep -q "[APP_URL]" LOG.run.txt
+
 === App should be in the running state
 
 >>> [CLI] apps get "app-[UNIQUE_NAME]" | app_status_fields
@@ -73,6 +75,8 @@ env:
 }
 
 === Try to run the app again
+
+>>> grep -q "[APP_URL]" LOG.run.txt
 
 === App should be in the running state
 

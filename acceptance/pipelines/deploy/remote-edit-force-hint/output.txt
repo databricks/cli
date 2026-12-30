@@ -1,0 +1,40 @@
+
+>>> [CLI] pipelines deploy
+Bundle "test-pipeline-remote-edit" path: /Workspace/Users/[USERNAME]/.bundle/test-pipeline-remote-edit/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-remote-edit/default/files...
+Created dashboards.my_dashboard
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+View your dashboard my_dashboard here: [DATABRICKS_URL]/dashboardsv3/[MY_DASHBOARD_ID]/published?w=[WORKSPACE_ID]
+
+=== Edit the dashboard outside the project
+
+=== The error tells the user to pass --force
+
+>>> musterr [CLI] pipelines deploy
+Error: dashboard "my_dashboard" has been modified remotely
+  at resources.dashboards.my_dashboard
+  in databricks.yml:7:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+=== pipelines deploy does not have that flag
+
+>>> musterr [CLI] pipelines deploy --force 2>&1 | head -n 1
+Error: unknown flag: --force
+
+=== bundle deploy --force gets past the check
+
+>>> [CLI] bundle deploy --force
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-remote-edit/default/files...
+Updated dashboards.my_dashboard
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged

@@ -48,7 +48,8 @@ const lastingFault = testserver.FaultBadGateway
 // The suite runs locally; on cloud only by hand (INVARIANT_CLOUD_SUITES in
 // acceptance/invariant_test.go), through a proxy that fails the requests. There a subtest gets a new
 // unique name instead of a new workspace, only the node's first step runs, the end is compared on
-// the engine state only, and what a subtest may leave behind is deleted by name (cloudSweepers).
+// the engine state only, and what a subtest may leave behind is deleted by listing the workspace
+// for its unique name (cloudSweepers).
 // After the interrupted deploy, the subtest checks the plan:
 //   - If the interrupted request was the node's create and it failed before applying, nothing
 //     exists, so the plan must create the node. Otherwise the plan must update the node, not
@@ -129,8 +130,8 @@ func runInterruptedSuite(v Variant, change configChange) {
 	if v.Cloud() {
 		// v1's plan names every node, and is known before anything is deployed.
 		v1PlanJSON := v.MustCLI("bundle", "plan", "-o", "json")
-		if ok, key := cloudSweepable(decodeInterruptedPlan(t, v1PlanJSON)); !ok {
-			t.Skipf("on cloud, %s could be left behind: its type has no entry in cloudSweepers", key)
+		if reason := cloudUnsweepable(v, decodeInterruptedPlan(t, v1PlanJSON)); reason != "" {
+			t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 		}
 	}
 	reference := newEnd(v)
@@ -197,10 +198,11 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 		t.Cleanup(func() {
 			// A failure skips the destroy below, which also removes the bundle's files and state.
 			if t.Failed() {
-				_, _, _ = v.RunCLI("bundle", "destroy", "--auto-approve")
-				v.Cleanup(false)
+				w := v.WithoutDeadline()
+				_, _, _ = w.RunCLI("bundle", "destroy", "--auto-approve")
+				w.Cleanup(false)
 			}
-			sweepCloud(v, reference, got)
+			sweepSubtest(v, referencePlan)
 		})
 	}
 	// On cloud the new bundle has a new unique name, which the step's key names as [NAME].
