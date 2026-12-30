@@ -29,7 +29,7 @@ the five functions around the steps that are not rules:
 | `AsWritten` | before the variables are resolved | the defaults outside resources; the rules that write `bundle.*` and `workspace.*`, which `${...}` references can point to; the rules that read `@raw`, and the checks and outputs that read only effects and lets |
 | `Resolved` | after the variables outside resources are resolved | the other rules on fields outside resources |
 | `NormalizeResources` | on resources each time some are added or changed, from YAML or Python | the rules on resources that read nothing outside the resource they write, other than defaults |
-| `InitializeResources` | on resources once, when they are added | the other rules on resources: those that apply settings of the bundle, such as the presets, and the defaults of resources |
+| `InitializeResources` | on resources once, when they are added | the other rules on resources: those that apply settings of the bundle, such as the presets, and the defaults of resources, after the rewrites and sets of the same field, which run on each normalization |
 | `Final` | after all resources are loaded, those of Python included | the checks of resolved values (nothing reads a check, so its error ends the run after everything it does not depend on), the outputs that read resources, and the rules marked `//spec:final` |
 
 A rule runs in the earliest stage its kind allows that comes after the stages of the rules that

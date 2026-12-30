@@ -344,6 +344,21 @@ func TestDefaultOnAResourceStartsInInitialize(t *testing.T) {
 	}, stageOf(string(src)))
 }
 
+// A rewrite of a resource field that has a default runs before the default, in NormalizeResources,
+// as on every normalization: it sees the field as the configuration or Python writes it.
+func TestRewriteOfAResourceFieldRunsBeforeItsDefault(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "r.go",
+		writer("defaultVolumeComment", "resources.volumes.*.comment", "string", `return "x"`)+
+			writer("rewriteVolumeComment", "resources.volumes.*.comment", "string", "return comment", "comment string, // resources.volumes.*.comment"))
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"defaultVolumeComment": "InitializeResources",
+		"rewriteVolumeComment": "NormalizeResources",
+	}, stageOf(string(src)))
+}
+
 // A function a rule names is a let if it returns no error: it is computed once, before the rule.
 // A comment on the parameter reads the field, not the function.
 func TestFunctionNamedByAParameterIsALet(t *testing.T) {

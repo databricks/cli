@@ -158,6 +158,14 @@ func generate(dir string) ([]byte, error) {
 			}
 			pending = append(pending, added...)
 		}
+		for _, d := range gr.nodes {
+			for _, n := range gr.nodes {
+				if n != d && beforeResourceDefault(n, d) {
+					delete(n.deps, d.id)
+					d.deps[n.id] = true
+				}
+			}
+		}
 		gr.orderNested()
 		gr.declareEffects()
 	}

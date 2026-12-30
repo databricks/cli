@@ -168,12 +168,23 @@ func (g *generator) bounds(n *node, in []input) (floor, ceil int, err error) {
 	return 0, 0, r.errorf("no stage for a %s", r.kind)
 }
 
+// beforeResourceDefault reports whether n, a rewrite or a set of a field of a resource, runs before
+// w, the default of that field: the default applies once the resource is added, after what
+// normalizes the field each time resources are added or changed.
+func beforeResourceDefault(n, w *node) bool {
+	return w.rule.kind == kindDefault && !w.rule.final && underResources(w.target.path) &&
+		writes(n) && n.rule.kind != kindDefault && n.target.path == w.target.path
+}
+
 // writersOf are the nodes whose writes a read of in waits for, as order does within a stage.
 func writersOf(all *group, n *node, in input) []*node {
 	var out []*node
 	for _, id := range slices.Sorted(maps.Keys(all.nodes)) {
 		w := all.nodes[id]
 		if w == n {
+			continue
+		}
+		if beforeResourceDefault(n, w) {
 			continue
 		}
 		switch {
