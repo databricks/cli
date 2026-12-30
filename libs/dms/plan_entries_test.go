@@ -138,3 +138,36 @@ func TestRecordPlanEntriesSendsAtMostAHundredEntriesPerCallAndStopsAtAFailedCall
 		})
 	}
 }
+
+func TestRecordPlanEntriesSendsTheNextBatchAfterARetryOfAStoredOne(t *testing.T) {
+	var resources []ResourceChanges
+	for i := range maxPlanEntriesPerBatch + 1 {
+		resources = append(resources, ResourceChanges{Key: fmt.Sprintf("jobs.job_%d", i), Changes: []FieldChange{changeOfSize("name", FieldChangeUpdate, 1)}})
+	}
+	server := testserver.New(t)
+	var sizes []int
+	server.Handle("POST", "/api/2.0/bundle/"+testVersionName+"/plan-entries:batchCreate", func(req testserver.Request) any {
+		var batch batchCreatePlanEntriesRequest
+		require.NoError(t, json.Unmarshal(req.Body, &batch))
+		sizes = append(sizes, len(batch.Requests))
+		jsonError := func(status int, code, message string) testserver.Response {
+			return testserver.Response{
+				StatusCode: status,
+				Headers:    map[string][]string{"Content-Type": {"application/json"}},
+				Body:       map[string]string{"error_code": code, "message": message},
+			}
+		}
+		switch len(sizes) {
+		case 1:
+			// The service stored the first batch, but the client gets a 503 and the SDK retries it.
+			return jsonError(http.StatusServiceUnavailable, "TEMPORARILY_UNAVAILABLE", "the response was lost")
+		case 2:
+			return jsonError(http.StatusConflict, "ALREADY_EXISTS", "requests[0]: the plan entry already exists")
+		}
+		return map[string]any{}
+	})
+
+	err := RecordPlanEntries(t.Context(), enrollmentsClient(t, server), testVersionName, resources)
+	require.NoError(t, err)
+	assert.Equal(t, []int{maxPlanEntriesPerBatch, maxPlanEntriesPerBatch, 1}, sizes)
+}

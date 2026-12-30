@@ -18,8 +18,9 @@ trace update_file.py databricks.yml "catalog_name: main
     renamed"
 trace update_file.py databricks.yml "name: scope" "name: renamed_scope"
 trace $CLI bundle plan
-trace $CLI bundle deploy --auto-approve
+trace $CLI bundle deploy --auto-approve --log-level debug --log-file LOG.deploy-2
 trace print_requests.py --dms //plan-entries
+trace grep -o 'Recorded the planned changes in [^ ]*' LOG.deploy-2
 
 title "A field changed only in the workspace is not recorded, and a resource with nothing else changed gets no entry"
 job_id=$(read_id.py foo)
@@ -27,5 +28,6 @@ trace $CLI jobs update --json "{\"job_id\": $job_id, \"new_settings\": {\"descri
 trace $CLI schemas update main.renamed_schema_2 --comment "edited in the workspace" > LOG.schema-update
 trace update_file.py databricks.yml "timeout_seconds: 120" "timeout_seconds: 180"
 trace $CLI bundle plan
-trace $CLI bundle deploy
+trace $CLI bundle deploy --log-level debug --log-file LOG.deploy-3
 trace print_requests.py --dms //plan-entries
+trace grep -o 'Recorded the planned changes in [^ ]*' LOG.deploy-3

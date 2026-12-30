@@ -3,11 +3,14 @@ package dms
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	databricksclient "github.com/databricks/databricks-sdk-go/client"
 )
 
@@ -73,6 +76,11 @@ const (
 // version versionName. Changes that would take an entry or the version past the service's limits
 // are left out and counted in the entry's omitted_change_count. The first failed call is
 // returned, and nothing after it is sent.
+//
+// A call answered with ALREADY_EXISTS repeats one the service stored but whose response was lost,
+// such as the SDK's retry after a 503, so the next batch is still sent: only this deploy writes
+// to its in-progress version, each resource is sent once, and the service stores a batch whole
+// or not at all.
 func RecordPlanEntries(ctx context.Context, w *databricks.WorkspaceClient, versionName string, resources []ResourceChanges) error {
 	requests := fitPlanEntries(versionName, resources)
 	if len(requests) == 0 {
@@ -85,10 +93,14 @@ func RecordPlanEntries(ctx context.Context, w *databricks.WorkspaceClient, versi
 	path := "/api/2.0/bundle/" + versionName + "/plan-entries:batchCreate"
 	for batch := range slices.Chunk(requests, maxPlanEntriesPerBatch) {
 		req := batchCreatePlanEntriesRequest{Parent: versionName, Requests: batch}
-		if err := client.Do(ctx, http.MethodPost, path, auth.WorkspaceIDHeaders(client.Config), nil, req, nil); err != nil {
+		err := client.Do(ctx, http.MethodPost, path, auth.WorkspaceIDHeaders(client.Config), nil, req, nil)
+		if errors.Is(err, apierr.ErrAlreadyExists) {
+			log.Debugf(ctx, "The service already stored this batch of planned changes: %s", err)
+		} else if err != nil {
 			return err
 		}
 	}
+	log.Debugf(ctx, "Recorded the planned changes in %s", versionName)
 	return nil
 }
 
