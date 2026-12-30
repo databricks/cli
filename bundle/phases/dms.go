@@ -133,10 +133,13 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 	deploymentID := db.StateDB.DeploymentID
 	created := deploymentID == ""
 	if created {
-		deploymentID, err = createDeployment(ctx, b, metadata)
+		var recovered bool
+		deploymentID, recovered, err = createDeployment(ctx, b, metadata)
 		if err != nil {
 			return err
 		}
+		// A recovered deployment can be an earlier run's, with sibling targets this run never read.
+		created = !recovered
 		db.StateDB.DeploymentID = deploymentID
 	} else if mask := metadata.StaleFields(current); mask != "" {
 		_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Deployment, error) {
@@ -269,8 +272,8 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 // createDeployment registers the deployment under the bundle's state path and returns its id,
 // which is the workspace node the server makes there. A create whose response was lost may still
 // have created it, so a failed create looks the deployment up, and repeats the create while the
-// lookup finds none and the error was transient.
-func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
+// lookup finds none and the error was transient. recovered is true when the lookup found it.
+func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, bool, error) {
 	dep := metadata.Deployment()
 	dep.InitialParentPath = dms.CleanPath(b.Config.Workspace.StatePath)
 	// When deployment history is not authoritative, a failed create only turns history off for this
@@ -280,10 +283,12 @@ func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metada
 	if !b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
 		pause = dms.BestEffortRetryPause
 	}
+	recovered := false
 	deploymentID, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(context.Context) (string, error) {
 		created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
 		if err != nil {
 			if deploymentID := recoverCreatedDeployment(ctx, b, err, pause); deploymentID != "" {
+				recovered = true
 				return deploymentID, nil
 			}
 			return "", err
@@ -291,9 +296,9 @@ func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metada
 		return dms.DeploymentIDFromName(created.Name)
 	})
 	if err != nil {
-		return "", fmt.Errorf("failed to create deployment: %w", err)
+		return "", false, fmt.Errorf("failed to create deployment: %w", err)
 	}
-	return deploymentID, nil
+	return deploymentID, recovered, nil
 }
 
 // createHistoryVersion claims versionID under the deployment with the given staged operations.

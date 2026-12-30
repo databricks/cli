@@ -32,9 +32,7 @@ type SiblingLookup struct {
 }
 
 // siblingTargetsBody is the deployment as far as sibling targets go: the field is not in the
-// SDK yet, so it is read and written on its own.
-//
-// TODO: switch to the SDK's generated fields once the SDK has them.
+// SDK yet, so it is read and written on its own until the SDK's generated fields have it.
 type siblingTargetsBody struct {
 	SiblingTargets []SiblingTarget `json:"sibling_targets"`
 }

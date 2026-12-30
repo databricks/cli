@@ -311,7 +311,7 @@ func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, sta
 				return nil, budgetError(createCtx, fmt.Errorf("failed to create deployment: %w", err))
 			}
 		}
-		deploymentID, err = createDeployment(createCtx, b, deploymentMetadataForBind(b))
+		deploymentID, _, err = createDeployment(createCtx, b, deploymentMetadataForBind(b))
 		if err != nil {
 			return nil, budgetError(createCtx, err)
 		}

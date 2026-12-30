@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"maps"
-	"net/url"
 	"path"
 	"slices"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
@@ -76,14 +76,15 @@ func lookUpSiblingTargets(ctx context.Context, w *databricks.WorkspaceClient, si
 // sameWorkspaceSiblings returns the targets other than current that deploy to its workspace, by
 // name, at most MaxSiblingTargets of them. Targets elsewhere are left out before the cap, so the
 // cap bounds both the lookups and the list stored. With the same host and workspace ID, a
-// different profile can still point at a different workspace, so it is left out too rather than
-// linked to the wrong place.
+// different profile or Azure workspace resource ID can still point at a different workspace, so it
+// is left out too rather than linked to the wrong place.
 func sameWorkspaceSiblings(loaded *config.LoadedTargets, current string) []targetLocation {
 	own := newTargetLocation(loaded, current)
 	var siblings []targetLocation
 	for _, name := range slices.Sorted(maps.Keys(loaded.Targets)) {
 		loc := newTargetLocation(loaded, name)
-		if name != current && hostname(loc.host) == hostname(own.host) && loc.workspaceID == own.workspaceID && loc.profile == own.profile {
+		if name != current && canonicalHost(loc.host) == canonicalHost(own.host) && loc.workspaceID == own.workspaceID &&
+			strings.EqualFold(loc.azureResourceID, own.azureResourceID) && loc.profile == own.profile {
 			siblings = append(siblings, loc)
 		}
 	}
@@ -119,6 +120,9 @@ type targetLocation struct {
 	bundleName  string
 	rootPath    string
 	statePath   string
+
+	// azureResourceID can pick the target's workspace on its own, with no host.
+	azureResourceID string
 }
 
 func newTargetLocation(loaded *config.LoadedTargets, name string) targetLocation {
@@ -129,9 +133,12 @@ func newTargetLocation(loaded *config.LoadedTargets, name string) targetLocation
 		bundleName: loaded.BundleName,
 		rootPath:   loaded.Workspace.RootPath,
 		statePath:  loaded.Workspace.StatePath,
+
+		azureResourceID: loaded.Workspace.AzureResourceID,
 	}
 	loc.host, loc.workspaceID = config.TargetHostAndWorkspaceID(&loaded.Workspace, t)
 	if t != nil && t.Workspace != nil {
+		loc.azureResourceID = cmp.Or(t.Workspace.AzureResourceID, loc.azureResourceID)
 		loc.profile = cmp.Or(t.Workspace.Profile, loc.profile)
 		loc.rootPath = cmp.Or(t.Workspace.RootPath, loc.rootPath)
 		loc.statePath = cmp.Or(t.Workspace.StatePath, loc.statePath)
@@ -142,20 +149,13 @@ func newTargetLocation(loaded *config.LoadedTargets, name string) targetLocation
 	return loc
 }
 
-// hostname returns the lowercase hostname of a configured host, which may leave out the scheme,
-// or "" if there is none.
-func hostname(host string) string {
+// canonicalHost returns a configured host, which may leave out the scheme, in the form profile
+// matching compares it, lowercased, or "" if there is none.
+func canonicalHost(host string) string {
 	if host == "" {
 		return ""
 	}
-	if !strings.Contains(host, "://") {
-		host = "https://" + host
-	}
-	u, err := url.Parse(host)
-	if err != nil {
-		return ""
-	}
-	return strings.ToLower(u.Hostname())
+	return strings.ToLower(profile.CanonicalHost(host))
 }
 
 // siblingStatePath returns the state path the target at loc deploys to, with the defaults and
@@ -165,7 +165,8 @@ func hostname(host string) string {
 // path and the current user are substituted.
 // The current user is the one deploying now, which is who deploys the target only if its
 // deployer is the same. ok is false if a reference is left, such as a variable, whose value is
-// only known when the target itself is deployed.
+// only known when the target itself is deployed. An explicit state path that does not refer to the
+// root path is resolved even when the root path cannot be.
 func siblingStatePath(loc targetLocation, user *config.User) (string, bool) {
 	var userValue dyn.Value
 	if user != nil && user.User != nil {
@@ -182,17 +183,23 @@ func siblingStatePath(loc targetLocation, user *config.User) (string, bool) {
 	}
 
 	rootPath := cmp.Or(loc.rootPath, "~/.bundle/${bundle.name}/${bundle.target}")
+	rootOK := true
 	if after, found := strings.CutPrefix(rootPath, "~/"); found {
 		if user == nil || user.User == nil || user.UserName == "" {
-			return rootPath, false
+			rootOK = false
+		} else {
+			rootPath = path.Join("/Workspace/Users", user.UserName, after)
 		}
-		rootPath = path.Join("/Workspace/Users", user.UserName, after)
 	}
-	rootPath, ok := resolveSiblingPath(siblingWorkspacePath(rootPath), values, userValue)
-	if !ok {
+	if rootOK {
+		rootPath, rootOK = resolveSiblingPath(siblingWorkspacePath(rootPath), values, userValue)
+	}
+	// An explicit state path needs the root path only if it refers to it, which then stays unresolved.
+	if rootOK {
+		values["workspace.root_path"] = rootPath
+	} else if loc.statePath == "" {
 		return rootPath, false
 	}
-	values["workspace.root_path"] = rootPath
 	statePath := cmp.Or(loc.statePath, path.Join(rootPath, "state"))
 	return resolveSiblingPath(siblingWorkspacePath(statePath), values, userValue)
 }
@@ -239,20 +246,27 @@ func recordSiblingTargets(ctx context.Context, b *bundle.Bundle, deploymentID st
 	// A target that shares this deployment's state path is this deployment, not a sibling.
 	lookups = slices.DeleteFunc(lookups, func(l dms.SiblingLookup) bool { return l.Target.DeploymentID == deploymentID })
 
+	// A deployment created by this deploy has no sibling targets yet.
+	read := created || b.DeploymentBundle.SiblingTargetsRead
+	targets, write := siblingTargetsToStore(b.DeploymentBundle.StoredSiblingTargets, read, lookups)
+	if !write {
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, siblingTargetsTimeout)
 	defer cancel()
 	w := b.WorkspaceClient(ctx)
-	// A deployment created by this deploy has no sibling targets yet. If reading the existing list
-	// at startup failed, leave it untouched rather than risk dropping targets that could not be read.
-	stored := b.DeploymentBundle.StoredSiblingTargets
-	if !created && !b.DeploymentBundle.SiblingTargetsRead {
-		return
-	}
-	targets := dms.MergeSiblingTargets(stored, lookups)
-	if slices.Equal(targets, stored) {
-		return
-	}
 	if err := dms.UpdateSiblingTargets(ctx, w, deploymentID, targets); err != nil {
 		log.Debugf(ctx, "Could not record sibling targets: %s", err)
 	}
+}
+
+// siblingTargetsToStore returns the sibling targets to store and whether they differ from the
+// stored ones. If reading the stored list at startup failed, read is false and the list is left
+// untouched rather than risk dropping targets that could not be read.
+func siblingTargetsToStore(stored []dms.SiblingTarget, read bool, lookups []dms.SiblingLookup) ([]dms.SiblingTarget, bool) {
+	if !read {
+		return nil, false
+	}
+	targets := dms.MergeSiblingTargets(stored, lookups)
+	return targets, !slices.Equal(targets, stored)
 }

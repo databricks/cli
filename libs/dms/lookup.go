@@ -63,9 +63,8 @@ func FetchDeploymentWithSiblingTargets(ctx context.Context, w *databricks.Worksp
 }
 
 // fetchDeployment is the one read of the deployment record. It is a raw GET rather than the SDK's
-// GetDeployment because the SDK's Deployment does not carry sibling_targets yet.
-//
-// TODO: switch to the SDK's GetDeployment once its Deployment has sibling_targets.
+// GetDeployment because the SDK's Deployment does not carry sibling_targets yet; once it does,
+// this can call GetDeployment.
 func fetchDeployment(ctx context.Context, w *databricks.WorkspaceClient, statePath string, pause time.Duration) (string, *bundledeployments.Deployment, []SiblingTarget, bool, error) {
 	deploymentID, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (string, error) {
 		return GetDeploymentIDAtStatePath(ctx, w, statePath)
