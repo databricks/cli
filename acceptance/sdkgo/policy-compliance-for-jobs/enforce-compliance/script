@@ -1,0 +1,32 @@
+# job-a's git source names gitHub, which the classic enum lists. job-b's names github, which
+# the enum doesn't list and the API reference allows, since it calls git_provider case
+# insensitive.
+create_policy_jobs gitHub github
+add_repl "$POLICY_ID" POLICY_ID
+
+title "preview the changes, with flags, for a git provider that the classic enum lists"
+trace $CLI policy-compliance-for-jobs enforce-compliance $JOB_A --validate-only
+
+title "the job still doesn't comply"
+trace $CLI policy-compliance-for-jobs get-compliance $JOB_A | gron.py | grep is_compliant
+
+title "enforce, with --json"
+trace $CLI policy-compliance-for-jobs enforce-compliance --json '{"job_id": '$JOB_A'}'
+
+title "the job complies"
+trace $CLI policy-compliance-for-jobs get-compliance $JOB_A | gron.py | grep is_compliant
+
+title "a job that complies has no changes, for a git provider that the classic enum doesn't list"
+trace $CLI policy-compliance-for-jobs enforce-compliance $JOB_B
+
+title "an unknown field in --json warns"
+trace $CLI policy-compliance-for-jobs enforce-compliance --json '{"job_id": '$JOB_B', "validate_only": true, "not_a_field": true}'
+
+title "a job that doesn't exist"
+trace musterr $CLI policy-compliance-for-jobs enforce-compliance 1
+
+title "a job ID that isn't an integer"
+trace musterr $CLI policy-compliance-for-jobs enforce-compliance abc
+
+title "Recorded requests"
+trace print_requests.py //policies/jobs/enforce-compliance

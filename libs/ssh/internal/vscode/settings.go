@@ -436,3 +436,49 @@ func GetManualInstructions(ide, connectionName string) string {
 		"To ensure the remote connection works as expected, manually add these settings to your %s settings.json:\n%s",
 		getIDE(ide).Name, settingsMessage(connectionName, missing))
 }
+
+// RemoveConnectionSettings removes the per-host settings CheckAndUpdateSettings adds for
+// connectionName from the settings of every IDE that has them. A connection name that is never
+// used again, such as an ended `air ssh` session's, would otherwise leave them behind for good.
+// Best effort: a settings file that can't be read or written is logged and left as it is.
+func RemoveConnectionSettings(ctx context.Context, connectionName string) {
+	for _, ide := range []string{VSCodeOption, CursorOption} {
+		path, err := getDefaultSettingsPath(ctx, ide)
+		if err != nil {
+			continue
+		}
+		v, err := loadSettings(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			log.Debugf(ctx, "Failed to read %s to remove the settings of %s: %v", filepath.ToSlash(path), connectionName, err)
+			continue
+		}
+		var ops []patchOp
+		for _, key := range []string{serverPickPortsKey, remotePlatformKey} {
+			if v.Find(jsonPtr(key, connectionName)) == nil {
+				continue
+			}
+			// A key whose only host is this one goes entirely, rather than staying as {}.
+			if obj, ok := v.Find(jsonPtr(key)).Value.(*hujson.Object); ok && len(obj.Members) == 1 {
+				ops = append(ops, patchOp{Op: "remove", Path: jsonPtr(key)})
+			} else {
+				ops = append(ops, patchOp{Op: "remove", Path: jsonPtr(key, connectionName)})
+			}
+		}
+		if len(ops) == 0 {
+			continue
+		}
+		patch, err := json.Marshal(ops)
+		if err == nil {
+			err = v.Patch(patch)
+		}
+		if err == nil {
+			err = saveSettings(path, &v)
+		}
+		if err != nil {
+			log.Debugf(ctx, "Failed to remove the settings of %s from %s: %v", connectionName, filepath.ToSlash(path), err)
+		}
+	}
+}

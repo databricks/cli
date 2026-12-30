@@ -12,7 +12,7 @@ Created pipelines.my_pipeline
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //pipelines
+>>> print_requests.py //pipelines | jq '{path, development: .body.development}'
 {
   "path": "/api/2.0/pipelines",
   "development": true
@@ -45,7 +45,7 @@ Created pipelines.my_pipeline
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> update_file.py databricks.yml switch_to_dev: {} switch_to_dev: {mode: development}
+>>> update_file.py databricks.yml "switch_to_dev: {}" "switch_to_dev: {mode: development}"
 
 >>> [CLI] bundle run my_pipeline -t switch_to_dev
 Update URL: [DATABRICKS_URL]/pipelines/[UUID][2]/updates/[UUID][3]
@@ -70,7 +70,7 @@ Created pipelines.my_pipeline
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> update_file.py databricks.yml switch_from_dev: {mode: development} switch_from_dev: {}
+>>> update_file.py databricks.yml "switch_from_dev: {mode: development}" "switch_from_dev: {}"
 
 >>> [CLI] bundle run my_pipeline -t switch_from_dev
 Update URL: [DATABRICKS_URL]/pipelines/[UUID][4]/updates/[UUID][5]
@@ -93,9 +93,9 @@ Created pipelines.my_pipeline
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> DATABRICKS_BUNDLE_TARGET=ui_toggle edit_resource.py pipelines [MY_PIPELINE_ID]
+>>> DATABRICKS_BUNDLE_TARGET=ui_toggle edit_resource.py pipelines "[MY_PIPELINE_ID]" <<EOT
 
->>> DATABRICKS_BUNDLE_TARGET=ui_toggle [CLI] pipelines get [MY_PIPELINE_ID]
+>>> DATABRICKS_BUNDLE_TARGET=ui_toggle [CLI] pipelines get "[MY_PIPELINE_ID]" | jq '.spec.development'
 false
 
 >>> [CLI] bundle run my_pipeline -t ui_toggle

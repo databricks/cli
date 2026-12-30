@@ -1,4 +1,2 @@
-
->>> musterr [CLI] bundle validate -o json -t development
 Error: file test1.py not found
 

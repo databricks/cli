@@ -1,9 +1,10 @@
 # Dashboards missing display_name / warehouse_id must be reported even when the
 # resource key contains characters that are path syntax ("[", ","). The required-field
 # check looks the dashboard up by path, so a key that does not survive being turned
-# into a path string would silently drop these errors.
+# into a path string would silently drop these errors. A key containing "[" is
+# rejected before that check runs, so the bracket target reports the key instead.
 #
 # Each key is in its own target: with both in one config the errors are reported in
 # a nondeterministic order.
-musterr trace $CLI bundle validate -t bracket
-musterr trace $CLI bundle validate -t comma
+trace musterr $CLI bundle validate -t bracket
+trace musterr $CLI bundle validate -t comma

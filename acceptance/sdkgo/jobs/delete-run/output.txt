@@ -1,0 +1,71 @@
+
+=== without the argument, the name prompt lists the jobs but can't ask outside a terminal
+
+>>> musterr [CLI] jobs delete-run
+Error: expected to have ID of the run to delete
+
+=== delete a run, with its ID as the argument
+
+>>> [CLI] jobs delete-run [FIRST_RUN_ID]
+
+=== the run is gone
+
+>>> musterr [CLI] jobs get-run [FIRST_RUN_ID]
+Error: Not Found
+
+=== --json with a quoted integer
+
+>>> [CLI] jobs delete-run --json '{"run_id": "'[SECOND_RUN_ID]'"}'
+
+=== an unknown field in --json warns
+
+>>> [CLI] jobs delete-run --json '{"run_id": '[THIRD_RUN_ID]', "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:34
+
+
+=== a run that doesn't exist
+
+>>> musterr [CLI] jobs delete-run 1
+Error: Not Found
+
+=== a run ID that isn't an integer
+
+>>> musterr [CLI] jobs delete-run abc
+Error: invalid RUN_ID: abc
+
+=== Recorded requests
+
+>>> print_requests.py --get //jobs/list //jobs/runs/delete
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/delete",
+  "body": {
+    "run_id": [FIRST_RUN_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/delete",
+  "body": {
+    "run_id": [SECOND_RUN_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/delete",
+  "body": {
+    "run_id": [THIRD_RUN_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/delete",
+  "body": {
+    "run_id": 1
+  }
+}

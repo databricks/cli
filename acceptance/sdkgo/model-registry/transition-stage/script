@@ -1,0 +1,13 @@
+create_version
+$CLI model-registry create-model-version forecast dbfs:/runs/second > LOG.v2
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry transition-stage forecast 1 Production false
+trace $CLI model-registry transition-stage forecast 2 Production true --comment "Promote"
+trace musterr $CLI model-registry transition-stage forecast 2 Invalid false
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
+
+trace $CLI model-registry get-model-version forecast 1 | jq '.model_version.current_stage'
+rm -f "$OUT_REQUESTS"

@@ -1,12 +1,12 @@
 
 === no run key specified
 
->>> [CLI] bundle open
+>>> musterr [CLI] bundle open
 Error: expected a KEY of the resource to open
 
 === not deployed yet
 
->>> [CLI] bundle open foo
+>>> musterr [CLI] bundle open foo
 Error: resource does not have a URL associated with it (has it been deployed?)
 
 >>> [CLI] bundle deploy

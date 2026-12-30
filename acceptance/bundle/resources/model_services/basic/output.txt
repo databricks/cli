@@ -1,7 +1,7 @@
 
 === Initial summary before deploy
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq .resources.model_services.ms1
 {
   "comment": "COMMENT1",
   "model_service_id": "myservice",
@@ -36,7 +36,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Summary should show the id and the Catalog Explorer url
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq ".resources.model_services.ms1 | {id, url}"
 {
   "id": "main.myschema.myservice",
   "url": "[DATABRICKS_URL]/explore/data/model-services/main/myschema/myservice?w=[WORKSPACE_ID]"
@@ -44,7 +44,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Verify deployment
 
->>> [CLI] ai-gateway get-model-service model-services/main.myschema.myservice
+>>> [CLI] ai-gateway get-model-service model-services/main.myschema.myservice | jq '{name, comment}'
 {
   "name": "model-services/main.myschema.myservice",
   "comment": "COMMENT1"
@@ -72,7 +72,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] ai-gateway get-model-service model-services/main.myschema.myservice
+>>> [CLI] ai-gateway get-model-service model-services/main.myschema.myservice | jq .comment
 "COMMENT2"
 
 === Change an immutable field (should plan a recreate)

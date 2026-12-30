@@ -10,7 +10,7 @@ Created pipelines.bar
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan "$@" -o json | jq 'del(.plan)'
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -21,10 +21,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan "$@"
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/resources.deployment.json
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/resources.deployment.json" | jq '{object_type}'
 {
   "object_type": "BUNDLE_DEPLOYMENT"
 }
@@ -36,26 +36,26 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 {"method": "GET", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"}
 {"method": "GET", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"}
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 []
 
 === The deployed resources carry no version stamp
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get "[JOB_ID]" | jq '.settings.deployment' | deployment_stamp_fields
 {
   "deployment_id": "[DEPLOYMENT_ID]"
 }
 
->>> [CLI] pipelines get [PIPELINE_ID]
+>>> [CLI] pipelines get "[PIPELINE_ID]" | jq '.spec.deployment' | deployment_stamp_fields
 {
   "deployment_id": "[DEPLOYMENT_ID]"
 }
 
 === The next resource update also succeeds while history version creation fails
 
->>> update_file.py databricks.yml name: foo name: renamed
+>>> update_file.py databricks.yml 'name: foo' 'name: renamed'
 
->>> update_file.py databricks.yml name: bar name: bar-renamed
+>>> update_file.py databricks.yml 'name: bar' 'name: bar-renamed'
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
@@ -73,17 +73,17 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 === The updated resources still carry no version stamp
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get "[JOB_ID]" | jq '.settings.deployment' | deployment_stamp_fields
 {
   "deployment_id": "[DEPLOYMENT_ID]"
 }
 
->>> [CLI] pipelines get [PIPELINE_ID]
+>>> [CLI] pipelines get "[PIPELINE_ID]" | jq '.spec.deployment' | deployment_stamp_fields
 {
   "deployment_id": "[DEPLOYMENT_ID]"
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan "$@" -o json | jq 'del(.plan)'
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -94,16 +94,16 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan "$@"
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === A deploy from a saved plan also leaves no version stamp
 
->>> update_file.py databricks.yml name: renamed name: saved
+>>> update_file.py databricks.yml 'name: renamed' 'name: saved'
 
->>> update_file.py databricks.yml name: bar-renamed name: bar-saved
+>>> update_file.py databricks.yml 'name: bar-renamed' 'name: bar-saved'
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > .databricks/plan.json
 
 >>> [CLI] bundle deploy --plan .databricks/plan.json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
@@ -113,21 +113,21 @@ Updated pipelines.bar
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get "[JOB_ID]" | jq '.settings.deployment' | deployment_stamp_fields
 {
   "deployment_id": "[DEPLOYMENT_ID]"
 }
 
->>> [CLI] pipelines get [PIPELINE_ID]
+>>> [CLI] pipelines get "[PIPELINE_ID]" | jq '.spec.deployment' | deployment_stamp_fields
 {
   "deployment_id": "[DEPLOYMENT_ID]"
 }
 
 === Without a version, a job create whose response is lost is not recovered
 
->>> update_file.py databricks.yml #ADD_BAZ# 
+>>> update_file.py databricks.yml '#ADD_BAZ#' ''
 
->>> fault.py --after-handler POST /api/2.2/jobs/create 504 0 1 DEADLINE_EXCEEDED
+>>> fault.py --after-handler "POST /api/2.2/jobs/create" 504 0 1 DEADLINE_EXCEEDED
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
@@ -140,6 +140,7 @@ API error_code: DEADLINE_EXCEEDED
 API message: Fault injected by test.
 
 Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 failed
 
->>> [CLI] jobs list --name baz -o json
+>>> [CLI] jobs list --name baz -o json | jq length
 1

@@ -6,14 +6,15 @@ Created clusters.test_cluster
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Create a plan while cluster is running: should show resize
+=== Create a plan while cluster is running: deploy should resize
 
->>> jq -r .plan["resources.clusters.test_cluster"].action plan.json
-resize
+>>> jq -r '.plan["resources.clusters.test_cluster"] | .action, .remote_state.state' plan.json
+update
+RUNNING
 
 === Terminate the cluster before applying the saved plan
 
->>> [CLI] clusters get [CLUSTER_ID]
+>>> [CLI] clusters get "[CLUSTER_ID]" | jq '{cluster_name,num_workers,state}'
 {
   "cluster_name": "test-cluster-[UNIQUE_NAME]",
   "num_workers": 2,
@@ -24,7 +25,7 @@ resize
 
 >>> [CLI] bundle deploy --plan plan.json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
-Resized clusters.test_cluster
+Updated clusters.test_cluster
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
@@ -52,7 +53,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Cluster should have new num_workers
 
->>> [CLI] clusters get [CLUSTER_ID]
+>>> [CLI] clusters get "[CLUSTER_ID]" | jq '{cluster_name,num_workers}'
 {
   "cluster_name": "test-cluster-[UNIQUE_NAME]",
   "num_workers": 3

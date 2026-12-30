@@ -1,0 +1,4 @@
+# installation_fields projects a consumer's installation to the fields the tests assert on.
+installation_fields() {
+    jq '.installation | {listing_id, status}'
+}

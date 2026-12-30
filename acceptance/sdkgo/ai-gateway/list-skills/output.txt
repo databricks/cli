@@ -1,0 +1,84 @@
+
+>>> [CLI] ai-gateway list-skills schemas/main.default --page-size 1 -o json
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "effective_owner": "[USERNAME]",
+    "metastore_id": "[UUID]",
+    "name": "skills/main.default.analysis",
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "comment": "Monthly reports",
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "effective_owner": "[USERNAME]",
+    "metastore_id": "[UUID]",
+    "name": "skills/main.default.reports",
+    "updated_by": "[USERNAME]"
+  }
+]
+
+=== The parent must identify one schema
+
+>>> musterr [CLI] ai-gateway list-skills schemas/main
+Error: Expected parent in the form schemas/{catalog}.{schema}
+
+>>> musterr [CLI] ai-gateway list-skills schemas/main.
+Error: Expected parent in the form schemas/{catalog}.{schema}
+
+>>> musterr [CLI] ai-gateway list-skills schemas/.default
+Error: Expected parent in the form schemas/{catalog}.{schema}
+
+>>> musterr [CLI] ai-gateway list-skills schemas/main.default.extra
+Error: Expected parent in the form schemas/{catalog}.{schema}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/skills
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "page_size": "1",
+    "parent": "schemas/main.default"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "parent": "schemas/main.default"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main."
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/.default"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default.extra"
+  }
+}

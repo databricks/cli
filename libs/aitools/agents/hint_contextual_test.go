@@ -10,11 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// withContextualSkills turns the skills preview, hints and the contextual
-// switch on, with the catalog read from dir.
+// withContextualSkills enables contextual skill hints using the catalog in dir.
 func withContextualSkills(ctx context.Context, dir string) context.Context {
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	return env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
 }
@@ -26,7 +24,6 @@ func TestMaybeHint_SkillsHintsKeepProbesExempt(t *testing.T) {
 			for _, path := range []string{"current-user me", "auth profiles"} {
 				t.Run(path, func(t *testing.T) {
 					ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
-					ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 					ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
 					require.Equal(t, wantNativeHint, claudeNativeHintLine(ctx))
 					runHint(ctx, commandAt(path), noPluginRecorded)
@@ -43,7 +40,7 @@ func TestMaybeHint_SkillsHintsKeepClaudePerCommandFallback(t *testing.T) {
 		t.Run("hints="+hints, func(t *testing.T) {
 			setClaudeAgent(t)
 			ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
 			ctx = env.Set(ctx, claudeSessionEnv, "")
 			for range 2 {

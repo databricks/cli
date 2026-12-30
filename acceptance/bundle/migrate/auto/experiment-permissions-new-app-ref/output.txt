@@ -1,0 +1,59 @@
+
+=== Replay a prior terraform deployment of an experiment with permissions
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+=== Add a new app and an experiment permission that references its service principal
+
+=== Summary migrates the terraform state in memory and plans it
+
+>>> [CLI] bundle summary
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Apps:
+    reference_app:
+      Name: [REFERENCE_APP_ID]
+      URL:  (not deployed)
+  Experiments:
+    foo:
+      Name: /Users/[USERNAME]/test-experiment-[UNIQUE_NAME]
+      URL:  [DATABRICKS_URL]/ml/experiments/[FOO_ID]?w=[WORKSPACE_ID]
+
+=== Deploy migrates to direct, creates the app and adds its service principal to the experiment permissions
+
+>>> [CLI] bundle deploy
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Migrated 2 resources to direct deployment engine.
+Created apps.reference_app
+Updated experiments.foo.permissions
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //api/2.0/permissions/experiments | gron.py | grep access_control_list
+json.body.access_control_list[0].permission_level = "CAN_MANAGE";
+json.body.access_control_list[0].service_principal_name = "[UUID]";
+json.body.access_control_list[1].permission_level = "CAN_MANAGE";
+json.body.access_control_list[1].user_name = "[USERNAME]";
+json.body.access_control_list[2].group_name = "users";
+json.body.access_control_list[2].permission_level = "CAN_READ";
+
+=== Redeploy is a no-op
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.reference_app
+  delete resources.experiments.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 2 deleted

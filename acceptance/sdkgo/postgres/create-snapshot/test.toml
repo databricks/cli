@@ -1,0 +1,14 @@
+# The --no-wait case needs an operation that is still running on the first poll.
+[[Server]]
+Pattern = "POST /api/2.0/postgres/projects/proj-nowait/snapshots"
+Response.Body = '{"name": "projects/proj-nowait/operations/op-1", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/projects/proj-nowait/operations/op-1"
+Response.Body = '''
+{
+  "name": "projects/proj-nowait/operations/op-1",
+  "metadata": {"@type": "type.googleapis.com/databricks.postgres.v1.SnapshotOperationMetadata"},
+  "done": false
+}
+'''

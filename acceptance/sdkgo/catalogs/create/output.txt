@@ -1,0 +1,155 @@
+
+=== create a catalog, with flags
+
+>>> [CLI] catalogs create mycatalog --comment "from flags" --custom-max-retention-hours 240 --storage-root s3://bucket/root
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "from flags",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "custom_max_retention_hours": 240,
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "full_name": "mycatalog",
+  "isolation_mode": "OPEN",
+  "metastore_id": "[UUID]",
+  "name": "mycatalog",
+  "owner": "[USERNAME]",
+  "storage_root": "s3://bucket/root",
+  "updated_at": [UNIX_TIME_MILLIS][0],
+  "updated_by": "[USERNAME]"
+}
+
+=== --json
+
+>>> [CLI] catalogs create --json '{"name": "fromjson", "comment": "from json", "options": {"o": "1"}, "properties": {"k": "v"}}'
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "from json",
+  "created_at": [UNIX_TIME_MILLIS][1],
+  "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "full_name": "fromjson",
+  "isolation_mode": "OPEN",
+  "metastore_id": "[UUID]",
+  "name": "fromjson",
+  "options": {
+    "o": "1"
+  },
+  "owner": "[USERNAME]",
+  "properties": {
+    "k": "v"
+  },
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+=== --json sets its keys over the flags
+
+>>> [CLI] catalogs create --comment "from flags" --storage-root s3://bucket/root --json '{"name": "both", "comment": "from json"}'
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "from json",
+  "created_at": [UNIX_TIME_MILLIS][2],
+  "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "full_name": "both",
+  "isolation_mode": "OPEN",
+  "metastore_id": "[UUID]",
+  "name": "both",
+  "owner": "[USERNAME]",
+  "storage_root": "s3://bucket/root",
+  "updated_at": [UNIX_TIME_MILLIS][2],
+  "updated_by": "[USERNAME]"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] catalogs create --json '{"name": "unknown", "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:22
+
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "created_at": [UNIX_TIME_MILLIS][3],
+  "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "full_name": "unknown",
+  "isolation_mode": "OPEN",
+  "metastore_id": "[UUID]",
+  "name": "unknown",
+  "owner": "[USERNAME]",
+  "updated_at": [UNIX_TIME_MILLIS][3],
+  "updated_by": "[USERNAME]"
+}
+
+=== a catalog that already exists
+
+>>> musterr [CLI] catalogs create mycatalog
+Error: Catalog 'mycatalog' already exists
+
+=== Recorded requests
+
+>>> print_requests.py //unity-catalog/catalogs
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "body": {
+    "comment": "from flags",
+    "custom_max_retention_hours": 240,
+    "name": "mycatalog",
+    "storage_root": "s3://bucket/root"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "body": {
+    "comment": "from json",
+    "name": "fromjson",
+    "options": {
+      "o": "1"
+    },
+    "properties": {
+      "k": "v"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "body": {
+    "comment": "from json",
+    "name": "both",
+    "storage_root": "s3://bucket/root"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "body": {
+    "name": "unknown"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "body": {
+    "name": "mycatalog"
+  }
+}

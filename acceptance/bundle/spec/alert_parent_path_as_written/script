@@ -1,0 +1,6 @@
+# A relative alert parent_path is sent as written; a dashboard's gets the /Workspace prefix.
+trace $CLI bundle validate -o json | jq '{alert: .resources.alerts.my_alert.parent_path, dashboard: .resources.dashboards.my_dashboard.parent_path}'
+
+title "deploy sends the alert as written"
+trace $CLI bundle deploy
+trace print_requests.py //alerts | jq '{path: .path, parent_path: .body.parent_path}'

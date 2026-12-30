@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-classify",
+  "body": {
+    "content": null,
+    "labels": null,
+    "options": {
+      "multilabel": true,
+      "version": "2.0"
+    }
+  }
+}

@@ -1,24 +1,40 @@
 
->>> [CLI] apps get app-[UNIQUE_NAME]
+>>> [CLI] apps get app-[UNIQUE_NAME] | jq '.thumbnail_url // "" | length > 0'
 false
 
 === Migrate the terraform deployment, which has no thumbnail
 
->>> jq .state["resources.apps.foo"].state.thumbnail .databricks/bundle/default/resources.json
-"sha256:[HASH]"
+>>> [CLI] bundle deployment migrate
+Success! Migrated 2 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/default/resources.json
+
+Validate the migration by running "databricks bundle plan", the only planned actions should be app thumbnail uploads.
+
+The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy".
+
+To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate
+
+
+>>> jq '.state["resources.apps.foo"].state.thumbnail' .databricks/bundle/default/resources.json
+null
 
 === Deploy after migrate
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+update apps.foo
+  + thumbnail:
+      + "sha256:[HASH]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated apps.foo
 Files: 4 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --oneline //apps/app-[UNIQUE_NAME]/thumbnail
+>>> print_requests.py --oneline --del-field headers //apps/app-[UNIQUE_NAME]/thumbnail
+{"method": "PATCH", "path": "/api/2.0/apps/app-[UNIQUE_NAME]/thumbnail", "body": {"app_thumbnail": {"thumbnail": "iVBORw0KGgoAAAANSUhEUgAAACAAAAASCAIAAAC1qksFAAAAHklEQVR42mNgYPhPYzRqwagFoxaMWjBqwagFdLAAAM9QPd+sTeHpAAAAAElFTkSuQmCC"}}}
 
->>> [CLI] apps get app-[UNIQUE_NAME]
-false
+>>> [CLI] apps get app-[UNIQUE_NAME] | jq '.thumbnail_url // "" | length > 0'
+true

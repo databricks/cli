@@ -1,0 +1,9 @@
+trace $CLI workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"name": "port_fwd_serverless_enabled", "boolean_val": {"value": false}}'
+
+trace $CLI workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"boolean_val": {"value": true}}'
+
+title "a setting that holds only default values"
+trace musterr $CLI workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"boolean_val": {"value": false}}'
+
+title "Recorded requests"
+trace print_requests.py --get //settings

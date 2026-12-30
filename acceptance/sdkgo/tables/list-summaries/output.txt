@@ -1,0 +1,70 @@
+
+>>> [CLI] tables list-summaries main --schema-name-pattern 'def%' --table-name-pattern 'tr%' --max-results 10
+[
+  {
+    "full_name": "main.default.trips",
+    "table_type": "EXTERNAL"
+  }
+]
+
+>>> [CLI] tables list-summaries main
+[
+  {
+    "full_name": "main.default.trips",
+    "table_type": "EXTERNAL"
+  },
+  {
+    "full_name": "main.default.zones",
+    "table_type": "EXTERNAL"
+  }
+]
+
+>>> [CLI] tables list-summaries main --max-results 1
+[
+  {
+    "full_name": "main.default.trips",
+    "table_type": "EXTERNAL"
+  },
+  {
+    "full_name": "main.default.zones",
+    "table_type": "EXTERNAL"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/table-summaries
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/table-summaries",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "10",
+    "schema_name_pattern": "def%",
+    "table_name_pattern": "tr%"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/table-summaries",
+  "q": {
+    "catalog_name": "main"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/table-summaries",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/table-summaries",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "1",
+    "page_token": "1"
+  }
+}

@@ -1,0 +1,20 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    etl:
+      name: etl
+  zero_ops_agents: # REMOVE_AGENT
+    agent1: # REMOVE_AGENT
+      run_as: # REMOVE_AGENT
+        user_name: ${workspace.current_user.userName} # REMOVE_AGENT
+      display_name: remote-delete # REMOVE_AGENT
+      automatic_maintenance: {mode: NO_AUTOMATIC_MAINTENANCE} # REMOVE_AGENT
+      pause_status: PAUSED # REMOVE_AGENT
+      scope: # REMOVE_AGENT
+        include: # REMOVE_AGENT
+          - job_id: ${resources.jobs.etl.id} # REMOVE_AGENT
+      permissions: # REMOVE_AGENT
+        - level: CAN_VIEW # REMOVE_AGENT
+          group_name: users # REMOVE_AGENT

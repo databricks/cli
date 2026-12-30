@@ -75,7 +75,7 @@ func TestBuilderMarkChanges(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := NewBuilder(schema)
+			b := NewBuilder()
 			b.MarkChanges(loadValue(t, tc.before), loadValue(t, tc.after))
 			bits, err := b.Bits(struct{}{})
 			require.NoError(t, err)
@@ -89,7 +89,7 @@ func TestBuilderMarkChanges(t *testing.T) {
 	before := loadValue(t, `resources: {jobs: {a: {name: x}}}`)
 	after, err := dyn.SetByPath(before, dyn.MustPathFromString("resources.jobs.a.description"), dyn.NilValue)
 	require.NoError(t, err)
-	b := NewBuilder(schema)
+	b := NewBuilder()
 	b.MarkChanges(before, after)
 	bits, err := b.Bits(struct{}{})
 	require.NoError(t, err)

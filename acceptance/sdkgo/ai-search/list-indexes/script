@@ -1,0 +1,11 @@
+create_endpoint
+create_direct_index
+create_delta_index
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-search list-indexes "$ENDPOINT" --page-size 1 -o json
+trace $CLI ai-search list-indexes "$ENDPOINT" --limit 1
+trace musterr $CLI ai-search list-indexes "$PARENT/endpoints/missing"
+
+title "Recorded requests"
+trace print_requests.py --get //ai-search

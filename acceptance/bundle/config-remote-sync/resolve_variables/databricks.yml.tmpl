@@ -20,6 +20,12 @@ variables:
   # (appending another dep to the existing environment).
   my_env_dep:
     default: nonexistent-test-pkg==1.2.3
+  # A number: interpolated into a string, it resolves to "30".
+  retention_days:
+    default: 30
+  # Its value is also part of the name of my_catalog.
+  tier:
+    default: cat
   # Complex variable to verify no panics
   cluster_config:
     type: complex
@@ -48,6 +54,8 @@ resources:
           - nonexistent-test-pkg==1.2.3
 
   jobs:
+    upstream:
+      name: upstream-$UNIQUE_NAME
     my_job:
       parameters:
         - name: catalog
@@ -65,6 +73,14 @@ resources:
           default: ${var.landing_schema}
         - name: curated
           default: ${var.curated_schema}
+        # Compound interpolation with a number variable.
+        - name: retention_path
+          default: /data/${var.my_catalog}/${var.retention_days}d
+        - name: tiered
+          default: ${var.my_catalog}-${var.tier}
+        # Compound resource reference to a resource no field references alone.
+        - name: upstream
+          default: job=${resources.jobs.upstream.id}
       tasks:
         - task_key: main
           notebook_task:

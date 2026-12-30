@@ -1,0 +1,15 @@
+create_token
+
+trace $CLI tokens update "$ID" --json '{
+    "token":{"comment":"renamed","scopes":["jobs"]},
+    "update_mask":"comment,scopes"
+}'
+$CLI token-management get "$ID" | token_fields
+
+trace musterr $CLI tokens update "$MISSING_ID" --json \
+    '{"token":{"comment":"missing"},"update_mask":"comment"}'
+trace musterr $CLI tokens update "$ID" --json \
+    '{"token":{"expiry_time":0},"update_mask":"expiry_time"}'
+
+title "Recorded requests"
+trace print_requests.py --get //token/

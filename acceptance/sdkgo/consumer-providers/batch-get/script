@@ -1,0 +1,9 @@
+# The command has no flag for the ids to get, so it sends none and gets no provider.
+trace $CLI consumer-providers batch-get
+
+title "A raw request with ids gets the providers they name, in their order"
+# The second ID names no provider, so the response leaves it out.
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/2.1/marketplace-consumer/providers:batchGet?ids=3f6a1c2e-7b5d-4e8f-9a01-b2c3d4e5f602&ids=missing&ids=3f6a1c2e-7b5d-4e8f-9a01-b2c3d4e5f601" | provider_ids
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

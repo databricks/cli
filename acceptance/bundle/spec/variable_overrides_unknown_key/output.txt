@@ -1,0 +1,12 @@
+
+>>> [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
+
+>>> [CLI] bundle validate -o json | gron.py | grep 'variables.known.value'
+json.variables.known.value = "from-file";

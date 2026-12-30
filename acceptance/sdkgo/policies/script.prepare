@@ -1,0 +1,12 @@
+$CLI catalogs create sales > LOG.catalog
+$CLI schemas create orders sales > LOG.schema
+
+POLICY='{
+  "name": "allow_read",
+  "on_securable_type": "CATALOG",
+  "on_securable_fullname": "sales",
+  "for_securable_type": "TABLE",
+  "to_principals": ["analysts"],
+  "policy_type": "POLICY_TYPE_GRANT",
+  "grant": {"privileges": ["SELECT"]}
+}'

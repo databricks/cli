@@ -33,6 +33,120 @@ compute:
   num_accelerators: 1
 `
 
+func TestLoadDryRunConfigReportsMissingCommandAfterNullContainer(t *testing.T) {
+	const config = `
+experiment_name: my-run
+compute:
+  accelerator_type: GPU_1xH100
+  num_accelerators: 2
+containers:
+  - null
+  - name: first
+    comand: echo first
+    ranks: [0]
+    unity_catalog_image: main.training.image:v1
+  - name: second
+    ranks: [1]
+    unity_catalog_image: main.training.image:v1
+`
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.ErrorContains(t, err, `unknown field "containers.comand"`)
+	assert.ErrorContains(t, err, "containers[1].command is required")
+	assert.NotContains(t, err.Error(), "containers[0].command is required")
+}
+
+func TestLoadDryRunConfigExplainsMisspelledContainerAndSnapshotFields(t *testing.T) {
+	const config = `
+experiment_name: my-run
+compute:
+  accelerator_type: GPU_1xH100
+  num_accelerators: 1
+containers:
+  - nme: first
+    comand: echo first
+    raks: [0]
+    unity_catalog_iamge: main.training.image:v1
+code_source:
+  snapshot:
+    root_pat: .
+`
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, `unknown field "containers.nme"; did you mean "name"?`)
+	assert.ErrorContains(t, err, `unknown field "containers.comand"; did you mean "command"?`)
+	assert.ErrorContains(t, err, `unknown field "containers.raks"; did you mean "ranks"?`)
+	assert.ErrorContains(t, err, `unknown field "containers.unity_catalog_iamge"; did you mean "unity_catalog_image"?`)
+	assert.ErrorContains(t, err, `unknown field "code_source.snapshot.root_pat"; did you mean "root_path"?`)
+	assert.NotContains(t, err.Error(), "containers[0]")
+	assert.NotContains(t, err.Error(), "root_path cannot be empty")
+	assert.NotContains(t, err.Error(), "not assigned to a container")
+}
+
+func TestLoadDryRunConfigDefersRankBoundsUntilComputeIsValid(t *testing.T) {
+	const config = `
+experiment_name: my-run
+compute:
+  accelerator_type: GPU_8xH100
+  num_accelerators: 10
+containers:
+  - name: first
+    command: echo first
+    ranks: [-1, 4]
+    unity_catalog_image: main.training.image:v1
+`
+	path := writeConfigFile(t, "run.yaml", config)
+	_, err := loadDryRunConfig(t.Context(), path, nil)
+	require.ErrorContains(t, err, "must be a multiple of 8")
+	assert.ErrorContains(t, err, "ranks contains -1, but ranks must be nonnegative")
+	assert.NotContains(t, err.Error(), "ranks contains 4")
+	assert.NotContains(t, err.Error(), "not assigned to a container")
+
+	_, err = loadDryRunConfig(t.Context(), path, []string{"compute.num_accelerators=8"})
+	require.ErrorContains(t, err, "ranks contains 4, but valid ranks for this compute are 0 through 0")
+	assert.NotContains(t, err.Error(), "must be a multiple of 8")
+}
+
+func TestLoadDryRunConfigSharesHeadingForDuplicateAndUnknownKeys(t *testing.T) {
+	config := minimalConfig + "experiment_name: duplicate\nunknown_key: true\n"
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.ErrorContains(t, err, "unknown_key")
+	assert.ErrorContains(t, err, "already defined")
+	assert.Equal(t, 1, strings.Count(err.Error(), "invalid config"))
+}
+
+func TestLoadDryRunConfigStopsAfterDocumentDecodeError(t *testing.T) {
+	const config = `
+experiment_name: bad.name
+command: echo smoke
+compute:
+  accelerator_type: GPU_1xH100
+  num_accelerators: invalid
+environment:
+  <<: not-a-mapping
+`
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.ErrorContains(t, err, "map merge requires map or sequence of maps as the value")
+	assert.NotContains(t, err.Error(), "num_accelerators")
+	assert.NotContains(t, err.Error(), "bad.name")
+}
+
+func TestLoadDryRunConfigReportsStrictMergeAndTypeErrors(t *testing.T) {
+	const config = `
+experiment_name: my-run
+command: echo smoke
+parameters:
+  defaults: &defaults {unexpected: 1}
+compute:
+  <<: *defaults
+  accelerator_type: GPU_1xH100
+  num_accelerators: 1
+timeout_minutes: invalid
+`
+	_, err := loadDryRunConfig(t.Context(), writeConfigFile(t, "run.yaml", config), nil)
+	require.ErrorContains(t, err, "field unexpected not found")
+	assert.ErrorContains(t, err, "line 10: timeout_minutes:")
+}
+
 func TestLoadRunConfig_Minimal(t *testing.T) {
 	cfg, err := loadRunConfig(writeConfig(t, minimalConfig))
 	require.NoError(t, err)
@@ -430,6 +544,145 @@ func TestLoadRunConfig_UnknownFieldErrors(t *testing.T) {
 	})
 }
 
+func TestLoadRunConfig_TabIndentation(t *testing.T) {
+	path := writeConfig(t, "experiment_name: r\ncommand: x\ncompute:\n\taccelerator_type: GPU_1xA10\n")
+	_, err := loadRunConfig(path)
+	// air run keeps the parser's message: the tab hint is for register and serve.
+	require.EqualError(t, err, "invalid config "+path+": yaml: line 4: found character that cannot start any token")
+}
+
+func TestClosestConfigField(t *testing.T) {
+	tests := []struct {
+		name       string
+		field      string
+		candidates []string
+		want       string
+	}{
+		{
+			name:       "an edit away keeps its suggestion",
+			field:      "engin",
+			candidates: []string{"engine", "model_source", "uc_model"},
+			want:       "engine",
+		},
+		{
+			name:       "the renamed pool selector keeps its suggestion",
+			field:      "pool_id",
+			candidates: []string{"accelerator_pool_id", "num_accelerators"},
+			want:       "accelerator_pool_id",
+		},
+		{
+			name:       "a shortened name is not an edit away",
+			field:      "endpoint",
+			candidates: []string{"endpoint_name", "uc_model"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := closestConfigField(tt.field, tt.candidates)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want != "", ok)
+		})
+	}
+}
+
+// TestSuggestConfigField checks that a key made of whole "_" parts of a field is
+// suggested only by register and serve. Run keeps its suggestions as they were.
+func TestSuggestConfigField(t *testing.T) {
+	serveFields := []string{"compute", "endpoint_name", "model_version", "uc_model"}
+	registerFields := []string{"engine", "model_source", "uc_model"}
+	runFields := []string{"env_variables", "environment", "timeout_minutes"}
+	tests := []struct {
+		name       string
+		field      string
+		candidates []string
+		command    string
+		want       string
+	}{
+		{
+			name:       "a shortened name suggests the field it starts",
+			field:      "endpoint",
+			candidates: serveFields,
+			command:    serveCommandPath,
+			want:       "endpoint_name",
+		},
+		{
+			name:       "a name that is the end of a field suggests it",
+			field:      "source",
+			candidates: registerFields,
+			command:    registerCommandPath,
+			want:       "model_source",
+		},
+		{
+			name:       "a name in the middle of a field suggests it",
+			field:      "b",
+			candidates: []string{"a_b_c", "compute"},
+			command:    serveCommandPath,
+			want:       "a_b_c",
+		},
+		{
+			name:       "a name in two fields gives no suggestion on serve",
+			field:      "model",
+			candidates: serveFields,
+			command:    serveCommandPath,
+		},
+		{
+			name:       "a name in two fields gives no suggestion on register",
+			field:      "model",
+			candidates: registerFields,
+			command:    registerCommandPath,
+		},
+		{
+			name:       "parts that are not in a row give no suggestion",
+			field:      "a_c",
+			candidates: []string{"a_b_c"},
+			command:    serveCommandPath,
+		},
+		{
+			name:       "a longer name than any field gives no suggestion",
+			field:      "model_version_identifier",
+			candidates: serveFields,
+			command:    serveCommandPath,
+		},
+		{
+			name:       "a name that is part of a longer word gives no suggestion",
+			field:      "endpoints",
+			candidates: serveFields,
+			command:    serveCommandPath,
+		},
+		{
+			name:       "run gives no part suggestion",
+			field:      "env",
+			candidates: runFields,
+			command:    runCommandPath,
+		},
+		{
+			name:       "run keeps timeout unsuggested",
+			field:      "timeout",
+			candidates: runFields,
+			command:    runCommandPath,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := suggestConfigField(tt.field, tt.candidates, tt.command)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want != "", ok)
+		})
+	}
+}
+
+// TestLoadRunConfig_UnknownFieldSuggestionsUnchanged pins that run gets no suggestion
+// by parts: its unknown keys get only the suggestions they had.
+func TestLoadRunConfig_UnknownFieldSuggestionsUnchanged(t *testing.T) {
+	_, err := loadRunConfig(writeConfig(t, minimalConfig+"timeout: 5\n"))
+	require.ErrorContains(t, err, `line 7: unknown field "timeout"; run "databricks air run -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
+
+	_, err = loadRunConfig(writeConfig(t, minimalConfig+"env: x\n"))
+	require.ErrorContains(t, err, `line 7: unknown field "env"; run "databricks air run -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
+}
+
 func TestLoadRunConfig_Errors(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -772,7 +1025,7 @@ func TestSnapshotSourceConfigValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.snap.validate("code_source")
+			err := tt.snap.validate("code_source", false)
 			if tt.errFrag == "" {
 				assert.NoError(t, err)
 				return
@@ -989,7 +1242,7 @@ func TestWriteConfigFieldHelp(t *testing.T) {
 	require.NoError(t, writeConfigFieldHelp(&root, "config"))
 	rootHelp := root.String()
 	// Required fields lead their group even when declared later in the struct.
-	assert.Contains(t, rootHelp, "  Workload:\n    experiment_name              (required) Name of the experiment.\n    compute                      (required) Which accelerators to run on and how many.\n    command                      (required unless containers is set) Shell command that starts the workload.\n    environment  ")
+	assert.Contains(t, rootHelp, "  Workload:\n    experiment_name              (required) Name of the experiment.\n    compute                      (required) Which accelerators to run on and how many.\n    command                      (required unless containers is set) Shell command run with bash -euo pipefail to start the workload.\n    environment  ")
 	headings := []string{"  Workload:", "  Execution:", "  MLflow tracking:", "  Access and cost attribution:"}
 	last := -1
 	for _, h := range headings {
@@ -1040,7 +1293,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 		{
 			name:        "empty response",
 			response:    `{}`,
-			wantOptions: "    No accelerator types are currently available for AI Runtime in this workspace.",
+			wantOptions: "    No accelerator types are supported for AI Runtime in this workspace.",
 		},
 		{
 			name:        "endpoint unavailable warns and omits the list",
@@ -1077,7 +1330,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 			if tt.wantOptions == "" {
 				assert.NotContains(t, out.String(), "Supported accelerator types")
 			} else {
-				options, found := strings.CutPrefix(out.String(), "config.compute\n  Which accelerators to run on and how many.\n\n  Supported accelerator types:\n")
+				options, found := strings.CutPrefix(out.String(), "config.compute\n  Which accelerators to run on and how many.\n\n  Supported accelerator types in this workspace:\n")
 				require.True(t, found)
 				options, _, found = strings.Cut(options, "\n\n  Fields:")
 				require.True(t, found)
@@ -1189,6 +1442,10 @@ token = token
 bundle:
   name: compute-help-test
 targets:
+  other:
+    default: true
+    workspace:
+      profile: DEFAULT
   selected:
     workspace:
       profile: TARGET
@@ -1196,7 +1453,7 @@ targets:
 
 	var out strings.Builder
 	cmd := newRunCommand(true)
-	cmd.Flags().String("target", "", "bundle target")
+	cmd.PersistentFlags().String("target", "", "bundle target")
 	cmd.SetContext(t.Context())
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"--target", "selected", "-h", "config.compute"})

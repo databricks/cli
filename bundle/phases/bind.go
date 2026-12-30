@@ -13,7 +13,6 @@ import (
 	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/deploy/lock"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
-	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/statemgmt"
@@ -101,7 +100,7 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 				cmdio.LogString(ctx, "\nChanges detected:")
 				for _, field := range slices.Sorted(maps.Keys(entry.Changes)) {
 					change := entry.Changes[field]
-					if change.Action != deployplan.Skip {
+					if change.CallsBackend() {
 						cmdio.LogString(ctx, fmt.Sprintf("  ~ %s: %v -> %v", field, jsonDump(ctx, change.Remote, field), jsonDump(ctx, change.New, field)))
 					}
 				}
@@ -320,9 +319,10 @@ func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, sta
 	// The bind already bumped the serial, so that is this version's number unless the service is
 	// further ahead; it never falls behind either counter.
 	versionID := max(next, serial)
+	// No auto-deploy attempt: auto-deploy only runs bundle deploy.
 	versionCtx, cancel := dms.BestEffortContext(ctx)
 	defer cancel()
-	version, err := createHistoryVersion(versionCtx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, staged)
+	version, err := createHistoryVersion(versionCtx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, "", staged)
 	if err != nil {
 		return nil, budgetError(versionCtx, err)
 	}

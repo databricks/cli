@@ -1,0 +1,23 @@
+# The provider profile that owns the listings that the tests create, apart from the catalog's
+# providers. The fake doesn't check a listing's provider ID or share, so it takes any ID and
+# share name.
+PROVIDER_ID=5b7e2d9c-4a1f-4c3e-8d6b-0f1e2a3b4c5d
+
+# create_listing creates a standard listing of a table with the name, the status, the
+# visibility and the cost, and prints its ID. The consumer APIs serve it after the catalog
+# once it is published.
+create_listing() {
+    $CLI provider-listings create --json '{"listing": {"summary": {"name": "'"$1"'", "provider_id": "'$PROVIDER_ID'", "listingType": "STANDARD", "status": "'$2'", "setting": {"visibility": "'$3'"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"cost": "'$4'", "assets": ["ASSET_TYPE_DATA_TABLE"]}}}' | jq -r .listing_id
+}
+
+# batch_listing_ids projects a batch get of listings to their IDs.
+batch_listing_ids() {
+    jq -c '[.listings[].id]'
+}
+
+# A free public listing, a paid private one, which only the members of an exchange see,
+# and a draft, which no consumer sees.
+OCEAN_ID=$(create_listing 'Ocean Temperatures' PUBLISHED PUBLIC FREE)
+PRICES_ID=$(create_listing 'Partner Prices' PUBLISHED PRIVATE PAID)
+DRAFT_ID=$(create_listing 'Store Closures' DRAFT PUBLIC FREE)
+rm -f "$OUT_REQUESTS"

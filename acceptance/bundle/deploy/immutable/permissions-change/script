@@ -20,6 +20,9 @@ permissions:
     group_name: admins
 EOF
 
+# The recreate's change details truncate snapshot paths mid-UUID, past what the replacements
+# can redact, so only the counts are checked: the snapshot has no backend delete.
+trace $CLI bundle plan | contains.py "Plan: 2 to add, 1 to change, 0 to delete, 0 unchanged" > LOG.plan
 trace $CLI bundle deploy
 
 SNAPSHOT_PATH_2=$($CLI jobs get "$JOB_ID" | jq -r '.settings.tasks[0].spark_python_task.python_file')

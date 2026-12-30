@@ -1,0 +1,15 @@
+$CLI apps create-space space-nowait > LOG.nowait
+$CLI apps create-space space-wait > LOG.wait
+rm -f "$OUT_REQUESTS"
+
+title "with --no-wait, the command starts the operation and gets it once, still running"
+trace $CLI apps delete-space space-nowait --no-wait
+
+title "without --no-wait, the command waits for the operation"
+trace $CLI apps delete-space space-wait
+
+title "already deleted"
+trace musterr $CLI apps delete-space space-wait
+
+title "Recorded requests"
+trace print_requests.py --get //app-spaces

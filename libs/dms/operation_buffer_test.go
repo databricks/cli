@@ -360,29 +360,59 @@ func TestWriteAfterGivingUpMakesOneAttemptAndOneReadBack(t *testing.T) {
 	assert.Equal(t, 1, gets)
 }
 
-// In best-effort mode a failed write is not retried: the pause between attempts outlasts Drain's
-// budget, so the write would report Drain's deadline instead of the API error. The pause is not
-// shortened here; a retry would run into the context's deadline.
-func TestBestEffortWriteReportsTheAPIErrorWithoutRetrying(t *testing.T) {
+// In best-effort mode a failed write is retried with a short pause, so that the retries fit in
+// Drain's budget per operation.
+func TestBestEffortWriteRetriesWithAShortPause(t *testing.T) {
 	server := testserver.New(t)
 	patches := 0
 	server.Handle("PATCH", fooOperationPath, func(testserver.Request) any {
 		patches++
-		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+		if patches == 1 {
+			return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+		}
+		return bundledeployments.Operation{Status: StatusPending, SequenceId: 1}
 	})
 	server.Handle("GET", fooOperationPath, func(testserver.Request) any {
 		return bundledeployments.Operation{Status: StatusPending}
 	})
 	ctx, b := writerFor(t, server)
 	b.bestEffort = true
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, historyDrainTimeoutPerOperation)
+	defer cancel()
+
+	start := time.Now()
+	err := b.write(ctx, "resources.jobs.foo", &bufferedUpdate{update: stateUpdate(t, "foo")})
+	require.NoError(t, err)
+	assert.Equal(t, 2, patches)
+	assert.Less(t, time.Since(start), 2*BestEffortRetryPause)
+}
+
+// A best-effort write that keeps failing reports the API error, not Drain's deadline: its retries
+// end within the budget per operation. The read-back after each attempt fails too, and is not
+// repeated, so that it does not eat into that budget.
+func TestBestEffortWriteReportsTheAPIErrorWhenRetriesRunOut(t *testing.T) {
+	server := testserver.New(t)
+	patches := 0
+	server.Handle("PATCH", fooOperationPath, func(testserver.Request) any {
+		patches++
+		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	})
+	gets := 0
+	server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+		gets++
+		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	})
+	ctx, b := writerFor(t, server)
+	b.bestEffort = true
+	ctx, cancel := context.WithTimeout(ctx, historyDrainTimeoutPerOperation)
 	defer cancel()
 
 	err := b.write(ctx, "resources.jobs.foo", &bufferedUpdate{update: stateUpdate(t, "foo")})
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	require.True(t, ok, "want an API error, got %v", err)
 	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
-	assert.Equal(t, 1, patches)
+	assert.Equal(t, 1+retry.MaxRetries, patches)
+	assert.Equal(t, patches, gets, "one read-back per attempt")
 }
 
 // While a failed write waits for its retry, WaitErr waits too, so the apply does not change a

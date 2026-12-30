@@ -1,7 +1,7 @@
 
 === GET with --json
 
->>> [CLI] api get /api/2.0/test/echo --json {"id": 7} --debug
+>>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/test/echo --json '{"id": 7}' --debug 2>&1
 HH:MM:SS Debug: GET /api/2.0/test/echo?id=7
 < HTTP/1.1 200 OK
 < {
@@ -13,7 +13,7 @@ HH:MM:SS Debug: GET /api/2.0/test/echo?id=7
 
 === POST with --json
 
->>> [CLI] api post /api/2.0/test/echo --json {"id": 7} --debug
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/test/echo --json '{"id": 7}' --debug 2>&1
 HH:MM:SS Debug: POST /api/2.0/test/echo
 > {
 >   "id": 7

@@ -1,0 +1,41 @@
+
+>>> [CLI] experiments set-tag stage train --run-id "[HEX_ID]"
+
+>>> [CLI] experiments set-tag stage evaluate --run-id "[HEX_ID]"
+
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields tags
+[
+  {
+    "key": "stage",
+    "value": "evaluate"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/set-tag",
+  "body": {
+    "key": "stage",
+    "run_id": "[HEX_ID]",
+    "value": "train"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/set-tag",
+  "body": {
+    "key": "stage",
+    "run_id": "[HEX_ID]",
+    "value": "evaluate"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}

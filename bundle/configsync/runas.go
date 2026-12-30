@@ -26,16 +26,37 @@ const (
 var errPermissionsNotRead = errors.New("permissions were not read")
 
 // isJobRunAsPath reports whether path is a job's run_as or one of its keys.
-// Unlike other backend defaults, these are synced when the config lacks them:
-// the keys always, the whole object only as decided by skipJobRunAs.
 func isJobRunAsPath(path string) bool {
 	return matchPattern(jobRunAsPattern, path) || matchPattern(jobRunAsChildPattern, path)
 }
 
-// keepSkippedRunAsChange reports whether a run_as change the plan skipped as a
-// backend default should still be considered for syncing.
-func keepSkippedRunAsChange(path string, cd *deployplan.ChangeDesc) bool {
-	return cd.Reason == deployplan.ReasonBackendDefault && isJobRunAsPath(path)
+// appScalingPatterns are an app's scaling fields. Deploy treats them as backend defaults,
+// because it cannot disable scaling once it is set, but scaling set in the workspace is still
+// the user's pick, so they are synced when the config lacks them.
+var appScalingPatterns = []string{
+	"resources.apps.*.compute_min_instances",
+	"resources.apps.*.compute_max_instances",
+}
+
+// isSyncedBackendDefault reports whether path is a backend default that is synced when the
+// config lacks it, unlike other backend defaults: an app's scaling field, or a job's run_as
+// key always and the whole run_as object only as decided by skipJobRunAs.
+func isSyncedBackendDefault(path string) bool {
+	if isJobRunAsPath(path) {
+		return true
+	}
+	for _, pattern := range appScalingPatterns {
+		if matchPattern(pattern, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// keepSkippedBackendDefault reports whether a change the plan skipped as a backend default
+// should still be considered for syncing.
+func keepSkippedBackendDefault(path string, cd *deployplan.ChangeDesc) bool {
+	return cd.Reason == deployplan.ReasonBackendDefault && isSyncedBackendDefault(path)
 }
 
 // skipJobRunAs reports whether a change to the run_as object as a whole must

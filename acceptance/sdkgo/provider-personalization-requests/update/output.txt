@@ -1,0 +1,100 @@
+
+>>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] --reason "Shared the full data set" --json '{"status": "FULFILLED", "share": {"name": "forecast_share", "type": "FULL"}}'
+{
+  "request": {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "id": "[UUID][1]",
+    "intended_use": "Forecasting",
+    "listing_id": "[UUID][0]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "share": {
+      "name": "forecast_share",
+      "type": "FULL"
+    },
+    "status": "FULFILLED",
+    "status_message": "Shared the full data set",
+    "updated_at": [UNIX_TIME_MILLIS][1]
+  }
+}
+
+=== the consumer can install the listing once its request is fulfilled
+
+>>> [CLI] consumer-installations create [UUID][0] --catalog-name retail_forecasts | installation_fields
+{
+  "listing_id": "[UUID][0]",
+  "status": "INSTALLED"
+}
+
+=== the consumer can't request the listing again while its request is fulfilled
+
+>>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}'
+Error: User [USERID] request for listing [UUID][0] has already been fulfilled
+
+>>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] DENIED --reason "Contract ended"
+{
+  "request": {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "id": "[UUID][1]",
+    "intended_use": "Forecasting",
+    "listing_id": "[UUID][0]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "share": {
+      "name": "forecast_share",
+      "type": "FULL"
+    },
+    "status": "DENIED",
+    "status_message": "Contract ended",
+    "updated_at": [UNIX_TIME_MILLIS][2]
+  }
+}
+
+=== nor once it is denied
+
+>>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}'
+Error: User [USERID] has an outstanding request with status Some(DENIED) for listing [UUID][0]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/[UUID][0]/personalization-requests/[UUID][1]/request-status",
+  "body": {
+    "reason": "Shared the full data set",
+    "share": {
+      "name": "forecast_share",
+      "type": "FULL"
+    },
+    "status": "FULFILLED"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/[UUID][0]/personalization-requests/[UUID][1]/request-status",
+  "body": {
+    "reason": "Contract ended",
+    "status": "DENIED"
+  }
+}

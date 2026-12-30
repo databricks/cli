@@ -1,0 +1,4 @@
+bundle:
+  name: labs-bundle-aware
+workspace:
+  profile: from-bundle

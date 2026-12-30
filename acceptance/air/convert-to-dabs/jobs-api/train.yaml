@@ -1,0 +1,14 @@
+experiment_name: jobs-api-smoke-test
+command: python $CODE_SOURCE_PATH/train.py
+compute:
+  accelerator_type: GPU_1xA10
+  num_accelerators: 1
+  accelerator_pool_id: pool-1
+env_variables:
+  ENABLE_AIR_MODEL_SERVER: "true"
+  FOO: bar
+  OUT_DIR: ${bundle.name}/out
+env_variables_delivery: jobs_api
+usage_policy_name: ml-team
+code_source:
+  root_path: ./src

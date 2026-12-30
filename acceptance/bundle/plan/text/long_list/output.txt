@@ -1,8 +1,8 @@
 
 === An item inserted in the middle of a long list: the items far from it are cut
 
->>> ptytest --svg --size 110x11 -- [CLI] bundle plan
---- snapshot: insert (110x11) ---
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
+--- snapshot: insert (160x40) ---
 update jobs.etl
   ~ email_notifications:
     ~ on_failure:
@@ -18,8 +18,8 @@ exit code: 0
 
 === One item edited and one added: the edit is highlighted inside the item
 
->>> ptytest --svg --size 160x11 -- [CLI] bundle plan
---- snapshot: edit (160x11) ---
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
+--- snapshot: edit (160x40) ---
 update jobs.etl
   ~ email_notifications:
     ~ on_failure:
@@ -35,8 +35,8 @@ exit code: 0
 
 === The workspace has one more item and the config is unchanged: the list is shown once, then the workspace's
 
->>> ptytest --svg --size 80x7 -- [CLI] bundle plan
---- snapshot: workspace (80x7) ---
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
+--- snapshot: workspace (160x40) ---
 update jobs.etl
   ~ email_notifications.on_success:
       = […, "team-infra@example.com"]

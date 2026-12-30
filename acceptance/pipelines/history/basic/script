@@ -8,3 +8,14 @@ trace $CLI pipelines history 3fb8e5a1-0d2c-4a6b-9f1e-2c7d8e9f0a1b --output json
 
 title "wire request uses pipeline id"
 trace print_requests.py //api/2.0/pipelines/3fb8e5a1-0d2c-4a6b-9f1e-2c7d8e9f0a1b/updates --get
+
+title "describe summarizes a pipeline's settings and recent updates"
+DESCRIBE_ID=$($CLI pipelines create --json @describe-pipeline.json 2> LOG.create | jq -r .pipeline_id)
+add_repl $DESCRIBE_ID DESCRIBE_PIPELINE_ID
+trace $CLI pipelines describe $DESCRIBE_ID
+trace $CLI pipelines describe $DESCRIBE_ID --output json
+trace musterr $CLI pipelines describe 00000000-0000-4000-8000-000000000000
+trace print_requests.py //api/2.0/pipelines/$DESCRIBE_ID --get
+
+title "describe still prints the summary when the workspace ID can't be resolved"
+trace DATABRICKS_WORKSPACE_ID=none $CLI pipelines describe $DESCRIBE_ID

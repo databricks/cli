@@ -1,0 +1,16 @@
+$CLI provider-listings create --json "$(listing_json 'Daily Weather' PUBLISHED)" > LOG.weather
+$CLI provider-listings create --json "$(listing_json 'Retail Forecasts' DRAFT)" > LOG.forecasts
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-listings list
+# One listing per page, so the second request carries the page token.
+trace $CLI provider-listings list --page-size 1
+
+title "--limit caps the results"
+trace $CLI provider-listings list --page-size 1 --limit 1
+
+title "a page token that the API didn't issue"
+trace musterr $CLI provider-listings list --page-token not-a-token
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider

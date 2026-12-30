@@ -1,0 +1,16 @@
+
+=== --json with content and labels
+
+=== --json without content and labels
+
+>>> musterr [CLI] ai-functions ai-classify --json '{"options": {"version": "2.0", "multilabel": true}}'
+Error: content is required
+
+=== ai-classify takes its input only from --json
+
+>>> musterr [CLI] ai-functions ai-classify
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py //ai-functions &> out.requests.[SDK].txt

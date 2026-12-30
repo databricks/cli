@@ -1,0 +1,14 @@
+create_eval_run
+$CLI genie genie-list-eval-results "$SPACE" "$RUN" > LOG.results
+RESULT=$(jq -er '.eval_results[1].result_id' LOG.results)
+$CLI genie genie-create-eval-run "$SPACE" > LOG.other
+OTHER=$(jq -er .eval_run_id LOG.other)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie genie-get-eval-result-details "$SPACE" "$RUN" "$RESULT"
+
+title "The result belongs to a different run"
+trace musterr $CLI genie genie-get-eval-result-details "$SPACE" "$OTHER" "$RESULT"
+
+title "Recorded requests"
+trace print_requests.py --get //genie

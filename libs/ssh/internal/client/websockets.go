@@ -18,8 +18,8 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func createWebsocketConnection(ctx context.Context, client *databricks.WorkspaceClient, dial proxy.DialRequest, clusterID string, serverPort int, liteswap string) (*websocket.Conn, error) {
-	proxyURL, err := getProxyURL(ctx, client, dial, clusterID, serverPort)
+func createWebsocketConnection(ctx context.Context, client *databricks.WorkspaceClient, dial proxy.DialRequest, clusterID string, serverPort, node int, liteswap string) (*websocket.Conn, error) {
+	proxyURL, err := getProxyURL(ctx, client, dial, clusterID, serverPort, node)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get proxy URL: %w", err)
 	}
@@ -138,19 +138,19 @@ func dialThroughProxy(ctx context.Context, netDialer *net.Dialer, proxyURL *url.
 	return conn, nil
 }
 
-func getProxyURL(ctx context.Context, client *databricks.WorkspaceClient, dial proxy.DialRequest, clusterID string, serverPort int) (string, error) {
+func getProxyURL(ctx context.Context, client *databricks.WorkspaceClient, dial proxy.DialRequest, clusterID string, serverPort, node int) (string, error) {
 	workspaceID, err := auth.ResolveWorkspaceID(ctx, client)
 	if err != nil {
 		return "", fmt.Errorf("failed to get current workspace ID: %w", err)
 	}
-	return buildProxyWebsocketURL(client.Config.Host, workspaceID, clusterID, serverPort, dial)
+	return buildProxyWebsocketURL(client.Config.Host, workspaceID, clusterID, serverPort, node, dial)
 }
 
 // buildProxyWebsocketURL builds the driver-proxy websocket URL for an SSH tunnel.
 //
 // The scheme follows the host (http -> ws, else wss) instead of being hardcoded to
 // wss, so the tunnel is also dialable against the plaintext local test server.
-func buildProxyWebsocketURL(host, workspaceID, clusterID string, serverPort int, dial proxy.DialRequest) (string, error) {
+func buildProxyWebsocketURL(host, workspaceID, clusterID string, serverPort, node int, dial proxy.DialRequest) (string, error) {
 	u, err := url.Parse(host)
 	if err != nil {
 		return "", fmt.Errorf("failed to parse host %q: %w", host, err)
@@ -166,6 +166,11 @@ func buildProxyWebsocketURL(host, workspaceID, clusterID string, serverPort int,
 	// whether the workspace ID itself is the legacy or new shape.
 	u.Path = fmt.Sprintf("/driver-proxy-api/o/%s/%s/%d/ssh", workspaceID, clusterID, serverPort)
 	query := url.Values{"id": {dial.ConnID}}
+	// Read by the server of a multi-node AI Runtime session, which passes the connection on to
+	// that node. Node 0 needs no parameter, so a single-node server never sees one.
+	if node > 0 {
+		query.Set(proxy.NodeQueryParameter, strconv.Itoa(node))
+	}
 	if dial.ResumeCapable {
 		query.Set(proxy.ResumeVersionParameter, strconv.Itoa(proxy.ResumeProtocolVersion))
 		// Sending "delivered" at all is what tells the server this client speaks the resume

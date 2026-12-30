@@ -1,0 +1,4 @@
+# The fields of a service principal that a case checks after it changes it.
+service_principal_fields() {
+  jq '{displayName, applicationId, active, entitlements} | with_entries(select(.value != null))'
+}

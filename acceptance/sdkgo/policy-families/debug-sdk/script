@@ -1,0 +1,5 @@
+# KD-17: the line of the --debug log that names the SDK of the command.
+# grep -o, not an acceptance/bin helper: the out.log pair must hold this line alone, and
+# contains.py passes the whole log, with its timestamps, through.
+title "the SDK that --debug logs"
+$CLI policy-families list --debug 2>&1 | grep -o 'Using the .* Go SDK for policy-families commands' &> out.log.$DATABRICKS_CLI_GO_SDK.txt

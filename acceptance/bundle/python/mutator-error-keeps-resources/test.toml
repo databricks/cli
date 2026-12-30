@@ -1,0 +1,4 @@
+# validate does not deploy.
+EnvMatrix.DMS = []
+# The bug is in the CLI, not in databricks-bundles.
+EnvMatrix.PYDAB_VERSION = ["current"]

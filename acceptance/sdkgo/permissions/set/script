@@ -1,0 +1,13 @@
+trace $CLI permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}, {"service_principal_name": "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee", "permission_level": "CAN_RESTART"}]}'
+
+title "set replaces the list"
+trace $CLI permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}'
+
+title "without --json, it sends an empty body"
+trace $CLI permissions set clusters 1234-567890-abcde123
+
+title "the API's error for a level that the object type doesn't have"
+trace musterr $CLI permissions set cluster-policies a-policy --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
+
+title "Recorded requests"
+trace print_requests.py //permissions

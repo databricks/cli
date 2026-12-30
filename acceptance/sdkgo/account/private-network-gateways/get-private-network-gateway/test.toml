@@ -1,0 +1,20 @@
+[[Server]]
+Pattern = "GET /api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1",
+  "display_name": "gateway",
+  "state": "ESTABLISHED",
+  "traffic_mode": "SPECIFIC_DESTINATIONS",
+  "bandwidth_tier_gigabits_per_second": 10,
+  "create_time": "1999-01-02T03:04:05Z",
+  "update_time": "1999-01-02T03:04:06.123Z",
+  "destinations": [{"destination_type": "DNS_NAME", "value": "db.example.test"}],
+  "private_dns_resolvers": [{"resolver_type": "IP_ADDRESS", "value": "10.0.0.2"}],
+  "aws_cloud_connection": {
+    "cross_account_role": {"role_arn": "arn:aws:iam::123456789012:role/gateway"},
+    "gateway_subnets": [{"subnet_id": "subnet-1"}],
+    "security_group_ids": ["sg-1"]
+  }
+}
+'''

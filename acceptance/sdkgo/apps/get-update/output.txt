@@ -1,0 +1,22 @@
+
+>>> [CLI] apps get-update dashboard
+{
+  "status": {
+    "state": "SUCCEEDED"
+  }
+}
+
+>>> musterr [CLI] apps get-update missing
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard/update"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/missing/update"
+}

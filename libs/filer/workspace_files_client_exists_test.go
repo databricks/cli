@@ -37,3 +37,50 @@ func TestWorkspaceFilesClientWriteExistsNamesUploadPath(t *testing.T) {
 		})
 	}
 }
+
+// A notebook upload whose name a file holds is refused like any existing path,
+// so callers that skip existing files (workspace import-dir) skip it.
+func TestWorkspaceFilesClientWriteNotebookOverFileExists(t *testing.T) {
+	const root = "/Users/tester/exists"
+	ctx := t.Context()
+	f, err := filer.NewWorkspaceFilesClient(newTestserverWorkspaceClient(t), root)
+	require.NoError(t, err)
+
+	require.NoError(t, f.Write(ctx, "dup.py", strings.NewReader("print(1)"), filer.CreateParentDirectories))
+
+	err = f.Write(ctx, "dup.py", strings.NewReader("# Databricks notebook source\nprint(1)"))
+	assert.ErrorIs(t, err, fs.ErrExist)
+	assert.EqualError(t, err, "file already exists: "+root+"/dup.py")
+}
+
+// When the node the error names isn't the upload's name, the error is returned
+// as is, so callers that skip existing files stop instead of skipping it. The
+// test server names the notebook's source name "dup.py" for these uploads.
+func TestWorkspaceFilesClientWriteNotebookOtherNameNotExists(t *testing.T) {
+	const root = "/Users/tester/exists"
+	jupyter := `{"cells": [], "metadata": {"language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 2}`
+	for _, tc := range []struct {
+		name    string
+		content string
+	}{
+		{
+			name:    "dup.ipynb",
+			content: jupyter,
+		},
+		{
+			name:    "dup.PY",
+			content: "# Databricks notebook source\nprint(1)",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			f, err := filer.NewWorkspaceFilesClient(newTestserverWorkspaceClient(t), root)
+			require.NoError(t, err)
+			require.NoError(t, f.Write(ctx, "dup.py", strings.NewReader("print(1)"), filer.CreateParentDirectories))
+
+			err = f.Write(ctx, tc.name, strings.NewReader(tc.content))
+			assert.ErrorContains(t, err, "Node named 'dup.py' already exists")
+			assert.NotErrorIs(t, err, fs.ErrExist)
+		})
+	}
+}

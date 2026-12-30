@@ -13,3 +13,8 @@ Response.Body = '''
   ]
 }
 '''
+
+[[Server]]
+Pattern = "GET /api/2.0/preview/scim/v2/Me"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "PERMISSION_DENIED", "message": "no scim for you"}'

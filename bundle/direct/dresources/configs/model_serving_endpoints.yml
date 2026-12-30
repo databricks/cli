@@ -1,3 +1,9 @@
+# A create that fails uncertainly may have created the endpoint: the framework finds it by name.
+name_field: name
+create_time_field: endpoint_details.creation_timestamp
+
+settle_timeout: 35m
+
 # TF implementation: https://github.com/databricks/terraform-provider-databricks/blob/6c106e8e7052bb2726148d66309fd460ed444236/mlflow/resource_mlflow_experiment.go#L22
 provided_id_fields:
   - field: name
@@ -55,3 +61,6 @@ backend_defaults:
 stable_output_fields:
   # endpoint_id (the permissions object ID) is assigned at creation and kept on update.
   - field: endpoint_id
+  # Assigned by the backend at creation and kept on update.
+  - field: endpoint_details.creation_timestamp
+  - field: endpoint_details.creator

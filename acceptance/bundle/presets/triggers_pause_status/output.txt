@@ -1,7 +1,9 @@
 
 === Target: no_preset
 
->>> [CLI] bundle validate -t no_preset -o json
+>>> [CLI] bundle validate -t no_preset -o json | jq '
+    .resources | (.jobs | map_values([.triggers[].pause_status])) + {monitor: .zero_ops_agents.monitor.pause_status}
+  '
 {
   "file_arrival": [
     null
@@ -13,12 +15,15 @@
   "table_update": [
     null,
     "PAUSED"
-  ]
+  ],
+  "monitor": null
 }
 
 === Target: paused
 
->>> [CLI] bundle validate -t paused -o json
+>>> [CLI] bundle validate -t paused -o json | jq '
+    .resources | (.jobs | map_values([.triggers[].pause_status])) + {monitor: .zero_ops_agents.monitor.pause_status}
+  '
 {
   "file_arrival": [
     "PAUSED"
@@ -30,12 +35,15 @@
   "table_update": [
     "PAUSED",
     "PAUSED"
-  ]
+  ],
+  "monitor": "PAUSED"
 }
 
 === Target: unpaused
 
->>> [CLI] bundle validate -t unpaused -o json
+>>> [CLI] bundle validate -t unpaused -o json | jq '
+    .resources | (.jobs | map_values([.triggers[].pause_status])) + {monitor: .zero_ops_agents.monitor.pause_status}
+  '
 {
   "file_arrival": [
     "UNPAUSED"
@@ -47,12 +55,15 @@
   "table_update": [
     "UNPAUSED",
     "PAUSED"
-  ]
+  ],
+  "monitor": "UNPAUSED"
 }
 
 === Target: dev
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq '
+    .resources | (.jobs | map_values([.triggers[].pause_status])) + {monitor: .zero_ops_agents.monitor.pause_status}
+  '
 {
   "file_arrival": [
     "PAUSED"
@@ -64,5 +75,6 @@
   "table_update": [
     "PAUSED",
     "PAUSED"
-  ]
+  ],
+  "monitor": "PAUSED"
 }

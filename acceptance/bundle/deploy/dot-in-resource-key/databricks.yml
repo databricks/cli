@@ -2,6 +2,9 @@ bundle:
   name: dot-in-resource-key
 
 resources:
+  #ADD_DOTTED#pipelines:
+  #ADD_DOTTED#  p[x]:
+  #ADD_DOTTED#    name: bracket pipeline
   jobs:
     #ADD_DOTTED#a.b:
     #ADD_DOTTED#  name: dotted job

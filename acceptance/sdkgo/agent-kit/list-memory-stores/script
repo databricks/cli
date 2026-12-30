@@ -1,0 +1,8 @@
+setup_memory_store
+$CLI agent-kit create-memory-store archive --description History > LOG.archive
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit list-memory-stores --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //agents

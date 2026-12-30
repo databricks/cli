@@ -1,5 +1,5 @@
 
->>> [CLI] bundle deploy --var secret_value=s3cr3t-value
+>>> [CLI] bundle deploy --var secret_value=s3cr3t-value 2>&1 | sort
 Bundle "summary-resolution" path: /Workspace/Users/[USERNAME]/.bundle/summary-resolution/default
 Created job_runs.run
 Created jobs.a
@@ -60,7 +60,7 @@ Resources:
       Name: [S_ID]
       URL:  [DATABRICKS_URL]/explore/data/main/default/test_secret?w=[WORKSPACE_ID]
 
->>> [CLI] bundle summary --var secret_value=s3cr3t-value -o json
+>>> [CLI] bundle summary --var secret_value=s3cr3t-value -o json | jq -c '[.resources.jobs | to_entries[] | {key, name: .value.name}]'
 [{"key":"a","name":"job-a"},{"key":"b","name":"job-b"},{"key":"ref_id","name":"ref [A_ID]"},{"key":"ref_name","name":"after job-a"},{"key":"ref_secret","name":"secret ${resources.secrets.s.value}"},{"key":"ref_secret_chain","name":"chain secret ${resources.secrets.s.value}"},{"key":"ref_secret_tag","name":"tag ${resources.jobs.ref_secret_tags.tags.k}"},{"key":"ref_secret_tags","name":"tags"}]
 
 === The secret appears nowhere in the summary
@@ -125,9 +125,11 @@ Resources:
       Name: [S_ID]
       URL:  [DATABRICKS_URL]/explore/data/main/default/test_secret?w=[WORKSPACE_ID]
 
->>> [CLI] bundle summary --var secret_value=s3cr3t-value -o json
+>>> [CLI] bundle summary --var secret_value=s3cr3t-value -o json | jq -c '.resources.jobs.ref_name.name, .resources.jobs.cycle_a.name, .resources.jobs.bad_type.max_concurrent_runs, .resources.postgres_projects.bad_duration.history_retention_duration, .resources.job_runs.run.url'
 "after job-renamed"
 "${resources.jobs.cycle_b.name}"
 "${resources.jobs.a.name}"
 "${resources.jobs.a.name}"
 "[DATABRICKS_URL]/jobs/[A_ID]/runs/[RUN_ID]?w=[WORKSPACE_ID]"
+
+>>> [CLI] bundle destroy --auto-approve --var secret_value=s3cr3t-value &> LOG.destroy

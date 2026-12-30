@@ -139,7 +139,7 @@ func TestResumeStaysByteExactUnderAResetStorm(t *testing.T) {
 
 	const chunks = 512
 	const chunkSize = 8 * 1024
-	var sent []byte
+	sent := make([]byte, 0, chunks*chunkSize)
 	for i := range chunks {
 		sent = append(sent, bytes.Repeat([]byte{byte('A' + i%26)}, chunkSize)...)
 	}
@@ -154,6 +154,12 @@ func TestResumeStaysByteExactUnderAResetStorm(t *testing.T) {
 			case <-storm:
 				return
 			case <-time.After(7 * time.Millisecond):
+				// The first connect is not resumable: a reset during its handshake ends the
+				// session with ErrConnectFailed. The storm targets an established session, so
+				// it holds off until the first chunk has come back.
+				if out.Len() < chunkSize {
+					continue
+				}
 				relay.resetClientLegs()
 				resets.Add(1)
 			}

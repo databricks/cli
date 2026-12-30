@@ -576,3 +576,50 @@ resources:
 		assert.Equal(t, []SkippedChange{{ResourceKey: "resources.jobs.my_job", Reason: SkipReasonUnappliedChanges}}, skippedResources)
 	})
 }
+
+// TestResolveChanges_UnwritableRemovalUnderWrittenRemoval writes a removal from the target's
+// override whose child removal, through an alias, cannot be written: removing the parent
+// removes the child with it, so the resource is not left unapplied.
+func TestResolveChanges_UnwritableRemovalUnderWrittenRemoval(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	yamlContent := `bundle:
+  name: test
+resources:
+  jobs:
+    base_job:
+      name: Base
+      notification_settings: &settings
+        no_alert_for_skipped_runs: true
+targets:
+  dev:
+    resources:
+      jobs:
+        alias_job:
+          name: Alias
+          notification_settings: *settings
+`
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(yamlContent), 0o644))
+	b, err := bundle.Load(ctx, tmpDir)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	bundle.ApplyContext(ctx, b, mutator.SelectTarget("dev"))
+	require.False(t, logdiag.HasError(ctx))
+
+	resourceKey := "resources.jobs.alias_job"
+	changes := Changes{
+		resourceKey: ResourceChanges{
+			"notification_settings":                           {Operation: OperationRemove},
+			"notification_settings.no_alert_for_skipped_runs": {Operation: OperationRemove},
+		},
+	}
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+	assert.Empty(t, skippedResources)
+	assert.Equal(t, 1, skipped)
+	assert.Equal(t, OperationSkip, changes[resourceKey]["notification_settings.no_alert_for_skipped_runs"].Operation)
+	require.Len(t, fieldChanges, 1)
+	assert.Equal(t, OperationRemove, fieldChanges[0].Change.Operation)
+	assert.Equal(t, "targets.dev.resources.jobs.alias_job.notification_settings", fieldChanges[0].WritePath)
+}

@@ -11,10 +11,11 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-// How many parallel operations (API calls) are allowed
+// How many resources are planned and applied at once, unless DATABRICKS_BUNDLE_ENGINE_PARALLELISM is set (see Parallelism)
 const defaultParallelism = 10
 
 // DeploymentUnit holds state + adapter (implementation) for a single resource
@@ -42,8 +43,9 @@ type DeploymentUnit struct {
 	// cap meaning "do not wait at all". See resourceMaxWait and unitMaxWait.
 	MaxWait time.Duration
 
-	// createNotWaited is set by Create when MaxWait skipped or cut short WaitAfterCreate.
+	// createNotWaited is set by Create when MaxWait skipped or cut short a wait of the create.
 	createNotWaited bool
+	recreateDeleted bool
 }
 
 // DeploymentBundle holds everything needed to deploy a bundle
@@ -54,19 +56,35 @@ type DeploymentBundle struct {
 	RemoteStateCache sync.Map
 	StateCache       structvar.Cache
 
+	// ClusterPolicies caches the cluster policies CalculatePlan read from the workspace, the
+	// ones the bundle doesn't manage, so that later steps of the same command
+	// (config-remote-sync) don't read them again. The plan checks the bundle's own policies
+	// against their planned definitions, so config-remote-sync reads those itself.
+	ClusterPolicies *clusterpolicy.Loader
+
+	// SkipClusterPolicyWarnings stops CalculatePlan from warning about a cluster policy it
+	// cannot read, for a caller that reports the failure itself.
+	SkipClusterPolicyWarnings bool
+
 	// refTypes maps a resource key to the type of the resource each of its pure-reference
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).
 	refTypes sync.Map
 
-	// DeployDurations maps a resource key to the time.Duration its create, update or
-	// recreate took. Only successfully deployed resources are recorded; Apply runs
-	// nodes in parallel, hence the sync.Map.
+	// DeployDurations maps a resource key to the time.Duration its operation took.
+	// Only completed operations are recorded; state-only deletes are excluded.
+	// Apply runs nodes in parallel, hence the sync.Map.
 	DeployDurations sync.Map
 
 	// CreatedNotWaited holds the keys of the resources in DeployDurations whose create or
-	// recreate returned without WaitAfterCreate completing, because
-	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT skipped or cut it short.
+	// recreate returned without finishing its wait, because DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT
+	// skipped or cut it short.
 	CreatedNotWaited sync.Map
+
+	// HistoryAutoEnrolled is set when this command records deployment history only because the
+	// workspace is enrolled by default, not because the bundle or the environment asked for it.
+	// The plan then sets deployment.deployment_id on a job or pipeline that lacks it only along
+	// with another change to that resource.
+	HistoryAutoEnrolled bool
 }
 
 // SetRemoteState updates the remote state with type validation and marks as fresh.

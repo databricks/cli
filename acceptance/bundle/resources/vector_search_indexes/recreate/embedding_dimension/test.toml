@@ -1,0 +1,8 @@
+# The deploys keep their full waits: capped, the first deploy leaves the index provisioning and recreate's
+# delete of it then outlasts deleteIndexTimeout. Provisioning stays in this test's runtime, so give it room.
+TimeoutCloud = "40m"
+
+# Drops the warning destroy's capped wait (see script) causes; see ../../basic/test.toml.
+[[Repls]]
+Old = 'Warn: [^\n]*Stopped waiting[^\n]*\n'
+New = ''

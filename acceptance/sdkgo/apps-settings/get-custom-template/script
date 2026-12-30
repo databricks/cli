@@ -1,0 +1,8 @@
+create_template "Team dashboard"
+rm -f "$OUT_REQUESTS"
+
+trace $CLI apps-settings get-custom-template "Team dashboard"
+trace musterr $CLI apps-settings get-custom-template missing
+
+title "Recorded requests"
+trace print_requests.py --get //apps-settings

@@ -26,7 +26,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === resolved values are stored in state under their expressions; a map is stored as JSON
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state'
 {
   "on_file_change": {
     "watched.txt": "[FILE_HASH][0]"
@@ -61,12 +61,6 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
     "reason": "immutable",
     "old": "v1",
     "new": "v2"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -76,7 +70,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
 Recreated job_runs.my_run
 Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --keep //jobs/runs/delete
 
@@ -133,12 +127,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
     "reason": "immutable",
     "old": "{\"a\":[\"x\",\"y\"],\"b\":1}",
     "new": "{\"a\":[\"x\",\"z\"],\"b\":1}"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -148,7 +136,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_3]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_3]: SUCCESS
 Recreated job_runs.my_run
 Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //jobs/run-now
 {
@@ -181,12 +169,6 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
     "reason": "immutable",
     "old": "[FILE_HASH][0]",
     "new": "[FILE_HASH][1]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -196,7 +178,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_4]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_4]: SUCCESS
 Recreated job_runs.my_run
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //jobs/run-now
 {

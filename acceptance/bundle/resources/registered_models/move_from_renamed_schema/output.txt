@@ -16,7 +16,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml schemas.schema1.name schemas.schema2.name
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | tee .databricks/plan.json | jq .plan | normalize_uc_payload.py created_at updated_at updated_by metastore_id browse_only effective_predictive_optimization_flag storage_location
 {
   "resources.registered_models.model1": {
     "id": "main.test-schema1-renamed-[UNIQUE_NAME].mymodel",
@@ -72,7 +72,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     }
   },
   "resources.schemas.schema1": {
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "catalog_name": "main",
@@ -91,7 +92,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "test-schema1-[UNIQUE_NAME]",
         "new": "test-schema1-renamed-[UNIQUE_NAME]",
@@ -128,7 +130,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle deploy --auto-approve
+>>> [CLI] bundle deploy $(readplanarg .databricks/plan.json) --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Recreated registered_models.model1
 Updated schemas.schema1
@@ -141,7 +143,6 @@ Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
   "path": "/api/2.1/unity-catalog/schemas/main.test-schema1-[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "test-schema1-renamed-[UNIQUE_NAME]"
   }
 }
@@ -161,14 +162,14 @@ Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
 
 === The model is in the second schema
 
->>> [CLI] registered-models get main.test-schema2-[UNIQUE_NAME].mymodel
+>>> [CLI] registered-models get "main.test-schema2-[UNIQUE_NAME].mymodel" | jq '{full_name}'
 {
   "full_name": "main.test-schema2-[UNIQUE_NAME].mymodel"
 }
 
 === The old model, moved with the renamed schema, was deleted there
 
->>> musterr [CLI] registered-models get main.test-schema1-renamed-[UNIQUE_NAME].mymodel
+>>> musterr [CLI] registered-models get "main.test-schema1-renamed-[UNIQUE_NAME].mymodel"
 Error: Routine or Model 'main.test-schema1-renamed-[UNIQUE_NAME].mymodel' does not exist.
 
 === Redeploy is a no-op

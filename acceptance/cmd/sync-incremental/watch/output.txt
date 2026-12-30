@@ -91,6 +91,23 @@ bar does not exist
 
 >>> remote_content bar.py
 # No longer a notebook
+=== Deleting .databricks while the loop runs: the next change recreates the snapshot
+
+>>> wait_for_sync 8
+{"put":["bar.py"],"delete":null}
+
+>>> remote_content bar.py
+# Edited after deleting .databricks
+>>> snapshot_files
+bar.py
+
+=== Delete the last file
+
+>>> wait_for_sync 9
+{"put":null,"delete":["bar.py"]}
+
+>>> remote_tree
+
 === The loop runs until a poll fails: removing the source directory stops it
 
->>> retry --until Error: cannot list files cat LOG.watch.stderr
+>>> retry --until "Error: cannot list files" cat LOG.watch.stderr > LOG.stderr

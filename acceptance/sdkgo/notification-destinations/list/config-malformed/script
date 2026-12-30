@@ -1,0 +1,4 @@
+# KD-46 and KD-9. Only the modular SDK decodes the conflicting variants.
+trace_fails_on_modular $CLI notification-destinations list -o json \
+    &> out.list.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get --oneline //notification-destinations

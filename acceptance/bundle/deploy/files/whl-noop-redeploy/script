@@ -1,0 +1,7 @@
+trace $CLI bundle deploy
+title "The first deploy uploads the wheel to artifacts/.internal and again to files/dist with the bundle files"
+trace print_file_writes 'default/(artifacts|files)(/|$)'
+
+trace $CLI bundle deploy
+title "A redeploy with the wheel unchanged replaces artifacts/.internal and uploads the wheel to it again, and writes nothing under files/"
+trace print_file_writes 'default/(artifacts|files)(/|$)'

@@ -1,0 +1,12 @@
+bundle:
+  name: test-bundle
+
+resources:
+  pipelines:
+    my_pipeline:
+      name: my-pipeline
+      catalog: main
+      schema: default
+      libraries:
+        - file:
+            path: src/**/missing.py

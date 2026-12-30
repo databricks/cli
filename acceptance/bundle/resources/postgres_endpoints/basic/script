@@ -19,7 +19,30 @@ branch_name="${project_name}/branches/main"
 endpoint_name="${branch_name}/endpoints/custom"
 trace retry $CLI postgres get-endpoint "${endpoint_name}" | endpoint_fields
 
+retry $CLI postgres get-project "$project_name" > LOG.project
+retry $CLI postgres get-branch "$branch_name" > LOG.branch
+add_repl.py "$(jq -r .uid LOG.project)" PROJECT_UID
+add_repl.py "$(jq -r .uid LOG.branch)" BRANCH_UID
+
 trace $CLI bundle summary
+
+export BROWSER=echo_browser.py
+trace $CLI bundle open custom | tee LOG.open
 
 # Filter requests to only show postgres operations (exclude workspace, telemetry, and operation polling)
 trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
+
+# The local test server does not speak the Postgres wire protocol, so the query
+# runs only on cloud. It goes after print_requests.py to keep its API calls out of
+# out.requests.json. --max-retries covers an endpoint that is still waking up;
+# its retry messages go to stderr, so stderr goes to the LOG too.
+if [ -n "${CLOUD_ENV:-}" ]; then
+    $CLI experimental postgres query --project "test-pg-proj-${UNIQUE_NAME}" --branch main --endpoint custom --max-retries 10 -o json "SELECT 1 AS one" 2>&1 | contains.py '{"one":1}' > LOG.query
+    # Types textValue and jsonValue have no case for print the text Postgres
+    # sent; jsonb is a JSON value in -o json.
+    $CLI experimental postgres query --project "test-pg-proj-${UNIQUE_NAME}" --branch main --endpoint custom --max-retries 10 -o json \
+        "SELECT 12.34::numeric AS n, '{\"a\": 1}'::jsonb AS j, interval '1 day' AS i, ARRAY['a', 'b'] AS arr" 2>&1 |
+        contains.py '"n":"12.34"' '"j":{"a":1}' '"i":"1 day"' '"arr":"{a,b}"' > LOG.query-types
+    $CLI experimental postgres query --project "test-pg-proj-${UNIQUE_NAME}" --branch main --endpoint custom --max-retries 10 -o csv \
+        "SELECT 12.34::numeric AS n" 2>&1 | contains.py '12.34' '!{1234' > LOG.query-types-csv
+fi

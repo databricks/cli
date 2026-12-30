@@ -1,0 +1,10 @@
+# No auth type is set: the credentials chain detects the token in
+# DATABRICKS_OIDC_TOKEN, as for other commands.
+setup_empty_home
+export DATABRICKS_CLIENT_ID=test-client-id
+export DATABRICKS_OIDC_TOKEN=test-id-token
+
+trace $CLI auth token --experimental-all-auth-types
+
+title "The ID token from the environment is exchanged for a Databricks token"
+trace print_requests.py //oidc/v1/token

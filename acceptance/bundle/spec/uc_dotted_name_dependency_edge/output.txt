@@ -1,0 +1,30 @@
+
+>>> [CLI] bundle validate -o json | gron.py | grep 'resources.vector_search_indexes.my_index.name'
+json.resources.vector_search_indexes.my_index.name = "${resources.catalogs.my_catalog.name}.${resources.schemas.my_schema.name}.my_index";
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.vector_search_indexes.my_index
+{
+  "depends_on": [
+    {
+      "node": "resources.catalogs.my_catalog",
+      "label": "${resources.catalogs.my_catalog.name}"
+    },
+    {
+      "node": "resources.schemas.my_schema",
+      "label": "${resources.schemas.my_schema.name}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "delta_sync_index_spec": {
+        "pipeline_type": "TRIGGERED",
+        "source_table": "main.default.src"
+      },
+      "endpoint_name": "my-endpoint",
+      "index_type": "DELTA_SYNC",
+      "name": "main.default.my_index",
+      "primary_key": "id"
+    }
+  }
+}

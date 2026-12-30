@@ -1,9 +1,9 @@
 
 === The workspace lists Files API 2.0 only
 
->>> [CLI] api post /__testserver/files/endpoints --json {"endpoints": ["FILES_API_2.0"]}
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /__testserver/files/endpoints --json '{"endpoints": ["FILES_API_2.0"]}' > /dev/null
 
->>> [CLI] api get /api/2.0/fs/endpoints
+>>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/fs/endpoints
 {
   "endpoints": [
     {
@@ -34,17 +34,27 @@ small.txt -> dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
 {"method": "PUT", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt", "q": {"overwrite": "false"}, "raw_body": "small file\n"}
 
-=== Downloads read the file in one request to the workspace
+=== fs cat reads the file in one request to the workspace
 
 >>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
 small file
 
+>>> print_requests.py --get --drop-resumes --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
+
+=== fs cp downloads the large file to a local path in ranges
+
 >>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin local/big.bin
 dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin -> local/big.bin
 
->>> print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
-{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
-{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
+>>> print_requests.py --get --drop-resumes --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
 
 === Both files are in the Volume

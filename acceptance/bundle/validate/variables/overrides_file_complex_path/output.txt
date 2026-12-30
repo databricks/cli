@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> musterr [CLI] bundle validate -o json | jq '.resources.jobs.my_job.tasks'
 Error: file .databricks/bundle/default/src/main.py not found
 
 [

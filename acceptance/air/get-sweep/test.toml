@@ -1,0 +1,22 @@
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/get"
+Response.Body = '''
+{
+  "run_id": 123,
+  "run_name": "sweep-\ntraining",
+  "state": {"life_cycle_state": "RUNNING"},
+  "tasks": [
+    {
+      "task_key": "sweep",
+      "run_id": 456,
+      "for_each_task": {
+        "stats": {"task_run_stats": {"total_iterations": 2, "active_iterations": 2}}
+      }
+    }
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/get-output"
+Response.Body = '{}'

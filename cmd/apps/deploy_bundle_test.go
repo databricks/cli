@@ -3,9 +3,11 @@ package apps
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -238,4 +240,98 @@ func TestBundleDeployOverrideErrorWrapping(t *testing.T) {
 	err := cmd.RunE(cmd, []string{"test-app"})
 	assert.Error(t, err)
 	assert.True(t, wrapperCalled)
+}
+
+func TestDeployStepDeployedApp(t *testing.T) {
+	const key = "resources.apps.my_app"
+	tests := []struct {
+		name      string
+		action    deployplan.ActionType
+		applied   bool
+		notWaited bool
+		stateOnly bool
+		noPlan    bool
+		noEntry   bool
+		want      bool
+	}{
+		{
+			name:    "create",
+			action:  deployplan.Create,
+			applied: true,
+			want:    true,
+		},
+		{
+			name:    "update",
+			action:  deployplan.Update,
+			applied: true,
+			want:    true,
+		},
+		{
+			name:    "recreate",
+			action:  deployplan.Recreate,
+			applied: true,
+			want:    true,
+		},
+		{
+			name:      "create not waited",
+			action:    deployplan.Create,
+			applied:   true,
+			notWaited: true,
+		},
+		{
+			name:      "recreate not waited",
+			action:    deployplan.Recreate,
+			applied:   true,
+			notWaited: true,
+		},
+		{
+			name:   "create failed",
+			action: deployplan.Create,
+		},
+		{
+			name:   "skip",
+			action: deployplan.Skip,
+		},
+		{
+			// A saved plan can delete an app that the current config still defines.
+			name:    "delete",
+			action:  deployplan.Delete,
+			applied: true,
+		},
+		{
+			// An edge-only update, or an update lowered to a skip at apply: no request was sent.
+			name:      "state-only update",
+			action:    deployplan.Update,
+			applied:   true,
+			stateOnly: true,
+		},
+		{
+			name:    "no plan",
+			applied: true,
+			noPlan:  true,
+		},
+		{
+			name:    "no plan entry",
+			applied: true,
+			noEntry: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &bundle.Bundle{}
+			if !tc.noPlan {
+				b.DeploymentBundle.Plan = &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{}}
+				if !tc.noEntry {
+					b.DeploymentBundle.Plan.Plan[key] = &deployplan.PlanEntry{Action: tc.action, StateOnly: tc.stateOnly}
+				}
+			}
+			if tc.applied {
+				b.DeploymentBundle.DeployDurations.Store(key, time.Second)
+			}
+			if tc.notWaited {
+				b.DeploymentBundle.CreatedNotWaited.Store(key, struct{}{})
+			}
+			assert.Equal(t, tc.want, deployStepDeployedApp(b, "my_app"))
+		})
+	}
 }

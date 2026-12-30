@@ -1,0 +1,71 @@
+
+=== without the argument, the name prompt lists the jobs but can't ask outside a terminal
+
+>>> musterr [CLI] jobs delete
+Error: expected to have The canonical identifier of the job to delete
+
+=== delete a job, with its ID as the argument
+
+>>> [CLI] jobs delete [JOB_ID]
+
+=== the job is gone
+
+>>> musterr [CLI] jobs get [JOB_ID]
+Error: Job [JOB_ID] does not exist.
+
+=== --json with a quoted integer
+
+>>> [CLI] jobs delete --json '{"job_id": "'[OTHER_JOB_ID]'"}'
+
+=== an unknown field in --json warns
+
+>>> [CLI] jobs delete --json '{"job_id": '[THIRD_JOB_ID]', "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:34
+
+
+=== a job that doesn't exist
+
+>>> musterr [CLI] jobs delete 1
+Error: Not Found
+
+=== a job ID that isn't an integer
+
+>>> musterr [CLI] jobs delete abc
+Error: invalid JOB_ID: abc
+
+=== Recorded requests
+
+>>> print_requests.py --get //jobs/list //jobs/delete
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/delete",
+  "body": {
+    "job_id": [JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/delete",
+  "body": {
+    "job_id": [OTHER_JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/delete",
+  "body": {
+    "job_id": [THIRD_JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/delete",
+  "body": {
+    "job_id": 1
+  }
+}

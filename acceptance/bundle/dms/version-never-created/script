@@ -4,10 +4,10 @@
 show_deployment_stamps() {
     job_id=$(jq -r '.state["resources.jobs.foo"].__id__' .databricks/bundle/default/resources.json)
     add_repl "$job_id" JOB_ID
-    trace $CLI jobs get "$job_id" | jq '.settings.deployment' | deployment_fields
+    trace $CLI jobs get "$job_id" | jq '.settings.deployment' | deployment_stamp_fields
     pipeline_id=$(jq -r '.state["resources.pipelines.bar"].__id__' .databricks/bundle/default/resources.json)
     add_repl "$pipeline_id" PIPELINE_ID
-    trace $CLI pipelines get "$pipeline_id" | jq '.spec.deployment' | deployment_fields
+    trace $CLI pipelines get "$pipeline_id" | jq '.spec.deployment' | deployment_stamp_fields
 }
 
 title "Version creation fails, but file-backed deployment still succeeds"

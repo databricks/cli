@@ -1,0 +1,15 @@
+bundle:
+  name: multiple_defaults
+
+targets:
+  echo:
+    default: true
+  alpha:
+    default: true
+  delta:
+    default: true
+  charlie:
+    default: true
+  bravo:
+    default: true
+  other: {}

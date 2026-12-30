@@ -1,0 +1,1 @@
+* `bundle plan --select` and `bundle deploy --select` no longer stop because a dashboard or Genie Agent outside the selection was edited remotely. ([#9429](https://github.com/databricks/cli/pull/9429))

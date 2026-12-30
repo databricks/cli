@@ -1,0 +1,68 @@
+# The endpoint's update ends in UPDATE_FAILED with the version's deployment failed.
+# The test server has no endpoint state for that, so these stubs answer the routes
+# air serve reads: the version, its MLmodel, the endpoint before and after the
+# update, and the service log of the failed version, whose last lines the error shows.
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/models/main.models.qwen/versions/3"
+Response.Body = '''
+{"name": "qwen", "version": 3, "status": "READY"}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/fs/files/Models/main/models/qwen/3/MLmodel"
+Response.Body = '''
+flavors:
+  python_function:
+    loader_module: mlflow.pyfunc
+    python_version: "3.12"
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/serving-endpoints/qwen-chat"
+Response.Body = '''
+{
+  "name": "qwen-chat",
+  "state": {"ready": "NOT_READY", "config_update": "UPDATE_FAILED"},
+  "config": {
+    "served_entities": [
+      {
+        "name": "qwen-2",
+        "entity_name": "main.models.qwen",
+        "entity_version": "2",
+        "workload_type": "GPU_MEDIUM",
+        "min_provisioned_concurrency": 4,
+        "max_provisioned_concurrency": 8,
+        "state": {"deployment": "DEPLOYMENT_READY"}
+      }
+    ]
+  },
+  "pending_config": {
+    "served_entities": [
+      {
+        "name": "qwen-3",
+        "entity_name": "main.models.qwen",
+        "entity_version": "3",
+        "workload_type": "GPU_MEDIUM",
+        "min_provisioned_concurrency": 4,
+        "max_provisioned_concurrency": 8,
+        "state": {
+          "deployment": "DEPLOYMENT_FAILED",
+          "deployment_state_message": "Model server crashed before it became ready (exit code 3)."
+        }
+      }
+    ]
+  }
+}
+'''
+
+[[Server]]
+Pattern = "PUT /api/2.0/serving-endpoints/qwen-chat/config"
+Response.Body = '''
+{}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/serving-endpoints/qwen-chat/served-models/qwen-3/logs"
+Response.Body = '''
+{"logs": "Loading model weights\nmodel server exited with code 3\n"}
+'''

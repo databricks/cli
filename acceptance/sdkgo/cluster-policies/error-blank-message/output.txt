@@ -1,0 +1,15 @@
+
+=== a body of whitespace
+
+>>> musterr [CLI] cluster-policies get a-policy
+Error: API request failed with 400 Bad Request (UNKNOWN) from GET /api/2.0/policies/clusters/get
+
+=== CODE: without a message
+
+>>> musterr [CLI] cluster-policies list
+Error: API request failed with 400 Bad Request (INVALID_STATE) from GET /api/2.0/policies/clusters/list
+
+=== HTML with a blank <pre>
+
+>>> musterr [CLI] cluster-policies create --name x
+Error: API request failed with 400 Bad Request (BAD_REQUEST) from POST /api/2.0/policies/clusters/create

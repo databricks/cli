@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/resources"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
@@ -67,6 +68,11 @@ Use after deployment to quickly navigate to your resources in the workspace.`,
 		if err != nil {
 			return err
 		}
+		ctx := cmd.Context()
+		bundle.ApplyContext(ctx, b, mutator.InitializeResourceURL(arg))
+		if logdiag.HasError(ctx) {
+			return root.ErrAlreadyPrinted
+		}
 
 		// Locate resource to open.
 		ref, err := resources.Lookup(b, arg)
@@ -83,7 +89,6 @@ Use after deployment to quickly navigate to your resources in the workspace.`,
 			return errors.New("resource does not have a URL associated with it (has it been deployed?)")
 		}
 
-		ctx := cmd.Context()
 		if browser.IsDisabled(ctx) {
 			cmdio.LogString(ctx, "Open this URL in your browser:\n"+url)
 			return nil

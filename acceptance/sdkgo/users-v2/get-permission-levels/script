@@ -1,0 +1,4 @@
+trace $CLI users-v2 get-permission-levels
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/authorization/passwords

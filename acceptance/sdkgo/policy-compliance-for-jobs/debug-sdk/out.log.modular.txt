@@ -1,0 +1,3 @@
+enforce-compliance: Using the modular Go SDK for policy-compliance-for-jobs commands
+get-compliance: Using the modular Go SDK for policy-compliance-for-jobs commands
+list-compliance: Using the modular Go SDK for policy-compliance-for-jobs commands

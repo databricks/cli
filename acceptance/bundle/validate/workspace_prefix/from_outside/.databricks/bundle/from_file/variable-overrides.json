@@ -1,0 +1,4 @@
+{
+  "from_outside": "/Workspace${workspace.file_path}/from_file.py",
+  "from_outside_slash": "/Workspace/${workspace.file_path}/from_file_slash.py"
+}

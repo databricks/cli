@@ -1,0 +1,68 @@
+
+>>> [CLI] provider-exchanges list-listings-for-exchange [UUID][0]
+[
+  {
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "exchange_id": "[UUID][0]",
+    "exchange_name": "partners",
+    "id": "[UUID][1]",
+    "listing_id": "weather-listing"
+  },
+  {
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "exchange_id": "[UUID][0]",
+    "exchange_name": "partners",
+    "id": "[UUID][2]",
+    "listing_id": "traffic-listing"
+  }
+]
+
+>>> [CLI] provider-exchanges list-listings-for-exchange [UUID][0] --page-size 1
+[
+  {
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "exchange_id": "[UUID][0]",
+    "exchange_name": "partners",
+    "id": "[UUID][1]",
+    "listing_id": "weather-listing"
+  },
+  {
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "exchange_id": "[UUID][0]",
+    "exchange_name": "partners",
+    "id": "[UUID][2]",
+    "listing_id": "traffic-listing"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-exchange/listings-for-exchange",
+  "q": {
+    "exchange_id": "[UUID][0]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-exchange/listings-for-exchange",
+  "q": {
+    "exchange_id": "[UUID][0]",
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-exchange/listings-for-exchange",
+  "q": {
+    "exchange_id": "[UUID][0]",
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

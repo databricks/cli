@@ -14,10 +14,11 @@ API error_code: ALREADY_EXISTS
 API message: Data API is already enabled for this database
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === Bind adopts the existing Data API
 
->>> [CLI] bundle deployment bind data_api1 projects/test-project/branches/production/databases/test-database/data-api --auto-approve
+>>> [CLI] bundle deployment bind data_api1 "projects/test-project/branches/production/databases/test-database/data-api" --auto-approve
 Successfully bound postgres_data_api with an id 'projects/test-project/branches/production/databases/test-database/data-api'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -44,7 +45,7 @@ Updated postgres_data_apis.data_api1
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-data-api projects/test-project/branches/production/databases/test-database/data-api
+>>> retry [CLI] postgres get-data-api "projects/test-project/branches/production/databases/test-database/data-api" | jq '{name, status: (.status | {db_schemas, db_max_rows})}'
 {
   "name": "projects/test-project/branches/production/databases/test-database/data-api",
   "status": {
@@ -73,14 +74,14 @@ Resources:
     data_api1:
       Name: 
 
->>> retry [CLI] postgres get-data-api projects/test-project/branches/production/databases/test-database/data-api
+>>> retry [CLI] postgres get-data-api "projects/test-project/branches/production/databases/test-database/data-api" | jq '{name}'
 {
   "name": "projects/test-project/branches/production/databases/test-database/data-api"
 }
 
 === Bind again; destroy turns off the Data API
 
->>> [CLI] bundle deployment bind data_api1 projects/test-project/branches/production/databases/test-database/data-api --auto-approve
+>>> [CLI] bundle deployment bind data_api1 "projects/test-project/branches/production/databases/test-database/data-api" --auto-approve
 Successfully bound postgres_data_api with an id 'projects/test-project/branches/production/databases/test-database/data-api'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -92,10 +93,10 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> musterr [CLI] postgres get-data-api projects/test-project/branches/production/databases/test-database/data-api
+>>> musterr [CLI] postgres get-data-api "projects/test-project/branches/production/databases/test-database/data-api"
 Error: Data API is not enabled for this database
 
->>> retry [CLI] postgres get-database projects/test-project/branches/production/databases/test-database
+>>> retry [CLI] postgres get-database "projects/test-project/branches/production/databases/test-database" | jq '{name}'
 {
   "name": "projects/test-project/branches/production/databases/test-database"
 }

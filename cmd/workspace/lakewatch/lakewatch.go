@@ -56,6 +56,7 @@ Manage Lakewatch: security-analytics data sources, detection rules, and
 	cmd.AddCommand(newGetBuiltinParser())
 	cmd.AddCommand(newGetBuiltinParserVersion())
 	cmd.AddCommand(newGetCommonConfig())
+	cmd.AddCommand(newGetContentLibraryRule())
 	cmd.AddCommand(newGetDatasource())
 	cmd.AddCommand(newGetDatasourceConfig())
 	cmd.AddCommand(newGetParser())
@@ -64,6 +65,7 @@ Manage Lakewatch: security-analytics data sources, detection rules, and
 	cmd.AddCommand(newGetRuleConfig())
 	cmd.AddCommand(newListBuiltinParserVersions())
 	cmd.AddCommand(newListBuiltinParsers())
+	cmd.AddCommand(newListContentLibraryRules())
 	cmd.AddCommand(newListDatasources())
 	cmd.AddCommand(newListParserVersions())
 	cmd.AddCommand(newListParsers())
@@ -104,7 +106,11 @@ func newCreateDatasource() *cobra.Command {
 	cmd.Flags().Var(&createDatasourceReq.Datasource.ComputeMode, "compute-mode", `Compute mode for the datasource's ingestion job. Supported values: [DS_COMPUTE_PERFORMANCE_OPTIMIZED, DS_COMPUTE_STANDARD]`)
 	// TODO: complex arg: created_by
 	cmd.Flags().StringVar(&createDatasourceReq.Datasource.Description, "description", createDatasourceReq.Datasource.Description, `Free-form description of the datasource.`)
+	// TODO: complex arg: effective_event_recovery_queue
+	// TODO: complex arg: effective_health_checks
+	// TODO: complex arg: event_recovery_queue
 	// TODO: complex arg: existing_table
+	// TODO: complex arg: health_checks
 	cmd.Flags().StringVar(&createDatasourceReq.Datasource.Name, "name", createDatasourceReq.Datasource.Name, `Resource name of the datasource, in the format datasources/{datasource_id}.`)
 	// TODO: complex arg: owner
 	// TODO: array: parsers
@@ -594,7 +600,10 @@ func newDeleteDatasource() *cobra.Command {
 
 Delete a datasource.
 
-  Deletes a datasource by its resource name.`
+  Deletes a datasource by its resource name. Lakewatch doesn't drop the tables
+  it wrote. When it deletes a pipeline that ran the datasource, it doesn't ask
+  to keep the pipeline's tables, so they are kept only where deleting a pipeline
+  keeps its tables by default.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1055,6 +1064,68 @@ Get the common config for a catalog.
 	// Apply optional overrides to this command.
 	for _, fn := range getCommonConfigOverrides {
 		fn(cmd, &getCommonConfigReq)
+	}
+
+	return cmd
+}
+
+// start get-content-library-rule command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getContentLibraryRuleOverrides []func(
+	*cobra.Command,
+	*lakewatch.GetContentLibraryRuleRequest,
+)
+
+func newGetContentLibraryRule() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getContentLibraryRuleReq lakewatch.GetContentLibraryRuleRequest
+
+	cmd.Use = "get-content-library-rule NAME"
+	cmd.Short = `*Beta* Get a content library rule.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get a content library rule.
+
+  Returns one Content Library rule by name, with every field including
+  template.
+
+  Arguments:
+    NAME: Resource name. Format: content-library/rules/{content_resource_id}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		getContentLibraryRuleReq.Name = args[0]
+
+		response, err := w.Lakewatch.GetContentLibraryRule(ctx, getContentLibraryRuleReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getContentLibraryRuleOverrides {
+		fn(cmd, &getContentLibraryRuleReq)
 	}
 
 	return cmd
@@ -1568,6 +1639,79 @@ List built-in parsers.
 	// Apply optional overrides to this command.
 	for _, fn := range listBuiltinParsersOverrides {
 		fn(cmd, &listBuiltinParsersReq)
+	}
+
+	return cmd
+}
+
+// start list-content-library-rules command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listContentLibraryRulesOverrides []func(
+	*cobra.Command,
+	*lakewatch.ListContentLibraryRulesRequest,
+)
+
+func newListContentLibraryRules() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listContentLibraryRulesReq lakewatch.ListContentLibraryRulesRequest
+	// Registered for all paginated methods. Validated at call time in the
+	// method-call template. Paginated list methods never have Wait or LRO
+	// branches, so the method-call path is always reached.
+	var listContentLibraryRulesLimit int
+
+	cmd.Flags().IntVar(&listContentLibraryRulesReq.PageSize, "page-size", listContentLibraryRulesReq.PageSize, `Maximum number of rules to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listContentLibraryRulesLimit, "limit", 0, `Maximum number of results to return.`)
+
+	// Hidden pagination flags (internal API parameters).
+	cmd.Flags().StringVar(&listContentLibraryRulesReq.PageToken, "page-token", listContentLibraryRulesReq.PageToken, `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-content-library-rules"
+	cmd.Short = `*Beta* List content library rules.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List content library rules.
+
+  Lists Content Library rules. List omits template; GetContentLibraryRule
+  always returns it. Rules without valid identifiers are omitted.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		response := w.Lakewatch.ListContentLibraryRules(ctx, listContentLibraryRulesReq)
+		if listContentLibraryRulesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listContentLibraryRulesLimit)
+		}
+		if listContentLibraryRulesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listContentLibraryRulesLimit)
+		}
+
+		return cmdio.RenderIterator(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listContentLibraryRulesOverrides {
+		fn(cmd, &listContentLibraryRulesReq)
 	}
 
 	return cmd
@@ -2117,7 +2261,11 @@ func newUpdateDatasource() *cobra.Command {
 	cmd.Flags().Var(&updateDatasourceReq.Datasource.ComputeMode, "compute-mode", `Compute mode for the datasource's ingestion job. Supported values: [DS_COMPUTE_PERFORMANCE_OPTIMIZED, DS_COMPUTE_STANDARD]`)
 	// TODO: complex arg: created_by
 	cmd.Flags().StringVar(&updateDatasourceReq.Datasource.Description, "description", updateDatasourceReq.Datasource.Description, `Free-form description of the datasource.`)
+	// TODO: complex arg: effective_event_recovery_queue
+	// TODO: complex arg: effective_health_checks
+	// TODO: complex arg: event_recovery_queue
 	// TODO: complex arg: existing_table
+	// TODO: complex arg: health_checks
 	cmd.Flags().StringVar(&updateDatasourceReq.Datasource.Name, "name", updateDatasourceReq.Datasource.Name, `Resource name of the datasource, in the format datasources/{datasource_id}.`)
 	// TODO: complex arg: owner
 	// TODO: array: parsers

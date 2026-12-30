@@ -34,13 +34,13 @@ func filesCreateDownloadURL(s Store, storageURL, key string, query url.Values) R
 	// unclean one, such as //, would be redirected by the mux to the cleaned
 	// path, which no URL was recorded for.
 	filePath = CleanFilesPath(filePath)
-	expires, ok := parseExpireTime(query.Get("expire_time"), time.Now())
+	expires, ok := parseExpireTime(query.Get("expire_time"), s.Now())
 	if !ok {
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "expire_time must be an RFC 3339 time")
 	}
 	prefix := presignedDownloadPath + "/" + key
 	defer s.LockUnlock()()
-	presignedURL, headers := mintURL(s.FilesAPIState(), storageURL, prefix+filePath, prefix+(&url.URL{Path: filePath}).EscapedPath(), expires, time.Now())
+	presignedURL, headers := mintURL(s.FilesAPIState(), storageURL, prefix+filePath, prefix+(&url.URL{Path: filePath}).EscapedPath(), expires, s.Now())
 	resp := map[string]any{"url": presignedURL}
 	if headers != nil {
 		resp["headers"] = headers

@@ -1,0 +1,103 @@
+
+>>> [CLI] provider-listings create --json '{"listing": {"summary": {"name": "Daily Weather", "subtitle": "Observations from 500 stations", "provider_id": "'[UUID][0]'", "listingType": "STANDARD", "status": "PUBLISHED", "categories": ["CLIMATE_AND_ENVIRONMENT"], "setting": {"visibility": "PUBLIC"}, "share": {"name": "daily_weather", "type": "FULL"}}, "detail": {"description": "Daily observations.", "cost": "FREE", "assets": ["ASSET_TYPE_DATA_TABLE"]}}}'
+{
+  "listing_id": "[UUID][1]"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] provider-listings create --json '{"listing": {"summary": {"name": "Hourly Weather", "provider_id": "'[UUID][0]'", "listingType": "STANDARD", "status": "DRAFT", "setting": {"visibility": "PUBLIC"}}}, "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:193
+
+{
+  "listing_id": "[UUID][2]"
+}
+
+=== a listing without a provider
+
+>>> musterr [CLI] provider-listings create --json '{"listing": {"summary": {"name": "No Provider", "listingType": "STANDARD", "status": "DRAFT", "setting": {"visibility": "PUBLIC"}}}}'
+Error: Listing summary.provider_id is required
+
+=== without --json
+
+>>> musterr [CLI] provider-listings create
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py //marketplace-provider
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-provider/listing",
+  "body": {
+    "listing": {
+      "detail": {
+        "assets": [
+          "ASSET_TYPE_DATA_TABLE"
+        ],
+        "cost": "FREE",
+        "description": "Daily observations."
+      },
+      "summary": {
+        "categories": [
+          "CLIMATE_AND_ENVIRONMENT"
+        ],
+        "listingType": "STANDARD",
+        "name": "Daily Weather",
+        "provider_id": "[UUID][0]",
+        "setting": {
+          "visibility": "PUBLIC"
+        },
+        "share": {
+          "name": "daily_weather",
+          "type": "FULL"
+        },
+        "status": "PUBLISHED",
+        "subtitle": "Observations from 500 stations"
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-provider/listing",
+  "body": {
+    "listing": {
+      "summary": {
+        "listingType": "STANDARD",
+        "name": "Hourly Weather",
+        "provider_id": "[UUID][0]",
+        "setting": {
+          "visibility": "PUBLIC"
+        },
+        "status": "DRAFT"
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-provider/listing",
+  "body": {
+    "listing": {
+      "summary": {
+        "listingType": "STANDARD",
+        "name": "No Provider",
+        "setting": {
+          "visibility": "PUBLIC"
+        },
+        "status": "DRAFT"
+      }
+    }
+  }
+}
+
+=== A create whose --json leaves out the required listing
+
+>>> musterr [CLI] provider-listings create --json '{}'
+Error: Listing summary.name is required
+
+=== Its request
+
+>>> print_requests.py //marketplace-provider &> out.requests.[SDK].txt

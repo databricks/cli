@@ -135,6 +135,21 @@ trace remote_tree
 trace remote_status bar.py bar
 trace remote_content bar.py
 
+title "Deleting .databricks while the loop runs: the next change recreates the snapshot"
+retry rm -rf src/.databricks
+write_src "2026-01-01 00:06:00.0" bar.py "# Edited after deleting .databricks"
+trace wait_for_sync 8
+trace remote_content bar.py
+trace snapshot_files
+
+# With no synced files left, a poll that runs while "rm -rf src" is halfway through has
+# nothing to delete remotely, so it does not save a snapshot into the half-deleted
+# directory, and the loop can only stop on the listing error.
+title "Delete the last file"
+retry rm src/bar.py
+trace wait_for_sync 9
+trace remote_tree
+
 title "The loop runs until a poll fails: removing the source directory stops it"
 retry rm -rf src
 # The error text after this prefix comes from the OS and differs on Windows, so the

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Warning: duplicate key "tags" (first defined at line 8, column 7); the last value is used
   at resources.jobs.j.tags
   in databricks.yml:10:7

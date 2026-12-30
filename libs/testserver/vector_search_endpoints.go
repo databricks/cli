@@ -20,10 +20,8 @@ func (s *FakeWorkspace) VectorSearchEndpointCreate(req Request) Response {
 	}
 
 	if _, exists := s.VectorSearchEndpoints[createReq.Name]; exists {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body:       map[string]string{"error_code": "ALREADY_EXISTS", "message": fmt.Sprintf("AI Search endpoint %s already exists. Please try again with a different endpoint name.", createReq.Name)},
-		}
+		return apiError(http.StatusConflict, "ALREADY_EXISTS",
+			fmt.Sprintf("AI Search endpoint %s already exists. Please try again with a different endpoint name.", createReq.Name))
 	}
 
 	endpoint := vectorsearch.EndpointInfo{
@@ -32,11 +30,12 @@ func (s *FakeWorkspace) VectorSearchEndpointCreate(req Request) Response {
 		Creator:                 s.CurrentUser().UserName,
 		CreationTimestamp:       req.nowMilli(),
 		EndpointType:            createReq.EndpointType,
-		Id:                      nextUUID(),
+		Id:                      s.nextUUID(),
 		LastUpdatedUser:         s.CurrentUser().UserName,
 		Name:                    createReq.Name,
 		EndpointStatus: &vectorsearch.EndpointStatus{
-			State: vectorsearch.EndpointStatusStateOnline, // initial create is no-op, returns ONLINE immediately
+			// Online from the first read after the create (see MapGetSettled).
+			State: vectorsearch.EndpointStatusStateProvisioning,
 		},
 		ScalingInfo: &vectorsearch.EndpointScalingInfo{
 			RequestedTargetQps: createReq.TargetQps,
@@ -64,15 +63,13 @@ func (s *FakeWorkspace) VectorSearchEndpointUpdateBudgetPolicy(req Request, endp
 
 	endpoint, exists := s.VectorSearchEndpoints[endpointName]
 	if !exists {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": fmt.Sprintf("Vector search endpoint %s not found", endpointName)},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Vector search endpoint %s not found", endpointName))
 	}
 
 	endpoint.BudgetPolicyId = patchReq.BudgetPolicyId
 	endpoint.EffectiveBudgetPolicyId = patchReq.BudgetPolicyId // assume it always becomes the effective policy
-	endpoint.LastUpdatedTimestamp = nowMilli()
+	endpoint.LastUpdatedTimestamp = s.nowMilli()
 	endpoint.LastUpdatedUser = s.CurrentUser().UserName
 
 	s.VectorSearchEndpoints[endpointName] = endpoint
@@ -97,17 +94,24 @@ func (s *FakeWorkspace) VectorSearchEndpointUpdate(req Request, endpointName str
 
 	endpoint, exists := s.VectorSearchEndpoints[endpointName]
 	if !exists {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": fmt.Sprintf("Vector search endpoint %s not found", endpointName)},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Vector search endpoint %s not found", endpointName))
 	}
 
 	if endpoint.ScalingInfo == nil {
 		endpoint.ScalingInfo = &vectorsearch.EndpointScalingInfo{}
 	}
-	endpoint.ScalingInfo.RequestedTargetQps = patchReq.TargetQps
-	endpoint.LastUpdatedTimestamp = nowMilli()
+	// Only apply target_qps when the caller actually sent it: like the real backend, an absent
+	// field (a zero value dropped by omitempty) leaves the old value in place.
+	fields, _ := parseUpdateFields(req.Body)
+	if _, ok := fields["target_qps"]; ok {
+		endpoint.ScalingInfo.RequestedTargetQps = patchReq.TargetQps
+		// -1 clears target_qps, as if it had never been set.
+		if patchReq.TargetQps == -1 {
+			endpoint.ScalingInfo.RequestedTargetQps = 0
+		}
+	}
+	endpoint.LastUpdatedTimestamp = s.nowMilli()
 	endpoint.LastUpdatedUser = s.CurrentUser().UserName
 
 	s.VectorSearchEndpoints[endpointName] = endpoint
@@ -115,4 +119,43 @@ func (s *FakeWorkspace) VectorSearchEndpointUpdate(req Request, endpointName str
 	return Response{
 		Body: endpoint,
 	}
+}
+
+func (s *FakeWorkspace) setEndpointState(
+	name string, state vectorsearch.EndpointStatusState,
+) Response {
+	defer s.LockUnlock()()
+
+	endpoint, ok := s.VectorSearchEndpoints[name]
+	if !ok {
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			"Vector search endpoint "+name+" not found")
+	}
+	endpoint.EndpointStatus = &vectorsearch.EndpointStatus{State: state}
+	endpoint.LastUpdatedTimestamp = s.nowMilli()
+	endpoint.LastUpdatedUser = s.CurrentUser().UserName
+	s.VectorSearchEndpoints[name] = endpoint
+	return Response{Body: endpoint}
+}
+
+func (s *FakeWorkspace) updateEndpointTags(req Request, name string) Response {
+	defer s.LockUnlock()()
+
+	var update vectorsearch.UpdateEndpointCustomTagsRequest
+	if err := json.Unmarshal(req.Body, &update); err != nil {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
+	}
+	endpoint, ok := s.VectorSearchEndpoints[name]
+	if !ok {
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			"Vector search endpoint "+name+" not found")
+	}
+	endpoint.CustomTags = update.CustomTags
+	endpoint.LastUpdatedTimestamp = req.nowMilli()
+	endpoint.LastUpdatedUser = s.CurrentUser().UserName
+	s.VectorSearchEndpoints[name] = endpoint
+	return Response{Body: vectorsearch.UpdateEndpointCustomTagsResponse{
+		Name:       name,
+		CustomTags: endpoint.CustomTags,
+	}}
 }

@@ -1,0 +1,17 @@
+
+>>> [CLI] feature-engineering delete-kafka-config orders
+
+>>> musterr [CLI] feature-engineering delete-kafka-config orders
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/features/kafka-configs/orders"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/features/kafka-configs/orders"
+}

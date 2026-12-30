@@ -1,0 +1,58 @@
+
+>>> [CLI] account service-principal-secrets list 1234
+[
+  {
+    "create_time": "1999-01-02T03:04:05Z",
+    "expire_time": "1999-12-31T03:04:05Z",
+    "id": "secret-1",
+    "scopes": [
+      "all-apis"
+    ],
+    "secret_hash": "abc1",
+    "status": "ACTIVE",
+    "update_time": "1999-01-02T03:04:05Z"
+  },
+  {
+    "id": "secret-2",
+    "status": "EXPIRED"
+  }
+]
+
+>>> [CLI] account service-principal-secrets list 1234 --page-size 10 --limit 1
+[
+  {
+    "create_time": "1999-01-02T03:04:05Z",
+    "expire_time": "1999-12-31T03:04:05Z",
+    "id": "secret-1",
+    "scopes": [
+      "all-apis"
+    ],
+    "secret_hash": "abc1",
+    "status": "ACTIVE",
+    "update_time": "1999-01-02T03:04:05Z"
+  }
+]
+
+=== a missing service principal
+
+>>> musterr [CLI] account service-principal-secrets list 9999
+Error: Service principal 9999 does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/servicePrincipals/1234/credentials/secrets"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/servicePrincipals/1234/credentials/secrets",
+  "q": {
+    "page_size": "10"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/servicePrincipals/9999/credentials/secrets"
+}

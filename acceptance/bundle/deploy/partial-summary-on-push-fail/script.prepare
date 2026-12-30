@@ -1,0 +1,3 @@
+job_fields() {
+    jq '[.[] | {name: .settings.name} | with_entries(select(.value != null))]'
+}

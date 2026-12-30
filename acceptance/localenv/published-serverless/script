@@ -17,7 +17,7 @@ jq '{ok, dryRun, command, compute: {source: .compute.source, envKey: .compute.en
 echo "files in project: $(ls -A | wc -l | tr -d ' ')"
 
 title "Unpublished version: fetch fails with E_ENV_UNSUPPORTED, and nothing is written"
-musterr trace $CLI environments setup-local --serverless-version 9999 --dry-run --output json > ../LOG.v9999.json
+trace musterr $CLI environments setup-local --serverless-version 9999 --dry-run --output json > ../LOG.v9999.json
 jq '{ok, dryRun, code: .error.code, failurePhase: .error.failurePhase}' ../LOG.v9999.json
 echo "files in project: $(ls -A | wc -l | tr -d ' ')"
 cd ..
@@ -49,8 +49,8 @@ if [ -n "${CLOUD_ENV:-}" ]; then
 
   mkdir provision
   cd provision
-  # Traced into the LOG file: a trace line in output.txt would be cloud-only.
-  trace $CLI environments setup-local --serverless-version 5 --output json > ../LOG.provision.json 2> ../LOG.provision.stderr
+  # The header goes to the stderr log (9>&2): a trace line in output.txt would be cloud-only.
+  trace $CLI environments setup-local --serverless-version 5 --output json > ../LOG.provision.json 2> ../LOG.provision.stderr 9>&2
   {
     jq '{ok, dryRun, command, mode, compute: {source: .compute.source, envKey: .compute.envKey}, artifactSource: .resolved.artifactSource, hasPythonVersion: (.resolved.pythonVersion | type == "string" and length > 0), hasDBConnectVersion: (.resolved.dbconnectVersion | type == "string" and length > 0), phases: [.phases[] | "\(.phase): \(.status)"]}' ../LOG.provision.json
     echo "files:" $(ls -A | sort)

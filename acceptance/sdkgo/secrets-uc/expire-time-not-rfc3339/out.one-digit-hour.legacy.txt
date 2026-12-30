@@ -1,0 +1,18 @@
+
+>>> "[CLI] secrets-uc create-secret one-digit-hour main default value --expire-time 3030-01-02T3:04:05Z" 9>&2
+{
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "effective_value": "value",
+  "expire_time": "3030-01-02T03:04:05Z",
+  "full_name": "main.default.one-digit-hour",
+  "metastore_id": "[UUID]",
+  "name": "one-digit-hour",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]",
+  "value": "value"
+}

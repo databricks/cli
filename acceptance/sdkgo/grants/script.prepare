@@ -1,0 +1,5 @@
+# grants_fields projects a securable's grants to the principals and privileges the tests
+# assert on.
+grants_fields() {
+    jq '{privilege_assignments: [.privilege_assignments[] | {principal, privileges}]}'
+}

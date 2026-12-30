@@ -131,6 +131,10 @@
             {
               "key": "local.cache.miss",
               "value": true
+            },
+            {
+              "key": "identity_me.ok",
+              "value": true
             }
           ],
           "bundle_mode": "TYPE_UNSPECIFIED",

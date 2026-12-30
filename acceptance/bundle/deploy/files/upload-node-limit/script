@@ -1,0 +1,23 @@
+# A workspace folder at its child-node limit rejects new files with a 403
+# MAX_CHILD_NODE_SIZE_EXCEEDED. Compare the deploy error for it with the one for a real permission denial.
+
+title "Upload hits the folder child-node limit"
+fault.py --body-contains 'print(1)' "POST /api/2.0/workspace-files/import-file/**" 403 0 1 MAX_CHILD_NODE_SIZE_EXCEEDED
+trace musterr $CLI bundle deploy
+
+title "Upload is denied by permissions"
+fault.py --body-contains 'print(1)' "POST /api/2.0/workspace-files/import-file/**" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle deploy
+
+title "Recreating a parent directory that is gone hits the child-node limit"
+# Sync creates sub/ first; the upload into it then gets a 404, so the filer creates sub/ again.
+
+fault.py --body-contains 'print(2)' "POST /api/2.0/workspace-files/import-file/**" 404 0 1
+fault.py --body-contains 'files/sub' "POST /api/2.0/workspace/mkdirs" 403 1 1 MAX_CHILD_NODE_SIZE_EXCEEDED
+trace musterr $CLI bundle deploy
+
+title "Creating a new directory hits the child-node limit"
+mkdir -p newdir && printf 'print(3)\n' > newdir/new.py
+fault.py --body-contains 'files/newdir' "POST /api/2.0/workspace/mkdirs" 403 0 1 MAX_CHILD_NODE_SIZE_EXCEEDED
+trace musterr $CLI bundle deploy
+rm -r newdir

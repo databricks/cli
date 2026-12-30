@@ -28,7 +28,7 @@ class DiskType:
     azure_disk_volume_type: VariableOrOptional[DiskTypeAzureDiskVolumeType] = None
     """
     All Azure Disk types that Databricks supports.
-    See https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks
+    See https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types
     """
 
     ebs_volume_type: VariableOrOptional[DiskTypeEbsVolumeType] = None
@@ -51,7 +51,7 @@ class DiskTypeDict(TypedDict, total=False):
     azure_disk_volume_type: VariableOrOptional[DiskTypeAzureDiskVolumeTypeParam]
     """
     All Azure Disk types that Databricks supports.
-    See https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks
+    See https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types
     """
 
     ebs_volume_type: VariableOrOptional[DiskTypeEbsVolumeTypeParam]

@@ -1,8 +1,7 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
-# Known bug: bind records the hash of the config's thumbnail in state without uploading the image.
-# The API does not return the image, so the plan has nothing to compare against and no deploy uploads
-# it. With a fix, the deploy after bind sends PATCH .../thumbnail and thumbnail_url is set after it.
+# The API can't return the image, so bind leaves the thumbnail out of the state and the deploy after
+# it uploads the image.
 
 cleanup() {
     # The app is created before bind, so bundle destroy alone misses it when bind fails.

@@ -1,0 +1,2 @@
+title "A ** pattern that matches nothing: the warning comes with the error for the missing file"
+trace musterr $CLI bundle validate

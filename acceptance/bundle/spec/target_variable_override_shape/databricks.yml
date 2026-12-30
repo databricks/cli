@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle
+
+variables:
+  name_suffix:
+    default: root
+
+targets:
+  dev:
+    variables:
+      name_suffix:
+        key: value
+        number: 1

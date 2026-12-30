@@ -1,0 +1,11 @@
+$CLI lakewatch create-datasource --json "$(datasource_body audit)" > LOG.audit
+$CLI lakewatch create-datasource --json "$(datasource_body access)" > LOG.access
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch list-datasources main --schema-name logs --page-size 1 \
+  --view DATASOURCE_VIEW_BASIC -o json
+trace $CLI lakewatch list-datasources main --filter 'datasource_name = "audit"'
+trace musterr $CLI lakewatch list-datasources main --filter 'category = "other"'
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch

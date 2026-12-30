@@ -1,0 +1,7 @@
+bundle:
+  name: test-bundle
+
+sync:
+  # The script writes the failed deploy's requests to a LOG file before the redeploy.
+  exclude:
+    - LOG.*
