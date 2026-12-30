@@ -507,7 +507,7 @@ func checkZeroOpsAgentRunAs(
 // Legacy mode makes the run_as identity the owner of each pipeline: the IS_OWNER entry replaces
 // the identity's own entries. The deploying user is the owner already, and gets no entry: see
 // https://github.com/databricks/terraform-provider-databricks/issues/2407.
-func setLegacyPipelineOwner(
+func legacyPipelineOwners(
 	permissions []resources.PipelinePermission, // resources.pipelines.*.permissions
 	legacy bool, // experimental.use_legacy_run_as
 	runAs *jobs.JobRunAs, // run_as
