@@ -1,3 +1,8 @@
+# A create that fails uncertainly may have created the catalog: the framework finds it by name.
+name_field: name
+create_time_field: created_at
+creator_field: created_by
+
 recreate_on_changes:
   - field: storage_root
     reason: immutable

@@ -5,6 +5,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -45,16 +46,40 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 	return false
 }
 
+// FindTasksWithLocalLibraries returns every job task with a local library, every task of a
+// job whose environments have local dependencies, and the task inside a for_each_task when
+// it has a local wheel, so that a wheel used only there is built too. As for a top-level task,
+// that includes a prebuilt wheel: with a setup.py in the bundle root and no artifacts section,
+// the build then runs and its failure fails the command. A task may appear more than once;
+// callers only check whether the list is empty.
 func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
 	var allTasks []jobs.Task
 	for _, jobTasks := range FindTasksWithLocalLibrariesByJob(b) {
 		allTasks = append(allTasks, jobTasks...)
 	}
+	for _, jobTasks := range findAllTasks(b) {
+		for _, task := range jobTasks {
+			if task.ForEachTask != nil && hasLocalWheel(task.ForEachTask.Task) {
+				allTasks = append(allTasks, task.ForEachTask.Task)
+			}
+		}
+	}
 	return allTasks
 }
 
-// FindTasksWithLocalLibrariesByJob is FindTasksWithLocalLibraries keyed by job, for callers
-// that need the task's own job (for example to resolve its job_cluster_key).
+// hasLocalWheel reports whether the task has a local wheel library. For the task inside a
+// for_each_task only a wheel counts, which is narrower than for a top-level task: a local jar
+// or egg there is not built by setup.py, so it does not start the implicit build.
+func hasLocalWheel(task jobs.Task) bool {
+	return slices.ContainsFunc(task.Libraries, func(l compute.Library) bool {
+		return l.Whl != "" && config.IsLibraryLocal(l.Whl)
+	})
+}
+
+// FindTasksWithLocalLibrariesByJob returns the top-level tasks with local libraries keyed by
+// job, for callers that need the task's own job (for example to resolve its job_cluster_key).
+// Unlike FindTasksWithLocalLibraries it leaves out the task inside a for_each_task: its
+// caller, the DBR check, points users at python_wheel_wrapper, which does not wrap that task.
 func FindTasksWithLocalLibrariesByJob(b *bundle.Bundle) map[string][]jobs.Task {
 	tasks := findAllTasks(b)
 	envs := FindAllEnvironments(b)

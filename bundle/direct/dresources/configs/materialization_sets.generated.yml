@@ -20,6 +20,8 @@ ignore_remote_changes:
   - field: materialized_features[*].online_store_config.table_name_prefix
     reason: spec:input_only
 
+  - field: active_operation
+    reason: spec:output_only
   - field: materialized_features[*].is_online
     reason: spec:output_only
   - field: materialized_features[*].job_id
@@ -34,5 +36,9 @@ ignore_remote_changes:
     reason: spec:output_only
   - field: materialized_features[*].pipeline_id
     reason: spec:output_only
+  - field: materialized_features[*].readiness
+    reason: spec:output_only
   - field: materialized_features[*].table_name
+    reason: spec:output_only
+  - field: readiness
     reason: spec:output_only

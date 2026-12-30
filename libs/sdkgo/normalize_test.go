@@ -1,18 +1,26 @@
 package sdkgo
 
 import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
-	"github.com/databricks/cli/libs/dyn/convert"
-	"github.com/databricks/cli/libs/dyn/jsonloader"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/testdiff"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // TestNormalizeMessageMatchesClassic covers the types that the sdk-go requests in
 // json_test.go don't have, and the conversions and warnings of each scalar type,
-// against the classic --json path: jsonloader.LoadJSON and convert.Normalize on a
-// struct with the same fields.
+// against a golden that records what the classic --json path (jsonloader.LoadJSON and
+// convert.Normalize on a struct with the same fields) returned when it was written. Don't
+// regenerate it to accept a difference: -update writes what normalizeMessage returns.
 func TestNormalizeMessageMatchesClassic(t *testing.T) {
 	m := &Mapping{Schemas: map[string]*Schema{
 		"test/v1.Message": {Fields: map[string]*Field{
@@ -32,23 +40,6 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 			"name": {Go: "Name", Type: JSONTypeString},
 		}},
 	}}
-	type child struct {
-		Name string `json:"name,omitempty"`
-	}
-	type message struct {
-		Params    map[string]any    `json:"params,omitempty"`
-		Rows      []map[string]any  `json:"rows,omitempty"`
-		ValueFrom string            `json:"value_from,omitempty"`
-		Count     int64             `json:"count,omitempty"`
-		Ratio     float64           `json:"ratio,omitempty"`
-		Enabled   bool              `json:"enabled,omitempty"`
-		Anything  any               `json:"anything,omitempty"`
-		Labels    map[string]string `json:"labels,omitempty"`
-		Counts    []int64           `json:"counts,omitempty"`
-		Child     *child            `json:"child,omitempty"`
-		Children  []child           `json:"children,omitempty"`
-	}
-
 	cases := []struct {
 		name  string
 		input string
@@ -180,19 +171,18 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 		},
 	}
 
+	sections := goldenSections(t, "normalize_message")
+	var out strings.Builder
+	ran := 0
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			src, err := jsonloader.LoadJSON([]byte(tc.input), "(inline)")
-			require.NoError(t, err)
 			source := &jsonSource{name: "(inline)", data: []byte(tc.input)}
 			tree, err := parseJSON(source)
 			require.NoError(t, err)
 
 			// The classic path decodes an array at the top into a slice of messages.
-			var want any = message{}
 			schema := "test/v1.Message"
 			if tc.input[0] == '[' && tc.input != "[]" {
-				want = []message{}
 				m.Schemas["test/v1.List"] = &Schema{Fields: map[string]*Field{
 					"list": {Go: "List", Type: JSONTypeArray, Items: JSONTypeObject, Ref: schema},
 				}}
@@ -200,7 +190,6 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 				tree = jsonValue{kind: jsonMap, elems: []jsonField{{name: "list", value: tree}}}
 			}
 
-			wantValue, wantDiags := convert.Normalize(want, src)
 			got, ok, gotDiags := normalizeMessage(m, schema, source, &tree)
 			if schema == "test/v1.List" {
 				// Take the list out of its message, and the message's name out of the paths.
@@ -209,13 +198,18 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 					gotDiags[i].Paths[0] = gotDiags[i].Paths[0].SkipPrefix(1)
 				}
 			}
-			assert.Equal(t, wantDiags, gotDiags)
-			assert.Equal(t, wantValue.IsValid(), ok)
-			if ok {
-				assert.Equal(t, wantValue.AsAny(), got)
+			var section strings.Builder
+			writeNormalizeCase(&section, tc.name, tc.input, got, ok, gotDiags)
+			out.WriteString(section.String())
+			if !testdiff.OverwriteMode {
+				want, found := sections[tc.name]
+				require.True(t, found, "no case %q in the golden; run with -update", tc.name)
+				testdiff.AssertEqualTexts(t, goldenPath("normalize_message"), "actual", want, testdiff.NormalizeNewlines(section.String()))
 			}
+			ran++
 		})
 	}
+	checkGolden(t, "normalize_message", out.String(), ran == len(cases))
 }
 
 // A type that the mapping has and the walk doesn't know is an error that names the
@@ -277,8 +271,8 @@ func TestNormalizeMessageUnsupportedType(t *testing.T) {
 	}
 }
 
-// TestParseJSONMatchesClassic checks the errors of malformed input against the classic
-// --json path, jsonloader.LoadJSON.
+// TestParseJSONMatchesClassic checks the errors of malformed input against the ones of the
+// classic --json flag (flags.JsonFlag.Validate).
 func TestParseJSONMatchesClassic(t *testing.T) {
 	inputs := []string{
 		``, ` `, "\n", `{`, `[`, `{"a"`, `{"a":`, `{"a": 1`, `{"a": 1,`, `[1`, `[1,`, `nul`, `-`, `"abc`,
@@ -293,10 +287,123 @@ func TestParseJSONMatchesClassic(t *testing.T) {
 	}
 	for _, input := range inputs {
 		t.Run(input, func(t *testing.T) {
-			_, wantErr := jsonloader.LoadJSON([]byte(input), "(inline)")
-			require.Error(t, wantErr)
-			_, err := parseJSON(&jsonSource{name: "(inline)", data: []byte(input)})
-			assert.EqualError(t, err, wantErr.Error())
+			var flag flags.JsonFlag
+			source := "(inline)"
+			if input == "" {
+				// The flag rejects an empty inline value; an empty file has the same contents.
+				source = filepath.Join(t.TempDir(), "empty.json")
+				require.NoError(t, os.WriteFile(source, nil, 0o644))
+				require.NoError(t, flag.Set("@"+source))
+			} else {
+				require.NoError(t, flag.Set(input))
+			}
+			want := flag.Validate()
+			require.Error(t, want)
+			_, err := parseJSON(&jsonSource{name: source, data: []byte(input)})
+			assert.EqualError(t, err, want.Error())
 		})
 	}
+}
+
+// writeNormalizeCase writes the result of one case: the value, with the Go type of each
+// scalar, and every field of each diagnostic.
+func writeNormalizeCase(out *strings.Builder, name, input string, value any, ok bool, diags diag.Diagnostics) {
+	fmt.Fprintf(out, "=== %s\ninput: %q\n", name, input)
+	if ok {
+		fmt.Fprintf(out, "value: %s\n", renderValue(value))
+	} else {
+		out.WriteString("value: (none)\n")
+	}
+	for _, d := range diags {
+		fmt.Fprintf(out, "%s: %q\n", severityName[d.Severity], d.Summary)
+		if d.Detail != "" {
+			fmt.Fprintf(out, "  detail: %q\n", d.Detail)
+		}
+		for _, p := range d.Paths {
+			fmt.Fprintf(out, "  path: %q\n", p.String())
+		}
+		for _, l := range d.Locations {
+			fmt.Fprintf(out, "  location: %s:%d:%d\n", l.File, l.Line, l.Column)
+		}
+		if d.ID != "" {
+			fmt.Fprintf(out, "  id: %s\n", d.ID)
+		}
+	}
+}
+
+var severityName = map[diag.Severity]string{diag.Error: "error", diag.Warning: "warning", diag.Recommendation: "recommendation"}
+
+// renderValue writes v with sorted map keys and the Go type of every value, so that
+// int64(1) and float64(1) differ.
+func renderValue(v any) string {
+	var parts []string
+	switch v := v.(type) {
+	case nil:
+		return "nil"
+	case map[string]any:
+		if v == nil {
+			return fmt.Sprintf("%#v", v)
+		}
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			parts = append(parts, fmt.Sprintf("%q: %s", k, renderValue(v[k])))
+		}
+	case []any:
+		if v == nil {
+			return fmt.Sprintf("%#v", v)
+		}
+		for _, e := range v {
+			parts = append(parts, renderValue(e))
+		}
+	default:
+		return fmt.Sprintf("%T(%#v)", v, v)
+	}
+	return fmt.Sprintf("%T{%s}", v, strings.Join(parts, ", "))
+}
+
+func goldenPath(name string) string {
+	return filepath.Join("testdata", name+".golden")
+}
+
+// goldenSections returns the cases of testdata/<name>.golden by name: each runs from its
+// "=== <name>" line to the next one, so a subtest run on its own is checked too.
+// Newlines are normalized: git autocrlf checks goldens out with CRLF on Windows.
+func goldenSections(t *testing.T, name string) map[string]string {
+	t.Helper()
+	if testdiff.OverwriteMode {
+		return nil
+	}
+	data, err := os.ReadFile(goldenPath(name))
+	require.NoError(t, err, "run with -update to create the golden")
+	sections := map[string]string{}
+	var current string
+	for _, line := range strings.SplitAfter(testdiff.NormalizeNewlines(string(data)), "\n") {
+		if header, ok := strings.CutPrefix(line, "=== "); ok {
+			current = strings.TrimSuffix(header, "\n")
+		}
+		if current != "" {
+			sections[current] += line
+		}
+	}
+	return sections
+}
+
+// checkGolden compares got with testdata/<name>.golden. With -update the file is
+// rewritten instead. Both sides are compared with newlines normalized: git autocrlf
+// checks goldens out with CRLF on Windows. The golden holds every case, so the whole file
+// is compared or written only when complete is set: all cases ran (no -run filter) and
+// passed; each case is compared with its own section as it runs.
+func checkGolden(t *testing.T, name, got string, complete bool) {
+	t.Helper()
+	if !complete {
+		return
+	}
+	path := goldenPath(name)
+	if testdiff.OverwriteMode {
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(got), 0o644))
+		return
+	}
+	want, err := os.ReadFile(path)
+	require.NoError(t, err, "run with -update to create the golden")
+	testdiff.AssertEqualTexts(t, path, "actual", testdiff.NormalizeNewlines(string(want)), testdiff.NormalizeNewlines(got))
 }

@@ -126,16 +126,16 @@ Do **not** derive update mask field names from `entry.Changes`. The paths in `en
 
 If a resource has fields that must not be sent in updates (deploy-only, lifecycle-only, etc.), document them explicitly with a `var` block and a comment explaining each exclusion.
 
-## Failed create requests: recoverCreate and retrySafe
+## Failed create requests: the framework, recoverCreate and retrySafe
 
 A create request can fail with a timeout or a 5xx after the backend applied it. Repeating it then fails with "already exists", or creates a second resource when the backend assigns the ID. Each DoCreate handles this in one of these ways:
 
  - If the create is idempotent (a PUT, or setting the desired value), return the error wrapped with `retrySafe(err)`; the framework repeats the request on transient errors. A DoUpdate that sends the whole desired state can opt in the same way; any other update is not repeated after a cut-off response.
  - If the create request takes an idempotency token, mint it once in DoCreate and send the request through `repeatTokenCreate` (create_token.go), which repeats it with the same token; the backend answers a repeat with what the first request created.
- - If the bundle chooses the name and the API keeps it unique, call `recoverCreate` (create_recovery.go) on the error. It looks the resource up by name, uses it if it was created after the first request (the read response must carry a create time), and repeats the request while the resource is missing.
+ - If the bundle chooses the name and the API keeps it unique, set `name_field` and `create_time_field` in the config (and `creator_field` if the read returns the creator), and return the error from DoCreate unchanged. `create_time_field` names an int64 (Unix milliseconds), `*sdktime.Time` or RFC 3339 string field that DoRead returns. The framework (DeploymentUnit.Create) then reads the resource by name: one created by this deployment (no earlier than the first request, by the deploying identity) is recorded in the state and updated to the config; one it did not create fails the deploy with the create's error; a missing one is created again. The limits are listed on DeploymentUnit.Create.
  - If the create request marks the resource as this deploy's, call `recoverStampedCreate`, which replaces the create-time window. Jobs and pipelines carry the deployment history deployment and version (deployment_recovery.go); they recover only with deployment history on, and when no other job (for a pipeline, no other pipeline) that the plan creates or updates has the same name. A name the plan cannot resolve yet turns recovery off for its whole type.
 
-`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. Resources that repeat their create with a token are listed in `createRepeatsWithToken`. A resource that can do none of these, e.g. because the backend assigns its ID and the request takes no token, is listed in `createRecoveryOptOut` with the reason.
+`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource whose config sets `create_time_field` must return the error from DoCreate, for the framework to recover. Resources that repeat their create with a token are listed in `createRepeatsWithToken`. A resource that can do none of these, e.g. because the backend assigns its ID and the request takes no token, is listed in `createRecoveryOptOut` with the reason.
 
 ## Partial progress: Progress
 
