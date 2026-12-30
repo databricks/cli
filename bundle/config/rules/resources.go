@@ -13,11 +13,13 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -768,4 +770,93 @@ func checkMaterializedFeatureMembers(
 			strings.Join(quoted, ", "), key, resources.MaterializedFeatureMemberKeyFieldDescription),
 		Paths: paths,
 	}}
+}
+
+// A secret's value is a variable reference, so that no plain value is stored in the configuration
+// file, and the variable has no default, which would be stored there too. The value is read as
+// written: a reference is one only before the variables are resolved. Secrets that Python defines
+// are not checked, as they were not when this ran first.
+
+// checkSecretEntry reports a secret entry that is null: it has no value, which is not a string.
+//
+//spec:locations exact
+func checkSecretEntry(
+	present bool, // presence(resources.secrets.*)
+	key string,
+	path *structpath.PathNode,
+) diag.Diagnostics {
+	if present {
+		return nil
+	}
+	d := failure("Secret value must be a string", fmt.Sprintf(`The secret value for "%s" must be a string.`, key))
+	d[0].Paths = []*structpath.PathNode{structpath.NewStringKey(path, "value")}
+	return d
+}
+
+// checkSecretValue reports a secret value that is not a variable reference, or a reference to a
+// variable with a default.
+//
+//spec:locations exact
+func checkSecretValue(
+	value string, // resources.secrets.*.value@raw
+	_ bool, // presence
+	written bool, // written
+	key string,
+	path *structpath.PathNode,
+	variables map[string]*variable.Variable, // variables
+	cfg config.Root, // b.Config
+) diag.Diagnostics {
+	// An explicit empty value is forced, so it is not a reference either.
+	if value == "" && !written {
+		return failure("Secret value must be a string", fmt.Sprintf(`The secret value for "%s" must be a string.`, key))
+	}
+	if !structvar.IsPureVariableReference(value) {
+		return failure("Secret value must be a variable reference", fmt.Sprintf(`The secret value for "%s" must be a variable reference (e.g., ${var.my_secret}).
+Plain text secret values are not allowed to prevent leaking secrets in configuration files.
+Use bundle variables to pass secret values at deployment time.`, key))
+	}
+
+	refPath, ok := structpath.PureReferenceToPath(value)
+	if !ok {
+		return nil
+	}
+	varName, ok := referencedVariableName(refPath)
+	if !ok {
+		return nil
+	}
+	v, exists := variables[varName]
+	if !exists || v == nil || !v.HasDefault() {
+		return nil
+	}
+
+	// The default path in the dynamic config for the variable's default field.
+	defaultPath := structpath.NewPath(nil, "variables", varName, "default")
+	locations := append(cfg.GetLocationsOfExact(defaultPath), cfg.GetLocationsOfExact(path)...)
+
+	detail := fmt.Sprintf(`The variable "%s" used for the secret "%s" must not have a default value.
+A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
+Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_%s environment variable, or a variable overrides file.`, varName, key, varName)
+	// A value passed that way never reaches ${variables.<name>.default}.
+	if refPath.KeyAt(0) == "variables" && refPath.KeyAt(2) == "default" {
+		valueRef := structpath.Join(structpath.NewPath(nil, "var", varName), refPath.SkipPrefix(3).AsSlice()...)
+		detail += fmt.Sprintf("\nReference the value as ${%s}: ${%s} reads only the default.", valueRef, refPath)
+	}
+
+	d := failure("Variable used for secret value must not have a default value", detail)
+	d[0].Locations = locations
+	d[0].Paths = []*structpath.PathNode{path}
+	return d
+}
+
+// referencedVariableName returns the variable that refPath reads: ${var.<name>} or
+// ${variables.<name>.value} (its value), or ${variables.<name>.default} (its default), each
+// optionally followed by a field of a complex variable.
+func referencedVariableName(refPath *structpath.PathNode) (string, bool) {
+	switch {
+	case refPath.Len() >= 2 && refPath.KeyAt(0) == "var":
+		return refPath.KeyAt(1), true
+	case refPath.Len() >= 3 && refPath.KeyAt(0) == "variables" && (refPath.KeyAt(2) == "value" || refPath.KeyAt(2) == "default"):
+		return refPath.KeyAt(1), true
+	}
+	return "", false
 }
