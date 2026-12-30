@@ -270,7 +270,7 @@ func TestStopApp(t *testing.T) {
 		app:    b.Config.Resources.Apps["my_app"],
 	}
 
-	err := r.Cancel(ctx)
+	err := r.Cancel(ctx, CancelOptions{})
 	require.NoError(t, err)
 }
 
@@ -327,4 +327,27 @@ func TestAppRunnerRejectsPositionalArgumentsAsUsage(t *testing.T) {
 	err := (&appRunner{}).ParseArgs([]string{"extra"}, &Options{})
 	assert.EqualError(t, err, "received 1 unexpected positional arguments")
 	assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
+}
+
+func TestStopAppTimeout(t *testing.T) {
+	ctx, b, mwc := setupBundle(t)
+	var got time.Duration
+	mwc.GetMockAppsAPI().EXPECT().Stop(mock.Anything, apps.StopAppRequest{
+		Name: "my_app",
+	}).Return(&apps.WaitGetAppStopped[apps.App]{
+		Poll: func(timeout time.Duration, _ func(*apps.App)) (*apps.App, error) {
+			got = timeout
+			return &apps.App{Name: "my_app"}, nil
+		},
+	}, nil)
+
+	r := appRunner{
+		key:    "my_app",
+		bundle: b,
+		app:    b.Config.Resources.Apps["my_app"],
+	}
+
+	err := r.Cancel(ctx, CancelOptions{Timeout: time.Hour})
+	require.NoError(t, err)
+	assert.Equal(t, time.Hour, got)
 }

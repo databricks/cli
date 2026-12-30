@@ -1,0 +1,74 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created cluster_policies.my_policy
+Created jobs.my_job
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== use_ml_runtime that the backend sets for the policy's ML version is not drift
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== It is set_by_policy, as is the version the policy resolves to
+
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_version|use_ml_runtime"))) | map_values({action, reason, reason_details})'
+{
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]"
+  },
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.use_ml_runtime": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]"
+  }
+}
+
+=== A second deploy does not update the job, and the plan stays clean
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== config-remote-sync does not write use_ml_runtime into the config
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[MY_JOB_ID]" | jq '{status, changes, skippedChanges}'
+{
+  "status": "success",
+  "changes": {},
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+=== Drift once the policy no longer supplies an ML version
+
+>>> update_file.py databricks.yml auto:latest-ml auto:latest-lts
+
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("use_ml_runtime"))) | map_values({action, reason, reason_details})'
+{
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.use_ml_runtime": {
+    "action": "update",
+    "reason": null,
+    "reason_details": null
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.my_policy
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 2 deleted

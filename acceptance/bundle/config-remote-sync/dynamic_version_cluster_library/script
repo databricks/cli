@@ -1,0 +1,80 @@
+#!/bin/bash
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# The artifacts are built with setuptools, as in dynamic_version_wheel_path.
+uv venv -q .venv
+venv_activate
+uv pip install -q --no-index setuptools
+
+$CLI bundle deploy &> LOG.deploy
+cluster_id="$(read_id.py my_cluster)"
+
+sync_ui() {
+  $CLI bundle config-remote-sync --save -o json --select-ids clusters:$cluster_id | jq '{status, skippedChanges, changes: (.changes | map_values(map_values([.operation, .reason // empty] | join(": "))))}'
+}
+
+title "Sync with no remote edit: the rebuilt wheel is not reported"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+title "Add a library to the cluster in the UI"
+$CLI libraries install --json "{\"cluster_id\": \"$cluster_id\", \"libraries\": [{\"pypi\": {\"package\": \"requests\"}}]}"
+
+title "Sync: the added library is written next to ./dist/*.whl"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+$CLI bundle deploy &> LOG.reset
+
+title "Remove the other libraries from the cluster in the UI"
+$CLI libraries uninstall --json "{\"cluster_id\": \"$cluster_id\", \"libraries\": [{\"jar\": \"/Workspace/Shared/lib.jar\"}, {\"whl\": \"/Workspace/Shared/lib.whl\"}]}"
+
+title "Sync: only the removed libraries are written"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+title "Sync again before a deploy: nothing is written"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+uninstall_wheel() {
+  whl="$($CLI libraries cluster-status $cluster_id | jq -r --arg name "$1" '.[].library.whl // empty | select(contains("/" + $name + "-"))')"
+  $CLI libraries uninstall --json "{\"cluster_id\": \"$cluster_id\", \"libraries\": [{\"whl\": \"$whl\"}]}"
+}
+
+title "Remove other_pkg from the config, without a deploy, and my_pkg from the cluster in the UI"
+cp databricks.yml databricks.yml.deployed
+grep -v REMOVE_OTHER_PKG databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace diff.py databricks.yml.deployed databricks.yml
+uninstall_wheel my_pkg
+
+title "Sync: the keys do not say which wheel was removed, so the libraries are skipped"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+mv databricks.yml.deployed databricks.yml
+$CLI bundle deploy &> LOG.redeploy
+
+title "Remove one of the two wheels from the cluster in the UI"
+uninstall_wheel other_pkg
+
+title "Sync: the keys do not say which wheel is left, so the libraries are skipped"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+title "Remove the other wheel from the cluster in the UI"
+uninstall_wheel my_pkg
+
+title "Sync: the removal of both wheels is written"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

@@ -12,10 +12,13 @@ import (
 func TestDeleteVectorIndexRows(t *testing.T) {
 	ctx := t.Context()
 	w := newUCWorkspace(t)
-	_, err := w.VectorSearchEndpoints.CreateEndpoint(ctx, vectorsearch.CreateEndpoint{
+	// Waits for the endpoint to be online, as the index requires.
+	wait, err := w.VectorSearchEndpoints.CreateEndpoint(ctx, vectorsearch.CreateEndpoint{
 		Name:         "search",
 		EndpointType: vectorsearch.EndpointTypeStandard,
 	})
+	require.NoError(t, err)
+	_, err = wait.Get()
 	require.NoError(t, err)
 
 	const name = "main.default.docs"

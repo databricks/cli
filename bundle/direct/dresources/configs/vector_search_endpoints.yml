@@ -1,3 +1,9 @@
+# A create that fails uncertainly may have created the endpoint: the framework finds it by name.
+name_field: name
+create_time_field: creation_timestamp
+
+settle_timeout: 60m
+
 provided_id_fields:
   # The endpoint API has no rename; the endpoint is fetched by name.
   - field: name

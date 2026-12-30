@@ -1,0 +1,6 @@
+trace $CLI bundle deploy
+
+title "Built wheels and the tasks sent to jobs/create"
+trace find.py --expect 1 whl
+trace jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.tasks' "$OUT_REQUESTS"
+rm "$OUT_REQUESTS"

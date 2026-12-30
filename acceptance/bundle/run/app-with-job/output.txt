@@ -40,7 +40,7 @@ env:
 
 === Try to run the app
 
->>> cat LOG.run.txt | grep -q "app-[UNIQUE_NAME]-123.cloud.databricksapps.com"
+>>> grep -q "[APP_URL]" LOG.run.txt
 
 === App should be in the running state
 
@@ -76,7 +76,7 @@ env:
 
 === Try to run the app again
 
->>> cat LOG.run.txt | grep -q "app-[UNIQUE_NAME]-123.cloud.databricksapps.com"
+>>> grep -q "[APP_URL]" LOG.run.txt
 
 === App should be in the running state
 

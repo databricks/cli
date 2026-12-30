@@ -107,6 +107,7 @@ func newBackfillFeatures() *cobra.Command {
 	cmd.Flags().Var(&backfillFeaturesJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Flags().StringVar(&backfillFeaturesReq.BudgetPolicyId, "budget-policy-id", backfillFeaturesReq.BudgetPolicyId, `The budget policy ID, in UUID format, used to attribute the serverless compute cost of this backfill.`)
+	cmd.Flags().Var(&backfillFeaturesReq.RangeMode, "range-mode", `How to read backfill_ranges. Supported values: [OUTPUT_RANGE, SOURCE_RANGE]`)
 	cmd.Flags().StringVar(&backfillFeaturesReq.RequestId, "request-id", backfillFeaturesReq.RequestId, `Idempotency token for the request.`)
 	// TODO: map via StringToStringVar: tags
 
@@ -596,6 +597,7 @@ func newCreateMaterializationSet() *cobra.Command {
 	cmd.Flags().StringVar(&createMaterializationSetReq.RequestId, "request-id", createMaterializationSetReq.RequestId, `Idempotency token for the request.`)
 	cmd.Flags().StringVar(&createMaterializationSetReq.MaterializationSet.MaterializationSetId, "materialization-set-id", createMaterializationSetReq.MaterializationSet.MaterializationSetId, `Server-assigned unique identifier for the materialization set.`)
 	// TODO: array: materialized_features
+	// TODO: complex arg: readiness
 
 	cmd.Use = "create-materialization-set"
 	cmd.Short = `Create a materialization set.`
@@ -714,6 +716,7 @@ func newCreateMaterializedFeature() *cobra.Command {
 	// TODO: complex arg: online_store_config
 	// TODO: complex arg: operations
 	cmd.Flags().Var(&createMaterializedFeatureReq.MaterializedFeature.PipelineScheduleState, "pipeline-schedule-state", `Deprecated: This legacy pipeline setting does not control batch job scheduling. Supported values: [ACTIVE, PAUSED, SNAPSHOT]`)
+	// TODO: complex arg: readiness
 	// TODO: complex arg: streaming_mode
 	// TODO: complex arg: table_trigger
 	// TODO: map via StringToStringVar: tags
@@ -1506,6 +1509,8 @@ func newGetMaterializationSet() *cobra.Command {
 
 	var getMaterializationSetReq ml.GetMaterializationSetRequest
 
+	cmd.Flags().Var(&getMaterializationSetReq.View, "view", `Which readiness details to return. Supported values: [MATERIALIZATION_VIEW_BASIC, MATERIALIZATION_VIEW_FULL]`)
+
 	cmd.Use = "get-materialization-set MATERIALIZATION_SET_ID"
 	cmd.Short = `Get a materialization set.`
 	cmd.Long = `Get a materialization set.
@@ -1569,6 +1574,8 @@ func newGetMaterializedFeature() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getMaterializedFeatureReq ml.GetMaterializedFeatureRequest
+
+	cmd.Flags().Var(&getMaterializedFeatureReq.View, "view", `Which readiness details to return. Supported values: [MATERIALIZATION_VIEW_BASIC, MATERIALIZATION_VIEW_FULL]`)
 
 	cmd.Use = "get-materialized-feature MATERIALIZED_FEATURE_ID"
 	cmd.Short = `Get a materialized feature.`
@@ -2541,6 +2548,7 @@ func newUpdateMaterializationSet() *cobra.Command {
 	cmd.Flags().StringVar(&updateMaterializationSetReq.RequestId, "request-id", updateMaterializationSetReq.RequestId, `Idempotency token for the request.`)
 	cmd.Flags().StringVar(&updateMaterializationSetReq.MaterializationSet.MaterializationSetId, "materialization-set-id", updateMaterializationSetReq.MaterializationSet.MaterializationSetId, `Server-assigned unique identifier for the materialization set.`)
 	// TODO: array: materialized_features
+	// TODO: complex arg: readiness
 
 	cmd.Use = "update-materialization-set MATERIALIZATION_SET_ID UPDATE_MASK"
 	cmd.Short = `Update a materialization set.`
@@ -2561,7 +2569,8 @@ func newUpdateMaterializationSet() *cobra.Command {
   Arguments:
     MATERIALIZATION_SET_ID: Server-assigned unique identifier for the materialization set.
     UPDATE_MASK: The fields to update, relative to the materialization set. Supported
-      values are materialized_features, *, and the pause-only paths
+      values are materialized_features, *, the notifications-only path
+      materialized_features.*.notifications, and the pause-only paths
       materialized_features.*.cron_schedule_trigger.paused and
       materialized_features.*.table_trigger.paused.
 
@@ -2572,6 +2581,13 @@ func newUpdateMaterializationSet() *cobra.Command {
       Broad masks support changing pause and notifications together. Include
       every member to preserve membership. An omitted paused is reset to
       false.
+
+      The notifications-only path updates the batch jobs for the supplied
+      members. Identify each member by feature name, online store name (for
+      online destinations), and streaming mode, as for pause-only paths. Omitted
+      notifications clear them for the affected job. Omitted members stay in the
+      set. Other fields are ignored. This path cannot be combined with broad or
+      pause-only paths.
 
       Pause-only paths may be combined with each other, but cannot be mixed with
       materialized_features or *, whose omitted-member semantics differ.
@@ -2701,6 +2717,7 @@ func newUpdateMaterializedFeature() *cobra.Command {
 	// TODO: complex arg: online_store_config
 	// TODO: complex arg: operations
 	cmd.Flags().Var(&updateMaterializedFeatureReq.MaterializedFeature.PipelineScheduleState, "pipeline-schedule-state", `Deprecated: This legacy pipeline setting does not control batch job scheduling. Supported values: [ACTIVE, PAUSED, SNAPSHOT]`)
+	// TODO: complex arg: readiness
 	// TODO: complex arg: streaming_mode
 	// TODO: complex arg: table_trigger
 	// TODO: map via StringToStringVar: tags

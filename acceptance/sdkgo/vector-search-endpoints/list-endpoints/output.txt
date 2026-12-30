@@ -5,7 +5,7 @@
     "creation_timestamp": [UNIX_TIME_MILLIS],
     "creator": "[USERNAME]",
     "endpoint_status": {
-      "state": "ONLINE"
+      "state": "PROVISIONING"
     },
     "endpoint_type": "STANDARD",
     "id": "[UUID]",

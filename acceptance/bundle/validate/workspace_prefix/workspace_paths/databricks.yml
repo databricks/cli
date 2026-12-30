@@ -1,0 +1,41 @@
+bundle:
+  name: workspace-prefix
+
+resources:
+  jobs:
+    job:
+      tasks:
+        - task_key: t
+          existing_cluster_id: 0000-000000-test
+          spark_python_task:
+            python_file: ${workspace.file_path}/main.py
+            parameters:
+              - /Workspace${workspace.artifact_path}/artifact
+
+targets:
+  file_path_slash:
+    default: true
+    workspace:
+      file_path: /Workspace/${workspace.root_path}/files
+
+  file_path_no_slash:
+    workspace:
+      file_path: /Workspace${workspace.root_path}/files
+
+  root_without_prefix:
+    workspace:
+      root_path: /Users/${workspace.current_user.userName}/custom
+
+  artifact_path_on_volume:
+    workspace:
+      artifact_path: /Volumes/main/default/artifacts
+
+  # A target that writes the prefix in an override of the job.
+  override:
+    resources:
+      jobs:
+        job:
+          tasks:
+            - task_key: t
+              spark_python_task:
+                python_file: /Workspace${workspace.file_path}/override.py

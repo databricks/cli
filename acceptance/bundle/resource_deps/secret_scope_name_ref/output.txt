@@ -1,17 +1,59 @@
 
 >>> [CLI] bundle validate -o json | jq '.resources.secret_scopes'
 {
+  "by_id": {
+    "name": "scope-${resources.jobs.foo.id}"
+  },
+  "keyvault": {
+    "backend_type": "AZURE_KEYVAULT",
+    "keyvault_metadata": {
+      "dns_name": "https://${resources.jobs.foo.name}.vault.azure.net/",
+      "resource_id": "my-vault-id"
+    },
+    "name": "keyvault-scope"
+  },
   "scope": {
-    "name": "${resources.jobs.foo.name}-scope"
+    "name": "${resources.jobs.foo.name}-scope",
+    "permissions": [
+      {
+        "group_name": "users",
+        "level": "READ"
+      }
+    ]
   }
 }
 
 >>> plan_filter.py resources.secret_scopes.scope < out.plan.json
 {
+  "depends_on": [
+    {
+      "node": "resources.jobs.foo",
+      "label": "${resources.jobs.foo.name}"
+    }
+  ],
   "action": "create",
   "new_state": {
     "value": {
-      "scope": "${resources.jobs.foo.name}-scope"
+      "scope": "my-job-scope"
+    }
+  }
+}
+
+>>> plan_filter.py resources.secret_scopes.by_id < out.plan.json
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.foo",
+      "label": "${resources.jobs.foo.id}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "scope": "scope-${resources.jobs.foo.id}"
+    },
+    "vars": {
+      "scope": "scope-${resources.jobs.foo.id}"
     }
   }
 }
@@ -21,15 +63,14 @@ Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/defau
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.bar
 Created jobs.foo
+Created secret_scopes.by_id
+Created secret_scopes.keyvault
 Created secret_scopes.scope
+Created secret_scopes.scope.permissions
 Files: 2 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --sort //jobs/create //secrets/scopes | jq '{path, name: (.body.name // .body.scope)}'
-{
-  "path": "/api/2.0/secrets/scopes/create",
-  "name": "${resources.jobs.foo.name}-scope"
-}
+>>> print_requests.py --keep --sort //jobs/create | jq '{path, name: .body.name}'
 {
   "path": "/api/2.2/jobs/create",
   "name": "my-job"
@@ -38,3 +79,43 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.2/jobs/create",
   "name": "my-job-bar"
 }
+
+>>> print_requests.py --sort //secrets
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/acls/put",
+  "body": {
+    "permission": "READ",
+    "principal": "users",
+    "scope": "my-job-scope"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/scopes/create",
+  "body": {
+    "backend_azure_keyvault": {
+      "dns_name": "https://my-job.vault.azure.net/",
+      "resource_id": "my-vault-id"
+    },
+    "scope": "keyvault-scope",
+    "scope_backend_type": "AZURE_KEYVAULT"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/scopes/create",
+  "body": {
+    "scope": "my-job-scope"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/scopes/create",
+  "body": {
+    "scope": "scope-[FOO_ID]"
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged

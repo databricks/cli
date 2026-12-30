@@ -1,11 +1,14 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -88,6 +91,28 @@ func (s *FakeWorkspace) DashboardGet(req Request) Response {
 		return Response{StatusCode: 404}
 	}
 	return Response{Body: *ptr}
+}
+
+// DashboardList lists the dashboards, trashed ones only with show_trashed.
+func (s *FakeWorkspace) DashboardList(req Request) Response {
+	defer s.LockUnlock()()
+
+	q := req.URL.Query()
+	showTrashed := q.Get("show_trashed") == "true"
+	var items []dashboards.Dashboard
+	for _, id := range slices.Sorted(maps.Keys(s.Dashboards.values)) {
+		d, _ := s.Dashboards.ReadStrong(id)
+		if d.LifecycleState == dashboards.LifecycleStateTrashed && !showTrashed {
+			continue
+		}
+		items = append(items, d.Dashboard)
+	}
+	size, _ := strconv.Atoi(q.Get("page_size"))
+	page, token, invalid := pageFromToken(items, cmp.Or(size, 100), q.Get("page_token"))
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: dashboards.ListDashboardsResponse{Dashboards: page, NextPageToken: token}}
 }
 
 func (s *FakeWorkspace) DashboardCreate(req Request) Response {
@@ -306,13 +331,24 @@ func (s *FakeWorkspace) DashboardTrash(req Request) Response {
 			fmt.Sprintf("dashboard [dashboards/%s] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]", dashboardId))
 	}
 
-	// The dashboard is marked as trashed and moved to the trash, which frees its path.
-	s.moveDashboardFile(dashboard.Path, "", dashboardId)
+	// The dashboard is marked as trashed and its file moves to the user's Trash folder, which frees
+	// its path. It keeps its name, and a workspace delete of its file in the Trash removes it for
+	// good (AWS, 2026-12).
+	trash := path.Join("/Users", s.CurrentUser().UserName, "Trash")
+	trashPath := path.Join(trash, path.Base(dashboard.Path))
+	// Two trashed dashboards can have the same file name. How the cloud names the second is not
+	// known; the fake keeps both apart.
+	if _, taken := s.files[path.Join("/Workspace", trashPath)]; taken {
+		trashPath = strings.TrimSuffix(trashPath, ".lvdash.json") + " (" + dashboardId + ").lvdash.json"
+	}
+	s.moveDashboardFile(dashboard.Path, trashPath, dashboardId)
 	s.Dashboards.Put(dashboardId, &fakeDashboard{
 		Etag:           dashboard.Etag,
 		DashboardId:    dashboardId,
+		DisplayName:    dashboard.DisplayName,
 		LifecycleState: dashboards.LifecycleStateTrashed,
-		ParentPath:     path.Join("/Users", s.CurrentUser().UserName, "Trash"),
+		ParentPath:     trash,
+		Path:           trashPath,
 	})
 
 	// The published dashboard is deleted.

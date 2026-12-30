@@ -1,0 +1,7 @@
+# config-remote-sync is not supported on Windows.
+GOOS.windows = false
+
+# The core count the backend puts in spark.master follows the node type.
+[[Repls]]
+Old = 'local\[\*, \d+\]'
+New = 'local[*, [CORES]]'

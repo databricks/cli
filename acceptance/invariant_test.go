@@ -22,11 +22,16 @@ import (
 	"github.com/databricks/cli/acceptance/bundle/invariant"
 	// Each suite registers itself in its package's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/auto-migrate"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/cloud_sweep"
+
 	// Each config with hooks registers them in its file's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/configs"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_create"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/field_ops"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_create"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/migrate"
@@ -159,6 +164,9 @@ func TestInvariant(t *testing.T) {
 	require.NoError(t, internal.ParseFaultFlags())
 	if internal.FaultMode() {
 		require.Empty(t, os.Getenv("CLOUD_ENV"), "fault mode only works against the local testserver")
+		if InvariantCoverage != "" {
+			require.Fail(t, "-invariantcoverage can't be combined with fault mode (-faultcount, -faultcountchanged or -fault): a coverage plan would take the fault meant for the command under test")
+		}
 		t.Logf("Fault mode: %s", internal.FaultModeSummary())
 	}
 
@@ -223,9 +231,19 @@ func TestInvariant(t *testing.T) {
 
 	var inMemServer *testserver.Server
 	if cliPath == "" {
-		// The default GOGC spends a third of the run in GC; 400 keeps peak RSS near 1.2 GB.
-		prevGC := debug.SetGCPercent(400)
-		t.Cleanup(func() { debug.SetGCPercent(prevGC) })
+		// GC only as the heap nears the memory limit: GOGC=400 still spent 6% of the CPU in GC, for a
+		// 0.85 GB peak. The live heap stays near 0.2 GB, so the limit is reached by garbage, not by
+		// what the run keeps. A finite limit already in effect (GOMEMLIMIT) is kept; without one,
+		// such as GOMEMLIMIT=off, nothing would trigger a collection.
+		prevGC := debug.SetGCPercent(-1)
+		prevLimit := debug.SetMemoryLimit(-1)
+		if prevLimit == math.MaxInt64 {
+			debug.SetMemoryLimit(2 << 30)
+		}
+		t.Cleanup(func() {
+			debug.SetGCPercent(prevGC)
+			debug.SetMemoryLimit(prevLimit)
+		})
 		if !isCloud {
 			inMemServer = internal.NewDefaultInMemoryServer(t, rootCfg.Server, LogRequests)
 		}
@@ -233,9 +251,22 @@ func TestInvariant(t *testing.T) {
 
 	runner := newInvariantRunner(t, cwd, buildDir, cloudEnv, dataFiles, rootCfg, inMemServer)
 	runner.cliPath = cliPath
+	if InvariantCoverage != "" {
+		runner.coverage = invariant.NewCoverage()
+		t.Cleanup(func() {
+			require.NoError(t, runner.coverage.Write(InvariantCoverage))
+			require.NoError(t, invariant.WriteMarkers(InvariantCoverage, filepath.Join(invariantRootDir, "configs")))
+			t.Logf("field-op coverage written to %s", InvariantCoverage)
+		})
+	}
 	runner.wheelPath = wheelPath
 	if isCloud {
 		runner.bundleNamePrefix = newBundleNamePrefix()
+		runner.proxiedSuites = cloudOptInSuites(t)
+		if marker := invariantCloudMarker(t); marker != "" {
+			runner.bundleNamePrefix = marker
+			startCloudBatch(t, marker)
+		}
 	}
 
 	var extraVars []string
@@ -280,6 +311,9 @@ func TestInvariant(t *testing.T) {
 		}
 		suiteName := strings.TrimPrefix(dir, invariantRootDir+"/")
 		cfg, cfgPath := internal.LoadConfig(t, dir)
+		if runner.proxiedSuites[suiteName] {
+			cfg.Cloud = new(true)
+		}
 		if skipReason := getSkipReason(&cfg, cfgPath, named.Exact(dir), liteboxConfigured); skipReason != "" {
 			t.Run(suiteName, func(t *testing.T) {
 				t.Skip(skipReason)
@@ -352,8 +386,8 @@ func TestInvariant(t *testing.T) {
 	if slices.ContainsFunc(queue, func(v queuedVariant) bool { return getsFaultRuns(v.cfg, v.faultCount) }) && !flagSet("test.parallel") {
 		// A fault run spends most of its time asleep in the SDK's retry backoff (a second or more),
 		// not on the CPU. Only when some variant gets fault runs: -faultcountchanged alone gives the
-		// unchanged ones none, and continue_293 and the interrupted suites opt out. An explicit
-		// -parallel is taken as is, e.g. -parallel 1 to run serially.
+		// unchanged ones none, and continue_293, the interrupted suites and the crashed suites opt out. An
+		// explicit -parallel is taken as is, e.g. -parallel 1 to run serially.
 		workers *= 4
 	}
 	workers = min(workers, max(len(queue), 1))
@@ -515,4 +549,28 @@ func TestCanFault(t *testing.T) {
 	assert.False(t, canFault(internal.TestConfig{SuppressLines: map[string]string{"warn_retry": ""}}, env, nil))
 	assert.True(t, canFault(internal.TestConfig{}, env, []string{"DMS="}))
 	assert.False(t, canFault(internal.TestConfig{}, env, []string{"DMS=true"}))
+}
+
+// invariantCloudSuitesEnv names, comma-separated, the suites with Cloud = false to run on cloud
+// anyway, through a proxy whose request faults they use. They stay out of the CI cloud runs, and
+// each run is started by hand, for example:
+//
+//	INVARIANT_CLOUD_SUITES=interrupted_create deco env run -i -n aws-prod-ucws -- go test ./acceptance -run TestInvariant/interrupted_create
+const invariantCloudSuitesEnv = "INVARIANT_CLOUD_SUITES"
+
+// cloudCapableSuites are the suites that can use a proxy's request faults on cloud.
+var cloudCapableSuites = []string{"crashed_create", "crashed_update", "interrupted_create", "interrupted_update"}
+
+func cloudOptInSuites(t *testing.T) map[string]bool {
+	suites := map[string]bool{}
+	for name := range strings.SplitSeq(os.Getenv(invariantCloudSuitesEnv), ",") {
+		if name = strings.TrimSpace(name); name == "" {
+			continue
+		}
+		if !slices.Contains(cloudCapableSuites, name) {
+			t.Fatalf("%s names %q; it accepts only %s", invariantCloudSuitesEnv, name, strings.Join(cloudCapableSuites, ", "))
+		}
+		suites[name] = true
+	}
+	return suites
 }

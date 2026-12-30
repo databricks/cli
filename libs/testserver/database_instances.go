@@ -41,7 +41,8 @@ func (s *FakeWorkspace) DatabaseInstanceCreate(req Request) Response {
 
 	// set default fields:
 	databaseInstance.Uid = s.nextUUID()
-	databaseInstance.State = database.DatabaseInstanceStateAvailable
+	// Available from the first read after the create (see MapGetSettled).
+	databaseInstance.State = database.DatabaseInstanceStateStarting
 	databaseInstance.PgVersion = "PG_VERSION_16"
 	databaseInstance.EffectiveNodeCount = 1
 	databaseInstance.EffectiveRetentionWindowInDays = 7
@@ -74,6 +75,11 @@ func DatabaseInstanceMapGet(w *FakeWorkspace, collection map[string]database.Dat
 	}
 
 	value.ForceSendFields = slices.Clone(ForceSendFields)
+	if value.State == database.DatabaseInstanceStateStarting {
+		settled := value
+		settled.State = database.DatabaseInstanceStateAvailable
+		collection[key] = settled
+	}
 
 	return Response{
 		Body: value,
@@ -83,9 +89,9 @@ func DatabaseInstanceMapGet(w *FakeWorkspace, collection map[string]database.Dat
 func (s *FakeWorkspace) DatabaseInstanceUpdate(req Request, name string) Response {
 	defer s.LockUnlock()()
 
-	// Parse the update request
-	var updateReq database.UpdateDatabaseInstanceRequest
-	err := json.Unmarshal(req.Body, &updateReq)
+	// The body is the instance itself; name and update_mask are in the path and the query.
+	var updated database.DatabaseInstance
+	err := json.Unmarshal(req.Body, &updated)
 	if err != nil {
 		return Response{
 			Body:       fmt.Sprintf("cannot unmarshal request body: %s", err),
@@ -103,7 +109,7 @@ func (s *FakeWorkspace) DatabaseInstanceUpdate(req Request, name string) Respons
 	}
 
 	// Update the instance with new values while preserving system-managed fields
-	updated := updateReq.DatabaseInstance
+	updated.Name = name
 	updated.Uid = existing.Uid                   // Preserve UID
 	updated.Creator = existing.Creator           // Preserve creator
 	updated.CreationTime = existing.CreationTime // Preserve creation time
@@ -115,6 +121,11 @@ func (s *FakeWorkspace) DatabaseInstanceUpdate(req Request, name string) Respons
 	}
 	if updated.EffectiveRetentionWindowInDays == 0 {
 		updated.EffectiveRetentionWindowInDays = existing.EffectiveRetentionWindowInDays
+	}
+	//nolint:staticcheck // SA1019: effective_capacity is deprecated in the SDK but the API still returns it
+	updated.EffectiveCapacity = existing.EffectiveCapacity
+	if updated.Capacity != "" {
+		updated.EffectiveCapacity = updated.Capacity //nolint:staticcheck // SA1019: as above
 	}
 	if updated.PgVersion == "" {
 		updated.PgVersion = existing.PgVersion

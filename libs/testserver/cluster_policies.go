@@ -22,6 +22,25 @@ func policyFamilyDefinition(familyID string) string {
 	return fmt.Sprintf(`{"policy_family":{"type":"fixed","value":%q}}`, familyID)
 }
 
+// policyDefinitionFromFamily is the definition the backend computes for a policy created from
+// a family: the family's definition with each element of the overrides added or replacing
+// the family's element for that attribute.
+func policyDefinitionFromFamily(familyID, overrides string) (string, error) {
+	definition := map[string]json.RawMessage{}
+	if err := json.Unmarshal([]byte(policyFamilyDefinition(familyID)), &definition); err != nil {
+		return "", err
+	}
+	if overrides != "" {
+		var elements map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(overrides), &elements); err != nil {
+			return "", fmt.Errorf("invalid policy_family_definition_overrides: %w", err)
+		}
+		maps.Copy(definition, elements)
+	}
+	out, err := json.Marshal(definition)
+	return string(out), err
+}
+
 // builtinPolicyFamilies are the policy families that every workspace has.
 var builtinPolicyFamilies = []compute.PolicyFamily{
 	{PolicyFamilyId: "personal-vm", Name: "Personal Compute", Definition: policyFamilyDefinition("personal-vm")},
@@ -57,7 +76,11 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 	}
 
 	if policy.Definition == "" && policy.PolicyFamilyId != "" {
-		policy.Definition = policyFamilyDefinition(policy.PolicyFamilyId)
+		definition, err := policyDefinitionFromFamily(policy.PolicyFamilyId, policy.PolicyFamilyDefinitionOverrides)
+		if err != nil {
+			return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		}
+		policy.Definition = definition
 	}
 
 	defer s.LockUnlock()()
@@ -77,6 +100,7 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 
 	creatorName := userForToken(req.Token).UserName
 	id := s.nextUUID()
+	policy.ForceSendFields = omitEmptyPolicyFields(policy.ForceSendFields)
 	policy.PolicyId = id
 	policy.CreatedAtTimestamp = s.nowMilli()
 	policy.CreatorUserName = creatorName
@@ -153,11 +177,24 @@ func (s *FakeWorkspace) ClusterPoliciesEdit(req Request) any {
 	policy.PolicyFamilyDefinitionOverrides = request.PolicyFamilyDefinitionOverrides
 	policy.PolicyFamilyId = request.PolicyFamilyId
 	if policy.Definition == "" && policy.PolicyFamilyId != "" {
-		policy.Definition = policyFamilyDefinition(policy.PolicyFamilyId)
+		definition, err := policyDefinitionFromFamily(policy.PolicyFamilyId, policy.PolicyFamilyDefinitionOverrides)
+		if err != nil {
+			return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		}
+		policy.Definition = definition
 	}
+	policy.ForceSendFields = omitEmptyPolicyFields(policy.ForceSendFields)
 	s.ClusterPolicies[request.PolicyId] = policy
 
 	return Response{}
+}
+
+// omitEmptyPolicyFields drops the writable fields from forceSend, the fields a request body named.
+// The API leaves an empty one out of a GET, e.g. a description that an edit cleared (observed on
+// AWS, 2026-12).
+func omitEmptyPolicyFields(forceSend []string) []string {
+	writable := []string{"Name", "Definition", "Description", "MaxClustersPerUser", "PolicyFamilyDefinitionOverrides", "PolicyFamilyId"}
+	return slices.DeleteFunc(slices.Clone(forceSend), func(field string) bool { return slices.Contains(writable, field) })
 }
 
 func (s *FakeWorkspace) ClusterPoliciesDelete(req Request) any {
@@ -389,8 +426,24 @@ func (s *FakeWorkspace) applyClusterSpecPolicy(spec *compute.ClusterSpec) string
 	if spec == nil {
 		return ""
 	}
+	versionOmitted := spec.SparkVersion == ""
 	if msg := s.applyClusterPolicy(spec, spec.PolicyId, spec.ApplyPolicyDefaultValues); msg != "" {
 		return "Cluster validation error: " + msg
+	}
+	// Reported in https://github.com/databricks/cli/issues/9573: a CLASSIC_PREVIEW job cluster
+	// whose policy supplies spark_version auto:latest-ml reads back with use_ml_runtime: true and
+	// the resolved version without "-ml", such as 19.x-scala2.13. The fake server keeps the
+	// literal auto: value instead of resolving it, as it does for every other auto: version, so
+	// only use_ml_runtime is modeled, and only for the version that was measured.
+	policyMLVersion := versionOmitted && spec.SparkVersion == "auto:latest-ml"
+	if policyMLVersion && spec.Kind == compute.KindClassicPreview && !slices.Contains(spec.ForceSendFields, "UseMlRuntime") {
+		spec.UseMlRuntime = true
+	}
+	// Reported in https://github.com/databricks/cli/issues/9573: a job cluster spec with a policy
+	// reads back with the single-node settings, whether the policy or the request sets
+	// is_single_node.
+	if spec.PolicyId != "" {
+		applySingleNodeDefaults(spec.IsSingleNode, spec.Kind, &spec.SparkConf, &spec.CustomTags)
 	}
 	return ""
 }

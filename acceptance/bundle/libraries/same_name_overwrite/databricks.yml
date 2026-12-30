@@ -9,6 +9,13 @@ sync:
     - "**/*.tgz"
     - "**/*.whl"
 
+# An artifact file that no task references is uploaded too, so it collides as well.
+artifacts:
+  extra:
+    build: "true"
+    files:
+      - source: c/code.tgz
+
 resources:
   jobs:
     job:
@@ -38,6 +45,17 @@ resources:
           ai_runtime_task:
             experiment: my-experiment
             code_source_path: b/code.tgz
+            deployments:
+              - command_path: command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1
+        # The same archive as train_a, spelled differently: not a duplicate.
+        - task_key: train_c
+          environment_key: default
+          ai_runtime_task:
+            experiment: my-experiment
+            code_source_path: ./a/code.tgz
             deployments:
               - command_path: command.sh
                 compute:

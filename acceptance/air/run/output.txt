@@ -127,7 +127,9 @@ Tip: use the --debug flag to see more details and a trace of this error:
 === invalid config is rejected
 
 >>> musterr [CLI] air run -f invalid.yaml --dry-run
-Error: invalid experiment_name "bad.name": only alphanumeric characters, hyphens (-), and underscores (_) are allowed
+Error: invalid config invalid.yaml:
+  invalid experiment_name "bad.name": only alphanumeric characters, hyphens (-), and underscores (_) are allowed
+  compute.num_accelerators for GPU_8xH100 must be a multiple of 8, got 3
 
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
@@ -141,10 +143,79 @@ Tip: use the --debug flag to see more details and a trace of this error:
   "error": {
     "code": "INVALID_ARGS",
     "kind": "PERMANENT",
-    "message": "invalid experiment_name \"bad.name\": only alphanumeric characters, hyphens (-), and underscores (_) are allowed",
+    "message": "invalid config invalid.yaml:\n  invalid experiment_name \"bad.name\": only alphanumeric characters, hyphens (-), and underscores (_) are allowed\n  compute.num_accelerators for GPU_8xH100 must be a multiple of 8, got 3",
     "retryable": false
   }
 }
+
+=== dry-run reports an unknown field and a bad accelerator count together
+
+>>> musterr [CLI] air run -f multiple-local-errors.yaml --dry-run
+Error: invalid config multiple-local-errors.yaml:
+  line 6: unknown field "compute.num_acceleratorz"; did you mean "num_accelerators"? Run "databricks air run -h config.compute" for the list of fields
+  compute.num_accelerators for GPU_8xH100 must be a multiple of 8, got 10
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+>>> musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN [CLI] air run -f multiple-local-errors.yaml --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "invalid config multiple-local-errors.yaml:\n  line 6: unknown field \"compute.num_acceleratorz\"; did you mean \"num_accelerators\"? Run \"databricks air run -h config.compute\" for the list of fields\n  compute.num_accelerators for GPU_8xH100 must be a multiple of 8, got 10",
+    "retryable": false
+  }
+}
+
+=== an override fixes the count while the unknown field still fails
+
+>>> musterr [CLI] air run -f multiple-local-errors.yaml --dry-run --override compute.num_accelerators=8
+Override: changing compute.num_accelerators from 10 to 8
+Error: invalid config multiple-local-errors.yaml: line 6: unknown field "compute.num_acceleratorz"; did you mean "num_accelerators"? Run "databricks air run -h config.compute" for the list of fields
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== dry-run reports independent retry and timeout errors
+
+>>> musterr [CLI] air run -f valid.yaml --dry-run --override max_retries=-1 --override timeout_minutes=0
+Override: setting max_retries to -1
+Override: setting timeout_minutes to 0
+Error: invalid config valid.yaml:
+  max_retries must be >= 0, got -1
+  timeout_minutes must be >= 1, got 0
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== an unreadable GPU count does not hide an invalid accelerator type or timeout
+
+>>> musterr [CLI] air run -f valid.yaml --dry-run --override compute.num_accelerators=invalid --override compute.accelerator_type=INVALID --override timeout_minutes=0
+Override: changing compute.num_accelerators from 1 to invalid
+Override: changing compute.accelerator_type from GPU_1xH100 to INVALID
+Override: setting timeout_minutes to 0
+Error: invalid config valid.yaml:
+  compute.num_accelerators: "invalid" is not a whole number
+  compute.accelerator_type: "INVALID" is not a recognized accelerator type. Run 'databricks air run -h config.compute' to see the types available in your workspace
+  timeout_minutes must be >= 1, got 0
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== an unreadable container does not hide errors in its siblings or secret references
+
+>>> musterr [CLI] air run -f independent-container-errors.yaml --dry-run
+Error: invalid config independent-container-errors.yaml:
+  line 11: containers[0]: cannot construct !!str `invalid` into int
+  containers[1].name must start with a lowercase letter, contain only lowercase letters, digits, or '-', end with a letter or digit, and be at most 32 characters, got "InvalidName"
+  invalid secret reference "invalid" for variable "FIRST": expected format 'scope/key' (e.g., my_scope/hf_token)
+  invalid secret reference "scope/" for variable "SECOND": scope and key cannot be empty
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
 
 === dry-run without credentials reports an authentication error (json)
 

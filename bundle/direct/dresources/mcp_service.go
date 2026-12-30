@@ -110,7 +110,7 @@ func (r *ResourceMcpService) DoCreate(ctx context.Context, config *resources.Mcp
 				return r.client.AiGateway.GetMcpService(ctx, catalog.GetMcpServiceRequest{Name: mcpServiceNamePrefix + id})
 			},
 			createTime:    func(found *catalog.McpService) (time.Time, bool) { return sdkTime(found.CreateTime) },
-			alreadyExists: isAlreadyExists,
+			alreadyExists: IsAlreadyExists,
 			createdBy:     nil,
 			use:           useFound[catalog.McpService],
 			create:        repeatCreate(create),

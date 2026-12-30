@@ -47,6 +47,12 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
+	// UC rejects a second volume with the same name, in any case (observed on AWS, 2026-12).
+	if _, exists := s.Volumes[volumeKey(volume.FullName)]; exists {
+		return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Volume '%s' already exists", volume.FullName))
+	}
+
 	s.Volumes[volumeKey(volume.FullName)] = volume
 
 	// Register the volume path as a directory so that fs cp works without

@@ -302,7 +302,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 
-		cfg, err := loadRunConfigWithOverrides(ctx, file, overrides)
+		load := loadRunConfigWithOverrides
+		if dryRun {
+			load = loadDryRunConfig
+		}
+		cfg, err := load(ctx, file, overrides)
 		if err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}

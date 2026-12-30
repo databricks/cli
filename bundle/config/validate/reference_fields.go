@@ -2,9 +2,13 @@ package validate
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/libraries"
@@ -21,10 +25,13 @@ type planReferences struct {
 }
 
 // PlanReferences rejects, for "bundle validate", which runs no build, what the plan rejects in the
-// references between resources and in lifecycle.depends_on: a dependency cycle, and references to
-// resource fields that do not exist, such as ${resources.volumes.bar.non_existent}. The plan
-// rejects them too, but only after deploy has uploaded the files. Both checks share one offline
-// plan (see direct.PlanOffline).
+// references between resources and in lifecycle.depends_on: a dependency cycle, references to
+// resource fields that do not exist, such as ${resources.volumes.bar.non_existent}, and references
+// to resources that are not in the config (for plan and deploy, also to resources removed from it
+// and planned for deletion). Without the state, validate only warns when all of those read the id:
+// it cannot tell a resource that was never defined from one still deployed, whose id references a
+// deploy with --select accepts. The plan rejects them too, but only after deploy has uploaded the
+// files. All checks share one offline plan (see direct.PlanOffline).
 func PlanReferences() bundle.ReadOnlyMutator {
 	return &planReferences{}
 }
@@ -55,6 +62,9 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	}
 	plan := direct.PlanOffline(ctx, &b.Config, db)
 
+	// Before DetectDependencyCycle, which drops the edges to missing resources from the plan.
+	missing := direct.FindMissingReferenceTargets(&b.Config, plan)
+
 	found, err := direct.FindUnknownReferenceFields(&b.Config, plan)
 	if err != nil {
 		return diag.FromErr(err)
@@ -73,7 +83,79 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 		d[0].Paths = dyn.ToStructPaths(f.Path)
 		diags = append(diags, d...)
 	}
+
+	missing = slices.DeleteFunc(missing, func(f direct.MissingReferenceTarget) bool {
+		// The plan does not see the references the wrapper moves, so they neither fail it nor
+		// make the id references fail it.
+		if beforeWheelWrapper && len(f.Path) > 0 && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
+			return true
+		}
+		// Deploy adds the immutable-folder snapshot to the config after this check.
+		return f.Target == resources.SnapshotKey && b.IsImmutableFolder()
+	})
+	severity := diag.Error
+	switch {
+	case !slices.ContainsFunc(missing, direct.MissingReferenceTarget.FailsPlan):
+		missing = referencesToDeletedAfterSelect(ctx, b, plan, missing)
+	case !m.afterBuild && !slices.ContainsFunc(missing, func(f direct.MissingReferenceTarget) bool { return !f.ID }):
+		// Validate plans without the state, so it cannot tell a resource that was never defined,
+		// which every plan rejects, from one removed from the config but still deployed, whose id
+		// references a deploy with a --select that leaves them out accepts. Warn about both.
+		severity = diag.Warning
+	}
+	for _, f := range missing {
+		summary := f.Err.Error()
+		if severity == diag.Warning {
+			summary += fmt.Sprintf("; plan and deploy fail on it unless %s is still deployed and --select leaves %s out", f.Target, f.Node)
+		}
+		d := diag.Diagnostics{{Severity: severity, Summary: summary}}
+		if len(f.Path) > 0 && (!m.afterBuild || !reorderedByBuild(b, f.Path)) {
+			d[0].Locations = f.Value.Locations()
+			d[0].Paths = dyn.ToStructPaths(f.Path)
+		}
+		diags = append(diags, d...)
+	}
 	return diags
+}
+
+// reorderedByBuild reports whether path is in a list that a step before the plan rebuilds from the
+// typed config, so its entries no longer line up with their locations in the files: secret scope
+// ACLs (SecretScopeFixups deduplicates and sorts them) and, with the python wheel wrapper, job task
+// libraries (the wrapper drops the wheel libraries of the tasks it wraps).
+func reorderedByBuild(b *bundle.Bundle, path dyn.Path) bool {
+	if len(path) < 4 || path[0].Key() != "resources" {
+		return false
+	}
+	switch path[1].Key() {
+	case "secret_scopes":
+		return path[3].Key() == "permissions"
+	case "jobs":
+		wrapper := b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper)
+		return wrapper && len(path) >= 6 && path[3].Key() == "tasks" && path[5].Key() == "libraries"
+	}
+	return false
+}
+
+// referencesToDeletedAfterSelect returns the id references to deleted resources in missing that
+// the plan accepts and [deployplan.Plan.CheckReferencesToDeleted] rejects once the deploy filters
+// the plan by --select. It filters plan.
+func referencesToDeletedAfterSelect(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, missing []direct.MissingReferenceTarget) []direct.MissingReferenceTarget {
+	if len(missing) == 0 {
+		return nil
+	}
+	if len(b.Select) > 0 {
+		if err := plan.FilterToSelected(ctx, b.Select); err != nil {
+			return nil // the deploy reports a bad selector
+		}
+	}
+	var result []direct.MissingReferenceTarget
+	for _, f := range missing {
+		node, target := plan.Plan[f.Node], plan.Plan[f.Target]
+		if node != nil && node.Action != deployplan.Delete && target != nil && target.Action == deployplan.Delete {
+			result = append(result, f)
+		}
+	}
+	return result
 }
 
 func cycleDiags(b *bundle.Bundle, cycle *dagrun.CycleError) diag.Diagnostics {

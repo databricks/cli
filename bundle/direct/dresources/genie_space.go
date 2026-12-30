@@ -2,14 +2,19 @@ package dresources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
@@ -23,10 +28,9 @@ import (
 //     PrepareState returns the config directly.
 //   - responseToGenieSpaceConfig maps fewer fields: Genie has no LifecycleState /
 //     CreateTime / Path / UpdateTime output-only fields to scrub.
-//   - DoUpdate omits the etag (dashboard sends it as an If-Match guard): the
-//     backend bumps the etag when it migrates serialized_space to a newer
-//     schema version, so sending a stale etag would 409 the update after a
-//     migration. Drift is still detected on read via OverrideChangeDesc.
+//   - No require_etag: the backend bumps the etag when it migrates
+//     serialized_space to a newer schema version, so a changed etag is not
+//     always a user edit.
 //   - DoCreate has expanded missing-parent-path detection: see
 //     isMissingGenieParentPathError below.
 //
@@ -34,10 +38,15 @@ import (
 // up via the generic permissions adapter (permissions.go).
 type ResourceGenieSpace struct {
 	client *databricks.WorkspaceClient
+
+	// lostWrites holds, per space id, the serialized_space of a write sent
+	// without an etag that failed with an error the engine retries. It may have
+	// landed and moved the etag, so the retry resends it instead of checking.
+	lostWrites sync.Map
 }
 
 func (*ResourceGenieSpace) New(client *databricks.WorkspaceClient) *ResourceGenieSpace {
-	return &ResourceGenieSpace{client: client}
+	return &ResourceGenieSpace{client: client, lostWrites: sync.Map{}}
 }
 
 func (*ResourceGenieSpace) PrepareState(input *resources.GenieSpace) *resources.GenieSpaceConfig {
@@ -171,18 +180,36 @@ func (r *ResourceGenieSpace) DoCreate(ctx context.Context, config *resources.Gen
 // every plan. Verified against a real workspace: UpdateSpace accepts {"description": ""} as a clear.
 var genieSpaceForceSend = []string{"Description"}
 
-func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *resources.GenieSpaceConfig, _ *PlanEntry) (*resources.GenieSpaceConfig, error) {
+// DoUpdate always sends serialized_space so the deploy converges the space to
+// the bundle config, with the etag the plan read: an edit made after planning
+// fails the update instead of being overwritten, and a fresh plan reads an etag
+// a schema migration bumped. The API accepts an etag only with serialized_space,
+// and compares it only when serialized_space is at the current export version.
+func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *resources.GenieSpaceConfig, entry *PlanEntry) (*resources.GenieSpaceConfig, error) {
 	serializedSpace, err := prepareGenieSpaceRequest(config)
 	if err != nil {
 		return nil, err
 	}
 
-	// Always send serialized_space so the deploy converges the space to the
-	// bundle config (the bundle is the source of truth, mirroring dashboards).
-	// We cannot use the etag as an If-Match guard: the backend bumps it when it
-	// migrates serialized_space to a newer schema version, so a stale etag would
-	// 409 a legitimate update after a migration. Etag is therefore left empty;
-	// out-of-band drift is surfaced on read via OverrideChangeDesc instead.
+	plannedSerializedSpace := remoteGenieSerializedSpace(entry.RemoteState)
+	var plannedEtag, requestEtag string
+	if serializedSpace != "" {
+		plannedEtag, err = RemoteEtag(entry.RemoteState)
+		if err != nil {
+			return nil, fmt.Errorf("cannot update Genie space without a planned etag: %w", err)
+		}
+		// The API cannot compare an etag sent with an older serialized_space, so
+		// for one a read just before the write compares it instead.
+		if genieEtagComparable(serializedSpace, plannedSerializedSpace) {
+			requestEtag = plannedEtag
+		} else if lost, ok := r.lostWrites.LoadAndDelete(id); ok && lost == serializedSpace {
+			// The backend migrates such a file on write, so a read cannot tell
+			// that write from an edit. Resend it, as the SDK retry does.
+		} else if err := r.checkGenieSpaceEtag(ctx, id, plannedEtag); err != nil {
+			return nil, err
+		}
+	}
+
 	updateResp, err := r.client.Genie.UpdateSpace(ctx, dashboards.GenieUpdateSpaceRequest{
 		SpaceId:         id,
 		Description:     config.Description,
@@ -190,12 +217,32 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 		WarehouseId:     config.WarehouseId,
 		ParentPath:      config.ParentPath,
 		SerializedSpace: serializedSpace,
-		Etag:            "",
+		Etag:            requestEtag,
 
 		ForceSendFields: utils.FilterFields[dashboards.GenieUpdateSpaceRequest](append(slices.Clone(genieSpaceForceSend), config.ForceSendFields...)),
 	})
 	if err != nil {
-		return nil, err
+		if requestEtag == "" {
+			if serializedSpace != "" && retry.IsTransient(ctx, err) {
+				r.lostWrites.Store(id, serializedSpace)
+			}
+			return nil, err
+		}
+		var recovered bool
+		updateResp, recovered = recoverEtagWrite(ctx, requestEtag, err, func(ctx context.Context) (*dashboards.GenieSpace, error) {
+			return r.readGenieSpace(ctx, id)
+		}, func(remote *dashboards.GenieSpace) bool {
+			return genieSpaceUpdateMatches(remote, config, serializedSpace)
+		}, func(remote *dashboards.GenieSpace) bool {
+			// The etag covers only serialized_space, so the metadata written with it
+			// may show up in a later read. The written serialized_space shows the
+			// write landed only if the plan read a different one.
+			return !genieSerializedSpaceMatches(plannedSerializedSpace, serializedSpace) &&
+				genieSerializedSpaceMatches(remote.SerializedSpace, serializedSpace)
+		})
+		if !recovered {
+			return nil, etagUpdateError(err)
+		}
 	}
 
 	// Persist the new etag in state (see DoCreate for the rationale). Record the
@@ -203,6 +250,118 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 	config.Etag = updateResp.Etag
 
 	return responseToGenieSpaceConfig(updateResp, serializedSpace), nil
+}
+
+func (r *ResourceGenieSpace) readGenieSpace(ctx context.Context, id string) (*dashboards.GenieSpace, error) {
+	return r.client.Genie.GetSpace(ctx, dashboards.GenieGetSpaceRequest{
+		SpaceId:                id,
+		IncludeSerializedSpace: true,
+		ForceSendFields:        nil,
+	})
+}
+
+// checkGenieSpaceEtag fails when the space's etag is no longer the plan's. An
+// edit made between this read and the write is not detected.
+func (r *ResourceGenieSpace) checkGenieSpaceEtag(ctx context.Context, id, plannedEtag string) error {
+	remote, err := r.readGenieSpace(ctx, id)
+	if err != nil {
+		return err
+	}
+	if remote.Etag != plannedEtag {
+		return fmt.Errorf("the Genie space changed after the plan (etag %q, the plan read %q); inspect the remote resource and run 'bundle plan' to create a fresh plan before deploying again", remote.Etag, plannedEtag)
+	}
+	return nil
+}
+
+func genieSpaceUpdateMatches(remote *dashboards.GenieSpace, desired *resources.GenieSpaceConfig, serializedSpace string) bool {
+	return remote.Title == desired.Title &&
+		remote.Description == desired.Description &&
+		remote.WarehouseId == desired.WarehouseId &&
+		ensureWorkspacePrefix(remote.ParentPath) == ensureWorkspacePrefix(desired.ParentPath) &&
+		genieSerializedSpaceMatches(remote.SerializedSpace, serializedSpace)
+}
+
+// genieSerializedSpaceMatches compares the JSON values. A backend schema
+// migration rewrites the content, so a migrated space does not match and
+// recovery fails closed.
+func genieSerializedSpaceMatches(remote, desired string) bool {
+	remoteContent, ok := decodeDashboardContent(remote)
+	if !ok {
+		return false
+	}
+	desiredContent, ok := decodeDashboardContent(desired)
+	if !ok {
+		return false
+	}
+	dropEmptyGenieSections(remoteContent)
+	dropEmptyGenieSections(desiredContent)
+	return structdiff.IsEqual(desiredContent, remoteContent)
+}
+
+// dropEmptyGenieSections removes the optional sections that the export leaves
+// out when they are empty, as the API does when it compares serialized_space.
+func dropEmptyGenieSections(content map[string]any) {
+	for _, section := range []string{"config", "data_sources", "instructions"} {
+		if isEmptyJSONValue(content[section]) {
+			delete(content, section)
+		}
+	}
+}
+
+func isEmptyJSONValue(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return true
+	case []any:
+		return len(v) == 0
+	case map[string]any:
+		for _, item := range v {
+			if !isEmptyJSONValue(item) {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func remoteGenieSerializedSpace(remoteState any) string {
+	value, err := structaccess.GetByString(remoteState, "serialized_space")
+	if err != nil {
+		return ""
+	}
+	serializedSpace, _ := value.(string)
+	return serializedSpace
+}
+
+// genieEtagComparable reports whether the API compares an etag sent with
+// desired. It rejects any etag sent with a serialized_space older than its last
+// non-cosmetic export format change, and the plan reads serialized_space at the
+// current version. So a file the backend migrates on write is updated without
+// an etag.
+func genieEtagComparable(desired, planned string) bool {
+	desiredVersion, ok := genieExportVersion(desired)
+	if !ok {
+		return false
+	}
+	plannedVersion, ok := genieExportVersion(planned)
+	return ok && desiredVersion >= plannedVersion
+}
+
+// genieExportVersion reads the export version of serialized_space. The API
+// reads a missing version as 1.
+func genieExportVersion(serializedSpace string) (int, bool) {
+	var space struct {
+		Version *int `json:"version"`
+	}
+	if err := json.Unmarshal([]byte(serializedSpace), &space); err != nil {
+		return 0, false
+	}
+	if space.Version == nil {
+		return 1, true
+	}
+	return *space.Version, true
 }
 
 // OverrideChangeDesc handles the etag field. The user never sets it directly;

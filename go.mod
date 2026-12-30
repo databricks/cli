@@ -6,60 +6,60 @@ toolchain go1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2 // MIT
-	charm.land/bubbletea/v2 v2.2.0 // MIT
+	charm.land/bubbletea/v2 v2.4.1 // MIT
+	charm.land/cvt v1.0.1 // Apache-2.0
 	charm.land/huh/v2 v2.0.3 // MIT
 	charm.land/lipgloss/v2 v2.1.1 // MIT
 	dario.cat/mergo v1.0.2 // BSD-3-Clause
 	github.com/BurntSushi/toml v1.6.0 // MIT
 	github.com/Masterminds/semver/v3 v3.5.0 // MIT
 	github.com/charmbracelet/colorprofile v0.4.3 // MIT
-	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // MIT
-	github.com/charmbracelet/x/ansi v0.12.0 // MIT
-	github.com/charmbracelet/x/vt v0.1.1 // MIT
-	github.com/databricks/databricks-sdk-go v0.215.0 // Apache-2.0
-	github.com/databricks/sdk-go/accessmanagement v0.15.0 // Apache-2.0
-	github.com/databricks/sdk-go/aifunctions v0.19.0 // Apache-2.0
-	github.com/databricks/sdk-go/auth v0.7.0 // Apache-2.0
-	github.com/databricks/sdk-go/authentication v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/cleanrooms v0.15.0 // Apache-2.0
-	github.com/databricks/sdk-go/clusterpolicies v0.17.0 // Apache-2.0
-	github.com/databricks/sdk-go/clusters v0.16.0 // Apache-2.0
-	github.com/databricks/sdk-go/computemigrations v0.9.0 // Apache-2.0
-	github.com/databricks/sdk-go/core v0.6.0 // Apache-2.0
-	github.com/databricks/sdk-go/customllms v0.11.0 // Apache-2.0
-	github.com/databricks/sdk-go/experiments v0.17.0 // Apache-2.0
-	github.com/databricks/sdk-go/files v0.18.0 // Apache-2.0
-	github.com/databricks/sdk-go/jobs v0.28.0 // Apache-2.0
-	github.com/databricks/sdk-go/lakeview v0.14.0 // Apache-2.0
-	github.com/databricks/sdk-go/marketplaces v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/networking v0.18.0 // Apache-2.0
-	github.com/databricks/sdk-go/notificationdestinations v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/oauth v0.15.0 // Apache-2.0
-	github.com/databricks/sdk-go/options v0.8.0 // Apache-2.0
-	github.com/databricks/sdk-go/pipelines v0.24.0 // Apache-2.0
-	github.com/databricks/sdk-go/policyfamilies v0.11.0 // Apache-2.0
-	github.com/databricks/sdk-go/postgres v0.23.0 // Apache-2.0
-	github.com/databricks/sdk-go/scim v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/settings v0.14.0 // Apache-2.0
-	github.com/databricks/sdk-go/sharing v0.17.0 // Apache-2.0
-	github.com/databricks/sdk-go/statementexecution v0.15.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/catalogs v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/connections v0.16.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/credentials v0.14.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/externallocations v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/functions v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/grants v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/metastores v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/onlinetables v0.11.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/registeredmodels v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/schemas v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/systemschemas v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/tables v0.17.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/volumes v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/usagedashboards v0.12.0 // Apache-2.0
+	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94 // MIT
+	github.com/charmbracelet/x/ansi v0.12.1 // MIT
+	github.com/databricks/databricks-sdk-go v0.218.0 // Apache-2.0
+	github.com/databricks/sdk-go/accessmanagement v0.16.0 // Apache-2.0
+	github.com/databricks/sdk-go/aifunctions v0.20.0 // Apache-2.0
+	github.com/databricks/sdk-go/auth v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/authentication v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/cleanrooms v0.16.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusterpolicies v0.18.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusters v0.18.0 // Apache-2.0
+	github.com/databricks/sdk-go/computemigrations v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/core v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/customllms v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/experiments v0.18.0 // Apache-2.0
+	github.com/databricks/sdk-go/files v0.19.0 // Apache-2.0
+	github.com/databricks/sdk-go/jobs v0.30.0 // Apache-2.0
+	github.com/databricks/sdk-go/lakeview v0.15.0 // Apache-2.0
+	github.com/databricks/sdk-go/marketplaces v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/networking v0.20.0 // Apache-2.0
+	github.com/databricks/sdk-go/notificationdestinations v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/oauth v0.16.0 // Apache-2.0
+	github.com/databricks/sdk-go/options v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/pipelines v0.26.0 // Apache-2.0
+	github.com/databricks/sdk-go/policyfamilies v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/postgres v0.24.0 // Apache-2.0
+	github.com/databricks/sdk-go/scim v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/settings v0.15.0 // Apache-2.0
+	github.com/databricks/sdk-go/sharing v0.18.0 // Apache-2.0
+	github.com/databricks/sdk-go/statementexecution v0.16.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/artifactallowlists v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/catalogs v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/connections v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/credentials v0.15.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/externallocations v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/functions v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/grants v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/metastores v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/onlinetables v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/registeredmodels v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/resourcequotas v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/schemas v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/systemschemas v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/tables v0.18.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/volumes v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/workspacebindings v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/usagedashboards v0.13.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.4 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause
@@ -76,15 +76,15 @@ require (
 	github.com/tailscale/hujson v0.0.0-20250605163823-992244df8c5a // BSD-3-Clause
 	github.com/zalando/go-keyring v0.2.8 // MIT
 	go.yaml.in/yaml/v4 v4.0.0 // MIT AND Apache-2.0
-	golang.org/x/crypto v0.60.0 // BSD-3-Clause
-	golang.org/x/image v0.48.0 // BSD-3-Clause
-	golang.org/x/mod v0.43.0 // BSD-3-Clause
-	golang.org/x/net v0.64.0 // BSD-3-Clause
+	golang.org/x/crypto v0.61.0 // BSD-3-Clause
+	golang.org/x/image v0.49.0 // BSD-3-Clause
+	golang.org/x/mod v0.44.0 // BSD-3-Clause
+	golang.org/x/net v0.65.0 // BSD-3-Clause
 	golang.org/x/oauth2 v0.38.0 // BSD-3-Clause
 	golang.org/x/sync v0.25.0 // BSD-3-Clause
 	golang.org/x/sys v0.51.0 // BSD-3-Clause
-	golang.org/x/term v0.48.0 // BSD-3-Clause
-	golang.org/x/text v0.44.0 // BSD-3-Clause
+	golang.org/x/term v0.49.0 // BSD-3-Clause
+	golang.org/x/text v0.45.0 // BSD-3-Clause
 	google.golang.org/grpc v1.84.1 // Apache-2.0
 	google.golang.org/protobuf v1.36.12 // BSD-3-Clause
 	gopkg.in/ini.v1 v1.68.0 // Apache-2.0
@@ -96,6 +96,7 @@ require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
+	github.com/bits-and-blooms/bitset v1.24.6 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect

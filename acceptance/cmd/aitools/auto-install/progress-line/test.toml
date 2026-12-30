@@ -2,7 +2,7 @@
 # install after a command says what it does (installNoticeDelay in
 # cmd/aitools/autoinstall_run.go). test-ref of the parent directory answers
 # at once.
-Ignore = ["fast-home", "check-home"]
+Ignore = ["fast-home", "check-home", "broken-home"]
 
 [[Server]]
 Pattern = "GET /slow-ref/manifest.json"

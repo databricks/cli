@@ -191,6 +191,9 @@ func TestGlobReferencesExpandedForEnvironmentsDeps(t *testing.T) {
 	testutil.Touch(t, dir, "whl", "my2.whl")
 	testutil.Touch(t, dir, "jar", "my1.jar")
 	testutil.Touch(t, dir, "jar", "my2.jar")
+	testutil.Touch(t, dir, "my.pkg")
+	testutil.Touch(t, dir, "mypkg")
+	testutil.Touch(t, dir, "my2.whl")
 
 	b := &bundle.Bundle{
 		SyncRootPath: dir,
@@ -214,6 +217,9 @@ func TestGlobReferencesExpandedForEnvironmentsDeps(t *testing.T) {
 											"/Workspace/path/to/whl/my.whl",
 											"./jar/*.jar",
 											"/some/local/path/to/whl/*.whl",
+											"./my.pkg",
+											"./mypkg",
+											"./my2.whl",
 										},
 									},
 								},
@@ -239,6 +245,9 @@ func TestGlobReferencesExpandedForEnvironmentsDeps(t *testing.T) {
 		filepath.Join("jar", "my1.jar"),
 		filepath.Join("jar", "my2.jar"),
 		"/some/local/path/to/whl/*.whl",
+		"./my.pkg",
+		"mypkg",
+		"my2.whl",
 	}, env.Spec.Dependencies)
 }
 

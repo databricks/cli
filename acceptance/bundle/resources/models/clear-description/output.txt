@@ -1,0 +1,80 @@
+
+=== Deploy a model with a description
+
+>>> [CLI] bundle deploy
+Bundle "model-clear-description-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default/files...
+Created models.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Clearing the description
+
+>>> update_file.py databricks.yml 'description: This is a test model' 'description: ""'
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default/files...
+Updated models.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //mlflow/registered-models/update
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/registered-models/update",
+  "body": {
+    "description": "",
+    "name": "test-model-[UNIQUE_NAME]"
+  }
+}
+
+=== The description is cleared
+
+>>> [CLI] model-registry get-model "test-model-[UNIQUE_NAME]" | model_fields
+{
+  "name": "test-model-[UNIQUE_NAME]",
+  "description": ""
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Removing the description key also deploys
+
+>>> update_file.py databricks.yml 'description: ""' 'description: Restored'
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default/files...
+Updated models.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default/files...
+Updated models.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //mlflow/registered-models/update
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/registered-models/update",
+  "body": {
+    "description": "",
+    "name": "test-model-[UNIQUE_NAME]"
+  }
+}
+
+>>> [CLI] model-registry get-model "test-model-[UNIQUE_NAME]" | gron.py | grep description
+json.registered_model_databricks.description = "";
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.models.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

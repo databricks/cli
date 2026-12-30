@@ -61,6 +61,9 @@ var (
 	DebugSandbox     bool
 )
 
+// InvariantCoverage is the dir TestInvariant writes its field-op coverage to, "" for none.
+var InvariantCoverage string
+
 // In order to debug CLI running under acceptance test, search for TestInprocessMode and update
 // the test name there, e.g. "bundle/variables/empty".
 // Then install your breakpoints and click "debug test" near TestInprocessMode in VSCODE.
@@ -83,6 +86,7 @@ func init() {
 	flag.BoolVar(&NoRepl, "norepl", false, "Do not apply any replacements (for debugging)")
 	flag.BoolVar(&Tail, "tail", false, "Log output of script in real time. Use with -v to see the logs: -tail -v")
 	flag.BoolVar(&Forcerun, "forcerun", false, "Force running the specified tests, ignore all reasons to skip")
+	flag.StringVar(&InvariantCoverage, "invariantcoverage", "", "Write the field operations TestInvariant's plans apply to fields.tsv and summary.txt in this dir; plans before every deploy")
 	flag.BoolVar(&LogRequests, "logrequests", false, "Log request and responses from testserver")
 	flag.BoolVar(&LogConfig, "logconfig", false, "Log merged for each test case")
 	flag.StringVar(&UseVersion, "useversion", "", "Download previously released version of CLI and use it to run the tests")

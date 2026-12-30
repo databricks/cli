@@ -137,7 +137,7 @@ func (a *appRunner) deploy(ctx context.Context) error {
 	return appdeploy.Deploy(ctx, w, a.app.Name, deployment)
 }
 
-func (a *appRunner) Cancel(ctx context.Context) error {
+func (a *appRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 	// We should cancel the app by stopping it.
 	app := a.app
 	b := a.bundle
@@ -149,16 +149,21 @@ func (a *appRunner) Cancel(ctx context.Context) error {
 
 	logProgress(ctx, "Stopping app "+app.Name)
 	wait, err := w.Apps.Stop(ctx, apps.StopAppRequest{Name: app.Name})
-	if err != nil {
+	if err != nil || opts.NoWait {
 		return err
 	}
 
-	_, err = wait.OnProgress(func(p *apps.App) {
+	wait = wait.OnProgress(func(p *apps.App) {
 		if p.AppStatus == nil {
 			return
 		}
 		logProgress(ctx, p.AppStatus.Message)
-	}).Get()
+	})
+	if opts.Timeout > 0 {
+		_, err = wait.GetWithTimeout(opts.Timeout)
+	} else {
+		_, err = wait.Get()
+	}
 	if err != nil {
 		return err
 	}
