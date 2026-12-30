@@ -197,7 +197,7 @@ func Poll[T any](ctx context.Context, timeout time.Duration, fn func() (*T, *ret
 	// The SDK's poller takes no pause, so the polls run as one attempt of it: it still applies the
 	// timeout, and a poll left to repeat after the deadline makes it return retries.ErrTimedOut.
 	isContinue := func(err error) bool {
-		e, ok := err.(*retries.Err)
+		e, ok := errors.AsType[*retries.Err](err)
 		return ok && !e.Halt
 	}
 	return retries.New[T](retries.WithTimeout(timeout), retries.WithRetryFunc(isContinue)).Run(ctx, func(ctx context.Context) (*T, error) {
