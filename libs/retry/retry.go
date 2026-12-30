@@ -178,6 +178,12 @@ func WithPause[T any](ctx context.Context, pause time.Duration, check func(conte
 		if err == nil || attempt >= MaxRetries || !check(ctx, err) {
 			return result, err
 		}
+		// A call cut off by ctx, such as a parallel upload after another one failed, is not retried
+		// and gets no retry warning.
+		if ctx.Err() != nil {
+			var zero T
+			return zero, ctx.Err()
+		}
 		if err := PauseFor(ctx, err, Interval(ctx, pause)); err != nil {
 			var zero T
 			return zero, err
