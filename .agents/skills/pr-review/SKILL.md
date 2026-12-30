@@ -295,18 +295,22 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      (`gh run view --job <id> --log-failed`) before calling CI red or green.
      `lint` also runs `task fmt`, so yamlfmt can fail there, for example on
      a column-0 marker comment in an acceptance `databricks.yml`. A red
-     `lint` or `validate-generated` job on a file the PR adds is a finding:
-     one body line naming the job and the file. A failure in a non-test step
-     (the regression-report comment over its 65536-character limit, an
-     artifact upload) with no failing test stays out of the verdict, and the
-     review says so in one line. A job red only on the PR's merge commit
-     points at a test added on main: follow its convention after rebasing.
-     Only required checks block: `lint`, `test-result`, `validate-generated`
-     and `Integration Tests` are required on main. `preview` (changelog-
-     preview) is not, so a malformed `.nextchanges/` fragment gets one
-     medium comment on its line. If the log is not readable because the run
-     is still in progress, say so in Evidence. Then decide from the files
-     the PR touches whether a generator reads them.
+     `lint` or `validate-generated` job is a finding: one body line naming
+     the job and the file in its diff. That can be a file the PR adds or
+     changes, or output it never touched (`bundle/schema/jsonschema.json`
+     after a struct change). Keep only a red regression-report step out of
+     the verdict ("Upload report", or the comment post on a `createComment`
+     or `updateComment` API error) when no test fails, and say so in one
+     line. Every other red step counts, such as the `test` job's check that
+     the run changed no files, which a stale `out.test.toml` fails. PR jobs
+     run on the merge commit with main: when the failing test passes
+     locally at the head commit, the cause came from main, so follow its
+     convention after rebasing. Only required checks block; list them with
+     `gh pr checks --required`. A misplaced `.nextchanges/` fragment fails
+     the required `lint` job too (`task checks`), so only a failure in the
+     `preview` render step gets one inline comment on its line instead. If
+     a job is still running, say so in Evidence; for `validate-generated`,
+     check whether `task generate-check` reads any file the PR touches.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
