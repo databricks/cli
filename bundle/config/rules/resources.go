@@ -16,8 +16,10 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -204,6 +206,7 @@ func checkPythonDevelopmentFalse(
 //spec:merge resources.jobs.*.parameters name
 //spec:merge resources.jobs.*.tasks task_key sorted
 //spec:merge resources.pipelines.*.clusters label lowercase
+//spec:merge resources.{catalogs,schemas,external_locations,secrets,volumes,registered_models,vector_search_indexes}.*.grants principal
 
 // The CLI sets these fields itself: a value in the configuration is an error. The deployment
 // blocks come from the CLI, and etags and the idempotency token from the state of the deployment.
@@ -552,4 +555,78 @@ func setParentPath(
 		return parentPath, true
 	}
 	return path.Join("/Workspace", parentPath), true
+}
+
+// A privilege that a grant lists more than once is kept where it first appears.
+func rewriteGrantPrivileges(
+	privileges []catalog.Privilege, // resources.{catalogs,schemas,external_locations,secrets,volumes,registered_models,vector_search_indexes}.*.grants[*].privileges
+) (
+	unique []catalog.Privilege, // resources.{catalogs,schemas,external_locations,secrets,volumes,registered_models,vector_search_indexes}.*.grants[*].privileges
+	sources [][]int,
+) {
+	seen := make(map[catalog.Privilege]bool, len(privileges))
+	unique = make([]catalog.Privilege, 0, len(privileges))
+	sources = make([][]int, 0, len(privileges))
+	for i, p := range privileges {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		unique = append(unique, p)
+		sources = append(sources, []int{i})
+	}
+	if len(unique) == len(privileges) {
+		return privileges, nil
+	}
+	return unique, sources
+}
+
+// Two materialized features of a set may not declare the same member: the identity the service
+// shares (resources.MaterializedFeatureMemberKey). The error names every feature that declares a
+// shared member, once and sorted, and places itself at each of the members.
+func checkMaterializedFeatureMembers(
+	members []ml.MaterializedFeature, // resources.materialization_sets.*.materialized_features
+	key string,
+) diag.Diagnostics {
+	indicesByKey := map[string][]int{}
+	for i, member := range members {
+		_, memberKey := resources.MaterializedFeatureMemberKey(member)
+		indicesByKey[memberKey] = append(indicesByKey[memberKey], i)
+	}
+
+	featureNames := map[string]bool{}
+	var indices []int
+	for _, group := range indicesByKey {
+		if len(group) < 2 {
+			continue
+		}
+		for _, i := range group {
+			featureNames[members[i].FeatureName] = true
+			indices = append(indices, i)
+		}
+	}
+	if len(featureNames) == 0 {
+		return nil
+	}
+
+	slices.Sort(indices)
+	setPath := structpath.NewPath(nil, "resources", "materialization_sets", key)
+	paths := make([]*structpath.PathNode, 0, len(indices))
+	for _, i := range indices {
+		paths = append(paths, structpath.NewPath(setPath, "materialized_features", i))
+	}
+
+	names := slices.Sorted(maps.Keys(featureNames))
+	quoted := make([]string, len(names))
+	for i, name := range names {
+		quoted[i] = "'" + name + "'"
+	}
+	return diag.Diagnostics{{
+		Severity: diag.Error,
+		Summary: fmt.Sprintf(
+			"Features %s in materialization set '%s' each declares more than one materialized "+
+				"feature with the following same fields: %s, which is not allowed.",
+			strings.Join(quoted, ", "), key, resources.MaterializedFeatureMemberKeyFieldDescription),
+		Paths: paths,
+	}}
 }

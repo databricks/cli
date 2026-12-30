@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -1024,6 +1025,83 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 
+	// set resources.catalogs.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Catalogs)) {
+		e0 := r.Resources.Catalogs[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "catalogs", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.schemas.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
+		e0 := r.Resources.Schemas[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "schemas", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.external_locations.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ExternalLocations)) {
+		e0 := r.Resources.ExternalLocations[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "external_locations", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.secrets.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
+		e0 := r.Resources.Secrets[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "secrets", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.volumes.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Volumes)) {
+		e0 := r.Resources.Volumes[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "volumes", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.registered_models.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
+		e0 := r.Resources.RegisteredModels[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "registered_models", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.vector_search_indexes.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchIndexes)) {
+		e0 := r.Resources.VectorSearchIndexes[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "vector_search_indexes", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
 	// rewrite resources.cluster_policies.*.definition: rewritePolicyDocument
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ClusterPolicies)) {
 		e0 := r.Resources.ClusterPolicies[k0]
@@ -1087,6 +1165,125 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		} else {
 			e0.GenieSpaceConfig.ParentPath = ""
 			forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
+		}
+	}
+
+	// rewrite resources.catalogs.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Catalogs)) {
+		e0 := r.Resources.Catalogs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "catalogs", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.schemas.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
+		e0 := r.Resources.Schemas[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "schemas", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.external_locations.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ExternalLocations)) {
+		e0 := r.Resources.ExternalLocations[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "external_locations", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.secrets.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
+		e0 := r.Resources.Secrets[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "secrets", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.volumes.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Volumes)) {
+		e0 := r.Resources.Volumes[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "volumes", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.registered_models.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
+		e0 := r.Resources.RegisteredModels[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "registered_models", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.vector_search_indexes.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchIndexes)) {
+		e0 := r.Resources.VectorSearchIndexes[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "vector_search_indexes", k0, "grants", k1, "privileges"), sources)
+				}
+			}
 		}
 	}
 	return diags
@@ -2317,6 +2514,22 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
+	// check resources.materialization_sets.*.materialized_features: checkMaterializedFeatureMembers
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.MaterializationSets)) {
+		e0 := r.Resources.MaterializationSets[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.MaterializationSet.MaterializedFeatures != nil {
+			if d := checkMaterializedFeatureMembers(e0.MaterializationSet.MaterializedFeatures, k0); len(d) > 0 {
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "materialization_sets", k0, "materialized_features"), d))
+			}
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
 	// check workspace.root_path: checkRootPathOnVolume
 	if r.Workspace.RootPath != "" {
 		if d := checkRootPathOnVolume(r.Workspace.RootPath); len(d) > 0 {
@@ -2572,6 +2785,202 @@ func Merges(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "pipelines", k0, "clusters"), e0.CreatePipeline.Clusters, func(e pipelines.PipelineCluster) string { return lowercaseOnly(e.Label) }, "label", lowercaseKey, false); err != nil {
 			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.catalogs.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Catalogs)) {
+		e0 := r.Resources.Catalogs[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "catalogs", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.schemas.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
+		e0 := r.Resources.Schemas[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "schemas", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.external_locations.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ExternalLocations)) {
+		e0 := r.Resources.ExternalLocations[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "external_locations", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.secrets.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
+		e0 := r.Resources.Secrets[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "secrets", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.volumes.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Volumes)) {
+		e0 := r.Resources.Volumes[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "volumes", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.registered_models.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
+		e0 := r.Resources.RegisteredModels[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "registered_models", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// set resources.vector_search_indexes.*.grants: merge
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchIndexes)) {
+		e0 := r.Resources.VectorSearchIndexes[k0]
+		if e0 == nil {
+			continue
+		}
+		if err := mergeByKey(r, structpath.NewPath(nil, "resources", "vector_search_indexes", k0, "grants"), e0.Grants, func(e catalog.PrivilegeAssignment) string { return e.Principal }, "principal", stringKey("principal"), false); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
+	}
+
+	// rewrite resources.catalogs.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Catalogs)) {
+		e0 := r.Resources.Catalogs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "catalogs", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.schemas.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Schemas)) {
+		e0 := r.Resources.Schemas[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "schemas", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.external_locations.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ExternalLocations)) {
+		e0 := r.Resources.ExternalLocations[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "external_locations", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.secrets.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
+		e0 := r.Resources.Secrets[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "secrets", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.volumes.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Volumes)) {
+		e0 := r.Resources.Volumes[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "volumes", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.registered_models.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.RegisteredModels)) {
+		e0 := r.Resources.RegisteredModels[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "registered_models", k0, "grants", k1, "privileges"), sources)
+				}
+			}
+		}
+	}
+
+	// rewrite resources.vector_search_indexes.*.grants[*].privileges: rewriteGrantPrivileges
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.VectorSearchIndexes)) {
+		e0 := r.Resources.VectorSearchIndexes[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.Grants {
+			e1 := &e0.Grants[k1]
+			if e1.Privileges != nil {
+				if v, sources := rewriteGrantPrivileges(e1.Privileges); sources != nil {
+					e1.Privileges = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "vector_search_indexes", k0, "grants", k1, "privileges"), sources)
+				}
+			}
 		}
 	}
 	return diags

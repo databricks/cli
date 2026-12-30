@@ -10,11 +10,10 @@ import (
 )
 
 // MergeKeyedLists returns a copy of cfg with the list merges that initialize runs
-// (MergeJobClusters, MergeJobParameters, MergeJobTasks, MergePipelineClusters,
-// MergeApps and MergeGrants) applied, in the same order. A target that overrides an
-// element of a keyed list (e.g. a job task with the same task_key) is concatenated by
-// target selection, and merged into one element only by these. It lets a caller see
-// that result without running initialize.
+// (the rules.Merges entry: job clusters, parameters, tasks, pipeline clusters and grants, and
+// MergeApps) applied, in the same order. A target that overrides an element of a keyed list
+// (e.g. a job task with the same task_key) is concatenated by target selection, and merged into
+// one element only by these. It lets a caller see that result without running initialize.
 func MergeKeyedLists(ctx context.Context, cfg *config.Root) (*config.Root, error) {
 	b := &bundle.Bundle{}
 	if err := b.Config.Assign(nil, cfg.View().Written()); err != nil {
@@ -25,7 +24,6 @@ func MergeKeyedLists(ctx context.Context, cfg *config.Root) (*config.Root, error
 	for _, m := range []bundle.Mutator{
 		bundle.RulesStep("rules.Merges", rules.Merges),
 		MergeApps(),
-		MergeGrants(),
 	} {
 		if err := m.Apply(ctx, b).Error(); err != nil {
 			return nil, err

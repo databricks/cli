@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -131,4 +132,51 @@ func TestRewritePolicyDocument(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func materializedFeature(featureName, store string) ml.MaterializedFeature {
+	member := ml.MaterializedFeature{
+		FeatureName:         featureName,
+		CronScheduleTrigger: &ml.CronSchedule{Mode: ml.CronScheduleModeDerived},
+	}
+	if store == "" {
+		member.OfflineStoreConfig = &ml.OfflineStoreConfig{CatalogName: "main", SchemaName: "myschema", TableNamePrefix: "feat_off"}
+	} else {
+		member.OnlineStoreConfig = &ml.OnlineStoreConfig{OnlineStoreName: store, CatalogName: "main", SchemaName: "myschema", TableNamePrefix: "feat"}
+	}
+	return member
+}
+
+// Members that differ only in their case are the same member, and the error names the features in
+// the order of their names.
+func TestMaterializedFeatureMembersNamesFeaturesOnceAndSorted(t *testing.T) {
+	diags := checkMaterializedFeatureMembers([]ml.MaterializedFeature{
+		materializedFeature("main.myschema.other", "store"),
+		materializedFeature("main.myschema.other", "store"),
+		materializedFeature("main.MySchema.Feat", ""),
+		materializedFeature("main.myschema.feat", ""),
+		materializedFeature("main.myschema.feat", ""),
+	}, "set1")
+
+	require.Len(t, diags, 1)
+	assert.Equal(t, "Features 'main.MySchema.Feat', 'main.myschema.feat', 'main.myschema.other' in materialization set 'set1' each declares more than one materialized feature with the following same fields: feature name, online store name, trigger is streaming mode, which is not allowed.", diags[0].Summary)
+	var paths []string
+	for _, p := range diags[0].Paths {
+		paths = append(paths, p.String())
+	}
+	assert.Equal(t, []string{
+		"resources.materialization_sets.set1.materialized_features[0]",
+		"resources.materialization_sets.set1.materialized_features[1]",
+		"resources.materialization_sets.set1.materialized_features[2]",
+		"resources.materialization_sets.set1.materialized_features[3]",
+		"resources.materialization_sets.set1.materialized_features[4]",
+	}, paths)
+}
+
+func TestMaterializedFeatureMembersAcceptsDistinctMembers(t *testing.T) {
+	assert.Empty(t, checkMaterializedFeatureMembers([]ml.MaterializedFeature{
+		materializedFeature("main.myschema.feat", ""),
+		materializedFeature("main.myschema.feat", "store"),
+		materializedFeature("main.myschema.feat", "other-store"),
+	}, "set1"))
 }
