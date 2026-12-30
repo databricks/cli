@@ -194,11 +194,11 @@ func (r *ResourceCluster) DoRead(ctx context.Context, id string) (*ClusterRemote
 		remote.ApplyPolicyDefaultValues = details.Spec.ApplyPolicyDefaultValues
 	}
 
-	switch details.State {
-	case compute.StateRunning:
+	switch {
+	case clusterIsStarted(details.State):
 		started := true
 		remote.Lifecycle = &StateLifecycle{Started: &started}
-	case compute.StateTerminated:
+	case details.State == compute.StateTerminated:
 		started := false
 		remote.Lifecycle = &StateLifecycle{Started: &started}
 	default:
@@ -396,10 +396,10 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 	}
 
 	desiredStarted := *config.Lifecycle.Started
-	alreadyRunning := remoteClusterIsRunning(entry)
-	if desiredStarted && !alreadyRunning {
+	alreadyStarted := remoteClusterIsStarted(entry)
+	if desiredStarted && !alreadyStarted {
 		_, err = r.client.Clusters.Start(ctx, compute.StartCluster{ClusterId: id})
-	} else if !desiredStarted && alreadyRunning {
+	} else if !desiredStarted && alreadyStarted {
 		// Delete terminates the cluster; permanent removal is a separate API (permanent-delete).
 		_, err = r.client.Clusters.Delete(ctx, compute.DeleteCluster{ClusterId: id})
 	}
@@ -473,6 +473,21 @@ func remoteClusterIsRunning(entry *PlanEntry) bool {
 		return false
 	}
 	return remote.State == compute.StateRunning
+}
+
+// remoteClusterIsStarted reports whether the plan entry's remote state is a started cluster. Unlike
+// remoteClusterIsRunning, which gates the resize API (it requires RUNNING), it includes RESIZING.
+func remoteClusterIsStarted(entry *PlanEntry) bool {
+	remote, ok := entry.RemoteState.(*ClusterRemote)
+	return ok && clusterIsStarted(remote.State)
+}
+
+// clusterIsStarted reports whether a cluster in state is started, as lifecycle.started means it.
+// A RESIZING cluster is running while it adds or removes workers, which an autoscaling cluster does
+// on its own; clusters/start rejects it with INVALID_STATE.
+// https://docs.databricks.com/api/workspace/clusters/get
+func clusterIsStarted(state compute.State) bool {
+	return state == compute.StateRunning || state == compute.StateResizing
 }
 
 func makeCreateCluster(config *compute.ClusterSpec) compute.CreateCluster {

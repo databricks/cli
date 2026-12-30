@@ -1,4 +1,3 @@
-Badness = "A cluster with lifecycle.started: true that is resizing, as an autoscaling cluster does on its own, reads as not started: plan reports an update of an unchanged bundle, and deploy sends clusters/start, which the API rejects with INVALID_STATE. A resizing cluster is started, so plan should report no changes and deploy should succeed."
 # Local only: a test cannot hold a real cluster in RESIZING.
 Cloud = false
 RecordRequests = true
@@ -24,8 +23,12 @@ Pattern = "GET /api/2.0/libraries/cluster-status"
 Response.Body = '''{"cluster_id": "1126-000000-resizing"}'''
 
 # The error clusters/start returns for a cluster that is not TERMINATED, as recorded for a running
-# one in ../lifecycle-started.
+# one in ../lifecycle-started. Deploy must not send it.
 [[Server]]
 Pattern = "POST /api/2.1/clusters/start"
 Response.StatusCode = 400
 Response.Body = '''{"error_code": "INVALID_STATE", "message": "Cluster 1126-000000-resizing is in unexpected state Resizing."}'''
+
+[[Server]]
+Pattern = "POST /api/2.1/clusters/delete"
+Response.Body = '{}'

@@ -1,9 +1,17 @@
 title "Bind a cluster that matches the config and is autoscaling right now"
 trace $CLI bundle deployment bind my_cluster 1126-000000-resizing --auto-approve
 
-title "Plan reports lifecycle.started as not set"
+title "Plan reports no changes: a resizing cluster is started"
 trace $CLI bundle plan
 
-title "Deploy tries to start the cluster and fails"
-trace musterr $CLI bundle deploy
+title "Deploy succeeds and sends no clusters/start"
+trace $CLI bundle deploy
+trace print_requests.py //clusters
+
+title "With started=false, plan and deploy terminate the resizing cluster"
+trace update_file.py databricks.yml "started: true" "started: false"
+trace $CLI bundle plan
+rm -f "$OUT_REQUESTS"
+# The stub keeps the cluster in RESIZING, so deploy does not wait for it to terminate.
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 $CLI bundle deploy
 trace print_requests.py //clusters

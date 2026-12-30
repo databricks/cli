@@ -5,33 +5,42 @@
 Successfully bound cluster with an id '1126-000000-resizing'
 Run 'bundle deploy' to deploy changes to your workspace
 
-=== Plan reports lifecycle.started as not set
+=== Plan reports no changes: a resizing cluster is started
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Deploy succeeds and sends no clusters/start
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //clusters
+
+=== With started=false, plan and deploy terminate the resizing cluster
+
+>>> update_file.py databricks.yml "started: true" "started: false"
 
 >>> [CLI] bundle plan
 update clusters.my_cluster
-  + lifecycle: {started: true} (remote: not set)
+  ~ lifecycle.started: true → false
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
-=== Deploy tries to start the cluster and fails
-
->>> musterr [CLI] bundle deploy
-Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: cannot update resources.clusters.my_cluster: updating id=1126-000000-resizing: Cluster 1126-000000-resizing is in unexpected state Resizing. (400 INVALID_STATE)
-
-Endpoint: POST [DATABRICKS_URL]/api/2.1/clusters/start
-HTTP Status: 400 Bad Request
-API error_code: INVALID_STATE
-API message: Cluster 1126-000000-resizing is in unexpected state Resizing.
-
+Warn: deploying resources.clusters.my_cluster: Not waiting for its update (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0)
+Updated clusters.my_cluster
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //clusters
 {
   "method": "POST",
-  "path": "/api/2.1/clusters/start",
+  "path": "/api/2.1/clusters/delete",
   "body": {
     "cluster_id": "1126-000000-resizing"
   }
