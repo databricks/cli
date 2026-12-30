@@ -57,3 +57,48 @@ trace $CLI bundle deploy
 print_requests restore
 
 trace retry $CLI postgres get-project "${project_name}" | project_fields
+
+title "Repair external display name change"
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$project_name" > LOG.before.json
+jq -e --arg name "$project_name" '.name == $name and (.uid | type == "string" and length > 0)' LOG.before.json > /dev/null
+
+: > "$OUT_REQUESTS"
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$project_name?update_mask=spec.display_name" --json @requests/external.json > LOG.operation.json
+print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
+jq -se --arg path "/api/2.0/postgres/$project_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.display_name" and .[0].body.spec.display_name == "outside"' LOG.writes.external.json > /dev/null
+
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''.spec.display_name == "outside" and .status.display_name == "outside"'\'' LOG.state.json > /dev/null
+' _ "$project_name" $CLI
+
+$CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > LOG.plan.json
+jq -e '.action == "update"' LOG.plan.json > /dev/null
+: > "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
+jq -se --arg path "/api/2.0/postgres/$project_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.display_name" and .[0].body.spec.display_name == "Original Name"' LOG.writes.repair.json > /dev/null
+
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''.spec.display_name == "Original Name" and .status.display_name == "Original Name" and
+      .status.pg_version == 16 and
+      .spec.history_retention_duration == "604800s" and .status.history_retention_duration == "604800s" and
+      .spec.default_endpoint_settings.autoscaling_limit_min_cu == 0.5 and .status.default_endpoint_settings.autoscaling_limit_min_cu == 0.5 and
+      .spec.default_endpoint_settings.autoscaling_limit_max_cu == 4 and .status.default_endpoint_settings.autoscaling_limit_max_cu == 4 and
+      .spec.default_endpoint_settings.suspend_timeout_duration == "300s" and .status.default_endpoint_settings.suspend_timeout_duration == "300s"'\'' LOG.state.json > /dev/null
+' _ "$project_name" $CLI
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .uid == $b[0].uid' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+jq '{name, uid, spec: (.spec | {display_name, history_retention_duration, default_endpoint_settings: (.default_endpoint_settings | {autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration})}), status: (.status | {display_name, history_retention_duration, pg_version, default_endpoint_settings: (.default_endpoint_settings | {autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration})})}' LOG.state.json > out.state.repair.json
+jq -s 'map({method, path, q, body: {spec: {display_name: .body.spec.display_name}}})' LOG.writes.external.json > out.requests.external.json
+jq -s 'map({method, path, q, body: {spec: {display_name: .body.spec.display_name}}})' LOG.writes.repair.json > out.requests.repair.json
+cp LOG.plan.after.json out.plan.after_repair.json
+
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$project_name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

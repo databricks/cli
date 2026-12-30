@@ -1,0 +1,17 @@
+{
+  "depends_on": [
+    {
+      "node": "resources.postgres_branches.main",
+      "label": "${resources.postgres_branches.main.id}"
+    }
+  ],
+  "action": "skip",
+  "changes": {
+    "replace_existing": {
+      "action": "skip",
+      "reason": "missing_in_remote",
+      "old": true,
+      "new": true
+    }
+  }
+}

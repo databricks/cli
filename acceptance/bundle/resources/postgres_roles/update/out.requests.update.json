@@ -27,7 +27,9 @@
   "body": {
     "spec": {
       "attributes": {
-        "createdb": true
+        "bypassrls": false,
+        "createdb": true,
+        "createrole": false
       },
       "postgres_role": "app_role"
     }

@@ -1,0 +1,11 @@
+[
+  {
+    "method": "PATCH",
+    "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/test-role",
+    "q": {
+      "update_mask": "spec.membership_roles"
+    },
+    "present": false,
+    "membership_roles": null
+  }
+]

@@ -13,6 +13,8 @@ step() {
     local name=$1
     $CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > out.plan.$name.json
     $CLI bundle deploy &> out.deploy.$name.txt
+    print_requests.py --keep //api/2.0/postgres/ > LOG.writes.remove.json
+    jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.membership_roles" and (.[0].body.spec | has("membership_roles") | not)' LOG.writes.remove.json > /dev/null
     print_requests.py --del-body project_id,branch_id,endpoint_id,role_id //postgres --method PATCH > out.requests.$name.json
     $CLI postgres get-role "projects/test-pg-proj-${UNIQUE_NAME}/branches/main/roles/test-role" | jq '.status | {membership_roles}' > out.get.$name.json
     $CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > out.plan.after_$name.json
@@ -22,7 +24,70 @@ title "Initial deployment"
 trace $CLI bundle deploy
 rm -f "$OUT_REQUESTS"
 trace $CLI postgres get-role "projects/test-pg-proj-${UNIQUE_NAME}/branches/main/roles/test-role" | jq '.status | {membership_roles}'
+role_name="projects/test-pg-proj-${UNIQUE_NAME}/branches/main/roles/test-role"
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$role_name" > LOG.before.json
+jq -e --arg name "$role_name" '.name == $name and (.create_time | type == "string" and length > 0)' LOG.before.json > /dev/null
 
 title "Remove membership_roles"
 grep -v REMOVE_MEMBERSHIP databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 step remove
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''((.spec.membership_roles // []) | length) == 0 and ((.status.membership_roles // []) | length) == 0'\'' LOG.state.json > /dev/null
+' _ "$role_name" $CLI
+jq '{spec_has: (.spec | has("membership_roles")), spec_value: .spec.membership_roles, status_has: (.status | has("membership_roles")), status_value: .status.membership_roles}' LOG.state.json > LOG.presence.remove.json
+
+title "Re-add membership"
+update_file.py databricks.yml 'postgres_role: app_role' $'postgres_role: app_role\n      membership_roles: [DATABRICKS_SUPERUSER]'
+$CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.json
+jq -e '.action == "update"' LOG.plan.json > /dev/null
+: > "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.readd.json
+jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.membership_roles" and (.[0].body.spec | has("membership_roles")) and .[0].body.spec.membership_roles == ["DATABRICKS_SUPERUSER"]' LOG.writes.readd.json > /dev/null
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''.spec.membership_roles == ["DATABRICKS_SUPERUSER"] and .status.membership_roles == ["DATABRICKS_SUPERUSER"] and .status.postgres_role == "app_role"'\'' LOG.state.json > /dev/null
+' _ "$role_name" $CLI
+jq '{spec_has: (.spec | has("membership_roles")), spec_value: .spec.membership_roles, status_has: (.status | has("membership_roles")), status_value: .status.membership_roles}' LOG.state.json > LOG.presence.readd.json
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .create_time == $b[0].create_time' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+
+title "Repair external membership removal"
+: > "$OUT_REQUESTS"
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$role_name?update_mask=spec.membership_roles" --json @requests/clear.json > LOG.operation.json
+print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
+jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.membership_roles" and (.[0].body.spec | has("membership_roles") | not)' LOG.writes.external.json > /dev/null
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''((.spec.membership_roles // []) | length) == 0 and ((.status.membership_roles // []) | length) == 0'\'' LOG.state.json > /dev/null
+' _ "$role_name" $CLI
+jq '{spec_has: (.spec | has("membership_roles")), spec_value: .spec.membership_roles, status_has: (.status | has("membership_roles")), status_value: .status.membership_roles}' LOG.state.json > LOG.presence.external.json
+$CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.json
+jq -e '.action == "update"' LOG.plan.json > /dev/null
+: > "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
+jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.membership_roles" and (.[0].body.spec | has("membership_roles")) and .[0].body.spec.membership_roles == ["DATABRICKS_SUPERUSER"]' LOG.writes.repair.json > /dev/null
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''.spec.membership_roles == ["DATABRICKS_SUPERUSER"] and .status.membership_roles == ["DATABRICKS_SUPERUSER"] and .status.postgres_role == "app_role"'\'' LOG.state.json > /dev/null
+' _ "$role_name" $CLI
+jq '{spec_has: (.spec | has("membership_roles")), spec_value: .spec.membership_roles, status_has: (.status | has("membership_roles")), status_value: .status.membership_roles}' LOG.state.json > LOG.presence.repair.json
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .create_time == $b[0].create_time' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+jq '{spec_members: (.spec.membership_roles // []), status_members: (.status.membership_roles // [])}' LOG.state.json > out.get.repair.json
+jq -s 'map({method, path, q, present: (.body.spec | has("membership_roles")), membership_roles: .body.spec.membership_roles})' LOG.writes.readd.json > out.requests.readd.json
+jq -s 'map({method, path, q, present: (.body.spec | has("membership_roles")), membership_roles: .body.spec.membership_roles})' LOG.writes.external.json > out.requests.external.json
+jq -s 'map({method, path, q, present: (.body.spec | has("membership_roles")), membership_roles: .body.spec.membership_roles})' LOG.writes.repair.json > out.requests.repair.json
+cp LOG.plan.after.json out.plan.after_repair.json
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$role_name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

@@ -162,6 +162,14 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   "uid": "[BRANCH_UID]"
 }
 
+=== Repair external protection change
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default/files...
+Updated postgres_branches.dev_branch
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.postgres_branches.dev_branch

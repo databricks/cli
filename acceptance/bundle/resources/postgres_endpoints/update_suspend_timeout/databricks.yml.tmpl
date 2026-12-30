@@ -25,4 +25,8 @@ resources:
       endpoint_type: ENDPOINT_TYPE_READ_ONLY
       autoscaling_limit_min_cu: 0.5
       autoscaling_limit_max_cu: 8
+      disabled: false
+      settings:
+        pg_settings:
+          statement_timeout: "8000"
       suspend_timeout_duration: 300s

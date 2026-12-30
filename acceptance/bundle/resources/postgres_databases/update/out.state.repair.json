@@ -1,0 +1,10 @@
+{
+  "spec": {
+    "role": "[OWNER_ID]",
+    "postgres_database": "initial_db_name"
+  },
+  "status": {
+    "role": "[OWNER_ID]",
+    "postgres_database": "initial_db_name"
+  }
+}

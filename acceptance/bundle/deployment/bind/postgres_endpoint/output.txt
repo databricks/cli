@@ -1,0 +1,57 @@
+
+=== Deploy endpoints
+
+>>> [CLI] bundle deploy
+Bundle "bind-postgres-endpoints-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/bind-postgres-endpoints-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-postgres-endpoints-[UNIQUE_NAME]/default/files...
+Created postgres_branches.main
+Created postgres_endpoints.readonly_endpoint
+Created postgres_endpoints.readwrite_endpoint
+Created postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Bind readonly_endpoint with its matching type
+
+>>> [CLI] bundle deployment unbind "readonly_endpoint"
+
+>>> [CLI] bundle deployment bind "readonly_endpoint" "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/test-readonly" --auto-approve
+Successfully bound postgres_endpoint with an id 'projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/test-readonly'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-postgres-endpoints-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+
+=== Bind readwrite_endpoint with its matching type
+
+>>> [CLI] bundle deployment unbind "readwrite_endpoint"
+
+>>> [CLI] bundle deployment bind "readwrite_endpoint" "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/primary" --auto-approve
+Successfully bound postgres_endpoint with an id 'projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/primary'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-postgres-endpoints-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_branches.main
+  delete resources.postgres_endpoints.readonly_endpoint
+  delete resources.postgres_endpoints.readwrite_endpoint
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.main
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/bind-postgres-endpoints-[UNIQUE_NAME]/default
+
+Destroy: 4 deleted

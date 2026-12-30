@@ -23,3 +23,7 @@ resources:
       parent: ${resources.postgres_branches.main.id}
       role_id: test-role
       postgres_role: app_role
+      attributes:
+        bypassrls: false
+        createdb: false
+        createrole: false

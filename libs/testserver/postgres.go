@@ -148,7 +148,9 @@ func (s *FakeWorkspace) PostgresProjectCreate(req Request, projectID string) Res
 			if project.Spec.DefaultEndpointSettings.AutoscalingLimitMaxCu != 0 {
 				project.Status.DefaultEndpointSettings.AutoscalingLimitMaxCu = project.Spec.DefaultEndpointSettings.AutoscalingLimitMaxCu
 			}
-			if project.Spec.DefaultEndpointSettings.SuspendTimeoutDuration != nil {
+			if project.Spec.DefaultEndpointSettings.NoSuspension {
+				project.Status.DefaultEndpointSettings.SuspendTimeoutDuration = nil
+			} else if project.Spec.DefaultEndpointSettings.SuspendTimeoutDuration != nil {
 				project.Status.DefaultEndpointSettings.SuspendTimeoutDuration = project.Spec.DefaultEndpointSettings.SuspendTimeoutDuration
 			}
 			project.Status.DefaultEndpointSettings.PgSettings = project.Spec.DefaultEndpointSettings.PgSettings
@@ -242,8 +244,14 @@ func (s *FakeWorkspace) PostgresProjectUpdate(req Request, name string) Response
 			if updateProject.Spec.DefaultEndpointSettings.AutoscalingLimitMaxCu != 0 {
 				project.Status.DefaultEndpointSettings.AutoscalingLimitMaxCu = updateProject.Spec.DefaultEndpointSettings.AutoscalingLimitMaxCu
 			}
-			if updateProject.Spec.DefaultEndpointSettings.SuspendTimeoutDuration != nil {
-				project.Status.DefaultEndpointSettings.SuspendTimeoutDuration = updateProject.Spec.DefaultEndpointSettings.SuspendTimeoutDuration
+			group := "spec.default_endpoint_settings.suspension"
+			mask := req.URL.Query().Get("update_mask")
+			if maskSetsGroup(mask, group, projectOneofGroups[group]) || maskCovers(mask, group) {
+				if updateProject.Spec.DefaultEndpointSettings.NoSuspension {
+					project.Status.DefaultEndpointSettings.SuspendTimeoutDuration = nil
+				} else if updateProject.Spec.DefaultEndpointSettings.SuspendTimeoutDuration != nil {
+					project.Status.DefaultEndpointSettings.SuspendTimeoutDuration = updateProject.Spec.DefaultEndpointSettings.SuspendTimeoutDuration
+				}
 			}
 		}
 
@@ -472,6 +480,13 @@ func (s *FakeWorkspace) PostgresBranchUpdate(req Request, name string) Response 
 			}
 		}
 	}
+	if updateBranch.Spec != nil && updateBranch.Spec.SourceBranchTime != nil && branch.Status != nil && branch.Status.SourceBranchTime != nil {
+		for path := range strings.SplitSeq(req.URL.Query().Get("update_mask"), ",") {
+			if strings.TrimSpace(path) == "spec.source_branch_time" && !updateBranch.Spec.SourceBranchTime.AsTime().Equal(branch.Status.SourceBranchTime.AsTime()) {
+				return apiError(400, "BAD_REQUEST", "Field 'spec.source_branch_time' is immutable and cannot be changed.")
+			}
+		}
+	}
 
 	// Apply updates from spec to status
 	if updateBranch.Spec != nil {
@@ -693,7 +708,9 @@ func (s *FakeWorkspace) PostgresEndpointCreate(req Request, parent, endpointID s
 		endpoint.Status.EndpointType = endpoint.Spec.EndpointType
 		endpoint.Status.AutoscalingLimitMinCu = endpoint.Spec.AutoscalingLimitMinCu
 		endpoint.Status.AutoscalingLimitMaxCu = endpoint.Spec.AutoscalingLimitMaxCu
-		if endpoint.Spec.SuspendTimeoutDuration != nil {
+		if endpoint.Spec.NoSuspension {
+			endpoint.Status.SuspendTimeoutDuration = nil
+		} else if endpoint.Spec.SuspendTimeoutDuration != nil {
 			endpoint.Status.SuspendTimeoutDuration = endpoint.Spec.SuspendTimeoutDuration
 		}
 		endpoint.Status.Disabled = endpoint.Spec.Disabled
@@ -795,6 +812,7 @@ var branchUpdateMaskPaths = []string{
 	"spec",
 
 	"spec.is_protected",
+	"spec.source_branch_time",
 
 	// expire_time, no_expiry and ttl are three sides of one oneof.
 	"spec.expiration",
@@ -1176,10 +1194,14 @@ func (s *FakeWorkspace) PostgresEndpointUpdate(req Request, name string) Respons
 		if updateEndpoint.Spec.AutoscalingLimitMaxCu != 0 {
 			endpoint.Status.AutoscalingLimitMaxCu = updateEndpoint.Spec.AutoscalingLimitMaxCu
 		}
-		if updateEndpoint.Spec.SuspendTimeoutDuration != nil {
-			endpoint.Status.SuspendTimeoutDuration = updateEndpoint.Spec.SuspendTimeoutDuration
-		}
 		mask, body := req.URL.Query().Get("update_mask"), requestBodyMap(req)
+		if maskSetsGroup(mask, "spec.suspension", endpointOneofGroups["spec.suspension"]) {
+			if updateEndpoint.Spec.NoSuspension {
+				endpoint.Status.SuspendTimeoutDuration = nil
+			} else if updateEndpoint.Spec.SuspendTimeoutDuration != nil {
+				endpoint.Status.SuspendTimeoutDuration = updateEndpoint.Spec.SuspendTimeoutDuration
+			}
+		}
 		// update_mask=spec with disabled omitted keeps it (probed against a real workspace
 		// on 2026-11-19); a field mask naming it with the field omitted is rejected
 		// earlier, by missingMaskedField.

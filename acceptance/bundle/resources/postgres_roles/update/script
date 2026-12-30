@@ -25,6 +25,8 @@ project_name="projects/test-pg-proj-${UNIQUE_NAME}"
 branch_name="${project_name}/branches/main"
 role_name="${branch_name}/roles/test-role"
 trace retry $CLI postgres get-role "${role_name}" | role_fields
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$role_name" > LOG.before.json
+jq -e --arg name "$role_name" '.name == $name and (.create_time | type == "string" and length > 0)' LOG.before.json > /dev/null
 
 title "Verify no changes"
 trace $CLI bundle plan
@@ -54,6 +56,51 @@ trace $CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 
+print_requests.py --keep //api/2.0/postgres/ > LOG.writes.restore.json
+jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes.createdb" and .[0].body.spec.attributes == {bypassrls:false,createdb:false,createrole:false}' LOG.writes.restore.json > /dev/null
 print_requests restore
 
 trace retry $CLI postgres get-role "${role_name}" | role_fields
+
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''.status.postgres_role == "app_role" and (.spec.attributes | has("createdb")) and .spec.attributes == {bypassrls:false,createdb:false,createrole:false} and .status.attributes == {bypassrls:false,createdb:false,createrole:false}'\'' LOG.state.json > /dev/null
+' _ "$role_name" $CLI
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .create_time == $b[0].create_time' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+
+title "Repair external role attribute change"
+: > "$OUT_REQUESTS"
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$role_name?update_mask=spec.attributes" --json @requests/external.json > LOG.operation.json
+print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
+jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes" and .[0].body.spec.attributes == {bypassrls:false,createdb:true,createrole:false}' LOG.writes.external.json > /dev/null
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''.spec.attributes == {bypassrls:false,createdb:true,createrole:false} and .status.attributes == {bypassrls:false,createdb:true,createrole:false}'\'' LOG.state.json > /dev/null
+' _ "$role_name" $CLI
+$CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.json
+jq -e '.action == "update"' LOG.plan.json > /dev/null
+: > "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
+jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes.createdb" and .[0].body.spec.attributes == {bypassrls:false,createdb:false,createrole:false}' LOG.writes.repair.json > /dev/null
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''.status.postgres_role == "app_role" and (.spec.attributes | has("createdb")) and .spec.attributes == {bypassrls:false,createdb:false,createrole:false} and .status.attributes == {bypassrls:false,createdb:false,createrole:false}'\'' LOG.state.json > /dev/null
+' _ "$role_name" $CLI
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .create_time == $b[0].create_time' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+jq '{spec: {attributes: .spec.attributes}, status: {postgres_role: .status.postgres_role, attributes: .status.attributes}}' LOG.state.json > out.state.repair.json
+jq -s 'map({method, path, q, body: {spec: {attributes: .body.spec.attributes}}})' LOG.writes.external.json > out.requests.external.json
+jq -s 'map({method, path, q, body: {spec: {attributes: .body.spec.attributes}}})' LOG.writes.repair.json > out.requests.repair.json
+cp LOG.plan.after.json out.plan.after_repair.json
+
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$role_name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

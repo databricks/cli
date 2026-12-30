@@ -4,18 +4,6 @@
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/[MY_DATABASE_ID]"
-}
-{
-  "method": "GET",
   "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
 }
 {
@@ -24,7 +12,23 @@
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner"
+  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/[MY_DATABASE_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/[OWNER_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/[OWNER_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/[OWNER_B_ID]"
 }
 {
   "method": "PATCH",
@@ -35,7 +39,7 @@
   "body": {
     "spec": {
       "postgres_database": "initial_db_name",
-      "role": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner"
+      "role": "[OWNER_ID]"
     }
   }
 }

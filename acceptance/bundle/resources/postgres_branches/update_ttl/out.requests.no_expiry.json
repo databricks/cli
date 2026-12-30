@@ -1,0 +1,19 @@
+[
+  {
+    "method": "PATCH",
+    "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/dev-branch",
+    "q": {
+      "update_mask": "spec.expiration"
+    },
+    "spec": {
+      "ttl": null,
+      "no_expiry": true,
+      "expire_time": null
+    },
+    "presence": {
+      "ttl": false,
+      "no_expiry": true,
+      "expire_time": false
+    }
+  }
+]

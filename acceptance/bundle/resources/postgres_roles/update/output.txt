@@ -93,7 +93,9 @@ resources:
       role_id: test-role
       postgres_role: app_role
       attributes:
+        bypassrls: false
         createdb: true
+        createrole: false
 
 >>> [CLI] bundle plan
 update postgres_roles.my_role
@@ -166,6 +168,14 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
     "role_id": "test-role"
   }
 }
+
+=== Repair external role attribute change
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-role-[UNIQUE_NAME]/default/files...
+Updated postgres_roles.my_role
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

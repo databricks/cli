@@ -26,3 +26,30 @@ trace $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" | jq '.st
 title "Remove enable_pg_native_login: true"
 grep -v REMOVE_NATIVE_LOGIN databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 step remove
+
+title "Restore explicit enable_pg_native_login: false"
+name="projects/test-pg-proj-${UNIQUE_NAME}"
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$name" > LOG.before.json
+jq -e --arg name "$name" '.name == $name and (.uid | type == "string" and length > 0)' LOG.before.json > /dev/null
+update_file.py databricks.yml 'history_retention_duration: 604800s' $'history_retention_duration: 604800s\n      enable_pg_native_login: false'
+$CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > LOG.plan.json
+jq -e '.action == "update"' LOG.plan.json > /dev/null
+: > "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.json
+jq -se --arg path "/api/2.0/postgres/$name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.enable_pg_native_login" and (.[0].body.spec | has("enable_pg_native_login")) and .[0].body.spec.enable_pg_native_login == false' LOG.writes.json > /dev/null
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''(.spec | has("enable_pg_native_login")) and .spec.enable_pg_native_login == false and .status.enable_pg_native_login == false'\'' LOG.state.json > /dev/null
+' _ "$name" $CLI
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .uid == $b[0].uid' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+jq '{spec_has: (.spec | has("enable_pg_native_login")), spec_value: .spec.enable_pg_native_login, status_value: .status.enable_pg_native_login}' LOG.state.json > out.get.false.json
+jq -s 'map({method, path, q, present: (.body.spec | has("enable_pg_native_login")), value: .body.spec.enable_pg_native_login})' LOG.writes.json > out.requests.false.json
+cp LOG.plan.after.json out.plan.after_false.json
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

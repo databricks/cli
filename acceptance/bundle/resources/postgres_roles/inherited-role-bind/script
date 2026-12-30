@@ -1,7 +1,14 @@
 envsubst < databricks.yml.tmpl > databricks.yml
+role_name="projects/test-pg-proj-${UNIQUE_NAME}/branches/main/roles/test-role"
+unbound=0
 
 cleanup() {
-   trace $CLI bundle destroy --auto-approve
+   local bind_status=0
+   if [ "$unbound" = 1 ]; then
+       $CLI bundle deployment bind my_role "$role_name" --auto-approve > LOG.cleanup.bind 2>&1 || bind_status=$?
+   fi
+   trace $CLI bundle destroy --auto-approve || return $?
+   return "$bind_status"
 }
 trap cleanup EXIT
 
@@ -13,10 +20,44 @@ title "Unbind the role: it now exists on the branch but is untracked"
 # inherited from the parent) but the bundle does not own it. The testserver
 # does not model branch role inheritance, so we stage it via unbind.
 trace $CLI bundle deployment unbind my_role
+unbound=1
 
 title "Bind the existing role to take explicit ownership of it"
-role_name="projects/test-pg-proj-${UNIQUE_NAME}/branches/main/roles/test-role"
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$role_name" > LOG.before.json
+jq -e --arg name "$role_name" '.name == $name and (.create_time | type == "string" and length > 0)' LOG.before.json > /dev/null
+: > "$OUT_REQUESTS"
 trace $CLI bundle deployment bind my_role "${role_name}" --auto-approve
+unbound=0
+print_requests.py //api/2.0/postgres/ > LOG.writes.binding.json
+jq -se 'length == 0' LOG.writes.binding.json > /dev/null
 
 title "Re-deploy now succeeds: the role is managed, not re-created"
+: > "$OUT_REQUESTS"
 trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.bind.json
+jq -se 'length == 0' LOG.writes.bind.json > /dev/null
+
+title "Update the bound role"
+update_file.py databricks.yml 'createdb: false' 'createdb: true'
+$CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.json
+jq -e '.action == "update"' LOG.plan.json > /dev/null
+: > "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/postgres/ > LOG.writes.update.json
+jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes.createdb" and .[0].body.spec.attributes == {bypassrls:false,createdb:true,createrole:false}' LOG.writes.update.json > /dev/null
+retry --expect-exit-code 0 bash -c '
+  name=$1; shift
+  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+    jq -e '\''.status.postgres_role == "app_role" and .spec.attributes == {bypassrls:false,createdb:true,createrole:false} and .status.attributes == {bypassrls:false,createdb:true,createrole:false}'\'' LOG.state.json > /dev/null
+' _ "$role_name" $CLI
+jq -e --slurpfile b LOG.before.json '.name == $b[0].name and .create_time == $b[0].create_time' LOG.state.json > /dev/null
+$CLI bundle plan -o json | plan_filter.py resources.postgres_roles.my_role > LOG.plan.after.json
+jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+jq '{spec: {attributes: .spec.attributes}, status: {postgres_role: .status.postgres_role, attributes: .status.attributes}}' LOG.state.json > out.state.update.json
+jq -s 'map({method, path, q, body: {spec: {attributes: .body.spec.attributes}}})' LOG.writes.update.json > out.requests.update.json
+cp LOG.plan.after.json out.plan.after_update.json
+
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$role_name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt

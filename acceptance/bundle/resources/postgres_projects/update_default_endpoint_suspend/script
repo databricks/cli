@@ -21,12 +21,43 @@ trace retry $CLI postgres get-project "${project_name}" | project_fields
 title "Change default_endpoint_settings.suspend_timeout_duration and re-deploy"
 trace update_file.py databricks.yml "suspend_timeout_duration: 300s" "suspend_timeout_duration: 600s"
 
-# Only terraform applies it: suspend_timeout_duration is a
-# member of the suspension oneof, nested under default_endpoint_settings, and the
-# direct engine masks it under its own name. See test.toml.
 trace $CLI bundle plan
 trace $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_projects.my_project" | {action, changes}' > out.plan.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 trace print_requests.py --del-body project_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 trace retry $CLI postgres get-project "${project_name}" | project_fields
+
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$project_name" > LOG.before.json
+jq -e --arg name "$project_name" '.name == $name and (.uid | type == "string" and length > 0) and .spec.default_endpoint_settings.suspend_timeout_duration == "600s" and .status.default_endpoint_settings.suspend_timeout_duration == "600s" and .spec.default_endpoint_settings.pg_settings == {statement_timeout:"8000"} and .status.default_endpoint_settings.pg_settings.statement_timeout == "8000" and .spec.default_endpoint_settings.autoscaling_limit_min_cu == 0.5 and .status.default_endpoint_settings.autoscaling_limit_min_cu == 0.5 and .spec.default_endpoint_settings.autoscaling_limit_max_cu == 4 and .status.default_endpoint_settings.autoscaling_limit_max_cu == 4' LOG.before.json > /dev/null
+uid="$(jq -r .uid LOG.before.json)"
+project_update() {
+    local phase=$1 arm=$2
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > LOG.plan.json
+    jq -e '.action == "update"' LOG.plan.json > /dev/null
+    : > "$OUT_REQUESTS"
+    trace $CLI bundle deploy
+    print_requests.py //api/2.0/postgres/ > "LOG.writes.$phase.json"
+    jq -se --arg path "/api/2.0/postgres/$project_name" --arg arm "$arm" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.default_endpoint_settings.suspension" and (.[0].body.spec.default_endpoint_settings | if $arm == "no_suspension" then .no_suspension == true and (has("suspend_timeout_duration") | not) else .suspend_timeout_duration == "300s" and (has("no_suspension") | not) end)' "LOG.writes.$phase.json" > /dev/null
+    retry --expect-exit-code 0 bash -c '
+      name=$1; uid=$2; arm=$3; shift 3
+      MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
+        jq -e --arg name "$name" --arg uid "$uid" --arg arm "$arm" '\''.name == $name and .uid == $uid and (.spec.default_endpoint_settings as $s | .status.default_endpoint_settings as $v | $s.autoscaling_limit_min_cu == 0.5 and $v.autoscaling_limit_min_cu == 0.5 and $s.autoscaling_limit_max_cu == 4 and $v.autoscaling_limit_max_cu == 4 and $s.pg_settings == {statement_timeout:"8000"} and $v.pg_settings.statement_timeout == "8000" and ($v | has("no_suspension") | not) and (if $arm == "no_suspension" then $s.no_suspension == true and ($s | has("suspend_timeout_duration") | not) and ($v | has("suspend_timeout_duration") | not) else $s.suspend_timeout_duration == "300s" and ($s | has("no_suspension") | not) and $v.suspend_timeout_duration == "300s" end))'\'' LOG.state.json > /dev/null
+    ' _ "$project_name" "$uid" "$arm" $CLI
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > LOG.plan.after.json
+    jq -e '.action == "skip"' LOG.plan.after.json > /dev/null
+    jq -s 'map({method, path, q, settings: .body.spec.default_endpoint_settings})' "LOG.writes.$phase.json" > "out.requests.$phase.json"
+}
+title "Switch default endpoint suspension"
+update_file.py databricks.yml 'suspend_timeout_duration: 600s' 'suspend_timeout_duration: 300s'
+project_update timeout timeout
+update_file.py databricks.yml 'suspend_timeout_duration: 300s' 'no_suspension: true'
+project_update no_suspension no_suspension
+update_file.py databricks.yml 'no_suspension: true' 'suspend_timeout_duration: 300s'
+project_update restored timeout
+jq '{spec: (.spec.default_endpoint_settings | {autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration, pg_settings: {statement_timeout: .pg_settings.statement_timeout}}), status: (.status.default_endpoint_settings | {autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration, pg_settings: {statement_timeout: .pg_settings.statement_timeout}})}' LOG.state.json > out.state.restored.json
+cp LOG.plan.after.json out.plan.after_restored.json
+trace $CLI bundle destroy --auto-approve
+trap - EXIT
+MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$project_name" > LOG.cleanup.txt 2>&1
+contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt
