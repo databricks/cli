@@ -13,10 +13,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
-	"github.com/databricks/cli/bundle/deploy/metadata"
-	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -268,56 +265,6 @@ func resourceKeyHasStar(
 		}
 	}
 	return false
-}
-
-// These sets are placed before the key checks in the file. The generated code runs the fields of a
-// check together, and an error ends the run after the last of them: a set between the key checks of
-// the resource types would cut the run short.
-
-// The deployment metadata tells the workspace that the bundle deploys the job or pipeline, and
-// where the metadata file is. Python's models do not declare it, so it is set after the Python code.
-//
-//spec:final
-func setJobDeployment(
-	statePath string, // workspace.state_path
-) (
-	deployment *jobs.JobDeployment, // resources.jobs.*.deployment
-) {
-	return &jobs.JobDeployment{Kind: jobs.JobDeploymentKindBundle, MetadataFilePath: path.Join(statePath, metadata.MetadataFileName)}
-}
-
-//spec:final
-func setPipelineDeployment(
-	statePath string, // workspace.state_path
-) (
-	deployment *pipelines.PipelineDeployment, // resources.pipelines.*.deployment
-) {
-	return &pipelines.PipelineDeployment{Kind: pipelines.DeploymentKindBundle, MetadataFilePath: path.Join(statePath, metadata.MetadataFileName)}
-}
-
-// A job is editable in the UI only where the CLI deploys it from a workspace with the experimental
-// YAML sync: a development bundle's job there is the one a user edits. Every other job is locked.
-//
-//spec:final
-func setJobEditMode(
-	ctx context.Context,
-	syncRootPath string, // b.SyncRootPath
-	mode config.Mode, // bundle.mode
-) (
-	editMode jobs.JobEditMode, // resources.jobs.*.edit_mode
-) {
-	_, yamlSync := env.ExperimentalYamlSync(ctx)
-	if dbr.RunsOnRuntime(ctx) && strings.HasPrefix(syncRootPath, "/Workspace/") && yamlSync && mode == config.Development {
-		return jobs.JobEditModeEditable
-	}
-	return jobs.JobEditModeUiLocked
-}
-
-//spec:final
-func setJobFormat() (
-	format jobs.Format, // resources.jobs.*.format
-) {
-	return jobs.FormatMultiTask
 }
 
 // A resource key must not hold "." or "[": the direct engine cannot resolve such a key. Nor "*",
