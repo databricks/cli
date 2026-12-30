@@ -537,9 +537,8 @@ resources:
 				deployedWheelKey:                  OperationAdd,
 			},
 		},
-		// A removed wheel has the kind of the rebuilt one, but the workspace still holds a
-		// deployed wheel in the upload directory for each one built, so the removed one was not
-		// rebuilt.
+		// A removed wheel has the kind of the rebuilt one, but it is not in the upload directory,
+		// so it was not rebuilt.
 		{
 			name:        "cluster wheel removal written back before a deploy",
 			resourceKey: "resources.clusters.my_cluster",
@@ -553,8 +552,8 @@ resources:
 				deployedWheelKey:                  OperationAdd,
 			},
 		},
-		// The wheel removed from the config is still deployed and in the workspace, but it is not
-		// in the upload directory, so it is not the rebuilt one.
+		// The workspace keeps a deployed wheel removed from the config, so, as with two rebuilt
+		// wheels, the changes are marked.
 		{
 			name:        "rebuilt cluster library removed in the workspace next to a wheel removed from the config",
 			resourceKey: "resources.clusters.my_cluster",
@@ -574,6 +573,30 @@ resources:
 			marked: []string{
 				"libraries[whl='./dist/pkg.whl']",
 				"libraries[whl='/Workspace/Shared/x.whl']",
+			},
+		},
+		// The other rebuilt library was removed from the config and not deployed, so the workspace
+		// keeps its deployed element. The keys cannot tell this from the other library removed in
+		// both places and the rebuilt one kept.
+		{
+			name:        "rebuilt cluster library removed in the workspace next to a rebuilt one removed from the config",
+			resourceKey: "resources.clusters.my_cluster",
+			plan: deployplan.Changes{
+				"libraries[whl='./dist/pkg.whl']": {},
+				deployedWheelKey:                  {Old: deployedWheel},
+				deployedOtherWheelKey:             {Old: deployedOtherWheel, Remote: deployedOtherWheel},
+			},
+			changes: map[string]OperationType{
+				"libraries[whl='./dist/pkg.whl']": OperationRemove,
+				deployedOtherWheelKey:             OperationAdd,
+			},
+			kept: []string{
+				"libraries[whl='./dist/pkg.whl']",
+				deployedOtherWheelKey,
+			},
+			marked: []string{
+				"libraries[whl='./dist/pkg.whl']",
+				deployedOtherWheelKey,
 			},
 		},
 		// The keys do not say which built library replaced the deployed one that is left.

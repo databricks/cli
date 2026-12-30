@@ -145,38 +145,28 @@ func remoteKeepsReplaced(planChanges deployplan.Changes, path *structpath.PathNo
 	return false
 }
 
-// replacedElements reports, for the elements of list with the given key, whether the workspace
-// kept any deployed element that is no longer in the config, and whether it removed a library the
-// build rebuilt. A rebuilt library keeps its kind, so its deployed element has the same key as the
-// built one, and it is in the upload directory. Until the next deploy, a removal an earlier sync
-// wrote leaves a deployed element gone from both the config and the workspace, so a rebuilt
-// library counts as removed only when the workspace kept fewer deployed elements in the upload
-// directory than the config adds.
+// replacedElements reports, for the elements of list with the given key that are deployed and no
+// longer in the config, whether the workspace kept any of them, and whether it removed or replaced
+// one in the upload directory. A rebuilt library keeps its kind, so its deployed element has the
+// same key as the built one, and it is in the upload directory. Any other element gone from both
+// the config and the workspace, such as a removal an earlier sync wrote before a deploy, leaves
+// nothing to write.
 func replacedElements(planChanges deployplan.Changes, list *structpath.PathNode, key string) (kept, gone bool) {
-	var built, keptCount, keptUploaded, goneCount int
 	for planPath, change := range planChanges {
 		p, err := structpath.ParsePath(planPath)
-		if err != nil || p.Len() != list.Len()+1 || !p.HasPrefix(list) {
+		if err != nil || p.Len() != list.Len()+1 || !p.HasPrefix(list) || !isSet(change.Old) || isSet(change.New) {
 			continue
 		}
 		if k, _, ok := p.KeyValue(); !ok || k != key {
 			continue
 		}
-		switch {
-		case !isSet(change.Old) && !isSet(change.Remote):
-			built++
-		case !isSet(change.Old) || isSet(change.New):
-			// Added in the workspace, or still in the config.
-		case structdiff.IsEqual(change.Old, change.Remote):
-			keptCount++
-			if isUploaded(change.Old) {
-				keptUploaded++
-			}
-		default:
-			goneCount++
+		if structdiff.IsEqual(change.Old, change.Remote) {
+			kept = true
+		} else if isUploaded(change.Old) {
+			gone = true
 		}
 	}
-	return keptCount > 0, goneCount > 0 && built > keptUploaded
+	return kept, gone
 }
 
 // containsElement reports whether list is a slice that holds element.
