@@ -41,10 +41,9 @@ var (
 
 	materializedFeatureMemberFeatureName = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
 
-	materializedFeatureMemberTimezoneID = structpath.NewPatternDotString(
-		structpath.NewPatternDotString(materializedFeatureMember, "cron_schedule_trigger"),
-		"timezone_id",
-	)
+	materializedFeatureMemberCronSchedule = structpath.NewPatternDotString(materializedFeatureMember, "cron_schedule_trigger")
+	materializedFeatureMemberTimezoneID   = structpath.NewPatternDotString(materializedFeatureMemberCronSchedule, "timezone_id")
+	materializedFeatureMemberMode         = structpath.NewPatternDotString(materializedFeatureMemberCronSchedule, "mode")
 
 	// The destination fields the server accepts on write and never returns on read. The whole
 	// offline block is input-only; online_store_name is returned, so it is deliberately absent.
@@ -91,34 +90,71 @@ const reasonFeatureNameCaseOnly = "feature_name_case_only"
 // unset and UTC.
 const reasonTimezoneDefaultsToUTC = "timezone_defaults_to_utc"
 
-// isUTCOrUnset reports whether a trigger runs in UTC, which the service uses for an omitted
-// timezone.
-func isUTCOrUnset(timezoneID any) bool {
-	return timezoneID == nil || timezoneID == "" || timezoneID == "UTC"
+// reasonModeDefaultsToManual marks a skip of a member's trigger mode that changes only between unset
+// and MANUAL.
+const reasonModeDefaultsToManual = "mode_defaults_to_manual"
+
+// serviceDefaultedCronScheduleFields are the cron schedule fields the service fills in when a member
+// leaves them unset.
+var serviceDefaultedCronScheduleFields = []struct {
+	pattern        *structpath.PatternNode
+	serviceDefault string
+	reason         string
+	deployedValue  func(*ml.CronSchedule) string
+}{
+	{
+		pattern:        materializedFeatureMemberTimezoneID,
+		serviceDefault: "UTC",
+		reason:         reasonTimezoneDefaultsToUTC,
+		deployedValue:  func(schedule *ml.CronSchedule) string { return schedule.TimezoneId },
+	},
+	{
+		pattern:        materializedFeatureMemberMode,
+		serviceDefault: string(ml.CronScheduleModeManual),
+		reason:         reasonModeDefaultsToManual,
+		deployedValue:  func(schedule *ml.CronSchedule) string { return string(schedule.Mode) },
+	},
 }
 
-// remoteMemberTimezoneID returns the cron schedule timezone of the deployed member that path names,
+// isUnsetOrServiceDefault reports whether a cron schedule field's value is unset or the value the
+// service uses for an unset one.
+func isUnsetOrServiceDefault(value any, serviceDefault string) bool {
+	var text string
+	switch v := value.(type) {
+	case nil:
+	case string:
+		text = v
+	case ml.CronScheduleMode:
+		text = string(v)
+	default:
+		return false
+	}
+	return text == "" || text == serviceDefault
+}
+
+// remoteMemberCronSchedule returns the cron schedule trigger of the deployed member that path names,
 // and false when the deployed set has no such member with a cron schedule trigger.
-func remoteMemberTimezoneID(path *structpath.PathNode, remote *ml.MaterializationSet) (string, bool) {
+func remoteMemberCronSchedule(path *structpath.PathNode, remote *ml.MaterializationSet) (*ml.CronSchedule, bool) {
 	if remote == nil {
-		return "", false
+		return nil, false
 	}
 	_, memberKey, ok := path.Prefix(2).KeyValue()
 	if !ok {
-		return "", false
+		return nil, false
 	}
 	for _, member := range remote.MaterializedFeatures {
 		if _, key := resources.MaterializedFeatureMemberKey(member); key == memberKey && member.CronScheduleTrigger != nil {
-			return member.CronScheduleTrigger.TimezoneId, true
+			return member.CronScheduleTrigger, true
 		}
 	}
-	return "", false
+	return nil, false
 }
 
 // OverrideChangeDesc plans a member removed from the set as an update and a member the deployed
 // set lacks as a recreate, skips a member's feature name that differs only in case and a trigger
-// timezone that changes only between unset and UTC on a member deployed in UTC, and suppresses
-// the drift left behind by an ignore_remote_changes rule that cannot fire.
+// timezone or mode that changes only between unset and the service's default on a member deployed
+// with that default, and suppresses the drift left behind by an ignore_remote_changes rule that
+// cannot fire.
 func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
 	// The immutable field rules also match a whole member, materialized_features[member=...], and
 	// the whole list, materialized_features, because the matcher truncates a longer pattern. The
@@ -149,13 +185,17 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 	}
 
 	// The planner's remote lookup resolves no member key, so remote_already_set never fires here.
-	if path.HasPatternPrefix(materializedFeatureMemberTimezoneID) && change.Old != change.New &&
-		isUTCOrUnset(change.Old) && isUTCOrUnset(change.New) {
-		if remoteTimezoneID, found := remoteMemberTimezoneID(path, remote); found && isUTCOrUnset(remoteTimezoneID) {
-			change.Action = deployplan.Skip
-			change.Reason = reasonTimezoneDefaultsToUTC
+	for _, field := range serviceDefaultedCronScheduleFields {
+		if path.HasPatternPrefix(field.pattern) && change.Old != change.New &&
+			isUnsetOrServiceDefault(change.Old, field.serviceDefault) &&
+			isUnsetOrServiceDefault(change.New, field.serviceDefault) {
+			if schedule, found := remoteMemberCronSchedule(path, remote); found &&
+				isUnsetOrServiceDefault(field.deployedValue(schedule), field.serviceDefault) {
+				change.Action = deployplan.Skip
+				change.Reason = field.reason
+			}
+			return nil
 		}
-		return nil
 	}
 
 	// The ignore_remote_changes suppression on a destination field cannot fire for this resource,

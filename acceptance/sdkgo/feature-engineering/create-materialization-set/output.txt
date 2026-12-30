@@ -18,7 +18,8 @@
       {
         "cron_schedule_trigger": {
           "cron_expression": "0 0 * * * ?",
-          "mode": "MANUAL"
+          "mode": "MANUAL",
+          "timezone_id": "UTC"
         },
         "feature_name": "main.myschema.feat_nowait",
         "materialization_set_id": "[UUID][0]",
@@ -38,7 +39,8 @@
     {
       "cron_schedule_trigger": {
         "cron_expression": "0 0 * * * ?",
-        "mode": "MANUAL"
+        "mode": "MANUAL",
+        "timezone_id": "UTC"
       },
       "feature_name": "main.myschema.feat_wait",
       "materialization_set_id": "[UUID][3]",

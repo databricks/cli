@@ -131,7 +131,8 @@ func TestMaterializationSetOperationFailureWithoutFailedMembers(t *testing.T) {
 // TestMaterializationSetMembershipChangeAction enumerates every path shape the planner hands this
 // resource: a whole member and the whole member list are an update unless they hold a member the
 // deployed set lacks, a member's feature name is skipped, and every other path keeps the action the
-// rules gave it.
+// rules gave it, except a member's trigger timezone and mode, which
+// TestMaterializationSetTimezoneChangeAction and TestMaterializationSetModeChangeAction cover.
 func TestMaterializationSetMembershipChangeAction(t *testing.T) {
 	const member = "materialized_features[member='feature_name=main.ns.feat|online_store_name=store|is_streaming_mode=false']"
 	const streamingMember = "materialized_features[member='feature_name=main.ns.feat|online_store_name=store|is_streaming_mode=true']"
@@ -276,6 +277,108 @@ func TestMaterializationSetTimezoneChangeAction(t *testing.T) {
 		{
 			name:   "unset in config and state",
 			remote: deployedIn("main.ns.feat", "UTC"),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			change := &ChangeDesc{Action: deployplan.Recreate, Reason: "immutable", Old: test.old, New: test.new}
+			require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(t.Context(), path, change, test.remote))
+			assert.Equal(t, test.action, change.Action)
+			assert.Equal(t, test.reason, change.Reason)
+		})
+	}
+}
+
+// TestMaterializationSetModeChangeAction checks that the override skips a member's trigger mode
+// changing between unset and MANUAL on a member deployed in MANUAL, and leaves every other change as
+// the rules planned it.
+func TestMaterializationSetModeChangeAction(t *testing.T) {
+	path, err := structpath.ParsePath(
+		"materialized_features[member='feature_name=main.ns.feat|is_streaming_mode=false'].cron_schedule_trigger.mode")
+	require.NoError(t, err)
+
+	deployedIn := func(featureName string, mode ml.CronScheduleMode) *ml.MaterializationSet {
+		return &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{{
+			FeatureName:         featureName,
+			CronScheduleTrigger: &ml.CronSchedule{Mode: mode, CronExpression: "0 0 * * * ?"},
+		}}}
+	}
+
+	for _, test := range []struct {
+		name   string
+		old    any
+		new    any
+		remote *ml.MaterializationSet
+		action deployplan.ActionType
+		reason string
+	}{
+		{
+			name:   "unset to MANUAL on a member deployed in MANUAL",
+			new:    ml.CronScheduleModeManual,
+			remote: deployedIn("main.ns.feat", ml.CronScheduleModeManual),
+			action: deployplan.Skip,
+			reason: reasonModeDefaultsToManual,
+		},
+		{
+			name:   "MANUAL to unset on a member deployed in MANUAL",
+			old:    ml.CronScheduleModeManual,
+			remote: deployedIn("main.ns.feat", ml.CronScheduleModeManual),
+			action: deployplan.Skip,
+			reason: reasonModeDefaultsToManual,
+		},
+		{
+			name:   "unset to MANUAL on a member deployed with no mode",
+			new:    ml.CronScheduleModeManual,
+			remote: deployedIn("main.ns.feat", ""),
+			action: deployplan.Skip,
+			reason: reasonModeDefaultsToManual,
+		},
+		{
+			name:   "unset to MANUAL on a member deployed in DERIVED",
+			new:    ml.CronScheduleModeManual,
+			remote: deployedIn("main.ns.feat", ml.CronScheduleModeDerived),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "unset to MANUAL on a member the deployed set lacks",
+			new:    ml.CronScheduleModeManual,
+			remote: deployedIn("main.ns.other", ml.CronScheduleModeManual),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "unset to MANUAL on a set missing remotely",
+			new:    ml.CronScheduleModeManual,
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "unset to DERIVED",
+			new:    ml.CronScheduleModeDerived,
+			remote: deployedIn("main.ns.feat", ml.CronScheduleModeManual),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "MANUAL to DERIVED",
+			old:    ml.CronScheduleModeManual,
+			new:    ml.CronScheduleModeDerived,
+			remote: deployedIn("main.ns.feat", ml.CronScheduleModeManual),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "DERIVED to unset",
+			old:    ml.CronScheduleModeDerived,
+			remote: deployedIn("main.ns.feat", ml.CronScheduleModeDerived),
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "unset in config and state",
+			remote: deployedIn("main.ns.feat", ml.CronScheduleModeManual),
 			action: deployplan.Recreate,
 			reason: "immutable",
 		},

@@ -6,24 +6,29 @@ request_triggers() {
 trace $CLI bundle deploy
 replace_ids.py
 
-title "Each set is created with no timezone"
+title "Each set is created with no timezone, and the manual set with no mode"
 trace request_triggers
 
-title "The service runs an unset timezone in UTC, so adding UTC is skipped, and removing a member updates each set"
+title "The service runs an unset timezone in UTC and an unset mode as MANUAL, so adding UTC and MANUAL is skipped, and removing a member updates each set"
 trace update_file.py databricks.yml '#ADD_UTC#' ''
+trace update_file.py databricks.yml '#ADD_MANUAL#' ''
 grep -v REMOVE_C databricks.yml > tmp.yml && mv tmp.yml databricks.yml
-trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.derived
-trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.manual
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.materialization_sets.derived < plan.json
+trace plan_filter.py resources.materialization_sets.manual < plan.json
+rm plan.json
 
-title "The update requests carry UTC, which the service accepts"
+title "The update requests carry UTC and MANUAL, which the service accepts"
 trace $CLI bundle deploy
 trace request_triggers
 trace $CLI bundle plan
 
-title "Removing UTC again is skipped too, and the update requests carry no timezone"
-grep -v -e REMOVE_UTC -e REMOVE_B databricks.yml > tmp.yml && mv tmp.yml databricks.yml
-trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.derived
-trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.manual
+title "Removing UTC and MANUAL again is skipped too, and the update requests carry neither"
+grep -v -e REMOVE_UTC -e REMOVE_MANUAL -e REMOVE_B databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.materialization_sets.derived < plan.json
+trace plan_filter.py resources.materialization_sets.manual < plan.json
+rm plan.json
 trace $CLI bundle deploy
 trace request_triggers
 trace $CLI bundle plan

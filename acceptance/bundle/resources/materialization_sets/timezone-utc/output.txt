@@ -13,7 +13,7 @@ Created materialization_sets.manual
 Files: 1 uploaded, 0 deleted
 Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Each set is created with no timezone
+=== Each set is created with no timezone, and the manual set with no mode
 
 >>> request_triggers
 [
@@ -46,33 +46,32 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
       {
         "feature_name": "[MANUAL_A_ID]",
         "cron_schedule_trigger": {
-          "cron_expression": "0 0 * * * ?",
-          "mode": "MANUAL"
+          "cron_expression": "0 0 * * * ?"
         }
       },
       {
         "feature_name": "[MANUAL_B_ID]",
         "cron_schedule_trigger": {
-          "cron_expression": "0 0 * * * ?",
-          "mode": "MANUAL"
+          "cron_expression": "0 0 * * * ?"
         }
       },
       {
         "feature_name": "[MANUAL_C_ID]",
         "cron_schedule_trigger": {
-          "cron_expression": "0 0 * * * ?",
-          "mode": "MANUAL"
+          "cron_expression": "0 0 * * * ?"
         }
       }
     ]
   }
 ]
 
-=== The service runs an unset timezone in UTC, so adding UTC is skipped, and removing a member updates each set
+=== The service runs an unset timezone in UTC and an unset mode as MANUAL, so adding UTC and MANUAL is skipped, and removing a member updates each set
 
->>> update_file.py databricks.yml #ADD_UTC# 
+>>> update_file.py databricks.yml '#ADD_UTC#' ''
 
->>> [CLI] bundle plan -o json
+>>> update_file.py databricks.yml '#ADD_MANUAL#' ''
+
+>>> plan_filter.py resources.materialization_sets.derived < plan.json
 {
   "depends_on": [
     {
@@ -207,7 +206,7 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan -o json
+>>> plan_filter.py resources.materialization_sets.manual < plan.json
 {
   "depends_on": [
     {
@@ -258,6 +257,11 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
       "reason": "immutable_backend_value",
       "remote": "[MANUAL_ID]"
     },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.mode": {
+      "action": "skip",
+      "reason": "mode_defaults_to_manual",
+      "new": "MANUAL"
+    },
     "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
       "action": "skip",
       "reason": "timezone_defaults_to_utc",
@@ -286,6 +290,11 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
       "action": "skip",
       "reason": "backend_default",
       "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[MANUAL_B_ID]|is_streaming_mode=false'].cron_schedule_trigger.mode": {
+      "action": "skip",
+      "reason": "mode_defaults_to_manual",
+      "new": "MANUAL"
     },
     "materialized_features[member='feature_name=[MANUAL_B_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
       "action": "skip",
@@ -321,8 +330,7 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
       "reason": "custom",
       "old": {
         "cron_schedule_trigger": {
-          "cron_expression": "0 0 * * * ?",
-          "mode": "MANUAL"
+          "cron_expression": "0 0 * * * ?"
         },
         "feature_name": "[MANUAL_C_ID]",
         "offline_store_config": {
@@ -346,7 +354,7 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== The update requests carry UTC, which the service accepts
+=== The update requests carry UTC and MANUAL, which the service accepts
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -402,9 +410,9 @@ Resources: 0 created, 2 changed, 0 deleted, 6 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
 
-=== Removing UTC again is skipped too, and the update requests carry no timezone
+=== Removing UTC and MANUAL again is skipped too, and the update requests carry neither
 
->>> [CLI] bundle plan -o json
+>>> plan_filter.py resources.materialization_sets.derived < plan.json
 {
   "depends_on": [
     {
@@ -495,7 +503,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
   }
 }
 
->>> [CLI] bundle plan -o json
+>>> plan_filter.py resources.materialization_sets.manual < plan.json
 {
   "depends_on": [
     {
@@ -509,8 +517,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
       "materialized_features": [
         {
           "cron_schedule_trigger": {
-            "cron_expression": "0 0 * * * ?",
-            "mode": "MANUAL"
+            "cron_expression": "0 0 * * * ?"
           },
           "feature_name": "[MANUAL_A_ID]",
           "offline_store_config": {
@@ -527,6 +534,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
       "action": "skip",
       "reason": "immutable_backend_value",
       "remote": "[MANUAL_ID]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.mode": {
+      "action": "skip",
+      "reason": "mode_defaults_to_manual",
+      "old": "MANUAL",
+      "remote": "MANUAL"
     },
     "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
       "action": "skip",
@@ -615,8 +628,7 @@ Resources: 0 created, 2 changed, 0 deleted, 6 unchanged
       {
         "feature_name": "[MANUAL_A_ID]",
         "cron_schedule_trigger": {
-          "cron_expression": "0 0 * * * ?",
-          "mode": "MANUAL"
+          "cron_expression": "0 0 * * * ?"
         }
       }
     ]
@@ -628,9 +640,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
 
 === Any other timezone still recreates the set
 
->>> update_file.py databricks.yml #ADD_LA# 
+>>> update_file.py databricks.yml '#ADD_LA#' ''
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.manual
 {
   "depends_on": [
     {
@@ -645,7 +657,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
         {
           "cron_schedule_trigger": {
             "cron_expression": "0 0 * * * ?",
-            "mode": "MANUAL",
             "timezone_id": "America/Los_Angeles"
           },
           "feature_name": "[MANUAL_A_ID]",
@@ -663,6 +674,11 @@ Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
       "action": "skip",
       "reason": "immutable_backend_value",
       "remote": "[MANUAL_ID]"
+    },
+    "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.mode": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "MANUAL"
     },
     "materialized_features[member='feature_name=[MANUAL_A_ID]|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
       "action": "recreate",

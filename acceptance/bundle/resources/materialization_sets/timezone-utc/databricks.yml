@@ -142,7 +142,7 @@ resources:
           cron_schedule_trigger:
             #ADD_LA#timezone_id: America/Los_Angeles
             #ADD_UTC#timezone_id: UTC # REMOVE_UTC
-            mode: MANUAL
+            #ADD_MANUAL#mode: MANUAL # REMOVE_MANUAL
             cron_expression: "0 0 * * * ?"
         - feature_name: ${resources.features.manual_b.full_name} # REMOVE_B
           offline_store_config: # REMOVE_B
@@ -151,7 +151,7 @@ resources:
             table_name_prefix: manual # REMOVE_B
           cron_schedule_trigger: # REMOVE_B
             #ADD_UTC#timezone_id: UTC # REMOVE_B
-            mode: MANUAL # REMOVE_B
+            #ADD_MANUAL#mode: MANUAL # REMOVE_B
             cron_expression: "0 0 * * * ?" # REMOVE_B
         - feature_name: ${resources.features.manual_c.full_name} # REMOVE_C
           offline_store_config: # REMOVE_C
@@ -159,5 +159,5 @@ resources:
             schema_name: myschema # REMOVE_C
             table_name_prefix: manual # REMOVE_C
           cron_schedule_trigger: # REMOVE_C
-            mode: MANUAL # REMOVE_C
+            #ADD_MANUAL#mode: MANUAL # REMOVE_C
             cron_expression: "0 0 * * * ?" # REMOVE_C
