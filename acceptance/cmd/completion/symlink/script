@@ -36,7 +36,7 @@ show
 title "install with a dangling symlink"
 rm home/.zshrc
 ln -s ../dotfiles/missing home/.zshrc
-musterr trace $CLI completion install --shell zsh --auto-approve
+trace musterr $CLI completion install --shell zsh --auto-approve
 show
 
 rm -r home

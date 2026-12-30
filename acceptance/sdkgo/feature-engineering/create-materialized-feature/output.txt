@@ -1,5 +1,5 @@
 
->>> [CLI] feature-engineering create-materialized-feature --json {
+>>> [CLI] feature-engineering create-materialized-feature --json "{
   "feature_name": "main.sales.amount",
   "offline_store_config": {
     "catalog_name": "main",
@@ -7,7 +7,7 @@
     "table_name_prefix": "orders"
   },
   "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}
-}
+}"
 {
   "cron_schedule_trigger": {
     "cron_expression": "0 0 * * * ?",

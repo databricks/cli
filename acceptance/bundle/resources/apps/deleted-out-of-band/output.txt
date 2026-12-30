@@ -6,7 +6,7 @@ create apps.myapp
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.apps.myapp
 {
   "action": "create",
   "new_state": {
@@ -62,11 +62,11 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Save a recreate plan before another actor deletes the app
 
->>> update_file.py databricks.yml name: test-app-deleted-out-of-band name: test-app-replacement
+>>> update_file.py databricks.yml "name: test-app-deleted-out-of-band" "name: test-app-replacement"
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > .databricks/recreate-plan.json
 
->>> plan_filter.py
+>>> plan_filter.py < .databricks/recreate-plan.json
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -204,7 +204,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Apply the saved plan without attributing terminal teardown to this delete
 
->>> [CLI] bundle deploy --plan .databricks/recreate-plan.json
+>>> [CLI] bundle deploy --plan .databricks/recreate-plan.json 2>&1 | contains.py "Resources: 1 created, 0 changed, 0 deleted, 0 unchanged"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files...
 Recreated apps.myapp
 Files: 1 uploaded, 0 deleted
@@ -227,9 +227,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> cp databricks-empty.yml databricks.yml
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > .databricks/delete-plan.json
 
->>> plan_filter.py
+>>> plan_filter.py < .databricks/delete-plan.json
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -249,7 +249,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Apply the saved delete plan without claiming the external teardown
 
->>> [CLI] bundle deploy --plan .databricks/delete-plan.json
+>>> [CLI] bundle deploy --plan .databricks/delete-plan.json 2>&1 | contains.py "Resources: 0 created, 0 changed, 0 deleted, 0 unchanged" "!Deleted apps.myapp" "!Removed apps.myapp from state"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
@@ -258,7 +258,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 DELETE /api/2.0/apps/test-app-replacement
 GET /api/2.0/apps/test-app-replacement
 
->>> print_state.py
+>>> print_state.py | contains.py '!__id__'
 {
  "state_version": 3,
  "cli_version": "[CLI_VERSION]",

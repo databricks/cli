@@ -1,18 +1,18 @@
 
->>> [CLI] postgres reveal-role-password projects/proj-1/branches/production/roles/reader
+>>> [CLI] postgres reveal-role-password "projects/proj-1/branches/production/roles/reader"
 {
   "password": "[UUID][0]"
 }
 
->>> [CLI] postgres reveal-role-password projects/proj-1/branches/production/roles/reader
+>>> [CLI] postgres reveal-role-password "projects/proj-1/branches/production/roles/reader"
 {
   "password": "[UUID][0]"
 }
 
->>> musterr [CLI] postgres reveal-role-password projects/proj-1/branches/production/roles/analyst
+>>> musterr [CLI] postgres reveal-role-password "projects/proj-1/branches/production/roles/analyst"
 Error: Role does not use password authentication
 
->>> musterr [CLI] postgres reveal-role-password projects/proj-1/branches/production/roles/missing
+>>> musterr [CLI] postgres reveal-role-password "projects/proj-1/branches/production/roles/missing"
 Error: role id not found [TraceId: [UUID][1]]
 
 === Recorded requests

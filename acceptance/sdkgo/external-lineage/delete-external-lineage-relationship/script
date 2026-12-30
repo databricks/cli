@@ -8,8 +8,8 @@ trace musterr $CLI external-lineage delete-external-lineage-relationship \
 title "Delete the same edge with its source and target in the query"
 KEY=external_lineage_relationship
 URL="$LINEAGE?$KEY.source.$SOURCE&$KEY.target.$TARGET"
-MSYS_NO_PATHCONV=1 trace $CLI api delete "$URL"
-MSYS_NO_PATHCONV=1 trace musterr $CLI api delete "$URL"
+trace MSYS_NO_PATHCONV=1 $CLI api delete "$URL"
+trace MSYS_NO_PATHCONV=1 musterr $CLI api delete "$URL"
 
 title "Recorded requests"
 trace print_requests.py --get //external-lineage

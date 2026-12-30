@@ -28,7 +28,7 @@ title "A partial plan does not accept an uploaded copy for a planned wheel that 
 update_file.py databricks.yml "name: job-b" "name: job-b-renamed"
 $CLI bundle plan --select jobs.b -o json > tmp.plan.json 2>>LOG.plan
 mv dist/my_test_code-0.0.2-py3-none-any.whl dist.keep.whl
-musterr trace $CLI bundle deploy --plan tmp.plan.json
+trace musterr $CLI bundle deploy --plan tmp.plan.json
 trace print_requests.py //workspace/delete //.internal/ //api/2.2/jobs | jq -c '[.method, .path, .body.path]'
 mv dist.keep.whl dist/my_test_code-0.0.2-py3-none-any.whl
 

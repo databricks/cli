@@ -1,5 +1,5 @@
 
->>> [CLI] account users-v2 create --user-name alice@example.test --display-name Alice Example --external-id ext-1 --id 1234 --active
+>>> [CLI] account users-v2 create --user-name alice@example.test --display-name 'Alice Example' --external-id ext-1 --id 1234 --active
 {
   "account_id": "abc-123",
   "active": true,
@@ -15,7 +15,7 @@
   "userName": "alice@example.test"
 }
 
->>> [CLI] account users-v2 create --json {"userName": "bob@example.test", "name": {"givenName": "Bob", "familyName": "Example"}, "emails": [{"value": "bob@example.test", "type": "work", "primary": true}], "roles": [{"value": "account_admin"}], "active": false}
+>>> [CLI] account users-v2 create --json '{"userName": "bob@example.test", "name": {"givenName": "Bob", "familyName": "Example"}, "emails": [{"value": "bob@example.test", "type": "work", "primary": true}], "roles": [{"value": "account_admin"}], "active": false}'
 {
   "account_id": "abc-123",
   "active": true,

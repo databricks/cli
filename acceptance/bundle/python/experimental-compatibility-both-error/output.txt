@@ -1,5 +1,6 @@
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate --output json --include-locations
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json --include-locations | \
+  jq "pick(.experimental.python, .resources, .__locations.files, .__locations.locations)"
 Error: failed to apply python mutator: 'experimental/python' and 'python' configuration properties are mutually exclusive, use only 'python'
 
 {

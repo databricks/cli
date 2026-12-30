@@ -1,0 +1,15 @@
+bundle:
+  name: test-bundle
+
+# The string "inf" is valid on its own; it becomes +Inf when resolved into a numeric field.
+variables:
+  fraction:
+    default: "inf"
+
+resources:
+  model_serving_endpoints:
+    e:
+      name: e
+      telemetry_config:
+        inference_table_config:
+          sampling_fraction: ${var.fraction}

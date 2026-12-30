@@ -1,5 +1,5 @@
 
->>> [CLI] postgres get-assessment migrations/mig-1/assessments/[UUID][0]
+>>> [CLI] postgres get-assessment "migrations/mig-1/assessments/[UUID][0]"
 {
   "checks": [
     {

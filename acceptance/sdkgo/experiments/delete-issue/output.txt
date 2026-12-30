@@ -1,7 +1,7 @@
 
->>> [CLI] experiments delete-issue experiments/[ID]/issues/iss-[HEX_ID] --force --sql-warehouse-id abc123
+>>> [CLI] experiments delete-issue "experiments/[ID]/issues/iss-[HEX_ID]" --force --sql-warehouse-id abc123
 
->>> musterr [CLI] experiments get-issue experiments/[ID]/issues/iss-[HEX_ID]
+>>> musterr [CLI] experiments get-issue "experiments/[ID]/issues/iss-[HEX_ID]"
 Error: Issue experiments/[ID]/issues/iss-[HEX_ID] not found.
 
 === Recorded requests

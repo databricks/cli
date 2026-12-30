@@ -1,7 +1,7 @@
 
 === --json with a user, a group and a service principal
 
->>> [CLI] pipelines set-permissions [UUID][0] --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"group_name": "users", "permission_level": "CAN_VIEW"}, {"service_principal_name": "[UUID][1]", "permission_level": "CAN_RUN"}]}
+>>> [CLI] pipelines set-permissions [UUID][0] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"group_name": "users", "permission_level": "CAN_VIEW"}, {"service_principal_name": "[UUID][1]", "permission_level": "CAN_RUN"}]}'
 {
   "access_control_list": [
     {
@@ -52,7 +52,7 @@
 
 === set replaces the list
 
->>> [CLI] pipelines set-permissions [UUID][0] --json {"access_control_list": [{"service_principal_name": "[UUID][1]", "permission_level": "IS_OWNER"}]}
+>>> [CLI] pipelines set-permissions [UUID][0] --json '{"access_control_list": [{"service_principal_name": "[UUID][1]", "permission_level": "IS_OWNER"}]}'
 {
   "access_control_list": [
     {
@@ -89,7 +89,7 @@ Error: The pipeline must have exactly one owner.
 
 === an unknown field in --json warns
 
->>> [CLI] pipelines set-permissions [UUID][0] --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}], "not_a_field": true}
+>>> [CLI] pipelines set-permissions [UUID][0] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}], "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:96
 
@@ -124,12 +124,12 @@ Warning: unknown field: not_a_field
 
 === a pipeline that doesn't exist, from a service principal that isn't an admin
 
->>> musterr as-test-sp [CLI] pipelines set-permissions missing-pipeline --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}
+>>> musterr as-test-sp [CLI] pipelines set-permissions missing-pipeline --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}'
 Error: pipelines missing-pipeline does not exist
 
 === a pipeline that exists, from a service principal that can't manage it
 
->>> musterr as-test-sp [CLI] pipelines set-permissions [UUID][0] --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}
+>>> musterr as-test-sp [CLI] pipelines set-permissions [UUID][0] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}'
 Error: [UUID][2] does not have Manage permissions on Pipeline with ID: [UUID][0]. Please contact the owner or an administrator for access.
 
 Host:      [DATABRICKS_URL]

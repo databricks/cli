@@ -1,0 +1,10 @@
+setup_parser
+$CLI lakewatch create-parser main logs access 'fields: [user]' > LOG.access
+$CLI lakewatch create-parser main events app 'fields: [name]' > LOG.app
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch list-parsers main --schema-name logs --page-size 1 -o json
+trace $CLI lakewatch list-parsers main --filter 'parser_name = "app"'
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch

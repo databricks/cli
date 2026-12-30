@@ -1,5 +1,5 @@
 
->>> [CLI] recipients create buyer TOKEN --comment Sales team
+>>> [CLI] recipients create buyer TOKEN --comment "Sales team"
 {
   "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
   "authentication_type": "TOKEN",
@@ -24,10 +24,10 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] recipients create --json {
+>>> [CLI] recipients create --json '{
   "name": "partner", "authentication_type": "OIDC_FEDERATION",
   "properties_kvpairs": {"properties": {"region": "west"}}
-}
+}'
 {
   "authentication_type": "OIDC_FEDERATION",
   "created_at": [UNIX_TIME_MILLIS][1],

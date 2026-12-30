@@ -1,0 +1,56 @@
+
+>>> [CLI] supervisor-agents list-supervisor-agents --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "description": "Sales support",
+    "display_name": "Sales",
+    "instructions": "Route questions by topic.",
+    "name": "supervisor-agents/[UUID][0]",
+    "supervisor_agent_id": "[UUID][0]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "display_name": "Support",
+    "name": "supervisor-agents/[UUID][1]",
+    "supervisor_agent_id": "[UUID][1]"
+  }
+]
+
+>>> [CLI] supervisor-agents list-supervisor-agents --limit 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "description": "Sales support",
+    "display_name": "Sales",
+    "instructions": "Route questions by topic.",
+    "name": "supervisor-agents/[UUID][0]",
+    "supervisor_agent_id": "[UUID][0]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //supervisor-agents
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents"
+}

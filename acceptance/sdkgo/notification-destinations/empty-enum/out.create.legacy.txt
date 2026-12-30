@@ -1,5 +1,3 @@
-
->>> [CLI] notification-destinations create --json {"config":{"service_now":{"url":"https://now.test/task","table_scope":""}}}
 {
   "config": {
     "service_now": {

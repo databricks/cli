@@ -1,11 +1,11 @@
 
->>> [CLI] data-classification create-catalog-config catalogs/main --json {
+>>> [CLI] data-classification create-catalog-config catalogs/main --json '{
   "included_schemas": {"names": ["sales", "reports"]},
   "auto_tag_configs": [{
     "classification_tag": "class.name",
     "auto_tagging_mode": "AUTO_TAGGING_ENABLED"
   }]
-}
+}'
 {
   "auto_tag_configs": [
     {
@@ -29,10 +29,10 @@ Error: Data classification is already enabled for catalog main.
 
 === incompatible schema filters
 
->>> musterr [CLI] data-classification create-catalog-config catalogs/main --json {
+>>> musterr [CLI] data-classification create-catalog-config catalogs/main --json '{
   "included_schemas": {"names": ["sales"]},
   "excluded_schemas": {"names": ["scratch"]}
-}
+}'
 Error: included_schemas and excluded_schemas are mutually exclusive.
 
 === Recorded requests

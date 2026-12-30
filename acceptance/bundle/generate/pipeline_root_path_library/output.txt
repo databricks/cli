@@ -16,7 +16,7 @@ resources:
             path: src/transformations/bronze/load.py
       root_path: src
 
->>> find.py ^src/
+>>> find.py '^src/'
 src/transformations/bronze/load.py
 src/transformations/silver/load.py
 
@@ -39,7 +39,7 @@ resources:
             path: src/transformations/silver/load.py
       root_path: src
 
->>> find.py ^src/
+>>> find.py '^src/'
 src/transformations/bronze/load.py
 src/transformations/silver/load.py
 

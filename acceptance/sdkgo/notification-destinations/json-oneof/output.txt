@@ -1,6 +1,14 @@
 
 === Create with both email and Slack
 
+>>> musterr [CLI] notification-destinations create --json "{"config":{"email":{"addresses":["ops@example.test"]},
+                 "slack":{"url":"https://slack.test/alerts"}}}" \
+    &> out.create.[SDK].txt
+
 === Update with both email and Slack
+
+>>> musterr [CLI] notification-destinations update "[UUID]" --json "{"config":{"email":{"addresses":["ops@example.test"]},
+                 "slack":{"url":"https://slack.test/alerts"}}}" \
+    &> out.update.[SDK].txt
 
 === Recorded requests

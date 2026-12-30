@@ -1,7 +1,7 @@
 
 === trailing garbage
 
->>> musterr [CLI] cluster-policies get a-policy
+>>> musterr [CLI] cluster-policies "get a-policy"
 Error: failed to unmarshal response body: invalid character 'x' after top-level value. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
 ```
 GET /api/2.0/policies/clusters/get?policy_id=a-policy
@@ -22,7 +22,7 @@ Exit code: 1
 
 === two JSON documents
 
->>> musterr [CLI] cluster-policies list
+>>> musterr [CLI] cluster-policies "list"
 Error: failed to unmarshal response body: invalid character '{' after top-level value. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
 ```
 GET /api/2.0/policies/clusters/list
@@ -43,7 +43,7 @@ Exit code: 1
 
 === a leading byte order mark
 
->>> musterr [CLI] cluster-policies create --name a-policy
+>>> musterr [CLI] cluster-policies "create --name a-policy"
 Error: failed to unmarshal response body: invalid character '\ufeff' looking for beginning of value. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
 ```
 POST /api/2.0/policies/clusters/create

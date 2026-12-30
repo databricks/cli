@@ -1,27 +1,12 @@
 
->>> musterr [CLI] notification-destinations update [UUID]?x=1 --display-name Edited
+>>> musterr "[CLI] notification-destinations update [UUID]?x=1 --display-name Edited" 9>&2
 Error: Notification destination [UUID]?x=1 does not exist.
-
->>> musterr [CLI] notification-destinations update a?b --display-name Edited
 Error: Notification destination a?b does not exist.
-
->>> musterr [CLI] notification-destinations update a#b --display-name Edited
 Error: Notification destination a#b does not exist.
-
->>> musterr [CLI] notification-destinations update a%2Fb --display-name Edited
 Error: Notification destination a%2Fb does not exist.
-
->>> musterr [CLI] notification-destinations update a%20b --display-name Edited
 Error: Notification destination a%20b does not exist.
-
->>> musterr [CLI] notification-destinations update a%zz --display-name Edited
 Error: Notification destination a%zz does not exist.
-
->>> musterr [CLI] notification-destinations update a	b --display-name Edited
 Error: Notification destination a	b does not exist.
-
->>> musterr [CLI] notification-destinations update a
-b --display-name Edited
 Error: Notification destination a
 b does not exist.
 {"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID]?x=1", "body": {"display_name": "Edited"}}

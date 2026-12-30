@@ -1,3 +1,3 @@
 
->>> [CLI] auth token --profile test-profile --force-refresh
+>>> [CLI] auth token --profile test-profile --force-refresh | jq .access_token
 "oauth-token"

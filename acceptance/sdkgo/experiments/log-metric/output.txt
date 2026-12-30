@@ -1,9 +1,10 @@
 
->>> [CLI] experiments log-metric loss 0.25 1600000001000 --run-id [HEX_ID] --step 2 --dataset-name training --dataset-digest abcd1234
+>>> [CLI] experiments log-metric loss 0.25 1600000001000 --run-id "[HEX_ID]" --step 2 \
+    --dataset-name training --dataset-digest abcd1234
 
->>> [CLI] experiments log-metric loss 0.75 1600000000000 --run-id [HEX_ID] --step 1
+>>> [CLI] experiments log-metric loss 0.75 1600000000000 --run-id "[HEX_ID]" --step 1
 
->>> [CLI] experiments get-run [HEX_ID]
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields metrics
 [
   {
     "dataset_digest": "abcd1234",

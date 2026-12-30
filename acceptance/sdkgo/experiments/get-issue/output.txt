@@ -1,5 +1,5 @@
 
->>> [CLI] experiments get-issue experiments/[ID]/issues/iss-[HEX_ID]
+>>> [CLI] experiments get-issue "experiments/[ID]/issues/iss-[HEX_ID]"
 {
   "create_time": "[TIMESTAMP]",
   "created_by": "[USERNAME]",
@@ -15,7 +15,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] experiments get-issue experiments/404/issues/unknown
+>>> musterr [CLI] experiments get-issue "experiments/404/issues/unknown"
 Error: Issue experiments/404/issues/unknown not found.
 
 === Recorded requests

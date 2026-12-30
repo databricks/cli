@@ -1,0 +1,17 @@
+create_clean_room_notebook
+$CLI clean-room-assets update cr NOTEBOOK_FILE analysis --json '{
+    "name": "analysis", "asset_type": "NOTEBOOK_FILE",
+    "notebook": {"notebook_content": "PGh0bWw+djI8L2h0bWw+", "description": "Revised"}
+}' > LOG.update
+ETAG=$(jq -r .notebook.etag LOG.update)
+$CLI clean-room-assets create-clean-room-asset-review cr NOTEBOOK_FILE analysis \
+    --json "{\"notebook_review\": {
+        \"etag\": \"$ETAG\", \"review_state\": \"REJECTED\", \"comment\": \"Revise\"
+    }}" > LOG.review
+rm -f "$OUT_REQUESTS"
+
+trace $CLI clean-room-assets get cr NOTEBOOK_FILE analysis
+trace musterr $CLI clean-room-assets get cr NOTEBOOK_FILE missing
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

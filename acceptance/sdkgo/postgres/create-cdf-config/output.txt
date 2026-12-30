@@ -1,7 +1,7 @@
 
 === with --no-wait, the command starts the operation and gets it once, still running
 
->>> [CLI] postgres create-cdf-config projects/proj-1/branches/br-1/databases/db-nowait main default public --no-wait
+>>> [CLI] postgres create-cdf-config "projects/proj-1/branches/br-1/databases/db-nowait" main default public --no-wait
 {
   "done": false,
   "metadata": {
@@ -12,7 +12,7 @@
 
 === without --no-wait, the command waits for the operation and prints the CDF config
 
->>> [CLI] postgres create-cdf-config projects/proj-1/branches/production/databases/appdb main default public
+>>> [CLI] postgres create-cdf-config "projects/proj-1/branches/production/databases/appdb" main default public
 {
   "catalog": "main",
   "cdf_config_id": "public",

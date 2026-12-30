@@ -8,4 +8,4 @@ trace $CLI bundle deploy
 # consumer still references producer, and also keep, which the selection leaves out. The plan
 # reports the reference to the deleted producer, not an internal error about keep.
 grep -v REMOVE_PRODUCER databricks.yml > tmp.yml && mv tmp.yml databricks.yml
-musterr trace $CLI bundle plan --select jobs.producer
+trace musterr $CLI bundle plan --select jobs.producer

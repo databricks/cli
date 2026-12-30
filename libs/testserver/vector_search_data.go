@@ -224,7 +224,7 @@ func (index *fakeVectorSearchIndex) query(req Request) Response {
 	for i, row := range slices.Backward(rows) {
 		page.Result = &vectorsearch.ResultData{DataArray: [][]string{row}, RowCount: 1}
 		if i > 0 {
-			token := nextUUID()
+			token := req.Workspace.nextUUID()
 			index.pages[token] = page
 			page.NextPageToken = token
 		}

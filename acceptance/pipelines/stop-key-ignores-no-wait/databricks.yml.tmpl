@@ -1,0 +1,10 @@
+bundle:
+  name: test-pipeline-stop-no-wait-$UNIQUE_NAME
+
+resources:
+  pipelines:
+    my_pipeline:
+      name: test-pipeline-stop-no-wait-$UNIQUE_NAME
+      libraries:
+        - file:
+            path: pipeline_file.py

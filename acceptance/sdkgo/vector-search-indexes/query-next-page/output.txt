@@ -1,5 +1,6 @@
 
->>> [CLI] vector-search-indexes query-next-page main.default.docs --endpoint-name search --page-token [UUID]
+>>> [CLI] vector-search-indexes query-next-page main.default.docs \
+    --endpoint-name search --page-token "[UUID]"
 {
   "manifest": {
     "column_count": 2,

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -163,11 +164,6 @@ func TestResolveBaseEnvironment(t *testing.T) {
 			ListWorkspaceBaseEnvironmentsAll(mock.Anything, environments.ListWorkspaceBaseEnvironmentsRequest{}).
 			Return(envs, nil)
 	}
-	getReturns := func(m *mocks.MockWorkspaceClient, id string, env *environments.WorkspaceBaseEnvironment, err error) {
-		m.GetMockEnvironmentsAPI().EXPECT().
-			GetWorkspaceBaseEnvironment(mock.Anything, environments.GetWorkspaceBaseEnvironmentRequest{Name: id}).
-			Return(env, err)
-	}
 
 	t.Run("workspace env.yaml path exists", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
@@ -253,10 +249,10 @@ func TestResolveBaseEnvironment(t *testing.T) {
 
 	t.Run("resource ID with CPU type and no accelerator", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		getReturns(m, "workspace-base-environments/dbe_123", &environments.WorkspaceBaseEnvironment{
-			Name:                "workspace-base-environments/dbe_123",
-			BaseEnvironmentType: environments.BaseEnvironmentTypeCpu,
-		}, nil)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+			{DisplayName: "cpu-env", Name: "workspace-base-environments/dbe_123", BaseEnvironmentType: environments.BaseEnvironmentTypeCpu},
+		})
 
 		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_123", "")
 		require.NoError(t, err)
@@ -265,10 +261,10 @@ func TestResolveBaseEnvironment(t *testing.T) {
 
 	t.Run("resource ID GPU without accelerator", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		getReturns(m, "workspace-base-environments/dbe_gpu", &environments.WorkspaceBaseEnvironment{
-			Name:                "workspace-base-environments/dbe_gpu",
-			BaseEnvironmentType: environments.BaseEnvironmentTypeGpu,
-		}, nil)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other", BaseEnvironmentType: environments.BaseEnvironmentTypeCpu},
+			{DisplayName: "gpu-env", Name: "workspace-base-environments/dbe_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+		})
 
 		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_gpu", "")
 		require.Error(t, err)
@@ -277,23 +273,72 @@ func TestResolveBaseEnvironment(t *testing.T) {
 
 	t.Run("resource ID GPU with accelerator", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		getReturns(m, "workspace-base-environments/dbe_gpu", &environments.WorkspaceBaseEnvironment{
-			Name:                "workspace-base-environments/dbe_gpu",
-			BaseEnvironmentType: environments.BaseEnvironmentTypeGpu,
-		}, nil)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other", BaseEnvironmentType: environments.BaseEnvironmentTypeCpu},
+			{DisplayName: "gpu-env", Name: "workspace-base-environments/dbe_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+		})
 
 		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_gpu", "GPU_1xA10")
 		require.NoError(t, err)
 		assert.Equal(t, "workspace-base-environments/dbe_gpu", got)
 	})
 
+	t.Run("resource ID CPU with accelerator", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "cpu-env", Name: "workspace-base-environments/dbe_cpu", BaseEnvironmentType: environments.BaseEnvironmentTypeCpu},
+		})
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_cpu", "GPU_1xA10")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment "workspace-base-environments/dbe_cpu" is a CPU environment and cannot be used with --accelerator=GPU_1xA10`)
+	})
+
+	// Databricks-provided (system) environments appear in the listing but Get answers 404
+	// for them. No Get expectation is set, so the mock fails the test if Get is called.
+	t.Run("system resource ID found only in listing", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "system-gpu", Name: "workspace-base-environments/dbe_system_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+		})
+
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_system_gpu", "GPU_1xA10")
+		require.NoError(t, err)
+		assert.Equal(t, "workspace-base-environments/dbe_system_gpu", got)
+	})
+
 	t.Run("resource ID not found", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		getReturns(m, "workspace-base-environments/dbe_missing", nil, apierr.ErrResourceDoesNotExist)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other"},
+			{DisplayName: "another", Name: "workspace-base-environments/dbe_another"},
+		})
 
 		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_missing", "")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), `no workspace base environment found with ID "workspace-base-environments/dbe_missing"`)
+		assert.Contains(t, err.Error(), `no workspace base environment found with ID "workspace-base-environments/dbe_missing"; available IDs: "workspace-base-environments/dbe_another", "workspace-base-environments/dbe_other"`)
+	})
+
+	t.Run("resource ID not found in empty workspace", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, nil)
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_missing", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `no workspace base environment found with ID "workspace-base-environments/dbe_missing"; the workspace has no base environments`)
+	})
+
+	// A resource ID is matched against Name only, never against a display name that happens
+	// to look like one.
+	t.Run("resource ID does not match by display name", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "workspace-base-environments/x", Name: "workspace-base-environments/other"},
+		})
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/x", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `no workspace base environment found with ID "workspace-base-environments/x"; available IDs: "workspace-base-environments/other"`)
 	})
 
 	t.Run("display name resolves to resource ID", func(t *testing.T) {
@@ -2100,4 +2145,34 @@ func TestPickNode(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A connection that reuses a running server started with other settings says so, instead of
+// ignoring the flags it set. Jobs.Submit has no mock expectation, so a submit fails the test.
+func TestEnsureSSHServerIsRunningWarnsOnSettingsMismatch(t *testing.T) {
+	// The server's /metadata endpoint, reached through the driver proxy.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("spark-user"))
+	}))
+	defer srv.Close()
+	m := newProxyModeTestClient(t, srv)
+
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil).Once()
+	m.GetMockWorkspaceAPI().EXPECT().Download(mock.Anything, mock.Anything).
+		Return(io.NopCloser(strings.NewReader(`{"port":7772,"max_clients":3,"shutdown_delay":300000000000,"lifecycle_recorded":true}`)), nil).Once()
+
+	opts := ClientOptions{
+		ClusterID:        "cluster-123",
+		MaxClients:       5,
+		MaxClientsSet:    true,
+		ShutdownDelay:    5 * time.Minute,
+		ShutdownDelaySet: true,
+		StartupDeadline:  time.Now().Add(time.Minute),
+	}
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	_, port, _, err := ensureSSHServerIsRunning(ctx, m.WorkspaceClient, "1.0.0", "scope", opts)
+	require.NoError(t, err)
+	assert.Equal(t, 7772, port)
+	assert.Contains(t, stderr.String(), "--max-clients: running 3, requested 5")
+	assert.NotContains(t, stderr.String(), "--shutdown-delay:")
 }

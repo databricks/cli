@@ -5,5 +5,7 @@ rm -f "$OUT_REQUESTS"
 trace $CLI functions list main default --include-browse
 trace $CLI functions list main default --max-results 1
 
+trace $CLI functions list main default --max-results 0 > LOG.zero
+
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/functions

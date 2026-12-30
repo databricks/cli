@@ -1,5 +1,5 @@
 
->>> [CLI] postgres list-databases projects/proj-1/branches/production --page-size 1
+>>> [CLI] postgres list-databases "projects/proj-1/branches/production" --page-size 1
 [
   {
     "create_time": "[TIMESTAMP]",

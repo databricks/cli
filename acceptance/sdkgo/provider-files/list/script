@@ -17,7 +17,7 @@ trace musterr $CLI provider-files list --page-size 1 --json '{"file_parent": {"f
 # file_parent.file_parent_type and file_parent.parent_id in the query lists the parent's
 # files.
 title "a list that names the parent in the query"
-MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=$PROVIDER_ID" | file_info_ids
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=$PROVIDER_ID" | file_info_ids
 
 title "Recorded requests"
 print_requests.py --get //marketplace-provider

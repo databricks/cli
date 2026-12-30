@@ -1,10 +1,10 @@
 
->>> [CLI] external-lineage create-external-lineage-relationship --json {
+>>> [CLI] external-lineage create-external-lineage-relationship --json '{
   "source": {"external_metadata": {"name": "orders"}},
   "target": {"table": {"name": "main.sales.orders"}},
   "columns": [{"source": "id", "target": "order_id"}],
   "properties": {"pipeline": "daily"}
-}
+}'
 {
   "columns": [
     {
@@ -28,8 +28,8 @@
   }
 }
 
->>> musterr [CLI] external-lineage create-external-lineage-relationship --json {"source":{"external_metadata":{"name":"orders"}},
-  "target":{"table":{"name":"main.sales.orders"}}}
+>>> musterr [CLI] external-lineage create-external-lineage-relationship --json "{"source":{"external_metadata":{"name":"orders"}},
+  "target":{"table":{"name":"main.sales.orders"}}}"
 Error: Relationship already exists.
 
 === Recorded requests

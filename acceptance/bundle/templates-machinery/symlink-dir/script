@@ -19,7 +19,7 @@ rm -r out
 title "A symlink to a directory that contains it is rejected before anything is written"
 # The cycle goes through two links: template/linked_dir -> shared/sub, shared/sub/back -> template.
 ln -s ../../template shared/sub/back
-musterr trace $CLI bundle init . --output-dir out
+trace musterr $CLI bundle init . --output-dir out
 find.py --dirs --expect 0 '^out($|/)'
 
 title "A skipped symlink is not followed, so a cycle in it does not matter"

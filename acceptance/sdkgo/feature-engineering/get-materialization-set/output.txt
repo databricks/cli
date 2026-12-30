@@ -1,5 +1,5 @@
 
->>> [CLI] feature-engineering get-materialization-set [UUID][0]
+>>> [CLI] feature-engineering get-materialization-set "[UUID][0]"
 {
   "materialization_set_id": "[UUID][0]",
   "materialized_features": [

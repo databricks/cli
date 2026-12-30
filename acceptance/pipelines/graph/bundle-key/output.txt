@@ -1,0 +1,32 @@
+
+=== a bundle KEY selects the pipeline
+
+>>> [CLI] experimental pipelines graph my_pipeline --update-id update-1
+Graph of pipeline [MY_PIPELINE_ID] in update update-1:
+Name           Type               Private  Reads from
+alerts         kafka sink         -        main.s.clean
+main.s.clean   streaming table    no       main.s.raw
+main.s.raw     streaming table    no       -
+main.s.report  materialized view  no       main.s.clean, main.s.stats
+main.s.stats   materialized view  no       main.s.raw
+
+>>> [CLI] experimental pipelines graph my_pipeline clean --update-id update-1
+Graph of pipeline [MY_PIPELINE_ID] in update update-1:
+
+Selected: main.s.clean (streaming table)
+
+Upstream:
+└── main.s.raw (streaming table)
+
+Downstream:
+├── alerts (kafka sink)
+└── main.s.report (materialized view)
+
+=== without a KEY, the bundle's only pipeline is used
+
+>>> [CLI] experimental pipelines graph --update-id update-1 | contains.py "in update update-1:" > /dev/null
+
+=== a lone argument that is not a pipeline KEY
+
+>>> musterr [CLI] experimental pipelines graph clean
+Error: resource with key "clean" not found

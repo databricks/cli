@@ -1,8 +1,8 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep 'resources.vector_search_indexes.my_index.name'
 json.resources.vector_search_indexes.my_index.name = "${resources.catalogs.my_catalog.name}.${resources.schemas.my_schema.name}.my_index";
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.vector_search_indexes.my_index
 {
   "depends_on": [
     {

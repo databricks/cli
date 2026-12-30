@@ -1,5 +1,5 @@
 
->>> [CLI] postgres get-operation projects/proj-1/operations/[UUID][0]
+>>> [CLI] postgres get-operation "projects/proj-1/operations/[UUID][0]"
 {
   "done": true,
   "metadata": {

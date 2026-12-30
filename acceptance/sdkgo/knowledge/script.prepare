@@ -1,0 +1,16 @@
+DOMAIN=domains/finance
+METASTORE=2a63d172-d1cc-43eb-8791-91d14e790192
+
+setup_page() {
+    $CLI knowledge create-page --domain "$DOMAIN" --display-name Revenue \
+        --body 'Revenue before expenses.' > LOG.page
+    PAGE=$(jq -r .name LOG.page)
+    CATEGORY="$PAGE/asset-link-categories/SOURCE"
+}
+
+setup_link() {
+    setup_page
+    $CLI knowledge create-asset-link "$CATEGORY" ASSET_TYPE_UC_TABLE \
+        "$METASTORE" main.finance.sales > LOG.link
+    LINK=$(jq -r .name LOG.link)
+}

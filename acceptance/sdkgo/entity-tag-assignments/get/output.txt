@@ -1,0 +1,81 @@
+
+>>> [CLI] entity-tag-assignments get catalogs sales region
+{
+  "entity_name": "sales",
+  "entity_type": "catalogs",
+  "tag_key": "region",
+  "tag_value": "west",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] entity-tag-assignments get catalogs sales Region
+Error: Tag not assigned: Region
+
+=== tags follow a catalog rename
+
+>>> [CLI] entity-tag-assignments get catalogs SalesData region
+{
+  "entity_name": "SalesData",
+  "entity_type": "catalogs",
+  "tag_key": "region",
+  "tag_value": "west",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] entity-tag-assignments get catalogs sales region
+Error: Tag not assigned: region
+
+=== a recreated catalog has no tags
+
+>>> musterr [CLI] entity-tag-assignments get catalogs SalesData region
+Error: Tag not assigned: region
+
+>>> [CLI] entity-tag-assignments get catalogs salesdata region
+{
+  "entity_name": "SalesData",
+  "entity_type": "catalogs",
+  "tag_key": "region",
+  "tag_value": "east",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/entity-tag-assignments
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags/region"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags/Region"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/SalesData/tags/region"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags/region"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/SalesData/tags/region"
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments",
+  "body": {
+    "entity_name": "SalesData",
+    "entity_type": "catalogs",
+    "tag_key": "region",
+    "tag_value": "east"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/salesdata/tags/region"
+}

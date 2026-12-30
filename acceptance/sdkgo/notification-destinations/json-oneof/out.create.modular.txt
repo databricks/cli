@@ -1,4 +1,1 @@
-
->>> musterr [CLI] notification-destinations create --json {"config":{"email":{"addresses":["ops@example.test"]},
-                 "slack":{"url":"https://slack.test/alerts"}}}
 Error: CreateNotificationDestinationRequest.Config: Config.Config: multiple oneof members set

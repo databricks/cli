@@ -204,6 +204,13 @@ func BuildStateFromTF(
 			srcName = parts[2]
 		}
 
+		// As the plan does, so the state holds what a deploy sends and saves (see UnescapeRefs).
+		// Before references are resolved and id fields reconciled: only the config's own text is
+		// escaped, and a value copied from terraform's state or another resource must stay as is.
+		if err := direct.UnescapeRefs(sv.Value); err != nil {
+			return warningsSeen, fmt.Errorf("%s: %w", node, err)
+		}
+
 		// Collect all field paths that need resolution (avoid modifying map during iteration).
 		type refEntry struct {
 			fieldPathStr string
@@ -445,14 +452,6 @@ func reconcileIDFields(ctx context.Context, adapter *dresources.Adapter, group, 
 			deployedStr, ok2 := deployedVal.(string)
 			if !ok1 || !ok2 {
 				return fmt.Errorf("id field %q: expected string values, got config %T and deployed %T", rule.Field.String(), configVal, deployedVal)
-			}
-
-			// References are extracted by state field name, so one in a renamed field (a secret
-			// scope's name) is never resolved: it stays a literal template here, and the plan
-			// compares that same literal, so there is no config value to reconcile. Other fields
-			// had their references resolved above, and a resolved value may contain "${".
-			if renamed && dynvar.ContainsVariableReference(configStr) {
-				continue
 			}
 
 			// UC identifier names are case-insensitive and UC strips trailing slashes from

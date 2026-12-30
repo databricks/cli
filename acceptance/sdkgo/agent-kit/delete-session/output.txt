@@ -1,0 +1,24 @@
+
+>>> [CLI] agent-kit delete-session "session-stores/support/sessions/chat"
+
+>>> musterr [CLI] agent-kit delete-session "session-stores/support/sessions/chat"
+Error: session-stores/support/sessions/chat does not exist
+
+>>> musterr [CLI] agent-kit delete-session "session-stores/support/sessions/child"
+Error: session-stores/support/sessions/child does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "DELETE",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/agents/session-stores/support/sessions/child"
+}

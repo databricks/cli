@@ -8,9 +8,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === A saved plan that recreates an agent edited before planning is refused
 
->>> update_file.py databricks.yml #PIN_ID# 
+>>> update_file.py databricks.yml '#PIN_ID#' ''
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 Warning: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
   in databricks.yml:13:7
@@ -40,7 +40,7 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 
->>> [CLI] genie-agents get-genie-agent agents/[AGENT_ID]
+>>> [CLI] genie-agents get-genie-agent "agents/[AGENT_ID]" | sample_question
 "What was the average fare amount last month?"
 
 === Accept the edit with --force: the agent is recreated under the pinned id
@@ -55,16 +55,16 @@ Recreated genie_agents.agent
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
->>> [CLI] genie-agents get-genie-agent agents/[FIRST_PINNED_ID]
+>>> [CLI] genie-agents get-genie-agent "agents/[FIRST_PINNED_ID]" | sample_question
 "What was the average trip distance last month?"
 
 === A saved plan that recreates an agent edited after planning deletes the edit without --force
 
->>> update_file.py databricks.yml [FIRST_PINNED_ID] [SECOND_PINNED_ID]
+>>> update_file.py databricks.yml "[FIRST_PINNED_ID]" "[SECOND_PINNED_ID]"
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> [CLI] genie-agents get-genie-agent agents/[FIRST_PINNED_ID]
+>>> [CLI] genie-agents get-genie-agent "agents/[FIRST_PINNED_ID]" | sample_question
 "What was the average fare amount last month?"
 
 >>> [CLI] bundle deploy --plan plan.json --auto-approve
@@ -77,7 +77,7 @@ Recreated genie_agents.agent
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
->>> [CLI] genie-agents get-genie-agent agents/[SECOND_PINNED_ID]
+>>> [CLI] genie-agents get-genie-agent "agents/[SECOND_PINNED_ID]" | sample_question
 "What was the average trip distance last month?"
 
 >>> [CLI] bundle plan

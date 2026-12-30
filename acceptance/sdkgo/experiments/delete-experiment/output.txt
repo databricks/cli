@@ -1,13 +1,14 @@
 
->>> [CLI] experiments delete-experiment [ID]
+>>> [CLI] experiments delete-experiment "[ID]"
 
->>> [CLI] experiments list-experiments --view-type DELETED_ONLY
+>>> [CLI] experiments list-experiments --view-type DELETED_ONLY |
+    experiment_fields
 {
   "experiment_id": "[ID]",
   "lifecycle_stage": "deleted"
 }
 
->>> [CLI] experiments get-run [HEX_ID]
+>>> [CLI] experiments get-run "[HEX_ID]" | run_stage
 json.run.info.lifecycle_stage = "deleted";
 
 === Recorded requests

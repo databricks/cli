@@ -38,39 +38,39 @@ fs_basic() {
 
   title "ls and cat on empty directories"
   trace streams $CLI fs ls $root/x/y/z -o json
-  musterr trace $CLI fs cat $root/a
+  trace musterr $CLI fs cat $root/a
 
   title "cat"
   $CLI fs cp hello.txt $root/a/hello.txt >> LOG.cp
   $CLI fs cp bye.txt $root/bye.txt >> LOG.cp
   trace streams $CLI fs cat $root/a/hello.txt
   cmp "$STREAMS_STDOUT" hello.txt && echo "fs cat stdout is byte-identical to hello.txt"
-  musterr trace $CLI fs cat $root/non-existent-file
+  trace musterr $CLI fs cat $root/non-existent-file
 
   title "ls"
   trace $CLI fs ls $root/a
   trace $CLI fs ls $root -o json | ls_fields
   trace $CLI fs ls $root -o json --absolute | ls_fields
   trace $CLI fs ls $root -o json | ls_file_times
-  musterr trace $CLI fs ls $root/a/hello.txt -o json
-  musterr trace $CLI fs ls $root/nonexistent -o json
+  trace musterr $CLI fs ls $root/a/hello.txt -o json
+  trace musterr $CLI fs ls $root/nonexistent -o json
 
   title "mkdir over a file"
-  musterr trace $CLI fs mkdir $root/bye.txt
+  trace musterr $CLI fs mkdir $root/bye.txt
 
   title "completion offers directories only"
   trace streams $CLI __complete fs ls $root/
 
   title "rm"
   trace $CLI fs rm $root/bye.txt
-  musterr trace $CLI fs cat $root/bye.txt
+  trace musterr $CLI fs cat $root/bye.txt
   trace $CLI fs mkdir $root/empty
   trace $CLI fs rm $root/empty
   trace $CLI fs ls $root -o json | ls_fields
-  musterr trace $CLI fs rm $root/a
+  trace musterr $CLI fs rm $root/a
   trace $CLI fs ls $root/a
-  musterr trace $CLI fs rm $root/does-not-exist
+  trace musterr $CLI fs rm $root/does-not-exist
   trace $CLI fs rm $root/a --recursive
-  musterr trace $CLI fs ls $root/a
+  trace musterr $CLI fs ls $root/a
   trace $CLI fs ls $root
 }

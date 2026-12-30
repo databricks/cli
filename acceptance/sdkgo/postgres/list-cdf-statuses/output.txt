@@ -1,5 +1,5 @@
 
->>> [CLI] postgres list-cdf-statuses projects/proj-1/branches/production/databases/appdb/cdf-configs/events --page-size 1
+>>> [CLI] postgres list-cdf-statuses "projects/proj-1/branches/production/databases/appdb/cdf-configs/events" --page-size 1
 [
   {
     "create_time": "[TIMESTAMP]",

@@ -3,7 +3,7 @@
 
 === only the other listing is left
 
->>> [CLI] provider-listings list
+>>> [CLI] provider-listings list | marketplace_ids
 ["[UUID][1]"]
 
 === a listing that's already deleted

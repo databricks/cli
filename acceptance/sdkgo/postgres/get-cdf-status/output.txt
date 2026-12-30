@@ -1,5 +1,5 @@
 
->>> [CLI] postgres get-cdf-status projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/orders
+>>> [CLI] postgres get-cdf-status "projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/orders"
 {
   "create_time": "[TIMESTAMP]",
   "name": "projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/orders",
@@ -8,7 +8,7 @@
   "uc_table": "main.replica.orders"
 }
 
->>> musterr [CLI] postgres get-cdf-status projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/missing
+>>> musterr [CLI] postgres get-cdf-status "projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/missing"
 Error: CDF status id not found [TraceId: [UUID]]
 
 === Recorded requests

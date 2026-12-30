@@ -1,5 +1,5 @@
 
->>> [CLI] providers create supplier DATABRICKS --comment Orders
+>>> [CLI] providers create supplier DATABRICKS --comment "Orders"
 {
   "authentication_type": "DATABRICKS",
   "cloud": "aws",
@@ -15,8 +15,8 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] providers create partner TOKEN --recipient-profile-str {"shareCredentialsVersion":1,"endpoint":"https://sharing.test",
-  "bearerToken":"example"}
+>>> [CLI] providers create partner TOKEN --recipient-profile-str "{"shareCredentialsVersion":1,"endpoint":"https://sharing.test",
+  "bearerToken":"example"}"
 {
   "authentication_type": "TOKEN",
   "created_at": [UNIX_TIME_MILLIS][1],

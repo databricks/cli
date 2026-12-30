@@ -91,3 +91,7 @@ backend_defaults:
   # The value embeds the pipeline's own id, so no config can match it and it cannot be
   # pinned with values. An explicitly configured data_staging_options still compares as usual.
   - field: ingestion_definition.data_staging_options
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: pipeline_id
+  - field: creator_user_name

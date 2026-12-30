@@ -1,0 +1,8 @@
+Badness = "'pipelines stop KEY --no-wait' ignores --no-wait: after the stop request it still polls the pipeline until it is IDLE and prints 'has been stopped'. --timeout is ignored in the same way (the wait is fixed at 24 hours). Expected: with a KEY the flags work as they do with a PIPELINE_ID (--no-wait returns after the stop request, --timeout bounds the wait), or the command rejects them."
+Cloud = true
+RecordRequests = true
+
+# The cloud test workspaces are enrolled in deployment history; this test is not about it.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
+Ignore = ["databricks.yml"]

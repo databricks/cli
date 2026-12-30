@@ -1,7 +1,7 @@
 
 === with --no-wait, the command starts the operation and gets it once
 
->>> [CLI] feature-engineering create-materialization-set --no-wait --json {"materialized_features": [{"feature_name": "main.myschema.feat_nowait", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "nowait"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}
+>>> [CLI] feature-engineering create-materialization-set --no-wait --json '{"materialized_features": [{"feature_name": "main.myschema.feat_nowait", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "nowait"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}'
 {
   "done": true,
   "metadata": {
@@ -31,7 +31,7 @@
 
 === without --no-wait, the command waits for the operation and prints the set
 
->>> [CLI] feature-engineering create-materialization-set --json {"materialized_features": [{"feature_name": "main.myschema.feat_wait", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "wait"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}
+>>> [CLI] feature-engineering create-materialization-set --json '{"materialized_features": [{"feature_name": "main.myschema.feat_wait", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "wait"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}'
 {
   "materialization_set_id": "[UUID][3]",
   "materialized_features": [

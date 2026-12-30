@@ -107,7 +107,7 @@ func (s *FakeWorkspace) MarketplaceProviderCreate(req Request) Response {
 	if s.marketplaceProviderNameTaken(provider.Name, "") {
 		return apiError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same provider name + account id + cloud combination already exists.")
 	}
-	provider.Id = nextUUID()
+	provider.Id = s.nextUUID()
 	// Create ignores the icons, which only an update sets, and the server fills their paths.
 	provider.IconFileId = ""
 	provider.DarkModeIconFileId = ""
@@ -231,7 +231,7 @@ func (s *FakeWorkspace) MarketplaceFileCreate(req Request) Response {
 	}
 	now := req.nowMilli()
 	file := marketplace.FileInfo{
-		Id:                  nextUUID(),
+		Id:                  s.nextUUID(),
 		DisplayName:         request.DisplayName,
 		FileParent:          &parent,
 		MarketplaceFileType: request.MarketplaceFileType,
@@ -319,7 +319,7 @@ func (s *FakeWorkspace) MarketplaceExchangeCreate(req Request) Response {
 	}
 	now := req.nowMilli()
 	exchange := marketplace.Exchange{
-		Id:        nextUUID(),
+		Id:        s.nextUUID(),
 		Name:      request.Exchange.Name,
 		Comment:   request.Exchange.Comment,
 		CreatedAt: now,
@@ -441,7 +441,7 @@ func (s *FakeWorkspace) MarketplaceExchangeFilterCreate(req Request) Response {
 		return apiError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s with the given account and metastore information.", filter.ExchangeId))
 	}
 	now := req.nowMilli()
-	filter.Id = nextUUID()
+	filter.Id = s.nextUUID()
 	filter.CreatedAt = now
 	filter.CreatedBy = userForToken(req.Token).UserName
 	filter.UpdatedAt = now
@@ -522,7 +522,7 @@ func (s *FakeWorkspace) MarketplaceExchangeListingAdd(req Request) Response {
 		return apiError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s or listing for id %s with the given account and metastore information.", request.ExchangeId, request.ListingId))
 	}
 	link := marketplace.ExchangeListing{
-		Id:         nextUUID(),
+		Id:         s.nextUUID(),
 		ExchangeId: request.ExchangeId,
 		ListingId:  request.ListingId,
 		CreatedAt:  req.nowMilli(),
@@ -581,8 +581,8 @@ func (s *FakeWorkspace) MarketplaceAnalyticsDashboardCreate() Response {
 		return marketplaceInvalid("Provider analytics dashboard already exists")
 	}
 	s.MarketplaceAnalyticsDashboard = &marketplace.ListProviderAnalyticsDashboardResponse{
-		Id:          nextUUID(),
-		DashboardId: nextDashboardID(),
+		Id:          s.nextUUID(),
+		DashboardId: s.nextDashboardID(),
 		Version:     marketplaceAnalyticsDashboardTemplateVersion,
 	}
 	return Response{Body: marketplace.ProviderAnalyticsDashboard{Id: s.MarketplaceAnalyticsDashboard.Id}}

@@ -1,8 +1,10 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -191,7 +193,7 @@ func (s *FakeWorkspace) AppsCreateDeployment(req Request, name string) Response 
 		return Response{StatusCode: 500, Body: fmt.Sprintf("internal error: %s", err)}
 	}
 
-	deployment.DeploymentId = fmt.Sprintf("deploy-%d", nextID())
+	deployment.DeploymentId = fmt.Sprintf("deploy-%d", s.nextID())
 	deployment.Status = &apps.AppDeploymentStatus{
 		State:   apps.AppDeploymentStateSucceeded,
 		Message: "Deployment succeeded",
@@ -204,6 +206,7 @@ func (s *FakeWorkspace) AppsCreateDeployment(req Request, name string) Response 
 		deployment.EnvVars[i] = apps.EnvVar{Name: ev.Name}
 	}
 
+	s.recordAppFindings(name, &deployment)
 	app.ActiveDeployment = &deployment
 	app.DefaultSourceCodePath = deployment.SourceCodePath
 	s.Apps[name] = app
@@ -319,6 +322,16 @@ func (s *FakeWorkspace) AppsGet(name string) Response {
 	defer s.LockUnlock()()
 
 	app, ok := s.Apps[name]
+	// A teardown that rejected a create ends on the second read after it, as on the next create:
+	// one read still finds the app DELETING, and a deploy that waits by reading sees it end.
+	if ok && s.appCreateRejectedWhileDeleting[name] {
+		if s.appReadWhileDeleting[name] {
+			s.deleteApp(name)
+			ok = false
+		} else {
+			s.appReadWhileDeleting[name] = true
+		}
+	}
 	if !ok {
 		return Response{
 			StatusCode: 404,
@@ -405,8 +418,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 				return apiError(http.StatusConflict, "ALREADY_EXISTS",
 					"Failed to create app "+name+". An app with the same name already exists.")
 			}
-			delete(s.Apps, name)
-			delete(s.appCreateRejectedWhileDeleting, name)
+			s.deleteApp(name)
 		}
 		// Some workspaces reject a deployment source on CreateApp, so the fake does too:
 		// the CLI must pass source_code_path and git_source to the Deploy API only.
@@ -447,7 +459,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 			SourceCodePath: "/Workspace/Users/tester@databricks.com/" + name,
 		}
 
-		deployment.DeploymentId = fmt.Sprintf("deploy-%d", nextID())
+		deployment.DeploymentId = fmt.Sprintf("deploy-%d", s.nextID())
 		deployment.Status = &apps.AppDeploymentStatus{
 			State:   apps.AppDeploymentStateSucceeded,
 			Message: "Deployment succeeded",
@@ -465,7 +477,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		app.CreateTime = existing.CreateTime
 		app.Creator = existing.Creator
 	} else {
-		app.CreateTime = time.Unix(0, nowNano()).UTC().Format(time.RFC3339)
+		app.CreateTime = time.Unix(0, s.nowNano()).UTC().Format(time.RFC3339)
 		app.Creator = s.MeUser(req.Token).UserName
 	}
 
@@ -479,8 +491,8 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 
 	// Assign a service principal to the app, mimicking the real platform.
 	if app.ServicePrincipalClientId == "" {
-		app.ServicePrincipalClientId = nextUUID()
-		app.ServicePrincipalId = nextID()
+		app.ServicePrincipalClientId = s.nextUUID()
+		app.ServicePrincipalId = s.nextID()
 		app.ServicePrincipalName = "app-" + name
 	}
 
@@ -518,4 +530,51 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 	return Response{
 		Body: app,
 	}
+}
+
+// deleteApp ends an app's teardown: the app, its permissions and its deployment findings are gone.
+func (s *FakeWorkspace) deleteApp(name string) {
+	delete(s.Apps, name)
+	delete(s.Permissions, "/apps/"+name)
+	prefix := "apps/" + name + "/deployments/"
+	maps.DeleteFunc(s.deploymentFindings,
+		func(parent string, _ []apps.AppDeploymentScanFinding) bool {
+			return strings.HasPrefix(parent, prefix)
+		})
+	delete(s.appCreateRejectedWhileDeleting, name)
+	delete(s.appReadWhileDeleting, name)
+	delete(s.appListedWhileDeleting, name)
+}
+
+// AppsList lists the apps, DELETING ones too. A deleted app is gone about a minute after the
+// delete (AWS, 2026-12); the fake has no clock, so a DELETING app is gone on the list after the
+// first one that found it DELETING. Only a list's first page advances teardowns: one between its
+// pages would shift what the next page holds.
+func (s *FakeWorkspace) AppsList(req Request) Response {
+	defer s.LockUnlock()()
+
+	q := req.URL.Query()
+	if q.Get("page_token") == "" {
+		for _, name := range slices.Sorted(maps.Keys(s.Apps)) {
+			app := s.Apps[name]
+			if app.ComputeStatus == nil || app.ComputeStatus.State != apps.ComputeStateDeleting {
+				continue
+			}
+			if s.appListedWhileDeleting[name] {
+				s.deleteApp(name)
+			} else {
+				s.appListedWhileDeleting[name] = true
+			}
+		}
+	}
+	var items []apps.App
+	for _, name := range slices.Sorted(maps.Keys(s.Apps)) {
+		items = append(items, s.Apps[name])
+	}
+	size, _ := strconv.Atoi(q.Get("page_size"))
+	page, token, invalid := pageFromToken(items, cmp.Or(size, 100), q.Get("page_token"))
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: apps.ListAppsResponse{Apps: page, NextPageToken: token}}
 }

@@ -1,5 +1,5 @@
 
->>> [CLI] postgres get-data-api projects/proj-1/branches/production/databases/appdb/data-api
+>>> [CLI] postgres get-data-api "projects/proj-1/branches/production/databases/appdb/data-api"
 {
   "create_time": "[TIMESTAMP]",
   "name": "projects/proj-1/branches/production/databases/appdb/data-api",
@@ -23,7 +23,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] postgres get-data-api projects/proj-1/branches/production/databases/warehouse/data-api
+>>> musterr [CLI] postgres get-data-api "projects/proj-1/branches/production/databases/warehouse/data-api"
 Error: Data API is not enabled for this database
 
 === Recorded requests

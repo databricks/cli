@@ -45,6 +45,9 @@
 
 === Null destination fields and secret flag
 
+>>> [CLI] notification-destinations get nulls -o json \
+    &> out.nulls.[SDK].txt
+
 === Recorded requests
 
 >>> print_requests.py --get --oneline //notification-destinations

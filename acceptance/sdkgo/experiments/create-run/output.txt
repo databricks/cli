@@ -1,5 +1,6 @@
 
->>> [CLI] experiments create-run --experiment-id [ID] --run-name first run --start-time 1600000000000 --user-id trainer
+>>> [CLI] experiments create-run --experiment-id "[ID]" --run-name "first run" \
+    --start-time 1600000000000 --user-id trainer
 {
   "run": {
     "data": {},

@@ -70,12 +70,12 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
 
 === invalid run id
 
->>> [CLI] air get notanumber
+>>> musterr [CLI] air get notanumber
 Error: invalid JOB_RUN_ID "notanumber": must be a positive integer
 
 === invalid run id (json)
 
->>> [CLI] air get notanumber -o json
+>>> musterr [CLI] air get notanumber -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

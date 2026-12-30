@@ -17,6 +17,14 @@ const testMetastoreName = "deco-uc-prod-isolated-aws-us-east-1"
 // report as drift on redeploy.
 const schemaNameManagedDefaults = "schema_managed_defaults"
 
+// schemaKey is the key a schema is stored under: the schema part of its full name lowercased, as
+// SchemasCreate stores it; the catalog part keeps its case, as the store does. UC resolves a name
+// case-insensitively (volumeKey was checked on AWS; this follows it, unchecked for schemas).
+func schemaKey(fullName string) string {
+	catalogName, name, _ := strings.Cut(fullName, ".")
+	return catalogName + "." + strings.ToLower(name)
+}
+
 func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	defer s.LockUnlock()()
 
@@ -45,7 +53,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	}
 	schema.ForceSendFields = []string{"BrowseOnly"}
 	schema.CatalogType = "MANAGED_CATALOG"
-	schema.CreatedAt = nowMilli()
+	schema.CreatedAt = s.nowMilli()
 	schema.UpdatedAt = schema.CreatedAt
 	schema.CreatedBy = s.CurrentUser().UserName
 	schema.UpdatedBy = s.CurrentUser().UserName
@@ -53,7 +61,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, s.Catalogs[schema.CatalogName])
 	schema.MetastoreId = TestMetastore.MetastoreId
 	schema.Owner = s.CurrentUser().UserName
-	schema.SchemaId = nextUUID()
+	schema.SchemaId = s.nextUUID()
 	if schema.Properties == nil && schema.Name == schemaNameManagedDefaults {
 		// Mirror UC behavior: managed system defaults are populated when the user
 		// doesn't specify any properties. Required to cover backend-default drift.
@@ -161,10 +169,11 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		existing.Name = strings.ToLower(schemaUpdate.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.Name
 		s.moveGrants("schema", existing.CatalogName+"."+oldName, existing.FullName)
+		s.changeMetadata("schema", name, existing.FullName, true)
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 	existing.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(existing, s.Catalogs[existing.CatalogName])
 
@@ -236,7 +245,9 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	}
 	delete(s.Schemas, fullName)
 	delete(s.Grants, grantsKey("schema", fullName))
-	if req.URL.Query().Get("force") == "true" {
+	force := req.URL.Query().Get("force") == "true"
+	s.changeMetadata("schema", fullName, "", force)
+	if force {
 		for key, volume := range s.Volumes {
 			if inUCSchema(volume.CatalogName, volume.SchemaName, schema.CatalogName, schema.Name) {
 				s.removeVolume(key)

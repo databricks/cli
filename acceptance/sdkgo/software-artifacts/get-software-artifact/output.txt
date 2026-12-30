@@ -1,0 +1,21 @@
+
+>>> [CLI] software-artifacts get-software-artifact "software-artifacts/Main.Default.Trainer"
+{
+  "name": "software-artifacts/main.default.trainer",
+  "owner": "builders"
+}
+
+>>> musterr [CLI] software-artifacts get-software-artifact "software-artifacts/Main.Default.Missing"
+Error: Software artifact 'Main.Default.Missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //software-artifacts
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/software-artifacts/Main.Default.Trainer"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/software-artifacts/Main.Default.Missing"
+}

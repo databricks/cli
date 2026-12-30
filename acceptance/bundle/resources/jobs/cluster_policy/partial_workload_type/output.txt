@@ -19,7 +19,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("workload_type"))) | map_values({action, reason, reason_details})'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.workload_type": {
     "action": "skip",

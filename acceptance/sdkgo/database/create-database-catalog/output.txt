@@ -1,0 +1,38 @@
+
+>>> [CLI] database create-database-catalog online orders sales \
+    --create-database-if-not-exists
+{
+  "create_database_if_not_exists": true,
+  "database_instance_name": "orders",
+  "database_name": "sales",
+  "name": "online",
+  "uid": "[UUID]"
+}
+
+=== A duplicate catalog name
+
+>>> musterr [CLI] database create-database-catalog online orders inventory
+Error: Catalog 'online' already exists
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "POST",
+  "path": "/api/2.0/database/catalogs",
+  "body": {
+    "create_database_if_not_exists": true,
+    "database_instance_name": "orders",
+    "database_name": "sales",
+    "name": "online"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/database/catalogs",
+  "body": {
+    "database_instance_name": "orders",
+    "database_name": "inventory",
+    "name": "online"
+  }
+}

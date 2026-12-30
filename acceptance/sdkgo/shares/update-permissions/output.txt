@@ -1,5 +1,5 @@
 
->>> [CLI] shares update-permissions sales --json {"changes":[{"principal":"buyer","add":["SELECT"]}]}
+>>> [CLI] shares update-permissions sales --json "{"changes":[{"principal":"buyer","add":["SELECT"]}]}"
 {
   "privilege_assignments": [
     {
@@ -11,10 +11,10 @@
   ]
 }
 
->>> [CLI] shares update-permissions sales --json {"changes":[{"principal":"buyer","remove":["SELECT"]}]} --omit-permissions-list
+>>> [CLI] shares update-permissions sales --json "{"changes":[{"principal":"buyer","remove":["SELECT"]}]}" --omit-permissions-list
 {}
 
->>> [CLI] shares update-permissions sales --json {"changes":[{"principal":"buyer","add":["SELECT"]}]}
+>>> [CLI] shares update-permissions sales --json "{"changes":[{"principal":"buyer","add":["SELECT"]}]}"
 {
   "privilege_assignments": [
     {
@@ -26,7 +26,8 @@
   ]
 }
 
->>> musterr [CLI] shares update-permissions sales --json {"changes":[{"principal":"missing","add":["SELECT"]}]}
+>>> musterr [CLI] shares update-permissions sales \
+  --json '{"changes":[{"principal":"missing","add":["SELECT"]}]}'
 Error: Recipient 'missing' does not exist.
 
 === Recorded requests

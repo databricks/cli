@@ -1,5 +1,3 @@
-
->>> [CLI] notification-destinations list -o json
 [
   {
     "id": "alerts"

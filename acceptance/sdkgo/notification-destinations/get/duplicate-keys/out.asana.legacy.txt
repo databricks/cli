@@ -1,5 +1,5 @@
 
->>> [CLI] notification-destinations get asana -o json
+>>> "[CLI] notification-destinations get asana -o json" 9>&2
 {
   "config": {
     "asana": {

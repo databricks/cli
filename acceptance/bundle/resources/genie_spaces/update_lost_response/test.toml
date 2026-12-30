@@ -1,0 +1,8 @@
+# Cloud = true is inherited from the parent: the proxy loses the response after the real API applied the write.
+Proxy = true
+Env.DATABRICKS_DEBUG_TRUNCATE_BYTES = "65536"
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+Ignore = ["databricks.yml", "space.geniespace.json"]
+
+# The API compares an etag only with the current export version (2); version 1 takes the read-before-write check.
+EnvMatrix.SPACE_VERSION = ["1", "2"]

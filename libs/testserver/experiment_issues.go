@@ -41,7 +41,7 @@ func createIssue(req Request, issue ml.Issue) Response {
 	}
 	id := req.URL.Query().Get("issue_id")
 	if id == "" {
-		id = "iss-" + nextDashboardID()
+		id = "iss-" + req.Workspace.nextDashboardID()
 	} else {
 		raw, ok := strings.CutPrefix(id, "iss-")
 		_, err := hex.DecodeString(raw)
@@ -175,7 +175,7 @@ func detectIssues(req Request, body ml.DetectIssuesRequest) Response {
 			}
 		}
 	}
-	id := strconv.FormatInt(nextID(), 10)
+	id := strconv.FormatInt(req.Workspace.nextID(), 10)
 	run := ml.IssueDetectionRun{
 		Name:      prefix + id,
 		JobRunId:  id,

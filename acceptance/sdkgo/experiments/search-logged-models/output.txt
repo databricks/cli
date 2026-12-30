@@ -1,5 +1,6 @@
 
->>> [CLI] experiments search-logged-models --json {"experiment_ids":["[ID]"],"max_results":5}
+>>> [CLI] experiments search-logged-models \
+    --json "{\"experiment_ids\":[\"[ID]\"],\"max_results\":5}"
 {
   "models": [
     {

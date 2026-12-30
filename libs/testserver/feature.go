@@ -41,7 +41,7 @@ func (s *FakeWorkspace) FeaturesCreate(req Request) Response {
 	}
 	feature.CatalogName, feature.SchemaName, feature.Name = parts[0], parts[1], parts[2]
 	feature.CreatedBy = s.CurrentUser().UserName
-	feature.CreatedAt = sdktime.New(time.Unix(0, nowNano()).UTC())
+	feature.CreatedAt = sdktime.New(time.Unix(0, s.nowNano()).UTC())
 
 	s.Features[feature.FullName] = feature
 	return Response{

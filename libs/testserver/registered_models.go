@@ -42,7 +42,7 @@ func (s *FakeWorkspace) RegisteredModelsCreate(req Request) Response {
 		SchemaName:      createRequest.SchemaName,
 		StorageLocation: createRequest.StorageLocation,
 		FullName:        fullName,
-		CreatedAt:       nowMilli(),
+		CreatedAt:       s.nowMilli(),
 		CreatedBy:       s.CurrentUser().UserName,
 		UpdatedBy:       s.CurrentUser().UserName,
 		MetastoreId:     TestMetastore.MetastoreId,
@@ -102,11 +102,12 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 		existing.Name = strings.ToLower(updateRequest.NewName)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing = s.moveRegisteredModel(fullName, existing)
 	// The grants API names a model as a function. A rename through new_name or name moves
 	// them, and an update that keeps the name leaves them in place.
 	s.moveGrants("function", fullName, existing.FullName)
+	s.changeModelMetadata(fullName, existing.FullName)
 	return Response{
 		Body: existing,
 	}
@@ -132,6 +133,33 @@ func (s *FakeWorkspace) moveRegisteredModel(oldFullName string, model catalog.Re
 		s.RegisteredModelVersions[modelKey(model.FullName)] = versions
 	}
 	return model
+}
+
+func listRegisteredModels(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	cat, schema := query.Get("catalog_name"), query.Get("schema_name")
+	if (cat == "") != (schema == "") {
+		return invalidParameter("Specify catalog_name and schema_name together.")
+	}
+	page, next, invalid := pageUC(req, s.RegisteredModels,
+		func(m catalog.RegisteredModelInfo) bool {
+			return (cat == "" || inUCSchema(m.CatalogName, m.SchemaName, cat, schema)) &&
+				(!m.BrowseOnly || query.Get("include_browse") == "true")
+		})
+	if invalid != nil {
+		return *invalid
+	}
+	// UC includes aliases only on a get that requests them. List has no such option.
+	for i := range page {
+		page[i].Aliases = nil
+	}
+	return catalog.ListRegisteredModelsResponse{
+		RegisteredModels: page,
+		NextPageToken:    next,
+	}
 }
 
 // RegisteredModelsGet mirrors UC, which lists a model's aliases only when include_aliases is set.
@@ -162,6 +190,7 @@ func (s *FakeWorkspace) RegisteredModelsDelete(fullName string) Response {
 	delete(s.RegisteredModelVersions, modelKey(fullName))
 	// So are its grants, which the grants API names as a function's.
 	delete(s.Grants, grantsKey("function", model.FullName))
+	s.changeModelMetadata(model.FullName, "")
 	return Response{}
 }
 
@@ -188,7 +217,7 @@ func (s *FakeWorkspace) RegisteredModelsCreateVersion(req Request) Response {
 	versions := s.RegisteredModelVersions[modelKey(request.Name)]
 	versions.last++
 	if versions.modelID == "" {
-		versions.modelID = nextUUID()
+		versions.modelID = s.nextUUID()
 	}
 	version := catalog.ModelVersionInfo{
 		CatalogName: model.CatalogName,
@@ -198,9 +227,9 @@ func (s *FakeWorkspace) RegisteredModelsCreateVersion(req Request) Response {
 		Source:      request.Source,
 		// A version stays pending until the MLflow client uploads its files and finalizes it, which no test does.
 		Status:      catalog.ModelVersionInfoStatusPendingRegistration,
-		Id:          nextUUID(),
+		Id:          s.nextUUID(),
 		MetastoreId: TestMetastore.MetastoreId,
-		CreatedAt:   nowMilli(),
+		CreatedAt:   s.nowMilli(),
 		CreatedBy:   s.CurrentUser().UserName,
 		UpdatedBy:   s.CurrentUser().UserName,
 	}
@@ -299,7 +328,7 @@ func (s *FakeWorkspace) ModelVersionsUpdate(req Request, fullName, version strin
 	versions.versions = slices.Clone(versions.versions)
 	updated := &versions.versions[i]
 	updated.Comment = comment
-	updated.UpdatedAt = nowMilli()
+	updated.UpdatedAt = s.nowMilli()
 	updated.UpdatedBy = s.CurrentUser().UserName
 	s.RegisteredModelVersions[modelKey(fullName)] = versions
 	return Response{Body: *updated}
@@ -393,7 +422,7 @@ func (s *FakeWorkspace) RegisteredModelsSetAlias(req Request, fullName, aliasNam
 	alias := catalog.RegisteredModelAlias{
 		AliasName:   aliasName,
 		VersionNum:  request.VersionNum,
-		Id:          nextUUID(),
+		Id:          s.nextUUID(),
 		CatalogName: model.CatalogName,
 		SchemaName:  model.SchemaName,
 		ModelName:   model.Name,

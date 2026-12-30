@@ -1,0 +1,93 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created cluster_policies.my_policy
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+=== A literal ID of the bundle's policy makes the job depend on it, so the deploy updates the policy first
+
+>>> [CLI] bundle plan -o json | jq -c '.plan["resources.jobs.my_job"].depends_on'
+[{"node":"resources.cluster_policies.my_policy","label":"policy_id"}]
+
+=== A literal ID of the bundle's policy names the policy by its key
+
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
+{
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
+    "remote": {
+      "PIP_INDEX_URL": "https://pypi.example.test/simple"
+    }
+  },
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
+    "remote": "13.3.x-snapshot-scala2.12"
+  }
+}
+
+=== One deploy removes the element and the job's value
+
+>>> [CLI] bundle plan
+update cluster_policies.my_policy
+  ~ definition:
+      - "{\"spark_env_vars.PIP_INDEX_URL\":{\"type\":\"fixed\",\"value\":\"https://pypi.example.test/simple\"},\"spark_version\":{\"type\":…"
+      + "{\"spark_version\":{\"type\":…"
+
+update jobs.my_job
+  - job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars:
+      @ {PIP_INDEX_URL: "https://pypi.example.test/simple"}
+
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated cluster_policies.my_policy
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
+false
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Removing the policy from the bundle while the job still names its ID checks the job against the workspace's copy
+
+>>> [CLI] bundle plan
+delete cluster_policies.my_policy
+
+Plan: 0 to add, 0 to change, 1 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"] | {depends_on, spark_version: .changes["job_clusters[job_cluster_key='"'"'job_cluster'"'"'].new_cluster.spark_version"]}'
+{
+  "depends_on": null,
+  "spark_version": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed id=[MY_POLICY_ID]",
+    "remote": "13.3.x-snapshot-scala2.12"
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.my_policy
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 2 deleted

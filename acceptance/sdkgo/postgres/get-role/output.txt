@@ -1,5 +1,5 @@
 
->>> [CLI] postgres get-role projects/proj-1/branches/production/roles/reader
+>>> [CLI] postgres get-role "projects/proj-1/branches/production/roles/reader"
 {
   "create_time": "[TIMESTAMP]",
   "name": "projects/proj-1/branches/production/roles/reader",
@@ -19,7 +19,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] postgres get-role projects/proj-1/branches/production/roles/missing
+>>> musterr [CLI] postgres get-role "projects/proj-1/branches/production/roles/missing"
 Error: role id not found [TraceId: [UUID]]
 
 === Recorded requests

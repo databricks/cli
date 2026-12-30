@@ -1,5 +1,6 @@
 
->>> [CLI] experiments detect-issues experiments/[ID][0] --idempotency-token batch1 --filter-string trace.status = 'ERROR' --sql-warehouse-id abc123
+>>> [CLI] experiments detect-issues "experiments/[ID][0]" --idempotency-token batch1 \
+    --filter-string "trace.status = 'ERROR'" --sql-warehouse-id abc123
 {
   "issue_detection_run": {
     "job_run_id": "[ID][1]",
@@ -9,7 +10,8 @@
   }
 }
 
->>> [CLI] experiments detect-issues experiments/[ID][0] --idempotency-token batch1 --filter-string trace.status = 'ERROR' --sql-warehouse-id abc123
+>>> [CLI] experiments detect-issues "experiments/[ID][0]" --idempotency-token batch1 \
+    --filter-string "trace.status = 'ERROR'" --sql-warehouse-id abc123
 {
   "issue_detection_run": {
     "job_run_id": "[ID][1]",
@@ -19,9 +21,9 @@
   }
 }
 
->>> [CLI] experiments delete-experiment [ID][0]
+>>> [CLI] experiments delete-experiment "[ID][0]"
 
->>> musterr [CLI] experiments detect-issues experiments/[ID][0]
+>>> musterr [CLI] experiments detect-issues "experiments/[ID][0]"
 Error: Experiment [ID][0] not found.
 
 === Recorded requests

@@ -13,9 +13,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-
 
->>> update_file.py databricks.yml volume_type: MANAGED volume_type: EXTERNAL
+>>> update_file.py databricks.yml "volume_type: MANAGED" "volume_type: EXTERNAL"
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | tee .databricks/plan.json | jq .plan | normalize_uc_payload.py created_at updated_at
 {
   "resources.schemas.schema1": {
     "action": "update",
@@ -121,7 +121,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle deploy --auto-approve
+>>> [CLI] bundle deploy $(readplanarg .databricks/plan.json) --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following volumes.

@@ -1,5 +1,6 @@
 
->>> [CLI] vector-search-endpoints update-endpoint-budget-policy search [UUID]
+>>> [CLI] vector-search-endpoints update-endpoint-budget-policy search \
+    [UUID]
 {
   "effective_budget_policy_id": "[UUID]"
 }

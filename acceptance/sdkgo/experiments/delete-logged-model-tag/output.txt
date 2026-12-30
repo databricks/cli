@@ -1,7 +1,7 @@
 
->>> [CLI] experiments delete-logged-model-tag m-[HEX_ID] stage
+>>> [CLI] experiments delete-logged-model-tag "m-[HEX_ID]" stage
 
->>> [CLI] experiments get-logged-model m-[HEX_ID]
+>>> [CLI] experiments get-logged-model "m-[HEX_ID]" | logged_model_tag_fields
 [
   {
     "key": "team",
@@ -9,7 +9,7 @@
   }
 ]
 
->>> musterr [CLI] experiments delete-logged-model-tag m-[HEX_ID] stage
+>>> musterr [CLI] experiments delete-logged-model-tag "m-[HEX_ID]" stage
 Error: Tag stage not found.
 
 === Recorded requests

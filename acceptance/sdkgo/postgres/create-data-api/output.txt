@@ -1,7 +1,7 @@
 
 === with --no-wait, the command starts the operation and gets it once
 
->>> [CLI] postgres create-data-api projects/proj-1/branches/production/databases/db-nowait --json {"spec": {"db_schemas": ["public"]}} --no-wait
+>>> [CLI] postgres create-data-api projects/proj-1/branches/production/databases/db-nowait --json '{"spec": {"db_schemas": ["public"]}}' --no-wait
 {
   "done": true,
   "metadata": {
@@ -33,7 +33,7 @@
 
 === without --no-wait, the command waits for the operation and prints the Data API
 
->>> [CLI] postgres create-data-api projects/proj-1/branches/production/databases/db-wait --json {"spec": {"db_schemas": ["public"]}}
+>>> [CLI] postgres create-data-api projects/proj-1/branches/production/databases/db-wait --json '{"spec": {"db_schemas": ["public"]}}'
 {
   "create_time": "[TIMESTAMP]",
   "name": "projects/proj-1/branches/production/databases/db-wait/data-api",

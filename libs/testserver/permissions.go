@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"uuid"
 
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -90,6 +90,7 @@ func permissionsObjectType(requestObjectType, objectId string) string {
 var permissionLevelsByObjectType = map[string][]iam.PermissionLevel{
 	"cluster":        {"CAN_MANAGE", "CAN_RESTART", "CAN_ATTACH_TO", "CAN_VIEW"},
 	"cluster-policy": {"CAN_USE"},
+	"directory":      {"CAN_READ", "CAN_RUN", "CAN_EDIT", "CAN_MANAGE"},
 	"instance-pool":  {"CAN_MANAGE", "CAN_ATTACH_TO"},
 	"job":            {"CAN_VIEW", "CAN_MANAGE_RUN", "CAN_MANAGE", "IS_OWNER"},
 	"passwords":      {"CAN_USE"},
@@ -465,9 +466,11 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 	return update, nil
 }
 
-// aclResponse converts an ACL entry of a request to the entry that the API returns. Call
-// with s.mu held.
+// aclResponse converts an ACL entry of a request to the entry that the API returns. The
+// permissions API returns service principal grants under service_principal_name.
+// Call with s.mu held.
 func (s *FakeWorkspace) aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
+	acl.UserName, acl.ServicePrincipalName = iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
 	display := acl.UserName
 	if display == "" {
 		display = s.servicePrincipalDisplayName(acl.ServicePrincipalName)
@@ -727,12 +730,7 @@ func (s *FakeWorkspace) creatorOwner(requestObjectType, objectId string) []iam.A
 		return nil
 	}
 
-	// A service principal's user name is its application ID, a UUID.
-	acl := iam.AccessControlRequest{UserName: creator, PermissionLevel: "IS_OWNER"}
-	if _, err := uuid.Parse(creator); err == nil {
-		acl = iam.AccessControlRequest{ServicePrincipalName: creator, PermissionLevel: "IS_OWNER"}
-	}
-	return []iam.AccessControlResponse{s.aclResponse(acl)}
+	return []iam.AccessControlResponse{s.aclResponse(iam.AccessControlRequest{UserName: creator, PermissionLevel: "IS_OWNER"})}
 }
 
 // withInheritedPermissions adds to a PATCH's entry the permissions that its principal

@@ -6,5 +6,5 @@
 #
 # Each key is in its own target: with both in one config the errors are reported in
 # a nondeterministic order.
-musterr trace $CLI bundle validate -t bracket
-musterr trace $CLI bundle validate -t comma
+trace musterr $CLI bundle validate -t bracket
+trace musterr $CLI bundle validate -t comma

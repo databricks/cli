@@ -1,15 +1,15 @@
 
->>> [CLI] experiments delete-runs [ID] 1600000000000
+>>> [CLI] experiments delete-runs "[ID]" 1600000000000
 {
   "runs_deleted": 0
 }
 
->>> [CLI] experiments delete-runs [ID] 4102444800000 --max-runs 1
+>>> [CLI] experiments delete-runs "[ID]" 4102444800000 --max-runs 1
 {
   "runs_deleted": 1
 }
 
->>> [CLI] experiments delete-runs [ID] 4102444800000
+>>> [CLI] experiments delete-runs "[ID]" 4102444800000
 {
   "runs_deleted": 1
 }

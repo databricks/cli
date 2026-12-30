@@ -1,5 +1,6 @@
 
->>> [CLI] vector-search-indexes get-index main.default.docs --ensure-reranker-compatible
+>>> [CLI] vector-search-indexes get-index main.default.docs \
+    --ensure-reranker-compatible
 {
   "creator": "[USERNAME]",
   "direct_access_index_spec": {
@@ -17,8 +18,7 @@
   "name": "main.default.docs",
   "primary_key": "id",
   "status": {
-    "indexed_row_count": 3,
-    "ready": true
+    "indexed_row_count": 3
   }
 }
 

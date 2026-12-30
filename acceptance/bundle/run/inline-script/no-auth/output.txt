@@ -2,7 +2,7 @@
 >>> [CLI] bundle run -- echo hello
 hello
 
->>> [CLI] bundle run -- python3 -c import os; print(os.getcwd())
+>>> [CLI] bundle run -- python3 -c 'import os; print(os.getcwd())'
 [TEST_TMP_DIR]
 
 >>> [CLI] bundle run -- [CLI] current-user me

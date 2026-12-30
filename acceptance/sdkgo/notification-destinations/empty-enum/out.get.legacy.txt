@@ -1,5 +1,3 @@
-
->>> [CLI] notification-destinations get empty -o json
 {
   "config": {
     "service_now": {

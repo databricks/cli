@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/apps/vite"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/spf13/cobra"
 )
@@ -70,6 +71,19 @@ func detectAppNameFromBundle(cmd *cobra.Command) string {
 
 	// Multiple apps - can't auto-detect
 	return ""
+}
+
+// stopVite stops the Vite server and waits for it to exit. Windows has no
+// os.Interrupt for other processes, so there it kills Vite instead.
+func stopVite(ctx context.Context, viteCmd *exec.Cmd, viteErr <-chan error) {
+	if viteCmd.Process == nil {
+		return
+	}
+	if err := viteCmd.Process.Signal(os.Interrupt); err != nil {
+		cmdio.LogString(ctx, fmt.Sprintf("Failed to interrupt Vite: %v", err))
+		_ = viteCmd.Process.Kill()
+	}
+	log.Debugf(ctx, "Vite stopped: %v", <-viteErr)
 }
 
 func startViteDevServer(ctx context.Context, appURL string, port int) (*exec.Cmd, chan error, error) {
@@ -207,26 +221,21 @@ Examples:
 			select {
 			case err := <-viteErr:
 				bridge.Stop()
-				<-done
+				if bridgeErr := <-done; bridgeErr != nil {
+					log.Debugf(ctx, "Bridge stopped: %v", bridgeErr)
+				}
 				return err
 			case err := <-done:
 				cmdio.LogString(ctx, "Bridge stopped")
-				if viteCmd.Process != nil {
-					_ = viteCmd.Process.Signal(os.Interrupt)
-					<-viteErr
-				}
+				stopVite(ctx, viteCmd, viteErr)
 				return err
 			case <-sigChan:
 				cmdio.LogString(ctx, "\n🛑 Shutting down...")
 				bridge.Stop()
-				<-done
-				if viteCmd.Process != nil {
-					if err := viteCmd.Process.Signal(os.Interrupt); err != nil {
-						cmdio.LogString(ctx, fmt.Sprintf("Failed to interrupt Vite: %v", err))
-						_ = viteCmd.Process.Kill()
-					}
-					<-viteErr
+				if err := <-done; err != nil {
+					log.Debugf(ctx, "Bridge stopped: %v", err)
 				}
+				stopVite(ctx, viteCmd, viteErr)
 				return nil
 			}
 		},

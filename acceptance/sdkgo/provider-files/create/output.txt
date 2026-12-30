@@ -1,5 +1,5 @@
 
->>> [CLI] provider-files create --display-name Acme icon --json {"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "[UUID][0]"}, "marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}
+>>> [CLI] provider-files create --display-name "Acme icon" --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'[UUID][0]'"}, "marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}'
 {
   "file_info": {
     "created_at": [UNIX_TIME_MILLIS],
@@ -36,7 +36,7 @@
 
 === A create whose --json leaves out the required file_parent
 
->>> musterr [CLI] provider-files create --display-name Acme icon --json {"marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}
+>>> musterr [CLI] provider-files create --display-name "Acme icon" --json '{"marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}'
 Error:  is not allowed with PROVIDER_ICON in the request
 
 === Its request

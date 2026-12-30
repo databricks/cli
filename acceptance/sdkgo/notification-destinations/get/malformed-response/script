@@ -6,5 +6,5 @@
     trace musterr $CLI notification-destinations list
     trace musterr $CLI notification-destinations create --display-name Alerts
     trace musterr $CLI notification-destinations update bad --display-name Alerts
-} &> out.errors.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.errors.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 trace print_requests.py --get --oneline //notification-destinations

@@ -1,5 +1,6 @@
 
->>> [CLI] experiments update-run --run-id [HEX_ID] --run-name final --status FINISHED --end-time 1600000005000
+>>> [CLI] experiments update-run --run-id "[HEX_ID]" --run-name final \
+    --status FINISHED --end-time 1600000005000
 {
   "run_info": {
     "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/[HEX_ID]/artifacts",

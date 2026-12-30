@@ -1,7 +1,7 @@
 
 === Outside the bundle, another identity creates an app with the name the bundle uses
 
->>> as-test-sp [CLI] apps create app-504-foreign --no-compute --no-wait
+>>> as-test-sp [CLI] apps create "app-504-foreign" --no-compute --no-wait | jq '{name, creator}'
 {
   "name": "app-504-foreign",
   "creator": "[TEST_SP_APPLICATION_ID]"

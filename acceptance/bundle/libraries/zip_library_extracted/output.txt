@@ -1,0 +1,38 @@
+
+>>> ziplist.py dist/mypkg-0.1.0.zip
+mypkg-0.1.0/
+mypkg-0.1.0/setup.py
+
+>>> [CLI] bundle deploy
+Bundle "zip-library-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default
+Uploading dist/mypkg-0.1.0.zip...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/files...
+Created jobs.job
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The job depends on the archive's path in the upload directory
+
+>>> [CLI] jobs get "[JOB_ID]" | jq '.settings.environments[0].spec.dependencies'
+[
+  "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0.zip"
+]
+
+=== No file is at that path: the workspace extracted the archive into the upload directory
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0.zip"
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0.zip) doesn't exist.
+
+>>> list "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal"
+DIRECTORY mypkg-0.1.0
+
+>>> list "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0"
+FILE setup.py
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

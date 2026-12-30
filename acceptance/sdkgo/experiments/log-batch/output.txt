@@ -1,11 +1,11 @@
 
->>> [CLI] experiments log-batch --run-id [HEX_ID] --json {
+>>> [CLI] experiments log-batch --run-id "[HEX_ID]" --json '{
   "metrics":[{"key":"loss","value":0.25,"timestamp":1600000001000,"step":3}],
   "params":[{"key":"epochs","value":"8"}],
   "tags":[{"key":"team","value":"ranking"}]
-}
+}'
 
->>> [CLI] experiments get-run [HEX_ID]
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields
 {
   "metrics": [
     {

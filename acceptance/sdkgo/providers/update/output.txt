@@ -15,7 +15,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] providers update partner --json {"comment":"Updated","owner":"sales"}
+>>> [CLI] providers update partner --json '{"comment":"Updated","owner":"sales"}'
 {
   "authentication_type": "DATABRICKS",
   "cloud": "aws",
@@ -31,7 +31,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> musterr [CLI] providers update supplier --comment Old name
+>>> musterr [CLI] providers update supplier --comment "Old name"
 Error: Provider 'supplier' does not exist.
 
 === Recorded requests

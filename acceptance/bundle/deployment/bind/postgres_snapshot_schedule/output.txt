@@ -1,5 +1,5 @@
 
->>> [CLI] bundle deployment bind schedule1 projects/test-project/branches/main/snapshot-schedule --auto-approve
+>>> [CLI] bundle deployment bind schedule1 "projects/test-project/branches/main/snapshot-schedule" --auto-approve
 Successfully bound postgres_snapshot_schedule with an id 'projects/test-project/branches/main/snapshot-schedule'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -15,7 +15,7 @@ Resources:
       Name: projects/test-project/branches/main/snapshot-schedule
       URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore?w=[WORKSPACE_ID]
 
->>> [CLI] bundle open schedule1
+>>> [CLI] bundle open schedule1 | tee LOG.open
 Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore?w=[WORKSPACE_ID]
 [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore?w=[WORKSPACE_ID]
 

@@ -60,12 +60,12 @@ Dry run: configuration for endpoint "qwen-chat" is valid; nothing was changed.
 
 === an engine with no value is refused, not read as no engine
 
->>> [CLI] air serve -f engine-empty.yaml --dry-run
+>>> musterr [CLI] air serve -f engine-empty.yaml --dry-run
 Error: engine is empty: set engine.command, or remove engine to start the command the version was registered with
 
 === engine.command replaces the registered command
 
->>> [CLI] air serve --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3 --override engine.command=python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name qwen-chat --model-version 3 --override "engine.command=python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080"
 Override: setting engine.command to python -m vllm.entrypoints.openai.api_server --model qwen --max-model-len 16384 --host 0.0.0.0 --port 8080
 Serving version 3 of main.models.qwen on endpoint qwen-chat, started by engine.command in place of the command it was registered with
 Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, started by engine.command, with no other environment variables.
@@ -121,7 +121,7 @@ Endpoint qwen-chat is updating to serve version 3 of main.models.qwen, at [DATAB
 
 === a workspace that leaves the command out of the update is reported
 
->>> [CLI] air serve -f serve.yaml --endpoint-name qwen-registered
+>>> musterr [CLI] air serve -f serve.yaml --endpoint-name qwen-registered
 Serving version 3 of main.models.qwen on endpoint qwen-registered, started by engine.command in place of the command it was registered with
 Warning: updating endpoint qwen-registered replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, started by engine.command, with no other environment variables.
 Error: serving version 3 of main.models.qwen on endpoint qwen-registered failed: endpoint qwen-registered took version 3 of main.models.qwen without engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet, so the endpoint is set to start the command the version was registered with. Run air serve without engine to keep that, or register a version with the command you want and serve it without engine

@@ -10,11 +10,16 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	bundleenv "github.com/databricks/cli/bundle/env"
+
+	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,6 +54,9 @@ type Variant interface {
 	MustCLIWithStdin(stdin string, args ...string) string
 	// RunCLI runs the CLI as MustCLI does and returns its result instead of failing the test.
 	RunCLI(args ...string) (stdout, stderr string, err error)
+	// CLICommand returns the command that runs the -clipath binary as RunCLI does, not started, or
+	// nil for the in-process CLI.
+	CLICommand(args ...string) *exec.Cmd
 	// RunSQLStatements runs SQL statements on the default warehouse, each waiting up to
 	// waitTimeout (as the Statement Execution API takes it, e.g. "45s").
 	RunSQLStatements(statements []string, waitTimeout string)
@@ -69,6 +77,40 @@ type Variant interface {
 	Cleanup(deployed bool)
 	// ReplayTFState replays recorded Terraform requests and state into the workspace.
 	ReplayTFState(requestsFile, tfstateFile string)
+
+	// WithT returns a copy of the variant for the subtest t. It uses the same bundle dir and
+	// workspace, and its failures fail t.
+	WithT(t *testing.T) Variant
+	// WithoutDeadline returns a copy of the variant whose commands the variant's timeout doesn't
+	// cut short, for a cleanup that bounds its own wait, such as a cloud sweep.
+	WithoutDeadline() Variant
+	// ExcludedBy returns the name of the EnvMatrixExclude rule that excludes the subtest named by
+	// the extra pair SUBTEST=<name> in this variant, or "" if none does. A suite skips the subtests
+	// excluded this way. A full TestInvariant run fails for a SUBTEST rule that excluded nothing.
+	ExcludedBy(pairs ...string) string
+	// Cloud reports whether the variant runs against a real workspace.
+	Cloud() bool
+	// RequestFaults returns the request faults of the variant's workspace on the fake server, or
+	// of the proxy in front of the workspace for a suite that runs on cloud through one (see
+	// INVARIANT_CLOUD_SUITES in acceptance/invariant_test.go), or nil.
+	RequestFaults() *testserver.RequestFaults
+	// WorkspaceSnapshot returns the fake server's state of the variant's workspace as JSON (see
+	// testserver.Server.WorkspaceSnapshot), or nil on cloud.
+	WorkspaceSnapshot() []byte
+	// UseNewWorkspace points the commands that follow at a new, empty workspace of the fake
+	// server. On cloud the workspace is shared, so it gives the variant a new unique name instead.
+	UseNewWorkspace()
+	// InProcess reports whether the CLI runs in the test process, with its WAL in memory: no
+	// -clipath or -useversion.
+	InProcess() bool
+	// RecordNewWorkspace points the commands that follow at a new deterministic, recorded
+	// workspace on a new in-memory fake server (testserver.Server.Replay of nothing).
+	RecordNewWorkspace() *testserver.FakeWorkspace
+	// UseReplayedWorkspace points the commands that follow at a new in-memory fake server with the
+	// first k requests of rec replayed (testserver.Server.Replay).
+	UseReplayedWorkspace(rec testserver.Recording, k int)
+	// SetWALStore makes the commands that follow keep their WAL in store.
+	SetWALStore(store dstate.WALStore)
 
 	// CLI293 returns the path to the downloaded CLI v0.293.0 binary.
 	CLI293() (string, error)
@@ -129,7 +171,7 @@ func Lookup(name string) Suite {
 // READPLAN=1 and the suite never called ReadPlan.
 func RunSuite(v Variant, run Suite) error {
 	v.RenderConfig()
-	tracked := &trackedVariant{Variant: v}
+	tracked := &trackedVariant{Variant: v, tracking: &tracking{}}
 	defer func() { v.Cleanup(tracked.deployed) }()
 	run(tracked)
 	if v.ReadPlan() && !tracked.readPlan {
@@ -141,8 +183,22 @@ func RunSuite(v Variant, run Suite) error {
 // trackedVariant records what the suite did that RunSuite checks or cleans up after.
 type trackedVariant struct {
 	Variant
+	*tracking
+}
+
+// tracking is shared by a trackedVariant and the copies WithT makes, so that a deploy or a
+// ReadPlan in a subtest counts for the variant.
+type tracking struct {
 	readPlan bool
 	deployed bool
+}
+
+func (v *trackedVariant) WithT(t *testing.T) Variant {
+	return &trackedVariant{Variant: v.Variant.WithT(t), tracking: v.tracking}
+}
+
+func (v *trackedVariant) WithoutDeadline() Variant {
+	return &trackedVariant{Variant: v.Variant.WithoutDeadline(), tracking: v.tracking}
 }
 
 func (v *trackedVariant) ReadPlan() bool {
@@ -183,10 +239,33 @@ func isDeploy(args []string) bool {
 
 // VerifyNoDrift checks that every action of the JSON plan is "skip", a strict superset of the
 // text plan's "Plan: 0 to add, 0 to change, 0 to delete".
+//
+// A config that caps the deploy's wait (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT) can leave a resource
+// still settling, so the next plan only waits for it: a state-only update that changes nothing
+// (see deployplan.PlanEntry.Settling). That is accepted too.
 func VerifyNoDrift(v Variant) {
 	v.T().Helper()
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
-	verifyNoDriftJSON(v.T(), planJSON)
+	verifyNoDriftJSON(v.T(), planJSON, "detected", capsWait(v))
+}
+
+// VerifyNoDriftAfterReplay is VerifyNoDrift after ReplayTFState, which always accepts a resource
+// still settling. The replay sends Terraform's writes but not the reads Terraform waited with, so
+// the fake still holds a resource it creates in a transitional state there.
+func VerifyNoDriftAfterReplay(v Variant) {
+	v.T().Helper()
+	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
+	verifyNoDriftJSON(v.T(), planJSON, "detected", true)
+}
+
+// capsWait reports whether the variant caps the deploy's waits.
+func capsWait(v Variant) bool {
+	for _, kv := range v.Environ() {
+		if strings.HasPrefix(kv, bundleenv.ResourceMaxWaitVariable+"=") {
+			return true
+		}
+	}
+	return false
 }
 
 // VerifyUpdate checks that the plan updates at least one resource in place and does nothing more
@@ -196,6 +275,38 @@ func VerifyUpdate(v Variant) {
 	v.T().Helper()
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	verifyUpdateJSON(v.T(), planJSON)
+}
+
+// VerifyChange checks that the plan updates or creates at least one resource and deletes, recreates
+// or changes the ID of none: a config edit that plans only skips was ignored, and one that
+// recreates is either in recreate_on_changes by mistake or needs a RECREATE_TO marker instead.
+// where names the edit in the failure.
+func VerifyChange(v Variant, where string) {
+	v.T().Helper()
+	raw := v.MustCLI("bundle", "plan", "-o", "json")
+	p := decodePlan(v.T(), raw)
+	changed := false
+	var unexpected []string
+	for key, entry := range p.Plan {
+		switch {
+		case entry.Action == "skip":
+		case entry.Action == "delete" || entry.Action == "recreate" || entry.ChangesID:
+			unexpected = append(unexpected, fmt.Sprintf("Unexpected action=%q changes_id=%v for %s", entry.Action, entry.ChangesID, key))
+		default:
+			changed = true
+		}
+	}
+	if !changed {
+		unexpected = append(unexpected, "Expected a change, the plan has only skips")
+	}
+	slices.Sort(unexpected)
+	require.Emptyf(v.T(), unexpected, "plan %s:\n%s\nplan:\n%s", where, strings.Join(unexpected, "\n"), raw)
+}
+
+// VerifyNoDriftAfter is VerifyNoDrift with where, the step before it, in the failure.
+func VerifyNoDriftAfter(v Variant, where string) {
+	v.T().Helper()
+	verifyNoDriftJSON(v.T(), v.MustCLI("bundle", "plan", "-o", "json"), "after "+where, capsWait(v))
 }
 
 func WritePlanFile(v Variant, filename string) string {
@@ -217,10 +328,27 @@ func AssertNoPanicOrInternalError(t *testing.T, output string, err error) {
 }
 
 type planFile struct {
-	Plan map[string]struct {
-		Action    string `json:"action"`
-		ChangesID bool   `json:"changes_id"`
-	} `json:"plan"`
+	Plan map[string]planFileEntry `json:"plan"`
+}
+
+type planFileEntry struct {
+	Action    string `json:"action"`
+	ChangesID bool   `json:"changes_id"`
+	StateOnly bool   `json:"state_only"`
+	Settling  bool   `json:"settling"`
+	Changes   map[string]struct {
+		Action string `json:"action"`
+	} `json:"changes"`
+}
+
+// hasChange reports whether any change of the entry applies.
+func (e planFileEntry) hasChange() bool {
+	for _, ch := range e.Changes {
+		if ch.Action != "skip" {
+			return true
+		}
+	}
+	return false
 }
 
 // decodePlan decodes raw and requires its plan, as the bash verifiers' data["plan"] does.
@@ -232,17 +360,20 @@ func decodePlan(t *testing.T, raw string) planFile {
 	return p
 }
 
-func verifyNoDriftJSON(t *testing.T, raw string) {
+// verifyNoDriftJSON fails unless the plan skips every resource. With allowSettling, a resource
+// still settling, which the plan only waits for, also passes.
+func verifyNoDriftJSON(t *testing.T, raw, where string, allowSettling bool) {
 	t.Helper()
 	p := decodePlan(t, raw)
 	var changes []string
 	for key, entry := range p.Plan {
-		if entry.Action != "skip" {
+		onlyWaits := entry.Action == "update" && entry.StateOnly && entry.Settling && !entry.hasChange()
+		if entry.Action != "skip" && (!allowSettling || !onlyWaits) {
 			changes = append(changes, fmt.Sprintf("Unexpected action=%q for %s", entry.Action, key))
 		}
 	}
 	slices.Sort(changes)
-	require.Emptyf(t, changes, "drift detected:\n%s\nplan:\n%s", strings.Join(changes, "\n"), raw)
+	require.Emptyf(t, changes, "drift %s:\n%s\nplan:\n%s", where, strings.Join(changes, "\n"), raw)
 }
 
 func verifyUpdateJSON(t *testing.T, raw string) {
@@ -266,4 +397,23 @@ func verifyUpdateJSON(t *testing.T, raw string) {
 	}
 	slices.Sort(unexpected)
 	require.Emptyf(t, unexpected, "update check failed:\n%s\nplan:\n%s", strings.Join(unexpected, "\n"), raw)
+}
+
+// StripCanRemoveFields drops the lines tagged "# CAN_REMOVE" from databricks.yml (see no_drift).
+func StripCanRemoveFields(v Variant) {
+	configPath := filepath.Join(v.TmpDir(), "databricks.yml")
+	rawConfig, err := os.ReadFile(configPath)
+	require.NoError(v.T(), err)
+	require.NoError(v.T(), os.WriteFile(configPath, []byte(stripCanRemoveLines(string(rawConfig))), 0o600))
+}
+
+func stripCanRemoveLines(s string) string {
+	var out strings.Builder
+	for line := range strings.SplitAfterSeq(s, "\n") {
+		if strings.Contains(line, "# CAN_REMOVE") {
+			continue
+		}
+		out.WriteString(line)
+	}
+	return out.String()
 }

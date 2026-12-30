@@ -9,11 +9,11 @@
   "state": "AVAILABLE"
 }
 
->>> [CLI] feature-store create-online-store --json {
+>>> [CLI] feature-store create-online-store --json '{
   "name": "reports",
   "capacity": "CU_4",
   "usage_policy_id": "[UUID]"
-}
+}'
 {
   "capacity": "CU_4",
   "creation_time": "[TIMESTAMP]",

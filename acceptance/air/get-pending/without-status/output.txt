@@ -1,7 +1,7 @@
 
 === Text fallback
 
->>> [CLI] air get 123
+>>> [CLI] air get 123 | contains.py "Waiting for the latest workload status..."
 Warn: air get: could not download training config /Workspace/Users/user@example.com/.air/cli_launch/my-exp/my-exp_abc/training_config.yaml: Path (/Workspace/Users/user@example.com/.air/cli_launch/my-exp/my-exp_abc/training_config.yaml) doesn't exist.
 
 ╭─ Metadata ─────────────────────────────────────────────────────╮
@@ -24,7 +24,7 @@ Run URL:    [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
 
 === JSON contract
 
->>> [CLI] air get 123 -o json
+>>> [CLI] air get 123 -o json | contains.py '"status": "PENDING"' '!status_message'
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

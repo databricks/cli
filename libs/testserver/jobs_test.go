@@ -492,3 +492,24 @@ func TestJobsExportRun_ExportsASubmittedNotebookRun(t *testing.T) {
 
 	assert.Equal(t, []jobs.ViewItem{{Name: "nb", Type: jobs.ViewTypeNotebook}}, exportRunViews(t, workspace, taskRunID))
 }
+
+func TestJobsListRuns_FiltersByJobAndActive(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	running := createJob(t, workspace)
+	other := createJob(t, workspace)
+	runID := runNow(t, workspace, jobs.RunNow{JobId: running}).Body.(jobs.RunNowResponse).RunId
+
+	listRuns := func(query string) []jobs.Run {
+		t.Helper()
+		request := Request{URL: &url.URL{RawQuery: query}}
+		return workspace.JobsListRuns(request).Body.(map[string]any)["runs"].([]jobs.Run)
+	}
+
+	assert.Len(t, listRuns("job_id="+strconv.FormatInt(running, 10)+"&active_only=true"), 1)
+	assert.Empty(t, listRuns("job_id="+strconv.FormatInt(other, 10)+"&active_only=true"))
+
+	// The first poll reports RUNNING and completes the run.
+	getRun(t, workspace, runID)
+	assert.Empty(t, listRuns("job_id="+strconv.FormatInt(running, 10)+"&active_only=true"))
+	assert.Len(t, listRuns("job_id="+strconv.FormatInt(running, 10)), 1)
+}

@@ -24,10 +24,10 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] recipients update partner --json {
+>>> [CLI] recipients update partner --json '{
   "comment": "Regional sales",
   "ip_access_list": {"allowed_ip_addresses": ["192.0.2.0/24"]}
-}
+}'
 {
   "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
   "authentication_type": "TOKEN",
@@ -57,7 +57,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> musterr [CLI] recipients update buyer --comment Old name
+>>> musterr [CLI] recipients update buyer --comment "Old name"
 Error: Recipient 'buyer' does not exist.
 
 === Recorded requests

@@ -14,11 +14,11 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Move the volume to schema2 and rename schema1 in the same change
 
->>> update_file.py databricks.yml schema_name: ${resources.schemas.schema1.name} schema_name: ${resources.schemas.schema2.name}
+>>> update_file.py databricks.yml 'schema_name: ${resources.schemas.schema1.name}' 'schema_name: ${resources.schemas.schema2.name}'
 
->>> update_file.py databricks.yml name: myschema1 name: myschema1_renamed
+>>> update_file.py databricks.yml "name: myschema1" "name: myschema1_renamed"
 
->>> update_file.py databricks.yml comment: before comment: after
+>>> update_file.py databricks.yml "comment: before" "comment: after"
 
 === Selecting the volume also renames schema1, which it moves away from
 

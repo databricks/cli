@@ -1,5 +1,3 @@
-
->>> print_requests.py //marketplace-provider
 {
   "method": "POST",
   "path": "/api/2.0/marketplace-provider/listing",

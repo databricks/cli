@@ -9,8 +9,8 @@ trace print_requests.py //jobs | jq -r 'select(.body.name == "my_job") | .body.d
 
 title "set map field"
 trace $CLI bundle validate -t set_map
-musterr trace $CLI bundle deploy -t set_map
+trace musterr $CLI bundle deploy -t set_map
 
 title "unknown field"
-musterr trace $CLI bundle validate -t unknown_field
-musterr trace $CLI bundle deploy -t unknown_field
+trace musterr $CLI bundle validate -t unknown_field
+trace musterr $CLI bundle deploy -t unknown_field

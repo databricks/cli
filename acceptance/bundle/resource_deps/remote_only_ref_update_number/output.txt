@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Updating other leaves created_time the same
 
->>> plan_filter.py resources.jobs.number_ref
+>>> plan_filter.py resources.jobs.number_ref < plan.json
 {
   "depends_on": [
     {
@@ -19,35 +19,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
       "label": "${resources.jobs.other.created_time}"
     }
   ],
-  "action": "update",
-  "new_state": {
-    "value": {
-      "deployment": {
-        "kind": "BUNDLE",
-        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/state/metadata.json"
-      },
-      "edit_mode": "UI_LOCKED",
-      "format": "MULTI_TASK",
-      "max_concurrent_runs": 1,
-      "name": "number-ref",
-      "queue": {
-        "enabled": true
-      }
-    },
-    "vars": {
-      "timeout_seconds": "${resources.jobs.other.created_time}"
-    }
-  },
+  "action": "skip",
   "changes": {
     "email_notifications": {
       "action": "skip",
       "reason": "empty",
       "remote": {}
-    },
-    "timeout_seconds": {
-      "action": "update",
-      "old": [UNIX_TIME_MILLIS],
-      "remote": [UNIX_TIME_MILLIS]
     },
     "webhook_notifications": {
       "action": "skip",
@@ -57,12 +34,11 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
-Skipped jobs.number_ref: its references resolved to the deployed values, so the planned update is not needed
 Updated jobs.other
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --sort //jobs/reset
+>>> print_requests.py --sort //jobs/reset | jq -c '.body.new_settings | {name, timeout_seconds}'
 {"name":"other-job","timeout_seconds":null}
 
 >>> [CLI] bundle destroy --auto-approve

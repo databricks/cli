@@ -48,6 +48,10 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 		}
 		// For updates, preserve fields that cannot be changed after creation
 		info.AssetsDir = existing.AssetsDir
+		// pause_status is read-only, so an update keeps the one the monitor has.
+		if info.Schedule != nil && info.Schedule.PauseStatus == "" && existing.Schedule != nil {
+			info.Schedule.PauseStatus = existing.Schedule.PauseStatus
+		}
 	}
 
 	// A new monitor is pending for its first qualityMonitorPendingReads reads (QualityMonitorGet), so
@@ -64,6 +68,11 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 		info.TableName = tableName
 	}
 
+	// The backend sets the read-only pause_status of a schedule and returns it on every read.
+	if info.Schedule != nil && info.Schedule.PauseStatus == "" {
+		info.Schedule.PauseStatus = catalog.MonitorCronSchedulePauseStatusUnpaused
+	}
+
 	if info.DriftMetricsTableName == "" {
 		info.DriftMetricsTableName = tableName + "_drift_metrics"
 	}
@@ -73,7 +82,7 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 	}
 
 	if info.DashboardId == "" {
-		info.DashboardId = nextDashboardID()
+		info.DashboardId = s.nextDashboardID()
 	}
 
 	s.Monitors[tableName] = info

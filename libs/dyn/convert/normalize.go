@@ -319,9 +319,14 @@ func (n normalizeOptions) normalizeSlice(typ reflect.Type, src dyn.Value, seen [
 	switch src.Kind() {
 	case dyn.KindSequence:
 		out := make([]dyn.Value, 0, len(src.MustSequence()))
-		for _, v := range src.MustSequence() {
+		for i, v := range src.MustSequence() {
 			// Normalize the value according to the slice element type.
-			v, err := n.normalizeType(typ.Elem(), v, seen, path.Append(dyn.Index(len(out))))
+			// The path names the element's index in src, not in out, so a diagnostic still
+			// points at the right element after earlier ones were dropped in this call.
+			// Elements dropped by an earlier Normalize of the same value (bundle config is
+			// normalized at load and again after variable resolution) are not in src, so
+			// such a path is off by their count; the diagnostic's location stays right.
+			v, err := n.normalizeType(typ.Elem(), v, seen, path.Append(dyn.Index(i)))
 			if err != nil {
 				diags = diags.Extend(err)
 				// Skip the element if it cannot be normalized.
@@ -500,10 +505,10 @@ func (n normalizeOptions) normalizeFloat(typ reflect.Type, src dyn.Value, path d
 func (n normalizeOptions) normalizeInterface(_ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	// Deal with every [dyn.Kind] here to ensure completeness.
 	switch src.Kind() {
-	case dyn.KindMap:
-		// Fall through
-	case dyn.KindSequence:
-		// Fall through
+	case dyn.KindMap, dyn.KindSequence:
+		// A [time.Time] nested in a map or sequence cannot be converted back to the
+		// dynamic configuration either, so its value is normalized the same way.
+		return stringifyTimes(src), nil
 	case dyn.KindString:
 		// Fall through
 	case dyn.KindBool:
@@ -519,7 +524,7 @@ func (n normalizeOptions) normalizeInterface(_ reflect.Type, src dyn.Value, path
 		// a [time.Time] struct from any other struct.
 		//
 		// Therefore, we normalize the time value to a string.
-		return dyn.NewValue(src.MustTime().String(), src.Locations()), nil
+		return stringifyTimes(src), nil
 	case dyn.KindNil:
 		// Fall through
 	default:
@@ -527,4 +532,15 @@ func (n normalizeOptions) normalizeInterface(_ reflect.Type, src dyn.Value, path
 	}
 
 	return src, nil
+}
+
+// stringifyTimes replaces every time value in v, v included, with its original string.
+func stringifyTimes(v dyn.Value) dyn.Value {
+	out, _ := dyn.Walk(v, func(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
+		if v.Kind() == dyn.KindTime {
+			return dyn.NewValue(v.MustTime().String(), v.Locations()), nil
+		}
+		return v, nil
+	})
+	return out
 }

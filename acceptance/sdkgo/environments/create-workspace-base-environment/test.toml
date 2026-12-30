@@ -1,14 +1,1 @@
-# The test server models no workspace base environment.
-[[Server]]
-Pattern = "POST /api/environments/v1/workspace-base-environments"
-Response.Body = '{"name": "operations/op-1", "done": false}'
-
-[[Server]]
-Pattern = "GET /api/environments/v1/operations/op-1"
-Response.Body = '''
-{
-  "name": "operations/op-1",
-  "done": true,
-  "response": {"name": "workspace-base-environments/env-1", "display_name": "Team env"}
-}
-'''
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]

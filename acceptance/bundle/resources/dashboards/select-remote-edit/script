@@ -18,19 +18,20 @@ $CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{"pages":[{"name":"
 retry --until "Edited in the UI" $CLI lakeview get "$DASHBOARD_ID" >> LOG.remote-update
 trace update_file.py databricks.yml "job-" "renamed-job-"
 
-# Undefined: whether a remote edit of a resource that --select leaves out should stop the deployment.
-# The check before planning reads every dashboard in the configuration, selected or not. A saved plan
-# is checked only for the entries it holds, so the two routes below disagree.
-title "Deploying only the job is refused because of the dashboard"
-trace musterr $CLI bundle deploy --select jobs.my_job
+# A deploy with --select leaves the dashboard as it is, so its remote edit does not stop it, with or
+# without a saved plan.
+title "Deploying only the job goes through and leaves the dashboard alone"
+trace $CLI bundle deploy --select jobs.my_job
+trace $CLI lakeview get "$DASHBOARD_ID" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
 
-title "The same selection through a saved plan is deployed without --force"
+title "The same selection through a saved plan"
+trace update_file.py databricks.yml "renamed-job-" "planned-job-"
 trace $CLI bundle plan --select jobs.my_job -o json > plan.json
 trace $CLI bundle deploy --plan plan.json
 trace $CLI lakeview get "$DASHBOARD_ID" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
 
-title "With --force a fresh selected deploy goes through and the dashboard is left alone"
-trace update_file.py databricks.yml "renamed-job-" "again-renamed-job-"
+title "--force applies only to the selection: the dashboard is still left alone"
+trace update_file.py databricks.yml "planned-job-" "again-renamed-job-"
 trace $CLI bundle deploy --select jobs.my_job --force
 trace $CLI lakeview get "$DASHBOARD_ID" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
 trace $CLI bundle plan -q

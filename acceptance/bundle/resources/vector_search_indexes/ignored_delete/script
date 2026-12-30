@@ -4,17 +4,29 @@ title "Manage an index with a deletion wait"
 trace $CLI bundle deploy
 index_name=$(read_id.py my_index)
 
-title "A denied delete removes state without polling the surviving index"
-envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
-trace fault.py "DELETE /api/2.0/vector-search/indexes/*" 403 0 1 PERMISSION_DENIED
-rm -f "$OUT_REQUESTS"
-deploy_args=(--auto-approve)
-if [ "$QUIET" != "normal" ]; then
-    deploy_args+=("-$QUIET")
-fi
-trace $CLI bundle deploy "${deploy_args[@]}" &> "out.deploy.$QUIET.txt"
-trace print_requests.py --get //vector-search/indexes
-trace print_state.py | gron.py | grep __id__
-trace $CLI vector-search-indexes get-index "$index_name" | index_fields
+# The deploy above waits for the endpoint and the index to be ready, most of the test's time, so it
+# runs once: each quiet level after the first binds the index that the denied delete left behind.
+for QUIET in normal q qq; do
+    if [ "$QUIET" != "normal" ]; then
+        title "Bind the surviving index again for -$QUIET"
+        # Render the template again to bring back the index lines that grep -v drops below: restoring them in
+        # place on each pass would need a second copy of the block.
+        envsubst < databricks.yml.tmpl > databricks.yml
+        trace $CLI bundle deployment bind my_index "$index_name" --auto-approve
+    fi
+
+    title "A denied delete removes state without polling the surviving index"
+    grep -v REMOVE_INDEX databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+    trace fault.py "DELETE /api/2.0/vector-search/indexes/*" 403 0 1 PERMISSION_DENIED
+    rm -f "$OUT_REQUESTS"
+    deploy_args=(--auto-approve)
+    if [ "$QUIET" != "normal" ]; then
+        deploy_args+=("-$QUIET")
+    fi
+    trace $CLI bundle deploy "${deploy_args[@]}" &> "out.deploy.$QUIET.txt" 9>&2
+    trace print_requests.py --get //vector-search/indexes
+    trace print_state.py | gron.py | grep __id__
+    trace $CLI vector-search-indexes get-index "$index_name" | index_fields
+done
 
 rm -f "$OUT_REQUESTS"

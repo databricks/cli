@@ -1,5 +1,5 @@
 
->>> [CLI] consumer-installations create [UUID][0] --catalog-name nyc_taxi --share-name nyc_taxi_trips --recipient-type DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS --json {"accepted_consumer_terms": {"version": "1"}}
+>>> [CLI] consumer-installations create [UUID][0] --catalog-name nyc_taxi --share-name nyc_taxi_trips --recipient-type DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS --json '{"accepted_consumer_terms": {"version": "1"}}'
 {
   "installation": {
     "catalog_name": "nyc_taxi",

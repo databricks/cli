@@ -1,5 +1,5 @@
 
->>> [CLI] apps create my-app --no-compute --no-wait
+>>> [CLI] apps create my-app --no-compute --no-wait | tee app.json.tmp
 {
   "app_status": {
     "message": "App status is unavailable.",

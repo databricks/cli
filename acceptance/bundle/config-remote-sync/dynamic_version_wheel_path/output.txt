@@ -1,0 +1,47 @@
+
+=== Change only max_concurrent_runs in the UI
+
+=== Sync as the UI does: the library, which nobody edited, is reported as replaced
+Building my_pkg...
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.jobs.my_job": {
+      "max_concurrent_runs": "replace",
+      "tasks[task_key='main'].libraries[0].whl": "replace"
+    }
+  }
+}
+
+=== The saved file has the wheel uploaded by the last deploy in place of ./dist/*.whl
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -10,5 +10,5 @@
+   jobs:
+     my_job:
+-      max_concurrent_runs: 1
++      max_concurrent_runs: 5
+       tasks:
+         - task_key: main
+@@ -20,5 +20,5 @@
+             num_workers: 1
+           libraries:
+-            - whl: ./dist/*.whl
++            - whl: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/my_pkg-0.1+[UNIX_TIME_NANOS]-py3-none-any.whl
+
+ targets:
+
+=== The next deploy uploads a new wheel and deletes that one, so the job's library is gone
+
+>>> musterr [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/my_pkg-0.1+[UNIX_TIME_NANOS]-py3-none-any.whl" 2> LOG.get_status
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

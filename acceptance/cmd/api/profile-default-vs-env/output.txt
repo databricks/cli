@@ -1,7 +1,7 @@
 
 === api without --profile uses env auth, ignoring default_profile (#5616)
 
->>> [CLI] api get /api/2.0/clusters/list
+>>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/clusters/list
 {}
 
 >>> print_requests.py --get //api/2.0/clusters/list

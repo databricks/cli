@@ -1,6 +1,7 @@
 
->>> musterr [CLI] external-lineage list-external-lineage-relationships --page-size 1 --json {"object_info":{"table":{"name":"main.sales.orders"}},
-           "lineage_direction":"UPSTREAM"}
+>>> musterr [CLI] external-lineage list-external-lineage-relationships --page-size 1 \
+  --json '{"object_info":{"table":{"name":"main.sales.orders"}},
+           "lineage_direction":"UPSTREAM"}'
 Warning: unknown field: object_info
   in (inline):1:3
 
@@ -11,13 +12,17 @@ Error: lineage_direction must be UPSTREAM or DOWNSTREAM.
 
 === Query both directions of the same edge
 
->>> [CLI] api get /api/2.0/lineage-tracking/external-lineage?object_info.table.name=main.sales.orders&lineage_direction=UPSTREAM
+>>> MSYS_NO_PATHCONV=1 [CLI] api get \
+  "/api/2.0/lineage-tracking/external-lineage?object_info.table.name=main.sales.orders&lineage_direction=UPSTREAM" |
+  jq '.external_lineage_relationships[].external_metadata_info | {name, system_type}'
 {
   "name": "orders",
   "system_type": "POSTGRESQL"
 }
 
->>> [CLI] api get /api/2.0/lineage-tracking/external-lineage?object_info.external_metadata.name=orders&lineage_direction=DOWNSTREAM
+>>> MSYS_NO_PATHCONV=1 [CLI] api get \
+  "/api/2.0/lineage-tracking/external-lineage?object_info.external_metadata.name=orders&lineage_direction=DOWNSTREAM" |
+  jq '.external_lineage_relationships[].table_info | {catalog_name, schema_name, name}'
 {
   "catalog_name": "main",
   "schema_name": "sales",

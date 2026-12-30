@@ -1,5 +1,5 @@
 
->>> musterr [CLI] notification-destinations get array
+>>> musterr [CLI] notification-destinations get "array"
 Error: failed to unmarshal response body: json: cannot unmarshal string into Go value of type map[string]jsontext.Value. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
 ```
 GET /api/2.0/notification-destinations/array
@@ -18,7 +18,7 @@ GET /api/2.0/notification-destinations/array
 < }
 ```
 
->>> musterr [CLI] notification-destinations get string
+>>> musterr [CLI] notification-destinations get "string"
 Error: failed to unmarshal response body: json: cannot unmarshal string into Go value of type map[string]jsontext.Value. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
 ```
 GET /api/2.0/notification-destinations/string
@@ -37,7 +37,7 @@ GET /api/2.0/notification-destinations/string
 < }
 ```
 
->>> musterr [CLI] notification-destinations get flag
+>>> musterr [CLI] notification-destinations get "flag"
 Error: failed to unmarshal response body: json: cannot unmarshal string into Go value of type map[string]jsontext.Value. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
 ```
 GET /api/2.0/notification-destinations/flag
@@ -60,7 +60,7 @@ GET /api/2.0/notification-destinations/flag
 < }
 ```
 
->>> musterr [CLI] notification-destinations get top
+>>> musterr [CLI] notification-destinations get "top"
 Error: failed to unmarshal response body: json: cannot unmarshal array into Go value of type map[string]jsontext.Value. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
 ```
 GET /api/2.0/notification-destinations/top
