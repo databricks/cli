@@ -26,11 +26,50 @@ var resourcesIterateSource string
 
 var resourcesIterateTemplate = template.Must(template.New("resources_iterate").Parse(resourcesIterateSource))
 
+// gen names the Go types of the generated code, and imports their packages.
+type gen struct {
+	imports map[string]string
+	aliases map[string]bool
+}
+
+func newGen() *gen {
+	return &gen{
+		imports: map[string]string{},
+		aliases: map[string]bool{"slices": true, "structvar": true, "config": false},
+	}
+}
+
+// typeName returns the Go name of t, importing its package.
+func (g *gen) typeName(t reflect.Type) string {
+	switch t.Kind() {
+	case reflect.Pointer:
+		return "*" + g.typeName(t.Elem())
+	case reflect.Slice:
+		return "[]" + g.typeName(t.Elem())
+	case reflect.Map:
+		return "map[" + g.typeName(t.Key()) + "]" + g.typeName(t.Elem())
+	default:
+	}
+	if t.PkgPath() == "" {
+		return t.String()
+	}
+	alias, ok := g.imports[t.PkgPath()]
+	if !ok {
+		alias = path.Base(t.PkgPath())
+		for i := 2; g.aliases[alias]; i++ {
+			alias = path.Base(t.PkgPath()) + strconv.Itoa(i)
+		}
+		g.aliases[alias] = true
+		g.imports[t.PkgPath()] = alias
+	}
+	return alias + "." + t.Name()
+}
+
 // generateResourcesIterate writes bundle/config/resources_iterate.go: typed iterators
 // over all resources, their permissions and their grants, generated from the fields of
 // config.Resources so that new resource types are covered.
 func generateResourcesIterate(file string) error {
-	g := newGen("")
+	g := newGen()
 	g.aliases["config"] = true
 	rt := reflect.TypeFor[config.Resources]()
 	info := structinfo.StructOf(rt)

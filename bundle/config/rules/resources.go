@@ -584,18 +584,19 @@ func checkLifecycleDependsOn(
 }
 
 // The parent folder of a dashboard or a genie space is in the workspace file system. An unset one
-// is left to the default, below workspace.resource_path, which has the prefix already; a written
-// empty one is the workspace root.
+// is the resource path, which has the prefix already, and is not prefixed again; a written empty
+// one is the workspace root. This is the default of the field too, so that it is one rule.
 func setParentPath(
 	parentPath string, // resources.{dashboards.*.parent_path, genie_spaces.*.parent_path}
 	written bool, // written
+	resourcePath string, // workspace.resource_path
 ) (
 	prefixed string, // resources.{dashboards.*.parent_path, genie_spaces.*.parent_path}
 	present bool,
 ) {
 	switch {
 	case parentPath == "" && !written:
-		return "", false
+		return resourcePath, true
 	case parentPath == "/Workspace" || strings.HasPrefix(parentPath, "/Workspace/"):
 		return parentPath, true
 	}
@@ -859,4 +860,200 @@ func referencedVariableName(refPath *structpath.PathNode) (string, bool) {
 		return refPath.KeyAt(1), true
 	}
 	return "", false
+}
+
+// The defaults of resources: the value a resource takes where its configuration does not set it.
+// A default runs once the resource is added, after the presets. A field the configuration writes,
+// even as a zero, keeps what it writes; a default that returns present sets its zero as written.
+
+// A parent folder that is not set is the resource path, which has the prefix of the bundle already.
+// Dashboards and genie spaces have their default in setParentPath, which normalizes the path.
+func defaultParentPath(
+	resourcePath string, // workspace.resource_path
+	written bool, // written
+) (
+	parentPath string, // resources.{genie_agents.*.parent_path, alerts.*.parent_path}
+	present bool,
+) {
+	if written {
+		return "", false
+	}
+	return resourcePath, true
+}
+
+// Dashboards do not embed their credentials, as written out.
+func defaultDashboardEmbedCredentials() (
+	embedCredentials bool, // resources.dashboards.*.embed_credentials
+	present bool,
+) {
+	return false, true
+}
+
+func defaultVolumeType(
+	written bool, // written
+) (
+	volumeType catalog.VolumeType, // resources.volumes.*.volume_type
+	present bool,
+) {
+	if written {
+		return "", true
+	}
+	return catalog.VolumeTypeManaged, true
+}
+
+// Jobs queue their runs, as the API does since 2.2.
+func defaultJobQueue(
+	written bool, // written
+) (
+	queue *jobs.QueueSettings, // resources.jobs.*.queue
+	present bool,
+) {
+	if written {
+		return nil, false
+	}
+	return &jobs.QueueSettings{Enabled: true}, true
+}
+
+// Notebooks and jobs are clients of a workload type by default, as Terraform sets them, when the
+// configuration writes the clients of the workload type and not the client itself.
+func workloadClient(written, writtenClients bool) (bool, bool) {
+	if written {
+		return false, true
+	}
+	return true, writtenClients
+}
+
+func defaultJobClusterNotebooks(
+	written bool, // written
+	writtenClients bool, // written(resources.jobs.*.job_clusters[*].new_cluster.workload_type.clients)
+) (
+	notebooks bool, // resources.jobs.*.job_clusters[*].new_cluster.workload_type.clients.notebooks
+	present bool,
+) {
+	return workloadClient(written, writtenClients)
+}
+
+func defaultJobClusterJobs(
+	written bool, // written
+	writtenClients bool, // written(resources.jobs.*.job_clusters[*].new_cluster.workload_type.clients)
+) (
+	clientJobs bool, // resources.jobs.*.job_clusters[*].new_cluster.workload_type.clients.jobs
+	present bool,
+) {
+	return workloadClient(written, writtenClients)
+}
+
+func defaultClusterNotebooks(
+	written bool, // written
+	writtenClients bool, // written(resources.clusters.*.workload_type.clients)
+) (
+	notebooks bool, // resources.clusters.*.workload_type.clients.notebooks
+	present bool,
+) {
+	return workloadClient(written, writtenClients)
+}
+
+func defaultClusterJobs(
+	written bool, // written
+	writtenClients bool, // written(resources.clusters.*.workload_type.clients)
+) (
+	clientJobs bool, // resources.clusters.*.workload_type.clients.jobs
+	present bool,
+) {
+	return workloadClient(written, writtenClients)
+}
+
+// Pipelines are ADVANCED in the CURRENT channel, as Terraform sets them.
+func defaultPipelineEdition(
+	written bool, // written
+) (
+	edition string, // resources.pipelines.*.edition
+	present bool,
+) {
+	if written {
+		return "", true
+	}
+	return "ADVANCED", true
+}
+
+func defaultPipelineChannel(
+	written bool, // written
+) (
+	channel string, // resources.pipelines.*.channel
+	present bool,
+) {
+	if written {
+		return "", true
+	}
+	return "CURRENT", true
+}
+
+// SQL warehouses are sized and stopped as Terraform sizes them.
+func defaultAutoStopMins(
+	written bool, // written
+) (
+	autoStopMins int, // resources.sql_warehouses.*.auto_stop_mins
+	present bool,
+) {
+	if written {
+		return 0, true
+	}
+	return 120, true
+}
+
+func defaultEnablePhoton(
+	written bool, // written
+) (
+	enablePhoton bool, // resources.sql_warehouses.*.enable_photon
+	present bool,
+) {
+	if written {
+		return false, true
+	}
+	return true, true
+}
+
+func defaultMaxNumClusters(
+	written bool, // written
+) (
+	maxNumClusters int, // resources.sql_warehouses.*.max_num_clusters
+	present bool,
+) {
+	if written {
+		return 0, true
+	}
+	return 1, true
+}
+
+func defaultSpotInstancePolicy(
+	written bool, // written
+) (
+	spotInstancePolicy sql.SpotInstancePolicy, // resources.sql_warehouses.*.spot_instance_policy
+	present bool,
+) {
+	if written {
+		return "", true
+	}
+	return sql.SpotInstancePolicyCostOptimized, true
+}
+
+// An app has no description unless the configuration writes one, as an empty one.
+func defaultAppDescription() (
+	description string, // resources.apps.*.description
+	present bool,
+) {
+	return "", true
+}
+
+// Clusters terminate after an hour of inactivity, as Terraform does.
+func defaultAutoterminationMinutes(
+	written bool, // written
+) (
+	autoterminationMinutes int, // resources.clusters.*.autotermination_minutes
+	present bool,
+) {
+	if written {
+		return 0, true
+	}
+	return 60, true
 }
