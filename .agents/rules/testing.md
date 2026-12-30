@@ -38,13 +38,15 @@ Assert on plain text. When color is the point, compare against the helper's own 
 
 ## Acceptance tests
 
-Tests live in `acceptance/`, one directory per test, with sources (`script`, `test.toml`, `databricks.yml`, inputs) and generated outputs (`output.txt` and anything starting with `out`). `test.toml` options are documented in `acceptance/internal/config.go` and inherited from parent directories; the effective values are dumped to `out.test.toml`. `script.prepare` files from parent directories are prepended to the script.
+Tests live in `acceptance/`, one directory per test, with sources (`script`, `test.toml`, `databricks.yml`, inputs) and generated outputs (`output.txt` and anything starting with `out`). `test.toml` options are documented in `acceptance/internal/config.go` and inherited from parent directories; the effective values, except `Badness`, are dumped to `out.test.toml`. `script.prepare` files from parent directories are prepended to the script.
 
 - Run one test: `go test ./acceptance -run TestAccept/bundle/<path>/<to>/<folder>`. Append `EnvMatrix` values to select a variant: `-run 'TestAccept/.../DMS=true'` (multiple variables appear in alphabetical order).
 - Useful flags: `-v`, `-tail` (follow output, needs `-v`), `-logrequests` (log HTTP traffic, needs `-v`).
 - Run on cloud: `deco env run -i -n aws-prod-ucws -- <go test command>`.
 
 **RULE: `Cloud = true` adds a cloud run; it never removes the local run.** Every test under `acceptance/` runs locally against the fake server in `libs/testserver`. The `Cloud*` settings (`CloudSlow`, `CloudEnvs`) only narrow the cloud run. What skips a test *locally* is `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found) and `DATABRICKS_TEST_SELECT_CHANGED`. Since `Cloud` is inherited, read `out.test.toml`, not the leaf `test.toml`, for a test's effective settings.
+
+**RULE: Mark output a test knows is wrong with `Badness`.** When the PR description or a script comment calls a golden's output a bug or a known gap, record it in a `Badness` note, so the bug stays visible until it is fixed. Put the note in the test's or a parent directory's `test.toml` (`Badness` is inherited), or in the script as `# Badness: ...` or `title "Badness: ..."`. Together the notes name every wrong line in the golden, not only the first, and say what the right output would be.
 
 **RULE: Cover a behavior in one test directory with `Cloud = true`; never split it across two directories such as `foo` and `foo_cloud`.** Both runs must print the same output. Take values that differ per environment, such as fixtures the test environments provision, from environment variables whose local default matches what the local test server returns (the `libs/testserver` handler, or the test's `[[Server]]` stub where the route isn't modeled), and mask them with `add_repl`. The test environments are managed outside this repo: when one lacks a fixture the test needs, keep the single directory with that fallback and say in the PR description which fixture needs provisioning; don't weaken the test to what the cloud can do today. Precedent: `acceptance/bundle/variables/lookup` (`TEST_SP_DISPLAY_NAME`).
 
