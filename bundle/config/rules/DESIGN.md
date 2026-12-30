@@ -85,6 +85,10 @@ it does not depend on, where the validation mutators ran.
 | `InitializeResources` | on resources once, when added, before the resource defaults |
 | `Final` | after the Python code, once all resources exist; also the rules marked `//spec:final`, which set what the Python models do not declare |
 
+A rule may change a field of the bundle through a pointer (`// updates b.X`, see README.md). Rules that
+read the field run after the rules that update it, and an update is not an input: updates of the same
+field are not ordered among themselves.
+
 A command that needs part of initialize gets an entry: a generated function that runs only the
 rules that compute its targets.
 

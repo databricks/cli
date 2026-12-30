@@ -141,6 +141,7 @@ explains it.
 | `hasX bool`, without a comment | whether what parameter `x` reads is present |
 | `// written(<path>)`, `// written` | whether a file or Python wrote that path (the rule's own field): a written zero is written; rules write no locations, so this depends on no rule |
 | `// b.X` | field `X` of the bundle |
+| `// updates b.X` | a pointer to field `X` of the bundle, which the rule changes: the parameter is `*T`, and the rules that read `X` wait for it (see below) |
 | `// env.NAME` | the environment variable `NAME`, a `string` |
 | `ctx` | the `context.Context` of the run |
 | `key` | the key of the innermost map entry or list index the rule runs on; on a path without either, the name of the field |
@@ -159,6 +160,10 @@ asks for another stage:
   resolved; the rule runs in `AsWritten`. Read into a `string`, a field of another type gives the
   reference written there (`${var.x}`). Below a map or a list, `@raw` is only for a field no rule
   writes, which is read where the rule runs.
+
+An `updates b.X` parameter is not an input: rules that update the same field are not ordered among
+themselves, since each changes the entries it runs on, while a rule that reads `X` (`// b.X`) runs
+after all of them. Only a rule updates a field: a let and an effect cannot.
 
 ## Effects
 

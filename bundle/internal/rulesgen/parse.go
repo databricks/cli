@@ -376,13 +376,18 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			r.params = append(r.params, param{name: name.Name, typ: types.ExprString(field.Type)})
 		}
 		// A parameter on a line of its own names what it reads in the comment after it: a path,
-		// presence(<path>), b.<Field> or env.<NAME>. Text after the first word explains it.
+		// presence(<path>), b.<Field>, env.<NAME> or updates b.<Field>. Text after that explains it.
 		line := fset.Position(field.End()).Line
 		comment, ok := comments[line]
 		if !ok || line == fset.Position(fn.Pos()).Line {
 			continue
 		}
-		source, _ := splitTableLine(comment)
+		source, rest := splitTableLine(comment)
+		if source == "updates" {
+			// updates b.X: the bundle field the rule changes, through a pointer to it.
+			field, _ := splitTableLine(rest)
+			source = "updates " + strings.TrimRight(field, ":,;")
+		}
 		source = strings.TrimRight(source, ":,;")
 		for _, name := range field.Names {
 			if _, ok := r.args[name.Name]; ok {
@@ -398,7 +403,7 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			continue
 		}
 		base := strings.ToLower(rest[:1]) + rest[1:]
-		if source := r.args[base]; source != "" && !strings.HasPrefix(source, "b.") && !strings.HasPrefix(source, "env.") && !strings.HasPrefix(source, "presence") {
+		if source := r.args[base]; source != "" && !strings.HasPrefix(source, "b.") && !strings.HasPrefix(source, "updates ") && !strings.HasPrefix(source, "env.") && !strings.HasPrefix(source, "presence") {
 			r.args[p.name] = "presence(" + source + ")"
 		}
 	}
