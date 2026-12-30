@@ -6,7 +6,7 @@ trace create_table.py "$TABLE_NAME"
 
 cleanup() {
     trace $CLI bundle destroy --auto-approve
-    # Don't fail the test on a failed delete; the error and exit code go to LOG.schema-delete.
+    # Don't fail the test on a failed delete; the error goes to LOG.schema-delete.
     $CLI schemas delete "$SCHEMA_NAME" --force &> LOG.schema-delete || true
     rm -f "$OUT_REQUESTS"
 }
@@ -16,7 +16,7 @@ envsubst < databricks.yml.tmpl > databricks.yml
 
 trace $CLI bundle deploy
 
-trace $CLI quality-monitors get "$TABLE_NAME" | jq '.schedule | {pause_status, quartz_cron_expression, timezone_id}'
+trace $CLI quality-monitors get "$TABLE_NAME" | monitor_schedule_fields
 
 title "Badness: the backend sets the read-only schedule.pause_status, and the plan shows it as a change to revert. Expected: 1 unchanged (https://github.com/databricks/cli/issues/9646, OSS-818)"
 trace $CLI bundle plan
