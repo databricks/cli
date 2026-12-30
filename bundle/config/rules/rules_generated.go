@@ -78,6 +78,20 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// output Telemetry.RunAsSet
 	b.Telemetry.RunAsSet = runAsSetTelemetry(r.RunAs != nil)
 
+	// check resources.secrets.*.value: checkSecretValue
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
+		e0 := r.Resources.Secrets[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := checkSecretValue(e0.Secret.Value, e0.Secret.Value != "", len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "secrets", k0, "value"))) > 0, k0, structpath.NewPath(nil, "resources", "secrets", k0, "value"), r.Variables, b.Config); len(d) > 0 {
+			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "secrets", k0, "value"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
 	// check resources.alerts.*: checkResourceDefined
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Alerts)) {
 		if d := checkResourceDefined(r.Resources.Alerts[k0] != nil, k0, structpath.NewPath(nil, "resources", "alerts", k0)); len(d) > 0 {
@@ -2528,6 +2542,16 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// check resources: checkLifecycleDependsOn
 	if d := checkLifecycleDependsOn(r.Resources); len(d) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources"), d))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// check resources.secrets.*: checkSecretEntry
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Secrets)) {
+		if d := checkSecretEntry(r.Resources.Secrets[k0] != nil, k0, structpath.NewPath(nil, "resources", "secrets", k0)); len(d) > 0 {
+			diags = diags.Extend(placeAtExact(r, structpath.NewPath(nil, "resources", "secrets", k0), d))
+		}
 	}
 	if diags.HasError() {
 		return diags
