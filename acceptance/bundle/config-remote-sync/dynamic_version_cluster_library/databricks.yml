@@ -1,0 +1,30 @@
+bundle:
+  name: dynamic-version-cluster-library
+
+artifacts:
+  my_pkg:
+    type: whl
+    build: python setup.py bdist_wheel
+  other_pkg:
+    type: whl
+    path: ./other_pkg
+    build: python setup.py bdist_wheel
+
+resources:
+  clusters:
+    my_cluster:
+      cluster_name: my-cluster
+      spark_version: 13.3.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      libraries:
+        - whl: ./dist/*.whl
+        - whl: ./other_pkg/dist/*.whl # REMOVE_OTHER_PKG
+        - jar: /Workspace/Shared/lib.jar
+        - whl: /Workspace/Shared/lib.whl
+
+targets:
+  default:
+    mode: development
+    presets:
+      artifacts_dynamic_version: true
