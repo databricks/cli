@@ -6,10 +6,24 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 // The suites' side of the cloud sweepers, apart from cloud_sweep.go, which the harness runs for a
 // whole batch: a file the harness uses counts as code of every suite.
+
+// CloudUnsampledEnv set to true makes the cloud runs of the interrupted and crashed suites run every
+// step and every cut, as on the fake server, instead of a sample of each node's.
+const CloudUnsampledEnv = "INVARIANT_CLOUD_UNSAMPLED"
+
+// cloudSampled reports whether a cloud run samples the steps and cuts: by default it does, since
+// each one is a deploy, which takes minutes.
+func cloudSampled(v Variant) bool {
+	unsampled, err := envBool(v.T().Context(), CloudUnsampledEnv)
+	require.NoError(v.T(), err)
+	return !unsampled
+}
 
 // cloudUnsweepableConfigs names the configs that leave something no sweep by name finds, with why.
 var cloudUnsweepableConfigs = map[string]string{

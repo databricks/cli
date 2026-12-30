@@ -12,6 +12,8 @@ type cloudBackend struct {
 	second func(v Variant)
 	// plan is the config's first plan: its types are what a cut may leave behind.
 	plan interruptedPlan
+	// sampled runs two cuts of each node (sampleCuts).
+	sampled bool
 }
 
 func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
@@ -21,15 +23,18 @@ func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
 	if reason := cloudUnsweepable(v, plan); reason != "" {
 		t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 	}
-	return &cloudBackend{second: second, plan: plan}
+	return &cloudBackend{second: second, plan: plan, sampled: cloudSampled(v)}
 }
 
-// options keeps a cloud run to two cuts of each node: each cut is a deploy, which takes minutes.
-func (b *cloudBackend) options() crashOptions { return crashOptions{sampleCuts: true} }
+// options keeps a cloud run to two cuts of each node, unless asked for all: each cut is a deploy,
+// which takes minutes.
+func (b *cloudBackend) options() crashOptions { return crashOptions{sampleCuts: b.sampled} }
 
-// recorded destroys the reference: each cut deploys a bundle of its own.
+// recorded destroys the reference: each cut deploys a bundle of its own. The destroy only trashes
+// some types, such as dashboards, so the sweep follows.
 func (b *cloudBackend) recorded(v Variant, _ *timeline, _ *end) {
 	destroy(v)
+	sweepSubtest(v, b.plan)
 }
 
 func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {

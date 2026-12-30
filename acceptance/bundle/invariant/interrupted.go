@@ -146,6 +146,10 @@ func runInterruptedSuite(v Variant, change configChange) {
 	VerifyNoDrift(v)
 	reference.capture(v)
 	destroy(v)
+	if v.Cloud() {
+		// The destroy only trashes some types, such as dashboards.
+		sweepSubtest(v, referencePlan)
+	}
 
 	normalize := pathNormalizer(v.UniqueName())
 	for _, node := range nodes {
@@ -156,8 +160,8 @@ func runInterruptedSuite(v Variant, change configChange) {
 				t.Skipf("the deploy sends no request that changes %s:\n%s", node, formatRequests(requests))
 			}
 			// A cloud deploy takes minutes and leaves what a bug created again behind, so the cloud
-			// run covers only the first change, such as the create.
-			if v.Cloud() {
+			// run covers only the first change, such as the create, unless asked for all.
+			if v.Cloud() && cloudSampled(v) {
 				steps = steps[:1]
 			}
 			for _, step := range steps {
