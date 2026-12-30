@@ -5,10 +5,13 @@ title "KEY with --timeout: the wait ends after the timeout while the pipeline ne
 # Every read of the pipeline fails with a retried error, so the pipeline never reaches IDLE.
 fault.py "GET /api/2.0/pipelines/*" 503 0 1000
 trace musterr $CLI pipelines stop my_pipeline --timeout 2s
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 rm "$OUT_REQUESTS"
 
 title "KEY with a non-positive --timeout is rejected"
 trace musterr $CLI pipelines stop my_pipeline --timeout 0s
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "KEY with --timeout and --no-wait is rejected"
 trace musterr $CLI pipelines stop my_pipeline --no-wait --timeout 5m
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

@@ -79,11 +79,11 @@ func init() {
 					return err
 				}
 				if timeout <= 0 {
-					return errors.New("--timeout must be positive")
+					return exitcode.AsUsage(errors.New("--timeout must be positive"))
 				}
 				// The timeout would bound only the stop request, which --no-wait doesn't wait past.
 				if noWait {
-					return errors.New("--timeout cannot be used with --no-wait")
+					return exitcode.AsUsage(errors.New("--timeout cannot be used with --no-wait"))
 				}
 				opts.Timeout = timeout
 			}

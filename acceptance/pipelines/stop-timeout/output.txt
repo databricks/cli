@@ -5,12 +5,18 @@
 Stopping my_pipeline...
 Error: my_pipeline did not stop within 2s
 
+Exit code: 6
+
 === KEY with a non-positive --timeout is rejected
 
 >>> musterr [CLI] pipelines stop my_pipeline --timeout 0s
 Error: --timeout must be positive
 
+Exit code: 2
+
 === KEY with --timeout and --no-wait is rejected
 
 >>> musterr [CLI] pipelines stop my_pipeline --no-wait --timeout 5m
 Error: --timeout cannot be used with --no-wait
+
+Exit code: 2

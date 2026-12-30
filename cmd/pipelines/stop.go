@@ -48,7 +48,7 @@ func cancelWithTimeout(ctx context.Context, runner run.Runner, key string, opts 
 	if err == nil || !errors.Is(context.Cause(ctx), ErrWaitTimeout) {
 		return err
 	}
-	return fmt.Errorf("%s did not stop within %s", key, opts.Timeout)
+	return exitcode.WithCause(fmt.Sprintf("%s did not stop within %s", key, opts.Timeout), context.DeadlineExceeded)
 }
 
 type StopCommandOpts struct {
