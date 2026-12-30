@@ -325,23 +325,6 @@ func VerifyRecreate(v Variant, where string) {
 	require.Emptyf(v.T(), unexpected, "plan %s:\n%s\nplan:\n%s", where, strings.Join(unexpected, "\n"), raw)
 }
 
-// ApplyRecreateMarkers applies the config's enabled RECREATE_TO markers to databricks.yml and
-// returns how many it applied.
-func ApplyRecreateMarkers(v Variant) int {
-	t := v.T()
-	raw := readConfig(v)
-	markers, err := ParseMarkers(raw)
-	require.NoError(t, err)
-	recreate := RecreateMarkers(markers)
-	if len(recreate) == 0 {
-		return 0
-	}
-	config, err := ApplyMarkers(raw, recreate)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(configPath(v), []byte(config), 0o600))
-	return len(recreate)
-}
-
 // VerifyNoDriftAfter is VerifyNoDrift with where, the step before it, in the failure.
 func VerifyNoDriftAfter(v Variant, where string) {
 	v.T().Helper()
