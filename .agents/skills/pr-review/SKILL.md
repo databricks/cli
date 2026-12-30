@@ -201,11 +201,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    test that edits the input by hand shows only the new code's view. Run
    a plan or deploy from each CLI version through the other. Use
    `-useversion <version>` only to rerun a whole test under an old
-   release, since it replaces `$CLI`. Check `currentStateVersion`,
-   `currentPlanVersion` and `recognizedFeatures` (`bundle/direct/dstate`,
-   `bundle/deployplan`) at that release's tag for what an older CLI
-   refuses. Use `git tag --contains <commit>` to find the first release
-   that knows a new marker or feature.
+   release, since it replaces `$CLI`. For what an older CLI refuses, read
+   its state check at that release's tag: `migrateState` in
+   `bundle/direct/dstate/migrate.go`, or `state.go` before that file
+   existed, which runs before any feature list is read. Read the plan
+   version check in `bundle/deployplan/plan.go` there too. Find the first
+   release that knows a new marker or feature with
+   `git tag -l 'v*' --contains <commit> --sort=version:refname | head -1`,
+   since a plain `git tag --contains` sorts by name and lists `snapshot`.
    Table: `value (line) | written when | updated when | read by | can it
    disagree with the source of truth, and what happens then?`
 8. **Every new doc comment.** List them. For Go:
