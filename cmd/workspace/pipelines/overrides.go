@@ -100,9 +100,11 @@ If there is only one pipeline in the bundle, KEY is optional.
 
 With a PIPELINE_ID: Stops the pipeline identified by the UUID using the API.
 
-With a KEY, --no-wait and --timeout work as they do with a PIPELINE_ID, except
-that without --timeout the wait is bounded by the resource's own limit (24 hours
-for pipelines and jobs, 20 minutes for apps) instead of the 20-minute default.`
+With a KEY, --no-wait and --timeout work as they do with a PIPELINE_ID, except:
+  - --timeout bounds the stop request as well as the wait;
+  - --timeout must be positive and cannot be combined with --no-wait;
+  - without --timeout, the wait is bounded by the resource's own limit (24 hours
+    for pipelines and jobs, 20 minutes for apps) instead of the 20-minute default.`
 	})
 
 	startUpdateOverrides = append(startUpdateOverrides, startUpdateOverride)
