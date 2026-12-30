@@ -1007,7 +1007,8 @@ func Resolved(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 }
 
 // NormalizeResources runs on the resources each time some are added or changed: the rules that read
-// nothing outside the resource they write. Each rule runs after the values it reads.
+// nothing outside the resource they write, other than defaults. Each rule runs after the values it
+// reads.
 func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
@@ -1300,7 +1301,8 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 }
 
 // InitializeResources runs on resources once, when they are added: the rules that apply settings of
-// the bundle, such as the presets, to them. Each rule runs after the values it reads.
+// the bundle, such as the presets, to them, and the defaults of resources. Each rule runs after the
+// values it reads.
 func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config

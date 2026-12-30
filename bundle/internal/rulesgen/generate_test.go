@@ -313,6 +313,22 @@ func TestEffectOfADefaultStartsOnlyWhenTheFieldIsNotSet(t *testing.T) {
 		argReadUser, err := effReadUser.get()`)
 }
 
+// A default on a resource starts in InitializeResources, even when it reads nothing outside the
+// resource: it runs once the resource is added, after the presets, so it never runs in
+// NormalizeResources.
+func TestDefaultOnAResourceStartsInInitialize(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "r.go",
+		writer("defaultVolumeType", "resources.volumes.*.volume_type", "string", `return "MANAGED"`)+
+			writer("rewriteVolumeComment", "resources.volumes.*.comment", "string", "return comment", "comment string, // resources.volumes.*.comment"))
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"defaultVolumeType":    "InitializeResources",
+		"rewriteVolumeComment": "NormalizeResources",
+	}, stageOf(string(src)))
+}
+
 // A function a rule names is a let if it returns no error: it is computed once, before the rule.
 // A comment on the parameter reads the field, not the function.
 func TestFunctionNamedByAParameterIsALet(t *testing.T) {
