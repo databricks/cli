@@ -1,0 +1,26 @@
+bundle:
+  name: genie-inline-ref-quotes
+
+variables:
+  layer:
+    default: the "gold" layer
+
+resources:
+  schemas:
+    gold:
+      catalog_name: main
+      name: gold
+      comment: the "gold" layer
+  genie_spaces:
+    g:
+      title: g
+      warehouse_id: abc
+      serialized_space:
+        version: 1
+        config:
+          sample_questions:
+            # Both references have the same value.
+            - id: from_variable
+              question: ["${var.layer}"]
+            - id: from_resource
+              question: ["${resources.schemas.gold.comment}"]

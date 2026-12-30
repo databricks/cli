@@ -1,0 +1,40 @@
+
+>>> [CLI] bundle deploy
+Bundle "app-url-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/app-url-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-url-[UNIQUE_NAME]/default/files...
+Created apps.myapp
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The deployed app is listed without a URL
+
+>>> [CLI] bundle summary
+Name: app-url-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/app-url-[UNIQUE_NAME]/default
+Resources:
+  Apps:
+    myapp:
+      Name: [UNIQUE_NAME]
+      URL:  (not deployed)
+
+>>> [CLI] bundle summary -o json | jq '.resources.apps.myapp | {id, url}'
+{
+  "id": "[UNIQUE_NAME]",
+  "url": null
+}
+
+=== The deployed app cannot be opened
+
+>>> musterr [CLI] bundle open myapp
+Error: resource does not have a URL associated with it (has it been deployed?)
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.myapp
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/app-url-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

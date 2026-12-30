@@ -100,6 +100,72 @@ func TestFormatImageSize(t *testing.T) {
 	assert.Equal(t, "7.1 GB", formatImageSize(7_140_000_000))
 }
 
+func TestManifestInspectStderrReason(t *testing.T) {
+	tests := []struct {
+		name   string
+		stderr string
+		want   string
+	}{
+		{
+			name:   "unsupported manifest",
+			stderr: "unsupported manifest format: { [123 34 115] }",
+			want:   " (unsupported manifest)",
+		},
+		{
+			name:   "missing manifest",
+			stderr: "no such manifest",
+			want:   " (manifest not found)",
+		},
+		{
+			name:   "registry authentication",
+			stderr: "Unauthorized: authentication required",
+			want:   " (registry authorization failed)",
+		},
+		{
+			name:   "registry permission denied",
+			stderr: "denied: requested access to the resource is denied",
+			want:   " (registry authorization failed)",
+		},
+		{
+			name:   "network error",
+			stderr: "dial tcp: connection refused",
+			want:   " (could not reach the registry)",
+		},
+		{
+			name:   "unknown response",
+			stderr: "unexpected registry response",
+			want:   " (unclassified Docker stderr)",
+		},
+		{
+			name: "no stderr",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var captured manifestInspectStderr
+			n, err := captured.Write([]byte(tt.stderr))
+			require.NoError(t, err)
+			assert.Equal(t, len(tt.stderr), n)
+			assert.Equal(t, tt.want, captured.reason())
+		})
+	}
+}
+
+func TestManifestInspectStderrBoundsCapture(t *testing.T) {
+	var captured manifestInspectStderr
+	first := strings.Repeat("x", 511)
+	n, err := captured.Write([]byte(first))
+	require.NoError(t, err)
+	require.Equal(t, len(first), n)
+
+	second := " no such manifest"
+	n, err = captured.Write([]byte(second))
+	require.NoError(t, err)
+	assert.Equal(t, len(second), n)
+	assert.Equal(t, first+" ", string(captured.prefix))
+	assert.Equal(t, " (unclassified Docker stderr)", captured.reason())
+}
+
 func TestCompressedImageSize(t *testing.T) {
 	tests := []struct {
 		name     string

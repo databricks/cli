@@ -243,6 +243,12 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
+	inBundle := func(key string) bool {
+		entry := plan.Plan[key]
+		return entry != nil && entry.Action != deployplan.Delete
+	}
+	policyKeys := clusterPolicyKeys(b.StateDB.Data.State, inBundle)
+
 	err = g.DetectCycle()
 	if err != nil {
 		return nil, err
@@ -263,7 +269,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
-	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings, clusterPolicyKeys(b.StateDB.Data.State))
+	policies := newClusterPolicies(b.ClusterPolicies, func(key string) (string, string, bool) {
+		return b.plannedClusterPolicyDefinition(plan, key)
+	}, !b.SkipClusterPolicyWarnings, policyKeys, inBundle)
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
 	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
@@ -511,52 +519,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		var action deployplan.ActionType
-		var remoteDiff []structdiff.Change
 		var remoteStateComparable any
-
-		if remoteState != nil {
-			remoteStateComparable, err = adapter.RemapState(remoteState)
-			if err != nil {
-				logdiag.LogError(ctx, safeerr.Errorf("%s: interpreting remote state id=%q: %w", errorPrefix, cmp.Or(entry.ID, dbentry.ID), err))
-				return false
-			}
-
-			// Compact the remapped remote on the same fields, so a hashed_fields field
-			// is a hash on all three sides of the diff (saved, local, remote)
-			remoteStateComparable, err = dresources.CompactState(adapter.ResourceConfig(), remoteStateComparable)
-			if err != nil {
-				logdiag.LogError(ctx, safeerr.Errorf("%s: compacting remote state id=%q: %w", errorPrefix, cmp.Or(entry.ID, dbentry.ID), err))
-				return false
-			}
-
-			remoteDiff, err = structdiff.GetStructDiff(remoteStateComparable, localState, adapter.KeyedSlices())
-			if err != nil {
-				logdiag.LogError(ctx, safeerr.Errorf("%s: diffing remote state: %w", errorPrefix, err))
-				return false
-			}
-		}
-
-		if entry.Import {
-			// There is no previously managed config; compare the first desired state
-			// against the remote assignments, including principals to revoke.
-			compactedSavedState = remoteStateComparable
-		}
-
-		localDiff, err := structdiff.GetStructDiff(compactedSavedState, localState, adapter.KeyedSlices())
-		if err != nil {
-			logdiag.LogError(ctx, safeerr.Errorf("%s: diffing local state: %w", errorPrefix, err))
-			return false
-		}
-
-		entry.Changes, err = prepareChanges(ctx, adapter, localDiff, remoteDiff, compactedSavedState, remoteStateComparable)
+		entry.Changes, remoteStateComparable, err = classifyChanges(ctx, adapter, policies.forResource(entry, sv.Value, adapter.ResourceConfig()), entry.Import, cmp.Or(entry.ID, dbentry.ID), compactedSavedState, remoteState, localState, sv.Value, parentRenames)
 		if err != nil {
 			logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
-			return false
-		}
-
-		err = addPerFieldActions(ctx, adapter, policies, entry.Changes, sv.Value, remoteState, parentRenames)
-		if err != nil {
-			logdiag.LogError(ctx, safeerr.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
 		}
 		if b.HistoryAutoEnrolled {
@@ -691,12 +657,30 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 // depends only on DependsOn and on which entries are deletions, both set by makePlan. The one
 // edge planning adds later is addParentMoves', from a recreated resource to the parent its state
 // records, when that parent is renamed in this plan. A resource that can get that edge and whose
-// state records a parent outside the closure (it moved to another parent since the last deploy)
-// makes the whole bundle planned and filtered afterwards, as without this optimization.
+// state records a parent outside the closure that can change its ID (it moved to another parent
+// since the last deploy) makes the whole bundle planned and filtered afterwards, as without this
+// optimization.
 func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (bool, error) {
+	filtered, err := b.narrowBeforeReads(ctx, plan, selected)
+	if err != nil || filtered == nil {
+		return false, err
+	}
+	// FilterToSelected keeps a live dependent of a selected deletion without its own
+	// dependencies, which makeGraph would reject; such a plan fails this check anyway.
+	if err := filtered.CheckReferencesToDeleted(); err != nil {
+		return false, err
+	}
+	plan.Plan = filtered.Plan
+	plan.NotSelected = filtered.NotSelected
+	return true, nil
+}
+
+// narrowBeforeReads returns a copy of plan narrowed to the --select closure, or nil when only
+// planning the whole bundle can tell (see filterBeforeReads).
+func (b *DeploymentBundle) narrowBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (*deployplan.Plan, error) {
 	filtered := &deployplan.Plan{Plan: maps.Clone(plan.Plan)}
 	if err := filtered.FilterToSelected(ctx, selected); err != nil {
-		return false, err
+		return nil, err
 	}
 	for key, entry := range filtered.Plan {
 		if entry.Action == deployplan.Delete {
@@ -704,7 +688,7 @@ func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deploypl
 		}
 		adapter, err := b.getAdapterForKey(key)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		// Only these can follow a parent's rename (see addParentMoves).
 		if !adapter.HasIDFromState() {
@@ -718,19 +702,44 @@ func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deploypl
 			if _, _, pure, _ := pureRefTarget(dep.Label); !pure {
 				continue
 			}
-			if _, inFiltered := filtered.Plan[dep.Node]; !inFiltered {
-				return false, nil
+			if _, inFiltered := filtered.Plan[dep.Node]; inFiltered {
+				continue
+			}
+			parentAdapter, err := b.getAdapterForKey(dep.Node)
+			if err != nil {
+				return nil, nil //nolint:nilerr // a type this CLI does not know: plan the whole bundle
+			}
+			// Only a resource that can get a new ID on update can give addParentMoves an edge.
+			if parentAdapter.HasDoUpdateWithID() {
+				return nil, nil
 			}
 		}
 	}
-	// FilterToSelected keeps a live dependent of a selected deletion without its own
-	// dependencies, which makeGraph would reject; such a plan fails this check anyway.
-	if err := filtered.CheckReferencesToDeleted(); err != nil {
-		return false, err
+	return filtered, nil
+}
+
+// SelectedResourceKeys returns the keys of the resources a plan narrowed to selected (--select)
+// covers, worked out from config and state without reading any resource. It returns nil when
+// only planning the whole bundle can tell (see filterBeforeReads), and leaves errors to planning.
+// StateDB must already be open for read before calling this function.
+func (b *DeploymentBundle) SelectedResourceKeys(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (map[string]struct{}, error) {
+	b.StateDB.AssertOpenedForRead()
+	if err := b.init(client); err != nil {
+		return nil, err
 	}
-	plan.Plan = filtered.Plan
-	plan.NotSelected = filtered.NotSelected
-	return true, nil
+	plan := PlanOffline(ctx, configRoot, &b.StateDB.Data)
+	if plan == nil {
+		return nil, nil
+	}
+	filtered, err := b.narrowBeforeReads(ctx, plan, selected)
+	if err != nil || filtered == nil {
+		return nil, nil //nolint:nilerr // planning reports it
+	}
+	keys := make(map[string]struct{}, len(filtered.Plan))
+	for key := range filtered.Plan {
+		keys[key] = struct{}{}
+	}
+	return keys, nil
 }
 
 // skipDeploymentIDAttach skips setting deployment.deployment_id on a job or pipeline whose remote
@@ -756,6 +765,61 @@ func getMaxAction(m map[string]*deployplan.ChangeDesc) deployplan.ActionType {
 		result = deployplan.GetHigherAction(result, ch.Action)
 	}
 	return result
+}
+
+// classifyChanges compares the local state with the saved and remote ones and classifies each
+// difference, as CalculatePlan does; DeploymentUnit.bind uses it too, for a resource a failed create
+// request created. With adopting, the remote state stands in for the saved state, so the changes are
+// what the first deploy of the resource sends. It returns the changes and the compacted remote state
+// they were computed against, nil without a remote state.
+//
+// id names the resource in errors. localState is the compacted local state and localValue the local
+// state itself, which the per-field checks read. policies is needed only for a remote addition gated
+// by a cluster policy (see RemoteAdditionRule); a resource type without one may pass nil.
+func classifyChanges(ctx context.Context, adapter *dresources.Adapter, policies *clusterPolicies, adopting bool, id string, savedState, remoteState, localState, localValue any, parentRenames map[string]*deployplan.ChangeDesc) (deployplan.Changes, any, error) {
+	var remoteStateComparable any
+	var remoteDiff []structdiff.Change
+	if remoteState != nil {
+		var err error
+		remoteStateComparable, err = adapter.RemapState(remoteState)
+		if err != nil {
+			return nil, nil, safeerr.Errorf("interpreting remote state id=%q: %w", id, err)
+		}
+
+		// Compact the remapped remote on the same fields, so a hashed_fields field
+		// is a hash on all three sides of the diff (saved, local, remote)
+		remoteStateComparable, err = dresources.CompactState(adapter.ResourceConfig(), remoteStateComparable)
+		if err != nil {
+			return nil, nil, safeerr.Errorf("compacting remote state id=%q: %w", id, err)
+		}
+
+		remoteDiff, err = structdiff.GetStructDiff(remoteStateComparable, localState, adapter.KeyedSlices())
+		if err != nil {
+			return nil, nil, safeerr.Errorf("diffing remote state: %w", err)
+		}
+	}
+
+	if adopting {
+		// There is no previously managed config; compare the first desired state
+		// against the remote assignments, including principals to revoke.
+		savedState = remoteStateComparable
+	}
+
+	localDiff, err := structdiff.GetStructDiff(savedState, localState, adapter.KeyedSlices())
+	if err != nil {
+		return nil, nil, safeerr.Errorf("diffing local state: %w", err)
+	}
+
+	changes, err := prepareChanges(ctx, adapter, localDiff, remoteDiff, savedState, remoteStateComparable)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	err = addPerFieldActions(ctx, adapter, policies, changes, localValue, remoteState, parentRenames)
+	if err != nil {
+		return nil, nil, safeerr.Errorf("classifying changes: %w", err)
+	}
+	return changes, remoteStateComparable, nil
 }
 
 func prepareChanges(ctx context.Context, adapter *dresources.Adapter, localDiff, remoteDiff []structdiff.Change, oldState, remoteState any) (deployplan.Changes, error) {
@@ -1586,7 +1650,7 @@ func shouldSkipRemoteAddition(ctx context.Context, cfg *dresources.ResourceLifec
 		return "", "", false
 	}
 	if policyID, isPolicy := gate.(string); isPolicy && rule.WhenSet.String() == clusterPolicyGate {
-		return policies.classifyPolicyAddition(ctx, cfg, policyID, object, path, path.SkipPrefix(rule.Field.Len()), ch.Remote)
+		return policies.classifyPolicyAddition(ctx, cfg, rule, policyID, object, path, path.SkipPrefix(rule.Field.Len()), ch.Remote)
 	}
 	return deployplan.ReasonRemoteAddition, "", true
 }
@@ -2037,6 +2101,15 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	return true
 }
 
+func sortDependsOn(dependsOn []deployplan.DependsOnEntry) {
+	slices.SortFunc(dependsOn, func(a, b deployplan.DependsOnEntry) int {
+		if a.Node != b.Node {
+			return strings.Compare(a.Node, b.Node)
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+}
+
 // makePlan builds the plan of configRoot against db. With graphOnly, for PlanOffline, each entry has
 // only DependsOn: it skips the new state, which only deploy reads and which costs most of the time.
 func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database, graphOnly bool) (*deployplan.Plan, error) {
@@ -2085,6 +2158,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	}
 
 	slices.Sort(nodes)
+	policyKeys := clusterPolicyKeys(db.State, func(key string) bool {
+		_, ok := slices.BinarySearch(nodes, key)
+		return ok
+	})
+	policyDeps := make(map[string][]deployplan.DependsOnEntry)
 	for _, node := range nodes {
 		delete(existingKeys, node)
 
@@ -2201,13 +2279,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 				dependsOn = append(dependsOn, dep)
 			}
 		}
+		if deps := clusterPolicyDependsOn(adapter.ResourceConfig(), newStateConfig, policyKeys); len(deps) > 0 {
+			policyDeps[node] = deps
+		}
 
-		slices.SortFunc(dependsOn, func(a, b deployplan.DependsOnEntry) int {
-			if a.Node != b.Node {
-				return strings.Compare(a.Node, b.Node)
-			}
-			return strings.Compare(a.Label, b.Label)
-		})
+		sortDependsOn(dependsOn)
 
 		if graphOnly {
 			p.Plan[node] = &deployplan.PlanEntry{DependsOn: dependsOn}
@@ -2259,6 +2335,8 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			return dep.Label == lifecycleDependsOnLabel && p.Plan[dep.Node] == nil
 		})
 	}
+
+	addClusterPolicyDependsOn(p, policyDeps)
 
 	for n, entry := range existingKeys {
 		if p.Plan[n] != nil {

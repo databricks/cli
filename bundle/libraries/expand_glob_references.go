@@ -126,7 +126,14 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 		}
 
 		for _, match := range matches {
-			output = append(output, dyn.NewValue(match+extras, dep.Locations()))
+			value := match + extras
+			// A match at the sync root has lost its "./". Restore it only where the bare
+			// name is a file by the older rules but a requirement by isRequirement
+			// (my.pkg); other names (mypkg, a directory) expand as they always did.
+			if isRequirement(value) && !isPackage(value) && !isMavenCoordinate(value) {
+				value = "./" + value
+			}
+			output = append(output, dyn.NewValue(value, dep.Locations()))
 		}
 	}
 
@@ -281,6 +288,11 @@ func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		var err error
 		for _, expander := range expanders {
 			v, err = dyn.MapByPattern(v, expander.pattern, func(p dyn.Path, lv dyn.Value) (dyn.Value, error) {
+				// A task libraries or environment dependencies key with no value, as left when
+				// every entry is commented out, has nothing to expand.
+				if lv.Kind() == dyn.KindNil {
+					return lv, nil
+				}
 				d, output := expander.fn(ctx, b, p, lv)
 				diags = diags.Extend(d)
 				return dyn.NewValue(output, lv.Locations()), nil

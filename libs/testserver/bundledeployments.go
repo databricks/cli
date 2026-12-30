@@ -281,6 +281,12 @@ func (s *FakeWorkspace) UpdateDeployment(req Request, deploymentID string) Respo
 		update[path] = true
 	}
 
+	// The service rejects an unset mode on update, though CreateDeployment accepts one, so a mode
+	// once stored can't be cleared.
+	if update["deployment_mode"] && dep.DeploymentMode == "" {
+		return dmsInvalidArgument("deployment_mode is not a recognized value")
+	}
+
 	if resp, ok := checkWorkspaceInfo(dep.WorkspaceInfo); !ok {
 		return resp
 	}

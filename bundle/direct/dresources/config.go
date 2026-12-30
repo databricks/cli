@@ -61,7 +61,11 @@ func (c *ResourceLifecycleConfig) ProvidedIDRules() []FieldRule {
 // IsBackendDefault reports whether remote, the remote value at path, matches any of
 // the backend-default rules (and the rule's allowed values, if specified).
 func (c *ResourceLifecycleConfig) IsBackendDefault(path *structpath.PathNode, remote any) bool {
-	for _, rule := range c.BackendDefaults {
+	return isBackendDefault(c.BackendDefaults, path, remote)
+}
+
+func isBackendDefault(rules []BackendDefaultRule, path *structpath.PathNode, remote any) bool {
+	for _, rule := range rules {
 		if !path.HasPatternPrefix(rule.Field) {
 			continue
 		}
@@ -96,17 +100,28 @@ func matchesAllowedValue(remote any, values []json.RawMessage) bool {
 // coming back set from the remote is an addition by the backend, not drift.
 //
 // When WhenSet is a cluster spec's policy_id, the planner checks such a field against the
-// policy: it is skipped as set_by_policy when the policy or backend_defaults supply every
-// value in it, and reported as an update otherwise, such as a value a removed policy element
-// left behind. It stays remote_addition, unchecked, when the policy cannot be checked: the
-// policy cannot be read, its ID is a reference to a policy this deploy creates, or the field
-// is libraries, which a policy lists outside its definition.
+// policy: against the definition this deploy leaves on a bundle policy, including one this
+// deploy creates, and against the workspace's copy of any other. It is skipped as
+// set_by_policy when the policy, the resource's backend_defaults or the rule's own
+// BackendDefaults supply every value in it, and reported as an update otherwise, such as a
+// value a removed policy element left behind. It stays remote_addition, unchecked, when the
+// policy cannot be read, or the field is libraries, which a policy lists outside its
+// definition.
 //
 // Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
-// path within that object, relative to it, whose value gates the rule.
+// path within that object, relative to it, whose value gates the rule. BackendDefaults holds
+// the values the backend adds to the object only while WhenSet is set, with fields relative
+// to the object; only a policy_id gate reads them.
 type RemoteAdditionRule struct {
-	Field   *structpath.PatternNode `yaml:"field"`
-	WhenSet *structpath.PathNode    `yaml:"when_set"`
+	Field           *structpath.PatternNode `yaml:"field"`
+	WhenSet         *structpath.PathNode    `yaml:"when_set"`
+	BackendDefaults []BackendDefaultRule    `yaml:"backend_defaults,omitempty"`
+}
+
+// IsBackendDefault reports whether remote, the remote value at relPath within the object, is
+// one of the rule's BackendDefaults.
+func (r RemoteAdditionRule) IsBackendDefault(relPath *structpath.PathNode, remote any) bool {
+	return isBackendDefault(r.BackendDefaults, relPath, remote)
 }
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
@@ -140,11 +155,26 @@ type ResourceLifecycleConfig struct {
 	// It also counts as a stable output (StableOutputFields) without being listed there.
 	InternalIDField string `yaml:"internal_id_field,omitempty"`
 
-	// NameField: the state field holding the resource's ID, a name the bundle chooses and the API
-	// keeps unique (an app's name). When a create is rejected because the name is taken, the
+	// NameField: the state field holding the resource's name, which the bundle chooses and the API
+	// keeps unique (an app's name). The name is the ID, or with parent_id_fields composes it, as a
+	// schema's catalog_name.name does through IDFromState. It must be the one field in
+	// provided_id_fields or updatable_id_fields. When a create is rejected because the name is taken, the
 	// framework reads the resource there, and if its Status says it is being deleted, waits for it
-	// to be gone and creates it again. Requires Status.
+	// to be gone and creates it again. A create that fails uncertainly is recovered by reading the
+	// resource there too (see CreateTimeField).
 	NameField string `yaml:"name_field,omitempty"`
+
+	// CreateTimeField: the remote field holding when the resource was created, an int64 in Unix
+	// milliseconds, an *sdktime.Time or an RFC 3339 string. Requires NameField. A create that fails
+	// uncertainly may have created the resource: the framework reads it by name and binds it, then
+	// updates it to the config, if this deployment created it, that is, no earlier than the first
+	// create request (see Adapter.CheckCreated). Otherwise the create's error is returned.
+	CreateTimeField string `yaml:"create_time_field,omitempty"`
+
+	// CreatorField: the remote field holding the user name or application id that created the
+	// resource, a string. Requires CreateTimeField. Recovery also requires it to be the deploying
+	// identity.
+	CreatorField string `yaml:"creator_field,omitempty"`
 
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.
 	RecreateOnChanges []FieldRule `yaml:"recreate_on_changes,omitempty"`
@@ -256,6 +286,8 @@ var empty = ResourceLifecycleConfig{
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",
 	NameField:             "",
+	CreateTimeField:       "",
+	CreatorField:          "",
 	RecreateOnChanges:     nil,
 	ProvidedIDFields:      nil,
 	UpdatableIDFields:     nil,

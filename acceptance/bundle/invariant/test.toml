@@ -5,8 +5,8 @@ Timeout = '10m'
 # Fault mode: requests whose failure the CLI doesn't recover from yet, each a follow-up. Found by
 # failing every write of every config with 500, 504-after, eof-after, 503-after and reset-after.
 # An entry covers its request in every config and variant, so some cases it skips pass: the job and
-# pipeline creates with DMS=true, schemas with lowercase names, a zero-ops agent create in one config,
-# and some catalog and notification updates.
+# pipeline creates with DMS=true, a zero-ops agent create in one config, and some catalog and
+# notification updates.
 FaultSkip = [
     # A create answered with a 500, 502 or 504, before or after it was applied, or whose response
     # body is cut, fails the deploy: it is neither repeated nor recovered.
@@ -48,9 +48,6 @@ FaultSkip = [
     "POST /api/2.0/vector-search/indexes *-after",
     "POST /api/data-quality/v1/monitors 50[024]",
     "POST /api/data-quality/v1/monitors *-after",
-    # A schema create applied before its response was lost fails with "already exists" when the
-    # name in the config is uppercase.
-    "POST /api/2.1/unity-catalog/schemas *-after",
     # An update whose response body is cut fails with "unexpected EOF"; a catalog update also
     # after a 500, 502 or 504.
     "PATCH /api/2.1/unity-catalog/catalogs/* 50[024]*",
@@ -101,6 +98,7 @@ EnvMatrix.INPUT_CONFIG = [
     "feature_spec.yml.tmpl",
     "genie_agent.yml.tmpl",
     "genie_space.yml.tmpl",
+    "genie_space_v2.yml.tmpl",
     "instance_pool.yml.tmpl",
     "job.yml.tmpl",
     "job_extra_permission.yml.tmpl",

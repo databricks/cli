@@ -22,11 +22,9 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class IncrementalRefreshConfig:
     """
-    Configuration for Power BI incremental refresh applied to all IMPORT mode tables.
+    Configuration for Power BI incremental refresh on IMPORT mode tables.
     When set, IMPORT tables with incremental_refresh_datetime_column will use
     date-based partitioning for incremental imports instead of full refreshes.
-    The refresh windows and mode are shared across all tables; the partition
-    column is specified per-table on PowerBiTable.
     """
 
     archive_window_granularity: VariableOrOptional[RefreshGranularity] = None

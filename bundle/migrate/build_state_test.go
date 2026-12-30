@@ -486,10 +486,10 @@ resources:
 	assert.Contains(t, string(state["resources.jobs.my_job"].State), `"name": "hello"`)
 }
 
-// A reference in a secret scope name is not resolved into the state (the state field is
-// "scope", not "name"), so there is nothing to compare: keep the config value instead of
-// recording a recreate of an unchanged scope.
-func TestBuildStateFromTFSecretScopeNameWithReferenceIsKept(t *testing.T) {
+// A reference in a secret scope name is resolved from the terraform state into the state field
+// "scope" (the config field is "name"), so the state matches the deployed scope and the scope is
+// not recreated.
+func TestBuildStateFromTFSecretScopeNameWithReferenceIsResolved(t *testing.T) {
 	state := runBuildStateFromTF(t, `
 resources:
   jobs:
@@ -505,7 +505,7 @@ resources:
 		},
 		map[string]string{"resources.jobs.j": "42", "resources.secret_scopes.s": "scope-42"},
 	)
-	assert.Contains(t, string(state["resources.secret_scopes.s"].State), `"scope": "scope-${resources.jobs.j.id}"`)
+	assert.Contains(t, string(state["resources.secret_scopes.s"].State), `"scope": "scope-42"`)
 }
 
 // TestBuildStateFromTFErrorSafeMessage checks that a failed conversion names the

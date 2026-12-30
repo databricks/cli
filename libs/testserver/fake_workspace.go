@@ -290,6 +290,8 @@ type FakeWorkspace struct {
 	// appReadWhileDeleting names the DELETING apps that a read found so after they rejected a
 	// create: the next read finds them gone.
 	appReadWhileDeleting map[string]bool
+	// appListedWhileDeleting names the DELETING apps that a list already found so.
+	appListedWhileDeleting map[string]bool
 
 	Domains   map[string]domains.Domain
 	lakewatch lakewatchState
@@ -952,6 +954,7 @@ func newFakeWorkspace(url, token string, ids idSource) *FakeWorkspace {
 
 		appCreateRejectedWhileDeleting: map[string]bool{},
 		appReadWhileDeleting:           map[string]bool{},
+		appListedWhileDeleting:         map[string]bool{},
 
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},
@@ -1476,6 +1479,20 @@ func exportDirectory(dirPath string) []byte {
 	return buf.Bytes()
 }
 
+// purgeTrashedDashboards removes the trashed dashboards whose files are at or under p: a workspace
+// delete of a trashed dashboard's file deletes the dashboard for good (AWS, 2026-12). The caller
+// must hold the lock.
+func (s *FakeWorkspace) purgeTrashedDashboards(p string) {
+	for filePath, entry := range s.files {
+		if entry.Info.ObjectType != workspace.ObjectTypeDashboard || !isAtOrUnder(filePath, p) {
+			continue
+		}
+		if d, ok := s.Dashboards.ReadStrong(entry.Info.ResourceId); ok && d.LifecycleState == dashboards.LifecycleStateTrashed {
+			s.Dashboards.Delete(entry.Info.ResourceId)
+		}
+	}
+}
+
 // WorkspaceDelete implements POST /api/2.0/workspace/delete. As in the real API, a
 // non-recursive delete of a directory that still has children fails instead of removing
 // it, which is what lets a caller delete a directory only if it is empty, and a delete
@@ -1506,9 +1523,11 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 			return apiError(400, "DIRECTORY_NOT_EMPTY",
 				"Folder ("+requestPath+") is not empty")
 		}
+		s.purgeTrashedDashboards(cleaned)
 		delete(s.files, cleaned)
 		delete(s.directories, cleaned)
 	} else {
+		s.purgeTrashedDashboards(cleaned)
 		// Only the path and what lives under it: a sibling sharing the name as a
 		// prefix ("dir2" next to "dir") stays.
 		s.removePathsUnder(cleaned)

@@ -161,6 +161,7 @@ func membersAbsentRemotely(configured any, remote *ml.MaterializationSet) []ml.M
 func (r *ResourceMaterializationSet) DoRead(ctx context.Context, id string) (*ml.MaterializationSet, error) {
 	return r.client.FeatureEngineering.GetMaterializationSet(ctx, ml.GetMaterializationSetRequest{
 		MaterializationSetId: id,
+		View:                 "",
 	})
 }
 

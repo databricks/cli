@@ -163,7 +163,8 @@ func (n *normalizer) object(schema string, src *jsonValue) (any, bool) {
 }
 
 // unknownField warns with the texts of unknownFieldWarning in libs/dyn/convert. Keep them
-// in sync; TestNormalizeMessageMatchesClassic compares the two.
+// in sync; TestNormalizeMessageMatchesClassic checks these against a golden the classic
+// path wrote, so a change on the classic side is not caught.
 func (n *normalizer) unknownField(s *Schema, elem *jsonField) {
 	d := diag.Diagnostic{
 		Severity:  diag.Warning,
