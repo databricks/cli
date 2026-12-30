@@ -23,7 +23,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> sibling_targets [DEV_DEPLOYMENT_ID]
+>>> sibling_targets "[DEV_DEPLOYMENT_ID]"
 null
 
 === Deploy prod: it records only its deployed same-workspace siblings
@@ -69,7 +69,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> sibling_targets [PROD_DEPLOYMENT_ID]
+>>> sibling_targets "[PROD_DEPLOYMENT_ID]"
 [
   {
     "target_name": "alias",
@@ -98,7 +98,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Deploy dev with the service rejecting the update of its targets: the deploy still succeeds
 
->>> fault.py --body-contains sibling_targets PATCH /api/2.0/bundle/deployments/* 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py --body-contains sibling_targets "PATCH /api/2.0/bundle/deployments/*" 400 0 1 INVALID_PARAMETER_VALUE
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/dev/files...
@@ -122,7 +122,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> sibling_targets [DEV_DEPLOYMENT_ID]
+>>> sibling_targets "[DEV_DEPLOYMENT_ID]"
 null
 
 === Deploy dev again: prod's deployment is recorded now
@@ -149,7 +149,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> sibling_targets [DEV_DEPLOYMENT_ID]
+>>> sibling_targets "[DEV_DEPLOYMENT_ID]"
 [
   {
     "target_name": "prod",
@@ -193,7 +193,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> sibling_targets [PROD_DEPLOYMENT_ID]
+>>> sibling_targets "[PROD_DEPLOYMENT_ID]"
 null
 
 === Deploy prod again: no target is recorded, so there is no update

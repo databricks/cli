@@ -94,7 +94,7 @@ func fetchDeployment(ctx context.Context, w *databricks.WorkspaceClient, statePa
 	}
 	if response.SiblingTargetsErr != nil {
 		log.Debugf(ctx, "Could not read the sibling targets of deployment %s: %s", deploymentID, response.SiblingTargetsErr)
-		return deploymentID, &response.Deployment, nil, false, nil
+		return deploymentID, &response.Deployment, nil, false, nil //nolint:nilerr // reported as not read, so the deploy keeps the stored list
 	}
 	return deploymentID, &response.Deployment, response.SiblingTargets, true, nil
 }
@@ -116,7 +116,7 @@ func (d *deploymentWithSiblingTargets) UnmarshalJSON(data []byte) error {
 	var siblingTargets siblingTargetsBody
 	if err := json.Unmarshal(data, &siblingTargets); err != nil {
 		d.SiblingTargetsErr = err
-		return nil
+		return nil //nolint:nilerr // kept in SiblingTargetsErr so the rest of the deployment still decodes
 	}
 	d.SiblingTargets = siblingTargets.SiblingTargets
 	return nil
