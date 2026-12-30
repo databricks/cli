@@ -107,6 +107,30 @@ Error: Unity Catalog entity main.s3.idx does not exist.
 Error: resources.vector_search_indexes.fresh: its new name main.s3.fresh is under main.s3, which renaming schemas.s2 moves to main.s4; reference schemas.s2 in its name
 
 
+=== So is a recreate that keeps a literal name under a schema whose rename waits for it
+
+>>> python3 -c "
+import re
+p = 'databricks.yml'
+s = open(p).read()
+s = re.sub(r'    fresh:.*', '', s, flags=re.S)
+open(p, 'w').write(s)
+"
+
+>>> update_file.py databricks.yml "name: s4" "name: s3"
+
+>>> update_file.py databricks.yml 'main.${resources.schemas.s1.name}.idx' 'main.s2.idx'
+
+>>> update_file.py databricks.yml 'comment: ${resources.schemas.s2.name}' 'comment: ${resources.vector_search_indexes.idx.name}'
+
+>>> update_file.py databricks.yml "name: s2" "name: s5"
+
+>>> update_file.py databricks.yml "embedding_dimension: 512" "embedding_dimension: 256"
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.idx: its new name main.s2.idx is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name
+
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.schemas.s1

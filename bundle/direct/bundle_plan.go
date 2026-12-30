@@ -1531,9 +1531,10 @@ func checkFullNameFollowsRenames(adapter *dresources.Adapter, entry *deployplan.
 	if entry.Action != deployplan.Recreate {
 		return ""
 	}
+	// A name the plan doesn't change is created again at the saved ID.
 	name, ok := plannedFullName(adapter, entry.Changes, renames, false)
 	if !ok {
-		return ""
+		name = id
 	}
 	return checkNotVacated(name, vacated)
 }
