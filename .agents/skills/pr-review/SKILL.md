@@ -136,8 +136,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    result. Run such a pair through the change to see whether they share one.
    Count hits and misses in the real caller at the default GOMAXPROCS, where
    concurrent first calls can all miss, and how often one CLI process calls
-   the cached function at BASE and at TARGET. A per-op benchmark drop can be
-   a gain that no single CLI run sees.
+   the cached function, each at BASE and at TARGET; a new cache has no hits
+   or misses at BASE. A per-op benchmark drop can be a gain that no single
+   CLI run sees.
    For any speed-up, cached or not, ask in the review body, not as a nit,
    for a before and after on a realistic input, with the cold first call
    timed apart from warm calls, instead of a claim. Ask for a benchmark case
@@ -146,7 +147,7 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    out of `init()` or a package-level `var`, as
    `.agents/rules/style-guide-go.md` requires, needs only the list of inputs.
    Table: `cache (line) | key | inputs the result depends on | covered? |
-   hits and misses | calls per CLI process at BASE / TARGET`
+   hits and misses at BASE / TARGET | calls per CLI process at BASE / TARGET`
 2. **One mechanism per job.** Does the change add a second way to do
    something the codebase already does, or copy logic that now has to be kept
    in sync ("same logic as X")? Point at the existing one and ask how they
