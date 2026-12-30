@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"os/signal"
 	"slices"
 	"strings"
@@ -127,8 +128,9 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 	// runs.
 	ctx, stop := signal.NotifyContext(ctx, process.InterruptSignals()...)
 	defer stop()
-	// After the first signal, the default handling comes back, so that a second Ctrl-C stops the process at once.
-	context.AfterFunc(ctx, stop)
+	// After the first signal only Ctrl-C gets its default action back, because a closing terminal sends SIGHUP twice.
+	// The callback is removed on return, because signal.Reset changes the whole process.
+	defer context.AfterFunc(ctx, func() { signal.Reset(os.Interrupt) })()
 	progress := startProgress(ctx, interval)
 	defer progress.stop()
 	keychain := authn.NewMultiKeychain(darKeychain{host: d.host, tokens: d.tokens}, authn.DefaultKeychain)
