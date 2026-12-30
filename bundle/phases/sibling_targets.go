@@ -161,7 +161,8 @@ func hostname(host string) string {
 // siblingStatePath returns the state path the target at loc deploys to, with the defaults and
 // references Initialize fills in when the target is the one deployed: the root path defaults to
 // ~/.bundle/<bundle name>/<target> and the state path to <root path>/state, ~ is the user's home
-// folder, and the bundle's name and target, the root path and the current user are substituted.
+// folder, an absolute path gets the /Workspace prefix, and the bundle's name and target, the root
+// path and the current user are substituted.
 // The current user is the one deploying now, which is who deploys the target only if its
 // deployer is the same. ok is false if a reference is left, such as a variable, whose value is
 // only known when the target itself is deployed.
@@ -180,20 +181,26 @@ func siblingStatePath(loc targetLocation, user *config.User) (string, bool) {
 		"bundle.environment": loc.name,
 	}
 
-	rootPath := mutator.RemoveWorkspacePrefix(cmp.Or(loc.rootPath, "~/.bundle/${bundle.name}/${bundle.target}"))
+	rootPath := cmp.Or(loc.rootPath, "~/.bundle/${bundle.name}/${bundle.target}")
 	if after, found := strings.CutPrefix(rootPath, "~/"); found {
 		if user == nil || user.User == nil || user.UserName == "" {
 			return rootPath, false
 		}
 		rootPath = path.Join("/Workspace/Users", user.UserName, after)
 	}
-	rootPath, ok := resolveSiblingPath(rootPath, values, userValue)
+	rootPath, ok := resolveSiblingPath(siblingWorkspacePath(rootPath), values, userValue)
 	if !ok {
 		return rootPath, false
 	}
 	values["workspace.root_path"] = rootPath
-	statePath := mutator.RemoveWorkspacePrefix(cmp.Or(loc.statePath, path.Join(rootPath, "state")))
-	return resolveSiblingPath(statePath, values, userValue)
+	statePath := cmp.Or(loc.statePath, path.Join(rootPath, "state"))
+	return resolveSiblingPath(siblingWorkspacePath(statePath), values, userValue)
+}
+
+// siblingWorkspacePath returns p as PrependWorkspacePrefix and then RewriteWorkspacePrefix leave it
+// before references are resolved, so the lookup uses the path the target's own deploy reads.
+func siblingWorkspacePath(p string) string {
+	return mutator.RemoveWorkspacePrefix(mutator.PrependWorkspacePrefixTo(p))
 }
 
 // resolveSiblingPath substitutes the references in s to values and to fields of user, under

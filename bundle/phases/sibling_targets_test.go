@@ -27,6 +27,20 @@ func TestSiblingStatePath(t *testing.T) {
 			wantFound: true,
 		},
 		{
+			name:      "absolute root path",
+			loc:       targetLocation{name: "prod", bundleName: "app", rootPath: "/Shared/${bundle.name}/${bundle.target}"},
+			user:      user,
+			want:      "/Workspace/Shared/app/prod/state",
+			wantFound: true,
+		},
+		{
+			name:      "absolute state path",
+			loc:       targetLocation{name: "prod", bundleName: "app", statePath: "/Shared/${bundle.name}-state/${bundle.target}"},
+			user:      user,
+			want:      "/Workspace/Shared/app-state/prod",
+			wantFound: true,
+		},
+		{
 			name:      "root path under home",
 			loc:       targetLocation{name: "prod", bundleName: "app", rootPath: "~/bundles/${bundle.target}"},
 			user:      user,
