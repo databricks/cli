@@ -218,15 +218,9 @@ func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath *structpath.PathNo
 	if err != nil {
 		return false, err
 	}
-	// The backend stores the "-ml" of an ML version the policy supplies as use_ml_runtime: true,
-	// so that is the policy's while the config leaves spark_version to the policy.
-	_, mlRuntime := definition.SuppliesMLRuntime(applyDefaults == true)
-	if mlRuntime {
-		version, err := f.authoredValue(structpath.NewStringKey(clusterPath, "spark_version"))
-		if err != nil {
-			return false, err
-		}
-		mlRuntime = version == nil
+	mlRuntime, err := f.dropsMLRuntime(definition, clusterPath, applyDefaults == true)
+	if err != nil {
+		return false, err
 	}
 	for _, leaf := range leaves {
 		relPath := leaf.path.SkipPrefix(clusterPath.Len())
@@ -238,6 +232,24 @@ func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath *structpath.PathNo
 		}
 	}
 	return true, nil
+}
+
+// dropsMLRuntime reports whether use_ml_runtime: true on the cluster at clusterPath is not
+// written back. The backend stores the "-ml" of an ML version the policy supplies that way
+// (https://github.com/databricks/cli/issues/9573), so it goes only with the version itself: a
+// version that is written back, such as one resolved from an auto: default, needs it to stay
+// an ML runtime.
+func (f *clusterPolicyFilter) dropsMLRuntime(definition clusterpolicy.Definition, clusterPath *structpath.PathNode, applyDefaults bool) (bool, error) {
+	if _, ok := definition.SuppliesMLRuntime(applyDefaults); !ok {
+		return false, nil
+	}
+	versionPath := structpath.NewStringKey(clusterPath, "spark_version")
+	authored, err := f.authoredValue(versionPath)
+	if err != nil || authored != nil {
+		return false, err
+	}
+	version, _ := structaccess.Get(f.remote, versionPath)
+	return definition.IsPolicyValue(structpath.NewStringKey(nil, "spark_version"), version, applyDefaults), nil
 }
 
 // isRuleDefault reports whether value, at relPath within a cluster spec, is a backend default
