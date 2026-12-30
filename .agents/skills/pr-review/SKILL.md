@@ -195,6 +195,21 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    (often: an error, not a silent fallback). A marker or feature flag the
    code reads to decide whether to act is a stored value too: list who
    writes it and whether the change's new write path sets it.
+   When the change reads, migrates or rejects what an earlier release
+   wrote (state, a saved plan, a lock file), run that release on the same
+   input. Use a `Release(...)` fixture from `acceptance/fixtures/oldcli/`
+   and call its `$CLI_<version>` next to `$CLI` in the script, because a
+   test that edits the input by hand shows only the new code's view. Run
+   a plan or deploy from each CLI version through the other. Use
+   `-useversion <version>` only to rerun a whole test under an old
+   release, since it replaces `$CLI`. For what an older CLI refuses, read
+   its state check at that release's tag: `migrateState` in
+   `bundle/direct/dstate/migrate.go`, or `state.go` before that file
+   existed, which runs before any feature list is read. Read the plan
+   version check in `bundle/deployplan/plan.go` there too. Find the first
+   release that knows a new marker or feature with
+   `git tag -l 'v*' --contains <commit> --sort=version:refname | head -1`,
+   since a plain `git tag --contains` sorts by name and lists `snapshot`.
    Table: `value (line) | written when | updated when | read by | can it
    disagree with the source of truth, and what happens then?`
 8. **Every new doc comment.** List them. For Go:
