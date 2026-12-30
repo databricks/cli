@@ -25,8 +25,13 @@ title "So is one recreated for another change, which would delete it where it no
 trace update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 512"
 trace musterr $CLI bundle plan
 
-# The saved parent being deleted is planned before the index that recorded it, so planning the
-# index never reads it while it is being planned.
+title "Also when the name references the schema, but not its name, and differs from the saved one in case only"
+trace update_file.py databricks.yml "main.s2mixed.idx_lit" '${resources.schemas.s.catalog_name}.S2Mixed.Idx_Lit'
+trace musterr $CLI bundle plan
+trace update_file.py databricks.yml '${resources.schemas.s.catalog_name}.S2Mixed.Idx_Lit' "main.s2mixed.idx_lit"
+
+# Planning an index reads renames only from its config's dependencies, so it never reads the
+# endpoint being deleted, which nothing orders before it.
 title "Moving the indexes to another endpoint and removing the old one plans reliably"
 trace update_file.py databricks.yml "name: s3" "name: S2Mixed"
 trace update_file.py databricks.yml "embedding_dimension: 512" "embedding_dimension: 768"

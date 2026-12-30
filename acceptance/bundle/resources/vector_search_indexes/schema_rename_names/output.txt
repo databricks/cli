@@ -74,6 +74,17 @@ Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves 
 resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, so that the deploy follows the rename
 
 
+=== Also when the name references the schema, but not its name, and differs from the saved one in case only
+
+>>> update_file.py databricks.yml "main.s2mixed.idx_lit" '${resources.schemas.s.catalog_name}.S2Mixed.Idx_Lit'
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, so that the deploy follows the rename
+resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, so that the deploy follows the rename
+
+
+>>> update_file.py databricks.yml '${resources.schemas.s.catalog_name}.S2Mixed.Idx_Lit' "main.s2mixed.idx_lit"
+
 === Moving the indexes to another endpoint and removing the old one plans reliably
 
 >>> update_file.py databricks.yml "name: s3" "name: S2Mixed"

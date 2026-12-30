@@ -1584,6 +1584,7 @@ func (b *DeploymentBundle) moveFullNames(adapter *dresources.Adapter, state any,
 			continue
 		}
 		name, _ := ch.Old.(string)
+		configName, _ := ch.New.(string)
 		var parent *deployplan.DependsOnEntry
 		var newName, parentOldID string
 		for _, dep := range deps {
@@ -1594,9 +1595,16 @@ func (b *DeploymentBundle) moveFullNames(adapter *dresources.Adapter, state any,
 			if rename == nil || len(rename.old) <= len(parentOldID) {
 				continue
 			}
-			if movedName, ok := rename.move(name); ok {
-				parent, newName, parentOldID = &dep, movedName, rename.old
+			movedName, ok := rename.move(name)
+			if !ok {
+				continue
 			}
+			// A config name still under the parent's old ID does not follow the rename:
+			// checkFullNamesFollowRenames refuses it.
+			if _, under := rename.move(rename.resolve(configName)); under {
+				continue
+			}
+			parent, newName, parentOldID = &dep, movedName, rename.old
 		}
 		if parent == nil {
 			continue
