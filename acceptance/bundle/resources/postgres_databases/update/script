@@ -79,7 +79,7 @@ owner_update() {
     trace $CLI bundle deploy
     print_requests.py //api/2.0/postgres/ > "LOG.writes.$phase.json"
     MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$database_name" --arg owner "$owner" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.role" and .[0].body.spec.role == $owner and .[0].body.spec.postgres_database == "initial_db_name"' "LOG.writes.$phase.json" > /dev/null
-    retry --expect-exit-code 0 bash -c '
+    retry --expect-exit-code 0 "$BASH" -c '
       name=$1; owner=$2; shift 2
       MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
         jq -e --arg owner "$owner" '\''.spec.role == $owner and .status.role == $owner and .spec.postgres_database == "initial_db_name" and .status.postgres_database == "initial_db_name"'\'' LOG.state.json > /dev/null
@@ -99,7 +99,7 @@ jq -n --arg role "$owner_b" '{spec:{role:$role,postgres_database:"initial_db_nam
 MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$database_name?update_mask=spec.role,spec.postgres_database" --json @LOG.request.json > LOG.operation.json
 print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$database_name" --arg owner "$owner_b" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.role,spec.postgres_database" and .[0].body.spec.role == $owner and .[0].body.spec.postgres_database == "initial_db_name"' LOG.writes.external.json > /dev/null
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; owner=$2; shift 2
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e --arg owner "$owner" '\''.spec.role == $owner and .status.role == $owner and .spec.postgres_database == "initial_db_name" and .status.postgres_database == "initial_db_name"'\'' LOG.state.json > /dev/null

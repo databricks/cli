@@ -60,7 +60,7 @@ MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$role_name" 'map(select(
 
 trace retry $CLI postgres get-role "${role_name}" | role_fields
 
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''.status.postgres_role == "app_role" and (.spec.attributes | has("createdb")) and .spec.attributes == {bypassrls:false,createdb:false,createrole:false} and .status.attributes == {bypassrls:false,createdb:false,createrole:false}'\'' LOG.state.json > /dev/null
@@ -74,7 +74,7 @@ title "Repair external role attribute change"
 MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$role_name?update_mask=spec.attributes" --json @requests/external.json > LOG.operation.json
 print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes" and .[0].body.spec.attributes == {bypassrls:false,createdb:true,createrole:false}' LOG.writes.external.json > /dev/null
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''.spec.attributes == {bypassrls:false,createdb:true,createrole:false} and .status.attributes == {bypassrls:false,createdb:true,createrole:false}'\'' LOG.state.json > /dev/null
@@ -85,7 +85,7 @@ jq -e '.action == "update"' LOG.plan.json > /dev/null
 trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.attributes.createdb" and .[0].body.spec.attributes == {bypassrls:false,createdb:false,createrole:false}' LOG.writes.repair.json > /dev/null
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''.status.postgres_role == "app_role" and (.spec.attributes | has("createdb")) and .spec.attributes == {bypassrls:false,createdb:false,createrole:false} and .status.attributes == {bypassrls:false,createdb:false,createrole:false}'\'' LOG.state.json > /dev/null

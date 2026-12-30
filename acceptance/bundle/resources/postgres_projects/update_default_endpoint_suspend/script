@@ -39,7 +39,7 @@ project_update() {
     trace $CLI bundle deploy
     print_requests.py //api/2.0/postgres/ > "LOG.writes.$phase.json"
     MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$project_name" --arg arm "$arm" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.default_endpoint_settings.suspension" and (.[0].body.spec.default_endpoint_settings | if $arm == "no_suspension" then .no_suspension == true and (has("suspend_timeout_duration") | not) else .suspend_timeout_duration == "300s" and (has("no_suspension") | not) end)' "LOG.writes.$phase.json" > /dev/null
-    retry --expect-exit-code 0 bash -c '
+    retry --expect-exit-code 0 "$BASH" -c '
       name=$1; uid=$2; arm=$3; shift 3
       MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
         jq -e --arg name "$name" --arg uid "$uid" --arg arm "$arm" '\''.name == $name and .uid == $uid and (.spec.default_endpoint_settings as $s | .status.default_endpoint_settings as $v | $s.autoscaling_limit_min_cu == 0.5 and $v.autoscaling_limit_min_cu == 0.5 and $s.autoscaling_limit_max_cu == 4 and $v.autoscaling_limit_max_cu == 4 and $s.pg_settings == {statement_timeout:"8000"} and $v.pg_settings.statement_timeout == "8000" and ($v | has("no_suspension") | not) and (if $arm == "no_suspension" then $s.no_suspension == true and ($s | has("suspend_timeout_duration") | not) and ($v | has("suspend_timeout_duration") | not) else $s.suspend_timeout_duration == "300s" and ($s | has("no_suspension") | not) and $v.suspend_timeout_duration == "300s" end))'\'' LOG.state.json > /dev/null
@@ -59,5 +59,8 @@ jq '{spec: (.spec.default_endpoint_settings | {autoscaling_limit_min_cu, autosca
 cp LOG.plan.after.json out.plan.after_restored.json
 trace $CLI bundle destroy --auto-approve
 trap - EXIT
-MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$project_name" > LOG.cleanup.txt 2>&1
-contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt
+if MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$project_name" > LOG.cleanup.json 2> LOG.cleanup.txt; then
+    jq -e --arg name "$project_name" '.name == $name and (.delete_time | type == "string" and length > 0)' LOG.cleanup.json > /dev/null
+else
+    contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt
+fi

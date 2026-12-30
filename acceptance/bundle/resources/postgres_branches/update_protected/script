@@ -9,7 +9,7 @@ cleanup() {
            cleanup_status=1
        elif jq -e '.status.is_protected' LOG.cleanup.branch.json > /dev/null; then
            if MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$branch_name?update_mask=spec.is_protected" --json @requests/unprotect.json > LOG.cleanup.unprotect.json 2>&1; then
-               retry --expect-exit-code 0 bash -c '
+               retry --expect-exit-code 0 "$BASH" -c '
                  name=$1; shift
                  MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.cleanup.branch.json &&
                    jq -e '\''.status.is_protected == false'\'' LOG.cleanup.branch.json > /dev/null
@@ -80,7 +80,7 @@ print_requests restore
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$branch_name" 'map(select(.method != "GET")) | length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.is_protected" and (.[0].body.spec | has("is_protected")) and .[0].body.spec.is_protected == false' out.requests.restore.json > /dev/null
 
 trace retry $CLI postgres get-branch "${branch_name}" | branch_fields
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''(.spec | has("is_protected")) and .spec.is_protected == false and .status.is_protected == false and .spec.no_expiry == true'\'' LOG.state.json > /dev/null
@@ -94,7 +94,7 @@ title "Repair external protection change"
 MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$branch_name?update_mask=spec.is_protected" --json @requests/external.json > LOG.operation.json
 print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$branch_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.is_protected" and .[0].body.spec.is_protected == true' LOG.writes.external.json > /dev/null
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''.spec.is_protected == true and .status.is_protected == true'\'' LOG.state.json > /dev/null
@@ -105,7 +105,7 @@ jq -e '.action == "update"' LOG.plan.json > /dev/null
 trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$branch_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.is_protected" and (.[0].body.spec | has("is_protected")) and .[0].body.spec.is_protected == false' LOG.writes.repair.json > /dev/null
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''(.spec | has("is_protected")) and .spec.is_protected == false and .status.is_protected == false and .spec.no_expiry == true'\'' LOG.state.json > /dev/null

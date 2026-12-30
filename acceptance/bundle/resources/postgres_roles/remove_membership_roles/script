@@ -31,7 +31,7 @@ jq -e --arg name "$role_name" '.name == $name and (.create_time | type == "strin
 title "Remove membership_roles"
 grep -v REMOVE_MEMBERSHIP databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 step remove
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''((.spec.membership_roles // []) | length) == 0 and ((.status.membership_roles // []) | length) == 0'\'' LOG.state.json > /dev/null
@@ -46,7 +46,7 @@ jq -e '.action == "update"' LOG.plan.json > /dev/null
 trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.readd.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.membership_roles" and (.[0].body.spec | has("membership_roles")) and .[0].body.spec.membership_roles == ["DATABRICKS_SUPERUSER"]' LOG.writes.readd.json > /dev/null
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''.spec.membership_roles == ["DATABRICKS_SUPERUSER"] and .status.membership_roles == ["DATABRICKS_SUPERUSER"] and .status.postgres_role == "app_role"'\'' LOG.state.json > /dev/null
@@ -61,7 +61,7 @@ title "Repair external membership removal"
 MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$role_name?update_mask=spec.membership_roles" --json @requests/clear.json > LOG.operation.json
 print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.membership_roles" and (.[0].body.spec | has("membership_roles") | not)' LOG.writes.external.json > /dev/null
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''((.spec.membership_roles // []) | length) == 0 and ((.status.membership_roles // []) | length) == 0'\'' LOG.state.json > /dev/null
@@ -73,7 +73,7 @@ jq -e '.action == "update"' LOG.plan.json > /dev/null
 trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$role_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.membership_roles" and (.[0].body.spec | has("membership_roles")) and .[0].body.spec.membership_roles == ["DATABRICKS_SUPERUSER"]' LOG.writes.repair.json > /dev/null
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''.spec.membership_roles == ["DATABRICKS_SUPERUSER"] and .status.membership_roles == ["DATABRICKS_SUPERUSER"] and .status.postgres_role == "app_role"'\'' LOG.state.json > /dev/null

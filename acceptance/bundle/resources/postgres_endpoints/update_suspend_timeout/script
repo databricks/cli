@@ -36,7 +36,7 @@ uid="$(jq -r .uid LOG.before.json)"
 
 endpoint_poll() {
     local arm=$1 timeout=$2
-    retry --expect-exit-code 0 bash -c '
+    retry --expect-exit-code 0 "$BASH" -c '
       name=$1; uid=$2; arm=$3; timeout=$4; shift 4
       MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
         jq -e --arg name "$name" --arg uid "$uid" --arg arm "$arm" --arg timeout "$timeout" '\''.uid == $uid and .name == $name and .spec.settings.pg_settings == {statement_timeout:"8000"} and .status.settings.pg_settings.statement_timeout == "8000" and (.spec | has("disabled")) and .spec.disabled == false and .status.disabled == false and .spec.endpoint_type == "ENDPOINT_TYPE_READ_ONLY" and .status.endpoint_type == "ENDPOINT_TYPE_READ_ONLY" and .spec.autoscaling_limit_min_cu == 0.5 and .status.autoscaling_limit_min_cu == 0.5 and .spec.autoscaling_limit_max_cu == 8 and .status.autoscaling_limit_max_cu == 8 and (if $arm == "no_suspension" then .spec.no_suspension == true and (.spec | has("suspend_timeout_duration") | not) and (.status | has("suspend_timeout_duration") | not) else .spec.suspend_timeout_duration == $timeout and .status.suspend_timeout_duration == $timeout and (.spec | has("no_suspension") | not) end)'\'' LOG.state.json > /dev/null

@@ -186,30 +186,35 @@ func TestPostgresBranchNotFoundWhenProjectNotExists(t *testing.T) {
 	createBranchResp.Body.Close()
 }
 
+func TestPostgresBranchWildcardExistingFields(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	project := server.URL + "/api/2.0/postgres/projects/test-project"
+	code, _ := doRequest(t, http.MethodPost, server.URL+"/api/2.0/postgres/projects?project_id=test-project", `{}`)
+	require.Equal(t, 200, code)
+	code, _ = doRequest(t, http.MethodPost, project+"/branches?branch_id=timed", `{}`)
+	require.Equal(t, 200, code)
+	code, body := doRequest(t, http.MethodPatch, project+"/branches/timed?update_mask=*", `{"spec":{"is_protected":false,"no_expiry":true}}`)
+	require.Equal(t, 200, code, body)
+	var operation postgres.Operation
+	require.NoError(t, json.Unmarshal([]byte(body), &operation))
+	assert.True(t, operation.Done)
+}
+
 func TestPostgresBranchMaskedSourceTime(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
-	request := func(method, path, body string) (int, map[string]any) {
-		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(body))
-		require.NoError(t, err)
-		req.Header.Set("Authorization", "Bearer test-token")
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		require.NoError(t, err)
-		defer resp.Body.Close()
-		var value map[string]any
-		require.NoError(t, json.NewDecoder(resp.Body).Decode(&value))
-		return resp.StatusCode, value
-	}
-	project := "/api/2.0/postgres/projects/test-project"
-	code, _ := request(http.MethodPost, "/api/2.0/postgres/projects?project_id=test-project", `{}`)
+	project := server.URL + "/api/2.0/postgres/projects/test-project"
+	code, _ := doRequest(t, http.MethodPost, server.URL+"/api/2.0/postgres/projects?project_id=test-project", `{}`)
 	require.Equal(t, 200, code)
 	requested := "2000-01-01T00:00:00Z"
-	code, _ = request(http.MethodPost, project+"/branches?branch_id=timed", `{"spec":{"source_branch":"projects/test-project/branches/production","source_branch_time":"`+requested+`","ttl":"604800s"}}`)
+	code, _ = doRequest(t, http.MethodPost, project+"/branches?branch_id=timed", `{"spec":{"source_branch":"projects/test-project/branches/production","source_branch_time":"`+requested+`","ttl":"604800s"}}`)
 	require.Equal(t, 200, code)
 	path := project + "/branches/timed"
-	code, before := request(http.MethodGet, path, "")
+	code, body := doRequest(t, http.MethodGet, path, "")
 	require.Equal(t, 200, code)
+	var before map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &before))
 	status := before["status"].(map[string]any)
 	require.NotEmpty(t, before["uid"])
 	require.NotEmpty(t, status["source_branch"])
@@ -220,20 +225,30 @@ func TestPostgresBranchMaskedSourceTime(t *testing.T) {
 	effectiveTime, err := time.Parse(time.RFC3339Nano, status["source_branch_time"].(string))
 	require.NoError(t, err)
 	require.False(t, requestedTime.Equal(effectiveTime))
-	code, operation := request(http.MethodPatch, path+"?update_mask=spec.expiration", `{"spec":{"source_branch":"projects/test-project/branches/production","source_branch_time":"`+requested+`","no_expiry":true}}`)
+	code, body = doRequest(t, http.MethodPatch, path+"?update_mask=spec.expiration", `{"spec":{"source_branch":"projects/test-project/branches/production","source_branch_time":"`+requested+`","no_expiry":true}}`)
 	require.Equal(t, 200, code)
+	var operation map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &operation))
 	assert.Equal(t, true, operation["done"])
-	_, after := request(http.MethodGet, path, "")
+	code, body = doRequest(t, http.MethodGet, path, "")
+	require.Equal(t, 200, code)
+	var after map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &after))
 	assert.Equal(t, before["uid"], after["uid"])
 	for _, field := range []string{"source_branch", "source_branch_lsn", "source_branch_time"} {
 		assert.Equal(t, status[field], after["status"].(map[string]any)[field])
 	}
 	assert.Equal(t, true, after["spec"].(map[string]any)["no_expiry"])
-	code, failure := request(http.MethodPatch, path+"?update_mask=spec.source_branch_time", `{"spec":{"source_branch_time":"`+requested+`"}}`)
+	code, body = doRequest(t, http.MethodPatch, path+"?update_mask=spec.source_branch_time", `{"spec":{"source_branch_time":"`+requested+`"}}`)
 	assert.Equal(t, 400, code)
+	var failure map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &failure))
 	assert.Equal(t, "BAD_REQUEST", failure["error_code"])
 	assert.Equal(t, "Field 'spec.source_branch_time' is immutable and cannot be changed.", failure["message"])
-	_, unchanged := request(http.MethodGet, path, "")
+	code, body = doRequest(t, http.MethodGet, path, "")
+	require.Equal(t, 200, code)
+	var unchanged map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &unchanged))
 	assert.Equal(t, after["spec"], unchanged["spec"])
 	assert.Equal(t, after["status"], unchanged["status"])
 	assert.Equal(t, after["uid"], unchanged["uid"])
@@ -368,32 +383,22 @@ func TestPostgresSuspensionStatus(t *testing.T) {
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
 				server := testserver.New(t)
 				testserver.AddDefaultHandlers(server)
-				request := func(method, path, body string) map[string]any {
-					req, err := http.NewRequest(method, server.URL+path, strings.NewReader(body))
-					require.NoError(t, err)
-					req.Header.Set("Authorization", "Bearer test-token")
-					req.Header.Set("Content-Type", "application/json")
-					resp, err := http.DefaultClient.Do(req)
-					require.NoError(t, err)
-					defer resp.Body.Close()
-					require.Equal(t, http.StatusOK, resp.StatusCode)
-					var value map[string]any
-					require.NoError(t, json.NewDecoder(resp.Body).Decode(&value))
-					return value
-				}
-				project := "/api/2.0/postgres/projects/test-project"
+				project := server.URL + "/api/2.0/postgres/projects/test-project"
 				settings := `"autoscaling_limit_min_cu":0.5,"autoscaling_limit_max_cu":8,"pg_settings":{"statement_timeout":"8000"},`
 				projectSpec := `{"spec":{"display_name":"test","default_endpoint_settings":{` + settings + tc.initial + `}}}`
 				if kind == "endpoint" {
 					projectSpec = `{"spec":{"display_name":"test"}}`
 				}
-				request(http.MethodPost, "/api/2.0/postgres/projects?project_id=test-project", projectSpec)
+				code, response := doRequest(t, http.MethodPost, server.URL+"/api/2.0/postgres/projects?project_id=test-project", projectSpec)
+				require.Equal(t, http.StatusOK, code, response)
 				path := project
 				if kind == "endpoint" {
-					request(http.MethodPost, project+"/branches?branch_id=main", `{}`)
+					code, response = doRequest(t, http.MethodPost, project+"/branches?branch_id=main", `{}`)
+					require.Equal(t, http.StatusOK, code, response)
 					path += "/branches/main/endpoints/test-endpoint"
 					endpointSpec := `{"spec":{"endpoint_type":"ENDPOINT_TYPE_READ_ONLY","autoscaling_limit_min_cu":0.5,"autoscaling_limit_max_cu":8,"settings":{"pg_settings":{"statement_timeout":"8000"}},` + tc.initial + `}}`
-					request(http.MethodPost, project+"/branches/main/endpoints?endpoint_id=test-endpoint", endpointSpec)
+					code, response = doRequest(t, http.MethodPost, project+"/branches/main/endpoints?endpoint_id=test-endpoint", endpointSpec)
+					require.Equal(t, http.StatusOK, code, response)
 				}
 				if tc.mask != "" {
 					mask := "spec.suspension"
@@ -417,9 +422,13 @@ func TestPostgresSuspensionStatus(t *testing.T) {
 							body = `{"spec":{"endpoint_type":"ENDPOINT_TYPE_READ_ONLY","autoscaling_limit_min_cu":0.5,"autoscaling_limit_max_cu":8,"settings":{"pg_settings":{"statement_timeout":"8000"}},` + tc.update + `}}`
 						}
 					}
-					request(http.MethodPatch, path+"?update_mask="+mask, body)
+					code, response = doRequest(t, http.MethodPatch, path+"?update_mask="+mask, body)
+					require.Equal(t, http.StatusOK, code, response)
 				}
-				value := request(http.MethodGet, path, "")
+				code, response = doRequest(t, http.MethodGet, path, "")
+				require.Equal(t, http.StatusOK, code, response)
+				var value map[string]any
+				require.NoError(t, json.Unmarshal([]byte(response), &value))
 				spec := value["spec"].(map[string]any)
 				status := value["status"].(map[string]any)
 				if kind == "project" {

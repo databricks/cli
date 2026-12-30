@@ -38,7 +38,7 @@ jq -e '.action == "update"' LOG.plan.json > /dev/null
 trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.disabled" and (.[0].body.spec | has("disabled")) and .[0].body.spec.disabled == false' LOG.writes.json > /dev/null
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''(.spec | has("disabled")) and .spec.disabled == false and .status.disabled == false and .status.endpoint_type == "ENDPOINT_TYPE_READ_ONLY" and .status.autoscaling_limit_min_cu == 0.5 and .status.autoscaling_limit_max_cu == 2'\'' LOG.state.json > /dev/null

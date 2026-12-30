@@ -67,7 +67,7 @@ MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/postgres/$project_name?update_mask=s
 print_requests.py //api/2.0/postgres/ > LOG.writes.external.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$project_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.display_name" and .[0].body.spec.display_name == "outside"' LOG.writes.external.json > /dev/null
 
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''.spec.display_name == "outside" and .status.display_name == "outside"'\'' LOG.state.json > /dev/null
@@ -80,7 +80,7 @@ trace $CLI bundle deploy
 print_requests.py //api/2.0/postgres/ > LOG.writes.repair.json
 MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$project_name" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.display_name" and .[0].body.spec.display_name == "Original Name"' LOG.writes.repair.json > /dev/null
 
-retry --expect-exit-code 0 bash -c '
+retry --expect-exit-code 0 "$BASH" -c '
   name=$1; shift
   MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
     jq -e '\''.spec.display_name == "Original Name" and .status.display_name == "Original Name" and
@@ -100,5 +100,8 @@ cp LOG.plan.after.json out.plan.after_repair.json
 
 trace $CLI bundle destroy --auto-approve
 trap - EXIT
-MSYS_NO_PATHCONV=1 musterr $CLI api get "/api/2.0/postgres/$project_name" > LOG.cleanup.txt 2>&1
-contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt
+if MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/postgres/$project_name" > LOG.cleanup.json 2> LOG.cleanup.txt; then
+    jq -e --arg name "$project_name" '.name == $name and (.delete_time | type == "string" and length > 0)' LOG.cleanup.json > /dev/null
+else
+    contains.py "not found" < LOG.cleanup.txt > LOG.cleanup.checked.txt
+fi

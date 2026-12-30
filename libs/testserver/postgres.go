@@ -460,7 +460,14 @@ func (s *FakeWorkspace) PostgresBranchList(req Request, parent string) Response 
 
 // PostgresBranchUpdate updates a postgres branch.
 func (s *FakeWorkspace) PostgresBranchUpdate(req Request, name string) Response {
-	if resp := validateUpdateMask(req, branchUpdateMaskPaths, branchOneofGroups); resp != nil {
+	allowed := branchUpdateMaskPaths
+	for path := range strings.SplitSeq(req.URL.Query().Get("update_mask"), ",") {
+		if strings.TrimSpace(path) == "spec.source_branch_time" {
+			allowed = append(slices.Clone(allowed), "spec.source_branch_time")
+			break
+		}
+	}
+	if resp := validateUpdateMask(req, allowed, branchOneofGroups); resp != nil {
 		return *resp
 	}
 
@@ -812,7 +819,6 @@ var branchUpdateMaskPaths = []string{
 	"spec",
 
 	"spec.is_protected",
-	"spec.source_branch_time",
 
 	// expire_time, no_expiry and ttl are three sides of one oneof.
 	"spec.expiration",

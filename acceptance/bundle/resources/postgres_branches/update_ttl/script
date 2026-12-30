@@ -59,7 +59,7 @@ expiration_update() {
     trace $CLI bundle deploy
     print_requests.py //api/2.0/postgres/ > "LOG.writes.$phase.json"
     MSYS_NO_PATHCONV=1 jq -se --arg path "/api/2.0/postgres/$name" --arg arm "$arm" 'length == 1 and .[0].method == "PATCH" and .[0].path == $path and .[0].q.update_mask == "spec.expiration" and (.[0].body.spec | if $arm == "no_expiry" then has("no_expiry") and .no_expiry == true and (has("ttl") | not) and (has("expire_time") | not) else has("ttl") and .ttl == "259200s" and (has("no_expiry") | not) and (has("expire_time") | not) end)' "LOG.writes.$phase.json" > /dev/null
-    retry --expect-exit-code 0 bash -c '
+    retry --expect-exit-code 0 "$BASH" -c '
       name=$1; expected=$2; arm=$3; shift 3
       MSYS_NO_PATHCONV=1 "$@" api get "/api/2.0/postgres/$name" > LOG.state.json &&
         jq -e --argjson e "$expected" --arg arm "$arm" '\''.name == $e.name and .status.current_state == "READY" and .uid == $e.uid and .status.source_branch == $e.source and .status.source_branch_lsn == $e.lsn and .status.source_branch_time == $e.time and (if $arm == "no_expiry" then (.spec | has("no_expiry")) and .spec.no_expiry == true and (.spec | has("ttl") | not) and (.spec | has("expire_time") | not) and .status.expire_time == null else true end)'\'' LOG.state.json > /dev/null
