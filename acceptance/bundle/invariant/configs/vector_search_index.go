@@ -4,6 +4,7 @@ import "github.com/databricks/cli/acceptance/bundle/invariant"
 
 func init() {
 	invariant.RegisterConfigHooks("vector_search_index.yml.tmpl", invariant.ConfigHooks{Init: vectorSearchIndexInit})
+	invariant.RegisterConfigHooks("vector_search_index_schema_rename.yml.tmpl", invariant.ConfigHooks{Init: vectorSearchIndexInit})
 }
 
 // Provisioning an index takes 15-30 minutes, which is why this config used to be left out of

@@ -211,6 +211,7 @@ EnvMatrixExclude.create_not_recorded_schemas = [
   "INPUT_CONFIG=schema_tf_compat.yml.tmpl",
   "INPUT_CONFIG=schema_uppercase_name.yml.tmpl",
   "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index_schema_rename.yml.tmpl",
   "INPUT_CONFIG=volume_uppercase_name.yml.tmpl",
   "SUBTEST=schemas.*/unity-catalog-schemas/after",
 ]
@@ -234,10 +235,12 @@ EnvMatrixExclude.create_not_recorded_synced_database_tables = [
 EnvMatrixExclude.create_not_recorded_vector_search_endpoints = [
   "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
   "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index_schema_rename.yml.tmpl",
   "SUBTEST=vector_search_endpoints.*/vector-search-endpoints/after",
 ]
 EnvMatrixExclude.create_not_recorded_vector_search_indexes = [
   "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index_schema_rename.yml.tmpl",
   "SUBTEST=vector_search_indexes.*/vector-search-indexes/after",
 ]
 EnvMatrixExclude.create_not_recorded_volumes = [
@@ -383,6 +386,7 @@ EnvMatrixExclude.grants_adopted_secrets_grants = [
 ]
 EnvMatrixExclude.grants_adopted_vector_search_indexes_grants = [
   "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index_schema_rename.yml.tmpl",
   "SUBTEST=vector_search_indexes.*.grants/unity-catalog-permissions-table/before",
 ]
 EnvMatrixExclude.grants_adopted_volumes_grants = [
@@ -464,6 +468,7 @@ EnvMatrixExclude.wait_plans_create_postgres_snapshot_schedules = [
 ]
 EnvMatrixExclude.wait_plans_create_vector_search_indexes = [
   "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index_schema_rename.yml.tmpl",
   "SUBTEST=vector_search_indexes.*/vector-search-endpoints/before",
 ]
 

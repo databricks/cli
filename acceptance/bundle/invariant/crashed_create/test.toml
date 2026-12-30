@@ -205,6 +205,7 @@ EnvMatrixExclude.create_not_recorded_schemas = [
   "INPUT_CONFIG=schema_tf_compat.yml.tmpl",
   "INPUT_CONFIG=schema_uppercase_name.yml.tmpl",
   "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index_schema_rename.yml.tmpl",
   "INPUT_CONFIG=volume_uppercase_name.yml.tmpl",
   "SUBTEST=schemas.*/write-unity-catalog-schemas",
 ]
@@ -224,10 +225,12 @@ EnvMatrixExclude.create_not_recorded_sql_warehouses = [
 EnvMatrixExclude.create_not_recorded_vector_search_endpoints = [
   "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
   "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index_schema_rename.yml.tmpl",
   "SUBTEST=vector_search_endpoints.*/write-vector-search-endpoints",
 ]
 EnvMatrixExclude.create_not_recorded_vector_search_indexes = [
   "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index_schema_rename.yml.tmpl",
   "SUBTEST=vector_search_indexes.*/write-vector-search-indexes",
 ]
 EnvMatrixExclude.create_not_recorded_volumes = [
