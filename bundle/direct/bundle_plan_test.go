@@ -1538,6 +1538,8 @@ func TestDropsStarted(t *testing.T) {
 
 // TestRecreateWholeBlockAdded pins when a block-level change matches a recreate rule on a
 // field inside the block: adding the block recreates only if it sets that field.
+//
+//nolint:staticcheck // SA1019: the immutable fields are on the deprecated AutoCaptureConfigInput
 func TestRecreateWholeBlockAdded(t *testing.T) {
 	adapters, err := dresources.InitAll(nil)
 	require.NoError(t, err)
