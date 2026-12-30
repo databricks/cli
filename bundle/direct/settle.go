@@ -142,7 +142,12 @@ func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err
 	remote, readErr := d.Adapter.DoRead(ctx, name)
 	switch {
 	case apierr.IsMissing(readErr):
-		// Gone since the create was rejected.
+		// Gone since the create was rejected, if a deletion freed the name: one this already waited
+		// for, or one the resource can report. Otherwise what holds the name may be no such resource,
+		// as a table that holds a volume's name, and a repeat fails the same way.
+		if released == 0 && !d.Adapter.HasStatus() {
+			return false, nil
+		}
 	case readErr != nil:
 		return false, nil //nolint:nilerr // The create's rejection stays its result; the read only decides whether to repeat it.
 	default:
