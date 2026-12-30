@@ -242,9 +242,10 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, r
 
 	// The state files are this deployment's own; deleting them mirrors deleting the state under
 	// root_path, so a later destroy finds no deployment and a deploy starts a new one. If this
-	// fails, the local state is kept, but it no longer lists the deleted resources: a rerun reports
-	// no deployment while state_path keeps the deleted IDs, which the next deploy from this
-	// checkout overwrites.
+	// fails, the local state is kept, but it no longer lists the deleted resources. With root_path
+	// present, a rerun proceeds and deletes the state. With root_path never created, a rerun
+	// reports no deployment while state_path keeps the deleted IDs, which the next deploy from
+	// this checkout overwrites.
 	if stateOutsideRoot {
 		if err := statemgmt.DeleteRemoteState(ctx, b); err != nil {
 			logdiag.LogError(ctx, err)
