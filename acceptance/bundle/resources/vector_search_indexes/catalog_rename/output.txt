@@ -86,7 +86,7 @@ Error: resources.vector_search_indexes.by_catalog_id: renaming schemas.my_schema
 >>> update_file.py databricks.yml "embedding_dimension: 1024" "embedding_dimension: 2048"
 
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.by_catalog_id: its new name mycatalog4.myschema3.vs_index_id is under mycatalog4.myschema3, which renaming schemas.my_schema moves to mycatalog4.myschema4, so the recreate would delete it and then fail to create it; reference schemas.my_schema in its name
+Error: resources.vector_search_indexes.by_catalog_id: its new name mycatalog4.myschema3.vs_index_id is under mycatalog4.myschema3, which renaming schemas.my_schema moves to mycatalog4.myschema4; reference schemas.my_schema in its name
 
 
 >>> [CLI] bundle destroy --auto-approve
