@@ -1089,6 +1089,27 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 			forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
 		}
 	}
+
+	// rewrite resources.pipelines.*.libraries: rewritePipelineLibraryGlobs
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		if e0.CreatePipeline.Libraries != nil {
+			{
+				v, sources, d := rewritePipelineLibraryGlobs(ctx, b.BundleRootPath, structpath.NewPath(nil, "resources", "pipelines", k0, "libraries"), e0.CreatePipeline.Libraries)
+				diags = diags.Extend(located(r, d))
+				if d.HasError() {
+					return diags
+				}
+				if sources != nil {
+					e0.CreatePipeline.Libraries = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "pipelines", k0, "libraries"), sources)
+				}
+			}
+		}
+	}
 	return diags
 }
 

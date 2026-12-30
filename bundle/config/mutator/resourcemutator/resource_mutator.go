@@ -71,11 +71,6 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		mutator.ResolveVariableReferencesOnlyResources(),
 		mutator.RecordJobRunValueTriggers(),
 
-		// Reads (dynamic): resources.pipelines.*.libraries (checks for notebook.path and file.path fields)
-		// Updates (dynamic): resources.pipelines.*.libraries (expands glob patterns in path fields to multiple library entries)
-		// Expands glob patterns in pipeline library paths to include all matching files
-		ExpandPipelineGlobPaths(),
-
 		// Reads (typed): resources.materialization_sets.*.materialized_features
 		// Rejects a set listing two materialized features with the same member key
 		NormalizeMaterializationSetMaterializedFeatureMembers(),

@@ -1,13 +1,17 @@
 package rules
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -131,4 +135,45 @@ func TestRewritePolicyDocument(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+// A glob library is one library per match, in the order of the libraries, with the source of each.
+// A path with no match, a remote path and an empty library are kept as they are.
+func TestPipelineLibraryGlobs(t *testing.T) {
+	root := t.TempDir()
+	for _, f := range []string{"src/a.py", "src/b.py"} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, f)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, f), nil, 0o644))
+	}
+	libs := []pipelines.PipelineLibrary{
+		{File: &pipelines.FileLibrary{Path: "src/*.py"}},
+		{Notebook: &pipelines.NotebookLibrary{Path: "src/none/*.py"}},
+		{File: &pipelines.FileLibrary{Path: "/Workspace/x/*.py"}},
+		{},
+	}
+	expanded, sources, diags := rewritePipelineLibraryGlobs(t.Context(), root, nil, libs)
+	require.Empty(t, diags)
+	assert.Equal(t, [][]int{{0}, {0}, {1}, {2}, {3}}, sources)
+	var paths []string
+	for _, l := range expanded {
+		switch {
+		case l.File != nil:
+			paths = append(paths, l.File.Path)
+		case l.Notebook != nil:
+			paths = append(paths, l.Notebook.Path)
+		default:
+			paths = append(paths, "")
+		}
+	}
+	assert.Equal(t, []string{"src/a.py", "src/b.py", "src/none/*.py", "/Workspace/x/*.py", ""}, paths)
+}
+
+// A "**" in a local path warns, whether or not it matches anything.
+func TestPipelineLibraryDoubleStarWarns(t *testing.T) {
+	libs := []pipelines.PipelineLibrary{{File: &pipelines.FileLibrary{Path: "src/**/*.py"}}}
+	_, sources, diags := rewritePipelineLibraryGlobs(t.Context(), t.TempDir(), structpath.NewPath(nil, "resources", "pipelines", "p", "libraries"), libs)
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Warning, diags[0].Severity)
+	assert.Equal(t, "resources.pipelines.p.libraries[0].file.path", diags[0].Paths[0].String())
+	assert.Equal(t, [][]int{{0}}, sources)
 }

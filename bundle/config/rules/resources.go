@@ -6,14 +6,17 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -552,4 +555,100 @@ func setParentPath(
 		return parentPath, true
 	}
 	return path.Join("/Workspace", parentPath), true
+}
+
+// A local library path that is a glob is replaced by one library per match, in the order of the
+// matches; a path with no match is kept. The glob is read from the bundle root, as the process
+// working directory can be any directory within the bundle.
+func rewritePipelineLibraryGlobs(
+	ctx context.Context,
+	bundleRootPath string, // b.BundleRootPath
+	path *structpath.PathNode,
+	libraries []pipelines.PipelineLibrary, // resources.pipelines.*.libraries
+) (
+	expanded []pipelines.PipelineLibrary, // resources.pipelines.*.libraries
+	sources [][]int,
+	diags diag.Diagnostics,
+) {
+	for i, lib := range libraries {
+		libs, libDiags, err := expandPipelineLibraryGlob(ctx, bundleRootPath, structpath.NewIndex(path, i), lib)
+		diags = diags.Extend(libDiags)
+		if err != nil {
+			return nil, nil, diags.Extend(diag.FromErr(err))
+		}
+		for _, l := range libs {
+			expanded = append(expanded, l)
+			sources = append(sources, []int{i})
+		}
+	}
+	return expanded, sources, diags
+}
+
+// expandPipelineLibraryGlob returns the libraries that replace lib: one per match of its glob path.
+// libPath is the path of lib in the configuration; it is used for the "**" warning.
+func expandPipelineLibraryGlob(ctx context.Context, bundleRootPath string, libPath *structpath.PathNode, lib pipelines.PipelineLibrary) ([]pipelines.PipelineLibrary, diag.Diagnostics, error) {
+	// Probe for the path field in the library.
+	var field, path string
+	var withPath func(path string) pipelines.PipelineLibrary
+	switch {
+	case lib.Notebook != nil && lib.Notebook.Path != "":
+		field, path = "notebook", lib.Notebook.Path
+		withPath = func(path string) pipelines.PipelineLibrary {
+			nl, notebook := lib, *lib.Notebook
+			notebook.Path = path
+			nl.Notebook = &notebook
+			return nl
+		}
+	case lib.File != nil && lib.File.Path != "":
+		field, path = "file", lib.File.Path
+		withPath = func(path string) pipelines.PipelineLibrary {
+			nl, file := lib, *lib.File
+			file.Path = path
+			nl.File = &file
+			return nl
+		}
+	default:
+		// Neither of the library paths were found (or the path is empty). This is likely
+		// an invalid node, but it isn't this rule's job to enforce that. Return the original value.
+		return []pipelines.PipelineLibrary{lib}, nil, nil
+	}
+
+	// If the path is not a local path, return the original value.
+	if !libraries.IsLocalPath(path) {
+		return []pipelines.PipelineLibrary{lib}, nil, nil
+	}
+
+	var diags diag.Diagnostics
+	if strings.Contains(path, "**") {
+		diags = diag.Diagnostics{{
+			Severity: diag.Warning,
+			Summary:  "** in a library path matches exactly one directory level, like *; files at other depths are not included",
+			Detail:   "To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.",
+			Paths:    []*structpath.PathNode{structpath.NewPath(libPath, field, "path")},
+		}}
+	}
+
+	matches, err := filepath.Glob(filepath.Join(bundleRootPath, path))
+	if err != nil {
+		return nil, diags, err
+	}
+
+	// If there are no matches, return the original value.
+	if len(matches) == 0 {
+		return []pipelines.PipelineLibrary{lib}, diags, nil
+	}
+
+	matches = patchwheel.FilterLatestWheels(ctx, matches)
+
+	// Emit a new value for each match.
+	var expanded []pipelines.PipelineLibrary
+	for _, match := range matches {
+		m, err := filepath.Rel(bundleRootPath, match)
+		if err != nil {
+			return nil, diags, err
+		}
+		expanded = append(expanded, withPath(filepath.ToSlash(m)))
+	}
+
+	return expanded, diags, nil
 }
