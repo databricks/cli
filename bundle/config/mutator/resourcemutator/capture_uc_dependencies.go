@@ -8,7 +8,6 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
@@ -45,7 +44,7 @@ func catalogNameRef(key string) string {
 // When several resources match, it is the first key in sorted order, so the result
 // does not depend on Go map order. Capturing one of them (rather than none) keeps the
 // deploy-time dependency and, in development mode, the name prefix of the referenced
-// resource. WarnDuplicateUCNames reports such names.
+// resource. The rule checkDuplicateUCNames (bundle/config/rules) reports such names.
 func matchedKey(keys []string) string {
 	if len(keys) == 0 {
 		return ""
@@ -95,109 +94,6 @@ func findCatalog(b *bundle.Bundle, catalogName string) string {
 		return ""
 	}
 	return matchedKey(catalogKeys(b, catalogName))
-}
-
-type warnDuplicateUCNames struct{}
-
-// WarnDuplicateUCNames warns about every UC name that several bundle resources of one
-// type define. It runs once on the final configuration, after Python code added its
-// resources, because CaptureUCDependencies also runs on just the resources that
-// Python added or changed.
-func WarnDuplicateUCNames() bundle.Mutator {
-	return &warnDuplicateUCNames{}
-}
-
-func (m *warnDuplicateUCNames) Name() string {
-	return "WarnDuplicateUCNames"
-}
-
-func (m *warnDuplicateUCNames) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	return duplicateUCNames(b)
-}
-
-// ucNameOf returns the name that a ${resources.<kind>.<key>.name} reference written by
-// CaptureUCDependencies stands for, and any other value unchanged.
-func ucNameOf(b *bundle.Bundle, value string) string {
-	rest, ok := strings.CutPrefix(value, "${resources.")
-	if !ok {
-		return value
-	}
-	rest, ok = strings.CutSuffix(rest, ".name}")
-	if !ok {
-		return value
-	}
-	kind, key, ok := strings.Cut(rest, ".")
-	if !ok {
-		return value
-	}
-	switch kind {
-	case "catalogs":
-		if c := b.Config.Resources.Catalogs[key]; c != nil {
-			return c.Name
-		}
-	case "schemas":
-		if s := b.Config.Resources.Schemas[key]; s != nil {
-			return s.Name
-		}
-	}
-	return value
-}
-
-func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
-	// ucName is a resource type and its UC name; unused parts stay empty.
-	type ucName struct{ kind, catalog, schema, name string }
-	groups := map[ucName][]string{}
-	for k, c := range b.Config.Resources.Catalogs {
-		if c != nil && c.Name != "" {
-			n := ucName{kind: "catalogs", name: c.Name}
-			groups[n] = append(groups[n], k)
-		}
-	}
-	for k, s := range b.Config.Resources.Schemas {
-		if s != nil && s.CatalogName != "" && s.Name != "" {
-			n := ucName{kind: "schemas", catalog: ucNameOf(b, s.CatalogName), name: s.Name}
-			groups[n] = append(groups[n], k)
-		}
-	}
-	for k, v := range b.Config.Resources.Volumes {
-		if v != nil && v.CatalogName != "" && v.SchemaName != "" && v.Name != "" {
-			n := ucName{kind: "volumes", catalog: ucNameOf(b, v.CatalogName), schema: ucNameOf(b, v.SchemaName), name: v.Name}
-			groups[n] = append(groups[n], k)
-		}
-	}
-
-	var diags diag.Diagnostics
-	for n, keys := range groups {
-		if len(keys) < 2 {
-			continue
-		}
-		slices.Sort(keys)
-		var fullName string
-		switch n.kind {
-		case "catalogs":
-			fullName = "catalog " + n.name
-		case "schemas":
-			fullName = "schema " + n.catalog + "." + n.name
-		default:
-			fullName = "volume " + n.catalog + "." + n.schema + "." + n.name
-		}
-		var paths []*structpath.PathNode
-		var names []string
-		for _, k := range keys {
-			p := structpath.NewPath(nil, "resources", n.kind, k)
-			paths = append(paths, p)
-			names = append(names, p.String())
-		}
-		d := diag.Warningf("%s is defined by several resources: %s", fullName, strings.Join(names, ", "))[0]
-		d.Detail = "Unity Catalog names are unique, so deploy fails when it creates the second one."
-		d.Paths = paths
-		for _, p := range paths {
-			d.Locations = append(d.Locations, b.Config.GetLocationsOf(p)...)
-		}
-		diags = append(diags, d)
-	}
-	slices.SortFunc(diags, func(x, y diag.Diagnostic) int { return strings.Compare(x.Summary, y.Summary) })
-	return diags
 }
 
 // resolveSchema returns the explicit schema reference if the given catalogName and
