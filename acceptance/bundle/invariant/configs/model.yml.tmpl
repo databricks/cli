@@ -5,6 +5,4 @@ resources:
   models:
     foo:
       name: test-model-$UNIQUE_NAME
-      # CANNOT_REMOVE: the MLflow model registry rejects an empty description on update with
-      # 400 "Description cannot be empty".
-      description: This is a test model # CHANGE_TO: Changed model description
+      description: This is a test model # CAN_REMOVE # CHANGE_TO: Changed model description

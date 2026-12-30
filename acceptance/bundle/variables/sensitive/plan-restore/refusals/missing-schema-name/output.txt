@@ -11,6 +11,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> musterr [CLI] bundle plan
 Error: cannot plan resources.secrets.sec_e: ${resources.schemas.s.name} refers to resources.schemas.s, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.secrets.sec_e too, or add resources.schemas.s back to the configuration
+  at resources.secrets.sec_e.value
+  in databricks.yml:10:14
 
 
 >>> musterr [CLI] bundle deploy --plan .databricks/plan-ref-schema.json

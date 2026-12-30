@@ -78,6 +78,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> musterr [CLI] bundle plan
 Error: cannot plan resources.jobs.my_job: ${resources.cluster_policies.my_policy.id} refers to resources.cluster_policies.my_policy, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.my_job too, or add resources.cluster_policies.my_policy back to the configuration
+  at resources.jobs.my_job.job_clusters[0].new_cluster.policy_id
+  in databricks.yml:15:24
 
 
 >>> [CLI] bundle destroy --auto-approve

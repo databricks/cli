@@ -47,7 +47,8 @@ const lastingFault = testserver.FaultBadGateway
 //
 // The suite runs locally; on cloud only by hand (INVARIANT_CLOUD_SUITES in
 // acceptance/invariant_test.go), through a proxy that fails the requests. There a subtest gets a new
-// unique name instead of a new workspace, only the node's first step runs, the end is compared on
+// unique name instead of a new workspace, only the node's first step runs unless
+// INVARIANT_CLOUD_UNSAMPLED (CloudUnsampledEnv) asks for every step, the end is compared on
 // the engine state only, and what a subtest may leave behind is deleted by listing the workspace
 // for its unique name (cloudSweepers).
 // After the interrupted deploy, the subtest checks the plan:
@@ -127,12 +128,17 @@ func runInterruptedSuite(v Variant, change configChange) {
 	// One resource at a time, so every run sends the reference deploy's requests in the same order.
 	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
 
+	// Read before anything is deployed, so a bad value fails at once.
+	sampled := v.Cloud() && cloudSampled(v)
+	var refSweep *referenceSweep
 	if v.Cloud() {
 		// v1's plan names every node, and is known before anything is deployed.
-		v1PlanJSON := v.MustCLI("bundle", "plan", "-o", "json")
-		if reason := cloudUnsweepable(v, decodeInterruptedPlan(t, v1PlanJSON)); reason != "" {
+		v1Plan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
+		if reason := cloudUnsweepable(v, v1Plan); reason != "" {
 			t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 		}
+		refSweep = newReferenceSweep(v, v1Plan)
+		defer refSweep.fallback()
 	}
 	reference := newEnd(v)
 	change.prepare(v, reference)
@@ -146,6 +152,7 @@ func runInterruptedSuite(v Variant, change configChange) {
 	VerifyNoDrift(v)
 	reference.capture(v)
 	destroy(v)
+	refSweep.sweep()
 
 	normalize := pathNormalizer(v.UniqueName())
 	for _, node := range nodes {
@@ -156,8 +163,8 @@ func runInterruptedSuite(v Variant, change configChange) {
 				t.Skipf("the deploy sends no request that changes %s:\n%s", node, formatRequests(requests))
 			}
 			// A cloud deploy takes minutes and leaves what a bug created again behind, so the cloud
-			// run covers only the first change, such as the create.
-			if v.Cloud() {
+			// run covers only the first change, such as the create, unless asked for all.
+			if sampled {
 				steps = steps[:1]
 			}
 			for _, step := range steps {
