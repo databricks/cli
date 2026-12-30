@@ -361,6 +361,26 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      tells the two versions apart (two batch elements, an error on the
      second item), or the missing assertion. Skip guards whose removal no
      user could see.
+   - For a race or flake fix, or a lock, flag or wait that orders two
+     goroutines, a green build shows nothing: no CI job runs `-race`, and
+     a test that fails only sometimes rarely shows in the Regression test
+     report, so a test under `coverage=` there is not a missing assertion.
+     Build the changed packages with `go test -race -c` at `BASE` and at
+     the head, run the new or changed tests 100 times with each binary
+     (`-test.run <name> -test.count 100`), and put both failure counts in
+     Evidence. Pass 1's check of what `BASE` does uses that count, not a
+     reading of the code.
+   - Break each part of the ordering on its own (the flag, the order of
+     the two writes, the wait), not the guard as a whole: one race test
+     failed 20 of 20 without its flag but passed 300 of 300 without its
+     wait. Count which branch the code takes over those runs, with a
+     scratch copy that prints a line per branch: a test named for the
+     fallback can take the normal path every time.
+   - A wait for a counter value or a first frame is a timing margin. Add a
+     sleep before it and rerun, since a passing run under load does not
+     rule the margin out. When the author forces one ordering with a hold,
+     run the other ordering once in a scratch test and say in Evidence
+     what covers it.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
