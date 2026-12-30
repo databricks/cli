@@ -18,7 +18,7 @@ title "The job is deleted"
 trace musterr $CLI jobs get "$JOB_ID"
 
 title "The remote state no longer lists the job"
-trace $CLI workspace export "${CUSTOM_DIR}/state/resources.json" | jq -c '.state'
+trace MSYS_NO_PATHCONV=1 $CLI workspace export "${CUSTOM_DIR}/state/resources.json" | jq -c '.state'
 
 title "A second destroy finds nothing to delete"
 trace $CLI bundle destroy --auto-approve

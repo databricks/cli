@@ -24,7 +24,7 @@ Error: Job [FOO_ID] does not exist.
 
 === The remote state no longer lists the job
 
->>> [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json" | jq -c '.state'
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json" | jq -c '.state'
 {}
 
 === A second destroy finds nothing to delete
