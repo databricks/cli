@@ -46,7 +46,7 @@ If `./task lint` reports issues in files under a *different* or deleted worktree
 
 - `cmd/` - Cobra commands. `cmd/workspace/` and `cmd/account/` are generated.
 - `bundle/` - Bundles: `config/` (loading, validation, schema), `config/mutator/` and `mutator/` (the configuration transformation pipeline; each mutator implements `Mutator`), `phases/` (high-level deployment phases), `direct/` (the deployment engine).
-- `libs/` - Shared libraries: `filer/` (local, DBFS, workspace file systems), `auth/`, `sync/`, `structs/` (paths, access and diffs on typed structs). `dyn/` (dynamic configuration values) is deprecated: don't add imports of it (`.agents/rules/libs-dyn.md`).
+- `libs/` - Shared libraries: `filer/` (local, DBFS, workspace file systems), `auth/`, `sync/`, `structs/` (paths, access and diffs on typed structs).
 
 Bundles are deployed by the direct engine, which calls the APIs without Terraform. The Terraform engine was removed in v1.20.0: `bundle.engine: terraform` and `DATABRICKS_BUNDLE_ENGINE=terraform` are rejected, and existing Terraform state is migrated to the direct engine before the command runs.
 
