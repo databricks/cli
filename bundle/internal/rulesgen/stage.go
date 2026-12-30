@@ -73,7 +73,8 @@ func (g *generator) inputs(n *node) ([]input, error) {
 				}
 				seen[name] = true
 				nr := g.named[name]
-				// An effect per entry reads the fields of the entry of the rule that uses it.
+				// An effect per entry reads the fields of the entry of the rule that uses it, and nothing
+				// else: its fields are the rule's own inputs, not one from outside the resource.
 				var target *configField
 				if nr.kind == kindEffect && g.perEntry(nr) {
 					target = n.target
@@ -81,7 +82,9 @@ func (g *generator) inputs(n *node) ([]input, error) {
 				if err := walk(&node{rule: nr, target: target}); err != nil {
 					return err
 				}
-				out = append(out, input{reader: nr, stage: "named"})
+				if target == nil {
+					out = append(out, input{reader: nr, stage: "named"})
+				}
 			}
 		}
 		return nil

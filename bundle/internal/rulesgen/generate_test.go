@@ -476,6 +476,17 @@ func TestEnvArg(t *testing.T) {
 	assert.Contains(t, src, `r.Workspace.FilePath = defaultFilePath(env.Get(ctx, "MY_DIR"))`)
 }
 
+// An effect that reads the fields of one entry is the entry's own: a rule that uses it stays in the
+// stage of the resources, where a resource is normalized, as a rule that reads only the resource.
+func TestPerEntryEffectIsTheResourcesOwn(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "r.go", "func readFile(\n\tfilePath string, // resources.dashboards.*.file_path\n) (string, error) {\n\treturn filePath, nil\n}\n\n"+
+		writer("setSerialized", "resources.dashboards.*.serialized_dashboard", "any", "_ = readFile\n\treturn value", "value any, // resources.dashboards.*.serialized_dashboard", "readFile func() (string, error),"))
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "NormalizeResources", stageOf(string(src))["setSerialized"])
+}
+
 // A rule that updates a bundle field is called with a pointer to it, and a rule that reads the
 // field runs after it. Two rules that update the field are not ordered among themselves.
 func TestUpdatedBundleFieldIsOrdered(t *testing.T) {
