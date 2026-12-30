@@ -109,6 +109,10 @@ resources:
 		{Pypi: &compute.PythonPyPiLibrary{Package: "requests"}},
 	}
 	builtLibraries := []compute.Library{{Whl: "./dist/pkg.whl"}, deployedLibraries[1]}
+	// Without artifacts_dynamic_version, the build points the library at the path it was
+	// deployed with, in the bundle's upload directory.
+	uploadedWheel := "/Workspace/artifacts/.internal/pkg.whl"
+	uploadedLibraries := []compute.Library{{Whl: uploadedWheel}, deployedLibraries[1]}
 	numpy := compute.Library{Pypi: &compute.PythonPyPiLibrary{Package: "numpy"}}
 	tests := []struct {
 		name        string
@@ -273,6 +277,47 @@ resources:
 			},
 		},
 		{
+			name:        "library added next to a task library that keeps its upload path",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries": {
+					Old:    uploadedLibraries,
+					New:    uploadedLibraries,
+					Remote: append(slices.Clone(uploadedLibraries), numpy),
+				},
+			},
+			changes: map[string]OperationType{"tasks[task_key='main'].libraries": OperationReplace},
+			kept:    []string{"tasks[task_key='main'].libraries"},
+			marked:  []string{"tasks[task_key='main'].libraries"},
+		},
+		{
+			name:        "library removed next to a task library that keeps its upload path",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries": {
+					Old:    uploadedLibraries,
+					New:    uploadedLibraries,
+					Remote: uploadedLibraries[:1],
+				},
+			},
+			changes: map[string]OperationType{"tasks[task_key='main'].libraries": OperationReplace},
+			kept:    []string{"tasks[task_key='main'].libraries"},
+			marked:  []string{"tasks[task_key='main'].libraries"},
+		},
+		{
+			name:        "task library that keeps its upload path removed next to an added library",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries": {
+					Old:    uploadedLibraries,
+					New:    uploadedLibraries,
+					Remote: []compute.Library{uploadedLibraries[1], numpy},
+				},
+			},
+			changes: map[string]OperationType{"tasks[task_key='main'].libraries": OperationReplace},
+			kept:    []string{"tasks[task_key='main'].libraries"},
+		},
+		{
 			name:        "library added to a list without a local library",
 			resourceKey: "resources.jobs.my_job",
 			plan: deployplan.Changes{
@@ -369,6 +414,20 @@ resources:
 			},
 			kept:   []string{"environments[environment_key='default'].spec.dependencies"},
 			marked: []string{"environments[environment_key='default'].spec.dependencies"},
+		},
+		{
+			name:        "dependency added next to one that keeps its upload path",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"environments[environment_key='default'].spec.dependencies": {
+					Old:    []string{"requests==2.32.0", uploadedWheel},
+					New:    []string{"requests==2.32.0", uploadedWheel},
+					Remote: []string{"requests==2.32.0", uploadedWheel, "numpy"},
+				},
+			},
+			changes: map[string]OperationType{"environments[environment_key='default'].spec.dependencies": OperationReplace},
+			kept:    []string{"environments[environment_key='default'].spec.dependencies"},
+			marked:  []string{"environments[environment_key='default'].spec.dependencies"},
 		},
 		// The rebuilt dependency moves up a position in the remote list, so the plan compares
 		// its deployed path with nothing.

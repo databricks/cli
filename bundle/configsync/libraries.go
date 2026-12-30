@@ -1,6 +1,7 @@
 package configsync
 
 import (
+	"path"
 	"reflect"
 	"slices"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 )
 
 // LocalLibraryFields returns the library fields that hold a local path. Before the build, or
@@ -39,7 +41,8 @@ func LocalLibraryFields(b *bundle.Bundle) []dyn.Path {
 // such as one added to or removed from a cluster, is written as before, and so is a library
 // removed or replaced in the workspace. A change whose remote value is a list that still holds
 // the deployed element, such as a task's libraries once their number changes, would write the
-// deployed path too, so it is marked for ResolveChanges to leave unapplied.
+// deployed path too, whether or not the build gave the library a new one, so it is marked for
+// ResolveChanges to leave unapplied.
 func DropRebuiltLibraries(b *bundle.Bundle, plan *deployplan.Plan, changes Changes, fields []dyn.Path) {
 	for resourceKey, resourceChanges := range changes {
 		resourcePath := resourceKeyPath(resourceKey).String()
@@ -118,8 +121,9 @@ func editScope(fields []dyn.Path, resolved *structpath.PatternNode, path *struct
 
 // remoteKeepsReplaced reports whether a change at or above path holds a list whose remote value
 // still holds a deployed element that the config replaced, such as a library the build gave a new
-// path. The plan compares a list as a whole once its length changes, so writing it would write
-// the deployed element too.
+// path, or that the build put in the config, a library it uploaded to the same path as before.
+// The plan compares a list as a whole once its length changes, so writing it would write the
+// deployed element too.
 func remoteKeepsReplaced(planChanges deployplan.Changes, path *structpath.PathNode) bool {
 	for planPath, change := range planChanges {
 		p, err := structpath.ParsePath(planPath)
@@ -133,7 +137,7 @@ func remoteKeepsReplaced(planChanges deployplan.Changes, path *structpath.PathNo
 		config, remote := indirect(reflect.ValueOf(change.New)), indirect(reflect.ValueOf(change.Remote))
 		for i := range deployed.Len() {
 			element := deployed.Index(i).Interface()
-			if !containsElement(config, element) && containsElement(remote, element) {
+			if containsElement(remote, element) && (!containsElement(config, element) || isUploaded(element)) {
 				return true
 			}
 		}
@@ -174,6 +178,23 @@ func containsElement(list reflect.Value, element any) bool {
 		}
 	}
 	return false
+}
+
+// isUploaded reports whether element, a library or a dependency, names a file directly in an
+// upload directory, where the build points each local library (see
+// libraries.ReplaceWithRemotePath).
+func isUploaded(element any) bool {
+	switch v := element.(type) {
+	case compute.Library:
+		return inUploadDirectory(v.Whl) || inUploadDirectory(v.Jar)
+	case string:
+		return inUploadDirectory(v)
+	}
+	return false
+}
+
+func inUploadDirectory(p string) bool {
+	return path.Base(path.Dir(p)) == libraries.InternalDirName
 }
 
 // isSet reports whether v holds a value, not nil or a nil pointer.
