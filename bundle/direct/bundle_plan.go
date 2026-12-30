@@ -1091,10 +1091,11 @@ func matchesRecreateRule(path *structpath.PathNode, ch *deployplan.ChangeDesc, p
 	}
 	// The change is at a parent of the rule's field. Adding a block that leaves the
 	// immutable field unset (config without auto_capture_config on a serving endpoint)
-	// updates in place instead of deleting the resource. Removing a block still
-	// recreates: an update would have to unset it, which APIs such as the serving
-	// endpoint config one don't support. A remote-only change keeps the match too, so
-	// recreateOrBackendDefault decides it.
+	// updates in place instead of deleting the resource. A value only the remote has is
+	// left in place, as recreateOrBackendDefault does once the block is saved. Removing
+	// a block still recreates: an update would have to unset it, which APIs such as the
+	// serving endpoint config one don't support. A remote-only change keeps the match
+	// too, so recreateOrBackendDefault decides it.
 	if !isNil(ch.Old) || isNil(ch.New) {
 		return true
 	}
@@ -1103,18 +1104,14 @@ func matchesRecreateRule(path *structpath.PathNode, ch *deployplan.ChangeDesc, p
 		// The field is under a list or map wildcard; it can't be read with one path.
 		return true
 	}
-	newValue, err := valueAtOrNil(ch.New, rest)
-	if err != nil {
-		return true
-	}
-	if newValue != nil {
-		return true
-	}
-	if ch.Remote == nil {
+	// Get treats an omitted field as nil and keeps an explicit zero (ForceSendFields)
+	// as set, so `ingest_from_uc_foreign_catalog: false` recreates like it does when
+	// added to a saved block.
+	value, err := structaccess.Get(ch.New, rest)
+	if _, notFound := errors.AsType[*structaccess.NotFoundError](err); notFound {
 		return false
 	}
-	remoteValue, err := valueAtOrNil(ch.Remote, rest)
-	return err != nil || remoteValue != nil
+	return err != nil || !isNil(value)
 }
 
 // wildcardFreeSuffix returns the part of pattern after its first n components,
@@ -1139,23 +1136,6 @@ func isNil(v any) bool {
 	default:
 		return false
 	}
-}
-
-// valueAtOrNil returns the value at path inside v, or nil when it is absent (a nil
-// parent, a missing key) or a zero scalar, which a backend returns for an unset field.
-// A pointer to an empty struct is kept: it is set.
-func valueAtOrNil(v any, path *structpath.PathNode) (any, error) {
-	value, err := structaccess.Get(v, path)
-	if _, notFound := errors.AsType[*structaccess.NotFoundError](err); notFound {
-		return nil, nil
-	}
-	if err != nil || value == nil {
-		return nil, err
-	}
-	if rv := reflect.ValueOf(value); rv.Kind() != reflect.Pointer && rv.IsZero() {
-		return nil, nil
-	}
-	return value, nil
 }
 
 func matchesFieldRuleBidirectional(path *structpath.PathNode, pattern *structpath.PatternNode) bool {

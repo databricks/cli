@@ -1,5 +1,5 @@
 bundle:
-  name: test-mse-add-config-capture-$UNIQUE_NAME
+  name: test-mse-add-config-capture
 
 sync:
   paths: []
@@ -7,7 +7,7 @@ sync:
 resources:
   model_serving_endpoints:
     my_endpoint:
-      name: test-endpoint-$UNIQUE_NAME
+      name: test-endpoint-capture
       #ADD_CONFIG#config:
       #ADD_CONFIG#  served_entities:
       #ADD_CONFIG#    - name: llama

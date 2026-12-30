@@ -2,8 +2,8 @@
 === Deploy an endpoint without a config
 
 >>> [CLI] bundle deploy
-Bundle "test-mse-add-config-capture-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture-[UNIQUE_NAME]/default/files...
+Bundle "test-mse-add-config-capture" path: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture/default/files...
 Created model_serving_endpoints.my_endpoint
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -33,7 +33,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
           }
         ]
       },
-      "name": "test-endpoint-[UNIQUE_NAME]"
+      "name": "test-endpoint-capture"
     }
   },
   "changes": {
@@ -64,6 +64,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 The following resources will be deleted:
   delete resources.model_serving_endpoints.my_endpoint
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture/default
 
 Destroy: 1 deleted

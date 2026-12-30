@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -1557,6 +1558,7 @@ func TestRecreateWholeBlockAdded(t *testing.T) {
 		field          string
 		ch             *deployplan.ChangeDesc
 		expectedAction deployplan.ActionType
+		stateOnly      bool
 	}{
 		{
 			name:           "adding a block without the immutable field updates",
@@ -1587,11 +1589,12 @@ func TestRecreateWholeBlockAdded(t *testing.T) {
 			expectedAction: deployplan.Recreate,
 		},
 		{
-			name:           "adding a block whose immutable field differs from the remote recreates",
+			// Like recreateOrBackendDefault for a saved block: a value only the remote has is left in place.
+			name:           "adding a block without the immutable field the remote has updates",
 			resource:       "model_serving_endpoints",
 			field:          "config",
 			ch:             &deployplan.ChangeDesc{New: withoutCapture, Remote: withCapture},
-			expectedAction: deployplan.Recreate,
+			expectedAction: deployplan.Update,
 		},
 		{
 			name:           "removing a block recreates",
@@ -1601,11 +1604,66 @@ func TestRecreateWholeBlockAdded(t *testing.T) {
 			expectedAction: deployplan.Recreate,
 		},
 		{
+			// A saved empty block that was never applied: the remote has none, so this is a state-only update.
+			name:           "removing an empty block only the state has updates the state only",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{Old: serving.EndpointCoreConfigInput{}},
+			expectedAction: deployplan.Update,
+			stateOnly:      true,
+		},
+		{
+			// Filling a saved empty block is a change at a leaf, not at the block.
+			name:           "filling a saved empty block with a mutable field updates",
+			resource:       "model_serving_endpoints",
+			field:          "config.served_entities",
+			ch:             &deployplan.ChangeDesc{New: servedEntities},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "filling a saved empty block with the immutable field recreates",
+			resource:       "model_serving_endpoints",
+			field:          "config.auto_capture_config.catalog_name",
+			ch:             &deployplan.ChangeDesc{New: "main"},
+			expectedAction: deployplan.Recreate,
+		},
+		{
 			name:           "adding a nested block without the immutable field updates",
 			resource:       "model_serving_endpoints",
 			field:          "config.auto_capture_config",
 			ch:             &deployplan.ChangeDesc{New: serving.AutoCaptureConfigInput{Enabled: true, ForceSendFields: []string{"Enabled"}}},
 			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a pipeline block without its immutable fields updates",
+			resource:       "pipelines",
+			field:          "ingestion_definition",
+			ch:             &deployplan.ChangeDesc{New: pipelines.IngestionPipelineDefinition{SourceType: pipelines.IngestionSourceTypeMysql}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:     "adding a pipeline block with an explicit false immutable field recreates",
+			resource: "pipelines",
+			field:    "ingestion_definition",
+			ch: &deployplan.ChangeDesc{New: pipelines.IngestionPipelineDefinition{
+				IngestFromUcForeignCatalog: false,
+				ForceSendFields:            []string{"IngestFromUcForeignCatalog"},
+			}},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			name:           "adding a monitor's profiling block without assets_dir updates",
+			resource:       "data_quality_monitors",
+			field:          "data_profiling_config",
+			ch:             &deployplan.ChangeDesc{New: dataquality.DataProfilingConfig{BaselineTableName: "main.default.baseline"}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a monitor's profiling block with assets_dir recreates",
+			resource:       "data_quality_monitors",
+			field:          "data_profiling_config",
+			ch:             &deployplan.ChangeDesc{New: dataquality.DataProfilingConfig{AssetsDir: "/Workspace/x"}},
+			expectedAction: deployplan.Recreate,
 		},
 		{
 			name:           "adding a whole pipeline block with the immutable field recreates",
@@ -1622,6 +1680,7 @@ func TestRecreateWholeBlockAdded(t *testing.T) {
 			require.True(t, ok)
 			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, deployplan.Changes{tt.field: tt.ch}, nil, nil, nil))
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
+			assert.Equal(t, tt.stateOnly, tt.ch.StateOnly)
 		})
 	}
 }

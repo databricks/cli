@@ -35,7 +35,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
           }
         ]
       },
-      "name": "test-endpoint-[UNIQUE_NAME]",
+      "name": "[MY_ENDPOINT_ID]",
       "tags": [
         {
           "key": "team",

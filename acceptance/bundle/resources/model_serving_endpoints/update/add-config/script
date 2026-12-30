@@ -9,7 +9,7 @@ trap cleanup EXIT
 
 title "Deploy an endpoint without a config"
 trace $CLI bundle deploy
-ENDPOINT_NAME=$($CLI bundle summary -o json | jq -r '.resources.model_serving_endpoints.my_endpoint.id')
+ENDPOINT_NAME=$(read_id.py my_endpoint)
 ORIGINAL_UUID=$($CLI serving-endpoints get "${ENDPOINT_NAME}" | jq -r .id)
 
 title "Add a config without auto_capture_config, the only block in it with immutable fields"
