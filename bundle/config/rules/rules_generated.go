@@ -1614,16 +1614,6 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diags
 	}
 
-	// check bundle.mode: checkProductionMode
-	if r.Bundle.Mode != "" {
-		if d := checkProductionMode(r.Bundle.Mode, b.Target, r.Workspace.CurrentUser, r.Resources); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "mode"), d))
-		}
-	}
-	if diags.HasError() {
-		return diags
-	}
-
 	// check checkClusterIDEnvIgnored
 	diags = diags.Extend(located(r, checkClusterIDEnvIgnored(env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode)))
 	if diags.HasError() {
@@ -1634,6 +1624,196 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	if r.Bundle.ClusterId != "" {
 		if d := checkProductionClusterOverride(r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "cluster_id"), d))
+		}
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// set resources.jobs.*.tasks[*].dbt_task.source: setTaskSourceWritten
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.DbtTask != nil {
+				var argSource jobs.Source
+				if e1.DbtTask != nil {
+					argSource = e1.DbtTask.Source
+				}
+				e1.DbtTask.Source = setTaskSourceWritten(argSource, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "dbt_task", "source"))) > 0, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// set resources.jobs.*.tasks[*].gen_ai_compute_task.source: setTaskSourceWritten
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.GenAiComputeTask != nil {
+				var argSource jobs.Source
+				if e1.GenAiComputeTask != nil {
+					argSource = e1.GenAiComputeTask.Source
+				}
+				e1.GenAiComputeTask.Source = setTaskSourceWritten(argSource, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "gen_ai_compute_task", "source"))) > 0, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// set resources.jobs.*.tasks[*].notebook_task.source: setTaskSourceWritten
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.NotebookTask != nil {
+				var argSource jobs.Source
+				if e1.NotebookTask != nil {
+					argSource = e1.NotebookTask.Source
+				}
+				e1.NotebookTask.Source = setTaskSourceWritten(argSource, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "notebook_task", "source"))) > 0, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// set resources.jobs.*.tasks[*].for_each_task.task.dbt_task.source: setTaskSourceWritten
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.ForEachTask != nil && e1.ForEachTask.Task.DbtTask != nil {
+				var argSource jobs.Source
+				if e1.ForEachTask != nil && e1.ForEachTask.Task.DbtTask != nil {
+					argSource = e1.ForEachTask.Task.DbtTask.Source
+				}
+				e1.ForEachTask.Task.DbtTask.Source = setTaskSourceWritten(argSource, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "for_each_task", "task", "dbt_task", "source"))) > 0, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// set resources.jobs.*.tasks[*].for_each_task.task.gen_ai_compute_task.source: setTaskSourceWritten
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.ForEachTask != nil && e1.ForEachTask.Task.GenAiComputeTask != nil {
+				var argSource jobs.Source
+				if e1.ForEachTask != nil && e1.ForEachTask.Task.GenAiComputeTask != nil {
+					argSource = e1.ForEachTask.Task.GenAiComputeTask.Source
+				}
+				e1.ForEachTask.Task.GenAiComputeTask.Source = setTaskSourceWritten(argSource, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "for_each_task", "task", "gen_ai_compute_task", "source"))) > 0, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// set resources.jobs.*.tasks[*].for_each_task.task.notebook_task.source: setTaskSourceWritten
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.ForEachTask != nil && e1.ForEachTask.Task.NotebookTask != nil {
+				var argSource jobs.Source
+				if e1.ForEachTask != nil && e1.ForEachTask.Task.NotebookTask != nil {
+					argSource = e1.ForEachTask.Task.NotebookTask.Source
+				}
+				e1.ForEachTask.Task.NotebookTask.Source = setTaskSourceWritten(argSource, len(r.GetLocationsOfExact(structpath.NewPath(nil, "resources", "jobs", k0, "tasks", k1, "for_each_task", "task", "notebook_task", "source"))) > 0, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// set resources.jobs.*.tasks[*].spark_python_task.source: setTaskSource
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.SparkPythonTask != nil {
+				var argSource jobs.Source
+				if e1.SparkPythonTask != nil {
+					argSource = e1.SparkPythonTask.Source
+				}
+				e1.SparkPythonTask.Source = setTaskSource(argSource, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// set resources.jobs.*.tasks[*].sql_task.file.source: setTaskSource
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.SqlTask != nil && e1.SqlTask.File != nil {
+				var argSource jobs.Source
+				if e1.SqlTask != nil && e1.SqlTask.File != nil {
+					argSource = e1.SqlTask.File.Source
+				}
+				e1.SqlTask.File.Source = setTaskSource(argSource, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// set resources.jobs.*.tasks[*].for_each_task.task.spark_python_task.source: setTaskSource
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.ForEachTask != nil && e1.ForEachTask.Task.SparkPythonTask != nil {
+				var argSource jobs.Source
+				if e1.ForEachTask != nil && e1.ForEachTask.Task.SparkPythonTask != nil {
+					argSource = e1.ForEachTask.Task.SparkPythonTask.Source
+				}
+				e1.ForEachTask.Task.SparkPythonTask.Source = setTaskSource(argSource, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// set resources.jobs.*.tasks[*].for_each_task.task.sql_task.file.source: setTaskSource
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		for k1 := range e0.JobSettings.Tasks {
+			e1 := &e0.JobSettings.Tasks[k1]
+			if e1.ForEachTask != nil && e1.ForEachTask.Task.SqlTask != nil && e1.ForEachTask.Task.SqlTask.File != nil {
+				var argSource jobs.Source
+				if e1.ForEachTask != nil && e1.ForEachTask.Task.SqlTask != nil && e1.ForEachTask.Task.SqlTask.File != nil {
+					argSource = e1.ForEachTask.Task.SqlTask.File.Source
+				}
+				e1.ForEachTask.Task.SqlTask.File.Source = setTaskSource(argSource, e0.JobSettings.GitSource != nil)
+			}
+		}
+	}
+
+	// check bundle.mode: checkProductionMode
+	if r.Bundle.Mode != "" {
+		if d := checkProductionMode(r.Bundle.Mode, b.Target, r.Workspace.CurrentUser, r.Resources); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "mode"), d))
 		}
 	}
 	if diags.HasError() {

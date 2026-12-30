@@ -57,6 +57,27 @@ func TestJobClusterNumWorkers(t *testing.T) {
 	}
 }
 
+// A task block of a git_source job gets source GIT unless its source is set, or the user wrote one:
+// an empty one too. A job without git_source leaves it as it is.
+func TestGitTaskSource(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		source       jobs.Source
+		written      bool
+		hasGitSource bool
+		expect       jobs.Source
+	}{
+		{name: "unset", hasGitSource: true, expect: jobs.SourceGit},
+		{name: "written empty", written: true, hasGitSource: true, expect: ""},
+		{name: "set", source: jobs.SourceWorkspace, hasGitSource: true, expect: jobs.SourceWorkspace},
+		{name: "no git_source", expect: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expect, gitTaskSource(tc.source, tc.written, tc.hasGitSource))
+		})
+	}
+}
+
 // The field flags a served model sets are kept for the entity, so that a false value is still sent.
 func TestServedModelToServedEntityKeepsForceSendFields(t *testing.T) {
 	entity := servedModelToServedEntity(serving.ServedModelInput{
