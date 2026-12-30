@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path"
@@ -192,18 +190,7 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		return err
 	}
 
-	upload := func() error {
-		return w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
-	}
-	// import-file extracts any path ending in ".zip" (case-sensitive), so store
-	// such an archive through /workspace/import with format=RAW instead.
-	if w.zipStoredAsFile && strings.HasSuffix(absPath, ".zip") {
-		upload = func() error {
-			return w.importRaw(ctx, absPath, body, overwrite)
-		}
-	}
-
-	err = upload()
+	err = w.upload(ctx, absPath, urlPath, body, overwrite)
 
 	// Overwrite can't change a node's type. If a node of the other type holds the
 	// path, delete it and upload again so the remote matches the local file.
@@ -213,7 +200,7 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 			return derr
 		}
 		if deleted {
-			err = upload()
+			err = w.upload(ctx, absPath, urlPath, body, overwrite)
 		}
 	}
 
@@ -283,35 +270,19 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 	return err
 }
 
-// importRaw stores body as a file at absPath through the multipart form of
-// /workspace/import, which, unlike its JSON form, takes files up to the workspace
-// file size limit. Like import-file, it answers 404 when the parent folder is missing.
-func (w *WorkspaceFilesClient) importRaw(ctx context.Context, absPath string, body []byte, overwrite bool) error {
-	var buf bytes.Buffer
-	mw := multipart.NewWriter(&buf)
-	fields := [][2]string{{"path", absPath}, {"format", string(workspace.ImportFormatRaw)}}
+// upload sends body to absPath once. import-file extracts any path ending in ".zip"
+// (case-sensitive), so with zipStoredAsFile such an archive goes through
+// /workspace/import with format=RAW, which stores it as a file. Like import-file, it
+// answers 404 when the parent folder is missing.
+func (w *WorkspaceFilesClient) upload(ctx context.Context, absPath, urlPath string, body []byte, overwrite bool) error {
+	if !w.zipStoredAsFile || !strings.HasSuffix(absPath, ".zip") {
+		return w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
+	}
+	opts := []workspace.UploadOption{workspace.UploadFormat(workspace.ImportFormatRaw)}
 	if overwrite {
-		fields = append(fields, [2]string{"overwrite", "true"})
+		opts = append(opts, workspace.UploadOverwrite())
 	}
-	for _, f := range fields {
-		if err := mw.WriteField(f[0], f[1]); err != nil {
-			return err
-		}
-	}
-	content, err := mw.CreateFormFile("content", path.Base(absPath))
-	if err != nil {
-		return err
-	}
-	if _, err := content.Write(body); err != nil {
-		return err
-	}
-	if err := mw.Close(); err != nil {
-		return err
-	}
-
-	headers := map[string]string{"Content-Type": mw.FormDataContentType()}
-	maps.Copy(headers, w.workspaceIDHeaders())
-	return w.apiClient.Do(ctx, http.MethodPost, "/api/2.0/workspace/import", headers, nil, buf.Bytes(), nil)
+	return w.workspaceClient.Workspace.Upload(ctx, absPath, bytes.NewReader(body), opts...)
 }
 
 // Messages import-file returns when a node of another type holds the upload's

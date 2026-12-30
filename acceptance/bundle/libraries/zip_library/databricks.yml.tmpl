@@ -1,6 +1,10 @@
 bundle:
   name: zip-library-$UNIQUE_NAME
 
+# The redeploy step turns this on, so the upload directory keeps the first archive.
+#SKIP_CLEANUP#experimental:
+#SKIP_CLEANUP#  skip_artifact_cleanup: true
+
 # The archive is delivered as a library; don't also sync it as a bundle file.
 sync:
   exclude:
