@@ -1,0 +1,15 @@
+bundle:
+  name: clients-null
+
+resources:
+  jobs:
+    j:
+      name: j
+      job_clusters:
+        - job_cluster_key: k
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 1
+            workload_type:
+              clients: null

@@ -1,0 +1,19 @@
+
+=== A written clients: null decodes like {}, so the defaults set jobs and notebooks; main kept null and warned that clients is required
+
+>>> [CLI] bundle validate -o json | jq .resources.jobs.j.job_clusters[0].new_cluster.workload_type
+{
+  "clients": {
+    "jobs": true,
+    "notebooks": true
+  }
+}
+
+>>> [CLI] bundle validate
+Name: clients-null
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/clients-null/default
+
+Validation OK!
