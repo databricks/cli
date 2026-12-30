@@ -395,7 +395,7 @@ func TestRawOfABoolFieldIsItsReference(t *testing.T) {
 func TestRuleOnAMapEntryWritesTheMap(t *testing.T) {
 	src, err := generateSource(t, writer("rewriteCluster", "resources.clusters.*", "*resources.Cluster", "return cluster", "cluster *resources.Cluster, // resources.clusters.*"))
 	require.NoError(t, err)
-	assert.Contains(t, src, `r.Resources.Clusters[k0] = rewriteCluster(r.Resources.Clusters[k0])`)
+	assert.Contains(t, src, `r.Resources.Clusters[k0] = rewriteCluster(e0)`)
 }
 
 // Below a map, @raw of a field no rule writes is read in place: before the variables are resolved
@@ -422,7 +422,7 @@ func TestRewriteInPlaceOfAnEmbeddedStruct(t *testing.T) {
 	src, err := generateSource(t, "func rewriteCluster(\n\tcluster *compute.ClusterSpec, // resources.{jobs.*.tasks[*].new_cluster, clusters.*}\n) {\n\tcluster.NodeTypeId = \"\"\n}\n")
 	require.NoError(t, err)
 	assert.Contains(t, src, "rewriteCluster(e1.NewCluster)")
-	assert.Contains(t, src, "rewriteCluster(&r.Resources.Clusters[k0].ClusterSpec)")
+	assert.Contains(t, src, "rewriteCluster(&e0.ClusterSpec)")
 }
 
 // A //spec:reject line is a check without a function: each of its fields is an error when set.
