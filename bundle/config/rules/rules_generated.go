@@ -1246,9 +1246,19 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 
-	// set resources.dashboards.*.serialized_dashboard: setSerializedDashboard
+	// set resources.dashboards.*.parent_path: setParentPath
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
 		if e0 := r.Resources.Dashboards[k0]; e0 != nil {
+			if v, ok := setParentPath(e0.DashboardConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "dashboards", k0, "parent_path"))); ok {
+				e0.DashboardConfig.ParentPath = v
+				if v == "" {
+					forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", true)
+				}
+			} else {
+				e0.DashboardConfig.ParentPath = ""
+				forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", false)
+			}
+			// set resources.dashboards.*.serialized_dashboard: setSerializedDashboard
 			{
 				effReadDashboardFile := effect2(&effs, false, readDashboardFile, val(b.SyncRoot), val(e0.FilePath))
 				v, d := setSerializedDashboard(e0.DashboardConfig.SerializedDashboard, e0.DashboardConfig.SerializedDashboard != nil, e0.FilePath, &b.ResourceFilesLoaded, structpath.NewPath(nil, "resources", "dashboards", k0, "serialized_dashboard"), effReadDashboardFile.get)
@@ -1261,9 +1271,19 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 
-	// set resources.genie_spaces.*.serialized_space: setSerializedSpace
+	// set resources.genie_spaces.*.parent_path: setParentPath
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
 		if e0 := r.Resources.GenieSpaces[k0]; e0 != nil {
+			if v, ok := setParentPath(e0.GenieSpaceConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "parent_path"))); ok {
+				e0.GenieSpaceConfig.ParentPath = v
+				if v == "" {
+					forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", true)
+				}
+			} else {
+				e0.GenieSpaceConfig.ParentPath = ""
+				forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
+			}
+			// set resources.genie_spaces.*.serialized_space: setSerializedSpace
 			{
 				effReadGenieSpaceFile := effect2(&effs, false, readGenieSpaceFile, val(b.SyncRoot), val(e0.FilePath))
 				v, d := setSerializedSpace(e0.GenieSpaceConfig.SerializedSpace, e0.GenieSpaceConfig.SerializedSpace != nil, e0.FilePath, &b.ResourceFilesLoaded, structpath.NewPath(nil, "resources", "genie_spaces", k0, "serialized_space"), effReadGenieSpaceFile.get)
@@ -1501,15 +1521,17 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 			e0.Permissions = setDashboardPermissions(e0.Permissions, r.Permissions)
 			// set resources.dashboards.*.display_name: setPrefixedName
 			e0.DashboardConfig.DisplayName = setPrefixedName(e0.DashboardConfig.DisplayName, r.Presets.NamePrefix)
-			// set resources.dashboards.*.parent_path: setParentPath
-			if v, ok := setParentPath(e0.DashboardConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "dashboards", k0, "parent_path")), r.Workspace.ResourcePath); ok {
-				e0.DashboardConfig.ParentPath = v
-				if v == "" {
-					forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", true)
+			// default resources.dashboards.*.parent_path: defaultParentPath
+			if e0.DashboardConfig.ParentPath == "" {
+				if v, ok := defaultParentPath(r.Workspace.ResourcePath, isWritten(r, structpath.NewPath(nil, "resources", "dashboards", k0, "parent_path"))); ok {
+					e0.DashboardConfig.ParentPath = v
+					if v == "" {
+						forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", true)
+					}
+				} else {
+					e0.DashboardConfig.ParentPath = ""
+					forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", false)
 				}
-			} else {
-				e0.DashboardConfig.ParentPath = ""
-				forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", false)
 			}
 			// default resources.dashboards.*.embed_credentials: defaultDashboardEmbedCredentials
 			if !e0.DashboardConfig.EmbedCredentials {
@@ -1532,15 +1554,17 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 			e0.Permissions = setGenieSpacePermissions(e0.Permissions, r.Permissions)
 			// set resources.genie_spaces.*.title: setPrefixedName
 			e0.GenieSpaceConfig.Title = setPrefixedName(e0.GenieSpaceConfig.Title, r.Presets.NamePrefix)
-			// set resources.genie_spaces.*.parent_path: setParentPath
-			if v, ok := setParentPath(e0.GenieSpaceConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "parent_path")), r.Workspace.ResourcePath); ok {
-				e0.GenieSpaceConfig.ParentPath = v
-				if v == "" {
-					forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", true)
+			// default resources.genie_spaces.*.parent_path: defaultParentPath
+			if e0.GenieSpaceConfig.ParentPath == "" {
+				if v, ok := defaultParentPath(r.Workspace.ResourcePath, isWritten(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "parent_path"))); ok {
+					e0.GenieSpaceConfig.ParentPath = v
+					if v == "" {
+						forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", true)
+					}
+				} else {
+					e0.GenieSpaceConfig.ParentPath = ""
+					forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
 				}
-			} else {
-				e0.GenieSpaceConfig.ParentPath = ""
-				forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
 			}
 		}
 	}

@@ -568,15 +568,19 @@ func TestSetSerializedSpace(t *testing.T) {
 
 // A parent path that is not set is the resource path, which is not prefixed again; a written empty
 // one is the workspace root, and a relative one is under /Workspace.
-func TestParentPathDefault(t *testing.T) {
-	const resourcePath = "/Workspace/Users/lennart/.bundle/x/dev"
-	parentPath, present := setParentPath("", false, resourcePath)
+func TestParentPath(t *testing.T) {
+	const resourcePath = "/Workspace/Users/someone@example.com/.bundle/x/dev"
+	_, present := setParentPath("", false)
+	assert.False(t, present)
+	parentPath, present := defaultParentPath(resourcePath, false)
 	assert.Equal(t, resourcePath, parentPath)
 	assert.True(t, present)
-	parentPath, _ = setParentPath("", true, resourcePath)
+	parentPath, _ = setParentPath("", true)
 	assert.Equal(t, "/Workspace", parentPath)
-	parentPath, _ = setParentPath("folder", false, resourcePath)
+	parentPath, _ = setParentPath("folder", false)
 	assert.Equal(t, "/Workspace/folder", parentPath)
+	_, present = defaultParentPath(resourcePath, true)
+	assert.False(t, present)
 }
 
 // The clients of a workload type default to notebooks and jobs only where the configuration writes

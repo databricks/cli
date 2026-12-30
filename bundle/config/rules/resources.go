@@ -850,19 +850,18 @@ func ucNameOf(
 }
 
 // The parent folder of a dashboard or a genie space is in the workspace file system. An unset one
-// is the resource path, which has the prefix already, and is not prefixed again; a written empty
-// one is the workspace root. This is the default of the field too, so that it is one rule.
+// is left to the default, below workspace.resource_path, which has the prefix already; a written
+// empty one is the workspace root. It is normalized again for resources that Python changes.
 func setParentPath(
 	parentPath string, // resources.{dashboards.*.parent_path, genie_spaces.*.parent_path}
 	written bool, // written
-	resourcePath string, // workspace.resource_path
 ) (
 	prefixed string, // resources.{dashboards.*.parent_path, genie_spaces.*.parent_path}
 	present bool,
 ) {
 	switch {
 	case parentPath == "" && !written:
-		return resourcePath, true
+		return "", false
 	case parentPath == "/Workspace" || strings.HasPrefix(parentPath, "/Workspace/"):
 		return parentPath, true
 	}
@@ -1257,12 +1256,11 @@ func inlineSerialized(value any, path *structpath.PathNode, field string) (any, 
 // even as a zero, keeps what it writes; a default that returns present sets its zero as written.
 
 // A parent folder that is not set is the resource path, which has the prefix of the bundle already.
-// Dashboards and genie spaces have their default in setParentPath, which normalizes the path.
 func defaultParentPath(
 	resourcePath string, // workspace.resource_path
 	written bool, // written
 ) (
-	parentPath string, // resources.{genie_agents.*.parent_path, alerts.*.parent_path}
+	parentPath string, // resources.{dashboards.*.parent_path, genie_spaces.*.parent_path, genie_agents.*.parent_path, alerts.*.parent_path}
 	present bool,
 ) {
 	if written {
