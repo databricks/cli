@@ -3,6 +3,7 @@ package python
 import (
 	"bytes"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
@@ -183,8 +184,23 @@ func TestParsePythonLocations_relativePath(t *testing.T) {
 	assert.Equal(t, expected, locations.keys["foo"].location)
 }
 
+func TestParsePythonLocations_pathKeys(t *testing.T) {
+	// path_keys say where each key begins and ends, unlike the joined path
+	expected := diag.Location{File: "/Shared/foo.py", Line: 1, Column: 2}
+
+	input := `{"path": "resources.jobs.a.b", "path_keys": ["resources", "jobs", "a.b"], "file": "/Shared/foo.py", "line": 1, "column": 2}`
+	reader := bytes.NewReader([]byte(input))
+	locations, err := parsePythonLocations("/tmp/", reader)
+
+	require.NoError(t, err)
+
+	jobs := locations.keys["resources"].keys["jobs"]
+	assert.Equal(t, expected, jobs.keys["a.b"].location)
+	assert.NotContains(t, jobs.keys, "a")
+}
+
 func TestParsePythonLocations_keyNotValidPathSyntax(t *testing.T) {
-	// Python joins keys with "." without escaping, so a key can be invalid path syntax
+	// databricks-bundles versions without path_keys join keys with "." without escaping
 	expected := diag.Location{File: "/Shared/foo.py", Line: 1, Column: 2}
 
 	input := `{"path": "resources.jobs.foo[bar]", "file": "/Shared/foo.py", "line": 1, "column": 2}
@@ -199,11 +215,38 @@ func TestParsePythonLocations_keyNotValidPathSyntax(t *testing.T) {
 	assert.Equal(t, expected, jobs.keys["reports["].location)
 }
 
+func TestParseJoinedPythonPath(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected dyn.Path
+	}{
+		{"resources.jobs.job_0", dyn.MustPathFromString("resources.jobs.job_0")},
+		{"resources.jobs.job_0.tasks[0]", dyn.MustPathFromString("resources.jobs.job_0.tasks[0]")},
+		// "a.b" can't be told apart from field b of job a
+		{"resources.jobs.a.b", dyn.MustPathFromString("resources.jobs.a.b")},
+		{"resources.jobs.foo[bar]", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("foo[bar]"))},
+		{"resources.jobs.reports[", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("reports["))},
+		{"resources.jobs.x[0]", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("x[0]"))},
+		{"resources.jobs.[0]", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("[0]"))},
+		{"resources.jobs.a.", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a."))},
+		{"resources.jobs..hidden", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key(".hidden"))},
+		{"resources.jobs.a.b[0]", dyn.MustPathFromString("resources.jobs.a.b[0]")},
+		{"sync.include[0]", dyn.MustPathFromString("sync.include[0]")},
+		{"foo[bar].baz", dyn.NewPath(dyn.Key("foo[bar]"), dyn.Key("baz"))},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.input, func(t *testing.T) {
+			assert.Equal(t, tc.expected, parseJoinedPythonPath(tc.input))
+		})
+	}
+}
+
 func TestFindPythonLocation_keyWithDot(t *testing.T) {
-	// Python writes the key "a.b" unescaped, so it is stored as two keys
+	// databricks-bundles versions without path_keys write the key "a.b" unescaped, so it is stored as two keys
 	expected := diag.Location{File: "foo.py", Line: 1, Column: 2}
 	locations := newPythonLocations()
-	putPythonLocation(locations, parsePythonLocationPath("resources.jobs.a.b"), expected)
+	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a.b"), expected)
 
 	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.b"), dyn.Key("name")))
 
@@ -211,14 +254,46 @@ func TestFindPythonLocation_keyWithDot(t *testing.T) {
 	assert.Equal(t, expected, actual)
 }
 
-func TestFindPythonLocation_keyWithIndexSyntax(t *testing.T) {
-	// Python writes the key "x[0]" unescaped, so it is stored as a key and an index
+func TestParsePythonPath(t *testing.T) {
+	tests := []struct {
+		keys     []string
+		expected dyn.Path
+	}{
+		{[]string{"resources", "jobs", "a.b"}, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.b"))},
+		{[]string{"resources", "jobs", "x[0]", "tasks[0]"}, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("x[0]"), dyn.Key("tasks"), dyn.Index(0))},
+		{[]string{"resources", "jobs", "j", "foo[bar]"}, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("j"), dyn.Key("foo[bar]"))},
+		{[]string{"sync", "include[0]"}, dyn.MustPathFromString("sync.include[0]")},
+	}
+
+	for _, tc := range tests {
+		t.Run(strings.Join(tc.keys, "/"), func(t *testing.T) {
+			assert.Equal(t, tc.expected, parsePythonPath(strings.Join(tc.keys, "."), tc.keys))
+		})
+	}
+}
+
+func TestFindPythonLocation_keyWithDotAndIndex(t *testing.T) {
+	// databricks-bundles versions without path_keys write the key "a.b[0]" unescaped
 	expected := diag.Location{File: "foo.py", Line: 1, Column: 2}
 	locations := newPythonLocations()
-	putPythonLocation(locations, parsePythonLocationPath("resources.jobs.x[0]"), expected)
+	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a.b[0]"), expected)
 
-	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("x[0]")))
+	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.b[0]")))
 
 	assert.True(t, exists)
 	assert.Equal(t, expected, actual)
+}
+
+func TestFindPythonLocation_keyWithEmptyPart(t *testing.T) {
+	// "a." must not be found at the location of a field a[0]
+	location := diag.Location{File: "foo.py", Line: 1, Column: 2}
+	other := diag.Location{File: "foo.py", Line: 3, Column: 4}
+	locations := newPythonLocations()
+	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a."), location)
+	putPythonLocation(locations, parseJoinedPythonPath("resources.jobs.a.tasks[0]"), other)
+
+	actual, exists := findPythonLocation(locations, dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a.")))
+
+	assert.True(t, exists)
+	assert.Equal(t, location, actual)
 }

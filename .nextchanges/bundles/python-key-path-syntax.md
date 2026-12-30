@@ -1,1 +1,1 @@
-* Report Python resource keys containing `.` or `[` with the same error and location as YAML keys, instead of failing with `failed to load locations: ... invalid path`. ([#9677](https://github.com/databricks/cli/pull/9677))
+* Report Python resource keys containing `.` or `[` with the same error as YAML keys, located in the Python file, instead of failing with `failed to load locations: ... invalid path` or pointing at `__generated_by_python__.yml`. ([#9677](https://github.com/databricks/cli/pull/9677))

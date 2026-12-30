@@ -17,6 +17,7 @@ type pythonDiagnostic struct {
 	Detail   string                   `json:"detail,omitempty"`
 	Location pythonDiagnosticLocation `json:"location,omitempty"`
 	Path     string                   `json:"path,omitempty"`
+	PathKeys []string                 `json:"path_keys,omitempty"`
 }
 
 type pythonDiagnosticLocation struct {
@@ -52,7 +53,7 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 			return nil, fmt.Errorf("failed to parse severity: %w", err)
 		}
 
-		path := convertPythonPath(parsedLine.Path)
+		path := convertPythonPath(parsedLine.Path, parsedLine.PathKeys)
 		var paths []*structpath.PathNode
 		if path != nil {
 			paths = dyn.ToStructPaths(path)
@@ -78,12 +79,12 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 	return diags, nil
 }
 
-func convertPythonPath(path string) dyn.Path {
+func convertPythonPath(path string, keys []string) dyn.Path {
 	if path == "" {
 		return nil
 	}
 
-	return parsePythonLocationPath(path)
+	return parsePythonPath(path, keys)
 }
 
 func convertPythonSeverity(severity pythonSeverity) (diag.Severity, error) {

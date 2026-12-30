@@ -25,6 +25,12 @@ def load_resources() -> Resources:
         resources.add_job(resource_name="a.b", job={"name": "dot"})
     if "x[0]" in names:
         resources.add_job(resource_name="x[0]", job={"name": "index"})
+    if "[0]" in names:
+        resources.add_job(resource_name="[0]", job={"name": "index-only"})
+    if "a." in names:
+        resources.add_job(resource_name="a.", job={"name": "trailing-dot"})
+    if ".hidden" in names:
+        resources.add_job(resource_name=".hidden", job={"name": "leading-dot"})
     if "foo[bar]" in names:
         resources.add_job(resource_name="foo[bar]", job={"name": "brackets"})
 

@@ -13,5 +13,11 @@ title "a.b"
 RESOURCE_NAMES="a.b" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.dot
 title "x[0]"
 RESOURCE_NAMES="x[0]" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.index
+title "[0]"
+RESOURCE_NAMES="[0]" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.index_only
+title "a."
+RESOURCE_NAMES="a." musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.trailing_dot
+title ".hidden"
+RESOURCE_NAMES=".hidden" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.leading_dot
 
 rm -fr .databricks __pycache__ tmp.json

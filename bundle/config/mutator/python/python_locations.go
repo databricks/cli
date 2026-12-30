@@ -52,10 +52,12 @@ type pythonLocations struct {
 
 // pythonLocationEntry is a single entry in locations.json
 type pythonLocationEntry struct {
-	Path   string `json:"path"`
-	File   string `json:"file"`
-	Line   int    `json:"line"`
-	Column int    `json:"column"`
+	Path string `json:"path"`
+	// PathKeys are the keys of Path; databricks-bundles versions before it was added write only Path
+	PathKeys []string `json:"path_keys,omitempty"`
+	File     string   `json:"file"`
+	Line     int      `json:"line"`
+	Column   int      `json:"column"`
 }
 
 // mergePythonLocations applies locations from Python mutator into given dyn.Value
@@ -114,7 +116,7 @@ func parsePythonLocations(bundleRoot string, input io.Reader) (*pythonLocations,
 			return nil, fmt.Errorf("failed to parse python location: %w", err)
 		}
 
-		path := parsePythonLocationPath(entry.Path)
+		path := parsePythonPath(entry.Path, entry.PathKeys)
 
 		// Output can contain both relative paths and absolute paths outside of bundle root.
 		// Mutator pipeline expects all path to be absolute at this point, so make all paths absolute.
@@ -134,22 +136,70 @@ func parsePythonLocations(bundleRoot string, input io.Reader) (*pythonLocations,
 	return locations, nil
 }
 
-// parsePythonLocationPath parses a path written by Python, which joins the path's
-// keys with "." without escaping them. A key such as "foo[bar]" is not valid path
-// syntax; for such paths, every "."-separated part is taken as a key, so the
-// location stays attached and validate.NoPathSyntaxInResourceKey can report the
-// key with its location.
-func parsePythonLocationPath(input string) dyn.Path {
+// parsePythonPath returns the path of a location or diagnostic written by Python.
+// Python writes it twice: as its keys, and joined with "." without escaping. Only
+// the keys say where a resource key containing "." or "[" begins and ends, so they
+// are used when present. The keys after the resource key are parsed as path syntax,
+// as before, because users write elements such as "tasks[0]" to address an index.
+func parsePythonPath(path string, keys []string) dyn.Path {
+	if len(keys) < 3 || keys[0] != "resources" {
+		return parseJoinedPythonPath(path)
+	}
+
+	result := dyn.NewPath(dyn.Key(keys[0]), dyn.Key(keys[1]), dyn.Key(keys[2]))
+	if len(keys) == 3 {
+		return result
+	}
+
+	rest, err := dyn.NewPathFromString(strings.Join(keys[3:], "."))
+	if err != nil {
+		for _, key := range keys[3:] {
+			result = result.Append(dyn.Key(key))
+		}
+		return result
+	}
+	return result.Append(rest...)
+}
+
+// parseJoinedPythonPath parses a path that databricks-bundles versions without
+// "path_keys" write: keys joined with "." without escaping. Such a version writes
+// resources as resources.<type>.<key>, where only <key> can contain "." or "[".
+// When such a path doesn't parse, or parses into an index where the resource key or
+// its field is, the rest after resources.<type>. is taken as the key, so a key such
+// as "foo[bar]", "x[0]" or "a." is kept as it is (a deeper path such as
+// "resources.jobs.foo[bar].tasks" then ends up in the key too). A key such as "a.b"
+// parses as two keys; findPythonLocation looks it up by its parts.
+func parseJoinedPythonPath(input string) dyn.Path {
 	path, err := dyn.NewPathFromString(input)
-	if err == nil {
+	parts := strings.SplitN(input, ".", 3)
+	isResource := len(parts) == 3 && parts[0] == "resources" && parts[1] != "" && parts[2] != ""
+
+	if err == nil && (!isResource || !hasIndexBeforeField(path)) {
 		return path
+	}
+
+	if isResource {
+		return dyn.NewPath(dyn.Key(parts[0]), dyn.Key(parts[1]), dyn.Key(parts[2]))
 	}
 
 	path = dyn.EmptyPath
 	for key := range strings.SplitSeq(input, ".") {
-		path = path.Append(dyn.Key(key))
+		if key != "" {
+			path = path.Append(dyn.Key(key))
+		}
 	}
 	return path
+}
+
+// hasIndexBeforeField reports whether path has an index in its first four
+// components (resources.<type>.<key>.<field>), where Python only writes keys.
+func hasIndexBeforeField(path dyn.Path) bool {
+	for _, component := range path[:min(len(path), 4)] {
+		if component.Key() == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // putPythonLocation puts the location to the trie for the given path
@@ -196,9 +246,9 @@ func findPythonLocation(locations *pythonLocations, path dyn.Path) (diag.Locatio
 		if key := component.Key(); key != "" {
 			next, ok := currentNode.keys[key]
 			if !ok {
-				// Python writes keys unescaped, so "a.b" or "x[0]" was stored as
-				// several components, see parsePythonLocationPath
-				next, ok = findPythonLocationNode(currentNode, parsePythonLocationPath(key))
+				// A key such as "a.b" from a databricks-bundles version that writes no
+				// "path_keys" was stored as several keys, see parseJoinedPythonPath
+				next, ok = findPythonLocationNode(currentNode, key)
 			}
 			if !ok {
 				break
@@ -223,10 +273,11 @@ func findPythonLocation(locations *pythonLocations, path dyn.Path) (diag.Locatio
 	return lastLocation, exists
 }
 
-// findPythonLocationNode returns the node reached from node by a path of two or more
-// components, if every component exists.
-func findPythonLocationNode(node *pythonLocations, path dyn.Path) (*pythonLocations, bool) {
-	if len(path) < 2 {
+// findPythonLocationNode returns the node reached from node by key parsed as a path
+// of two or more components, if every component exists.
+func findPythonLocationNode(node *pythonLocations, key string) (*pythonLocations, bool) {
+	path, err := dyn.NewPathFromString(key)
+	if err != nil || len(path) < 2 {
 		return nil, false
 	}
 

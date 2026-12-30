@@ -60,6 +60,28 @@ func TestParsePythonDiagnostics(t *testing.T) {
 			},
 		},
 		{
+			name:  "short error with path keys",
+			input: `{"severity": "error", "summary": "error summary", "path": "resources.jobs.a.b", "path_keys": ["resources", "jobs", "a.b"]}`,
+			expected: diag.Diagnostics{
+				{
+					Severity: diag.Error,
+					Summary:  "error summary",
+					Paths:    structpath.NewPathSlice("resources", "jobs", "a.b"),
+				},
+			},
+		},
+		{
+			name:  "short error with path that has a key with index syntax",
+			input: `{"severity": "error", "summary": "error summary", "path": "resources.jobs.x[0]"}`,
+			expected: diag.Diagnostics{
+				{
+					Severity: diag.Error,
+					Summary:  "error summary",
+					Paths:    structpath.NewPathSlice("resources", "jobs", "x[0]"),
+				},
+			},
+		},
+		{
 			name:  "short error with path that is not valid path syntax",
 			input: `{"severity": "error", "summary": "error summary", "path": "resources.jobs.foo[bar]"}`,
 			expected: diag.Diagnostics{
