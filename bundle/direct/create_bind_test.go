@@ -147,6 +147,7 @@ func (*recoverBoundResource) Status(_ context.Context, remote *recoverBoundRemot
 func TestCreateRecoversByBinding(t *testing.T) {
 	gatewayTimeout := &apierr.APIError{StatusCode: 504, ErrorCode: "DEADLINE_EXCEEDED", Message: "gateway timeout"}
 	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	forbidden := &apierr.APIError{StatusCode: 403, ErrorCode: "PERMISSION_DENIED", Message: "forbidden"}
 	now := time.Now().UnixMilli()
 	for _, tt := range []struct {
 		name string
@@ -426,6 +427,20 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			size:        2,
 			wantErr:     "taken",
 			wantCreates: 3,
+		},
+		{
+			// A freed name does not forget the earlier repeats: one may have applied, and the entry stays.
+			name: "keeps the entry at the name when a repeat after a deletion that a lookup after a 504 waited for is denied",
+			steps: []recoverCreateStep{
+				{err: gatewayTimeout},
+				{err: taken, applied: &recoverBoundRemote{Name: "foo", State: "deleting-once"}},
+				{err: forbidden},
+			},
+			size:        2,
+			staleID:     true,
+			wantErr:     "forbidden",
+			wantCreates: 3,
+			wantSize:    1,
 		},
 		{
 			// The repeat after a lookup that found it missing is rejected for another identity's resource.

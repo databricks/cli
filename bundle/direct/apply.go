@@ -106,9 +106,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	// createErr is the error of the latest DoCreate; err may replace it with a lookup's.
 	var err, createErr error
 	// The first create request, from which a resource found by name counts as created by this deploy;
-	// after a deletion freed the name, the repeat that follows (what held the name was not ours). The
-	// repeats before it are forgotten with it (recovered), so that a repeat rejected for certain after
-	// it is not looked up.
+	// after a deletion freed the name, the repeat that follows (what held the name was not ours).
 	start := time.Now()
 	// Set when the SDK may have applied an attempt of the latest DoCreate that then failed with
 	// "already exists" (see httptransport.WriteMayHaveApplied).
@@ -116,6 +114,10 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	// released counts the repeats after a create rejected because a resource being deleted holds the
 	// name. recovered counts the repeats after a lookup found the resource missing (see lookUpCreated).
 	released, recovered := 0, 0
+	// Set when the latest create repeats one whose lookup found the resource missing, so that its
+	// rejection as existing is looked up too; cleared when a deletion frees the name, after which a
+	// rejection says something else holds it.
+	afterLookup := false
 	for {
 		// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper. A create that
 		// reported progress is not repeated: the resource exists, and an update finishes it.
@@ -137,7 +139,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		// A create that failed uncertainly may have created the resource, and so may one the SDK
 		// repeated that the backend rejects as existing. Looking it up by name tells, when the
 		// resource names it (see name_field and create_time_field).
-		if d.Adapter.ResourceConfig().CreateTimeField != "" && (httptransport.IsUncertainWrite(ctx, err) || dresources.IsAlreadyExists(err) && (recovered > 0 || writeMayHaveApplied)) {
+		if d.Adapter.ResourceConfig().CreateTimeField != "" && (httptransport.IsUncertainWrite(ctx, err) || dresources.IsAlreadyExists(err) && (afterLookup || writeMayHaveApplied)) {
 			remote, found, freed, lookErr := d.lookUpCreated(ctx, newState, start, err)
 			if lookErr != nil {
 				err = lookErr
@@ -158,13 +160,14 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 					break
 				}
 				released++
-				start, recovered = time.Now(), 0
+				start, afterLookup = time.Now(), false
 				continue
 			}
 			if recovered == retry.MaxRetries {
 				break
 			}
 			recovered++
+			afterLookup = true
 			if pauseErr := retry.Pause(ctx, err); pauseErr != nil {
 				err = pauseErr
 				break
