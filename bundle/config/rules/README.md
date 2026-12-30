@@ -84,7 +84,9 @@ element it came from, so that the elements keep their locations. No rule reads o
 A check, and a rewrite that edits its field in place (no result, a pointer to the field), name the
 field in the comment of their first parameter (after `ctx`), which is the field's value. A check
 whose first parameter names no path (a let, an effect, `env.X`) runs once, and its diagnostics
-stay as they are; the diagnostics of a check on a field are at that field.
+stay as they are; the diagnostics of a check on a field are at that field. A whole map (`resources.jobs`,
+no `*`) is not a check's field, though: as a first parameter it is an argument like the others, so the check
+runs once, whatever the map holds, and it reads entries of the map by key (a lookup across resources).
 
 A field is present when it is set: not the zero value of its type (a pointer to `false` is
 present, a `false` bool is not). A rewrite and a check run on a present field only; a set always

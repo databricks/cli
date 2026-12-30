@@ -383,6 +383,17 @@ func TestCheckWithoutAField(t *testing.T) {
 	assert.Contains(t, src, `diags = diags.Extend(located(r, checkEnv(env.Get(ctx, "MY_VAR"), r.Bundle.Name)))`)
 }
 
+// A check whose first parameter is a whole map reads the maps as arguments: it runs once, whatever the
+// maps hold, rather than only when the first map is set.
+func TestCheckOfWholeMaps(t *testing.T) {
+	src, err := generateSource(t, check("checkWholeMaps", `return diag.Errorf("%d %d", len(jobs), len(clusters))`,
+		"jobs map[string]*resources.Job, // resources.jobs",
+		"clusters map[string]*resources.Cluster, // resources.clusters"))
+	require.NoError(t, err)
+	assert.Contains(t, src, `diags = diags.Extend(located(r, checkWholeMaps(r.Resources.Jobs, r.Resources.Clusters)))`)
+	assert.NotContains(t, src, "r.Resources.Jobs != nil")
+}
+
 // @raw of a field that is not a string, read into a string, is the reference written there.
 func TestRawOfABoolFieldIsItsReference(t *testing.T) {
 	src, err := generateSource(t, check("checkMsi", `return diag.Errorf("%s", raw)`, "raw string, // workspace.azure_use_msi@raw"))
