@@ -211,7 +211,7 @@ func (r *ResourcePostgresSyncedTable) WaitAfterDelete(ctx context.Context, id st
 		timeout = min(timeout, maxWait)
 	}
 
-	_, err := retry.Poll[struct{}](ctx, timeout, func() (*struct{}, *retries.Err) {
+	_, err := retry.Poll[struct{}](ctx, timeout, func(ctx context.Context) (*struct{}, *retries.Err) {
 		_, getErr := r.client.Postgres.GetSyncedTable(ctx, postgres.GetSyncedTableRequest{Name: id})
 		if getErr != nil {
 			return nil, retries.Halt(getErr)

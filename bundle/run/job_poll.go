@@ -11,13 +11,15 @@ import (
 	"github.com/databricks/databricks-sdk-go/useragent"
 )
 
+// runPoller is a waiter's Poll that takes the context to pause on.
+type runPoller func(ctx context.Context, timeout time.Duration, callback func(*jobs.Run)) (*jobs.Run, error)
+
 // pollRunTerminatedOrSkipped is the SDK's WaitGetRunJobTerminatedOrSkipped with its pauses on
-// retry.Sleep, for a waiter's Poll field on the fake clock: the SDK's waiter sleeps on a timer of
-// its own.
-func pollRunTerminatedOrSkipped(ctx context.Context, api jobs.JobsInterface, runID int64) func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
-	return func(timeout time.Duration, callback func(*jobs.Run)) (*jobs.Run, error) {
-		ctx := useragent.InContext(ctx, "sdk-feature", "long-running")
-		return retry.Poll(ctx, timeout, func() (*jobs.Run, *retries.Err) {
+// retry.Sleep, for waitForRun on the fake clock: the SDK's waiter sleeps on a timer of its own.
+func pollRunTerminatedOrSkipped(api jobs.JobsInterface, runID int64) runPoller {
+	return func(ctx context.Context, timeout time.Duration, callback func(*jobs.Run)) (*jobs.Run, error) {
+		ctx = useragent.InContext(ctx, "sdk-feature", "long-running")
+		return retry.Poll(ctx, timeout, func(ctx context.Context) (*jobs.Run, *retries.Err) {
 			run, err := api.GetRun(ctx, jobs.GetRunRequest{
 				RunId: runID,
 			})

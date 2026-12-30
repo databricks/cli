@@ -424,7 +424,7 @@ func TestWaitForRunRetries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var timeouts []time.Duration
 			progress := 0
-			run, err := waitForRun(ctx, fakeWaiter(tc.errs, tc.progressBeforeFailure, &timeouts), func(*jobs.Run) { progress++ }, jobRunTimeout)
+			run, err := waitForRun(ctx, fakeWaiter(tc.errs, tc.progressBeforeFailure, &timeouts), nil, func(*jobs.Run) { progress++ }, jobRunTimeout)
 			require.Len(t, timeouts, tc.wantPolls)
 			// Restarted waits get only what is left of the first one's timeout.
 			for i := 1; i < len(timeouts); i++ {
@@ -446,7 +446,7 @@ func TestWaitForRunWithoutProgressCallback(t *testing.T) {
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	var timeouts []time.Duration
 	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
-	_, err := waitForRun(ctx, fakeWaiter([]error{eof}, map[int]bool{0: true}, &timeouts), nil, jobRunTimeout)
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof}, map[int]bool{0: true}, &timeouts), nil, nil, jobRunTimeout)
 	require.NoError(t, err)
 	assert.Len(t, timeouts, 2)
 }
@@ -457,7 +457,7 @@ func TestWaitForRunStopsAtDeadline(t *testing.T) {
 
 	var timeouts []time.Duration
 	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
-	_, err := waitForRun(ctx, fakeWaiter([]error{eof, eof}, nil, &timeouts), nil, 10*time.Millisecond)
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof, eof}, nil, &timeouts), nil, nil, 10*time.Millisecond)
 	assert.Len(t, timeouts, 1)
 	assert.EqualError(t, err, "timed out after 10ms waiting for run 1")
 }

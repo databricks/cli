@@ -35,12 +35,19 @@ func Sleep(ctx context.Context, d time.Duration) error {
 			return nil
 		}
 	}
+	// A real sleep ends at the first timeout that ends ctx, so it charges no budget past that.
+	// A StartDeadline budget has no cancel: its context doesn't end at the limit.
+	charge := d
+	for b := budgetFrom(ctx); b != nil; b = b.parent {
+		if b.cancel != nil {
+			charge = min(charge, max(b.remaining(), 0))
+		}
+	}
 	// A context derived from a timeout learns that it ended from a goroutine, so report the
 	// timeouts this sleep ran out without waiting for ctx to end.
 	expired := false
 	for b := budgetFrom(ctx); b != nil; b = b.parent {
-		// A StartDeadline budget has no cancel: its context doesn't end at the limit.
-		if b.spend(d) && b.cancel != nil {
+		if b.spend(charge) && b.cancel != nil {
 			expired = true
 		}
 	}
@@ -61,7 +68,7 @@ func WithSleepLimit(ctx context.Context, timeout time.Duration, onExpire func())
 	if !OnFakeClock(ctx) {
 		return ctx
 	}
-	b := &budget{parent: budgetFrom(ctx), cancel: onExpire, mu: sync.Mutex{}, left: timeout, expired: false}
+	b := newBudget(ctx, timeout, onExpire)
 	return context.WithValue(ctx, budgetKey{}, b)
 }
 
@@ -74,7 +81,7 @@ func WithTimeout(ctx context.Context, timeout time.Duration) (context.Context, c
 	}
 	realCtx, cancelReal := context.WithTimeout(ctx, timeout)
 	fake := &fakeTimeoutContext{Context: nil, done: make(chan struct{}), mu: sync.Mutex{}, err: nil}
-	b := &budget{parent: budgetFrom(ctx), cancel: func() { fake.end(context.DeadlineExceeded) }, mu: sync.Mutex{}, left: timeout, expired: false}
+	b := newBudget(ctx, timeout, func() { fake.end(context.DeadlineExceeded) })
 	fake.Context = context.WithValue(realCtx, budgetKey{}, b)
 	stop := context.AfterFunc(realCtx, func() { fake.end(realCtx.Err()) })
 	return fake, func() {
@@ -117,6 +124,19 @@ func (c *fakeTimeoutContext) Err() error {
 	return c.err
 }
 
+// TimeLeft is ctx.Deadline as time left. On the fake clock it is the least of that and the fake time
+// left on the timeouts of ctx.
+func TimeLeft(ctx context.Context) (time.Duration, bool) {
+	deadline, ok := ctx.Deadline()
+	left := time.Until(deadline)
+	for b := budgetFrom(ctx); b != nil; b = b.parent {
+		if b.cancel != nil && (!ok || b.remaining() < left) {
+			left, ok = b.remaining(), true
+		}
+	}
+	return left, ok
+}
+
 // Deadline is a time limit that a loop checks between its Sleep calls.
 type Deadline struct {
 	end    time.Time
@@ -126,29 +146,29 @@ type Deadline struct {
 // StartDeadline starts a time limit of d for a loop that pauses with Sleep on the returned
 // context. Unlike WithTimeout, the context doesn't end at the limit: requests made on it run to
 // completion, and the loop decides what to do once the limit has passed. On the fake clock the
-// limit passes once the sleeps on the context add up to d.
+// limit passes once the sleeps on the context add up to d, or once d of real time has passed, for
+// a loop whose pauses are too short to spend it.
 func StartDeadline(ctx context.Context, d time.Duration) (context.Context, *Deadline) {
+	dl := &Deadline{end: time.Now().Add(d), budget: nil}
 	if !OnFakeClock(ctx) {
-		return ctx, &Deadline{end: time.Now().Add(d), budget: nil}
+		return ctx, dl
 	}
-	b := &budget{parent: budgetFrom(ctx), cancel: nil, mu: sync.Mutex{}, left: d, expired: false}
-	return context.WithValue(ctx, budgetKey{}, b), &Deadline{end: time.Time{}, budget: b}
+	dl.budget = newBudget(ctx, d, nil)
+	return context.WithValue(ctx, budgetKey{}, dl.budget), dl
 }
 
-// Remaining is the time left until the limit, negative once it has passed.
+// Remaining is the time left until the limit, zero or negative once it has passed.
 func (dl *Deadline) Remaining() time.Duration {
+	left := time.Until(dl.end)
 	if dl.budget != nil {
-		return dl.budget.remaining()
+		left = min(left, dl.budget.remaining())
 	}
-	return time.Until(dl.end)
+	return left
 }
 
 // Passed reports whether the limit has passed.
 func (dl *Deadline) Passed() bool {
-	if dl.budget != nil {
-		return dl.budget.isExpired()
-	}
-	return !time.Now().Before(dl.end)
+	return dl.Remaining() <= 0 || (dl.budget != nil && dl.budget.isExpired())
 }
 
 type budgetKey struct{}
@@ -167,6 +187,16 @@ type budget struct {
 	mu      sync.Mutex
 	left    time.Duration
 	expired bool
+}
+
+// newBudget starts a budget of left under the budgets of ctx. A budget of zero or less has run out:
+// a real timer of that length has already fired.
+func newBudget(ctx context.Context, left time.Duration, cancel func()) *budget {
+	b := &budget{parent: budgetFrom(ctx), cancel: cancel, mu: sync.Mutex{}, left: left, expired: left <= 0}
+	if b.expired && cancel != nil {
+		cancel()
+	}
+	return b
 }
 
 // spend counts d toward the budget and reports whether it has run out.

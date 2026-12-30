@@ -177,7 +177,7 @@ func plannedPending(entry *PlanEntry) bool {
 func (r *ResourceQualityMonitor) waitWhilePending(ctx context.Context, id string, timeout time.Duration) (*catalog.MonitorInfo, error) {
 	pollCtx, cancel := retry.WithTimeout(ctx, timeout)
 	defer cancel()
-	return retry.Poll(pollCtx, timeout, func() (*catalog.MonitorInfo, *retries.Err) {
+	return retry.Poll(pollCtx, timeout, func(context.Context) (*catalog.MonitorInfo, *retries.Err) {
 		info, err := r.DoRead(pollCtx, id)
 		if err != nil && (pollCtx.Err() != nil || retry.IsTransientRead(ctx, err)) {
 			return nil, retries.Continues(err.Error())

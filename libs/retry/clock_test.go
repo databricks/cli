@@ -92,7 +92,7 @@ func TestDeadline(t *testing.T) {
 func TestPollFakeClock(t *testing.T) {
 	ctx := fakeClockContext(t)
 	reads := 0
-	res, err := Poll(ctx, time.Minute, func() (*int, *retries.Err) {
+	res, err := Poll(ctx, time.Minute, func(context.Context) (*int, *retries.Err) {
 		reads++
 		if reads < 3 {
 			return nil, retries.Continues("still pending")
@@ -107,7 +107,7 @@ func TestPollTimesOutOnSleptTime(t *testing.T) {
 	// The pauses are 1s, 2s, 3s, ... plus jitter, so a 10s timeout allows 4 reads and ends in the 4th pause.
 	ctx := fakeClockContext(t)
 	reads := 0
-	_, err := Poll[struct{}](ctx, 10*time.Second, func() (*struct{}, *retries.Err) {
+	_, err := Poll[struct{}](ctx, 10*time.Second, func(context.Context) (*struct{}, *retries.Err) {
 		reads++
 		return nil, retries.Continues("still pending")
 	})
@@ -118,7 +118,7 @@ func TestPollTimesOutOnSleptTime(t *testing.T) {
 
 func TestPollHalts(t *testing.T) {
 	failed := errors.New("failed")
-	_, err := Poll[struct{}](fakeClockContext(t), time.Minute, func() (*struct{}, *retries.Err) {
+	_, err := Poll[struct{}](fakeClockContext(t), time.Minute, func(context.Context) (*struct{}, *retries.Err) {
 		return nil, retries.Halt(failed)
 	})
 	assert.ErrorIs(t, err, failed)
@@ -158,4 +158,49 @@ func TestWithSleepLimit(t *testing.T) {
 	// The real clock leaves the context alone.
 	bg := t.Context()
 	assert.Equal(t, bg, WithSleepLimit(bg, time.Second, func() { t.Fatal("called") }))
+}
+
+func TestFakeClockSleepStopsAtFirstTimeout(t *testing.T) {
+	outer, cancelOuter := WithTimeout(fakeClockContext(t), 10*time.Second)
+	defer cancelOuter()
+	inner, cancelInner := WithTimeout(outer, time.Second)
+	defer cancelInner()
+
+	// A real 5s sleep ends after 1s, at the inner timeout, so the outer one has 9s left.
+	assert.ErrorIs(t, Sleep(inner, 5*time.Second), context.DeadlineExceeded)
+	left, ok := TimeLeft(outer)
+	require.True(t, ok)
+	assert.Equal(t, 9*time.Second, left)
+	require.NoError(t, outer.Err())
+}
+
+func TestFakeClockZeroLimitsStartExpired(t *testing.T) {
+	ctx := fakeClockContext(t)
+	_, deadline := StartDeadline(ctx, 0)
+	assert.True(t, deadline.Passed())
+
+	timeoutCtx, cancel := WithTimeout(ctx, 0)
+	defer cancel()
+	assert.ErrorIs(t, timeoutCtx.Err(), context.DeadlineExceeded)
+}
+
+func TestFakeClockDeadlineKeepsRealLimit(t *testing.T) {
+	ctx, deadline := StartDeadline(fakeClockContext(t), 50*time.Millisecond)
+	// Pauses of zero never spend the budget; the real limit still ends the loop.
+	for !deadline.Passed() {
+		require.NoError(t, Sleep(ctx, 0))
+	}
+	assert.LessOrEqual(t, deadline.Remaining(), time.Duration(0))
+}
+
+func TestPollCallbackSpendsTheTimeout(t *testing.T) {
+	reads := 0
+	_, err := Poll[struct{}](fakeClockContext(t), 10*time.Second, func(ctx context.Context) (*struct{}, *retries.Err) {
+		reads++
+		// A retry inside the callback pauses on its ctx, as real time would count toward the timeout.
+		_ = Sleep(ctx, 4*time.Second)
+		return nil, retries.Continues("still pending")
+	})
+	assert.True(t, IsTimedOut(err))
+	assert.Equal(t, 2, reads)
 }

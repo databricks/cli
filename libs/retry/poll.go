@@ -34,10 +34,16 @@ func IsTimedOut(err error) bool {
 }
 
 // Poll is the SDK's retries.Poll with its pauses on Sleep: it calls fn until fn succeeds or halts,
-// for up to timeout (0 is 20 minutes, a negative one is no limit).
-func Poll[T any](ctx context.Context, timeout time.Duration, fn func() (*T, *retries.Err)) (*T, error) {
-	return Run(ctx, timeout, Continues, func(context.Context) (*T, error) {
-		res, err := fn()
+// for up to timeout (0 is 20 minutes, a negative one is no limit). fn gets ctx, which, as in the
+// SDK, the timeout doesn't end. On the fake clock it carries the timeout's budget, so that the
+// pauses of retries inside fn count toward it as real time would.
+func Poll[T any](ctx context.Context, timeout time.Duration, fn func(context.Context) (*T, *retries.Err)) (*T, error) {
+	return Run(ctx, timeout, Continues, func(runCtx context.Context) (*T, error) {
+		fnCtx := ctx
+		if b := budgetFrom(runCtx); b != nil {
+			fnCtx = context.WithValue(ctx, budgetKey{}, b)
+		}
+		res, err := fn(fnCtx)
 		if err != nil {
 			return res, err
 		}

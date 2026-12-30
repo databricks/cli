@@ -3,6 +3,8 @@ package dms
 import (
 	"context"
 	"time"
+
+	"github.com/databricks/cli/libs/retry"
 )
 
 // bestEffortTimeout bounds one best-effort history step. The client otherwise retries a throttled
@@ -20,5 +22,5 @@ func BestEffortTimeout(ctx context.Context) time.Duration {
 
 // BestEffortContext derives a context that expires after BestEffortTimeout.
 func BestEffortContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, BestEffortTimeout(ctx))
+	return retry.WithTimeout(ctx, BestEffortTimeout(ctx))
 }
