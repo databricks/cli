@@ -22,14 +22,36 @@ Destroy: 1 deleted
 >>> musterr [CLI] jobs get "[FOO_ID]"
 Error: Job [FOO_ID] does not exist.
 
-=== The remote state no longer lists the job
+=== The remote state is deleted
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json" | gron.py | grep 'json.state = '
-json.state = {};
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json"
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json) doesn't exist.
 
 === A second destroy finds no deployment
 
 >>> [CLI] bundle destroy --auto-approve
 No active deployment found to destroy!
+
+=== A local state alone is not a deployment
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace delete "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json"
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
+
+>>> [CLI] jobs get "[FOO_ID_2]" | gron.py | grep 'settings.name'
+json.settings.name = "test-job-[UNIQUE_NAME]";
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+Destroy: 1 deleted
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace delete "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]" --recursive

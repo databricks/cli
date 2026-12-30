@@ -3,6 +3,7 @@ envsubst < databricks.yml.tmpl > databricks.yml
 CUSTOM_DIR="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/custom-paths-${UNIQUE_NAME}"
 
 cleanup() {
+    trace $CLI bundle destroy --auto-approve
     trace MSYS_NO_PATHCONV=1 $CLI workspace delete "${CUSTOM_DIR}" --recursive
 }
 trap cleanup EXIT
@@ -17,8 +18,20 @@ trace $CLI bundle destroy --auto-approve
 title "The job is deleted"
 trace musterr $CLI jobs get "$JOB_ID"
 
-title "The remote state no longer lists the job"
-trace MSYS_NO_PATHCONV=1 $CLI workspace export "${CUSTOM_DIR}/state/resources.json" | gron.py | grep 'json.state = '
+title "The remote state is deleted"
+trace musterr MSYS_NO_PATHCONV=1 $CLI workspace get-status "${CUSTOM_DIR}/state/resources.json"
 
 title "A second destroy finds no deployment"
 trace $CLI bundle destroy --auto-approve
+
+title "A local state alone is not a deployment"
+trace $CLI bundle deploy
+JOB_ID=$(read_id.py foo)
+MSYS_NO_PATHCONV=1 $CLI workspace export "${CUSTOM_DIR}/state/resources.json" > "$TEST_TMP_DIR/resources.json"
+trace MSYS_NO_PATHCONV=1 $CLI workspace delete "${CUSTOM_DIR}/state/resources.json"
+trace $CLI bundle destroy --auto-approve
+trace $CLI jobs get "$JOB_ID" | gron.py | grep 'settings.name'
+
+# Put the remote state back, so the cleanup destroys the job.
+MSYS_NO_PATHCONV=1 $CLI workspace import "${CUSTOM_DIR}/state/resources.json" --file "$TEST_TMP_DIR/resources.json" --format RAW
+rm "$TEST_TMP_DIR/resources.json"

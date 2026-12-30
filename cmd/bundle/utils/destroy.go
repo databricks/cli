@@ -52,7 +52,7 @@ func CommandBundleDestroy(cmd *cobra.Command, args []string, autoApprove, forceD
 		SkipInitContext: skipInitContext,
 		AlwaysPull:      true,
 		PostStateFunc: func(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) error {
-			phases.Destroy(ctx, b)
+			phases.Destroy(ctx, b, stateDesc)
 			if logdiag.HasError(ctx) {
 				return root.ErrAlreadyPrinted
 			}

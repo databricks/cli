@@ -1,0 +1,19 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+STATE_DIR="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/custom-paths-${UNIQUE_NAME}/state"
+
+trace $CLI bundle deploy
+JOB_ID=$(read_id.py foo)
+
+title "A deploy lands after destroy read the state, before it took the lock"
+NEWER=$(MSYS_NO_PATHCONV=1 $CLI workspace export "${STATE_DIR}/resources.json" | jq -c '.serial += 1')
+hook.py 'POST /api/2.0/workspace-files/import-file/**deploy.lock' 0 1 "POST /api/2.0/workspace-files/import-file${STATE_DIR}/resources.json?overwrite=true" "$NEWER"
+trace musterr $CLI bundle destroy --auto-approve
+
+title "Nothing was deleted"
+trace $CLI jobs get "$JOB_ID" | gron.py | grep 'settings.name'
+trace MSYS_NO_PATHCONV=1 $CLI workspace export "${STATE_DIR}/resources.json" | gron.py | grep 'json.serial'
+
+title "Destroy again reads the new state"
+trace $CLI bundle destroy --auto-approve
+trace musterr $CLI jobs get "$JOB_ID"
