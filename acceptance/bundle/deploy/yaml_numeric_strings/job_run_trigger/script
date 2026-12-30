@@ -13,7 +13,7 @@ trace $CLI bundle plan
 trace $CLI bundle plan -o json | plan_filter.py resources.job_runs.my_run
 trace $CLI bundle deploy
 trace print_requests.py //jobs/run-now
-trace print_state.py | gron.py | grep on_value_change
+trace print_state.py | gron.py | grep -e on_value_change -e my_run.__id__
 
 title "a number that really changes plans a re-fire"
 update_file.py databricks.yml 'default: 3.10' 'default: 3.11'
