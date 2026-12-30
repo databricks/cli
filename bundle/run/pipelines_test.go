@@ -12,6 +12,7 @@ import (
 	sdk_config "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -47,8 +48,47 @@ func TestPipelineRunnerCancel(t *testing.T) {
 		PipelineId: "123",
 	}).Return(mockWait, nil)
 
-	err := runner.Cancel(t.Context())
+	err := runner.Cancel(t.Context(), CancelOptions{})
 	require.NoError(t, err)
+}
+
+func TestPipelineRunnerCancelTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		opts    CancelOptions
+		wantGot time.Duration
+	}{
+		{
+			name:    "runner limit",
+			wantGot: jobRunTimeout,
+		},
+		{
+			name:    "timeout option",
+			opts:    CancelOptions{Timeout: 48 * time.Hour},
+			wantGot: 48 * time.Hour,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pipeline := &resources.Pipeline{ID: "123"}
+			b := &bundle.Bundle{}
+			runner := pipelineRunner{key: "test", bundle: b, pipeline: pipeline}
+
+			m := mocks.NewMockWorkspaceClient(t)
+			b.SetWorkpaceClient(m.WorkspaceClient)
+
+			var got time.Duration
+			mockWait := &pipelines.WaitGetPipelineIdle[struct{}]{
+				Poll: func(timeout time.Duration, _ func(*pipelines.GetPipelineResponse)) (*pipelines.GetPipelineResponse, error) {
+					got = timeout
+					return nil, nil
+				},
+			}
+			m.GetMockPipelinesAPI().EXPECT().Stop(mock.Anything, pipelines.StopRequest{PipelineId: "123"}).Return(mockWait, nil)
+
+			require.NoError(t, runner.Cancel(t.Context(), tc.opts))
+			assert.Equal(t, tc.wantGot, got)
+		})
+	}
 }
 
 func TestPipelineRunnerRestart(t *testing.T) {
