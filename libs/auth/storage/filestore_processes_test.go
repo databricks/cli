@@ -67,8 +67,8 @@ func TestFileStorePutFromTwoProcesses(t *testing.T) {
 	// key is retried. Today the first round almost always loses keys.
 	const maxRounds = 5
 	var lost, failed []string
-	for round := range maxRounds {
-		roundLost, roundFailed := runPutRound(t, filepath.Join(t.TempDir(), strconv.Itoa(round)))
+	for range maxRounds {
+		roundLost, roundFailed := runPutRound(t, t.TempDir())
 		lost = append(lost, roundLost...)
 		failed = append(failed, roundFailed...)
 		if len(roundLost) > 0 {
@@ -95,7 +95,6 @@ func TestFileStorePutFromTwoProcesses(t *testing.T) {
 // the keys whose Put succeeded but that are missing from the file afterwards,
 // and the errors of the Put calls that failed.
 func runPutRound(t *testing.T, dir string) (lost, failed []string) {
-	require.NoError(t, os.MkdirAll(dir, ownerExecReadWrite))
 	file := filepath.Join(dir, "token-cache.json")
 	start := filepath.Join(dir, "start")
 	_, err := NewFileStore(t.Context(), WithFileLocation(file))
