@@ -47,8 +47,10 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 
 // FindTasksWithLocalLibraries returns every job task with a local library, every task of a
 // job whose environments have local dependencies, and the task inside a for_each_task when
-// it has a local wheel, so that a wheel used only there is built too. A task may appear more
-// than once; callers only check whether the list is empty.
+// it has a local wheel, so that a wheel used only there is built too. As for a top-level task,
+// that includes a prebuilt wheel: with a setup.py in the bundle root and no artifacts section,
+// the build then runs and its failure fails the command. A task may appear more than once;
+// callers only check whether the list is empty.
 func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
 	var allTasks []jobs.Task
 	for _, jobTasks := range FindTasksWithLocalLibrariesByJob(b) {
