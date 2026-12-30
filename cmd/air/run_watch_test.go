@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -107,13 +109,17 @@ func watchServerMLflow(t *testing.T, resultState string) *httptest.Server {
 
 func runWatchCmdWithConfig(t *testing.T, out flags.Output, buf *bytes.Buffer, srvURL, config string) error {
 	t.Helper()
+	return runWatchCmdWithClient(t, t.Context(), out, buf, newTestWorkspaceClient(t, srvURL), config)
+}
+
+func runWatchCmdWithClient(t *testing.T, ctx context.Context, out flags.Output, buf *bytes.Buffer, client *databricks.WorkspaceClient, config string) error {
+	t.Helper()
 	cfgPath := writeConfigFile(t, "run.yaml", config)
 	cmd := withOutput(newRunCommand(true), out)
 	require.NoError(t, cmd.Flags().Set("file", cfgPath))
 	require.NoError(t, cmd.Flags().Set("watch", "true"))
 
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), out, nil, buf, buf, "", ""))
-	client := newTestWorkspaceClient(t, srvURL)
+	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, out, nil, buf, buf, "", ""))
 	client.Config.WorkspaceID = "42"
 	ctx = cmdctx.SetWorkspaceClient(ctx, client)
 	cmd.SetContext(ctx)
@@ -195,6 +201,40 @@ func TestRunWatchJSONFailedRunTerminalEnvelope(t *testing.T) {
 	assert.NotContains(t, buf.String(), "View job run at:")
 }
 
+func TestRunWatchJSONKeepsResolvedTerminalStatusOnCancellation(t *testing.T) {
+	var buf bytes.Buffer
+	srv := watchServerMLflow(t, "FAILED")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var runGets atomic.Int32
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  srv.URL,
+		Token: "token",
+		HTTPTransport: validationRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			resp, err := srv.Client().Transport.RoundTrip(req)
+			if err != nil || req.URL.Path != "/api/2.2/jobs/runs/get" || runGets.Add(1) != 3 {
+				return resp, err
+			}
+			// The closing response already arrived when the user interrupted.
+			body, err := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if err != nil {
+				return nil, err
+			}
+			resp.Body = io.NopCloser(bytes.NewReader(body))
+			cancel()
+			return resp, nil
+		}),
+	})
+	require.NoError(t, err)
+
+	err = runWatchCmdWithClient(t, ctx, flags.OutputJSON, &buf, client, minimalConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	require.ErrorIs(t, ctx.Err(), context.Canceled)
+	assert.Equal(t, "FAILED", parseWatchJSONEvents(t, buf.String()).finalStatus)
+	assert.NotContains(t, buf.String(), "INTERRUPTED")
+}
+
 func TestRunWatchFailedRunExitsNonZero(t *testing.T) {
 	var buf bytes.Buffer
 	// A run that ends FAILED streams its logs but exits non-zero, surfaced as
@@ -208,7 +248,7 @@ func TestRunWatchFailedRunExitsNonZero(t *testing.T) {
 
 func TestHandleWatchResultPrintsProfileAwareResumeCommand(t *testing.T) {
 	var buf bytes.Buffer
-	err := handleWatchResult(&buf, "team profile", "777", fmt.Errorf("stream logs: %w", context.Canceled))
+	err := handleWatchResult(&buf, logRequest{profile: "team profile", runID: 777}, fmt.Errorf("stream logs: %w", context.Canceled))
 	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 
 	out := buf.String()
@@ -222,7 +262,7 @@ func TestHandleWatchResultPassesThroughOtherErrors(t *testing.T) {
 	want := errors.New("stream failed")
 	var buf bytes.Buffer
 
-	assert.ErrorIs(t, handleWatchResult(&buf, "profile", "777", want), want)
+	assert.ErrorIs(t, handleWatchResult(&buf, logRequest{profile: "profile", runID: 777}, want), want)
 	assert.Empty(t, buf.String())
 }
 

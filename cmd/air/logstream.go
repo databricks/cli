@@ -148,6 +148,8 @@ type logRequest struct {
 	nodeSet bool
 	// attempt is the retry attempt to read; -1 means latest.
 	attempt int
+	// attemptSet preserves an explicit --retry -1 when reconnecting.
+	attemptSet bool
 	// windowMinutes, when > 0, restricts the fetch to the last N minutes.
 	windowMinutes int
 	// tailLines caps a completed run's output to the last N lines. Negative means

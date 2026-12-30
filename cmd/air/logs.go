@@ -132,6 +132,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 			node:             node,
 			nodeSet:          cmd.Flags().Changed("node"),
 			attempt:          retry,
+			attemptSet:       cmd.Flags().Changed("retry"),
 			windowMinutes:    minutes,
 			tailLines:        tailLines,
 			boundInitialLogs: minutes == 0,
@@ -143,12 +144,12 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 		}
 		err = runLogs(streamCtx, cmd, req)
 		if req.interrupted(err) {
-			return printLogInterruption(cmd.OutOrStdout(), req.profile, req, cmd.Flags().Changed("retry"))
+			return printLogInterruption(cmd.OutOrStdout(), req)
 		}
 		if downloadTo != "" || req.jsonOutput {
 			return err
 		}
-		return handleWatchResult(cmd.OutOrStdout(), req.profile, args[0], err)
+		return handleWatchResult(cmd.OutOrStdout(), req, err)
 	}
 
 	return cmd

@@ -383,7 +383,7 @@ func TestLogsCommandPrintsGuidanceWhenStreamingIsInterrupted(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/api/2.2/jobs/runs/get":
-			_, _ = w.Write([]byte(`{"run_id":5,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":456}]}`))
+			_, _ = w.Write([]byte(`{"run_id":5,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":456,"ai_runtime_task":{"deployments":[{"compute":{"accelerator_type":"GPU_8xH100","accelerator_count":16}}]}}]}`))
 		case strings.HasSuffix(r.URL.Path, "/logs"):
 			cancel()
 			_, _ = w.Write([]byte(`{"log_records":[]}`))
@@ -403,12 +403,14 @@ func TestLogsCommandPrintsGuidanceWhenStreamingIsInterrupted(t *testing.T) {
 	cmd.SetContext(ctx)
 	cmd.SetOut(&buf)
 	require.NoError(t, cmd.Flags().Set("follow", "true"))
+	require.NoError(t, cmd.Flags().Set("node", "1"))
+	require.NoError(t, cmd.Flags().Set("retry", "0"))
 
 	err := cmd.RunE(cmd, []string{"5"})
 	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 	assert.Contains(t, buf.String(), "View job run at: "+srv.URL+"/jobs/runs/5?o=42\n\nStreaming logs interrupted.")
 	assert.Contains(t, buf.String(), "To check status:\ndatabricks air get 5 -p 'team profile'")
-	assert.Contains(t, buf.String(), "To resume streaming logs:\ndatabricks air logs 5 --follow -p 'team profile'")
+	assert.Contains(t, buf.String(), "To resume streaming logs:\ndatabricks air logs 5 --follow --node 1 --retry 0 -p 'team profile'")
 }
 
 // activeRunPastRetryServer serves a still-RUNNING run with two attempts and a
