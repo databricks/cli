@@ -19,7 +19,8 @@ Destroy: 1 deleted
 
 === The job is deleted
 
->>> musterr [CLI] jobs get "[FOO_ID]" 2>&1 | contains.py "does not exist" > /dev/null
+>>> musterr [CLI] jobs get "[FOO_ID]"
+Error: Job [FOO_ID] does not exist.
 
 === The remote state no longer lists the job
 
