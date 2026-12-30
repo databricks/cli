@@ -522,7 +522,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				}
 
 				if !isDefinedInConfig {
-					if destChange.Operation == OperationRemove {
+					if destChange.Operation == OperationRemove || configChange.keptZero {
 						// If the field is not defined in the config and the operation is remove, it is more likely a CLI default
 						// in this case we skip the change
 						removesDefault = true

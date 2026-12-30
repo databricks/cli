@@ -57,6 +57,12 @@ type ConfigChangeDesc struct {
 	// would put that path in place of the local one, so ResolveChanges leaves it unapplied.
 	holdsRebuiltLibrary bool
 
+	// keptZero marks a removal keepRemoteZero turned into the remote's false or 0. Where the
+	// config does not declare the field, ResolveChanges skips it as it does the removal: there
+	// the config's value comes from a preset, such as max_concurrent_runs in development mode,
+	// which overrides a written 0 on the next deploy.
+	keptZero bool
+
 	// elements writes a list replace as changes to its elements, which ResolveChanges applies
 	// all together or not at all.
 	elements []elementChange
@@ -152,7 +158,10 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
 				if change != nil {
-					keepRemoteZero(change, path, changeDesc, entry.RemoteState)
+					err = keepRemoteZero(change, resourceKey, path, changeDesc, entry.RemoteState, gitSource)
+					if err != nil {
+						return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
+					}
 					// Old is the deployed state here.
 					change.remoteUnchanged = structdiff.IsEqual(changeDesc.Old, changeDesc.Remote)
 					resourceChanges[path] = change
@@ -186,25 +195,47 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 // value, for example max_concurrent_runs: 0 set in the UI. Removing the field instead would let
 // the backend default come back on the next deploy. The change holds only the zero, which
 // cannot tell set from unset, so the remote object decides: it returns the field only when the
-// API did.
-func keepRemoteZero(change *ConfigChangeDesc, path string, changeDesc *deployplan.ChangeDesc, remoteState any) {
+// API did. A zero that is a pinned backend default, such as timeout_seconds: 0, means the same
+// as no value, so it is still removed.
+func keepRemoteZero(change *ConfigChangeDesc, resourceKey, path string, changeDesc *deployplan.ChangeDesc, remoteState any, gitSource bool) error {
 	if change.Operation != OperationRemove || changeDesc.Remote == nil {
-		return
+		return nil
 	}
-	switch reflect.ValueOf(changeDesc.Remote).Kind() {
+	remote := reflect.ValueOf(changeDesc.Remote)
+	switch remote.Kind() {
 	case reflect.Bool, reflect.Int, reflect.Int32, reflect.Int64, reflect.Float32, reflect.Float64:
 	default:
-		return
+		return nil
 	}
 	node, err := structpath.ParsePath(path)
 	if err != nil {
-		return
+		return err
 	}
-	if value, err := structaccess.Get(remoteState, node); err != nil || value == nil {
-		return
+	// A path the remote object cannot resolve counts as left out.
+	if value, _ := structaccess.Get(remoteState, node); value == nil {
+		return nil
+	}
+	// Behind a pointer, normalizeValue keeps the zero and converts it as it does other values.
+	ptr := reflect.New(remote.Type())
+	ptr.Elem().Set(remote)
+	value, err := normalizeValue(ptr.Interface())
+	if err != nil {
+		return err
+	}
+	resourceType := config.GetResourceTypeFromKey(resourceKey)
+	for _, rc := range []*dresources.ResourceLifecycleConfig{
+		dresources.GetResourceConfig(resourceType),
+		dresources.GetGeneratedResourceConfig(resourceType),
+		syncRules(resourceType, gitSource),
+	} {
+		if isPinnedDefault(rc, node, value) {
+			return nil
+		}
 	}
 	change.Operation = OperationReplace
-	change.Value = changeDesc.Remote
+	change.Value = value
+	change.keptZero = true
+	return nil
 }
 
 // convertPlanChange converts a plan change at path in resourceKey, returning nil when there is

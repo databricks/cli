@@ -1,0 +1,32 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+pipeline_id="$(read_id.py my_pipeline)"
+
+title "Remote: max_concurrent_runs 0 (dev preset is 4), pipeline development false (dev preset is true)"
+edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 0
+EOF2
+edit_resource.py pipelines $pipeline_id <<EOF2
+r["development"] = False
+EOF2
+
+for i in 1 2; do
+  title "Sync $i"
+  cp databricks.yml databricks.yml.backup
+  trace $CLI bundle config-remote-sync --save
+  trace diff.py databricks.yml.backup databricks.yml
+  rm databricks.yml.backup
+done
+
+title "Plan and redeploy: does the written value survive?"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI jobs get $job_id | jq .settings.max_concurrent_runs
+trace $CLI pipelines get $pipeline_id | jq .spec.development
