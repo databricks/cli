@@ -66,8 +66,9 @@ func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
 	return allTasks
 }
 
-// hasLocalWheel reports whether the task has a local wheel library. The task inside a
-// for_each_task counts only for wheels: a local jar or egg there must not start a setup.py build.
+// hasLocalWheel reports whether the task has a local wheel library. For the task inside a
+// for_each_task only a wheel counts, which is narrower than for a top-level task: a local jar
+// or egg there is not built by setup.py, so it does not start the implicit build.
 func hasLocalWheel(task jobs.Task) bool {
 	return slices.ContainsFunc(task.Libraries, func(l compute.Library) bool {
 		return l.Whl != "" && IsLibraryLocal(l.Whl)
