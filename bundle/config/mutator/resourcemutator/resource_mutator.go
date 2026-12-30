@@ -21,19 +21,11 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 	bundle.ApplySeqContext(
 		ctx,
 		b,
-		// The rules that apply the settings of the bundle, such as the presets, to the resources of
-		// this selection, before the defaults below.
+		// The rules that apply the settings of the bundle, such as the presets and the defaults of
+		// the resources, to the resources of this selection.
 		bundle.RulesStep("rules.InitializeResources", rules.InitializeResources),
 	)
 
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	// Set the default values of resource fields that are not set.
-	if err := applyResourceDefaults(b); err != nil {
-		logdiag.LogError(ctx, err)
-	}
 	if logdiag.HasError(ctx) {
 		return
 	}

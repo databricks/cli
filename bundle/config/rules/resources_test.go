@@ -565,3 +565,29 @@ func TestSetSerializedSpace(t *testing.T) {
 	require.Len(t, diags, 1)
 	assert.Equal(t, "both file_path and serialized_space are set; specify only one", diags[0].Summary)
 }
+
+// A parent path that is not set is the resource path, which is not prefixed again; a written empty
+// one is the workspace root, and a relative one is under /Workspace.
+func TestParentPathDefault(t *testing.T) {
+	const resourcePath = "/Workspace/Users/lennart/.bundle/x/dev"
+	parentPath, present := setParentPath("", false, resourcePath)
+	assert.Equal(t, resourcePath, parentPath)
+	assert.True(t, present)
+	parentPath, _ = setParentPath("", true, resourcePath)
+	assert.Equal(t, "/Workspace", parentPath)
+	parentPath, _ = setParentPath("folder", false, resourcePath)
+	assert.Equal(t, "/Workspace/folder", parentPath)
+}
+
+// The clients of a workload type default to notebooks and jobs only where the configuration writes
+// the clients: a workload type with none is left as it is, and a client written is kept.
+func TestWorkloadClientsDefaultOnlyWhenWritten(t *testing.T) {
+	_, present := defaultClusterNotebooks(false, false)
+	assert.False(t, present)
+	notebooks, present := defaultClusterNotebooks(false, true)
+	assert.True(t, notebooks)
+	assert.True(t, present)
+	jobs, present := defaultClusterJobs(true, true)
+	assert.False(t, jobs)
+	assert.True(t, present)
+}

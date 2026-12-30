@@ -97,3 +97,24 @@ func TestPausedPipelineIsNotContinuous(t *testing.T) {
 	assert.False(t, rewritePausedPipelineContinuous(true, config.Paused))
 	assert.True(t, rewritePausedPipelineContinuous(true, config.Unpaused))
 }
+
+// A job without a name is named after the prefix, or "Untitled" when the prefix is empty too; an
+// empty name the configuration writes stays empty.
+func TestJobNameDefaultsAfterThePrefix(t *testing.T) {
+	assert.Equal(t, "Untitled", setJobName("", "", false))
+	assert.Equal(t, "[dev lennart] ", setJobName("", "[dev lennart] ", false))
+	assert.Empty(t, setJobName("", "", true))
+}
+
+// The presets' max concurrent runs win over the default of one run; a written zero stays zero.
+func TestJobMaxConcurrentRunsDefault(t *testing.T) {
+	runs, present := defaultJobMaxConcurrentRuns(4, false)
+	assert.Equal(t, 4, runs)
+	assert.True(t, present)
+	runs, present = defaultJobMaxConcurrentRuns(0, false)
+	assert.Equal(t, 1, runs)
+	assert.True(t, present)
+	runs, present = defaultJobMaxConcurrentRuns(0, true)
+	assert.Equal(t, 0, runs)
+	assert.True(t, present)
+}

@@ -159,12 +159,28 @@ func checkTriggerPauseStatus(
 
 // The prefix goes in front of every name, including an empty one, as the presets always did.
 func setPrefixedName(
-	name string, // resources.{jobs.*.name, pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
+	name string, // resources.{pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
 	prefix string, // presets.name_prefix
 ) (
-	prefixedName string, // resources.{jobs.*.name, pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
+	prefixedName string, // resources.{pipelines.*.name, cluster_policies.*.name, sql_warehouses.*.name, models.*.name, clusters.*.cluster_name, instance_pools.*.instance_pool_name, alerts.*.display_name, genie_agents.*.display_name, zero_ops_agents.*.display_name, dashboards.*.display_name, genie_spaces.*.title}
 ) {
 	return prefix + name
+}
+
+// A job without a name is "Untitled", unless the presets name it or the configuration writes an
+// empty name: the default applies after the prefix, so a prefixed job has a name already.
+func setJobName(
+	name string, // resources.jobs.*.name
+	prefix string, // presets.name_prefix
+	written bool, // written
+) (
+	jobName string, // resources.jobs.*.name
+) {
+	jobName = prefix + name
+	if jobName == "" && !written {
+		return "Untitled"
+	}
+	return jobName
 }
 
 // Experiments keep their folder: the prefix goes in front of the last element of the name.
@@ -321,20 +337,42 @@ func presetPauseStatus[T ~string](triggerPauseStatus string, paused, unpaused T)
 	}
 }
 
+// Schedules, continuous and trigger settings are unpaused unless the presets pause them.
 func defaultJobPauseStatus(
 	status string, // presets.trigger_pause_status
 ) (
-	jobPauseStatus jobs.PauseStatus, // resources.jobs.*.{schedule.pause_status, continuous.pause_status, trigger.pause_status, triggers[*].pause_status}
+	jobPauseStatus jobs.PauseStatus, // resources.jobs.*.{schedule.pause_status, continuous.pause_status, trigger.pause_status}
+) {
+	if status == "" {
+		return jobs.PauseStatusUnpaused
+	}
+	return presetPauseStatus(status, jobs.PauseStatusPaused, jobs.PauseStatusUnpaused)
+}
+
+// The triggers of a job take the presets' pause status only: they have no default of their own.
+func defaultJobTriggersPauseStatus(
+	status string, // presets.trigger_pause_status
+) (
+	jobTriggersPauseStatus jobs.PauseStatus, // resources.jobs.*.triggers[*].pause_status
 ) {
 	return presetPauseStatus(status, jobs.PauseStatusPaused, jobs.PauseStatusUnpaused)
 }
 
+// A job runs one run at a time, unless the presets set more or the configuration writes a zero.
 func defaultJobMaxConcurrentRuns(
 	maxRuns int, // presets.jobs_max_concurrent_runs
+	written bool, // written
 ) (
 	jobMaxConcurrentRuns int, // resources.jobs.*.max_concurrent_runs
+	present bool,
 ) {
-	return maxRuns
+	switch {
+	case maxRuns != 0:
+		return maxRuns, true
+	case written:
+		return 0, true
+	}
+	return 1, true
 }
 
 // Pipelines are not continuous when paused. The SDK deprecates the continuous and development

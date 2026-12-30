@@ -1178,7 +1178,7 @@ tasks:
       - "go run ./bundle/internal/schema ./bundle/internal/schema ./bundle/schema/jsonschema.json .codegen/cli.json"
 
   generate-validation:
-    desc: Generate the walker of the resource defaults and the resource iterators
+    desc: Generate the resource iterators
     sources:
       - "**/*.go"
       - exclude: "**/*_test.go"

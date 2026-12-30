@@ -1015,13 +1015,6 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 	var effs effects
 	defer effs.wait()
 
-	// rewrite resources.clusters.*: rewriteInstancePool
-	for k0 := range r.Resources.Clusters {
-		if e0 := r.Resources.Clusters[k0]; e0 != nil {
-			rewriteInstancePool(&e0.ClusterSpec)
-		}
-	}
-
 	// check resources.model_serving_endpoints.*.config: checkServedModels
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.ModelServingEndpoints)) {
 		failed := false
@@ -1042,29 +1035,15 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 			}
 		}
 	}
+	if diags.HasError() {
+		return diags
+	}
 
 	// set resources.jobs.*.job_clusters: merge
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
 		if e0 := r.Resources.Jobs[k0]; e0 != nil {
 			if err := mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters"), e0.JobSettings.JobClusters, func(e jobs.JobCluster) string { return e.JobClusterKey }, "job_cluster_key", keyJobClusterKey, false); err != nil {
 				return diags.Extend(diag.FromErr(err))
-			}
-			// rewrite resources.jobs.*.job_clusters[*].new_cluster: rewriteInstancePool
-			for k1 := range e0.JobSettings.JobClusters {
-				e1 := &e0.JobSettings.JobClusters[k1]
-				if e1.NewCluster != nil {
-					rewriteInstancePool(e1.NewCluster)
-					// set resources.jobs.*.job_clusters[*].new_cluster.num_workers: setJobClusterNumWorkers
-					if v, ok := setJobClusterNumWorkers(e1.NewCluster.NumWorkers, e1.NewCluster.Autoscale != nil, isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "num_workers"))); ok {
-						e1.NewCluster.NumWorkers = v
-						if v == 0 {
-							forceSend(&e1.NewCluster.ForceSendFields, "NumWorkers", true)
-						}
-					} else {
-						e1.NewCluster.NumWorkers = 0
-						forceSend(&e1.NewCluster.ForceSendFields, "NumWorkers", false)
-					}
-				}
 			}
 			// set resources.jobs.*.parameters: merge
 			if err := mergeByKey(r, structpath.NewPath(nil, "resources", "jobs", k0, "parameters"), e0.JobSettings.Parameters, func(e jobs.JobParameterDefinition) string { return e.Name }, "name", keyName, false); err != nil {
@@ -1082,9 +1061,6 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 				}
 			}
 		}
-	}
-	if diags.HasError() {
-		return diags
 	}
 
 	// set resources.pipelines.*.clusters: merge
@@ -1270,19 +1246,9 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 
-	// set resources.dashboards.*.parent_path: setParentPath
+	// set resources.dashboards.*.serialized_dashboard: setSerializedDashboard
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
 		if e0 := r.Resources.Dashboards[k0]; e0 != nil {
-			if v, ok := setParentPath(e0.DashboardConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "dashboards", k0, "parent_path"))); ok {
-				e0.DashboardConfig.ParentPath = v
-				if v == "" {
-					forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", true)
-				}
-			} else {
-				e0.DashboardConfig.ParentPath = ""
-				forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", false)
-			}
-			// set resources.dashboards.*.serialized_dashboard: setSerializedDashboard
 			{
 				effReadDashboardFile := effect2(&effs, false, readDashboardFile, val(b.SyncRoot), val(e0.FilePath))
 				v, d := setSerializedDashboard(e0.DashboardConfig.SerializedDashboard, e0.DashboardConfig.SerializedDashboard != nil, e0.FilePath, &b.ResourceFilesLoaded, structpath.NewPath(nil, "resources", "dashboards", k0, "serialized_dashboard"), effReadDashboardFile.get)
@@ -1295,19 +1261,9 @@ func NormalizeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 
-	// set resources.genie_spaces.*.parent_path: setParentPath
+	// set resources.genie_spaces.*.serialized_space: setSerializedSpace
 	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
 		if e0 := r.Resources.GenieSpaces[k0]; e0 != nil {
-			if v, ok := setParentPath(e0.GenieSpaceConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "parent_path"))); ok {
-				e0.GenieSpaceConfig.ParentPath = v
-				if v == "" {
-					forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", true)
-				}
-			} else {
-				e0.GenieSpaceConfig.ParentPath = ""
-				forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
-			}
-			// set resources.genie_spaces.*.serialized_space: setSerializedSpace
 			{
 				effReadGenieSpaceFile := effect2(&effs, false, readGenieSpaceFile, val(b.SyncRoot), val(e0.FilePath))
 				v, d := setSerializedSpace(e0.GenieSpaceConfig.SerializedSpace, e0.GenieSpaceConfig.SerializedSpace != nil, e0.FilePath, &b.ResourceFilesLoaded, structpath.NewPath(nil, "resources", "genie_spaces", k0, "serialized_space"), effReadGenieSpaceFile.get)
@@ -1334,54 +1290,6 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 
 	// let clusterOverride
 	letClusterOverride := clusterOverride(ctx, r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode)
-
-	// set resources.jobs.*.name: setPrefixedName
-	for k0 := range r.Resources.Jobs {
-		if e0 := r.Resources.Jobs[k0]; e0 != nil {
-			e0.JobSettings.Name = setPrefixedName(e0.JobSettings.Name, r.Presets.NamePrefix)
-			// set resources.jobs.*.tags: setTags
-			e0.JobSettings.Tags = setTags(e0.JobSettings.Tags, letPresetTags)
-			// default resources.jobs.*.schedule.pause_status: defaultJobPauseStatus
-			if e0.JobSettings.Schedule != nil {
-				if e0.JobSettings.Schedule.PauseStatus == "" {
-					e0.JobSettings.Schedule.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
-				}
-			}
-			// default resources.jobs.*.continuous.pause_status: defaultJobPauseStatus
-			if e0.JobSettings.Continuous != nil {
-				if e0.JobSettings.Continuous.PauseStatus == "" {
-					e0.JobSettings.Continuous.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
-				}
-			}
-			// default resources.jobs.*.trigger.pause_status: defaultJobPauseStatus
-			if e0.JobSettings.Trigger != nil {
-				if e0.JobSettings.Trigger.PauseStatus == "" {
-					e0.JobSettings.Trigger.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
-				}
-			}
-			// default resources.jobs.*.triggers[*].pause_status: defaultJobPauseStatus
-			for k1 := range e0.JobSettings.Triggers {
-				e1 := &e0.JobSettings.Triggers[k1]
-				if e1.PauseStatus == "" {
-					e1.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
-				}
-			}
-			// default resources.jobs.*.max_concurrent_runs: defaultJobMaxConcurrentRuns
-			if e0.JobSettings.MaxConcurrentRuns == 0 {
-				e0.JobSettings.MaxConcurrentRuns = defaultJobMaxConcurrentRuns(r.Presets.JobsMaxConcurrentRuns)
-			}
-			// rewrite resources.jobs.*.tasks[*]: rewriteTaskCompute
-			for k1 := range e0.JobSettings.Tasks {
-				rewriteTaskCompute(&e0.JobSettings.Tasks[k1], letClusterOverride)
-			}
-			// default resources.jobs.*.run_as: defaultJobRunAs
-			if e0.JobSettings.RunAs == nil {
-				if v, ok := defaultJobRunAs(r.RunAs); ok {
-					e0.JobSettings.RunAs = v
-				}
-			}
-		}
-	}
 
 	// set resources.pipelines.*.name: setPrefixedName
 	for k0 := range r.Resources.Pipelines {
@@ -1422,6 +1330,30 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 					r.UpdateSequence(structpath.NewPath(nil, "resources", "pipelines", k0, "permissions"), sources)
 				}
 			}
+			// default resources.pipelines.*.edition: defaultPipelineEdition
+			if e0.CreatePipeline.Edition == "" {
+				if v, ok := defaultPipelineEdition(isWritten(r, structpath.NewPath(nil, "resources", "pipelines", k0, "edition"))); ok {
+					e0.CreatePipeline.Edition = v
+					if v == "" {
+						forceSend(&e0.CreatePipeline.ForceSendFields, "Edition", true)
+					}
+				} else {
+					e0.CreatePipeline.Edition = ""
+					forceSend(&e0.CreatePipeline.ForceSendFields, "Edition", false)
+				}
+			}
+			// default resources.pipelines.*.channel: defaultPipelineChannel
+			if e0.CreatePipeline.Channel == "" {
+				if v, ok := defaultPipelineChannel(isWritten(r, structpath.NewPath(nil, "resources", "pipelines", k0, "channel"))); ok {
+					e0.CreatePipeline.Channel = v
+					if v == "" {
+						forceSend(&e0.CreatePipeline.ForceSendFields, "Channel", true)
+					}
+				} else {
+					e0.CreatePipeline.Channel = ""
+					forceSend(&e0.CreatePipeline.ForceSendFields, "Channel", false)
+				}
+			}
 		}
 	}
 
@@ -1442,6 +1374,54 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 			} else {
 				e0.CreateWarehouseRequest.Tags = nil
 			}
+			// default resources.sql_warehouses.*.auto_stop_mins: defaultAutoStopMins
+			if e0.CreateWarehouseRequest.AutoStopMins == 0 {
+				if v, ok := defaultAutoStopMins(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "auto_stop_mins"))); ok {
+					e0.CreateWarehouseRequest.AutoStopMins = v
+					if v == 0 {
+						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "AutoStopMins", true)
+					}
+				} else {
+					e0.CreateWarehouseRequest.AutoStopMins = 0
+					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "AutoStopMins", false)
+				}
+			}
+			// default resources.sql_warehouses.*.enable_photon: defaultEnablePhoton
+			if !e0.CreateWarehouseRequest.EnablePhoton {
+				if v, ok := defaultEnablePhoton(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "enable_photon"))); ok {
+					e0.CreateWarehouseRequest.EnablePhoton = v
+					if v == false {
+						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "EnablePhoton", true)
+					}
+				} else {
+					e0.CreateWarehouseRequest.EnablePhoton = false
+					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "EnablePhoton", false)
+				}
+			}
+			// default resources.sql_warehouses.*.max_num_clusters: defaultMaxNumClusters
+			if e0.CreateWarehouseRequest.MaxNumClusters == 0 {
+				if v, ok := defaultMaxNumClusters(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "max_num_clusters"))); ok {
+					e0.CreateWarehouseRequest.MaxNumClusters = v
+					if v == 0 {
+						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters", true)
+					}
+				} else {
+					e0.CreateWarehouseRequest.MaxNumClusters = 0
+					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters", false)
+				}
+			}
+			// default resources.sql_warehouses.*.spot_instance_policy: defaultSpotInstancePolicy
+			if e0.CreateWarehouseRequest.SpotInstancePolicy == "" {
+				if v, ok := defaultSpotInstancePolicy(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "spot_instance_policy"))); ok {
+					e0.CreateWarehouseRequest.SpotInstancePolicy = v
+					if v == "" {
+						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy", true)
+					}
+				} else {
+					e0.CreateWarehouseRequest.SpotInstancePolicy = ""
+					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy", false)
+				}
+			}
 		}
 	}
 
@@ -1451,15 +1431,6 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 			e0.CreateModelRequest.Name = setPrefixedName(e0.CreateModelRequest.Name, r.Presets.NamePrefix)
 			// set resources.models.*.tags: setModelTags
 			e0.CreateModelRequest.Tags = setModelTags(e0.CreateModelRequest.Tags, letPresetTags)
-		}
-	}
-
-	// set resources.clusters.*.cluster_name: setPrefixedName
-	for k0 := range r.Resources.Clusters {
-		if e0 := r.Resources.Clusters[k0]; e0 != nil {
-			e0.ClusterSpec.ClusterName = setPrefixedName(e0.ClusterSpec.ClusterName, r.Presets.NamePrefix)
-			// set resources.clusters.*.custom_tags: setCustomTags
-			e0.ClusterSpec.CustomTags = setCustomTags(e0.ClusterSpec.CustomTags, letPresetTags, b.Tagging)
 		}
 	}
 
@@ -1490,6 +1461,18 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 					}
 				}
 			}
+			// default resources.alerts.*.parent_path: defaultParentPath
+			if e0.AlertV2.ParentPath == "" {
+				if v, ok := defaultParentPath(r.Workspace.ResourcePath, isWritten(r, structpath.NewPath(nil, "resources", "alerts", k0, "parent_path"))); ok {
+					e0.AlertV2.ParentPath = v
+					if v == "" {
+						forceSend(&e0.AlertV2.ForceSendFields, "ParentPath", true)
+					}
+				} else {
+					e0.AlertV2.ParentPath = ""
+					forceSend(&e0.AlertV2.ForceSendFields, "ParentPath", false)
+				}
+			}
 		}
 	}
 
@@ -1497,6 +1480,18 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	for k0 := range r.Resources.GenieAgents {
 		if e0 := r.Resources.GenieAgents[k0]; e0 != nil {
 			e0.GenieAgentConfig.GenieAgent.DisplayName = setPrefixedName(e0.GenieAgentConfig.GenieAgent.DisplayName, r.Presets.NamePrefix)
+			// default resources.genie_agents.*.parent_path: defaultParentPath
+			if e0.GenieAgentConfig.GenieAgent.ParentPath == "" {
+				if v, ok := defaultParentPath(r.Workspace.ResourcePath, isWritten(r, structpath.NewPath(nil, "resources", "genie_agents", k0, "parent_path"))); ok {
+					e0.GenieAgentConfig.GenieAgent.ParentPath = v
+					if v == "" {
+						forceSend(&e0.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath", true)
+					}
+				} else {
+					e0.GenieAgentConfig.GenieAgent.ParentPath = ""
+					forceSend(&e0.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath", false)
+				}
+			}
 		}
 	}
 
@@ -1521,6 +1516,28 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	for k0 := range r.Resources.Dashboards {
 		if e0 := r.Resources.Dashboards[k0]; e0 != nil {
 			e0.DashboardConfig.DisplayName = setPrefixedName(e0.DashboardConfig.DisplayName, r.Presets.NamePrefix)
+			// set resources.dashboards.*.parent_path: setParentPath
+			if v, ok := setParentPath(e0.DashboardConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "dashboards", k0, "parent_path")), r.Workspace.ResourcePath); ok {
+				e0.DashboardConfig.ParentPath = v
+				if v == "" {
+					forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", true)
+				}
+			} else {
+				e0.DashboardConfig.ParentPath = ""
+				forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", false)
+			}
+			// default resources.dashboards.*.embed_credentials: defaultDashboardEmbedCredentials
+			if !e0.DashboardConfig.EmbedCredentials {
+				if v, ok := defaultDashboardEmbedCredentials(); ok {
+					e0.DashboardConfig.EmbedCredentials = v
+					if v == false {
+						forceSend(&e0.DashboardConfig.ForceSendFields, "EmbedCredentials", true)
+					}
+				} else {
+					e0.DashboardConfig.EmbedCredentials = false
+					forceSend(&e0.DashboardConfig.ForceSendFields, "EmbedCredentials", false)
+				}
+			}
 		}
 	}
 
@@ -1528,6 +1545,121 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	for k0 := range r.Resources.GenieSpaces {
 		if e0 := r.Resources.GenieSpaces[k0]; e0 != nil {
 			e0.GenieSpaceConfig.Title = setPrefixedName(e0.GenieSpaceConfig.Title, r.Presets.NamePrefix)
+			// set resources.genie_spaces.*.parent_path: setParentPath
+			if v, ok := setParentPath(e0.GenieSpaceConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "parent_path")), r.Workspace.ResourcePath); ok {
+				e0.GenieSpaceConfig.ParentPath = v
+				if v == "" {
+					forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", true)
+				}
+			} else {
+				e0.GenieSpaceConfig.ParentPath = ""
+				forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
+			}
+		}
+	}
+
+	// set resources.jobs.*.name: setJobName
+	for k0 := range r.Resources.Jobs {
+		if e0 := r.Resources.Jobs[k0]; e0 != nil {
+			e0.JobSettings.Name = setJobName(e0.JobSettings.Name, r.Presets.NamePrefix, isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "name")))
+			// set resources.jobs.*.tags: setTags
+			e0.JobSettings.Tags = setTags(e0.JobSettings.Tags, letPresetTags)
+			// default resources.jobs.*.schedule.pause_status: defaultJobPauseStatus
+			if e0.JobSettings.Schedule != nil {
+				if e0.JobSettings.Schedule.PauseStatus == "" {
+					e0.JobSettings.Schedule.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
+				}
+			}
+			// default resources.jobs.*.continuous.pause_status: defaultJobPauseStatus
+			if e0.JobSettings.Continuous != nil {
+				if e0.JobSettings.Continuous.PauseStatus == "" {
+					e0.JobSettings.Continuous.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
+				}
+			}
+			// default resources.jobs.*.trigger.pause_status: defaultJobPauseStatus
+			if e0.JobSettings.Trigger != nil {
+				if e0.JobSettings.Trigger.PauseStatus == "" {
+					e0.JobSettings.Trigger.PauseStatus = defaultJobPauseStatus(r.Presets.TriggerPauseStatus)
+				}
+			}
+			// default resources.jobs.*.triggers[*].pause_status: defaultJobTriggersPauseStatus
+			for k1 := range e0.JobSettings.Triggers {
+				e1 := &e0.JobSettings.Triggers[k1]
+				if e1.PauseStatus == "" {
+					e1.PauseStatus = defaultJobTriggersPauseStatus(r.Presets.TriggerPauseStatus)
+				}
+			}
+			// default resources.jobs.*.max_concurrent_runs: defaultJobMaxConcurrentRuns
+			if e0.JobSettings.MaxConcurrentRuns == 0 {
+				if v, ok := defaultJobMaxConcurrentRuns(r.Presets.JobsMaxConcurrentRuns, isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "max_concurrent_runs"))); ok {
+					e0.JobSettings.MaxConcurrentRuns = v
+					if v == 0 {
+						forceSend(&e0.JobSettings.ForceSendFields, "MaxConcurrentRuns", true)
+					}
+				} else {
+					e0.JobSettings.MaxConcurrentRuns = 0
+					forceSend(&e0.JobSettings.ForceSendFields, "MaxConcurrentRuns", false)
+				}
+			}
+			// rewrite resources.jobs.*.tasks[*]: rewriteTaskCompute
+			for k1 := range e0.JobSettings.Tasks {
+				rewriteTaskCompute(&e0.JobSettings.Tasks[k1], letClusterOverride)
+			}
+			// rewrite resources.jobs.*.job_clusters[*].new_cluster: rewriteInstancePool
+			for k1 := range e0.JobSettings.JobClusters {
+				e1 := &e0.JobSettings.JobClusters[k1]
+				if e1.NewCluster != nil {
+					rewriteInstancePool(e1.NewCluster)
+					// set resources.jobs.*.job_clusters[*].new_cluster.num_workers: setJobClusterNumWorkers
+					if v, ok := setJobClusterNumWorkers(e1.NewCluster.NumWorkers, e1.NewCluster.Autoscale != nil, isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "num_workers"))); ok {
+						e1.NewCluster.NumWorkers = v
+						if v == 0 {
+							forceSend(&e1.NewCluster.ForceSendFields, "NumWorkers", true)
+						}
+					} else {
+						e1.NewCluster.NumWorkers = 0
+						forceSend(&e1.NewCluster.ForceSendFields, "NumWorkers", false)
+					}
+				}
+				// default resources.jobs.*.job_clusters[*].new_cluster.workload_type.clients.notebooks: defaultJobClusterNotebooks
+				if e1.NewCluster != nil && e1.NewCluster.WorkloadType != nil {
+					if !e1.NewCluster.WorkloadType.Clients.Notebooks {
+						if v, ok := defaultJobClusterNotebooks(isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "workload_type", "clients", "notebooks")), isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "workload_type", "clients"))); ok {
+							e1.NewCluster.WorkloadType.Clients.Notebooks = v
+							if v == false {
+								forceSend(&e1.NewCluster.WorkloadType.Clients.ForceSendFields, "Notebooks", true)
+							}
+						} else {
+							e1.NewCluster.WorkloadType.Clients.Notebooks = false
+							forceSend(&e1.NewCluster.WorkloadType.Clients.ForceSendFields, "Notebooks", false)
+						}
+					}
+					// default resources.jobs.*.job_clusters[*].new_cluster.workload_type.clients.jobs: defaultJobClusterJobs
+					if !e1.NewCluster.WorkloadType.Clients.Jobs {
+						if v, ok := defaultJobClusterJobs(isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "workload_type", "clients", "jobs")), isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "job_clusters", k1, "new_cluster", "workload_type", "clients"))); ok {
+							e1.NewCluster.WorkloadType.Clients.Jobs = v
+							if v == false {
+								forceSend(&e1.NewCluster.WorkloadType.Clients.ForceSendFields, "Jobs", true)
+							}
+						} else {
+							e1.NewCluster.WorkloadType.Clients.Jobs = false
+							forceSend(&e1.NewCluster.WorkloadType.Clients.ForceSendFields, "Jobs", false)
+						}
+					}
+				}
+			}
+			// default resources.jobs.*.run_as: defaultJobRunAs
+			if e0.JobSettings.RunAs == nil {
+				if v, ok := defaultJobRunAs(r.RunAs); ok {
+					e0.JobSettings.RunAs = v
+				}
+			}
+			// default resources.jobs.*.queue: defaultJobQueue
+			if e0.JobSettings.Queue == nil {
+				if v, ok := defaultJobQueue(isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "queue"))); ok {
+					e0.JobSettings.Queue = v
+				}
+			}
 		}
 	}
 
@@ -1594,6 +1726,89 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 					} else {
 						e0.Monitor.DataProfilingConfig.Schedule = nil
 					}
+				}
+			}
+		}
+	}
+
+	// rewrite resources.clusters.*: rewriteInstancePool
+	for k0 := range r.Resources.Clusters {
+		if e0 := r.Resources.Clusters[k0]; e0 != nil {
+			rewriteInstancePool(&e0.ClusterSpec)
+			// set resources.clusters.*.cluster_name: setPrefixedName
+			e0.ClusterSpec.ClusterName = setPrefixedName(e0.ClusterSpec.ClusterName, r.Presets.NamePrefix)
+			// set resources.clusters.*.custom_tags: setCustomTags
+			e0.ClusterSpec.CustomTags = setCustomTags(e0.ClusterSpec.CustomTags, letPresetTags, b.Tagging)
+			// default resources.clusters.*.workload_type.clients.notebooks: defaultClusterNotebooks
+			if e0.ClusterSpec.WorkloadType != nil {
+				if !e0.ClusterSpec.WorkloadType.Clients.Notebooks {
+					if v, ok := defaultClusterNotebooks(isWritten(r, structpath.NewPath(nil, "resources", "clusters", k0, "workload_type", "clients", "notebooks")), isWritten(r, structpath.NewPath(nil, "resources", "clusters", k0, "workload_type", "clients"))); ok {
+						e0.ClusterSpec.WorkloadType.Clients.Notebooks = v
+						if v == false {
+							forceSend(&e0.ClusterSpec.WorkloadType.Clients.ForceSendFields, "Notebooks", true)
+						}
+					} else {
+						e0.ClusterSpec.WorkloadType.Clients.Notebooks = false
+						forceSend(&e0.ClusterSpec.WorkloadType.Clients.ForceSendFields, "Notebooks", false)
+					}
+				}
+				// default resources.clusters.*.workload_type.clients.jobs: defaultClusterJobs
+				if !e0.ClusterSpec.WorkloadType.Clients.Jobs {
+					if v, ok := defaultClusterJobs(isWritten(r, structpath.NewPath(nil, "resources", "clusters", k0, "workload_type", "clients", "jobs")), isWritten(r, structpath.NewPath(nil, "resources", "clusters", k0, "workload_type", "clients"))); ok {
+						e0.ClusterSpec.WorkloadType.Clients.Jobs = v
+						if v == false {
+							forceSend(&e0.ClusterSpec.WorkloadType.Clients.ForceSendFields, "Jobs", true)
+						}
+					} else {
+						e0.ClusterSpec.WorkloadType.Clients.Jobs = false
+						forceSend(&e0.ClusterSpec.WorkloadType.Clients.ForceSendFields, "Jobs", false)
+					}
+				}
+			}
+			// default resources.clusters.*.autotermination_minutes: defaultAutoterminationMinutes
+			if e0.ClusterSpec.AutoterminationMinutes == 0 {
+				if v, ok := defaultAutoterminationMinutes(isWritten(r, structpath.NewPath(nil, "resources", "clusters", k0, "autotermination_minutes"))); ok {
+					e0.ClusterSpec.AutoterminationMinutes = v
+					if v == 0 {
+						forceSend(&e0.ClusterSpec.ForceSendFields, "AutoterminationMinutes", true)
+					}
+				} else {
+					e0.ClusterSpec.AutoterminationMinutes = 0
+					forceSend(&e0.ClusterSpec.ForceSendFields, "AutoterminationMinutes", false)
+				}
+			}
+		}
+	}
+
+	// default resources.volumes.*.volume_type: defaultVolumeType
+	for k0 := range r.Resources.Volumes {
+		if e0 := r.Resources.Volumes[k0]; e0 != nil {
+			if e0.CreateVolumeRequestContent.VolumeType == "" {
+				if v, ok := defaultVolumeType(isWritten(r, structpath.NewPath(nil, "resources", "volumes", k0, "volume_type"))); ok {
+					e0.CreateVolumeRequestContent.VolumeType = v
+					if v == "" {
+						forceSend(&e0.CreateVolumeRequestContent.ForceSendFields, "VolumeType", true)
+					}
+				} else {
+					e0.CreateVolumeRequestContent.VolumeType = ""
+					forceSend(&e0.CreateVolumeRequestContent.ForceSendFields, "VolumeType", false)
+				}
+			}
+		}
+	}
+
+	// default resources.apps.*.description: defaultAppDescription
+	for k0 := range r.Resources.Apps {
+		if e0 := r.Resources.Apps[k0]; e0 != nil {
+			if e0.App.Description == "" {
+				if v, ok := defaultAppDescription(); ok {
+					e0.App.Description = v
+					if v == "" {
+						forceSend(&e0.App.ForceSendFields, "Description", true)
+					}
+				} else {
+					e0.App.Description = ""
+					forceSend(&e0.App.ForceSendFields, "Description", false)
 				}
 			}
 		}
