@@ -127,9 +127,10 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 
 		for _, match := range matches {
 			value := match + extras
-			// A match at the sync root has lost its "./"; keep it where the bare name
-			// (my.pkg) would read as a requirement.
-			if !IsEnvironmentDependencyLocal(value) {
+			// A match at the sync root has lost its "./". Restore it only where the bare
+			// name is a file by the older rules but a requirement by isRequirement
+			// (my.pkg); other names (mypkg, a directory) expand as they always did.
+			if isRequirement(value) && !isPackage(value) && !isMavenCoordinate(value) {
 				value = "./" + value
 			}
 			output = append(output, dyn.NewValue(value, dep.Locations()))
