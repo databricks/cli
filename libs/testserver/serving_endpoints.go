@@ -255,7 +255,7 @@ func (s *FakeWorkspace) ServingEndpointCreate(req Request) Response {
 		BudgetPolicyId:       createReq.BudgetPolicyId,
 		Config:               config,
 		CreationTimestamp:    now,
-		Creator:              s.CurrentUser().UserName,
+		Creator:              s.MeUser(req.Token).UserName,
 		Description:          createReq.Description,
 		EmailNotifications:   createReq.EmailNotifications,
 		Id:                   s.nextUUID(),

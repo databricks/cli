@@ -1,0 +1,20 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+ENDPOINT="vs-endpoint-$UNIQUE_NAME"
+TEST_SP_APPLICATION_ID=$(as-test-sp $CLI current-user me | jq -r .userName)
+add_repl "$TEST_SP_APPLICATION_ID" TEST_SP_APPLICATION_ID
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    as-test-sp $CLI vector-search-endpoints delete-endpoint "$ENDPOINT" >> LOG.cleanup 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Outside the bundle, another identity creates an endpoint with the name the bundle uses"
+trace as-test-sp $CLI vector-search-endpoints create-endpoint "$ENDPOINT" STANDARD --no-wait | jq '{name, creator}'
+
+title "The bundle's create request fails with a 504 that the backend did not apply: deploy fails, as the endpoint is not the deploying identity's"
+fault.py "POST /api/2.0/vector-search/endpoints" 504 0 1 TEMPORARILY_UNAVAILABLE
+trace musterr $CLI bundle deploy
+trace print_requests.py --get --summary //vector-search/endpoints
