@@ -221,11 +221,7 @@ func (r *pipelineRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 	}
 
 	// Waits for the Idle state of the pipeline
-	timeout := jobRunTimeout
-	if opts.Timeout > 0 {
-		timeout = opts.Timeout
-	}
-	_, err = wait.GetWithTimeout(timeout)
+	_, err = wait.GetWithTimeout(opts.waitTimeout(jobRunTimeout))
 	return err
 }
 

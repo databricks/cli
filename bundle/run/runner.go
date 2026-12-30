@@ -45,9 +45,16 @@ type CancelOptions struct {
 	// NoWait returns once the cancel request is accepted, without waiting for the workload to stop.
 	NoWait bool
 
-	// Timeout replaces the runner's own limit on the wait for pipelines and apps when positive.
-	// Jobs keep their limit of 24 hours.
+	// Timeout, when positive, replaces the runner's own limit on the wait.
 	Timeout time.Duration
+}
+
+// waitTimeout returns opts.Timeout if it is set, and the runner's own limit otherwise.
+func (opts CancelOptions) waitTimeout(runnerLimit time.Duration) time.Duration {
+	if opts.Timeout > 0 {
+		return opts.Timeout
+	}
+	return runnerLimit
 }
 
 // IsRunnable returns a filter that only allows runnable resources.

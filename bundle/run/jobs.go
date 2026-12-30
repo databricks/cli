@@ -188,7 +188,7 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 		return nil, nil
 	}
 
-	run, err := waitForRun(ctx, waiter, monitor.onProgress)
+	run, err := waitForRun(ctx, waiter, monitor.onProgress, jobRunTimeout)
 	if err != nil {
 		r.logFailedTasks(ctx, waiter.RunId)
 	}
@@ -234,14 +234,14 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 // Polling again only reads the run, so the wait is restarted on the errors IsTransientRead
 // accepts; the SDK does not retry those itself. A run can take hours, so the retry budget counts
 // consecutive failures: it starts over once a poll succeeds. Restarts share one deadline.
-func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R], onProgress func(*jobs.Run)) (*jobs.Run, error) {
-	deadline := time.Now().Add(jobRunTimeout)
+func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R], onProgress func(*jobs.Run), timeout time.Duration) (*jobs.Run, error) {
+	deadline := time.Now().Add(timeout)
 	failures := 0
 	for {
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			// The SDK reads a timeout of 0 as its 20-minute default and a negative one as no timeout.
-			return nil, fmt.Errorf("timed out after %s waiting for run %d", jobRunTimeout, waiter.RunId)
+			return nil, fmt.Errorf("timed out after %s waiting for run %d", timeout, waiter.RunId)
 		}
 		polled := false
 		run, err := waiter.Poll(remaining, func(run *jobs.Run) {
@@ -335,7 +335,7 @@ func (r *jobRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 				return err
 			}
 			// Waits for the Terminated or Skipped state
-			_, err = waitForRun(errCtx, wait, nil)
+			_, err = waitForRun(errCtx, wait, nil, opts.waitTimeout(jobRunTimeout))
 			return err
 		})
 	}

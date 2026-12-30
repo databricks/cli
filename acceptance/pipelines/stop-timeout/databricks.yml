@@ -8,7 +8,3 @@ resources:
       libraries:
         - file:
             path: pipeline_file.py
-  apps:
-    my_app:
-      name: my-app
-      source_code_path: ./app

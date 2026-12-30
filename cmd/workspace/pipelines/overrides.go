@@ -80,6 +80,10 @@ func init() {
 				if timeout <= 0 {
 					return errors.New("--timeout must be positive")
 				}
+				// The timeout would bound only the stop request, which --no-wait doesn't wait past.
+				if noWait {
+					return errors.New("--timeout cannot be used with --no-wait")
+				}
 				opts.Timeout = timeout
 			}
 
@@ -94,7 +98,11 @@ func init() {
 With a bundle KEY: Stops the pipeline identified by KEY from your databricks.yml.
 If there is only one pipeline in the bundle, KEY is optional.
 
-With a PIPELINE_ID: Stops the pipeline identified by the UUID using the API.`
+With a PIPELINE_ID: Stops the pipeline identified by the UUID using the API.
+
+With a KEY, --no-wait and --timeout work as they do with a PIPELINE_ID, except
+that without --timeout the wait is bounded by the resource's own limit (24 hours
+for pipelines and jobs, 20 minutes for apps) instead of the 20-minute default.`
 	})
 
 	startUpdateOverrides = append(startUpdateOverrides, startUpdateOverride)
