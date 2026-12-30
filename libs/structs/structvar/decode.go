@@ -133,9 +133,9 @@ func (sv *StructVar) assign(path *structpath.PathNode, src View, d decoder) (dia
 	}
 	sv.dropRefs(path, scalar)
 	n.collectRefs(path, func(p *structpath.PathNode, ref string) {
-		sv.ownedRefs()[p.String()] = ref
+		sv.addRef(p.String(), ref)
 	})
-	sv.Locations = sv.Locations.With(path, n.locations())
+	sv.setLocations(path, n.locations())
 	return d.diags, nil
 }
 

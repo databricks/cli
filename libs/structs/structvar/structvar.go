@@ -24,6 +24,12 @@ type StructVar struct {
 
 	// owned is Refs once this StructVar has copied it (see [StructVar.ownedRefs]).
 	owned map[string]string
+	// refKeys indexes the keys of owned for [StructVar.dropRefs].
+	refKeys *refKeyIndex
+	// ownedLocs are the nodes of Locations that this StructVar built and nothing else
+	// holds, valid while Locations is ownedRoot (see [StructVar.setLocations]).
+	ownedLocs map[*Locations]struct{}
+	ownedRoot *Locations
 }
 
 // StructVarJSON is the serialized form of StructVar for persisting in plan files.

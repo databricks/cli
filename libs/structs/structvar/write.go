@@ -244,7 +244,9 @@ func (sv *StructVar) CopyMetadataAt(from, to *structpath.PathNode) {
 	}
 	sv.dropRefs(to, false)
 	if len(moved) > 0 {
-		maps.Copy(sv.ownedRefs(), moved)
+		for k, v := range moved {
+			sv.addRef(k, v)
+		}
 	}
 }
 
@@ -263,7 +265,7 @@ func (sv *StructVar) CopyMetadata(src *StructVar, path *structpath.PathNode) {
 	sv.dropRefs(path, false)
 	for k, v := range src.Refs {
 		if isUnder(k, prefix) {
-			sv.ownedRefs()[k] = v
+			sv.addRef(k, v)
 		}
 	}
 }
@@ -377,19 +379,54 @@ func (sv *StructVar) dropRefs(path *structpath.PathNode, scalar bool) {
 		}
 		return
 	}
-	var drop []string
-	for k := range sv.Refs {
-		if isUnder(k, prefix) {
-			drop = append(drop, k)
-		}
-	}
-	if len(drop) == 0 {
-		return
-	}
 	refs := sv.ownedRefs()
-	for _, k := range drop {
+	for _, k := range sv.refKeysUnder(prefix) {
 		delete(refs, k)
 	}
+}
+
+// addRef sets the reference of the path string key.
+func (sv *StructVar) addRef(key, ref string) {
+	refs := sv.ownedRefs()
+	if _, ok := refs[key]; !ok && sv.refKeys != nil {
+		sv.refKeys.added = append(sv.refKeys.added, key)
+	}
+	refs[key] = ref
+}
+
+// refKeyIndex holds the keys of the references of a StructVar sorted, so that the keys
+// under a path are found without visiting all of them. Keys deleted since are skipped;
+// keys added since are kept in added until there are enough of them to sort again.
+type refKeyIndex struct {
+	sorted []string
+	added  []string
+}
+
+// refKeysUnder returns the keys of the references at and below the path string prefix.
+// Dropping the references under each of many values, e.g. resolving a reference to a
+// complex variable in every job, would visit every reference each time without it.
+func (sv *StructVar) refKeysUnder(prefix string) []string {
+	refs := sv.ownedRefs()
+	if sv.refKeys == nil || len(sv.refKeys.added) > len(sv.refKeys.sorted)/4+16 {
+		sv.refKeys = &refKeyIndex{sorted: slices.Sorted(maps.Keys(refs))}
+	}
+	var out []string
+	keep := func(k string) {
+		if _, ok := refs[k]; ok && isUnder(k, prefix) {
+			out = append(out, k)
+		}
+	}
+	i, _ := slices.BinarySearch(sv.refKeys.sorted, prefix)
+	for _, k := range sv.refKeys.sorted[i:] {
+		if !strings.HasPrefix(k, prefix) {
+			break
+		}
+		keep(k)
+	}
+	for _, k := range sv.refKeys.added {
+		keep(k)
+	}
+	return out
 }
 
 // isScalarType reports whether a value of type t holds a scalar, or a pointer to one.
@@ -436,7 +473,7 @@ func (sv *StructVar) SetReference(path *structpath.PathNode, ref string) error {
 	}
 	locs := sv.Locations.Exact(path)
 	sv.dropRefs(path, scalar)
-	sv.ownedRefs()[path.String()] = ref
+	sv.addRef(path.String(), ref)
 	sv.Locations = sv.Locations.With(path, (*Locations)(nil).WithLocations(locs))
 	return nil
 }

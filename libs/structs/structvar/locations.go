@@ -219,6 +219,60 @@ func (l *Locations) isSameLeaf(o *Locations) bool {
 		(len(o.keyLocs) == 0 || slices.Equal(l.keyLocs, o.keyLocs))
 }
 
+// Batch runs fn, where writes to sv through [StructVar.Assign] change in place the
+// nodes of sv.Locations that an earlier write in fn built, instead of copying them. Many
+// writes below one map (e.g. a resolved reference in every job) then copy the map once
+// and not once per write. In fn, a subtree of sv.Locations may change with later writes:
+// don't keep one, e.g. with [Locations.Sub], beyond the write that follows. After fn,
+// sv.Locations is immutable again.
+func (sv *StructVar) Batch(fn func()) {
+	sv.ownedLocs = map[*Locations]struct{}{}
+	sv.ownedRoot = nil
+	defer func() {
+		sv.ownedLocs = nil
+		sv.ownedRoot = nil
+	}()
+	fn()
+}
+
+// setLocations sets the locations of the value at path and below to sub, as
+// [Locations.With] does. In a [StructVar.Batch], it changes in place the nodes it built
+// before: they are held by sv.Locations alone. Once another write replaces
+// sv.Locations, its nodes may be shared, and they are copied again.
+func (sv *StructVar) setLocations(path *structpath.PathNode, sub *Locations) {
+	if sv.ownedLocs == nil {
+		sv.Locations = sv.Locations.With(path, sub)
+		return
+	}
+	p, ok := components(path)
+	if !ok || sv.Locations.lookup(p).isSameLeaf(sub) {
+		return
+	}
+	if sv.Locations != sv.ownedRoot {
+		clear(sv.ownedLocs)
+	}
+	sv.Locations = sv.withOwned(sv.Locations, p, sub)
+	sv.ownedRoot = sv.Locations
+}
+
+func (sv *StructVar) withOwned(l *Locations, path []pathComponent, sub *Locations) *Locations {
+	if len(path) == 0 {
+		return sub
+	}
+	old := l.child(path[0])
+	child := sv.withOwned(old, path[1:], sub)
+	if len(path) == 1 {
+		child = child.withKeyOf(old, sub)
+	}
+	out := l
+	if _, ok := sv.ownedLocs[l]; !ok || l == nil {
+		out = l.clone()
+		sv.ownedLocs[out] = struct{}{}
+	}
+	out.setChild(path[0], child)
+	return out
+}
+
 func (l *Locations) with(path []pathComponent, sub *Locations) *Locations {
 	if len(path) == 0 {
 		return sub

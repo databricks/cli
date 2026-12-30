@@ -57,3 +57,32 @@ func BenchmarkReferencesUnderEveryJob(b *testing.B) {
 		require.Equal(b, 6*componentJobs, n)
 	}
 }
+
+// BenchmarkResolveWholeBlockReferenceInEveryJob resolves new_cluster: ${var.cluster} in
+// the job cluster of every job, a reference to a complex variable that replaces a whole
+// block, at several numbers of jobs: the time per job should stay the same.
+func BenchmarkResolveWholeBlockReferenceInEveryJob(b *testing.B) {
+	for _, numJobs := range []int{500, 1000, 2000} {
+		b.Run(strconv.Itoa(numJobs), func(b *testing.B) {
+			for b.Loop() {
+				b.StopTimer()
+				myBundle := Bundle(b, numJobs)
+				myBundle.Config.Variables = map[string]*variable.Variable{"cluster": {
+					Type: variable.VariableTypeComplex,
+					Value: map[string]any{
+						"spark_version": "15.4.x-scala2.12",
+						"node_type_id":  "i3.xlarge",
+						"num_workers":   2,
+					},
+				}}
+				for i := range numJobs {
+					p := structpath.NewPath(nil, "resources", "jobs", strconv.Itoa(i), "job_clusters", 0, "new_cluster")
+					require.NoError(b, myBundle.Config.SetReference(p, "${var.cluster}"))
+				}
+				b.StartTimer()
+				diags := bundle.Apply(b.Context(), myBundle, mutator.ResolveVariableReferencesOnlyResources("variables"))
+				require.NoError(b, diags.Error())
+			}
+		})
+	}
+}

@@ -900,12 +900,14 @@ func (r *Root) Decode(path *structpath.PathNode, v structvar.View) (diag.Diagnos
 	return sv.Assign(path, v)
 }
 
-// Update calls fn with the [structvar.StructVar] of the configuration, so that a series
-// of writes copies the references once rather than on every write. fn must not use r.
+// Update calls fn with the [structvar.StructVar] of the configuration in a
+// [structvar.StructVar.Batch], so that a series of writes copies the references and the
+// locations of the maps it writes below once rather than on every write. fn must not
+// use r.
 func (r *Root) Update(fn func(sv *structvar.StructVar)) {
 	sv := r.vars()
 	defer r.store(sv)
-	fn(sv)
+	sv.Batch(func() { fn(sv) })
 }
 
 // Delete removes the value at path (see [structvar.StructVar.Delete]).
