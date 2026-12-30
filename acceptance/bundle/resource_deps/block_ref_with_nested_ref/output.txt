@@ -17,20 +17,30 @@ Created jobs.upstream
 Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
-=== a gets the ID of upstream, b gets the text of the reference
+=== a gets the ID of upstream, b gets the text of the reference in condition_task
 
->>> [CLI] jobs get $(read_id.py a) | jq '.settings.tasks[0].condition_task'
+>>> [CLI] jobs get $(read_id.py a) | job_fields
 {
-  "left": "[UPSTREAM_ID]",
-  "op": "NOT_EQUAL",
-  "right": "0"
+  "tags": {
+    "upstream": "[UPSTREAM_ID]"
+  },
+  "condition_task": {
+    "left": "[UPSTREAM_ID]",
+    "op": "NOT_EQUAL",
+    "right": "0"
+  }
 }
 
->>> [CLI] jobs get $(read_id.py b) | jq '.settings.tasks[0].condition_task'
+>>> [CLI] jobs get $(read_id.py b) | job_fields
 {
-  "left": "${resources.jobs.upstream.id}",
-  "op": "NOT_EQUAL",
-  "right": "0"
+  "tags": {
+    "upstream": "[UPSTREAM_ID]"
+  },
+  "condition_task": {
+    "left": "${resources.jobs.upstream.id}",
+    "op": "NOT_EQUAL",
+    "right": "0"
+  }
 }
 
 === The next plan of the unchanged bundle updates b
@@ -43,12 +53,10 @@ update jobs.b
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.jobs.a
-  delete resources.jobs.b
-  delete resources.jobs.upstream
+=== Deploy from a saved plan into a fresh deployment: the CLI sends a the ID of upstream and b the text of the reference
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/block-ref-[UNIQUE_NAME]/default
+>>> [CLI] bundle destroy --auto-approve > LOG.destroy 2>&1
 
-Destroy: 3 deleted
+>>> print_requests.py //api/2.2/jobs/create | jq -c 'select(.body.name | test("^[ab]-")) | {name: .body.name[0:1], tags: .body.tags, condition_task: .body.tasks[0].condition_task}' | sort
+{"name":"a","tags":{"upstream":"[UPSTREAM_ID_2]"},"condition_task":{"left":"[UPSTREAM_ID_2]","op":"NOT_EQUAL","right":"0"}}
+{"name":"b","tags":{"upstream":"${resources.jobs.upstream.id}"},"condition_task":{"left":"${resources.jobs.upstream.id}","op":"NOT_EQUAL","right":"0"}}

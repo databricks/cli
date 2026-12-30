@@ -5,20 +5,26 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/acceptance/bundle/invariant"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,11 +77,12 @@ func newSDKSweepAPI() (sdkSweepAPI, error) {
 }
 
 func (a sdkSweepAPI) Do(ctx context.Context, method, path string, query url.Values, body, out any) error {
-	params := map[string]any{}
-	for k, v := range query {
-		params[k] = v[0]
+	// The query goes on the path, as in CLIAPI: the SDK sends its query parameters on a GET together
+	// with the body "null", which clusters/list rejects.
+	if len(query) > 0 {
+		path += "?" + query.Encode()
 	}
-	return a.c.Do(ctx, method, path, a.headers, params, body, out)
+	return a.c.Do(ctx, method, path, a.headers, nil, body, out)
 }
 
 // limitedTypes are the types whose objects a workspace caps, with the count at which a batch
@@ -201,4 +208,39 @@ func TestAbandonedBatch(t *testing.T) {
 	assert.False(t, abandonedBatch(recent, now))
 	assert.False(t, abandonedBatch("test-job-abcdefgh", now), "no marker")
 	assert.False(t, abandonedBatch("test-job-inv17xabcdefgh", now), "not a marker")
+}
+
+func TestSDKSweepAPISendsTheQuery(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		// The SDK also reads the host's metadata.
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		got = append(got, r.Method+" "+r.URL.RawQuery+" "+string(body))
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+	// Credentials of a cloud run would add a second auth method to the client. Cleared after the
+	// server starts: on Windows binding needs SystemRoot.
+	testutil.CleanupEnvironment(t)
+	c, err := client.New(&config.Config{Host: srv.URL, Token: "token"})
+	require.NoError(t, err)
+	api := sdkSweepAPI{c: c}
+
+	ctx := t.Context()
+	require.NoError(t, api.Do(ctx, "GET", "/api/2.1/clusters/list", nil, nil, nil))
+	require.NoError(t, api.Do(ctx, "GET", "/api/2.1/clusters/list", url.Values{"page_token": {"next"}}, nil, nil))
+	require.NoError(t, api.Do(ctx, "DELETE", "/api/2.1/unity-catalog/catalogs/c", url.Values{"force": {"true"}}, nil, nil))
+	require.NoError(t, api.Do(ctx, "GET", "/api/2.0/workspace/list", url.Values{"path": {"/a b"}, "k": {"1", "2"}}, nil, nil))
+	require.NoError(t, api.Do(ctx, "POST", "/api/2.2/jobs/delete", nil, map[string]any{"job_id": 1}, nil))
+	assert.Equal(t, []string{
+		"GET  ",
+		"GET page_token=next ",
+		"DELETE force=true ",
+		"GET k=1&k=2&path=%2Fa+b ",
+		`POST  {"job_id":1}`,
+	}, got)
 }

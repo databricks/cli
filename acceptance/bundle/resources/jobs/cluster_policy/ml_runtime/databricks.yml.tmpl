@@ -1,0 +1,42 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+# The script writes its logs next to the bundle; keep them out of the upload.
+sync:
+  exclude:
+    - LOG.*
+
+resources:
+  cluster_policies:
+    my_policy:
+      name: test-policy-$UNIQUE_NAME
+      definition:
+        is_single_node:
+          type: fixed
+          value: true
+        # The backend resolves the ML version to a version without "-ml" and sets
+        # use_ml_runtime on the cluster. The script later switches it to auto:latest-lts.
+        spark_version:
+          type: fixed
+          value: auto:latest-ml
+
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      job_clusters:
+        # No spark_version or use_ml_runtime: both come from the policy.
+        - job_cluster_key: job_cluster
+          new_cluster:
+            policy_id: ${resources.cluster_policies.my_policy.id}
+            apply_policy_default_values: true
+            node_type_id: $NODE_TYPE_ID
+            kind: CLASSIC_PREVIEW
+            data_security_mode: SINGLE_USER
+      tasks:
+        - task_key: main
+          job_cluster_key: job_cluster
+          spark_python_task:
+            python_file: ./hello_world.py

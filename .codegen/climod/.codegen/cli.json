@@ -18875,6 +18875,11 @@
           "type": "array",
           "items": "string"
         },
+        "range_mode": {
+          "go": "RangeMode",
+          "type": "string",
+          "enum": "features/v1.BackfillRangeMode"
+        },
         "request_id": {
           "go": "RequestId",
           "pointer": true,
@@ -18932,6 +18937,11 @@
           "go": "Phase",
           "type": "string",
           "enum": "features/v1.BackfillOperationMetadata_Phase"
+        },
+        "range_mode": {
+          "go": "RangeMode",
+          "type": "string",
+          "enum": "features/v1.BackfillRangeMode"
         },
         "state": {
           "go": "State",
@@ -19809,6 +19819,11 @@
           "go": "MaterializationSetId",
           "pointer": true,
           "type": "string"
+        },
+        "view": {
+          "go": "View",
+          "type": "string",
+          "enum": "features/v1.MaterializationView"
         }
       }
     },
@@ -19818,6 +19833,11 @@
           "go": "MaterializedFeatureId",
           "pointer": true,
           "type": "string"
+        },
+        "view": {
+          "go": "View",
+          "type": "string",
+          "enum": "features/v1.MaterializationView"
         }
       }
     },
@@ -20384,6 +20404,20 @@
         }
       }
     },
+    "features/v1.MaterializationReadiness": {
+      "fields": {
+        "message": {
+          "go": "Message",
+          "pointer": true,
+          "type": "string"
+        },
+        "state": {
+          "go": "State",
+          "type": "string",
+          "enum": "features/v1.MaterializationReadiness_State"
+        }
+      }
+    },
     "features/v1.MaterializationRunProgress": {
       "fields": {
         "error": {
@@ -20406,6 +20440,11 @@
     },
     "features/v1.MaterializationSet": {
       "fields": {
+        "active_operation": {
+          "go": "ActiveOperation",
+          "pointer": true,
+          "type": "string"
+        },
         "materialization_set_id": {
           "go": "MaterializationSetId",
           "pointer": true,
@@ -20416,6 +20455,12 @@
           "type": "array",
           "items": "object",
           "ref": "features/v1.MaterializedFeature"
+        },
+        "readiness": {
+          "go": "Readiness",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.MaterializationReadiness"
         }
       }
     },
@@ -20618,6 +20663,12 @@
           "go": "PipelineScheduleState",
           "type": "string",
           "enum": "features/v1.MaterializedFeature_PipelineScheduleState"
+        },
+        "readiness": {
+          "go": "Readiness",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.MaterializationReadiness"
         },
         "streaming_mode": {
           "go": "Trigger.StreamingMode",
@@ -83865,6 +83916,19 @@
         }
       ]
     },
+    "features/v1.BackfillRangeMode": {
+      "go": "BackfillRangeMode",
+      "values": [
+        {
+          "wire": "SOURCE_RANGE",
+          "go": "BackfillRangeMode_SourceRange"
+        },
+        {
+          "wire": "OUTPUT_RANGE",
+          "go": "BackfillRangeMode_OutputRange"
+        }
+      ]
+    },
     "features/v1.CronSchedule_Mode": {
       "go": "CronSchedule_Mode",
       "values": [
@@ -84260,6 +84324,23 @@
         }
       ]
     },
+    "features/v1.MaterializationReadiness_State": {
+      "go": "MaterializationReadiness_State",
+      "values": [
+        {
+          "wire": "PENDING",
+          "go": "MaterializationReadiness_State_Pending"
+        },
+        {
+          "wire": "READY",
+          "go": "MaterializationReadiness_State_Ready"
+        },
+        {
+          "wire": "FAILED",
+          "go": "MaterializationReadiness_State_Failed"
+        }
+      ]
+    },
     "features/v1.MaterializationRunProgress_State": {
       "go": "MaterializationRunProgress_State",
       "values": [
@@ -84307,6 +84388,19 @@
         {
           "wire": "CANCELLED",
           "go": "MaterializationSetOperationMetadata_State_Cancelled"
+        }
+      ]
+    },
+    "features/v1.MaterializationView": {
+      "go": "MaterializationView",
+      "values": [
+        {
+          "wire": "MATERIALIZATION_VIEW_BASIC",
+          "go": "MaterializationView_MaterializationViewBasic"
+        },
+        {
+          "wire": "MATERIALIZATION_VIEW_FULL",
+          "go": "MaterializationView_MaterializationViewFull"
         }
       ]
     },
@@ -103611,6 +103705,9 @@
       "path_params": [
         "materialization_set_id"
       ],
+      "query_params": [
+        "view"
+      ],
       "module": "github.com/databricks/sdk-go/features",
       "package": "github.com/databricks/sdk-go/features/v1",
       "client": "Client",
@@ -103627,6 +103724,9 @@
       "join_key": "GET /api/2.0/feature-engineering/materialized-features/{}",
       "path_params": [
         "materialized_feature_id"
+      ],
+      "query_params": [
+        "view"
       ],
       "module": "github.com/databricks/sdk-go/features",
       "package": "github.com/databricks/sdk-go/features/v1",

@@ -7,6 +7,8 @@ resources:
       name: upstream-$UNIQUE_NAME
     a:
       name: a-$UNIQUE_NAME
+      tags:
+        upstream: ${resources.jobs.upstream.id}
       tasks:
         - task_key: check
           condition_task:
@@ -15,7 +17,8 @@ resources:
             right: "0"
     b:
       name: b-$UNIQUE_NAME
+      # The same tags and task as in a, each holding a reference to upstream.
+      tags: ${resources.jobs.a.tags}
       tasks:
         - task_key: check
-          # The same task as in a, whose left operand is itself a reference.
           condition_task: ${resources.jobs.a.tasks[0].condition_task}
