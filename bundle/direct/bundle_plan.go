@@ -433,8 +433,8 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 
 		dbentry, hasEntry := b.StateDB.GetResourceEntry(resourceKey)
 		// Missing or legacy empty-ID entries need creation or adoption. Pending observations
-		// are not owned state: ImportOnPlan must resolve the current ID and reread it, and
-		// resource types without adoption support cannot resume them.
+		// are not owned state: a resource without DoCreate must resolve the current ID and
+		// reread it, and resource types with DoCreate cannot resume them.
 		if !hasEntry || dbentry.ID == "" || dbentry.AdoptionPending {
 			if adapter.HasDoCreate() {
 				if dbentry.AdoptionPending {
