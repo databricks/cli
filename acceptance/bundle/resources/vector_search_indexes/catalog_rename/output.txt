@@ -69,6 +69,18 @@ vector_search_indexes by_catalog_id id='mycatalog3.myschema3.vs_index_id'
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
 
+=== A name that references the catalog but keeps the old schema name is refused: the schema's rename moves it
+
+>>> update_file.py databricks.yml '${resources.catalogs.my_catalog.id}.${resources.schemas.my_schema.name}.vs_index_id' '${resources.catalogs.my_catalog.name}.myschema3.vs_index_id'
+
+>>> update_file.py databricks.yml "name: mycatalog3" "name: mycatalog4"
+
+>>> update_file.py databricks.yml "name: myschema3" "name: myschema4"
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.by_catalog_id: renaming schemas.my_schema moves it from mycatalog3.myschema3.vs_index_id to mycatalog4.myschema4.vs_index_id, which the plan does not follow; reference schemas.my_schema in its name, so that the deploy follows the rename
+
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.catalogs.my_catalog

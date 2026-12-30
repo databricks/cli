@@ -22,3 +22,9 @@ trace read_state.py vector_search_indexes in_default id
 trace read_state.py vector_search_indexes by_catalog_id id
 trace $CLI vector-search-indexes get-index mycatalog3.myschema3.vs_index | index_dimension
 trace $CLI bundle plan
+
+title "A name that references the catalog but keeps the old schema name is refused: the schema's rename moves it"
+trace update_file.py databricks.yml '${resources.catalogs.my_catalog.id}.${resources.schemas.my_schema.name}.vs_index_id' '${resources.catalogs.my_catalog.name}.myschema3.vs_index_id'
+trace update_file.py databricks.yml "name: mycatalog3" "name: mycatalog4"
+trace update_file.py databricks.yml "name: myschema3" "name: myschema4"
+trace musterr $CLI bundle plan
