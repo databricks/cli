@@ -9,8 +9,8 @@ Created jobs.job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //api/2.0/workspace-files/import-file/Workspacedbfs --oneline
-{"method": "POST", "path": "/api/2.0/workspace-files/import-file/Workspacedbfs:/my/artifacts/.internal/source.whl", "q": {"overwrite": "true"}, "raw_body": "test wheel content\n"}
+>>> print_requests.py //api/2.0/workspace-files/import-file/Workspacedbfs --summary
+POST /api/2.0/workspace-files/import-file/Workspacedbfs:/my/artifacts/.internal/source.whl overwrite=true
 
 >>> [CLI] jobs get [JOB_ID] | jq -c '.settings.tasks[0].libraries'
 [{"whl":"/Workspacedbfs:/my/artifacts/.internal/source.whl"}]
@@ -24,8 +24,8 @@ Updated jobs.job
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //api/2.0/workspace-files/import-file/Workspacemy --oneline
-{"method": "POST", "path": "/api/2.0/workspace-files/import-file/Workspacemy/artifacts/.internal/source.whl", "q": {"overwrite": "true"}, "raw_body": "test wheel content\n"}
+>>> print_requests.py //api/2.0/workspace-files/import-file/Workspacemy --summary
+POST /api/2.0/workspace-files/import-file/Workspacemy/artifacts/.internal/source.whl overwrite=true
 
 >>> [CLI] jobs get [JOB_ID] | jq -c '.settings.tasks[0].libraries'
 [{"whl":"/Workspacemy/artifacts/.internal/source.whl"}]
