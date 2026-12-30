@@ -15,7 +15,6 @@ import (
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/scripts"
-	"github.com/databricks/cli/bundle/trampoline"
 	"github.com/databricks/cli/libs/log"
 )
 
@@ -144,11 +143,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// model, so exposing it to Python would fail resource loading. And after TranslatePaths,
 		// which makes thumbnail_path relative to the sync root for apps from YAML and Python alike.
 		resourcemutator.ConfigureAppThumbnail(),
-
-		// Reads (typed): b.Config.Experimental.PythonWheelWrapper, b.Config.Workspace.SyncMode (checks Python wheel wrapper and deployment mode settings)
-		// Reads (dynamic): resources.jobs.*.tasks (checks for tasks with local libraries and incompatible DBR versions)
-		// Provides warnings when Python wheel tasks are used with DBR < 13.3 or when wheel wrapper is incompatible with source-linked deployment
-		trampoline.WrapperWarning(),
 
 		// Reads (typed): b.Config.Artifacts, b.BundleRootPath (checks artifact configurations and bundle path)
 		// Updates (typed): b.Config.Artifacts (auto-creates Python wheel artifact if none defined but setup.py exists)

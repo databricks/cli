@@ -1582,6 +1582,8 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
+	var effs effects
+	defer effs.wait()
 	forCommand1 := !slices.Contains([]string{"destroy", "unbind", "summary"}, b.Command)
 
 	// check resources.job_runs.*.lifecycle.triggers[*]: checkJobRunTrigger
@@ -2313,6 +2315,35 @@ func Final(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	if d := checkLifecycleDependsOn(r.Resources); len(d) > 0 {
 		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources"), d))
 	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// let pythonWheelWrapperOn
+	var pythonWheelWrapperOnWrapper *bool
+	if r.Experimental != nil {
+		pythonWheelWrapperOnWrapper = r.Experimental.PythonWheelWrapper
+	}
+	letPythonWheelWrapperOn := pythonWheelWrapperOn(pythonWheelWrapperOnWrapper)
+
+	// let sourceLinkedMode
+	var sourceLinkedModeImmutableFolder *bool
+	if r.Experimental != nil {
+		sourceLinkedModeImmutableFolder = r.Experimental.ImmutableFolder
+	}
+	letSourceLinkedMode := sourceLinkedMode(r.Workspace.SyncMode, sourceLinkedModeImmutableFolder, r.Presets.SourceLinkedDeployment)
+
+	// check checkWheelWrapperSourceLinked
+	diags = diags.Extend(located(r, checkWheelWrapperSourceLinked(letPythonWheelWrapperOn, letSourceLinkedMode)))
+	if diags.HasError() {
+		return diags
+	}
+
+	// effect clusterSparkVersions
+	effClusterSparkVersions := effect3(&effs, true, clusterSparkVersions, val(ctx), val(b), val(r.Resources.Jobs))
+
+	// check checkPythonWheelDBR
+	diags = diags.Extend(located(r, checkPythonWheelDBR(ctx, r.Resources.Jobs, r.Resources.Clusters, letPythonWheelWrapperOn, effClusterSparkVersions.get)))
 	if diags.HasError() {
 		return diags
 	}
