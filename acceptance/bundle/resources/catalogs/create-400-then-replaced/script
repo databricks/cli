@@ -1,0 +1,28 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+CATALOG="cat_$UNIQUE_NAME"
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    $CLI catalogs delete "$CATALOG" --force >> LOG.cleanup 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "The catalog is deleted outside the bundle, and the create that replaces it is rejected with a 400"
+trace $CLI catalogs delete "$CATALOG" --force
+fault.py "POST /api/2.1/unity-catalog/catalogs" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+
+title "The entry stays: a 400 says nothing about what holds the name"
+trace $CLI bundle summary -o json | jq .resources.catalogs.cat1.id
+
+title "Outside the bundle, another catalog is created under the name"
+trace $CLI catalogs create "$CATALOG" --comment "not the bundle's" | jq -r .comment
+
+title "Destroy deletes it: the entry names it, and a catalog has no internal ID to tell it apart"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog

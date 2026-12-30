@@ -1,0 +1,52 @@
+
+>>> [CLI] bundle deploy
+Bundle "catalog-400-replaced-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/catalog-400-replaced-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/catalog-400-replaced-[UNIQUE_NAME]/default/files...
+Created catalogs.cat1
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The catalog is deleted outside the bundle, and the create that replaces it is rejected with a 400
+
+>>> [CLI] catalogs delete "cat_[UNIQUE_NAME]" --force
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/catalog-400-replaced-[UNIQUE_NAME]/default/files...
+Error: cannot create resources.catalogs.cat1: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.1/unity-catalog/catalogs
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+=== The entry stays: a 400 says nothing about what holds the name
+
+>>> [CLI] bundle summary -o json | jq .resources.catalogs.cat1.id
+"cat_[UNIQUE_NAME]"
+
+=== Outside the bundle, another catalog is created under the name
+
+>>> [CLI] catalogs create "cat_[UNIQUE_NAME]" --comment "not the bundle's" | jq -r .comment
+not the bundle's
+
+=== Destroy deletes it: the entry names it, and a catalog has no internal ID to tell it apart
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.cat1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/catalog-400-replaced-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+>>> print_requests.py //unity-catalog
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/catalogs/cat_[UNIQUE_NAME]",
+  "q": {
+    "force": "true"
+  }
+}

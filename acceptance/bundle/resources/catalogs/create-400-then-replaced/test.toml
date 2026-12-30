@@ -1,0 +1,5 @@
+Badness = "A create rejected for a reason other than a taken name keeps the state entry, so a catalog created outside the bundle under that name afterwards is managed by the bundle: destroy deletes it. Without an internal ID, nothing tells the bundle's catalog from another one at its name."
+
+# Faults are injected through the testserver.
+Cloud = false
+RecordRequests = true
