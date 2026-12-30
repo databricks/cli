@@ -1597,6 +1597,27 @@ func TestRecreateWholeBlockAdded(t *testing.T) {
 			expectedAction: deployplan.Update,
 		},
 		{
+			name:           "adding a block whose immutable field matches the remote updates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withCapture, Remote: &serving.EndpointCoreConfigInput{AutoCaptureConfig: &serving.AutoCaptureConfigInput{CatalogName: "main"}}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a block whose immutable field differs from the remote recreates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withCapture, Remote: &serving.EndpointCoreConfigInput{AutoCaptureConfig: &serving.AutoCaptureConfigInput{CatalogName: "other"}}},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			name:           "adding a pipeline block whose immutable field matches the remote updates",
+			resource:       "pipelines",
+			field:          "ingestion_definition",
+			ch:             &deployplan.ChangeDesc{New: pipelines.IngestionPipelineDefinition{ConnectionName: "c"}, Remote: &pipelines.IngestionPipelineDefinition{ConnectionName: "c"}},
+			expectedAction: deployplan.Update,
+		},
+		{
 			name:           "removing a block recreates",
 			resource:       "model_serving_endpoints",
 			field:          "config",

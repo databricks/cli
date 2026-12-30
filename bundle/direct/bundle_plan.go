@@ -1111,7 +1111,19 @@ func matchesRecreateRule(path *structpath.PathNode, ch *deployplan.ChangeDesc, p
 	if _, notFound := errors.AsType[*structaccess.NotFoundError](err); notFound {
 		return false
 	}
-	return err != nil || !isNil(value)
+	if err != nil {
+		return true
+	}
+	if isNil(value) {
+		return false
+	}
+	// The field is set, but the remote may already have that value (a bound resource,
+	// or one whose state was lost): then the immutable field does not change.
+	if isNil(ch.Remote) {
+		return true
+	}
+	remoteValue, err := structaccess.Get(ch.Remote, rest)
+	return err != nil || !structdiff.IsEqual(remoteValue, value)
 }
 
 // wildcardFreeSuffix returns the part of pattern after its first n components,
