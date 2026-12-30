@@ -5,7 +5,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-remo
 Created dashboards.my_dashboard
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
-View your dashboard my_dashboard here: [DATABRICKS_URL]/dashboardsv3/[DASHBOARD_ID]/published?w=[WORKSPACE_ID]
+View your dashboard my_dashboard here: [DATABRICKS_URL]/dashboardsv3/[MY_DASHBOARD_ID]/published?w=[WORKSPACE_ID]
 
 === Edit the dashboard outside the project
 
@@ -28,7 +28,7 @@ The remote modifications will be lost.
 
 === pipelines deploy does not have that flag
 
->>> head -n 1 LOG.force
+>>> musterr [CLI] pipelines deploy --force 2>&1 | head -n 1
 Error: unknown flag: --force
 
 === bundle deploy --force gets past the check
@@ -36,5 +36,5 @@ Error: unknown flag: --force
 >>> [CLI] bundle deploy --force
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-remote-edit/default/files...
 Updated dashboards.my_dashboard
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged

@@ -1,16 +1,14 @@
 trace $CLI pipelines deploy
-DASHBOARD_ID=$($CLI bundle summary -o json | jq -r '.resources.dashboards.my_dashboard.id')
-add_repl "$DASHBOARD_ID" DASHBOARD_ID
+DASHBOARD_ID=$(read_id.py my_dashboard)
 
 title "Edit the dashboard outside the project"
-$CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{}' > /dev/null
+$CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{}' > LOG.remote-update
 
 title "The error tells the user to pass --force"
 trace musterr $CLI pipelines deploy
 
 title "pipelines deploy does not have that flag"
-musterr $CLI pipelines deploy --force > LOG.force 2>&1
-trace head -n 1 LOG.force
+trace musterr $CLI pipelines deploy --force 2>&1 | head -n 1
 
 title "bundle deploy --force gets past the check"
 trace $CLI bundle deploy --force
