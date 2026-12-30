@@ -11,12 +11,10 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/databricks/cli/libs/patchwheel"
@@ -94,31 +92,6 @@ func validateJobRunAsAndTrigger(runAs *jobs.JobRunAs, trigger *jobs.TriggerSetti
 	return &resp
 }
 
-// jobTagValuePattern is the pattern the Jobs API names when it rejects a tag value. RE2 reads
-// \w and \d as ASCII only; whether the API accepts non-ASCII letters wasn't measured.
-var jobTagValuePattern = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[\d \w\+\-=\.:/@]*$`)
-})
-
-// validateJobTags mirrors the Jobs API rejecting, on create, a tag value with a character
-// outside jobTagValuePattern, e.g. the text of an unresolved bundle reference. The message,
-// with its line breaks and trailing spaces, is the one measured on a workspace. Reset and
-// update run it too, which wasn't measured.
-func validateJobTags(tags map[string]string) *Response {
-	pattern := jobTagValuePattern()
-	for _, key := range slices.Sorted(maps.Keys(tags)) {
-		value := tags[key]
-		if pattern.MatchString(value) {
-			continue
-		}
-		resp := apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf(
-			"\nThe provided tag value (%s) contains invalid character. The value must match the regular\nexpression %s.\n    ",
-			value, pattern.String()))
-		return &resp
-	}
-	return nil
-}
-
 // hasTriggerType reports whether a trigger sets anything besides pause_status and sql_condition,
 // which the SDK documents as used in combination with other trigger types. Verified on the cloud
 // only for pause_status alone.
@@ -187,9 +160,6 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 	if response := validateJobRunAsAndTrigger(request.RunAs, request.Trigger); response != nil {
 		return *response
 	}
-	if response := validateJobTags(request.Tags); response != nil {
-		return *response
-	}
 
 	defer s.LockUnlock()()
 
@@ -236,9 +206,6 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 		return *response
 	}
 	if response := validateJobRunAsAndTrigger(request.NewSettings.RunAs, request.NewSettings.Trigger); response != nil {
-		return *response
-	}
-	if response := validateJobTags(request.NewSettings.Tags); response != nil {
 		return *response
 	}
 
@@ -323,9 +290,6 @@ func (s *FakeWorkspace) JobsUpdate(req Request) Response {
 		return *response
 	}
 	if response := validateJobRunAsAndTrigger(settings.RunAs, settings.Trigger); response != nil {
-		return *response
-	}
-	if response := validateJobTags(settings.Tags); response != nil {
 		return *response
 	}
 	if msg := s.applyJobClusterPolicies(&settings); msg != "" {

@@ -1,7 +1,8 @@
 envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
-    trace $CLI bundle destroy --auto-approve
+    # b exists at the end only on clouds that accepted its tags.
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1
     rm -f "$OUT_REQUESTS"
 }
 trap cleanup EXIT
@@ -17,8 +18,11 @@ trace $CLI jobs get $(read_id.py b) | job_fields
 title "The next plan of the unchanged bundle updates b"
 trace $CLI bundle plan
 
-title "Deploy from a saved plan into a fresh deployment: the plan holds the text of the reference in b's tags, which the Jobs API rejects"
+title "Deploy from a saved plan into a fresh deployment: the CLI sends the text of the reference in b's tags"
 trace $CLI bundle destroy --auto-approve > LOG.destroy 2>&1
 $CLI bundle plan -o json > plan.json
-trace plan_filter.py resources.jobs.b < plan.json | gron.py | grep new_state.value.tags
-trace musterr $CLI bundle deploy --plan plan.json
+rm -f "$OUT_REQUESTS"
+# Whether the Jobs API accepts the text as a tag value differs between clouds, so the deploy's
+# exit code and output do; the request below is what the CLI sent either way.
+$CLI bundle deploy --plan plan.json > LOG.deploy-plan 2>&1 || true
+trace jq -s '.[] | select(.path=="/api/2.2/jobs/create" and (.body.name | startswith("b-"))) | .body.tags' "$OUT_REQUESTS"

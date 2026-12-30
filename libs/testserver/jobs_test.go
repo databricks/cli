@@ -406,52 +406,6 @@ func TestJobsUpdate_RejectsAGitSourceWithoutProvider(t *testing.T) {
 	assert.Nil(t, workspace.Jobs[jobID].Settings.GitSource)
 }
 
-func TestJobs_RejectATagValueWithAnInvalidCharacter(t *testing.T) {
-	const okTags = `{"ok": "a-b_c 1.2:3/4@x+y=z"}`
-	const badTags = `{"ref": "${resources.jobs.x.id}"}`
-	const message = "The provided tag value (${resources.jobs.x.id}) contains invalid character."
-
-	for _, tc := range []struct {
-		name string
-		call func(workspace *FakeWorkspace, jobID, tags string) Response
-	}{
-		{
-			name: "create",
-			call: func(workspace *FakeWorkspace, _, tags string) Response {
-				return workspace.JobsCreate(Request{Body: []byte(`{"name": "j", "tags": ` + tags + `}`)})
-			},
-		},
-		{
-			name: "reset",
-			call: func(workspace *FakeWorkspace, jobID, tags string) Response {
-				return workspace.JobsReset(Request{Body: []byte(`{"job_id": ` + jobID + `, "new_settings": {"tags": ` + tags + `}}`)})
-			},
-		},
-		{
-			name: "update",
-			call: func(workspace *FakeWorkspace, jobID, tags string) Response {
-				return updateJob(workspace, `{"job_id": `+jobID+`, "new_settings": {"tags": `+tags+`}}`)
-			},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			workspace := NewFakeWorkspace("http://test", "dbapi123")
-			jobID := strconv.FormatInt(createJob(t, workspace, jobs.Task{TaskKey: "main"}), 10)
-
-			require.Equal(t, 0, tc.call(workspace, jobID, okTags).StatusCode)
-			jobCount := len(workspace.Jobs)
-
-			response := tc.call(workspace, jobID, badTags)
-			assert.Equal(t, 400, response.StatusCode)
-			assert.Contains(t, response.Body.(map[string]string)["message"], message)
-			assert.Len(t, workspace.Jobs, jobCount)
-			for _, job := range workspace.Jobs {
-				assert.NotContains(t, job.Settings.Tags, "ref")
-			}
-		})
-	}
-}
-
 func TestJobsExportRun(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	workspace.JobRuns[10] = jobs.Run{RunId: 10, JobId: 1, Tasks: []jobs.RunTask{

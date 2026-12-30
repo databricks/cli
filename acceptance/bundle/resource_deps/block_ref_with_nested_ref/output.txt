@@ -53,39 +53,11 @@ update jobs.b
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
-=== Deploy from a saved plan into a fresh deployment: the plan holds the text of the reference in b's tags, which the Jobs API rejects
+=== Deploy from a saved plan into a fresh deployment: the CLI sends the text of the reference in b's tags
 
 >>> [CLI] bundle destroy --auto-approve > LOG.destroy 2>&1
 
->>> plan_filter.py resources.jobs.b < plan.json | gron.py | grep new_state.value.tags
-json.new_state.value.tags.upstream = "${resources.jobs.upstream.id}";
-
->>> musterr [CLI] bundle deploy --plan plan.json
-Bundle "block-ref-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/block-ref-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/block-ref-[UNIQUE_NAME]/default/files...
-Created jobs.a
-Created jobs.upstream
-Error: cannot create resources.jobs.b: 
-The provided tag value (${resources.jobs.upstream.id}) contains invalid character. The value must match the regular
-expression ^[\d \w\+\-=\.:/@]*$.
-     (400 INVALID_PARAMETER_VALUE)
-
-Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/create
-HTTP Status: 400 Bad Request
-API error_code: INVALID_PARAMETER_VALUE
-API message: 
-The provided tag value (${resources.jobs.upstream.id}) contains invalid character. The value must match the regular
-expression ^[\d \w\+\-=\.:/@]*$.
-    
-
-Files: 4 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
-
->>> [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.jobs.a
-  delete resources.jobs.upstream
-
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/block-ref-[UNIQUE_NAME]/default
-
-Destroy: 2 deleted
+>>> jq -s '.[] | select(.path=="/api/2.2/jobs/create" and (.body.name | startswith("b-"))) | .body.tags' "[OUTPUT_DIR]/out.requests.txt"
+{
+  "upstream": "${resources.jobs.upstream.id}"
+}
