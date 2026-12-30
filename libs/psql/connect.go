@@ -1,7 +1,6 @@
 package psql
 
 import (
-	"github.com/databricks/cli/libs/retry"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +9,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/libs/retry"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/execv"

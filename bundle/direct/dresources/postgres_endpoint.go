@@ -1,12 +1,13 @@
 package dresources
 
 import (
-	"github.com/databricks/cli/libs/retry"
 	"context"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/libs/retry"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/log"

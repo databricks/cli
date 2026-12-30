@@ -1,7 +1,6 @@
 package aircmd
 
 import (
-	"github.com/databricks/cli/libs/retry"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/libs/retry"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"

@@ -1,7 +1,6 @@
 package generate
 
 import (
-	"github.com/databricks/cli/libs/retry"
 	"bytes"
 	"context"
 	"errors"
@@ -12,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/databricks/cli/libs/retry"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/generate"
