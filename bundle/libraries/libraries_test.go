@@ -48,27 +48,49 @@ func TestFindTasksWithLocalLibrariesEnvironmentDependencies(t *testing.T) {
 }
 
 func TestFindTasksWithLocalLibrariesForEachTask(t *testing.T) {
-	job := &resources.Job{}
-	job.Tasks = []jobs.Task{{
-		TaskKey: "loop",
-		ForEachTask: &jobs.ForEachTask{
-			Inputs: "[1, 2]",
-			Task: jobs.Task{
-				TaskKey:   "loop_iteration",
-				Libraries: []compute.Library{{Whl: "./dist/test.whl"}},
-			},
+	for _, tc := range []struct {
+		name     string
+		library  compute.Library
+		expected int
+	}{
+		{
+			name:     "local wheel",
+			library:  compute.Library{Whl: "./dist/test.whl"},
+			expected: 1,
 		},
-	}}
-	b := &bundle.Bundle{
-		Config: config.Root{
-			Resources: config.Resources{
-				Jobs: map[string]*resources.Job{"job": job},
-			},
+		{
+			name:     "workspace wheel",
+			library:  compute.Library{Whl: "/Workspace/Shared/test.whl"},
+			expected: 0,
 		},
-	}
+		{
+			name:     "local jar",
+			library:  compute.Library{Jar: "./target/test.jar"},
+			expected: 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			job := &resources.Job{}
+			job.Tasks = []jobs.Task{{
+				TaskKey: "loop",
+				ForEachTask: &jobs.ForEachTask{
+					Inputs: "[1, 2]",
+					Task: jobs.Task{
+						TaskKey:   "loop_iteration",
+						Libraries: []compute.Library{tc.library},
+					},
+				},
+			}}
+			b := &bundle.Bundle{
+				Config: config.Root{
+					Resources: config.Resources{
+						Jobs: map[string]*resources.Job{"job": job},
+					},
+				},
+			}
 
-	tasks := FindTasksWithLocalLibraries(b)
-	assert.Len(t, tasks, 1)
-	assert.Equal(t, "loop_iteration", tasks[0].TaskKey)
-	assert.Empty(t, FindTasksWithLocalLibrariesByJob(b))
+			assert.Len(t, FindTasksWithLocalLibraries(b), tc.expected)
+			assert.Empty(t, FindTasksWithLocalLibrariesByJob(b))
+		})
+	}
 }

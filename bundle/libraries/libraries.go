@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -44,9 +45,10 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 	return false
 }
 
-// FindTasksWithLocalLibraries also returns the task inside a for_each_task when it has
-// local libraries, so that a wheel used only there is built too. A task may be listed
-// more than once; callers only check whether the list is empty.
+// FindTasksWithLocalLibraries returns every job task with a local library, every task of a
+// job whose environments have local dependencies, and the task inside a for_each_task when
+// it has a local wheel, so that a wheel used only there is built too. A task may appear more
+// than once; callers only check whether the list is empty.
 func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
 	var allTasks []jobs.Task
 	for _, jobTasks := range FindTasksWithLocalLibrariesByJob(b) {
@@ -54,12 +56,20 @@ func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
 	}
 	for _, jobTasks := range findAllTasks(b) {
 		for _, task := range jobTasks {
-			if task.ForEachTask != nil && IsTaskWithLocalLibraries(task.ForEachTask.Task) {
+			if task.ForEachTask != nil && hasLocalWheel(task.ForEachTask.Task) {
 				allTasks = append(allTasks, task.ForEachTask.Task)
 			}
 		}
 	}
 	return allTasks
+}
+
+// hasLocalWheel reports whether the task has a local wheel library. The task inside a
+// for_each_task counts only for wheels: a local jar or egg there must not start a setup.py build.
+func hasLocalWheel(task jobs.Task) bool {
+	return slices.ContainsFunc(task.Libraries, func(l compute.Library) bool {
+		return l.Whl != "" && IsLibraryLocal(l.Whl)
+	})
 }
 
 // FindTasksWithLocalLibrariesByJob returns the top-level tasks with local libraries keyed by
