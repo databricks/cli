@@ -6,10 +6,25 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 // The suites' side of the cloud sweepers, apart from cloud_sweep.go, which the harness runs for a
 // whole batch: a file the harness uses counts as code of every suite.
+
+// CloudUnsampledEnv set to true makes the cloud runs of the interrupted and crashed suites run every
+// step and every cut a cloud deploy can be stopped at, instead of a sample of each node's. The cuts
+// after WAL lines but before the first node write, which the fake server runs, skip on cloud.
+const CloudUnsampledEnv = "INVARIANT_CLOUD_UNSAMPLED"
+
+// cloudSampled reports whether a cloud run samples the steps and cuts: by default it does, since
+// each one is a deploy, which takes minutes.
+func cloudSampled(v Variant) bool {
+	unsampled, err := envBool(v.T().Context(), CloudUnsampledEnv)
+	require.NoError(v.T(), err)
+	return !unsampled
+}
 
 // cloudUnsweepableConfigs names the configs that leave something no sweep by name finds, with why.
 var cloudUnsweepableConfigs = map[string]string{
@@ -44,9 +59,50 @@ func ForgetDeploy(v Variant) {
 	v.MustCLI("workspace", "delete", "--recursive", "/Workspace/Users/"+v.CurrentUser()+"/.bundle/test-bundle-"+v.UniqueName()+"/default/state")
 }
 
+// referenceSweep sweeps what the variant's bundle, as named when it is made, leaves behind of the
+// types in plan. Methods on a nil one do nothing.
+type referenceSweep struct {
+	v    Variant
+	plan interruptedPlan
+	name string
+	done bool
+}
+
+func newReferenceSweep(v Variant, plan interruptedPlan) *referenceSweep {
+	return &referenceSweep{v: v, plan: plan, name: v.UniqueName()}
+}
+
+// sweep runs the sweep once, after the reference's destroy, which only trashes some types, such as
+// dashboards.
+func (s *referenceSweep) sweep() {
+	if s == nil || s.done {
+		return
+	}
+	s.done = true
+	sweepNamed(s.v, s.plan, s.name)
+}
+
+// fallback is for a defer: a variant that failed before the reference's destroy would leave
+// everything behind in a run without a batch sweep. It destroys first, since the sweep deletes the
+// bundle's files and state, which a destroy needs for what a failed list leaves. A defer, not a
+// cleanup: the proxy sends requests with the variant's context, which is canceled before cleanups.
+func (s *referenceSweep) fallback() {
+	if s == nil || s.done {
+		return
+	}
+	// The failed deploy may still hold the lock.
+	_, _, _ = s.v.WithoutDeadline().RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
+	s.sweep()
+}
+
 // sweepSubtest deletes what a cloud subtest may have left behind of the types in plan: whatever
 // has the subtest's unique name. A leftover fails the subtest.
 func sweepSubtest(v Variant, plan interruptedPlan) {
+	sweepNamed(v, plan, v.UniqueName())
+}
+
+// sweepNamed deletes whatever of the types in plan has marker in its name. A leftover fails the test.
+func sweepNamed(v Variant, plan interruptedPlan, marker string) {
 	t := v.T()
 	// Not nil, which Sweep takes for every type: a plan without resources leaves the bundle's files.
 	types := make([]string, 0, len(plan.Plan))
@@ -55,7 +111,6 @@ func sweepSubtest(v Variant, plan interruptedPlan) {
 			types = append(types, rt)
 		}
 	}
-	marker := v.UniqueName()
 	// The subtest's context is canceled before its cleanups run, and the variant's timeout would
 	// cut the sweep's wait short.
 	ctx := context.WithoutCancel(t.Context())
