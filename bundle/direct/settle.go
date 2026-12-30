@@ -147,6 +147,9 @@ func (d *DeploymentUnit) waitNameReleased(ctx context.Context, newState any, err
 		// deletion, which may be one under another key of this deploy. That is worth one repeat; more
 		// only after a deletion this unit waited for (nameFreed), since what holds the name may be no
 		// such resource, as a table that holds a volume's name, and each repeat fails the same way.
+		// The cost: after a key rename, a name held past the repeat fails the create, with the old
+		// resource deleted, and the next deploy creates it. The create does not wait for that
+		// deletion, which runs in another unit.
 		if released > 0 && !d.nameFreed {
 			return false, nil
 		}

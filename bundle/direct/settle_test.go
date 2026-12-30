@@ -175,6 +175,29 @@ func TestCreateWaitsForDeletionThePlanFound(t *testing.T) {
 	assert.Equal(t, "id", db.GetResourceID(d.ResourceKey))
 }
 
+// After the deletion the plan found, the backend can hold the name for a moment: a create rejected
+// again after a repeat is repeated again.
+func TestCreateRepeatsAfterTheDeletionThePlanFound(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	r := &scriptedResource{reads: []string{"deleting", "gone"}, createErrs: []error{taken, taken}}
+	adapter, err := dresources.NewAdapter(r, "fake", nil)
+	require.NoError(t, err)
+	cfg := *adapter.ResourceConfig()
+	cfg.NameField = "name"
+	cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
+	adapter, err = adapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "foo", &emptyIDState{Name: "foo"}, nil))
+
+	entry := &deployplan.PlanEntry{Action: deployplan.Create, Settling: true}
+	require.NoError(t, d.Deploy(ctx, db, &emptyIDState{Name: "foo"}, deployplan.Create, entry))
+	assert.Equal(t, 3, r.creates)
+}
+
 // settle_timeout bounds a settle, unless DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT is set: then the cap
 // does, also when it allows more than settle_timeout. The resource settles on its second read,
 // about a second in, after settle_timeout has run out.

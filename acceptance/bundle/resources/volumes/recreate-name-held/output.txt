@@ -6,7 +6,7 @@ Created volumes.vol1
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Changing volume_type recreates the volume. The backend still holds the name for a moment after the delete, so the first create is rejected, and the create is repeated
+=== Changing volume_type recreates the volume. The backend still holds the name for a moment after the delete, so the first two creates are rejected, and the create is repeated after each
 
 >>> update_file.py databricks.yml "volume_type: MANAGED" "volume_type: EXTERNAL
       storage_location: s3://bucket/vol1"
@@ -27,6 +27,17 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 {
   "method": "DELETE",
   "path": "/api/2.1/unity-catalog/volumes/main.default.vol1"
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "body": {
+    "catalog_name": "main",
+    "name": "vol1",
+    "schema_name": "default",
+    "storage_location": "s3://bucket/vol1",
+    "volume_type": "EXTERNAL"
+  }
 }
 {
   "method": "POST",
