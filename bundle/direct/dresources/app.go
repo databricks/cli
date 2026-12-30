@@ -638,9 +638,10 @@ var errAppGoneWhileSettling = errors.New("app is gone")
 const computeSettleTimeout = 20 * time.Minute
 
 // retryWhileComputeSettles calls fn and, if the Apps API rejected it because the compute is
-// UPDATING, waits for the compute to settle and calls fn again (see retry.With for the attempt
-// limit and the pause between attempts). The compute can enter UPDATING on its own shortly
-// after a create or update returned. It returns the app as last read while waiting, or nil if
+// UPDATING, or STARTING for a deployment (see computeUpdatingErrorMessages), waits for the compute
+// to settle and calls fn again (see retry.With for the attempt limit and the pause between
+// attempts). The compute can enter UPDATING on its own shortly after a create or update returned,
+// and is still STARTING after a deploy whose wait for a new app failed. It returns the app as last read while waiting, or nil if
 // it did not wait, so a caller can refresh what it knew about the compute state.
 //
 // If the wait itself fails, the error stays the API's 400 for callers that classify it (for
