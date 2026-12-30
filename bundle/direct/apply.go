@@ -88,8 +88,8 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 // A create request that fails uncertainly, for a resource with name_field and create_time_field, is
 // recovered by looking the resource up by name (lookUpCreated) and binding it (bind). Limits:
 //   - Ours is told from another only by create time and creator: a resource the same identity
-//     creates under the name within the window is taken, and a later destroy deletes it. So after a
-//     deletion freed the name during the deploy, a resource found is not taken.
+//     creates under the name within the window is taken, and a later destroy deletes it. After a
+//     deletion freed the name during the deploy, the window starts at the repeat that follows.
 //   - The lookup and a repeated create are not atomic.
 //   - A deploy killed while waiting for a bound resource to settle leaves it untracked, and so does
 //     a refusal of what is in fact ours; 'bundle deployment bind' takes it.
@@ -105,7 +105,8 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	pending := false
 	// createErr is the error of the latest DoCreate; err may replace it with a lookup's.
 	var err, createErr error
-	// The first create request, from which a resource found by name counts as created by this deploy.
+	// The first create request, from which a resource found by name counts as created by this deploy;
+	// after a deletion freed the name, the repeat that follows (what held the name was not ours).
 	start := time.Now()
 	// Set when the SDK may have applied an attempt of the latest DoCreate that then failed with
 	// "already exists" (see httptransport.WriteMayHaveApplied).
@@ -135,7 +136,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		// repeated that the backend rejects as existing. Looking it up by name tells, when the
 		// resource names it (see name_field and create_time_field).
 		if d.Adapter.ResourceConfig().CreateTimeField != "" && (httptransport.IsUncertainWrite(ctx, err) || dresources.IsAlreadyExists(err) && (recovered > 0 || writeMayHaveApplied)) {
-			remote, found, freed, lookErr := d.lookUpCreated(ctx, newState, start, released > 0, err)
+			remote, found, freed, lookErr := d.lookUpCreated(ctx, newState, start, err)
 			if lookErr != nil {
 				err = lookErr
 				break
@@ -155,6 +156,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 					break
 				}
 				released++
+				start = time.Now()
 				continue
 			}
 			if recovered == retry.MaxRetries {
@@ -178,6 +180,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 			break
 		}
 		released++
+		start = time.Now()
 	}
 	if err != nil {
 		if p.id != "" {
@@ -249,9 +252,8 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 // created. It returns the resource to bind when this deployment created it. It returns found false
 // when the resource is missing, freed when it waited for a resource being deleted that held the
 // name to be gone, and an error when it is not this deployment's, which is returned in place of
-// createErr. After released, a deletion freed the name during this deploy: then a resource found
-// may be one another deployment created since, so it is not taken.
-func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start time.Time, released bool, createErr error) (remote any, found, freed bool, err error) {
+// createErr. start is when the window for a resource this deployment created begins.
+func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start time.Time, createErr error) (remote any, found, freed bool, err error) {
 	name := d.Adapter.Name(newState)
 	// The read is retried as the create request is: one that fails uncertainly may still be answered.
 	remote, err = retry.With(ctx, httptransport.IsUncertainWrite, func(ctx context.Context) (any, error) {
@@ -270,9 +272,6 @@ func (d *DeploymentUnit) lookUpCreated(ctx context.Context, newState any, start 
 			return nil, false, false, err
 		}
 		return nil, false, true, nil
-	}
-	if released {
-		return nil, false, false, dresources.NotUsedError(name+" exists, but a deletion freed its name during this deploy, so it is not known to be created by this deployment", createErr)
 	}
 	if err := d.Adapter.CheckCreated(ctx, name, remote, start, createErr); err != nil {
 		return nil, false, false, err

@@ -372,12 +372,15 @@ func TestCreateRecoversByBinding(t *testing.T) {
 		},
 		{
 			// Another deployment by the same identity may have created it since the name was freed.
-			name:        "keeps the error of a repeat after the lookup waited for a deletion, though it finds a resource created in the window",
+			// The window starts again at the repeat, as a recreate's create does once the old resource
+			// is gone.
+			name:        "binds what a repeat after the lookup waited for a deletion created, and updates it to the config",
 			stored:      &recoverBoundRemote{Name: "foo", State: "deleting-once"},
 			steps:       []recoverCreateStep{{err: gatewayTimeout}, {err: gatewayTimeout, applied: &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"}}},
 			size:        2,
-			wantErr:     "foo exists, but a deletion freed its name during this deploy, so it is not known to be created by this deployment: gateway timeout",
 			wantCreates: 2,
+			wantUpdates: 1,
+			wantSize:    2,
 		},
 		{
 			name:   "gives up after maxNameReleases repeats after the lookup waited for a deletion",
