@@ -226,6 +226,7 @@ func adjustArrayIndex(path *structpath.PatternNode, scope string, operations map
 // A change that cannot be attributed to a single source location, whose ancestor
 // in the config is written as a variable reference, or that writes into one of
 // unresolvedLibraries, the library fields a failed build left with a local path,
+// or that DropRebuiltLibraries marks as holding a rebuilt library's deployed path,
 // is left unapplied rather than written to a guessed or non-existent location. Such a change is marked as skip in
 // configChanges and counted, and its resource is returned as a SkippedChange, so the caller can report it: the
 // command runs unattended, so a change that silently disappears looks identical to one that was written. A change
@@ -338,6 +339,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 			if configChange.dropsConfigOnlyFields {
 				leaveUnapplied(ctx, configChange, fullPath, errConfigOnlyFields.Error())
+				skipped++
+				continue
+			}
+			if configChange.holdsRebuiltLibrary {
+				leaveUnapplied(ctx, configChange, fullPath, rebuiltLibraryReason)
 				skipped++
 				continue
 			}
@@ -712,6 +718,8 @@ func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved
 const outsideConfigReason = "defined outside the YAML configuration, such as by Python code"
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
+
+const rebuiltLibraryReason = "libraries were added in the workspace next to one the bundle builds, and writing them would replace its local path"
 
 // touchesFields reports whether a change at path, a merged-index path, writes into one of
 // fields or replaces a value that contains one. Removing such a value writes nothing back,

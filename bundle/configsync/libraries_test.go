@@ -3,6 +3,7 @@ package configsync
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -10,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -95,6 +97,11 @@ resources:
 `
 	// The config is not built, so ./dist/pkg.whl stands for the path of the library the
 	// build points it at.
+	deployedLibraries := []compute.Library{
+		{Whl: "deployed.whl"},
+		{Pypi: &compute.PythonPyPiLibrary{Package: "requests"}},
+	}
+	numpy := compute.Library{Pypi: &compute.PythonPyPiLibrary{Package: "numpy"}}
 	tests := []struct {
 		name        string
 		resourceKey string
@@ -103,6 +110,8 @@ resources:
 		// changes holds the operation of each change ExtractChanges reports.
 		changes map[string]OperationType
 		kept    []string
+		// marked holds the kept changes left for ResolveChanges to skip.
+		marked []string
 	}{
 		{
 			name:        "rebuilt task library",
@@ -150,6 +159,24 @@ resources:
 			kept: []string{"tasks[task_key='main'].libraries[1].pypi.package"},
 		},
 		{
+			name:        "other task library replaced by another kind in the workspace",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries[0].whl":  {Old: "deployed.whl", Remote: "deployed.whl"},
+				"tasks[task_key='main'].libraries[1].pypi": {Old: deployedLibraries[1].Pypi},
+				"tasks[task_key='main'].libraries[1].maven": {
+					Old:    (*compute.MavenLibrary)(nil),
+					Remote: &compute.MavenLibrary{Coordinates: "org.example:lib:1.0"},
+				},
+			},
+			changes: map[string]OperationType{
+				"tasks[task_key='main'].libraries[0].whl":   OperationReplace,
+				"tasks[task_key='main'].libraries[1].pypi":  OperationRemove,
+				"tasks[task_key='main'].libraries[1].maven": OperationAdd,
+			},
+			kept: []string{"tasks[task_key='main'].libraries[1].pypi", "tasks[task_key='main'].libraries[1].maven"},
+		},
+		{
 			name:        "library list with more built wheels",
 			resourceKey: "resources.jobs.my_job",
 			plan: deployplan.Changes{
@@ -157,14 +184,48 @@ resources:
 			},
 			changes: map[string]OperationType{"tasks[task_key='main'].libraries": OperationReplace},
 		},
+		// The plan compares a list that changed length as a whole, so the remote list holds the
+		// deployed path next to the added library.
 		{
-			name:        "library added to the list in the workspace",
+			name:        "library added next to a rebuilt task library",
 			resourceKey: "resources.jobs.my_job",
 			plan: deployplan.Changes{
-				"tasks[task_key='main'].libraries": {Old: "deployed list", Remote: "longer list"},
+				"tasks[task_key='main'].libraries": {
+					Old:    deployedLibraries,
+					Remote: append(slices.Clone(deployedLibraries), numpy),
+				},
+				"tasks[task_key='main'].libraries[0].whl": {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{
+				"tasks[task_key='main'].libraries":        OperationReplace,
+				"tasks[task_key='main'].libraries[0].whl": OperationReplace,
+			},
+			kept:   []string{"tasks[task_key='main'].libraries"},
+			marked: []string{"tasks[task_key='main'].libraries"},
+		},
+		{
+			name:        "task library removed next to an added library",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='main'].libraries": {
+					Old:    deployedLibraries,
+					Remote: []compute.Library{deployedLibraries[1], numpy},
+				},
 			},
 			changes: map[string]OperationType{"tasks[task_key='main'].libraries": OperationReplace},
 			kept:    []string{"tasks[task_key='main'].libraries"},
+		},
+		{
+			name:        "library added to a list without a local library",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"tasks[task_key='remote'].libraries": {
+					Old:    []compute.Library{{Whl: "/Workspace/Shared/pkg.whl"}},
+					Remote: []compute.Library{{Whl: "/Workspace/Shared/pkg.whl"}, numpy},
+				},
+			},
+			changes: map[string]OperationType{"tasks[task_key='remote'].libraries": OperationReplace},
+			kept:    []string{"tasks[task_key='remote'].libraries"},
 		},
 		// The whole task holds the library, so writing it would write the deployed path.
 		{
@@ -235,6 +296,23 @@ resources:
 			changes: map[string]OperationType{"environments[environment_key='default'].spec.dependencies[1]": OperationReplace},
 		},
 		{
+			name:        "dependency added next to a rebuilt one",
+			resourceKey: "resources.jobs.my_job",
+			plan: deployplan.Changes{
+				"environments[environment_key='default'].spec.dependencies": {
+					Old:    []string{"requests==2.32.0", "deployed.whl"},
+					Remote: []string{"requests==2.32.0", "deployed.whl", "numpy"},
+				},
+				"environments[environment_key='default'].spec.dependencies[1]": {Old: "deployed.whl", Remote: "deployed.whl"},
+			},
+			changes: map[string]OperationType{
+				"environments[environment_key='default'].spec.dependencies":    OperationReplace,
+				"environments[environment_key='default'].spec.dependencies[1]": OperationReplace,
+			},
+			kept:   []string{"environments[environment_key='default'].spec.dependencies"},
+			marked: []string{"environments[environment_key='default'].spec.dependencies"},
+		},
+		{
 			name:        "rebuilt pipeline environment dependency",
 			resourceKey: "resources.pipelines.my_pipeline",
 			plan: deployplan.Changes{
@@ -263,6 +341,22 @@ resources:
 				"libraries[whl='./dist/pkg.whl']": OperationRemove,
 				"libraries[whl='deployed.whl']":   OperationAdd,
 			},
+		},
+		// The added library is its own change, which is written without the rebuilt one.
+		{
+			name:        "library added to a cluster with a rebuilt library",
+			resourceKey: "resources.clusters.my_cluster",
+			plan: deployplan.Changes{
+				"libraries[whl='./dist/pkg.whl']": {},
+				"libraries[whl='deployed.whl']":   {Old: "deployed.whl", Remote: "deployed.whl"},
+				"libraries[pypi='numpy;']":        {Remote: numpy},
+			},
+			changes: map[string]OperationType{
+				"libraries[whl='./dist/pkg.whl']": OperationRemove,
+				"libraries[whl='deployed.whl']":   OperationAdd,
+				"libraries[pypi='numpy;']":        OperationAdd,
+			},
+			kept: []string{"libraries[pypi='numpy;']"},
 		},
 		// The deployed library is gone from the remote as from the config, so the plan skips it
 		// and only the removal of the built one is reported.
@@ -327,11 +421,15 @@ resources:
 				assert.NotContains(t, changes, tt.resourceKey)
 				return
 			}
-			var kept []string
-			for fieldPath := range changes[tt.resourceKey] {
+			var kept, marked []string
+			for fieldPath, change := range changes[tt.resourceKey] {
 				kept = append(kept, fieldPath)
+				if change.holdsRebuiltLibrary {
+					marked = append(marked, fieldPath)
+				}
 			}
 			assert.ElementsMatch(t, tt.kept, kept)
+			assert.ElementsMatch(t, tt.marked, marked)
 		})
 	}
 }
