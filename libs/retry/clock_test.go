@@ -132,3 +132,29 @@ func TestPollBackoffMatchesSDK(t *testing.T) {
 		assert.LessOrEqual(t, d, base+750*time.Millisecond)
 	}
 }
+
+func TestFakeClockTimeoutSeesParentCancelAtOnce(t *testing.T) {
+	parent, cancelParent := context.WithCancel(fakeClockContext(t))
+	ctx, cancel := WithTimeout(parent, time.Hour)
+	defer cancel()
+
+	cancelParent()
+	assert.ErrorIs(t, ctx.Err(), context.Canceled)
+	assert.ErrorIs(t, Sleep(ctx, time.Second), context.Canceled)
+	<-ctx.Done()
+}
+
+func TestWithSleepLimit(t *testing.T) {
+	errLimit := errors.New("limit")
+	inner, cancel := context.WithCancelCause(fakeClockContext(t))
+	defer cancel(nil)
+	ctx := WithSleepLimit(inner, 10*time.Second, func() { cancel(errLimit) })
+
+	require.NoError(t, Sleep(ctx, 6*time.Second))
+	assert.ErrorIs(t, Sleep(ctx, 6*time.Second), context.Canceled)
+	assert.ErrorIs(t, context.Cause(ctx), errLimit)
+
+	// The real clock leaves the context alone.
+	bg := t.Context()
+	assert.Equal(t, bg, WithSleepLimit(bg, time.Second, func() { t.Fatal("called") }))
+}

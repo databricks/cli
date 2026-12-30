@@ -45,9 +45,24 @@ func Sleep(ctx context.Context, d time.Duration) error {
 		}
 	}
 	if expired {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		return context.DeadlineExceeded
 	}
 	return ctx.Err()
+}
+
+// WithSleepLimit calls onExpire once the Sleep calls under the returned context have slept for
+// timeout on the fake clock, and returns ctx unchanged on the real one. It is for a caller that
+// keeps a real timer for the timeout because it ends its context in its own way, such as with a
+// cancel cause.
+func WithSleepLimit(ctx context.Context, timeout time.Duration, onExpire func()) context.Context {
+	if !OnFakeClock(ctx) {
+		return ctx
+	}
+	b := &budget{parent: budgetFrom(ctx), cancel: onExpire, mu: sync.Mutex{}, left: timeout, expired: false}
+	return context.WithValue(ctx, budgetKey{}, b)
 }
 
 // WithTimeout is context.WithTimeout. On the fake clock the context also ends, with
@@ -92,7 +107,11 @@ func (c *fakeTimeoutContext) Done() <-chan struct{} {
 	return c.done
 }
 
+// Err ends c when the parent or the real timeout has, without waiting for the AfterFunc goroutine.
 func (c *fakeTimeoutContext) Err() error {
+	if err := c.Context.Err(); err != nil {
+		c.end(err)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.err

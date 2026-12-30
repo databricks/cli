@@ -46,7 +46,7 @@ func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr
 	if !isAmbiguousEtagWriteError(ctx, updateErr) {
 		return zero, false
 	}
-	ctx, cancel := context.WithTimeout(ctx, etagRecoveryTimeout)
+	ctx, cancel := retry.WithTimeout(ctx, etagRecoveryTimeout)
 	defer cancel()
 	for {
 		remote, err := read(ctx)
