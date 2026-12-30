@@ -214,8 +214,8 @@ const CloudPoll = 15 * time.Second
 // Sweep deletes the objects whose name has opts.Substr. Until each one is gone, up to opts.Wait,
 // it lists again and deletes what is still there: an app refuses a delete for up to 20 minutes
 // after it last changed state, and an app or pipeline delete finishes later. Every type gets one
-// round of deletes, even after the wait ran out on an earlier one. A list that fails is reported
-// in the returned error, after the other types are swept. It returns what it found before and
+// round of deletes, even after the wait ran out on an earlier one. A list that fails listAttempts
+// times is reported in the returned error, after the other types are swept. It returns what it found before and
 // after.
 func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, error) {
 	types, substr, dryRun, logf := opts.Types, opts.Substr, opts.DryRun, opts.Logf
@@ -232,7 +232,7 @@ func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, e
 	var errs []error
 	for _, t := range order {
 		for attempt := 0; ; attempt++ {
-			found, err := listMatching(ctx, api, t, substr, match, opts.Poll)
+			found, err := listMatching(ctx, api, t, substr, match, opts)
 			if err != nil {
 				// The other types are still swept: one type's API being off, say the legacy
 				// model registry, mustn't leave the rest behind.
@@ -280,19 +280,21 @@ func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, e
 // objects, as Unity Catalog's model list does on a model deleted midway.
 const listAttempts = 3
 
-func listMatching(ctx context.Context, api SweepAPI, t, substr string, match func(string) bool, poll time.Duration) ([]SweptObject, error) {
-	var found []SweptObject
-	var err error
-	for i := range listAttempts {
-		if i > 0 {
-			time.Sleep(poll)
-		}
-		found, err = cloudSweepers[t].list(ctx, api, substr)
+func listMatching(ctx context.Context, api SweepAPI, t, substr string, match func(string) bool, opts SweepOptions) ([]SweptObject, error) {
+	for i := 1; ; i++ {
+		found, err := cloudSweepers[t].list(ctx, api, substr)
 		if err == nil {
 			return slices.DeleteFunc(found, func(o SweptObject) bool { return !match(o.Name) }), nil
 		}
+		if i == listAttempts || ctx.Err() != nil {
+			return nil, fmt.Errorf("sweep: list %s, after %d attempts: %w", t, i, err)
+		}
+		opts.Logf("sweep: list %s, attempt %d: %s", t, i, err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(opts.Poll):
+		}
 	}
-	return nil, fmt.Errorf("sweep: list %s: %w", t, err)
 }
 
 // CountLimited returns how many objects of a limited type the workspace has, a cluster only when

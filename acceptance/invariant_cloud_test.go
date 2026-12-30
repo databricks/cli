@@ -38,7 +38,8 @@ const (
 	invariantCloudBatchIDEnv = "INVARIANT_CLOUD_BATCH_ID"
 	// invariantCloudRecordEnv names a file the batch writes its preflight counts and sweep counts to.
 	invariantCloudRecordEnv = "INVARIANT_CLOUD_RECORD"
-	// invariantCloudTimeoutEnv, a duration such as 3h, raises the timeout of each cloud variant.
+	// invariantCloudTimeoutEnv, a duration such as 3h, raises the timeout of each cloud variant to
+	// at least that, after the CI multiplier.
 	invariantCloudTimeoutEnv = "INVARIANT_CLOUD_TIMEOUT"
 )
 

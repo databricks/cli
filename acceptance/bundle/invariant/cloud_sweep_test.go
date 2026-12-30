@@ -2,6 +2,7 @@ package invariant
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -150,10 +151,13 @@ func TestSweepRetriesAFailedList(t *testing.T) {
 		remove: cloudSweepers["registered_models"].remove,
 	}
 
-	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", DryRun: false, Wait: time.Minute, Poll: time.Millisecond, Logf: t.Logf})
+	var logged []string
+	logf := func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", DryRun: false, Wait: time.Minute, Poll: time.Millisecond, Logf: logf})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"main.default.test-model-inv1x"}, deleted)
 	assert.Empty(t, counts.Leftovers)
+	assert.Contains(t, logged, "sweep: list registered_models, attempt 2: "+assert.AnError.Error())
 }
 
 func TestSweepWaitsForADeleteThatFinishesLater(t *testing.T) {
