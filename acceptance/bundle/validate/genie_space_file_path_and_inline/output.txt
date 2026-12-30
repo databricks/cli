@@ -1,6 +1,7 @@
 
 >>> musterr [CLI] bundle validate
 Error: both file_path and serialized_space are set; specify only one
+  at resources.genie_spaces.both_set.serialized_space
   in databricks.yml:11:9
 
 Name: genie-space-file-path-and-inline

@@ -81,15 +81,6 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Translates implicit schema and catalog references across all UC resources to explicit syntax to capture dependencies
 		CaptureUCDependencies(),
 
-		// Reads (dynamic): resources.dashboards.*.file_path
-		// Updates (dynamic): resources.dashboards.*.serialized_dashboard
-		// Drops (dynamic): resources.dashboards.*.file_path
-		ConfigureDashboardSerializedDashboard(),
-
-		// Reads (dynamic): resources.genie_spaces.*.file_path
-		// Updates (dynamic): resources.genie_spaces.*.serialized_space
-		ConfigureGenieSpaceSerializedSpace(),
-
 		// Reads (typed): resources.alerts.*.file_path
 		// Updates (typed): resources.alerts.* (loads alert configuration from .dbalert.json file)
 		mutator.LoadDBAlertFiles(),

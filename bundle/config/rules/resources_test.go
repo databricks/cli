@@ -1,14 +1,17 @@
 package rules
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -245,4 +248,171 @@ func TestMaterializedFeatureMembersAcceptsDistinctMembers(t *testing.T) {
 		materializedFeature("main.myschema.feat", "store"),
 		materializedFeature("main.myschema.feat", "other-store"),
 	}, "set1"))
+}
+
+// The content of file_path is the serialized dashboard unless the bundle sets it. A later pass, after
+// Python, keeps the content an earlier pass loaded, and an edit of it; a set field or a changed
+// file_path is an error.
+func TestSetSerializedDashboard(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.lvdash.json"), []byte(`{"pages": 1}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "b.lvdash.json"), []byte(`{"pages": 2}`), 0o600))
+	path := structpath.NewPath(nil, "resources", "dashboards", "my_dashboard", "serialized_dashboard")
+	const resource = "resources.dashboards.my_dashboard"
+
+	tests := []struct {
+		name     string
+		value    any
+		filePath string
+		loaded   map[string]string
+		want     any
+		// wantLoaded is the record after the rule; nil when it is not changed.
+		wantLoaded map[string]string
+		wantErr    string
+	}{
+		{
+			name:       "file_path reads the file and is recorded",
+			filePath:   "a.lvdash.json",
+			want:       `{"pages": 1}`,
+			wantLoaded: map[string]string{resource: "a.lvdash.json"},
+		},
+		{
+			name:       "cleared content is loaded again",
+			filePath:   "a.lvdash.json",
+			loaded:     map[string]string{resource: "a.lvdash.json"},
+			want:       `{"pages": 1}`,
+			wantLoaded: map[string]string{resource: "a.lvdash.json"},
+		},
+		{
+			name:       "another file is loaded when the content is cleared",
+			filePath:   "b.lvdash.json",
+			loaded:     map[string]string{resource: "a.lvdash.json"},
+			want:       `{"pages": 2}`,
+			wantLoaded: map[string]string{resource: "b.lvdash.json"},
+		},
+		{
+			name:     "neither file_path nor the field passes through",
+			want:     nil,
+			wantErr:  "",
+			value:    nil,
+			filePath: "",
+		},
+		{
+			name:  "inline map is marshaled to a JSON string",
+			value: map[string]any{"pages": 1},
+			want:  `{"pages":1}`,
+		},
+		{
+			name:  "inline string is left unchanged",
+			value: `{"pages":1}`,
+			want:  `{"pages":1}`,
+		},
+		{
+			name:    "non-structured value is rejected",
+			value:   true,
+			want:    true,
+			wantErr: "serialized_dashboard must be a string or map, got bool",
+		},
+		{
+			name:    "inline sequence is rejected",
+			value:   []any{map[string]any{"version": 1}},
+			want:    []any{map[string]any{"version": 1}},
+			wantErr: "serialized_dashboard must be a string or map, got sequence",
+		},
+		{
+			name:     "both file_path and the field set by the user is rejected",
+			value:    map[string]any{"pages": 1},
+			filePath: "a.lvdash.json",
+			want:     map[string]any{"pages": 1},
+			wantErr:  "both file_path and serialized_dashboard are set; specify only one",
+		},
+		{
+			name:     "content loaded from file_path is kept after Python",
+			value:    `{"pages": 1}`,
+			filePath: "a.lvdash.json",
+			loaded:   map[string]string{resource: "a.lvdash.json"},
+			want:     `{"pages": 1}`,
+		},
+		{
+			name:     "edited content is kept after Python",
+			value:    `{"edited": true}`,
+			filePath: "a.lvdash.json",
+			loaded:   map[string]string{resource: "a.lvdash.json"},
+			want:     `{"edited": true}`,
+		},
+		{
+			name:     "map set by Python is marshaled to a string",
+			value:    map[string]any{"edited": true},
+			filePath: "a.lvdash.json",
+			loaded:   map[string]string{resource: "a.lvdash.json"},
+			want:     `{"edited":true}`,
+		},
+		{
+			name:     "sequence set by Python is rejected",
+			value:    []any{1},
+			filePath: "a.lvdash.json",
+			loaded:   map[string]string{resource: "a.lvdash.json"},
+			want:     []any{1},
+			wantErr:  "serialized_dashboard must be a string or map, got sequence",
+		},
+		{
+			name:     "another file with the old content is rejected",
+			value:    `{"pages": 1}`,
+			filePath: "b.lvdash.json",
+			loaded:   map[string]string{resource: "a.lvdash.json"},
+			want:     `{"pages": 1}`,
+			wantErr:  "file_path changed from a.lvdash.json to b.lvdash.json after the content was loaded; to load the new file, also unset serialized_dashboard",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			loaded := maps.Clone(tt.loaded)
+			readFile := func() (string, error) {
+				contents, err := os.ReadFile(filepath.Join(dir, tt.filePath))
+				return string(contents), err
+			}
+			got, diags := setSerializedDashboard(tt.value, tt.value != nil, tt.filePath, &loaded, path, readFile)
+			if tt.wantErr != "" {
+				require.NotEmpty(t, diags)
+				assert.Equal(t, tt.wantErr, diags[0].Summary)
+				want := path.String()
+				if strings.HasPrefix(tt.wantErr, "file_path changed") {
+					want = "resources.dashboards.my_dashboard.file_path"
+				}
+				assert.Equal(t, want, diags[0].Paths[0].String())
+				return
+			}
+			require.Empty(t, diags)
+			assert.Equal(t, tt.want, got)
+			if tt.wantLoaded != nil {
+				assert.Equal(t, tt.wantLoaded, loaded)
+			}
+		})
+	}
+}
+
+func TestReadDashboardFileErrorNamesFilePath(t *testing.T) {
+	_, err := readDashboardFile(vfs.MustNew(t.TempDir()), "does_not_exist.json")
+	assert.ErrorContains(t, err, "failed to read serialized dashboard from file_path does_not_exist.json")
+}
+
+// The serialized space is read from file_path in the same way, and named after its own field.
+func TestSetSerializedSpace(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "space.geniespace.json"), []byte(`{"version": 1}`), 0o600))
+	path := structpath.NewPath(nil, "resources", "genie_spaces", "my_space", "serialized_space")
+	var loaded map[string]string
+
+	got, diags := setSerializedSpace(nil, false, "space.geniespace.json", &loaded, path, func() (string, error) {
+		contents, err := os.ReadFile(filepath.Join(dir, "space.geniespace.json"))
+		return string(contents), err
+	})
+	require.Empty(t, diags)
+	assert.Equal(t, `{"version": 1}`, got)
+	assert.Equal(t, map[string]string{"resources.genie_spaces.my_space": "space.geniespace.json"}, loaded)
+
+	_, diags = setSerializedSpace(map[string]any{"version": 1}, true, "space.geniespace.json", &map[string]string{}, path, nil)
+	require.Len(t, diags, 1)
+	assert.Equal(t, "both file_path and serialized_space are set; specify only one", diags[0].Summary)
 }
