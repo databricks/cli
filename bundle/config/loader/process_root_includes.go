@@ -154,7 +154,8 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 			logdiag.LogDiag(ctx, d)
 		}
 		if diags.HasError() {
-			return nil
+			// Keep the files that loaded before this one, as merging them one by one would.
+			break
 		}
 		roots = append(roots, this)
 	}
