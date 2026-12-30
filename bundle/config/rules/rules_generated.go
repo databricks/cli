@@ -1259,276 +1259,11 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	// let clusterOverride
 	letClusterOverride := clusterOverride(ctx, r.Bundle.ClusterId, env.Get(ctx, "DATABRICKS_CLUSTER_ID"), r.Bundle.Mode)
 
-	// set resources.pipelines.*.name: setPrefixedName
-	for k0 := range r.Resources.Pipelines {
-		if e0 := r.Resources.Pipelines[k0]; e0 != nil {
-			e0.CreatePipeline.Name = setPrefixedName(e0.CreatePipeline.Name, r.Presets.NamePrefix)
-			// set resources.pipelines.*.tags: setTags
-			e0.CreatePipeline.Tags = setTags(e0.CreatePipeline.Tags, letPresetTags)
-			// rewrite resources.pipelines.*.continuous: rewritePausedPipelineContinuous
-			if e0.CreatePipeline.Continuous {
-				e0.CreatePipeline.Continuous = rewritePausedPipelineContinuous(e0.CreatePipeline.Continuous, r.Presets.TriggerPauseStatus)
-			}
-			// set resources.pipelines.*.development: setPipelineDevelopment
-			e0.CreatePipeline.Development = setPipelineDevelopment(e0.CreatePipeline.Development, deref(r.Presets.PipelinesDevelopment))
-			// default resources.pipelines.*.run_as: defaultPipelineRunAs
-			{
-				var argLegacy *bool
-				if r.Experimental != nil {
-					argLegacy = r.Experimental.UseLegacyRunAs
-				}
-				if e0.CreatePipeline.RunAs == nil {
-					if v, ok := defaultPipelineRunAs(r.RunAs, deref(argLegacy)); ok {
-						e0.CreatePipeline.RunAs = v
-					}
-				}
-			}
-			// set resources.pipelines.*.permissions: setLegacyPipelineOwner
-			{
-				var argLegacy *bool
-				if r.Experimental != nil {
-					argLegacy = r.Experimental.UseLegacyRunAs
-				}
-				var argUserName string
-				if r.Workspace.CurrentUser != nil && r.Workspace.CurrentUser.User != nil {
-					argUserName = r.Workspace.CurrentUser.User.UserName
-				}
-				if v, sources := setLegacyPipelineOwner(e0.Permissions, deref(argLegacy), r.RunAs, argUserName); sources != nil {
-					e0.Permissions = v
-					r.UpdateSequence(structpath.NewPath(nil, "resources", "pipelines", k0, "permissions"), sources)
-				}
-			}
-			// default resources.pipelines.*.edition: defaultPipelineEdition
-			if e0.CreatePipeline.Edition == "" {
-				if v, ok := defaultPipelineEdition(isWritten(r, structpath.NewPath(nil, "resources", "pipelines", k0, "edition"))); ok {
-					e0.CreatePipeline.Edition = v
-					if v == "" {
-						forceSend(&e0.CreatePipeline.ForceSendFields, "Edition", true)
-					}
-				} else {
-					e0.CreatePipeline.Edition = ""
-					forceSend(&e0.CreatePipeline.ForceSendFields, "Edition", false)
-				}
-			}
-			// default resources.pipelines.*.channel: defaultPipelineChannel
-			if e0.CreatePipeline.Channel == "" {
-				if v, ok := defaultPipelineChannel(isWritten(r, structpath.NewPath(nil, "resources", "pipelines", k0, "channel"))); ok {
-					e0.CreatePipeline.Channel = v
-					if v == "" {
-						forceSend(&e0.CreatePipeline.ForceSendFields, "Channel", true)
-					}
-				} else {
-					e0.CreatePipeline.Channel = ""
-					forceSend(&e0.CreatePipeline.ForceSendFields, "Channel", false)
-				}
-			}
-		}
-	}
-
-	// set resources.cluster_policies.*.name: setPrefixedName
-	for k0 := range r.Resources.ClusterPolicies {
-		if e0 := r.Resources.ClusterPolicies[k0]; e0 != nil {
-			e0.CreatePolicy.Name = setPrefixedName(e0.CreatePolicy.Name, r.Presets.NamePrefix)
-		}
-	}
-
-	// set resources.sql_warehouses.*.name: setPrefixedName
-	for k0 := range r.Resources.SqlWarehouses {
-		if e0 := r.Resources.SqlWarehouses[k0]; e0 != nil {
-			e0.CreateWarehouseRequest.Name = setPrefixedName(e0.CreateWarehouseRequest.Name, r.Presets.NamePrefix)
-			// set resources.sql_warehouses.*.tags: setWarehouseTags
-			if v, ok := setWarehouseTags(deref(e0.CreateWarehouseRequest.Tags), e0.CreateWarehouseRequest.Tags != nil, letPresetTags, b.Tagging); ok {
-				e0.CreateWarehouseRequest.Tags = new(v)
-			} else {
-				e0.CreateWarehouseRequest.Tags = nil
-			}
-			// default resources.sql_warehouses.*.auto_stop_mins: defaultAutoStopMins
-			if e0.CreateWarehouseRequest.AutoStopMins == 0 {
-				if v, ok := defaultAutoStopMins(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "auto_stop_mins"))); ok {
-					e0.CreateWarehouseRequest.AutoStopMins = v
-					if v == 0 {
-						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "AutoStopMins", true)
-					}
-				} else {
-					e0.CreateWarehouseRequest.AutoStopMins = 0
-					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "AutoStopMins", false)
-				}
-			}
-			// default resources.sql_warehouses.*.enable_photon: defaultEnablePhoton
-			if !e0.CreateWarehouseRequest.EnablePhoton {
-				if v, ok := defaultEnablePhoton(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "enable_photon"))); ok {
-					e0.CreateWarehouseRequest.EnablePhoton = v
-					if v == false {
-						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "EnablePhoton", true)
-					}
-				} else {
-					e0.CreateWarehouseRequest.EnablePhoton = false
-					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "EnablePhoton", false)
-				}
-			}
-			// default resources.sql_warehouses.*.max_num_clusters: defaultMaxNumClusters
-			if e0.CreateWarehouseRequest.MaxNumClusters == 0 {
-				if v, ok := defaultMaxNumClusters(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "max_num_clusters"))); ok {
-					e0.CreateWarehouseRequest.MaxNumClusters = v
-					if v == 0 {
-						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters", true)
-					}
-				} else {
-					e0.CreateWarehouseRequest.MaxNumClusters = 0
-					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters", false)
-				}
-			}
-			// default resources.sql_warehouses.*.spot_instance_policy: defaultSpotInstancePolicy
-			if e0.CreateWarehouseRequest.SpotInstancePolicy == "" {
-				if v, ok := defaultSpotInstancePolicy(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "spot_instance_policy"))); ok {
-					e0.CreateWarehouseRequest.SpotInstancePolicy = v
-					if v == "" {
-						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy", true)
-					}
-				} else {
-					e0.CreateWarehouseRequest.SpotInstancePolicy = ""
-					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy", false)
-				}
-			}
-		}
-	}
-
-	// set resources.models.*.name: setPrefixedName
-	for k0 := range r.Resources.Models {
-		if e0 := r.Resources.Models[k0]; e0 != nil {
-			e0.CreateModelRequest.Name = setPrefixedName(e0.CreateModelRequest.Name, r.Presets.NamePrefix)
-			// set resources.models.*.tags: setModelTags
-			e0.CreateModelRequest.Tags = setModelTags(e0.CreateModelRequest.Tags, letPresetTags)
-		}
-	}
-
-	// set resources.instance_pools.*.instance_pool_name: setPrefixedName
-	for k0 := range r.Resources.InstancePools {
-		if e0 := r.Resources.InstancePools[k0]; e0 != nil {
-			e0.CreateInstancePool.InstancePoolName = setPrefixedName(e0.CreateInstancePool.InstancePoolName, r.Presets.NamePrefix)
-			// set resources.instance_pools.*.custom_tags: setCustomTags
-			e0.CreateInstancePool.CustomTags = setCustomTags(e0.CreateInstancePool.CustomTags, letPresetTags, b.Tagging)
-		}
-	}
-
-	// set resources.alerts.*.display_name: setPrefixedName
-	for k0 := range r.Resources.Alerts {
-		if e0 := r.Resources.Alerts[k0]; e0 != nil {
-			e0.AlertV2.DisplayName = setPrefixedName(e0.AlertV2.DisplayName, r.Presets.NamePrefix)
-			// rewrite resources.alerts.*.schedule: rewriteAlertSchedule
-			e0.AlertV2.Schedule = rewriteAlertSchedule(e0.AlertV2.Schedule, r.Presets.TriggerPauseStatus)
-			// default resources.alerts.*.run_as: defaultAlertRunAs
-			{
-				var argLegacy *bool
-				if r.Experimental != nil {
-					argLegacy = r.Experimental.UseLegacyRunAs
-				}
-				if e0.AlertV2.RunAs == nil {
-					if v, ok := defaultAlertRunAs(r.RunAs, deref(argLegacy)); ok {
-						e0.AlertV2.RunAs = v
-					}
-				}
-			}
-			// default resources.alerts.*.parent_path: defaultParentPath
-			if e0.AlertV2.ParentPath == "" {
-				if v, ok := defaultParentPath(r.Workspace.ResourcePath, isWritten(r, structpath.NewPath(nil, "resources", "alerts", k0, "parent_path"))); ok {
-					e0.AlertV2.ParentPath = v
-					if v == "" {
-						forceSend(&e0.AlertV2.ForceSendFields, "ParentPath", true)
-					}
-				} else {
-					e0.AlertV2.ParentPath = ""
-					forceSend(&e0.AlertV2.ForceSendFields, "ParentPath", false)
-				}
-			}
-		}
-	}
-
-	// set resources.genie_agents.*.display_name: setPrefixedName
-	for k0 := range r.Resources.GenieAgents {
-		if e0 := r.Resources.GenieAgents[k0]; e0 != nil {
-			e0.GenieAgentConfig.GenieAgent.DisplayName = setPrefixedName(e0.GenieAgentConfig.GenieAgent.DisplayName, r.Presets.NamePrefix)
-			// default resources.genie_agents.*.parent_path: defaultParentPath
-			if e0.GenieAgentConfig.GenieAgent.ParentPath == "" {
-				if v, ok := defaultParentPath(r.Workspace.ResourcePath, isWritten(r, structpath.NewPath(nil, "resources", "genie_agents", k0, "parent_path"))); ok {
-					e0.GenieAgentConfig.GenieAgent.ParentPath = v
-					if v == "" {
-						forceSend(&e0.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath", true)
-					}
-				} else {
-					e0.GenieAgentConfig.GenieAgent.ParentPath = ""
-					forceSend(&e0.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath", false)
-				}
-			}
-		}
-	}
-
-	// set resources.zero_ops_agents.*.display_name: setPrefixedName
-	for k0 := range r.Resources.ZeroOpsAgents {
-		if e0 := r.Resources.ZeroOpsAgents[k0]; e0 != nil {
-			e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = setPrefixedName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, r.Presets.NamePrefix)
-			// default resources.zero_ops_agents.*.pause_status: defaultZeroOpsPauseStatus
-			if e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus == "" {
-				e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus = defaultZeroOpsPauseStatus(r.Presets.TriggerPauseStatus)
-			}
-			// default resources.zero_ops_agents.*.run_as: defaultZeroOpsAgentRunAs
-			if e0.ZeroOpsAgentConfig.ZeroOpsAgent.RunAs == nil {
-				if v, ok := defaultZeroOpsAgentRunAs(r.RunAs); ok {
-					e0.ZeroOpsAgentConfig.ZeroOpsAgent.RunAs = v
-				}
-			}
-		}
-	}
-
-	// set resources.dashboards.*.display_name: setPrefixedName
-	for k0 := range r.Resources.Dashboards {
-		if e0 := r.Resources.Dashboards[k0]; e0 != nil {
-			e0.DashboardConfig.DisplayName = setPrefixedName(e0.DashboardConfig.DisplayName, r.Presets.NamePrefix)
-			// set resources.dashboards.*.parent_path: setParentPath
-			if v, ok := setParentPath(e0.DashboardConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "dashboards", k0, "parent_path")), r.Workspace.ResourcePath); ok {
-				e0.DashboardConfig.ParentPath = v
-				if v == "" {
-					forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", true)
-				}
-			} else {
-				e0.DashboardConfig.ParentPath = ""
-				forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", false)
-			}
-			// default resources.dashboards.*.embed_credentials: defaultDashboardEmbedCredentials
-			if !e0.DashboardConfig.EmbedCredentials {
-				if v, ok := defaultDashboardEmbedCredentials(); ok {
-					e0.DashboardConfig.EmbedCredentials = v
-					if v == false {
-						forceSend(&e0.DashboardConfig.ForceSendFields, "EmbedCredentials", true)
-					}
-				} else {
-					e0.DashboardConfig.EmbedCredentials = false
-					forceSend(&e0.DashboardConfig.ForceSendFields, "EmbedCredentials", false)
-				}
-			}
-		}
-	}
-
-	// set resources.genie_spaces.*.title: setPrefixedName
-	for k0 := range r.Resources.GenieSpaces {
-		if e0 := r.Resources.GenieSpaces[k0]; e0 != nil {
-			e0.GenieSpaceConfig.Title = setPrefixedName(e0.GenieSpaceConfig.Title, r.Presets.NamePrefix)
-			// set resources.genie_spaces.*.parent_path: setParentPath
-			if v, ok := setParentPath(e0.GenieSpaceConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "parent_path")), r.Workspace.ResourcePath); ok {
-				e0.GenieSpaceConfig.ParentPath = v
-				if v == "" {
-					forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", true)
-				}
-			} else {
-				e0.GenieSpaceConfig.ParentPath = ""
-				forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
-			}
-		}
-	}
-
-	// set resources.jobs.*.name: setJobName
+	// set resources.jobs.*.permissions: setJobPermissions
 	for k0 := range r.Resources.Jobs {
 		if e0 := r.Resources.Jobs[k0]; e0 != nil {
+			e0.Permissions = setJobPermissions(e0.Permissions, r.Permissions)
+			// set resources.jobs.*.name: setJobName
 			e0.JobSettings.Name = setJobName(e0.JobSettings.Name, r.Presets.NamePrefix, isWritten(r, structpath.NewPath(nil, "resources", "jobs", k0, "name")))
 			// set resources.jobs.*.tags: setTags
 			e0.JobSettings.Tags = setTags(e0.JobSettings.Tags, letPresetTags)
@@ -1631,19 +1366,353 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		}
 	}
 
-	// set resources.experiments.*.name: setPrefixedExperimentName
+	// set resources.pipelines.*.permissions: setPipelinePermissions
+	for k0 := range r.Resources.Pipelines {
+		if e0 := r.Resources.Pipelines[k0]; e0 != nil {
+			{
+				var argLegacy *bool
+				if r.Experimental != nil {
+					argLegacy = r.Experimental.UseLegacyRunAs
+				}
+				var argUserName string
+				if r.Workspace.CurrentUser != nil && r.Workspace.CurrentUser.User != nil {
+					argUserName = r.Workspace.CurrentUser.User.UserName
+				}
+				if v, sources := setPipelinePermissions(e0.Permissions, deref(argLegacy), r.RunAs, argUserName, r.Permissions); sources != nil {
+					e0.Permissions = v
+					r.UpdateSequence(structpath.NewPath(nil, "resources", "pipelines", k0, "permissions"), sources)
+				}
+			}
+			// set resources.pipelines.*.name: setPrefixedName
+			e0.CreatePipeline.Name = setPrefixedName(e0.CreatePipeline.Name, r.Presets.NamePrefix)
+			// set resources.pipelines.*.tags: setTags
+			e0.CreatePipeline.Tags = setTags(e0.CreatePipeline.Tags, letPresetTags)
+			// rewrite resources.pipelines.*.continuous: rewritePausedPipelineContinuous
+			if e0.CreatePipeline.Continuous {
+				e0.CreatePipeline.Continuous = rewritePausedPipelineContinuous(e0.CreatePipeline.Continuous, r.Presets.TriggerPauseStatus)
+			}
+			// set resources.pipelines.*.development: setPipelineDevelopment
+			e0.CreatePipeline.Development = setPipelineDevelopment(e0.CreatePipeline.Development, deref(r.Presets.PipelinesDevelopment))
+			// default resources.pipelines.*.run_as: defaultPipelineRunAs
+			{
+				var argLegacy *bool
+				if r.Experimental != nil {
+					argLegacy = r.Experimental.UseLegacyRunAs
+				}
+				if e0.CreatePipeline.RunAs == nil {
+					if v, ok := defaultPipelineRunAs(r.RunAs, deref(argLegacy)); ok {
+						e0.CreatePipeline.RunAs = v
+					}
+				}
+			}
+			// default resources.pipelines.*.edition: defaultPipelineEdition
+			if e0.CreatePipeline.Edition == "" {
+				if v, ok := defaultPipelineEdition(isWritten(r, structpath.NewPath(nil, "resources", "pipelines", k0, "edition"))); ok {
+					e0.CreatePipeline.Edition = v
+					if v == "" {
+						forceSend(&e0.CreatePipeline.ForceSendFields, "Edition", true)
+					}
+				} else {
+					e0.CreatePipeline.Edition = ""
+					forceSend(&e0.CreatePipeline.ForceSendFields, "Edition", false)
+				}
+			}
+			// default resources.pipelines.*.channel: defaultPipelineChannel
+			if e0.CreatePipeline.Channel == "" {
+				if v, ok := defaultPipelineChannel(isWritten(r, structpath.NewPath(nil, "resources", "pipelines", k0, "channel"))); ok {
+					e0.CreatePipeline.Channel = v
+					if v == "" {
+						forceSend(&e0.CreatePipeline.ForceSendFields, "Channel", true)
+					}
+				} else {
+					e0.CreatePipeline.Channel = ""
+					forceSend(&e0.CreatePipeline.ForceSendFields, "Channel", false)
+				}
+			}
+		}
+	}
+
+	// set resources.experiments.*.permissions: setExperimentPermissions
 	for k0 := range r.Resources.Experiments {
 		if e0 := r.Resources.Experiments[k0]; e0 != nil {
+			e0.Permissions = setExperimentPermissions(e0.Permissions, r.Permissions)
+			// set resources.experiments.*.name: setPrefixedExperimentName
 			e0.CreateExperiment.Name = setPrefixedExperimentName(e0.CreateExperiment.Name, r.Presets.NamePrefix)
 			// set resources.experiments.*.tags: setExperimentTags
 			e0.CreateExperiment.Tags = setExperimentTags(e0.CreateExperiment.Tags, letPresetTags)
 		}
 	}
 
-	// set resources.model_serving_endpoints.*.name: setNormalizedPrefixName
+	// set resources.models.*.permissions: setModelPermissions
+	for k0 := range r.Resources.Models {
+		if e0 := r.Resources.Models[k0]; e0 != nil {
+			e0.Permissions = setModelPermissions(e0.Permissions, r.Permissions)
+			// set resources.models.*.name: setPrefixedName
+			e0.CreateModelRequest.Name = setPrefixedName(e0.CreateModelRequest.Name, r.Presets.NamePrefix)
+			// set resources.models.*.tags: setModelTags
+			e0.CreateModelRequest.Tags = setModelTags(e0.CreateModelRequest.Tags, letPresetTags)
+		}
+	}
+
+	// set resources.model_serving_endpoints.*.permissions: setModelServingEndpointPermissions
 	for k0 := range r.Resources.ModelServingEndpoints {
 		if e0 := r.Resources.ModelServingEndpoints[k0]; e0 != nil {
+			e0.Permissions = setModelServingEndpointPermissions(e0.Permissions, r.Permissions)
+			// set resources.model_serving_endpoints.*.name: setNormalizedPrefixName
 			e0.CreateServingEndpoint.Name = setNormalizedPrefixName(e0.CreateServingEndpoint.Name, r.Presets.NamePrefix)
+		}
+	}
+
+	// set resources.dashboards.*.permissions: setDashboardPermissions
+	for k0 := range r.Resources.Dashboards {
+		if e0 := r.Resources.Dashboards[k0]; e0 != nil {
+			e0.Permissions = setDashboardPermissions(e0.Permissions, r.Permissions)
+			// set resources.dashboards.*.display_name: setPrefixedName
+			e0.DashboardConfig.DisplayName = setPrefixedName(e0.DashboardConfig.DisplayName, r.Presets.NamePrefix)
+			// set resources.dashboards.*.parent_path: setParentPath
+			if v, ok := setParentPath(e0.DashboardConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "dashboards", k0, "parent_path")), r.Workspace.ResourcePath); ok {
+				e0.DashboardConfig.ParentPath = v
+				if v == "" {
+					forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", true)
+				}
+			} else {
+				e0.DashboardConfig.ParentPath = ""
+				forceSend(&e0.DashboardConfig.ForceSendFields, "ParentPath", false)
+			}
+			// default resources.dashboards.*.embed_credentials: defaultDashboardEmbedCredentials
+			if !e0.DashboardConfig.EmbedCredentials {
+				if v, ok := defaultDashboardEmbedCredentials(); ok {
+					e0.DashboardConfig.EmbedCredentials = v
+					if v == false {
+						forceSend(&e0.DashboardConfig.ForceSendFields, "EmbedCredentials", true)
+					}
+				} else {
+					e0.DashboardConfig.EmbedCredentials = false
+					forceSend(&e0.DashboardConfig.ForceSendFields, "EmbedCredentials", false)
+				}
+			}
+		}
+	}
+
+	// set resources.genie_spaces.*.permissions: setGenieSpacePermissions
+	for k0 := range r.Resources.GenieSpaces {
+		if e0 := r.Resources.GenieSpaces[k0]; e0 != nil {
+			e0.Permissions = setGenieSpacePermissions(e0.Permissions, r.Permissions)
+			// set resources.genie_spaces.*.title: setPrefixedName
+			e0.GenieSpaceConfig.Title = setPrefixedName(e0.GenieSpaceConfig.Title, r.Presets.NamePrefix)
+			// set resources.genie_spaces.*.parent_path: setParentPath
+			if v, ok := setParentPath(e0.GenieSpaceConfig.ParentPath, isWritten(r, structpath.NewPath(nil, "resources", "genie_spaces", k0, "parent_path")), r.Workspace.ResourcePath); ok {
+				e0.GenieSpaceConfig.ParentPath = v
+				if v == "" {
+					forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", true)
+				}
+			} else {
+				e0.GenieSpaceConfig.ParentPath = ""
+				forceSend(&e0.GenieSpaceConfig.ForceSendFields, "ParentPath", false)
+			}
+		}
+	}
+
+	// set resources.genie_agents.*.permissions: setGenieAgentPermissions
+	for k0 := range r.Resources.GenieAgents {
+		if e0 := r.Resources.GenieAgents[k0]; e0 != nil {
+			e0.Permissions = setGenieAgentPermissions(e0.Permissions, r.Permissions)
+			// set resources.genie_agents.*.display_name: setPrefixedName
+			e0.GenieAgentConfig.GenieAgent.DisplayName = setPrefixedName(e0.GenieAgentConfig.GenieAgent.DisplayName, r.Presets.NamePrefix)
+			// default resources.genie_agents.*.parent_path: defaultParentPath
+			if e0.GenieAgentConfig.GenieAgent.ParentPath == "" {
+				if v, ok := defaultParentPath(r.Workspace.ResourcePath, isWritten(r, structpath.NewPath(nil, "resources", "genie_agents", k0, "parent_path"))); ok {
+					e0.GenieAgentConfig.GenieAgent.ParentPath = v
+					if v == "" {
+						forceSend(&e0.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath", true)
+					}
+				} else {
+					e0.GenieAgentConfig.GenieAgent.ParentPath = ""
+					forceSend(&e0.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath", false)
+				}
+			}
+		}
+	}
+
+	// set resources.zero_ops_agents.*.permissions: setZeroOpsAgentPermissions
+	for k0 := range r.Resources.ZeroOpsAgents {
+		if e0 := r.Resources.ZeroOpsAgents[k0]; e0 != nil {
+			e0.Permissions = setZeroOpsAgentPermissions(e0.Permissions, r.Permissions)
+			// set resources.zero_ops_agents.*.display_name: setPrefixedName
+			e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName = setPrefixedName(e0.ZeroOpsAgentConfig.ZeroOpsAgent.DisplayName, r.Presets.NamePrefix)
+			// default resources.zero_ops_agents.*.pause_status: defaultZeroOpsPauseStatus
+			if e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus == "" {
+				e0.ZeroOpsAgentConfig.ZeroOpsAgent.PauseStatus = defaultZeroOpsPauseStatus(r.Presets.TriggerPauseStatus)
+			}
+			// default resources.zero_ops_agents.*.run_as: defaultZeroOpsAgentRunAs
+			if e0.ZeroOpsAgentConfig.ZeroOpsAgent.RunAs == nil {
+				if v, ok := defaultZeroOpsAgentRunAs(r.RunAs); ok {
+					e0.ZeroOpsAgentConfig.ZeroOpsAgent.RunAs = v
+				}
+			}
+		}
+	}
+
+	// set resources.apps.*.permissions: setAppPermissions
+	for k0 := range r.Resources.Apps {
+		if e0 := r.Resources.Apps[k0]; e0 != nil {
+			e0.Permissions = setAppPermissions(e0.Permissions, r.Permissions)
+			// default resources.apps.*.description: defaultAppDescription
+			if e0.App.Description == "" {
+				if v, ok := defaultAppDescription(); ok {
+					e0.App.Description = v
+					if v == "" {
+						forceSend(&e0.App.ForceSendFields, "Description", true)
+					}
+				} else {
+					e0.App.Description = ""
+					forceSend(&e0.App.ForceSendFields, "Description", false)
+				}
+			}
+		}
+	}
+
+	// set resources.secret_scopes.*.permissions: setSecretScopePermissions
+	for k0 := range r.Resources.SecretScopes {
+		if e0 := r.Resources.SecretScopes[k0]; e0 != nil {
+			e0.Permissions = setSecretScopePermissions(e0.Permissions, r.Permissions)
+		}
+	}
+
+	// set resources.alerts.*.permissions: setAlertPermissions
+	for k0 := range r.Resources.Alerts {
+		if e0 := r.Resources.Alerts[k0]; e0 != nil {
+			e0.Permissions = setAlertPermissions(e0.Permissions, r.Permissions)
+			// set resources.alerts.*.display_name: setPrefixedName
+			e0.AlertV2.DisplayName = setPrefixedName(e0.AlertV2.DisplayName, r.Presets.NamePrefix)
+			// rewrite resources.alerts.*.schedule: rewriteAlertSchedule
+			e0.AlertV2.Schedule = rewriteAlertSchedule(e0.AlertV2.Schedule, r.Presets.TriggerPauseStatus)
+			// default resources.alerts.*.run_as: defaultAlertRunAs
+			{
+				var argLegacy *bool
+				if r.Experimental != nil {
+					argLegacy = r.Experimental.UseLegacyRunAs
+				}
+				if e0.AlertV2.RunAs == nil {
+					if v, ok := defaultAlertRunAs(r.RunAs, deref(argLegacy)); ok {
+						e0.AlertV2.RunAs = v
+					}
+				}
+			}
+			// default resources.alerts.*.parent_path: defaultParentPath
+			if e0.AlertV2.ParentPath == "" {
+				if v, ok := defaultParentPath(r.Workspace.ResourcePath, isWritten(r, structpath.NewPath(nil, "resources", "alerts", k0, "parent_path"))); ok {
+					e0.AlertV2.ParentPath = v
+					if v == "" {
+						forceSend(&e0.AlertV2.ForceSendFields, "ParentPath", true)
+					}
+				} else {
+					e0.AlertV2.ParentPath = ""
+					forceSend(&e0.AlertV2.ForceSendFields, "ParentPath", false)
+				}
+			}
+		}
+	}
+
+	// set resources.sql_warehouses.*.permissions: setSqlWarehousePermissions
+	for k0 := range r.Resources.SqlWarehouses {
+		if e0 := r.Resources.SqlWarehouses[k0]; e0 != nil {
+			e0.Permissions = setSqlWarehousePermissions(e0.Permissions, r.Permissions)
+			// set resources.sql_warehouses.*.name: setPrefixedName
+			e0.CreateWarehouseRequest.Name = setPrefixedName(e0.CreateWarehouseRequest.Name, r.Presets.NamePrefix)
+			// set resources.sql_warehouses.*.tags: setWarehouseTags
+			if v, ok := setWarehouseTags(deref(e0.CreateWarehouseRequest.Tags), e0.CreateWarehouseRequest.Tags != nil, letPresetTags, b.Tagging); ok {
+				e0.CreateWarehouseRequest.Tags = new(v)
+			} else {
+				e0.CreateWarehouseRequest.Tags = nil
+			}
+			// default resources.sql_warehouses.*.auto_stop_mins: defaultAutoStopMins
+			if e0.CreateWarehouseRequest.AutoStopMins == 0 {
+				if v, ok := defaultAutoStopMins(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "auto_stop_mins"))); ok {
+					e0.CreateWarehouseRequest.AutoStopMins = v
+					if v == 0 {
+						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "AutoStopMins", true)
+					}
+				} else {
+					e0.CreateWarehouseRequest.AutoStopMins = 0
+					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "AutoStopMins", false)
+				}
+			}
+			// default resources.sql_warehouses.*.enable_photon: defaultEnablePhoton
+			if !e0.CreateWarehouseRequest.EnablePhoton {
+				if v, ok := defaultEnablePhoton(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "enable_photon"))); ok {
+					e0.CreateWarehouseRequest.EnablePhoton = v
+					if v == false {
+						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "EnablePhoton", true)
+					}
+				} else {
+					e0.CreateWarehouseRequest.EnablePhoton = false
+					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "EnablePhoton", false)
+				}
+			}
+			// default resources.sql_warehouses.*.max_num_clusters: defaultMaxNumClusters
+			if e0.CreateWarehouseRequest.MaxNumClusters == 0 {
+				if v, ok := defaultMaxNumClusters(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "max_num_clusters"))); ok {
+					e0.CreateWarehouseRequest.MaxNumClusters = v
+					if v == 0 {
+						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters", true)
+					}
+				} else {
+					e0.CreateWarehouseRequest.MaxNumClusters = 0
+					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters", false)
+				}
+			}
+			// default resources.sql_warehouses.*.spot_instance_policy: defaultSpotInstancePolicy
+			if e0.CreateWarehouseRequest.SpotInstancePolicy == "" {
+				if v, ok := defaultSpotInstancePolicy(isWritten(r, structpath.NewPath(nil, "resources", "sql_warehouses", k0, "spot_instance_policy"))); ok {
+					e0.CreateWarehouseRequest.SpotInstancePolicy = v
+					if v == "" {
+						forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy", true)
+					}
+				} else {
+					e0.CreateWarehouseRequest.SpotInstancePolicy = ""
+					forceSend(&e0.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy", false)
+				}
+			}
+		}
+	}
+
+	// set resources.database_instances.*.permissions: setDatabaseInstancePermissions
+	for k0 := range r.Resources.DatabaseInstances {
+		if e0 := r.Resources.DatabaseInstances[k0]; e0 != nil {
+			e0.Permissions = setDatabaseInstancePermissions(e0.Permissions, r.Permissions)
+		}
+	}
+
+	// set resources.postgres_projects.*.permissions: setPostgresProjectPermissions
+	for k0 := range r.Resources.PostgresProjects {
+		if e0 := r.Resources.PostgresProjects[k0]; e0 != nil {
+			e0.Permissions = setPostgresProjectPermissions(e0.Permissions, r.Permissions)
+		}
+	}
+
+	// set resources.vector_search_endpoints.*.permissions: setVectorSearchEndpointPermissions
+	for k0 := range r.Resources.VectorSearchEndpoints {
+		if e0 := r.Resources.VectorSearchEndpoints[k0]; e0 != nil {
+			e0.Permissions = setVectorSearchEndpointPermissions(e0.Permissions, r.Permissions)
+		}
+	}
+
+	// set resources.instance_pools.*.permissions: setInstancePoolPermissions
+	for k0 := range r.Resources.InstancePools {
+		if e0 := r.Resources.InstancePools[k0]; e0 != nil {
+			e0.Permissions = setInstancePoolPermissions(e0.Permissions, r.Permissions)
+			// set resources.instance_pools.*.instance_pool_name: setPrefixedName
+			e0.CreateInstancePool.InstancePoolName = setPrefixedName(e0.CreateInstancePool.InstancePoolName, r.Presets.NamePrefix)
+			// set resources.instance_pools.*.custom_tags: setCustomTags
+			e0.CreateInstancePool.CustomTags = setCustomTags(e0.CreateInstancePool.CustomTags, letPresetTags, b.Tagging)
+		}
+	}
+
+	// set resources.cluster_policies.*.name: setPrefixedName
+	for k0 := range r.Resources.ClusterPolicies {
+		if e0 := r.Resources.ClusterPolicies[k0]; e0 != nil {
+			e0.CreatePolicy.Name = setPrefixedName(e0.CreatePolicy.Name, r.Presets.NamePrefix)
 		}
 	}
 
@@ -1703,6 +1772,8 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	for k0 := range r.Resources.Clusters {
 		if e0 := r.Resources.Clusters[k0]; e0 != nil {
 			rewriteInstancePool(&e0.ClusterSpec)
+			// set resources.clusters.*.permissions: setClusterPermissions
+			e0.Permissions = setClusterPermissions(e0.Permissions, r.Permissions)
 			// set resources.clusters.*.cluster_name: setPrefixedName
 			e0.ClusterSpec.ClusterName = setPrefixedName(e0.ClusterSpec.ClusterName, r.Presets.NamePrefix)
 			// set resources.clusters.*.custom_tags: setCustomTags
@@ -1760,23 +1831,6 @@ func InitializeResources(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 				} else {
 					e0.CreateVolumeRequestContent.VolumeType = ""
 					forceSend(&e0.CreateVolumeRequestContent.ForceSendFields, "VolumeType", false)
-				}
-			}
-		}
-	}
-
-	// default resources.apps.*.description: defaultAppDescription
-	for k0 := range r.Resources.Apps {
-		if e0 := r.Resources.Apps[k0]; e0 != nil {
-			if e0.App.Description == "" {
-				if v, ok := defaultAppDescription(); ok {
-					e0.App.Description = v
-					if v == "" {
-						forceSend(&e0.App.ForceSendFields, "Description", true)
-					}
-				} else {
-					e0.App.Description = ""
-					forceSend(&e0.App.ForceSendFields, "Description", false)
 				}
 			}
 		}

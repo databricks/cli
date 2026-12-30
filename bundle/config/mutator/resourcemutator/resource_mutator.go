@@ -21,8 +21,8 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 	bundle.ApplySeqContext(
 		ctx,
 		b,
-		// The rules that apply the settings of the bundle, such as the presets and the defaults of
-		// the resources, to the resources of this selection.
+		// The rules that apply the settings of the bundle, such as the presets and the top-level
+		// permissions, to the resources of this selection, and set their defaults.
 		bundle.RulesStep("rules.InitializeResources", rules.InitializeResources),
 	)
 
@@ -30,16 +30,11 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
+	// Reads (typed): b.Config.Permissions (validates permission levels)
+	// Reads (typed): b.Config.Workspace.CurrentUser.UserName (gets current user name)
+	// Updates (dynamic): resources.*.*.permissions
 	bundle.ApplySeqContext(ctx, b,
-
-		// Reads (typed): b.Config.Permissions (validates permission levels)
-		// Reads (dynamic): resources.{jobs,pipelines,experiments,models,model_serving_endpoints,dashboards,apps,vector_search_endpoints,...}.*.permissions (reads existing permissions)
-		// Updates (dynamic): resources.{jobs,pipelines,experiments,models,model_serving_endpoints,dashboards,apps,vector_search_endpoints,...}.*.permissions (adds permissions from bundle-level configuration)
-		// Applies bundle-level permissions to all supported resources
-		ApplyBundlePermissions(),
-
-		// Reads (typed): b.Config.Workspace.CurrentUser.UserName (gets current user name)
-		// Updates (dynamic): resources.*.*.permissions
+		ValidatePermissionLevels(),
 		FixPermissions(),
 	)
 }
@@ -129,9 +124,9 @@ func NormalizeResources(
 		// Permissions added to an existing resource by a Python mutator must still get the
 		// deploying user as IS_OWNER, otherwise the Permissions API rejects the PUT with
 		// "must have exactly one owner" (#5682). FixPermissions is idempotent, so re-running
-		// it on resources that already have an owner is a no-op. ApplyBundlePermissions is
-		// intentionally not re-run here: it is not idempotent (it appends bundle-level
-		// permissions) and already ran for these resources in ProcessStaticResources.
+		// it on resources that already have an owner is a no-op. The top-level permissions are
+		// not re-applied here: the rules of InitializeResources add them once, when a resource is
+		// added, and they are not idempotent.
 		bundle.ApplyContext(ctx, b, FixPermissions())
 	})
 }

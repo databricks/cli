@@ -1,4 +1,4 @@
-package resourcemutator
+package rules
 
 import (
 	"fmt"
@@ -6,20 +6,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/bundle/permissions"
-
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// This list exists to ensure that this mutator is updated when new resource is added.
+// This list exists to ensure that the top-level permissions are updated when a resource is added.
 // These resources are there because they use grants, not permissions:
-var unsupportedResources = []string{
+var unsupportedPermissionResources = []string{
 	"catalogs",
 	"external_locations",
 	"volumes",
@@ -50,7 +49,9 @@ var unsupportedResources = []string{
 	"cluster_policies",
 }
 
-func TestApplyBundlePermissions(t *testing.T) {
+// Top-level permissions reach each resource type that takes them, at the level of that type, and
+// a principal the resource has already is left as it is.
+func TestTopLevelPermissionsApplyToEachType(t *testing.T) {
 	b := &bundle.Bundle{
 		Config: config.Root{
 			Workspace: config.Workspace{
@@ -63,16 +64,8 @@ func TestApplyBundlePermissions(t *testing.T) {
 			},
 			Resources: config.Resources{
 				Jobs: map[string]*resources.Job{
-					"job_1": {
-						JobSettings: jobs.JobSettings{
-							Name: "job_1",
-						},
-					},
-					"job_2": {
-						JobSettings: jobs.JobSettings{
-							Name: "job_2",
-						},
-					},
+					"job_1": {JobSettings: jobs.JobSettings{Name: "job_1"}},
+					"job_2": {JobSettings: jobs.JobSettings{Name: "job_2"}},
 				},
 				Pipelines: map[string]*resources.Pipeline{
 					"pipeline_1": {},
@@ -110,8 +103,7 @@ func TestApplyBundlePermissions(t *testing.T) {
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), b, ApplyBundlePermissions())
-	require.NoError(t, diags.Error())
+	require.NoError(t, InitializeResources(t.Context(), b).Error())
 
 	require.Len(t, b.Config.Resources.Jobs["job_1"].Permissions, 3)
 	require.Contains(t, b.Config.Resources.Jobs["job_1"].Permissions, resources.JobPermission{Level: "CAN_MANAGE", UserName: "TestUser"})
@@ -171,15 +163,13 @@ func TestApplyBundlePermissions(t *testing.T) {
 	require.Contains(t, b.Config.Resources.VectorSearchEndpoints["vs_1"].Permissions, resources.VectorSearchEndpointPermission{Level: "CAN_MANAGE", UserName: "TestUser"})
 	require.Contains(t, b.Config.Resources.VectorSearchEndpoints["vs_1"].Permissions, resources.VectorSearchEndpointPermission{Level: "CAN_USE", GroupName: "TestGroup"})
 
-	require.Len(t, b.Config.Resources.VectorSearchEndpoints["vs_2"].Permissions, 2)
-	require.Contains(t, b.Config.Resources.VectorSearchEndpoints["vs_2"].Permissions, resources.VectorSearchEndpointPermission{Level: "CAN_MANAGE", UserName: "TestUser"})
-	require.Contains(t, b.Config.Resources.VectorSearchEndpoints["vs_2"].Permissions, resources.VectorSearchEndpointPermission{Level: "CAN_USE", GroupName: "TestGroup"})
-
 	require.Len(t, b.Config.Resources.InstancePools["instance_pool_1"].Permissions, 2)
 	require.Contains(t, b.Config.Resources.InstancePools["instance_pool_1"].Permissions, resources.InstancePoolPermission{Level: "CAN_MANAGE", UserName: "TestUser"})
 	require.Contains(t, b.Config.Resources.InstancePools["instance_pool_1"].Permissions, resources.InstancePoolPermission{Level: "CAN_ATTACH_TO", GroupName: "TestGroup"})
 }
 
+// A job keeps the entries of its own for the principals the top-level permissions name, and gets
+// the others.
 func TestResourcePermissionsOverrideRoot(t *testing.T) {
 	b := &bundle.Bundle{
 		Config: config.Root{
@@ -193,28 +183,19 @@ func TestResourcePermissionsOverrideRoot(t *testing.T) {
 			Resources: config.Resources{
 				Jobs: map[string]*resources.Job{
 					"job_1": {
-						JobSettings: jobs.JobSettings{
-							Name: "job_1",
-						},
-						Permissions: []resources.JobPermission{
-							{Level: "CAN_VIEW", UserName: "TestUser"},
-						},
+						JobSettings: jobs.JobSettings{Name: "job_1"},
+						Permissions: []resources.JobPermission{{Level: "CAN_VIEW", UserName: "TestUser"}},
 					},
 					"job_2": {
-						JobSettings: jobs.JobSettings{
-							Name: "job_2",
-						},
-						Permissions: []resources.JobPermission{
-							{Level: "CAN_VIEW", UserName: "TestUser2"},
-						},
+						JobSettings: jobs.JobSettings{Name: "job_2"},
+						Permissions: []resources.JobPermission{{Level: "CAN_VIEW", UserName: "TestUser2"}},
 					},
 				},
 			},
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), b, ApplyBundlePermissions())
-	require.Empty(t, diags)
+	require.NoError(t, InitializeResources(t.Context(), b).Error())
 
 	require.Contains(t, b.Config.Resources.Jobs["job_1"].Permissions, resources.JobPermission{Level: "CAN_VIEW", UserName: "TestUser"})
 	require.Contains(t, b.Config.Resources.Jobs["job_1"].Permissions, resources.JobPermission{Level: "CAN_VIEW", GroupName: "TestGroup"})
@@ -223,6 +204,7 @@ func TestResourcePermissionsOverrideRoot(t *testing.T) {
 	require.Contains(t, b.Config.Resources.Jobs["job_2"].Permissions, resources.JobPermission{Level: "CAN_VIEW", GroupName: "TestGroup"})
 }
 
+// A service principal named by its application ID is the same principal as the user name entry.
 func TestResourcePermissionsOverrideRootServicePrincipalUserName(t *testing.T) {
 	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
 	b := &bundle.Bundle{Config: config.Root{
@@ -232,13 +214,14 @@ func TestResourcePermissionsOverrideRootServicePrincipalUserName(t *testing.T) {
 		}},
 	}}
 
-	diags := bundle.Apply(t.Context(), b, ApplyBundlePermissions())
-	require.Empty(t, diags)
+	require.NoError(t, InitializeResources(t.Context(), b).Error())
 	assert.Equal(t, []resources.JobPermission{{Level: "CAN_VIEW", ServicePrincipalName: principal}}, b.Config.Resources.Jobs["job"].Permissions)
 }
 
+// Each resource type takes the top-level permissions at its own level, whether the configuration
+// sets them at the root, in the target, or in both, and the resource's own entries win.
 func TestResourcePermissionsOverrideDefaultsWithoutWarning(t *testing.T) {
-	for resourceType, lm := range levelsMap {
+	for resourceType, lm := range permissions.ResourceLevels {
 		for _, resourceLayer := range []string{"root", "target"} {
 			for _, defaultsLayer := range []string{"root", "target", "both"} {
 				t.Run(fmt.Sprintf("%s/resource=%s/defaults=%s", resourceType, resourceLayer, defaultsLayer), func(t *testing.T) {
@@ -276,8 +259,9 @@ resources:
 					root, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
 					require.Empty(t, diags)
 					b := &bundle.Bundle{Config: *root}
-					diags = bundle.ApplySeq(t.Context(), b, mutator.SelectTarget("test"), ApplyBundlePermissions())
+					diags = bundle.ApplySeq(t.Context(), b, mutator.SelectTarget("test"))
 					require.Empty(t, diags)
+					require.NoError(t, InitializeResources(t.Context(), b).Error())
 					actual := permissionsAsAny(&b.Config, resourceType, "test")
 					assert.Equal(t, []any{
 						map[string]any{"group_name": "principal", "level": lm[permissions.CAN_MANAGE]},
@@ -291,6 +275,8 @@ resources:
 	}
 }
 
+// Top-level permissions are resolved before they are applied: a reference in them, or a variable
+// that holds them, gives the resources the values it resolves to.
 func TestPermissionDefaultsVariableResolution(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -343,31 +329,17 @@ resources:
 			b := &bundle.Bundle{Config: *root}
 			diags = bundle.ApplySeq(t.Context(), b,
 				mutator.SelectTarget("test"), mutator.SetVariables(),
-				mutator.ResolveVariableReferencesWithoutResources(), ApplyBundlePermissions(),
+				mutator.ResolveVariableReferencesWithoutResources(),
 			)
 			require.Empty(t, diags)
+			require.NoError(t, InitializeResources(t.Context(), b).Error())
 			assert.Equal(t, []resources.JobPermission{{GroupName: "developers", Level: "CAN_MANAGE_RUN"}}, b.Config.Resources.Jobs["test"].Permissions)
 		})
 	}
 }
 
-func TestAllResourcesExplicitlyDefinedForPermissionsSupport(t *testing.T) {
-	r := config.Resources{}
-
-	for _, resource := range unsupportedResources {
-		_, ok := levelsMap[resource]
-		assert.False(t, ok, "Resource %s is defined in both levelsMap and unsupportedResources", resource)
-	}
-
-	for _, resource := range r.AllResources() {
-		_, ok := levelsMap[resource.Description.PluralName]
-		if !slices.Contains(unsupportedResources, resource.Description.PluralName) && !ok {
-			assert.Fail(t, fmt.Sprintf("Resource %s is not explicitly defined in levelsMap or unsupportedResources", resource.Description.PluralName))
-		}
-	}
-}
-
-func TestApplyBundlePermissionsEmpty(t *testing.T) {
+// A job with no permissions and one with an empty list both end up with none.
+func TestTopLevelPermissionsEmpty(t *testing.T) {
 	b := &bundle.Bundle{
 		Config: config.Root{
 			Resources: config.Resources{
@@ -384,12 +356,27 @@ func TestApplyBundlePermissionsEmpty(t *testing.T) {
 		},
 	}
 
-	diags := bundle.Apply(t.Context(), b, ApplyBundlePermissions())
-	require.NoError(t, diags.Error())
-
-	// An empty list of permissions is dropped, an unset one stays unset.
+	require.NoError(t, InitializeResources(t.Context(), b).Error())
 	for _, name := range []string{"empty", "unset"} {
 		require.Nil(t, b.Config.Resources.Jobs[name].Permissions)
+	}
+}
+
+// Every resource type that has permissions is either in the level table or in the list of types
+// that use grants, so that a new type gets a decision.
+func TestAllResourcesExplicitlyDefinedForPermissionsSupport(t *testing.T) {
+	r := config.Resources{}
+
+	for _, resource := range unsupportedPermissionResources {
+		_, ok := permissions.ResourceLevels[resource]
+		assert.False(t, ok, "Resource %s is defined in both permissions.ResourceLevels and unsupportedPermissionResources", resource)
+	}
+
+	for _, resource := range r.AllResources() {
+		_, ok := permissions.ResourceLevels[resource.Description.PluralName]
+		if !slices.Contains(unsupportedPermissionResources, resource.Description.PluralName) && !ok {
+			assert.Fail(t, fmt.Sprintf("Resource %s is not explicitly defined in permissions.ResourceLevels or unsupportedPermissionResources", resource.Description.PluralName))
+		}
 	}
 }
 

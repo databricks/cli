@@ -189,8 +189,8 @@ func errorForPermissionsWithoutPrincipal(ctx context.Context, b *bundle.Bundle) 
 				if hasString(v, "user_name") || hasString(v, "group_name") || hasString(v, "service_principal_name") {
 					continue
 				}
-				// Entries that ApplyBundlePermissions copies from the top-level permissions have no
-				// location of their own; point at the resource.
+				// Entries that the rules copy from the top-level permissions have no location of their
+				// own; point at the resource.
 				locations := b.Config.GetLocationsOfExact(p)
 				if len(locations) == 0 {
 					locations = b.Config.GetLocationsOf(resourcePath)

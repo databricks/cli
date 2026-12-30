@@ -81,7 +81,7 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 func linkedByReference(root *config.Root, group, key string, v structvar.View) []string {
 	var linked []string
 	// The direct engine plans a permissions list even when it is empty. Only on a
-	// cluster policy does an empty list get this far: ApplyBundlePermissions drops it
+	// cluster policy does an empty list get this far: the top-level permissions rules drop it
 	// and FixPermissions fills it for every other group, but both skip cluster policies.
 	// SecretScopeFixups, which runs after this check, drops an empty list on a secret
 	// scope, so only a scope with permissions gets an ACL node.
