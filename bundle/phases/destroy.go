@@ -43,14 +43,16 @@ func remotePathExists(ctx context.Context, b *bundle.Bundle, workspacePath strin
 
 // deploymentExists reports whether root_path exists, and whether a deployment exists at all.
 // A deployment writes its state and lock under state_path, which can be outside root_path, and
-// then root_path may never have been created.
+// then root_path may never have been created. Such a deployment exists while its state lists
+// resources: a destroy leaves its emptied state there.
 func deploymentExists(ctx context.Context, b *bundle.Bundle) (rootExists, exists bool, err error) {
 	root := b.Config.Workspace.RootPath
 	rootExists, err = remotePathExists(ctx, b, root)
 	if err != nil || rootExists {
 		return rootExists, rootExists, err
 	}
-	if !statePathOutsideRoot(b) {
+	stateDB := &b.DeploymentBundle.StateDB
+	if !statePathOutsideRoot(b) || !stateDB.IsOpen() || len(stateDB.ExportState(ctx)) == 0 {
 		return false, false, nil
 	}
 	exists, err = remotePathExists(ctx, b, b.Config.Workspace.StatePath)
@@ -180,7 +182,7 @@ func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 }
 
-func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
+func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, rootExists bool) {
 	// Ensure the destroy summary is printed even on error, since partial deletions
 	// may have succeeded.
 	defer logDestroySummary(ctx, b, plan)
@@ -191,17 +193,21 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// Flush WAL to local state file before deleting remote files.
 	// Warn instead of hard-error: resources are already deleted, so proceed
 	// with file cleanup regardless of whether state flush succeeds.
-	if _, err := b.DeploymentBundle.StateDB.Finalize(ctx); err != nil {
-		diags := diag.WarningFromErr(err)
-		if len(diags) > 0 {
-			logdiag.LogDiag(ctx, diags[0])
-		}
-	}
-
 	// Deleting root_path below does not delete a state_path outside it. Upload the state
-	// without the deleted resources, so a later destroy or deploy does not act on them. A
-	// failed upload fails the destroy before the local state is removed, so a rerun pushes it.
-	if statePathOutsideRoot(b) {
+	// without the deleted resources there, so a later destroy or deploy does not act on them.
+	// A failure of either step fails the destroy before the local state is removed, so a
+	// rerun finishes it.
+	pushState := statePathOutsideRoot(b)
+	if _, err := b.DeploymentBundle.StateDB.Finalize(ctx); err != nil {
+		if pushState {
+			logdiag.LogError(ctx, err)
+		} else {
+			diags := diag.WarningFromErr(err)
+			if len(diags) > 0 {
+				logdiag.LogDiag(ctx, diags[0])
+			}
+		}
+	} else if pushState {
 		statemgmt.PushResourcesState(ctx, b)
 	}
 
@@ -233,7 +239,7 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 		}
 	}
 
-	bundle.ApplyContext(ctx, b, files.Delete())
+	bundle.ApplyContext(ctx, b, files.Delete(rootExists))
 
 	if logdiag.HasError(ctx) {
 		return
@@ -413,7 +419,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 				log.Warnf(ctx, "Could not record deployment history for this destroy: %s", err)
 			}
 		}
-		destroyCore(ctx, b, plan)
+		destroyCore(ctx, b, plan, rootExists)
 	} else {
 		// A prepared terraform→direct migration lives only in memory (nothing durable was
 		// written), so a declined destroy just drops it and leaves the terraform state on

@@ -18,7 +18,7 @@ title "The job is deleted"
 trace musterr $CLI jobs get "$JOB_ID"
 
 title "The remote state no longer lists the job"
-trace MSYS_NO_PATHCONV=1 $CLI workspace export "${CUSTOM_DIR}/state/resources.json" | jq -c '.state'
+trace MSYS_NO_PATHCONV=1 $CLI workspace export "${CUSTOM_DIR}/state/resources.json" | gron.py | grep 'json.state = '
 
-title "A second destroy finds nothing to delete"
+title "A second destroy finds no deployment"
 trace $CLI bundle destroy --auto-approve

@@ -57,7 +57,7 @@ func TestDeleteStopsWhenAnotherRunTookTheLock(t *testing.T) {
 	b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{RootPath: root, StatePath: statePath}}, Locker: l}
 	b.SetWorkpaceClient(w)
 
-	diags := bundle.Apply(ctx, b, Delete())
+	diags := bundle.Apply(ctx, b, Delete(true))
 	require.Error(t, diags.Error())
 	assert.Contains(t, diags.Error().Error(), "the deploy lock is now held by other@example.test")
 	assert.Equal(t, 1, rootDeletes)
@@ -112,7 +112,7 @@ func TestDeleteStopsWhenOnlyTheLockWasDeleted(t *testing.T) {
 	}
 	b.SetWorkpaceClient(w)
 
-	diags := bundle.Apply(ctx, b, Delete())
+	diags := bundle.Apply(ctx, b, Delete(true))
 	require.Error(t, diags.Error())
 	assert.Contains(t, diags.Error().Error(), "removed the deploy lock but not the whole tree; run bundle destroy again")
 	assert.Equal(t, 1, rootDeletes)
@@ -170,7 +170,7 @@ func TestDeleteFailsWhenTheRootStatusReadKeepsFailing(t *testing.T) {
 	}
 	b.SetWorkpaceClient(w)
 
-	diags := bundle.Apply(ctx, b, Delete())
+	diags := bundle.Apply(ctx, b, Delete(true))
 	require.Error(t, diags.Error())
 	assert.Contains(t, diags.Error().Error(), "GET "+server.URL+"/api/2.0/workspace/get-status")
 	assert.Equal(t, 1, rootDeletes, "the delete is not repeated")

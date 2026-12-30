@@ -24,12 +24,12 @@ Error: Job [FOO_ID] does not exist.
 
 === The remote state no longer lists the job
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json" | jq -c '.state'
-{}
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json" | gron.py | grep 'json.state = '
+json.state = {};
 
-=== A second destroy finds nothing to delete
+=== A second destroy finds no deployment
 
 >>> [CLI] bundle destroy --auto-approve
-Destroy: 0 deleted
+No active deployment found to destroy!
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace delete "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]" --recursive

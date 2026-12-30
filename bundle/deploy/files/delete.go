@@ -17,13 +17,30 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-type delete struct{}
+type delete struct {
+	rootExists bool
+}
 
 func (m *delete) Name() string {
 	return "files.Delete"
 }
 
 func (m *delete) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	if m.rootExists {
+		if diags := deleteRoot(ctx, b); diags.HasError() {
+			return diags
+		}
+	}
+
+	// Clean up sync snapshot file
+	err := deleteSnapshotFile(ctx, b)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	return nil
+}
+
+func deleteRoot(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// A retry that finds the directory gone succeeds: the earlier attempt may have deleted it
 	// before its response was lost.
 	attempted := false
@@ -34,35 +51,22 @@ func (m *delete) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 			}
 		}
 		attempted = true
-		err := b.WorkspaceClient(ctx).Workspace.Delete(ctx, workspace.Delete{
+		return b.WorkspaceClient(ctx).Workspace.Delete(ctx, workspace.Delete{
 			Path:      b.Config.Workspace.RootPath,
 			Recursive: true,
 		})
-		// A deployment whose file, artifact and state paths are all outside root_path never
-		// creates it, so there is nothing to delete.
-		if apierr.IsMissing(err) {
-			log.Debugf(ctx, "%s does not exist", b.Config.Workspace.RootPath)
-			return nil
-		}
-		return err
 	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
 	removeBundleNameDir(ctx, b)
-
-	// Clean up sync snapshot file
-	err = deleteSnapshotFile(ctx, b)
-	if err != nil {
-		return diag.FromErr(err)
-	}
 	return nil
 }
 
 // earlierRootDeleteLanded reads the lock back before the root delete is repeated. Another run
 // may have taken the lock since, and repeating the delete would remove its files, so a lock that
-// is not ours stops the repeat with an error. The root directory usually holds the lock file, but a
+// is not ours stops the repeat with an error. The root directory holds the lock file, but a
 // recursive delete is not atomic: it can remove the lock and fail on another child. A missing lock
 // with the root still there does not show that no other run deployed in between, so that case
 // fails too, and the next destroy starts over under a fresh lock.
@@ -123,6 +127,9 @@ func deleteSnapshotFile(ctx context.Context, b *bundle.Bundle) error {
 	return nil
 }
 
-func Delete() bundle.Mutator {
-	return &delete{}
+// Delete removes the deployment's files. rootExists is false for a deployment that never
+// created root_path (its file, artifact and state paths are all outside it): there is no
+// root directory to delete then.
+func Delete(rootExists bool) bundle.Mutator {
+	return &delete{rootExists: rootExists}
 }

@@ -147,13 +147,37 @@ func TestStatePathOutsideRoot(t *testing.T) {
 		root, state string
 		outside     bool
 	}{
-		{"/Workspace/a/b", "/Workspace/a/b/state", false},
-		{"/Workspace/a/b/", "/Workspace/a/b/state", false},
-		{"/Workspace/a//b", "/Workspace/a/b/state", false},
-		{"/Workspace/a/b", "/Workspace/a/b", false},
-		{"/Workspace/a/b", "/Workspace/a/bc/state", true},
-		{"/Workspace/a/b", "/Workspace/a", true},
-		{"/Workspace/a/b", "/Workspace/c/state", true},
+		{
+			root:  "/Workspace/a/b",
+			state: "/Workspace/a/b/state",
+		},
+		{
+			root:  "/Workspace/a/b/",
+			state: "/Workspace/a/b/state",
+		},
+		{
+			root:  "/Workspace/a//b",
+			state: "/Workspace/a/b/state",
+		},
+		{
+			root:  "/Workspace/a/b",
+			state: "/Workspace/a/b",
+		},
+		{
+			root:    "/Workspace/a/b",
+			state:   "/Workspace/a/bc/state",
+			outside: true,
+		},
+		{
+			root:    "/Workspace/a/b",
+			state:   "/Workspace/a",
+			outside: true,
+		},
+		{
+			root:    "/Workspace/a/b",
+			state:   "/Workspace/c/state",
+			outside: true,
+		},
 	} {
 		b := &bundle.Bundle{}
 		b.Config.Workspace.RootPath = tc.root
