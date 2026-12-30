@@ -18,7 +18,7 @@ Rename the key. Renaming a deployed resource deletes it and creates it again und
 === foo[bar]
 Error: resource key "foo[bar]" must not contain "." or "["
   at resources.jobs['foo[bar]']
-  in resources.py:35:1
+  in resources.py:37:1
 
 Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
@@ -59,6 +59,14 @@ Rename the key. Renaming a deployed resource deletes it and creates it again und
 Error: resource key ".hidden" must not contain "." or "["
   at resources.jobs['.hidden']
   in resources.py:33:1
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+
+=== empty key
+Error: resource key must not be empty
+  at resources.jobs['']
+  in resources.py:35:1
 
 Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 

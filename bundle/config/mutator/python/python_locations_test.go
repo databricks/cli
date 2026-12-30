@@ -230,6 +230,9 @@ func TestParseJoinedPythonPath(t *testing.T) {
 		{"resources.jobs.[0]", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("[0]"))},
 		{"resources.jobs.a.", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a."))},
 		{"resources.jobs..hidden", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key(".hidden"))},
+		// an empty key stays the third component instead of the location being attached to
+		// resources.jobs; dyn.Key("") equals dyn.Index(0), so lookups of key "" find it
+		{"resources.jobs.", dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key(""))},
 		{"resources.jobs.a.b[0]", dyn.MustPathFromString("resources.jobs.a.b[0]")},
 		{"sync.include[0]", dyn.MustPathFromString("sync.include[0]")},
 		{"foo[bar].baz", dyn.NewPath(dyn.Key("foo[bar]"), dyn.Key("baz"))},

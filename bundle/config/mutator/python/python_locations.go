@@ -141,6 +141,10 @@ func parsePythonLocations(bundleRoot string, input io.Reader) (*pythonLocations,
 // the keys say where a resource key containing "." or "[" begins and ends, so they
 // are used when present. The keys after the resource key are parsed as path syntax,
 // as before, because users write elements such as "tasks[0]" to address an index.
+// So the tuples ("resources", "jobs", "j", "a.tasks[0]") and ("resources", "jobs",
+// "j", "a", "tasks[0]") name the same path, and the resource type is never checked
+// for "." or "[" (Python only writes the fixed resource type names there). When the
+// keys after the resource key don't parse together, each of them is taken as one key.
 func parsePythonPath(path string, keys []string) dyn.Path {
 	if len(keys) < 3 || keys[0] != "resources" {
 		return parseJoinedPythonPath(path)
@@ -168,11 +172,13 @@ func parsePythonPath(path string, keys []string) dyn.Path {
 // its field is, the rest after resources.<type>. is taken as the key, so a key such
 // as "foo[bar]", "x[0]" or "a." is kept as it is (a deeper path such as
 // "resources.jobs.foo[bar].tasks" then ends up in the key too). A key such as "a.b"
-// parses as two keys; findPythonLocation looks it up by its parts.
+// parses as two keys; findPythonLocation looks it up by its parts. Different keys
+// can parse into the same path, for example "a.b[0]", "a.b[00]" and "a.b.[0]",
+// and then share one location; only "path_keys" tell them apart.
 func parseJoinedPythonPath(input string) dyn.Path {
 	path, err := dyn.NewPathFromString(input)
 	parts := strings.SplitN(input, ".", 3)
-	isResource := len(parts) == 3 && parts[0] == "resources" && parts[1] != "" && parts[2] != ""
+	isResource := len(parts) == 3 && parts[0] == "resources" && parts[1] != ""
 
 	if err == nil && (!isResource || !hasIndexBeforeField(path)) {
 		return path
