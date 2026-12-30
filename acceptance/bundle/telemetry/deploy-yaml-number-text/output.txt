@@ -1,0 +1,28 @@
+
+=== quoted: no bit set
+
+>>> [CLI] bundle deploy -t quoted
+Bundle "yaml-number-text" path: /Workspace/Users/[USERNAME]/.bundle/yaml-number-text/quoted
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/yaml-number-text/quoted/files...
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== scope_name: a resource ID written with a leading zero
+
+>>> [CLI] bundle deploy -t scope_name
+Bundle "yaml-number-text" path: /Workspace/Users/[USERNAME]/.bundle/yaml-number-text/scope_name
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/yaml-number-text/scope_name/files...
+Created jobs.my_job
+Created secret_scopes.my_scope
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== policy_variable: a reference to another object, through a variable
+
+>>> [CLI] bundle deploy -t policy_variable
+Bundle "yaml-number-text" path: /Workspace/Users/[USERNAME]/.bundle/yaml-number-text/policy_variable
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/yaml-number-text/policy_variable/files...
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
