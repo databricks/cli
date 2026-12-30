@@ -733,6 +733,20 @@ func (gr *group) declareEffects() {
 // it takes one that loops over the same maps and lists as the node before it, so that the two share
 // their loops; ties keep source order.
 func (gr *group) sort() ([]*node, error) {
+	placed := map[string]int{}
+	for id, n := range gr.nodes {
+		placed[id] = n.order
+	}
+	for changed := true; changed; {
+		changed = false
+		for id, n := range gr.nodes {
+			for dep := range n.deps {
+				if placed[id] < placed[dep] {
+					placed[dep], changed = placed[id], true
+				}
+			}
+		}
+	}
 	done := map[string]bool{}
 	var out []*node
 	var prev *node
@@ -748,9 +762,10 @@ func (gr *group) sort() ([]*node, error) {
 				ready = ready && done[dep]
 			}
 			// A check that may fail ends the stage before the rules after it: none of those moves
-			// ahead of it, so that the same rules run before an error as in source order.
+			// ahead of it, so that the same rules run before an error as in source order. A rule
+			// counts as placed where the first rule that waits for it is.
 			for _, c := range gr.nodes {
-				if !done[c.id] && c.rule != n.rule && c.order < n.order && mayFail(c) {
+				if !done[c.id] && c.rule != n.rule && placed[c.id] < placed[n.id] && mayFail(c) {
 					ready = false
 					break
 				}
