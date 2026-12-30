@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/retries"
 )
 
 // MaxRetries is the number of additional attempts made after the first one fails.
@@ -183,6 +184,38 @@ func WithPause[T any](ctx context.Context, pause time.Duration, check func(conte
 			return zero, err
 		}
 	}
+}
+
+// Poll is the SDK's retries.Poll, except that IntervalMsVariable, when set, replaces its pause
+// between polls (one second, growing to ten, plus jitter), as it replaces With's pause. A test
+// whose fake keeps a resource pending for a poll or two then doesn't sleep for seconds.
+func Poll[T any](ctx context.Context, timeout time.Duration, fn func() (*T, *retries.Err)) (*T, error) {
+	pause := Interval(ctx, -1)
+	if pause < 0 {
+		return retries.Poll(ctx, timeout, fn)
+	}
+	// The SDK's poller takes no pause, so the polls run as one attempt of it: it still applies the
+	// timeout, and a poll left to repeat after the deadline makes it return retries.ErrTimedOut.
+	isContinue := func(err error) bool {
+		e, ok := err.(*retries.Err)
+		return ok && !e.Halt
+	}
+	return retries.New[T](retries.WithTimeout(timeout), retries.WithRetryFunc(isContinue)).Run(ctx, func(ctx context.Context) (*T, error) {
+		for {
+			result, err := fn()
+			if err == nil {
+				return result, nil
+			}
+			if err.Halt {
+				return nil, err
+			}
+			select {
+			case <-ctx.Done():
+				return nil, err
+			case <-time.After(pause):
+			}
+		}
+	})
 }
 
 type retriedByCallerKey struct{}
