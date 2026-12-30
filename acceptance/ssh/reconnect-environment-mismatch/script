@@ -44,6 +44,8 @@ trace musterr $CLI ssh connect --name env-legacy --accelerator=GPU_1xA10 --relea
 title "Reported error category"
 trace jq -r 'select(.path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.ssh_tunnel_event.error_category' "$OUT_REQUESTS"
 
-# No new server was started: the error came from the running server's metadata.
-title "Jobs submitted by ssh connect"
-trace print_requests.py //api/2.2/jobs/runs/submit
+# No new server was started: the error came from the running server's metadata. No key pair was
+# stored either: ssh connect read the seeded pair, where a wrong scope or key name would make it
+# generate and store a new one.
+title "Keys stored and jobs submitted by ssh connect"
+trace print_requests.py //api/2.0/secrets/put //api/2.2/jobs/runs/submit
