@@ -46,7 +46,8 @@ type ConfigChangeDesc struct {
 
 	// remoteUnchanged marks a change whose remote value is still the deployed one, such as
 	// a local library path a failed build left in the config: leaving it unapplied loses no
-	// remote edit.
+	// remote edit. DropRebuiltLibraries clears it on a change that also stands for a library
+	// removed from its list in the workspace.
 	remoteUnchanged bool
 
 	// holdsRebuiltLibrary marks a change that DropRebuiltLibraries found to hold libraries changed

@@ -5,7 +5,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The artifact is built with setuptools, as in dynamic_version_wheel_path.
+# The artifacts are built with setuptools, as in dynamic_version_wheel_path.
 uv venv -q .venv
 venv_activate
 uv pip install -q --no-index setuptools
@@ -44,11 +44,23 @@ cp databricks.yml databricks.yml.backup
 sync_ui
 trace diff.py databricks.yml.backup databricks.yml
 
-title "Remove the wheel from the cluster in the UI"
-whl="$($CLI libraries cluster-status $cluster_id | jq -r '.[].library.whl // empty')"
-$CLI libraries uninstall --json "{\"cluster_id\": \"$cluster_id\", \"libraries\": [{\"whl\": \"$whl\"}]}"
+uninstall_wheel() {
+  whl="$($CLI libraries cluster-status $cluster_id | jq -r --arg name "$1" '.[].library.whl // empty | select(contains("/" + $name + "-"))')"
+  $CLI libraries uninstall --json "{\"cluster_id\": \"$cluster_id\", \"libraries\": [{\"whl\": \"$whl\"}]}"
+}
 
-title "Sync: the removal of ./dist/*.whl is written"
+title "Remove one of the two wheels from the cluster in the UI"
+uninstall_wheel other_pkg
+
+title "Sync: the keys do not say which wheel is left, so the libraries are skipped"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+title "Remove the other wheel from the cluster in the UI"
+uninstall_wheel my_pkg
+
+title "Sync: the removal of both wheels is written"
 cp databricks.yml databricks.yml.backup
 sync_ui
 trace diff.py databricks.yml.backup databricks.yml

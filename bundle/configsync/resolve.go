@@ -231,7 +231,8 @@ func adjustArrayIndex(path *structpath.PatternNode, scope string, operations map
 // configChanges and counted, and its resource is returned as a SkippedChange, so the caller can report it: the
 // command runs unattended, so a change that silently disappears looks identical to one that was written. A change
 // that would drop config-only fields is left out of the SkippedChanges, since ExtractChanges already reports it, and
-// so is one whose remote value is still the deployed one, since leaving it unapplied loses no remote edit.
+// so is one whose remote value is still the deployed one, since leaving it unapplied loses no remote edit, unless
+// DropRebuiltLibraries marks it.
 // preResolved is the merged config with ${...} references still literal, used to
 // detect variable-reference ancestors and to find fields a mutator cleared, which are
 // replaced where the file declares them.

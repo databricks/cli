@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -550,7 +551,9 @@ resources:
 			}}
 			resourceChanges := ResourceChanges{}
 			for fieldPath, operation := range tt.changes {
-				resourceChanges[fieldPath] = &ConfigChangeDesc{Operation: operation}
+				// As ExtractChanges sets it.
+				remoteUnchanged := structdiff.IsEqual(tt.plan[fieldPath].Old, tt.plan[fieldPath].Remote)
+				resourceChanges[fieldPath] = &ConfigChangeDesc{Operation: operation, remoteUnchanged: remoteUnchanged}
 			}
 			changes := Changes{tt.resourceKey: resourceChanges}
 
@@ -565,6 +568,8 @@ resources:
 				kept = append(kept, fieldPath)
 				if change.holdsRebuiltLibrary {
 					marked = append(marked, fieldPath)
+					// A marked change loses a remote edit, so ResolveChanges must report it.
+					assert.False(t, change.remoteUnchanged, "%s is left unapplied without a report", fieldPath)
 				}
 			}
 			assert.ElementsMatch(t, tt.kept, kept)

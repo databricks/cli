@@ -5,6 +5,10 @@ artifacts:
   my_pkg:
     type: whl
     build: python setup.py bdist_wheel
+  other_pkg:
+    type: whl
+    path: ./other_pkg
+    build: python setup.py bdist_wheel
 
 resources:
   clusters:
@@ -15,6 +19,7 @@ resources:
       num_workers: 1
       libraries:
         - whl: ./dist/*.whl
+        - whl: ./other_pkg/dist/*.whl
         - jar: /Workspace/Shared/lib.jar
 
 targets:

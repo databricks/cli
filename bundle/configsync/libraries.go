@@ -79,7 +79,11 @@ func DropRebuiltLibraries(b *bundle.Bundle, plan *deployplan.Plan, changes Chang
 				case !gone:
 					delete(resourceChanges, fieldPath)
 				case kept:
+					// The remote value at fieldPath can be the deployed one, but the removal
+					// of the gone element has no change of its own, as the config does not
+					// hold it either, so leaving this change unapplied loses that edit.
 					change.holdsRebuiltLibrary = true
+					change.remoteUnchanged = false
 				}
 			}
 		}

@@ -1,6 +1,7 @@
 
 === Sync with no remote edit: the rebuilt wheel is not reported
 Building my_pkg...
+Building other_pkg...
 {
   "status": "success",
   "skippedChanges": null,
@@ -13,6 +14,7 @@ Building my_pkg...
 
 === Sync: the added library is written next to ./dist/*.whl
 Building my_pkg...
+Building other_pkg...
 {
   "status": "success",
   "skippedChanges": null,
@@ -26,8 +28,8 @@ Building my_pkg...
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -17,4 +17,6 @@
-         - whl: ./dist/*.whl
+@@ -22,4 +22,6 @@
+         - whl: ./other_pkg/dist/*.whl
          - jar: /Workspace/Shared/lib.jar
 +        - pypi:
 +            package: requests
@@ -38,6 +40,7 @@ Building my_pkg...
 
 === Sync: only the removed library is written
 Building my_pkg...
+Building other_pkg...
 {
   "status": "success",
   "skippedChanges": null,
@@ -51,15 +54,16 @@ Building my_pkg...
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -16,5 +16,4 @@
-       libraries:
+@@ -21,5 +21,4 @@
          - whl: ./dist/*.whl
+         - whl: ./other_pkg/dist/*.whl
 -        - jar: /Workspace/Shared/lib.jar
          - pypi:
              package: requests
 
 === Sync again before a deploy: nothing is written
 Building my_pkg...
+Building other_pkg...
 {
   "status": "success",
   "skippedChanges": null,
@@ -68,16 +72,42 @@ Building my_pkg...
 
 >>> diff.py databricks.yml.backup databricks.yml
 
-=== Remove the wheel from the cluster in the UI
+=== Remove one of the two wheels from the cluster in the UI
 
-=== Sync: the removal of ./dist/*.whl is written
+=== Sync: the keys do not say which wheel is left, so the libraries are skipped
 Building my_pkg...
+Building other_pkg...
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.clusters.my_cluster",
+      "reason": "unapplied_changes"
+    }
+  ],
+  "changes": {
+    "resources.clusters.my_cluster": {
+      "libraries[whl='/Workspace/Users/[USERNAME]/.bundle/dynamic-version-cluster-library/default/artifacts/.internal/my_pkg-0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl']": "skip: libraries were changed in the workspace next to one the bundle builds, and writing the change would replace its local path",
+      "libraries[whl='/Workspace/Users/[USERNAME]/.bundle/dynamic-version-cluster-library/default/artifacts/.internal/my_pkg-0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl']": "skip: libraries were changed in the workspace next to one the bundle builds, and writing the change would replace its local path",
+      "libraries[whl='/Workspace/Users/[USERNAME]/.bundle/dynamic-version-cluster-library/default/artifacts/.internal/other_pkg-0.1+[UNIX_TIME_NANOS][2]-py3-none-any.whl']": "skip: libraries were changed in the workspace next to one the bundle builds, and writing the change would replace its local path"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+=== Remove the other wheel from the cluster in the UI
+
+=== Sync: the removal of both wheels is written
+Building my_pkg...
+Building other_pkg...
 {
   "status": "success",
   "skippedChanges": null,
   "changes": {
     "resources.clusters.my_cluster": {
-      "libraries[whl='/Workspace/Users/[USERNAME]/.bundle/dynamic-version-cluster-library/default/artifacts/.internal/my_pkg-0.1+[UNIX_TIME_NANOS]-py3-none-any.whl']": "remove"
+      "libraries[whl='/Workspace/Users/[USERNAME]/.bundle/dynamic-version-cluster-library/default/artifacts/.internal/my_pkg-0.1+[UNIX_TIME_NANOS][3]-py3-none-any.whl']": "remove",
+      "libraries[whl='/Workspace/Users/[USERNAME]/.bundle/dynamic-version-cluster-library/default/artifacts/.internal/other_pkg-0.1+[UNIX_TIME_NANOS][4]-py3-none-any.whl']": "remove"
     }
   }
 }
@@ -85,10 +115,11 @@ Building my_pkg...
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -15,5 +15,4 @@
+@@ -19,6 +19,4 @@
        num_workers: 1
        libraries:
 -        - whl: ./dist/*.whl
+-        - whl: ./other_pkg/dist/*.whl
          - pypi:
              package: requests
 
