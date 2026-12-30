@@ -1,0 +1,15 @@
+bundle:
+  name: my_project
+
+sync: {paths: []}
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_postgres_project"
+
+resources:
+  postgres_projects:
+    my_postgres_project_1:
+      project_id: "test-project-1"

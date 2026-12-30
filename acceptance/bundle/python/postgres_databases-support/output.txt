@@ -1,0 +1,31 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json | \
+  jq "pick(.experimental.python, .resources)"
+{
+  "experimental": {
+    "python": {
+      "mutators": [
+        "mutators:update_postgres_database"
+      ],
+      "resources": [
+        "resources:load_resources"
+      ]
+    }
+  },
+  "resources": {
+    "postgres_databases": {
+      "my_postgres_database_1": {
+        "database_id": "test-database-1-updated",
+        "parent": "projects/test-project/branches/production",
+        "postgres_database": "app_db",
+        "role": "projects/test-project/branches/production/roles/app-role"
+      },
+      "my_postgres_database_2": {
+        "database_id": "test-database-2-updated",
+        "parent": "projects/test-project/branches/production",
+        "postgres_database": "app_db",
+        "role": "projects/test-project/branches/production/roles/app-role"
+      }
+    }
+  }
+}

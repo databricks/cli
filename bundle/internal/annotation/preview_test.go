@@ -46,33 +46,11 @@ func TestOverrideLaunchStage(t *testing.T) {
 		stage    clijson.LaunchStage
 		want     clijson.LaunchStage
 	}{
-		{
-			name:     "GA field is raised to the override",
-			typePath: overridden,
-			want:     clijson.LaunchStagePublicBeta,
-		},
-		{
-			name:     "less-restrictive public-preview field is raised",
-			typePath: overridden,
-			stage:    clijson.LaunchStagePublicPreview,
-			want:     clijson.LaunchStagePublicBeta,
-		},
-		{
-			name:     "Beta field is unchanged",
-			typePath: overridden,
-			stage:    clijson.LaunchStagePublicBeta,
-			want:     clijson.LaunchStagePublicBeta,
-		},
-		{
-			name:     "more-restrictive private-preview field is kept",
-			typePath: overridden,
-			stage:    clijson.LaunchStagePrivatePreview,
-			want:     clijson.LaunchStagePrivatePreview,
-		},
-		{
-			name:     "field of a type with no override is unchanged",
-			typePath: "github.com/databricks/cli/bundle/config/resources.Job",
-		},
+		{"GA field is raised to the override", overridden, "", clijson.LaunchStagePublicBeta},
+		{"less-restrictive public-preview field is raised", overridden, clijson.LaunchStagePublicPreview, clijson.LaunchStagePublicBeta},
+		{"Beta field is unchanged", overridden, clijson.LaunchStagePublicBeta, clijson.LaunchStagePublicBeta},
+		{"more-restrictive private-preview field is kept", overridden, clijson.LaunchStagePrivatePreview, clijson.LaunchStagePrivatePreview},
+		{"field of a type with no override is unchanged", "github.com/databricks/cli/bundle/config/resources.Job", "", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

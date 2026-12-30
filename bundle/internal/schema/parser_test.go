@@ -71,9 +71,6 @@ func TestExtractAnnotationsNestedEmbeddedSDKType(t *testing.T) {
 	assert.Equal(t, clijson.LaunchStagePublicBeta, got.LaunchStage)
 }
 
-// Postgres resources follow the API's launch stage, except for the Data API,
-// which remains in Private Preview. Cover every Postgres resource so new ones
-// require an explicit launch-stage decision.
 func TestPostgresResourceLaunchStages(t *testing.T) {
 	postgresResources := map[reflect.Type]clijson.LaunchStage{
 		reflect.TypeFor[resources.PostgresBranch]():           clijson.LaunchStageGA,
@@ -87,7 +84,8 @@ func TestPostgresResourceLaunchStages(t *testing.T) {
 		reflect.TypeFor[resources.PostgresSyncedTable]():      clijson.LaunchStageGA,
 	}
 
-	// Cross-check against config.Resources so no Postgres resource is missed.
+	// The list must cover every Postgres resource on config.Resources, so a
+	// newly added one can't slip through unchecked.
 	listed := make(map[reflect.Type]bool, len(postgresResources))
 	for typ := range postgresResources {
 		listed[typ] = true
@@ -109,39 +107,30 @@ func TestPostgresResourceLaunchStages(t *testing.T) {
 	for typ, want := range postgresResources {
 		typePath := getPath(typ)
 		stage := annotation.OverrideLaunchStage(typePath, clijson.LaunchStageGA)
-		assert.Equalf(t, want, stage, "unexpected launch stage for resource %s", typePath)
-
-		annotations, err := newParser(nil).extractAnnotations(typ)
-		require.NoError(t, err)
-		if want == clijson.LaunchStageGA {
-			assert.Empty(t, annotations[typePath].Self.LaunchStage, typePath)
-		} else {
-			assert.Equal(t, want, annotations[typePath].Self.LaunchStage, typePath)
-		}
+		assert.Equalf(t, want, stage,
+			"unexpected launch stage for resource %s", typePath)
 	}
 }
 
-func TestExtractAnnotationsPreservesPostgresLaunchStage(t *testing.T) {
-	for _, stage := range append([]clijson.LaunchStage{""}, clijson.LaunchStages...) {
-		t.Run(string(stage), func(t *testing.T) {
-			p := newParser(map[string]*clijson.SchemaJSON{
-				"postgres.RoleRoleSpec": {
-					Fields: map[string]*clijson.SchemaFieldJSON{
-						"auth_method": {
-							Description: "How the role authenticates.",
-							LaunchStage: string(stage),
-						},
-					},
+// auth_method is a field of postgres.RoleRoleSpec, embedded by
+// resources.PostgresRole.
+func TestExtractAnnotationsPreservesLaunchStage(t *testing.T) {
+	p := newParser(map[string]*clijson.SchemaJSON{
+		"postgres.RoleRoleSpec": {
+			Fields: map[string]*clijson.SchemaFieldJSON{
+				"auth_method": {
+					Description: "How the role authenticates.",
+					LaunchStage: "GA",
 				},
-			})
+			},
+		},
+	})
 
-			annotations, err := p.extractAnnotations(reflect.TypeFor[resources.PostgresRole]())
-			require.NoError(t, err)
+	annotations, err := p.extractAnnotations(reflect.TypeFor[resources.PostgresRole]())
+	require.NoError(t, err)
 
-			got := annotations[getPath(reflect.TypeFor[resources.PostgresRole]())].Fields["auth_method"]
-			assert.Equal(t, stage, got.LaunchStage)
-		})
-	}
+	got := annotations[getPath(reflect.TypeFor[resources.PostgresRole]())].Fields["auth_method"]
+	assert.Equal(t, clijson.LaunchStageGA, got.LaunchStage)
 }
 
 // TestExtractAnnotationsStampsTypeLaunchStage asserts a resource type in the

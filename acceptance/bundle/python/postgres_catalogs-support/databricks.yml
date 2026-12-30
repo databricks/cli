@@ -1,0 +1,17 @@
+bundle:
+  name: my_project
+
+sync: {paths: []}
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_postgres_catalog"
+
+resources:
+  postgres_catalogs:
+    my_postgres_catalog_1:
+      catalog_id: "test_catalog_1"
+      postgres_database: "appdb"
+      branch: "projects/test-project/branches/production"

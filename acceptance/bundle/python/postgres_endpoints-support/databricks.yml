@@ -1,0 +1,17 @@
+bundle:
+  name: my_project
+
+sync: {paths: []}
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_postgres_endpoint"
+
+resources:
+  postgres_endpoints:
+    my_postgres_endpoint_1:
+      endpoint_id: "test-endpoint-1"
+      endpoint_type: "ENDPOINT_TYPE_READ_WRITE"
+      parent: "projects/test-project/branches/production"

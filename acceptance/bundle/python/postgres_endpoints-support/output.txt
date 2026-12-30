@@ -1,0 +1,29 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json | \
+  jq "pick(.experimental.python, .resources)"
+{
+  "experimental": {
+    "python": {
+      "mutators": [
+        "mutators:update_postgres_endpoint"
+      ],
+      "resources": [
+        "resources:load_resources"
+      ]
+    }
+  },
+  "resources": {
+    "postgres_endpoints": {
+      "my_postgres_endpoint_1": {
+        "endpoint_id": "test-endpoint-1-updated",
+        "endpoint_type": "ENDPOINT_TYPE_READ_WRITE",
+        "parent": "projects/test-project/branches/production"
+      },
+      "my_postgres_endpoint_2": {
+        "endpoint_id": "test-endpoint-2-updated",
+        "endpoint_type": "ENDPOINT_TYPE_READ_WRITE",
+        "parent": "projects/test-project/branches/production"
+      }
+    }
+  }
+}

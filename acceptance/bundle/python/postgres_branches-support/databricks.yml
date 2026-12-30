@@ -1,0 +1,16 @@
+bundle:
+  name: my_project
+
+sync: {paths: []}
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_postgres_branch"
+
+resources:
+  postgres_branches:
+    my_postgres_branch_1:
+      branch_id: "test-branch-1"
+      parent: "projects/test-project"
