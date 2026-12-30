@@ -1,0 +1,32 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy a model with a description"
+trace $CLI bundle deploy
+
+# The MLflow update endpoint rejects a request without a description, so the CLI sends the emptied
+# one explicitly.
+title "Clearing the description"
+trace update_file.py databricks.yml 'description: This is a test model' 'description: ""'
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+trace print_requests.py //mlflow/registered-models/update
+
+title "The description is cleared"
+trace $CLI model-registry get-model "test-model-$UNIQUE_NAME" | jq '{name: .registered_model_databricks.name, description: .registered_model_databricks.description}'
+trace $CLI bundle plan
+
+title "Removing the description key also deploys"
+trace update_file.py databricks.yml 'description: ""' 'description: Restored'
+trace $CLI bundle deploy
+trace update_file.py databricks.yml 'description: Restored' ''
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+trace print_requests.py //mlflow/registered-models/update
+trace $CLI model-registry get-model "test-model-$UNIQUE_NAME" | jq .registered_model_databricks.description
+trace $CLI bundle plan
