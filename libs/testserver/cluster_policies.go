@@ -426,8 +426,18 @@ func (s *FakeWorkspace) applyClusterSpecPolicy(spec *compute.ClusterSpec) string
 	if spec == nil {
 		return ""
 	}
+	versionOmitted := spec.SparkVersion == ""
 	if msg := s.applyClusterPolicy(spec, spec.PolicyId, spec.ApplyPolicyDefaultValues); msg != "" {
 		return "Cluster validation error: " + msg
+	}
+	// Reported in https://github.com/databricks/cli/issues/9573: a CLASSIC_PREVIEW job cluster
+	// whose policy supplies spark_version auto:latest-ml reads back with use_ml_runtime: true and
+	// the resolved version without "-ml", such as 19.x-scala2.13. The fake server keeps the
+	// literal auto: value instead of resolving it, as it does for every other auto: version, so
+	// only use_ml_runtime is modeled, and only for the version that was measured.
+	policyMLVersion := versionOmitted && spec.SparkVersion == "auto:latest-ml"
+	if policyMLVersion && spec.Kind == compute.KindClassicPreview && !slices.Contains(spec.ForceSendFields, "UseMlRuntime") {
+		spec.UseMlRuntime = true
 	}
 	// Reported in https://github.com/databricks/cli/issues/9573: a job cluster spec with a policy
 	// reads back with the single-node settings, whether the policy or the request sets

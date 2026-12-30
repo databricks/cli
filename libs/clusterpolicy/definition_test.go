@@ -119,6 +119,52 @@ func TestDefinitionAutoSparkVersion(t *testing.T) {
 	assert.Equal(t, ValueTypeFixed, valueType)
 }
 
+func TestDefinitionSuppliesMLRuntime(t *testing.T) {
+	tests := []struct {
+		name          string
+		element       Element
+		applyDefaults bool
+		want          string
+		wantOK        bool
+	}{
+		{
+			name:    "fixed ML version",
+			element: Element{Type: "fixed", Value: "auto:latest-ml"},
+			want:    ValueTypeFixed,
+			wantOK:  true,
+		},
+		{
+			name:          "ML default with apply_policy_default_values",
+			element:       Element{Type: "unlimited", DefaultValue: "auto:latest-lts-ml"},
+			applyDefaults: true,
+			want:          ValueTypeDefault,
+			wantOK:        true,
+		},
+		{
+			name:    "ML default without apply_policy_default_values",
+			element: Element{Type: "unlimited", DefaultValue: "auto:latest-lts-ml"},
+		},
+		{
+			name:    "non-ML auto: version",
+			element: Element{Type: "fixed", Value: "auto:latest-lts"},
+		},
+		// The backend is not known to rewrite a concrete ML version.
+		{
+			name:    "concrete ML version",
+			element: Element{Type: "fixed", Value: "15.4.x-cpu-ml-scala2.12"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			valueType, ok := Definition{"spark_version": tt.element}.SuppliesMLRuntime(tt.applyDefaults)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.want, valueType)
+		})
+	}
+	_, ok := Definition{}.SuppliesMLRuntime(true)
+	assert.False(t, ok)
+}
+
 func TestDefinitionConflictsWithFixedValue(t *testing.T) {
 	path := structpath.MustParsePath("custom_tags.Team")
 	definition := Definition{"custom_tags.Team": {Type: "fixed", Value: "new"}}

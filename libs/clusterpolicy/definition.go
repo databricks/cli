@@ -193,6 +193,19 @@ func (d Definition) ResolvesSparkVersion(applyDefaults bool) (string, bool) {
 	return ValueTypeDefault, true
 }
 
+// SuppliesMLRuntime is ResolvesSparkVersion for an ML version such as auto:latest-ml. On a
+// CLASSIC_PREVIEW cluster that omits spark_version, the backend stores the resolved version
+// without "-ml" and sets use_ml_runtime: true instead, as reported in
+// https://github.com/databricks/cli/issues/9573.
+func (d Definition) SuppliesMLRuntime(applyDefaults bool) (string, bool) {
+	valueType, ok := d.ResolvesSparkVersion(applyDefaults)
+	version, _ := d["spark_version"].EffectiveValue(applyDefaults).(string)
+	if !ok || !strings.HasSuffix(version, "-ml") {
+		return "", false
+	}
+	return valueType, true
+}
+
 func (e Element) policyValueType(attribute string, value any, applyDefaults, auto bool) (string, bool) {
 	if e.Type == "fixed" {
 		return ValueTypeFixed, true
