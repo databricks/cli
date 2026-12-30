@@ -200,7 +200,11 @@ func LoadFromNode(path string, node *yaml.Node, mapLocations structvar.LocationM
 // vars returns the configuration as a [structvar.StructVar]; use [Root.store] to
 // keep changes made to its references and locations.
 func (r *Root) vars() *structvar.StructVar {
-	return &structvar.StructVar{Value: r, Refs: r.refs, Locations: r.locations}
+	sv := &structvar.StructVar{Value: r, Refs: r.refs, Locations: r.locations}
+	if r.refKeys != nil && reflect.ValueOf(r.refKeys.refs).UnsafePointer() == reflect.ValueOf(r.refs).UnsafePointer() {
+		sv.UseSortedRefKeys(r.refKeys.get)
+	}
+	return sv
 }
 
 func (r *Root) store(sv *structvar.StructVar) {

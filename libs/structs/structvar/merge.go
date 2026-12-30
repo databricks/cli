@@ -52,7 +52,7 @@ func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
 	if err != nil {
 		return err
 	}
-	sv.Refs = m.refs
+	sv.replaceRefs(m.refs)
 	sv.Locations = sv.Locations.With(path, locs)
 	return nil
 }

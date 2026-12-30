@@ -6,6 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/libs/structs/structinfo"
@@ -277,7 +278,7 @@ func (sv *StructVar) SetLocations(path *structpath.PathNode, locs []diag.Locatio
 	if !x.IsValid() {
 		return
 	}
-	sv.Locations = sv.Locations.With(path, locationsOf(x, locs))
+	sv.setLocations(path, locationsOf(x, locs))
 }
 
 func locationsOf(x View, locs []diag.Location) *Locations {
@@ -298,38 +299,64 @@ func locationsOf(x View, locs []diag.Location) *Locations {
 
 // UpdateSequence records that the elements of the sequence at path were rebuilt from
 // the old ones: new element i comes from old elements sources[i] (see
-// [Locations.WithSequence]). References of the old elements move along.
+// [Locations.WithSequence]). References of the old elements move along. Sources that
+// keep every element in place (e.g. a list where nothing was expanded) change nothing.
 func (sv *StructVar) UpdateSequence(path *structpath.PathNode, sources [][]int) {
-	_, path, err := canonical(path)
+	cs, path, err := canonical(path)
 	if err != nil {
 		return
 	}
-	sv.Locations = sv.Locations.WithSequence(path, sources)
+	if seq, changed := sv.Locations.lookup(cs).rebuiltSequence(sources); changed {
+		sv.setLocations(path, seq)
+	}
 	if len(sv.Refs) == 0 {
 		return
 	}
-	elems := path.String() + "["
-	refs := make(map[string]string, len(sv.Refs))
-	for k, v := range sv.Refs {
-		if !strings.HasPrefix(k, elems) {
-			refs[k] = v
+	// The references below each old element, by its index.
+	prefix := path.String()
+	byIndex := map[int][]string{}
+	var elemKeys []string
+	for _, k := range sv.refKeysUnder(prefix) {
+		rest, ok := strings.CutPrefix(k, prefix+"[")
+		if !ok {
+			continue
 		}
+		end := strings.IndexByte(rest, ']')
+		i, err := strconv.Atoi(rest[:max(end, 0)])
+		if end < 0 || err != nil {
+			continue
+		}
+		byIndex[i] = append(byIndex[i], k)
+		elemKeys = append(elemKeys, k)
 	}
+	if len(elemKeys) == 0 {
+		return
+	}
+	moved := map[string]string{}
 	for i, src := range sources {
 		to := structpath.NewIndex(path, i)
 		for _, old := range src {
 			from := structpath.NewIndex(path, old)
-			fromKey := from.String()
-			for k, v := range sv.Refs {
-				if isUnder(k, fromKey) {
-					if moved, ok := rebaseKey(k, from, to); ok {
-						refs[moved] = v
-					}
+			for _, k := range byIndex[old] {
+				if m, ok := rebaseKey(k, from, to); ok {
+					moved[m] = sv.Refs[k]
 				}
 			}
 		}
 	}
-	sv.Refs = refs
+	if len(moved) == len(elemKeys) && !slices.ContainsFunc(elemKeys, func(k string) bool {
+		v, ok := moved[k]
+		return !ok || v != sv.Refs[k]
+	}) {
+		return
+	}
+	refs := sv.ownedRefs()
+	for _, k := range elemKeys {
+		delete(refs, k)
+	}
+	for k, v := range moved {
+		sv.addRef(k, v)
+	}
 }
 
 // rebaseKey returns the refs key k, at or below from, moved to the same place below to.
@@ -379,17 +406,40 @@ func (sv *StructVar) dropRefs(path *structpath.PathNode, scalar bool) {
 		}
 		return
 	}
-	refs := sv.ownedRefs()
-	for _, k := range sv.refKeysUnder(prefix) {
-		delete(refs, k)
+	if drop := sv.refKeysUnder(prefix); len(drop) > 0 {
+		refs := sv.ownedRefs()
+		for _, k := range drop {
+			delete(refs, k)
+		}
 	}
+}
+
+// UseSortedRefKeys gives sv the keys of its Refs in order, kept by its owner across
+// StructVars (e.g. the bundle configuration), so that finding the references under a
+// path does not visit all of them. keys is called at most once, and must return the keys
+// Refs has now; sv keeps track of the keys it adds and deletes after.
+func (sv *StructVar) UseSortedRefKeys(keys func() []string) {
+	sv.sortedRefKeys = keys
+}
+
+// replaceRefs replaces Refs with refs, which the index of its keys does not cover.
+func (sv *StructVar) replaceRefs(refs map[string]string) {
+	sv.Refs = refs
+	sv.refKeys = nil
+	sv.sortedRefKeys = nil
+	sv.addedBeforeIndex = nil
 }
 
 // addRef sets the reference of the path string key.
 func (sv *StructVar) addRef(key, ref string) {
 	refs := sv.ownedRefs()
-	if _, ok := refs[key]; !ok && sv.refKeys != nil {
-		sv.refKeys.added = append(sv.refKeys.added, key)
+	if _, ok := refs[key]; !ok {
+		switch {
+		case sv.refKeys != nil:
+			sv.refKeys.added = append(sv.refKeys.added, key)
+		case sv.sortedRefKeys != nil:
+			sv.addedBeforeIndex = append(sv.addedBeforeIndex, key)
+		}
 	}
 	refs[key] = ref
 }
@@ -403,18 +453,27 @@ type refKeyIndex struct {
 }
 
 // refKeysUnder returns the keys of the references at and below the path string prefix.
-// Dropping the references under each of many values, e.g. resolving a reference to a
-// complex variable in every job, would visit every reference each time without it.
+// In a [StructVar.Batch], it sorts the keys once: dropping or moving the references under
+// each of many values, e.g. resolving a reference to a complex variable in every job,
+// would visit every reference each time. Outside one, it visits them once.
 func (sv *StructVar) refKeysUnder(prefix string) []string {
-	refs := sv.ownedRefs()
-	if sv.refKeys == nil || len(sv.refKeys.added) > len(sv.refKeys.sorted)/4+16 {
-		sv.refKeys = &refKeyIndex{sorted: slices.Sorted(maps.Keys(refs))}
-	}
+	refs := sv.Refs
 	var out []string
 	keep := func(k string) {
 		if _, ok := refs[k]; ok && isUnder(k, prefix) {
 			out = append(out, k)
 		}
+	}
+	switch {
+	case sv.refKeys == nil && sv.sortedRefKeys != nil:
+		sv.refKeys = &refKeyIndex{sorted: sv.sortedRefKeys(), added: sv.addedBeforeIndex}
+	case sv.refKeys == nil && !sv.batch:
+		for k := range refs {
+			keep(k)
+		}
+		return out
+	case sv.refKeys == nil || len(sv.refKeys.added) > len(sv.refKeys.sorted)/4+16:
+		sv.refKeys = &refKeyIndex{sorted: slices.Sorted(maps.Keys(refs))}
 	}
 	i, _ := slices.BinarySearch(sv.refKeys.sorted, prefix)
 	for _, k := range sv.refKeys.sorted[i:] {

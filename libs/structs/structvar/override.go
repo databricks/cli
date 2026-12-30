@@ -163,7 +163,7 @@ func (p *OverridePlan) keep(path *structpath.PathNode, v View) {
 
 // Override replaces sv.Value with the result of plan (see [PlanOverride]).
 func (sv *StructVar) Override(plan *OverridePlan) error {
-	sv.Refs = nil
+	sv.replaceRefs(nil)
 	sv.Locations = nil
 	if _, err := sv.Assign(nil, plan.src); err != nil {
 		return err

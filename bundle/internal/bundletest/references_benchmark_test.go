@@ -5,9 +5,14 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
+	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/require"
 )
 
@@ -81,6 +86,31 @@ func BenchmarkResolveWholeBlockReferenceInEveryJob(b *testing.B) {
 				}
 				b.StartTimer()
 				diags := bundle.Apply(b.Context(), myBundle, mutator.ResolveVariableReferencesOnlyResources("variables"))
+				require.NoError(b, diags.Error())
+			}
+		})
+	}
+}
+
+// BenchmarkListMutatorsWithReferencesInEveryJob runs the mutators that update a list in
+// every job (expanding library globs, where nothing expands, and adding the current user
+// to the permissions) on jobs that each hold references, at several numbers of jobs: the
+// time per job should stay the same.
+func BenchmarkListMutatorsWithReferencesInEveryJob(b *testing.B) {
+	for _, numJobs := range []int{500, 1000, 2000} {
+		b.Run(strconv.Itoa(numJobs), func(b *testing.B) {
+			for b.Loop() {
+				b.StopTimer()
+				myBundle := Bundle(b, numJobs)
+				myBundle.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "me@example.com"}}
+				for i := range numJobs {
+					job := structpath.NewPath(nil, "resources", "jobs", strconv.Itoa(i))
+					myBundle.Config.Resources.Jobs[strconv.Itoa(i)].Permissions = []resources.JobPermission{{Level: "CAN_VIEW", GroupName: "readers"}}
+					require.NoError(b, myBundle.Config.SetReference(structpath.NewStringKey(job, "max_concurrent_runs"), "${var.n}"))
+					require.NoError(b, myBundle.Config.SetReference(structpath.NewPath(job, "tasks", 0, "max_retries"), "${var.n}"))
+				}
+				b.StartTimer()
+				diags := bundle.ApplySeq(b.Context(), myBundle, libraries.ExpandGlobReferences(), resourcemutator.FixPermissions())
 				require.NoError(b, diags.Error())
 			}
 		})

@@ -24,8 +24,16 @@ type StructVar struct {
 
 	// owned is Refs once this StructVar has copied it (see [StructVar.ownedRefs]).
 	owned map[string]string
-	// refKeys indexes the keys of owned for [StructVar.dropRefs].
+	// batch is set in a [StructVar.Batch].
+	batch bool
+	// refKeys indexes the keys of Refs in a batch (see [StructVar.refKeysUnder]).
 	refKeys *refKeyIndex
+	// sortedRefKeys returns the keys of Refs as sv was given them, sorted (see
+	// [StructVar.UseSortedRefKeys]).
+	sortedRefKeys func() []string
+	// addedBeforeIndex are the keys added to Refs before refKeys was built from
+	// sortedRefKeys, which does not have them.
+	addedBeforeIndex []string
 	// ownedLocs are the nodes of Locations that this StructVar built and nothing else
 	// holds, valid while Locations is ownedRoot (see [StructVar.setLocations]).
 	ownedLocs map[*Locations]struct{}

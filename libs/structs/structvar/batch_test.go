@@ -1,6 +1,7 @@
 package structvar_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -69,4 +70,25 @@ func TestAssignDropsTheReferencesBelowAValueAlsoOnesAddedAfterAnother(t *testing
 		require.NoError(t, err)
 	})
 	assert.Equal(t, map[string]string{"tasks[1].tags": "${var.b}"}, sv.Refs)
+}
+
+func TestUpdateSequenceThatKeepsEveryElementChangesNothing(t *testing.T) {
+	_, sv := decodeMerge(t, batchConfig)
+	require.NoError(t, sv.SetReference(structpath.MustParsePath("tasks[1].tags"), "${var.b}"))
+	locs, refs := sv.Locations, sv.Refs
+	sv.UpdateSequence(structpath.MustParsePath("tasks"), [][]int{{0}, {1}, {2}})
+	assert.Same(t, locs, sv.Locations)
+	assert.Equal(t, fmt.Sprintf("%p", refs), fmt.Sprintf("%p", sv.Refs))
+	assert.Equal(t, map[string]string{"tasks[1].tags": "${var.b}"}, sv.Refs)
+}
+
+func TestUpdateSequenceMovesTheReferencesAddedAfterTheSortedKeys(t *testing.T) {
+	_, sv := decodeMerge(t, "tasks:\n  - values: [1]\n  - task_key: b\n  - values: [3]\n")
+	require.NoError(t, sv.SetReference(structpath.MustParsePath("tasks[0].values[0]"), "${var.a}"))
+	sv = &structvar.StructVar{Value: sv.Value, Refs: sv.Refs, Locations: sv.Locations}
+	sv.UseSortedRefKeys(func() []string { return []string{"tasks[0].values[0]"} })
+	// A scalar: setting it looks up its own key only, so the sorted keys are not read yet.
+	require.NoError(t, sv.SetReference(structpath.MustParsePath("tasks[2].values[0]"), "${var.c}"))
+	sv.UpdateSequence(structpath.MustParsePath("tasks"), [][]int{{2}, {1}, {0}})
+	assert.Equal(t, map[string]string{"tasks[0].values[0]": "${var.c}", "tasks[2].values[0]": "${var.a}"}, sv.Refs)
 }

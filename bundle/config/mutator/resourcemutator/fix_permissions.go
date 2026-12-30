@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -300,6 +301,11 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	currentUser := b.Config.Workspace.CurrentUser.UserName
 
 	var diags diag.Diagnostics
+	type sequenceUpdate struct {
+		path    *structpath.PathNode
+		sources [][]int
+	}
+	var updates []sequenceUpdate
 	b.Config.Resources.IterateAllPermissions(func(typ, name string, perms config.PermissionList) bool {
 		if ignoredResources[typ] || perms.IsNil() {
 			return true
@@ -338,8 +344,15 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 				seq[i] = []int{k}
 			}
 		}
-		b.Config.UpdateSequence(path, seq)
+		updates = append(updates, sequenceUpdate{path, seq})
 		return true
+	})
+	// In one batch, so that the locations of all resources are copied once and not once
+	// per resource.
+	b.Config.Update(func(sv *structvar.StructVar) {
+		for _, u := range updates {
+			sv.UpdateSequence(u.path, u.sources)
+		}
 	})
 
 	// Report resources in path order, independent of the order they are visited in; the

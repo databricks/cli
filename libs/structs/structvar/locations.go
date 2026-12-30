@@ -226,9 +226,12 @@ func (l *Locations) isSameLeaf(o *Locations) bool {
 // don't keep one, e.g. with [Locations.Sub], beyond the write that follows. After fn,
 // sv.Locations is immutable again.
 func (sv *StructVar) Batch(fn func()) {
+	sv.batch = true
 	sv.ownedLocs = map[*Locations]struct{}{}
 	sv.ownedRoot = nil
 	defer func() {
+		sv.batch = false
+		sv.refKeys = nil
 		sv.ownedLocs = nil
 		sv.ownedRoot = nil
 	}()
@@ -355,24 +358,46 @@ func (l *Locations) WithSequence(path *structpath.PathNode, sources [][]int) *Lo
 	if !ok {
 		return l
 	}
-	n := l.lookup(p)
-	if n == nil {
+	c, changed := l.lookup(p).rebuiltSequence(sources)
+	if !changed {
 		return l
 	}
-	c := n.clone()
+	return l.with(p, c)
+}
+
+// keepsEveryElement reports whether new element i of sources is old element i alone.
+func keepsEveryElement(sources [][]int) bool {
+	for i, src := range sources {
+		if len(src) != 1 || src[0] != i {
+			return false
+		}
+	}
+	return true
+}
+
+// rebuiltSequence returns the locations of the sequence l rebuilt from sources (see
+// [Locations.WithSequence]), and false if they are those of l: every element stays.
+func (l *Locations) rebuiltSequence(sources [][]int) (*Locations, bool) {
+	if l == nil {
+		return nil, false
+	}
+	if len(sources) >= len(l.elems) && keepsEveryElement(sources) {
+		return l, false
+	}
+	c := l.clone()
 	c.elems = make([]*Locations, len(sources))
 	for i, src := range sources {
 		var merged *Locations
 		for j, k := range src {
 			if j == 0 {
-				merged = n.Index(k)
+				merged = l.Index(k)
 				continue
 			}
-			merged = MergeLocations(merged, n.Index(k))
+			merged = MergeLocations(merged, l.Index(k))
 		}
 		c.elems[i] = merged
 	}
-	return l.with(p, c)
+	return c, true
 }
 
 // MergeLocations returns the locations of the value obtained by merging the value
