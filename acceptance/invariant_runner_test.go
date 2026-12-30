@@ -446,6 +446,15 @@ func (r *invariantRunner) runVariantOnce(
 	} else if r.isCloud {
 		timeout = max(timeout, cfg.TimeoutCloud)
 	}
+	if r.isCloud {
+		// An unsampled by-hand run deploys once per step or cut, which takes longer than
+		// TimeoutCloud for configs such as apps.
+		if v := os.Getenv(invariantCloudTimeoutEnv); v != "" {
+			d, err := time.ParseDuration(v)
+			require.NoErrorf(t, err, "%s=%q", invariantCloudTimeoutEnv, v)
+			timeout = max(timeout, d)
+		}
+	}
 	if IsRunningOnCI {
 		timeout = time.Duration(float64(timeout) * cfg.TimeoutCIMultiplier)
 	}

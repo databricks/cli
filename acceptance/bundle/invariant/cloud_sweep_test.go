@@ -133,6 +133,29 @@ func TestSweepGoesOnAfterAListFails(t *testing.T) {
 	assert.Equal(t, 0, counts.After["schemas"])
 }
 
+func TestSweepRetriesAFailedList(t *testing.T) {
+	var deleted []string
+	store := map[string][]SweptObject{"registered_models": {{ID: "main.default.test-model-inv1x", Name: "test-model-inv1x"}}}
+	withSweepers(t, store, nil, &deleted)
+	list := cloudSweepers["registered_models"].list
+	failures := 2
+	cloudSweepers["registered_models"] = sweeper{
+		list: func(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
+			if failures > 0 {
+				failures--
+				return nil, assert.AnError
+			}
+			return list(ctx, api, substr)
+		},
+		remove: cloudSweepers["registered_models"].remove,
+	}
+
+	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", DryRun: false, Wait: time.Minute, Poll: time.Millisecond, Logf: t.Logf})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"main.default.test-model-inv1x"}, deleted)
+	assert.Empty(t, counts.Leftovers)
+}
+
 func TestSweepWaitsForADeleteThatFinishesLater(t *testing.T) {
 	// The app is gone a moment after its delete, as a cloud app is.
 	var deletedAt time.Time
