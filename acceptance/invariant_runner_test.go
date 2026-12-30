@@ -425,8 +425,6 @@ func (r *invariantRunner) newUniqueName() string {
 	return ciUniqueName(r.bundleNamePrefix, strings.ToLower(strings.Trim(base32.StdEncoding.EncodeToString(id[:]), "=")))
 }
 
-// runVariantOnce runs a variant once. In fault mode it returns the request faults of the run,
-// with planned injected if not nil.
 // variantTimeout returns a variant's timeout: the config's, scaled on CI, and on cloud at least
 // cloudTimeout (invariantCloudTimeoutEnv) if set. That one isn't scaled: a run sets its go test
 // -timeout with it. An unsampled by-hand run deploys once per step or cut, which takes longer than
@@ -481,6 +479,8 @@ func TestVariantTimeout(t *testing.T) {
 	assert.ErrorContains(t, err, invariantCloudTimeoutEnv)
 }
 
+// runVariantOnce runs a variant once. In fault mode it returns the request faults of the run,
+// with planned injected if not nil.
 func (r *invariantRunner) runVariantOnce(
 	t *testing.T,
 	suiteName, dir string,
