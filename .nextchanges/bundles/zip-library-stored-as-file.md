@@ -1,1 +1,1 @@
-* Fix `bundle deploy` uploading a local `.zip` library to a workspace `artifact_path` as an extracted folder, which left the job pointing at a file that did not exist; the archive is now stored as a file, as on a UC volume.
+* Fix `bundle deploy` uploading a local `.zip` library to a workspace `artifact_path` as an extracted folder, which left the job pointing at a file that did not exist; the archive is now stored as a file, as on a UC volume. ([#9692](https://github.com/databricks/cli/pull/9692))
