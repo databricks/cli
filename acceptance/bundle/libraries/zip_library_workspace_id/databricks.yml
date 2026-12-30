@@ -1,5 +1,5 @@
 bundle:
-  name: zip-library-workspace-id-none
+  name: zip-library-workspace-id
 
 sync:
   exclude:
@@ -8,7 +8,7 @@ sync:
 resources:
   jobs:
     job:
-      name: zip-library-workspace-id-none
+      name: zip-library-workspace-id
       environments:
         - environment_key: default
           spec:
