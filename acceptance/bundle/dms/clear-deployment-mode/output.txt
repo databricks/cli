@@ -47,7 +47,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   },
   "body": {
     "error_message": "",
-    "resource_id": "[JOB_ID]",
+    "resource_id": "[FOO_ID]",
     "sequence_id": 0,
     "state": "{\"state\":{\"deployment\":{\"deployment_id\":\"[DEPLOYMENT_ID]\",\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/state/metadata.json\",\"version_id\":\"1\"},\"description\":\"first\",\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"foo-[UNIQUE_NAME]\",\"queue\":{\"enabled\":true}}}",
     "status": "OPERATION_STATUS_SUCCEEDED"
@@ -61,14 +61,14 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | jq -S '{deployment_mode, last_version_id, target_name}'
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | deployment_fields
 {
   "deployment_mode": null,
   "last_version_id": "1",
   "target_name": "dev"
 }
 
->>> [CLI] jobs get "[JOB_ID]" | jq -S '{name: .settings.name, deployment: .settings.deployment}'
+>>> [CLI] jobs get "[FOO_ID]" | job_deployment_fields
 {
   "deployment": {
     "deployment_id": "[DEPLOYMENT_ID]",
@@ -81,8 +81,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Add mode: development to target dev: the update sets DEPLOYMENT_MODE_DEVELOPMENT
 
->>> update_file.py databricks.yml "    default: true" "    default: true
-    mode: development"
+>>> update_file.py databricks.yml '#ADD_MODE#' ''
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/files...
@@ -127,7 +126,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   },
   "body": {
     "error_message": "",
-    "resource_id": "[JOB_ID]",
+    "resource_id": "[FOO_ID]",
     "sequence_id": 0,
     "state": "{\"state\":{\"deployment\":{\"deployment_id\":\"[DEPLOYMENT_ID]\",\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/state/metadata.json\",\"version_id\":\"2\"},\"description\":\"first\",\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":4,\"name\":\"[dev [USERNAME]] foo-[UNIQUE_NAME]\",\"queue\":{\"enabled\":true},\"tags\":{\"dev\":\"[USERNAME]\"}}}",
     "status": "OPERATION_STATUS_SUCCEEDED"
@@ -141,14 +140,14 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | jq -S '{deployment_mode, last_version_id, target_name}'
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | deployment_fields
 {
   "deployment_mode": "DEPLOYMENT_MODE_DEVELOPMENT",
   "last_version_id": "2",
   "target_name": "dev"
 }
 
->>> [CLI] jobs get "[JOB_ID]" | jq -S '{name: .settings.name, deployment: .settings.deployment}'
+>>> [CLI] jobs get "[FOO_ID]" | job_deployment_fields
 {
   "deployment": {
     "deployment_id": "[DEPLOYMENT_ID]",
@@ -160,9 +159,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 }
 
 === Remove mode from target dev: the update sends an empty deployment_mode to clear it
-
->>> update_file.py databricks.yml "    mode: development
-" ""
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/files...
@@ -208,7 +204,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   },
   "body": {
     "error_message": "",
-    "resource_id": "[JOB_ID]",
+    "resource_id": "[FOO_ID]",
     "sequence_id": 0,
     "state": "{\"state\":{\"deployment\":{\"deployment_id\":\"[DEPLOYMENT_ID]\",\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/state/metadata.json\",\"version_id\":\"3\"},\"description\":\"first\",\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"foo-[UNIQUE_NAME]\",\"queue\":{\"enabled\":true}}}",
     "status": "OPERATION_STATUS_SUCCEEDED"
@@ -222,14 +218,14 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | jq -S '{deployment_mode, last_version_id, target_name}'
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | deployment_fields
 {
   "deployment_mode": "DEPLOYMENT_MODE_DEVELOPMENT",
   "last_version_id": "3",
   "target_name": "dev"
 }
 
->>> [CLI] jobs get "[JOB_ID]" | jq -S '{name: .settings.name, deployment: .settings.deployment}'
+>>> [CLI] jobs get "[FOO_ID]" | job_deployment_fields
 {
   "deployment": {
     "deployment_id": "[DEPLOYMENT_ID]",
@@ -240,7 +236,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "name": "foo-[UNIQUE_NAME]"
 }
 
-=== Change the job: the next deploy sends the same update, so it records no version either
+=== Change the job: the next deploy sends the same update
 
 >>> update_file.py databricks.yml "description: first" "description: second"
 
@@ -288,7 +284,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   },
   "body": {
     "error_message": "",
-    "resource_id": "[JOB_ID]",
+    "resource_id": "[FOO_ID]",
     "sequence_id": 0,
     "state": "{\"state\":{\"deployment\":{\"deployment_id\":\"[DEPLOYMENT_ID]\",\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/state/metadata.json\",\"version_id\":\"4\"},\"description\":\"second\",\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"foo-[UNIQUE_NAME]\",\"queue\":{\"enabled\":true}}}",
     "status": "OPERATION_STATUS_SUCCEEDED"
@@ -302,14 +298,14 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | jq -S '{deployment_mode, last_version_id, target_name}'
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | deployment_fields
 {
   "deployment_mode": "DEPLOYMENT_MODE_DEVELOPMENT",
   "last_version_id": "4",
   "target_name": "dev"
 }
 
->>> [CLI] jobs get "[JOB_ID]" | jq -S '{name: .settings.name, deployment: .settings.deployment}'
+>>> [CLI] jobs get "[FOO_ID]" | job_deployment_fields
 {
   "deployment": {
     "deployment_id": "[DEPLOYMENT_ID]",

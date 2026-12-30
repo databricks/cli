@@ -1,1 +1,1 @@
-Badness = "Once a mode is stored, removing mode from the target can't clear it: the service rejects an empty deployment_mode in UpdateDeployment, so every deploy warns and the deployment keeps the old mode"
+Badness = "Once a mode is stored, removing mode from the target can't clear it: the service rejects an empty deployment_mode in UpdateDeployment, so every deploy warns and the deployment keeps the old mode. Expected: no warning, and get-deployment shows deployment_mode null after mode is removed"

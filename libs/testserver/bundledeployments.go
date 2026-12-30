@@ -275,8 +275,9 @@ func (s *FakeWorkspace) UpdateDeployment(req Request, deploymentID string) Respo
 			return dmsInvalidArgument("update_mask path " + path + " is not updatable")
 		}
 		if _, sent := raw[path]; !sent {
-			// An empty value is how a field is cleared, so the field has to be there to say so.
-			return dmsInvalidArgument(path + " is required when '" + path + "' is in update_mask (an empty value clears it)")
+			// An empty value is how a field is cleared (except deployment_mode, below), so the field
+			// has to be there to say so.
+			return dmsInvalidArgument(path + " is required when '" + path + "' is in update_mask")
 		}
 		update[path] = true
 	}
