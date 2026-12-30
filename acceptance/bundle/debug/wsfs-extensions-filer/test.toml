@@ -3,7 +3,7 @@
 Cloud = true
 
 # Not a bundle test: the deployment metadata service plays no part.
-EnvMatrix.DMS = []
+EnvMatrix.DMS = [""]
 
 # Explicit off, so a workspace auto-enrolled in deployment history does not record here.
 Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
