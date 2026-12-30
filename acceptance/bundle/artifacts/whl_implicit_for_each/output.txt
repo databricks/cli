@@ -5,8 +5,10 @@ Error: no files match pattern: dist/*.whl
   in databricks.yml:19:19
 
 
-=== Built wheels and the tasks sent to jobs/create
+=== Built wheels, uploaded wheels and the tasks sent to jobs/create
 
 >>> find.py --expect 0 whl
 
->>> jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.tasks' "[OUTPUT_DIR]/out.requests.txt"
+>>> print_requests.py /.internal/ --summary --keep
+
+>>> print_requests.py //api/2.2/jobs/create | jq '.body.tasks'
