@@ -1,0 +1,4 @@
+# A prebuilt local wheel in the task inside for_each_task starts the implicit build, as it does
+# for a top-level task, so a setup.py that does not build fails the deploy.
+trace musterr $CLI bundle deploy
+trace print_requests.py //api/2.0/workspace-files/import-file //api/2.2/jobs --summary

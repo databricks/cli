@@ -120,7 +120,7 @@ func actionToSDK(a deployplan.Action) (bundledeployments.OperationActionType, er
 }
 
 // createOrUpdateDeployment creates the deployment on a first deploy, or updates the metadata this
-// run changed. current is the record the service holds (nil before the first recorded deploy),
+// run changed; a failed update is only a warning. current is the record the service holds (nil before the first recorded deploy),
 // diffed to mask the update down to what changed. Runs after approval, so a declined deploy leaves
 // no deployment behind; a first deploy's new id is then stamped into the plan (StampDeploymentID).
 func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bundledeployments.Deployment) error {
@@ -145,8 +145,10 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 				UpdateMask: fieldmask.FieldMask{Paths: strings.Split(mask, ",")},
 			})
 		})
+		// The update only refreshes descriptive metadata. Failing on it would leave the deploy with
+		// no version, or with DMS state no deploy at all, for as long as the service rejects it.
 		if err != nil {
-			return fmt.Errorf("failed to update deployment: %w", err)
+			log.Warnf(ctx, "Could not update the deployment's metadata (%s); this deploy keeps the previous values: %s", mask, err)
 		}
 	}
 

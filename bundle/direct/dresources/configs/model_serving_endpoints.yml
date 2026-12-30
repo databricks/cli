@@ -1,3 +1,7 @@
+# A create that fails uncertainly may have created the endpoint: the framework finds it by name.
+name_field: name
+create_time_field: endpoint_details.creation_timestamp
+
 settle_timeout: 35m
 
 # TF implementation: https://github.com/databricks/terraform-provider-databricks/blob/6c106e8e7052bb2726148d66309fd460ed444236/mlflow/resource_mlflow_experiment.go#L22

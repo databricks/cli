@@ -11,7 +11,8 @@
 {
   "cron_schedule_trigger": {
     "cron_expression": "0 0 * * * ?",
-    "mode": "MANUAL"
+    "mode": "MANUAL",
+    "timezone_id": "UTC"
   },
   "feature_name": "main.sales.amount",
   "materialized_feature_id": "[UUID]",

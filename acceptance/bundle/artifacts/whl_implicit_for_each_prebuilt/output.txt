@@ -1,0 +1,8 @@
+
+>>> musterr [CLI] bundle deploy
+Building python_artifact...
+Error: build failed python_artifact, error: exit status 1, output: this setup.py does not build
+
+
+
+>>> print_requests.py //api/2.0/workspace-files/import-file //api/2.2/jobs --summary

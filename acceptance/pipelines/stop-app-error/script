@@ -12,3 +12,9 @@ trace print_requests.py --get //apps
 title "after starting the app again, stopping it succeeds"
 $CLI apps start my-app &> LOG.start2
 trace $CLI pipelines stop my_app
+
+title "with --no-wait, only the stop request is sent"
+$CLI apps start my-app &> LOG.start3
+rm "$OUT_REQUESTS"
+trace $CLI pipelines stop my_app --no-wait
+trace print_requests.py --get //apps

@@ -502,20 +502,44 @@ func TestFilterClusterPolicyValuesDropsPolicyValueAtDottedLeaf(t *testing.T) {
 	assert.Empty(t, changes)
 }
 
-// The Jobs API adds the single-node settings to a job cluster spec only when it has a policy
-// (https://github.com/databricks/cli/issues/9573), so only there are they not written back.
-func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlyWithPolicy(t *testing.T) {
+// The Jobs API adds the single-node settings to a job cluster spec only when it has a policy and
+// is_single_node (https://github.com/databricks/cli/issues/9573), so only there are they not
+// written back.
+func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlySingleNodeWithPolicy(t *testing.T) {
 	sparkConf := map[string]any{"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*, 4]"}
 	for _, location := range []string{"task", "shared", "for_each"} {
-		for _, withPolicy := range []bool{true, false} {
-			name := location + "/without policy"
-			if withPolicy {
-				name = location + "/with policy"
-			}
-			t.Run(name, func(t *testing.T) {
+		for _, tt := range []struct {
+			name       string
+			withPolicy bool
+			// singleNode: the remote spec reads back with is_single_node.
+			singleNode bool
+			// dropped: the backend added the settings, so nothing is written back.
+			dropped bool
+		}{
+			{
+				name:       "with policy",
+				withPolicy: true,
+				singleNode: true,
+				dropped:    true,
+			},
+			{
+				name:       "without policy",
+				singleNode: true,
+			},
+			{
+				// Set out of band on a spec that is not single node, such as a legacy
+				// single-node cluster: the backend did not add them, so they are the user's edit.
+				name:       "with policy, not single node",
+				withPolicy: true,
+			},
+		} {
+			t.Run(location+"/"+tt.name, func(t *testing.T) {
 				config := map[string]any{}
 				remote := map[string]any{"spark_conf": sparkConf, "custom_tags": map[string]any{"ResourceClass": "SingleNode"}}
-				if withPolicy {
+				if tt.singleNode {
+					remote["is_single_node"] = true
+				}
+				if tt.withPolicy {
 					config["policy_id"] = "policy"
 					remote["policy_id"] = "policy"
 					remote["custom_tags"] = map[string]any{"CostCenter": "from-policy", "ResourceClass": "SingleNode"}
@@ -528,14 +552,14 @@ func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlyWithPolicy(t *testi
 					value, err := structaccess.GetByString(remoteState, prefix+field)
 					require.NoError(t, err)
 					changes[prefix+field] = &deployplan.ChangeDesc{Action: deployplan.Update, Remote: value}
-					if withPolicy {
+					if tt.dropped {
 						changes[prefix+field] = &deployplan.ChangeDesc{Action: deployplan.Skip, Reason: deployplan.ReasonSetByPolicy, Remote: value}
 					}
 				}
 				b := policyTestBundle(t, key, configRoot)
 				client := mocks.NewMockWorkspaceClient(t)
 				b.SetWorkpaceClient(client.WorkspaceClient)
-				if withPolicy {
+				if tt.withPolicy {
 					client.GetMockClusterPoliciesAPI().EXPECT().GetByPolicyId(mock.Anything, "policy").
 						Return(&compute.Policy{Definition: `{"custom_tags.CostCenter":{"type":"fixed","value":"from-policy"}}`}, nil).Once()
 				}
@@ -544,7 +568,7 @@ func TestFilterClusterPolicyValuesDropsSingleNodeSettingsOnlyWithPolicy(t *testi
 				filtered, skipped, err := filterPolicyTestChanges(t, b, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{key: entry}})
 				require.NoError(t, err)
 				assert.Empty(t, skipped)
-				if withPolicy {
+				if tt.dropped {
 					assert.Empty(t, filtered)
 					return
 				}
