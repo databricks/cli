@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"os"
@@ -57,10 +56,46 @@ func TestFileStorePutHelper(t *testing.T) {
 	}
 }
 
-// Two CLI processes that save tokens at the same time, such as parallel CI
-// steps that share a home directory, both use one token-cache.json.
+// TestFileStorePutFromTwoProcesses checks that two CLI processes that save
+// tokens into one token-cache.json at the same time, such as parallel CI steps
+// that share a home directory, keep each other's tokens: every key whose Put
+// succeeded in either process should still be in the file afterwards. See the
+// Badness note for what happens today.
 func TestFileStorePutFromTwoProcesses(t *testing.T) {
-	dir := t.TempDir()
+	// The helpers' Put loops overlap only if the OS runs them at the same time,
+	// which a loaded runner may not do in one round, so a round that loses no
+	// key is retried. Today the first round almost always loses keys.
+	const maxRounds = 5
+	var lost, failed []string
+	for round := range maxRounds {
+		roundLost, roundFailed := runPutRound(t, filepath.Join(t.TempDir(), strconv.Itoa(round)))
+		lost = append(lost, roundLost...)
+		failed = append(failed, roundFailed...)
+		if len(roundLost) > 0 {
+			break
+		}
+	}
+	t.Logf("%d saved keys are missing from the file", len(lost))
+	if len(failed) > 0 {
+		t.Logf("%d Put calls failed:\n%s", len(failed), strings.Join(failed, "\n"))
+	}
+
+	// Badness: Put only holds an in-process mutex around its read-modify-write
+	// of the whole file, so when both processes read the file before either
+	// writes it, the later write drops the key the other one saved. On Windows
+	// the concurrent rename and read also make some Put calls fail with sharing
+	// errors. Expected: every Put succeeds and every saved key is still in the
+	// file, so this should assert that lost and failed are both empty.
+	// (https://github.com/databricks/cli/issues/9483, OSS-801)
+	assert.NotEmpty(t, lost)
+}
+
+// runPutRound starts two helper processes that save putsPerHelper keys each
+// into a new token-cache.json in dir, starting at the same signal. It returns
+// the keys whose Put succeeded but that are missing from the file afterwards,
+// and the errors of the Put calls that failed.
+func runPutRound(t *testing.T, dir string) (lost, failed []string) {
+	require.NoError(t, os.MkdirAll(dir, ownerExecReadWrite))
 	file := filepath.Join(dir, "token-cache.json")
 	start := filepath.Join(dir, "start")
 	_, err := NewFileStore(t.Context(), WithFileLocation(file))
@@ -98,14 +133,15 @@ func TestFileStorePutFromTwoProcesses(t *testing.T) {
 	var saved []string
 	for i, helper := range helpers {
 		require.NoError(t, helper.Wait(), "helper %s printed:\n%s%s", prefixes[i], stdouts[i], stderrs[i])
-		if stderrs[i].Len() > 0 {
-			t.Logf("helper %s failed to save some keys:\n%s", prefixes[i], stderrs[i])
-		}
-		scanner := bufio.NewScanner(stdouts[i])
 		// The test framework prints its own lines, such as PASS, after the keys.
-		for scanner.Scan() {
-			if line := strings.TrimSpace(scanner.Text()); strings.HasPrefix(line, prefixes[i]) {
+		for line := range strings.Lines(stdouts[i].String()) {
+			if line = strings.TrimSpace(line); strings.HasPrefix(line, prefixes[i]) {
 				saved = append(saved, line)
+			}
+		}
+		for line := range strings.Lines(stderrs[i].String()) {
+			if line = strings.TrimSpace(line); line != "" {
+				failed = append(failed, line)
 			}
 		}
 	}
@@ -113,18 +149,10 @@ func TestFileStorePutFromTwoProcesses(t *testing.T) {
 
 	store, err := NewFileStore(t.Context(), WithFileLocation(file))
 	require.NoError(t, err)
-	var lost []string
 	for _, key := range saved {
 		if _, err := store.Lookup(key); err != nil {
 			lost = append(lost, key)
 		}
 	}
-	t.Logf("%d of %d saved keys are missing from the file", len(lost), len(saved))
-
-	// Badness: Put only holds an in-process mutex around its read-modify-write
-	// of the whole file, so when both processes read the file before either
-	// writes it, the later write drops the key the other one saved. Expected:
-	// every key whose Put succeeded is still in the file, so this should be
-	// assert.Empty. (https://github.com/databricks/cli/issues/9483, OSS-801)
-	assert.NotEmpty(t, lost)
+	return lost, failed
 }
