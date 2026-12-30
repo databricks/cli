@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/calladapt"
@@ -13,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 )
 
 type (
@@ -164,6 +166,11 @@ type Adapter struct {
 
 	// namePath is NameField, parsed; nil for a resource type without one.
 	namePath *structpath.PathNode
+
+	// createTimePath is CreateTimeField, parsed; nil for a resource type without one.
+	createTimePath *structpath.PathNode
+	// creatorPath is CreatorField, parsed; nil for a resource type without one.
+	creatorPath *structpath.PathNode
 }
 
 // NewAdapter returns an adapter for resourceType backed by an implementation created with client.
@@ -296,6 +303,8 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 		keyedSlicesCall:         nil,
 		internalIDPath:          nil,
 		namePath:                nil,
+		createTimePath:          nil,
+		creatorPath:             nil,
 		resourceConfig:          GetResourceConfig(resourceType),
 		generatedResourceConfig: GetGeneratedResourceConfig(resourceType),
 		keyedSlices:             nil,
@@ -565,9 +574,6 @@ func (a *Adapter) validate() error {
 	}
 
 	if a.resourceConfig != nil && a.resourceConfig.NameField != "" {
-		if a.status == nil {
-			return errors.New("name_field requires Status")
-		}
 		path, err := structpath.ParsePath(a.resourceConfig.NameField)
 		if err != nil {
 			return fmt.Errorf("name_field: %w", err)
@@ -576,6 +582,43 @@ func (a *Adapter) validate() error {
 			return fmt.Errorf("name_field: %w", err)
 		}
 		a.namePath = path
+	}
+
+	if a.resourceConfig != nil && a.resourceConfig.CreateTimeField != "" {
+		if a.namePath == nil {
+			return errors.New("create_time_field requires name_field")
+		}
+		path, err := structpath.ParsePath(a.resourceConfig.CreateTimeField)
+		if err != nil {
+			return fmt.Errorf("create_time_field: %w", err)
+		}
+		t, err := structaccess.TypeAt(remoteType, path)
+		if err != nil {
+			return fmt.Errorf("create_time_field: %w", err)
+		}
+		// TypeAt dereferences pointers, so an *sdktime.Time is its struct type here.
+		if t != reflect.TypeFor[int64]() && t != reflect.TypeFor[sdktime.Time]() && t != reflect.TypeFor[string]() {
+			return fmt.Errorf("create_time_field must be an int64, *sdktime.Time or string in the remote type, not %s", t)
+		}
+		a.createTimePath = path
+	}
+
+	if a.resourceConfig != nil && a.resourceConfig.CreatorField != "" {
+		if a.createTimePath == nil {
+			return errors.New("creator_field requires create_time_field")
+		}
+		path, err := structpath.ParsePath(a.resourceConfig.CreatorField)
+		if err != nil {
+			return fmt.Errorf("creator_field: %w", err)
+		}
+		t, err := structaccess.TypeAt(remoteType, path)
+		if err != nil {
+			return fmt.Errorf("creator_field: %w", err)
+		}
+		if t != reflect.TypeFor[string]() {
+			return fmt.Errorf("creator_field must be a string in the remote type, not %s", t)
+		}
+		a.creatorPath = path
 	}
 
 	if a.resourceConfig != nil && len(a.resourceConfig.ParentIDFields) > 0 && a.idFromState == nil {
@@ -651,6 +694,8 @@ func (a *Adapter) WithResourceConfig(cfg *ResourceLifecycleConfig) (*Adapter, er
 	adapter.resourceConfig = cfg
 	adapter.internalIDPath = nil
 	adapter.namePath = nil
+	adapter.createTimePath = nil
+	adapter.creatorPath = nil
 	for _, c := range adapter.callers() {
 		*c = nil
 	}
@@ -962,6 +1007,35 @@ func (a *Adapter) Name(state any) string {
 	}
 	name, _ := value.(string)
 	return name
+}
+
+// createTime returns when the remote resource was created (CreateTimeField), or false if the
+// response omits it.
+func (a *Adapter) createTime(remote any) (time.Time, bool) {
+	value, err := structaccess.Get(remote, a.createTimePath)
+	if err != nil {
+		return time.Time{}, false
+	}
+	switch v := value.(type) {
+	case int64:
+		return unixMilliTime(v)
+	case sdktime.Time:
+		// structaccess.Get dereferences the *sdktime.Time field.
+		return sdkTime(&v)
+	case string:
+		return rfc3339Time(v)
+	}
+	return time.Time{}, false
+}
+
+// creator returns the user name or application id that created the remote resource (CreatorField).
+func (a *Adapter) creator(remote any) string {
+	value, err := structaccess.Get(remote, a.creatorPath)
+	if err != nil {
+		return ""
+	}
+	creator, _ := value.(string)
+	return creator
 }
 
 // RecordInternalID copies the internal ID from remoteState into state, which is about to be saved.
