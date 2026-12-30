@@ -92,8 +92,10 @@ bundle deploy uploads the code source and launch scripts for you, so no manual
 upload step is required. This command performs a purely local translation and
 does not contact the workspace.
 
-To see what this command generates and how AIR workload settings carry over to the bundle, read the conversion guide at
-https://docs.databricks.com/aws/en/machine-learning/ai-runtime/monitor-deploy/convert-workload-to-bundle.md`,
+To see what this command generates and how AIR workload settings carry
+over to the bundle, read the conversion guide:
+  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/monitor-deploy/convert-workload-to-bundle.md
+  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/monitor-deploy/convert-workload-to-bundle?accept=text/markdown`,
 	}
 
 	cmd.Flags().StringVar(&outputDir, "output-dir", "", "Directory to write the bundle into (default: the input YAML's directory). Must contain the code_source. Accepts an absolute or relative path.")
