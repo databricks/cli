@@ -7,8 +7,17 @@ trap cleanup EXIT
 
 title "Deploy an endpoint without a config"
 trace $CLI bundle deploy
+ENDPOINT_NAME=$($CLI bundle summary -o json | jq -r '.resources.model_serving_endpoints.my_endpoint.id')
+ORIGINAL_UUID=$($CLI serving-endpoints get "${ENDPOINT_NAME}" | jq -r .id)
 
 title "Add a config without auto_capture_config, the only block in it with immutable fields"
 trace update_file.py databricks.yml "#ADD_CONFIG#" ""
 trace $CLI bundle plan
 trace $CLI bundle plan -o json | plan_filter.py --no-skipped resources.model_serving_endpoints.my_endpoint
+
+title "Deploy updates the endpoint in place"
+trace $CLI bundle deploy
+$CLI serving-endpoints get "${ENDPOINT_NAME}" > out.endpoint.json
+echo "Same endpoint: $(jq --arg uuid "$ORIGINAL_UUID" '.id == $uuid' out.endpoint.json)"
+echo "Served entities: $(jq -c '[.config.served_entities[].name]' out.endpoint.json)"
+rm out.endpoint.json

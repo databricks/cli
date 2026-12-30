@@ -1,0 +1,32 @@
+
+=== Deploy an endpoint without a config
+
+>>> [CLI] bundle deploy
+Bundle "test-mse-add-config-capture-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture-[UNIQUE_NAME]/default/files...
+Created model_serving_endpoints.my_endpoint
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a config with auto_capture_config, whose table location is immutable
+
+>>> update_file.py databricks.yml "#ADD_CONFIG#" ""
+
+>>> [CLI] bundle plan -o json | plan_filter.py --no-skipped resources.model_serving_endpoints.my_endpoint | jq '{action, changes: (.changes | map_values({action, reason}))}'
+{
+  "action": "recreate",
+  "changes": {
+    "config": {
+      "action": "recreate",
+      "reason": "immutable"
+    }
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.model_serving_endpoints.my_endpoint
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

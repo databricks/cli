@@ -1,0 +1,21 @@
+bundle:
+  name: test-mse-add-config-capture-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+resources:
+  model_serving_endpoints:
+    my_endpoint:
+      name: test-endpoint-$UNIQUE_NAME
+      #ADD_CONFIG#config:
+      #ADD_CONFIG#  served_entities:
+      #ADD_CONFIG#    - name: llama
+      #ADD_CONFIG#      entity_name: system.ai.llama_v3_2_1b_instruct
+      #ADD_CONFIG#      entity_version: "1"
+      #ADD_CONFIG#      workload_size: Small
+      #ADD_CONFIG#      scale_to_zero_enabled: true
+      #ADD_CONFIG#  auto_capture_config:
+      #ADD_CONFIG#    catalog_name: main
+      #ADD_CONFIG#    schema_name: default
+      #ADD_CONFIG#    table_name_prefix: my_table

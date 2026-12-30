@@ -874,10 +874,9 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 		if err != nil {
 			return err
 		}
-		recreateReason, recreate := findMatchingRuleBidirectional(path, cfg.RecreateOnChanges)
+		recreateReason, recreate := findRecreateRule(path, ch, cfg.RecreateOnChanges)
 		if !recreate {
-			recreateReason, recreate = findMatchingRuleBidirectional(
-				path, generatedCfg.RecreateOnChanges)
+			recreateReason, recreate = findRecreateRule(path, ch, generatedCfg.RecreateOnChanges)
 		}
 		// An empty immutable object can select a trigger. Empty slices and maps are omitted
 		// from saved state, so their apparent presence changes are skipped.
@@ -1068,20 +1067,95 @@ func findMatchingRule(path *structpath.PathNode, rules []dresources.FieldRule) (
 	return "", false
 }
 
-// findMatchingRuleBidirectional matches rules in both directions: the usual
-// descendant match, plus a rule on foo.bar matching a change recorded at foo,
-// because a whole block added or removed is one block-level change and the field
-// the rule names is part of it. Callers must only use this for escalating actions
-// (currently recreate): a whole block that merely contains a leaf named by a
-// suppressing rule (ignore_remote/ignore_local, backend_default, normalize) is
-// still a real change, so those keep the descendant-only findMatchingRule.
-func findMatchingRuleBidirectional(path *structpath.PathNode, rules []dresources.FieldRule) (string, bool) {
+// findRecreateRule matches recreate rules in both directions: the usual descendant
+// match, plus a rule on foo.bar matching a change recorded at foo, because a whole
+// block added or removed is one block-level change and the field the rule names can
+// be part of it. Only recreate uses this: a whole block that merely contains a leaf
+// named by a suppressing rule (ignore_remote/ignore_local, backend_default, normalize)
+// is still a real change, so those keep the descendant-only findMatchingRule.
+func findRecreateRule(path *structpath.PathNode, ch *deployplan.ChangeDesc, rules []dresources.FieldRule) (string, bool) {
 	for _, r := range rules {
-		if matchesFieldRuleBidirectional(path, r.Field) {
+		if matchesRecreateRule(path, ch, r.Field) {
 			return r.Reason, true
 		}
 	}
 	return "", false
+}
+
+func matchesRecreateRule(path *structpath.PathNode, ch *deployplan.ChangeDesc, pattern *structpath.PatternNode) bool {
+	if !matchesFieldRuleBidirectional(path, pattern) {
+		return false
+	}
+	if path.Len() >= pattern.Len() {
+		return true
+	}
+	// The change is at a parent of the rule's field. Adding a block that leaves the
+	// immutable field unset (config without auto_capture_config on a serving endpoint)
+	// updates in place instead of deleting the resource. Removing a block still
+	// recreates: an update would have to unset it, which APIs such as the serving
+	// endpoint config one don't support. A remote-only change keeps the match too, so
+	// recreateOrBackendDefault decides it.
+	if !isNil(ch.Old) || isNil(ch.New) {
+		return true
+	}
+	rest, ok := wildcardFreeSuffix(pattern, path.Len())
+	if !ok {
+		// The field is under a list or map wildcard; it can't be read with one path.
+		return true
+	}
+	newValue, err := valueAtOrNil(ch.New, rest)
+	if err != nil {
+		return true
+	}
+	if newValue != nil {
+		return true
+	}
+	if ch.Remote == nil {
+		return false
+	}
+	remoteValue, err := valueAtOrNil(ch.Remote, rest)
+	return err != nil || remoteValue != nil
+}
+
+// wildcardFreeSuffix returns the part of pattern after its first n components,
+// as a path, or false if that part has a wildcard.
+func wildcardFreeSuffix(pattern *structpath.PatternNode, n int) (*structpath.PathNode, bool) {
+	for _, node := range pattern.AsSlice()[n:] {
+		if node.DotStar() || node.BracketStar() {
+			return nil, false
+		}
+	}
+	return (*structpath.PathNode)(pattern).SkipPrefix(n), true
+}
+
+func isNil(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
+// valueAtOrNil returns the value at path inside v, or nil when it is absent (a nil
+// parent, a missing key) or a zero scalar, which a backend returns for an unset field.
+// A pointer to an empty struct is kept: it is set.
+func valueAtOrNil(v any, path *structpath.PathNode) (any, error) {
+	value, err := structaccess.Get(v, path)
+	if _, notFound := errors.AsType[*structaccess.NotFoundError](err); notFound {
+		return nil, nil
+	}
+	if err != nil || value == nil {
+		return nil, err
+	}
+	if rv := reflect.ValueOf(value); rv.Kind() != reflect.Pointer && rv.IsZero() {
+		return nil, nil
+	}
+	return value, nil
 }
 
 func matchesFieldRuleBidirectional(path *structpath.PathNode, pattern *structpath.PatternNode) bool {

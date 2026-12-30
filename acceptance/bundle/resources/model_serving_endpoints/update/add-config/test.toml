@@ -1,3 +1,2 @@
-Badness = "Adding a config without auto_capture_config to a deployed endpoint plans a recreate, which deletes the endpoint. It should plan an update, as the block sets no immutable field (https://github.com/databricks/cli/issues/9614)."
 Cloud = true
 RecordRequests = false

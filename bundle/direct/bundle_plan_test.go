@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1531,6 +1532,94 @@ func TestDropsStarted(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, dropsStarted(tt.path, &tt.ch))
+		})
+	}
+}
+
+// TestRecreateWholeBlockAdded pins when a block-level change matches a recreate rule on a
+// field inside the block: adding the block recreates only if it sets that field.
+func TestRecreateWholeBlockAdded(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+
+	servedEntities := []serving.ServedEntityInput{{EntityName: "system.ai.m", EntityVersion: "1"}}
+	withCapture := &serving.EndpointCoreConfigInput{
+		ServedEntities:    servedEntities,
+		AutoCaptureConfig: &serving.AutoCaptureConfigInput{CatalogName: "main"},
+	}
+	withoutCapture := &serving.EndpointCoreConfigInput{ServedEntities: servedEntities}
+
+	tests := []struct {
+		name           string
+		resource       string
+		field          string
+		ch             *deployplan.ChangeDesc
+		expectedAction deployplan.ActionType
+	}{
+		{
+			name:           "adding a block without the immutable field updates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: *withoutCapture},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a block as a typed nil old value updates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{Old: (*serving.EndpointCoreConfigInput)(nil), New: withoutCapture},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a block with an empty remote one updates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withoutCapture, Remote: &serving.EndpointCoreConfigInput{AutoCaptureConfig: &serving.AutoCaptureConfigInput{}}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a block that sets the immutable field recreates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withCapture},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			name:           "adding a block whose immutable field differs from the remote recreates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withoutCapture, Remote: withCapture},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			name:           "removing a block recreates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{Old: withoutCapture, Remote: withoutCapture},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			name:           "adding a nested block without the immutable field updates",
+			resource:       "model_serving_endpoints",
+			field:          "config.auto_capture_config",
+			ch:             &deployplan.ChangeDesc{New: serving.AutoCaptureConfigInput{Enabled: true, ForceSendFields: []string{"Enabled"}}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a whole pipeline block with the immutable field recreates",
+			resource:       "pipelines",
+			field:          "ingestion_definition",
+			ch:             &deployplan.ChangeDesc{New: pipelines.IngestionPipelineDefinition{ConnectionName: "c"}},
+			expectedAction: deployplan.Recreate,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			adapter, ok := adapters[tt.resource]
+			require.True(t, ok)
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, deployplan.Changes{tt.field: tt.ch}, nil, nil, nil))
+			assert.Equal(t, tt.expectedAction, tt.ch.Action)
 		})
 	}
 }
