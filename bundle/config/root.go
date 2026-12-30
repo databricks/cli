@@ -1166,7 +1166,13 @@ func (r *Root) View() structvar.View {
 }
 
 // Override replaces the configuration with the result of plan (see [structvar.PlanOverride]).
+// Replacing the whole Root zeroes it, so the variable provenance and the inlined
+// references, which are kept out of the configuration, are restored.
 func (r *Root) Override(plan *structvar.OverridePlan) error {
+	provenance, targetOverrides, inlined := r.variableProvenance, r.targetOverrides, r.inlinedReferences
+	defer func() {
+		r.variableProvenance, r.targetOverrides, r.inlinedReferences = provenance, targetOverrides, inlined
+	}()
 	sv := r.vars()
 	defer r.store(sv)
 	return sv.Override(plan)
