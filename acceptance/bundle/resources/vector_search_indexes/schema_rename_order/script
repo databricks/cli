@@ -22,4 +22,4 @@ title "A schema that references an index its rename would have to move first is 
 trace update_file.py databricks.yml 'main.${resources.schemas.s1.name}.idx' 'main.${resources.schemas.s2.name}.idx'
 trace update_file.py databricks.yml "name: s1b" 'name: s1c
       comment: ${resources.vector_search_indexes.idx.name}'
-trace musterr timeout 30 $CLI bundle plan
+trace musterr $CLI bundle plan

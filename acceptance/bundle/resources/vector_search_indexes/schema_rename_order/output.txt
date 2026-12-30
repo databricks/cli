@@ -47,7 +47,7 @@ Error: Unity Catalog entity main.s1b.lit does not exist.
 >>> update_file.py databricks.yml "name: s1b" 'name: s1c
       comment: ${resources.vector_search_indexes.idx.name}'
 
->>> musterr timeout 30 [CLI] bundle plan
+>>> musterr [CLI] bundle plan
 Error: cycle detected: resources.vector_search_indexes.idx refers to resources.schemas.s1 via ${resources.schemas.s1.name} which refers to resources.vector_search_indexes.idx via ${resources.vector_search_indexes.idx.name}
 
 
