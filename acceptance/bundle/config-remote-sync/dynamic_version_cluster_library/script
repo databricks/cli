@@ -49,6 +49,19 @@ uninstall_wheel() {
   $CLI libraries uninstall --json "{\"cluster_id\": \"$cluster_id\", \"libraries\": [{\"whl\": \"$whl\"}]}"
 }
 
+title "Remove other_pkg from the config, without a deploy, and my_pkg from the cluster in the UI"
+cp databricks.yml databricks.yml.deployed
+grep -v REMOVE_OTHER_PKG databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace diff.py databricks.yml.deployed databricks.yml
+uninstall_wheel my_pkg
+
+title "Sync: the keys do not say which wheel was removed, so the libraries are skipped"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+mv databricks.yml.deployed databricks.yml
+$CLI bundle deploy &> LOG.redeploy
+
 title "Remove one of the two wheels from the cluster in the UI"
 uninstall_wheel other_pkg
 

@@ -19,7 +19,7 @@ resources:
       num_workers: 1
       libraries:
         - whl: ./dist/*.whl
-        - whl: ./other_pkg/dist/*.whl
+        - whl: ./other_pkg/dist/*.whl # REMOVE_OTHER_PKG
         - jar: /Workspace/Shared/lib.jar
         - whl: /Workspace/Shared/lib.whl
 
