@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -207,9 +208,9 @@ func TestResourcesYMLActionCategoriesExclusive(t *testing.T) {
 }
 
 // TestResourcesYMLRemoteAdditionGates validates every ignore_remote_additions rule against
-// the resource's state type: the field pattern must resolve, and so must the when_set gate and
-// the backend_defaults relative to it. Without this a typo produces a rule that silently never
-// matches.
+// the resource's state type: the field pattern must resolve, and so must the when_set gate,
+// backend_defaults and backend_defaults_when_set, each relative to the field. Without this a
+// typo produces a rule that silently never matches.
 func TestResourcesYMLRemoteAdditionGates(t *testing.T) {
 	for resourceType, rc := range MustLoadConfig().Resources {
 		adapter, err := NewAdapter(SupportedResources[resourceType], resourceType, nil)
@@ -232,6 +233,14 @@ func TestResourcesYMLRemoteAdditionGates(t *testing.T) {
 			if len(rule.BackendDefaults) > 0 {
 				assert.Equal(t, "policy_id", rule.WhenSet.String(),
 					"%s: ignore_remote_additions %q: only a policy_id gate reads backend_defaults", resourceType, field.String())
+			}
+			if rule.BackendDefaultsWhenSet != nil {
+				assert.NotEmpty(t, rule.BackendDefaults,
+					"%s: ignore_remote_additions %q: backend_defaults_when_set without backend_defaults", resourceType, field.String())
+				pattern, err := structpath.ParsePattern(joinPattern(field, rule.BackendDefaultsWhenSet.String()))
+				require.NoError(t, err)
+				assert.NoError(t, structaccess.ValidatePattern(adapter.StateType(), pattern),
+					"%s: ignore_remote_additions backend_defaults_when_set %q does not resolve under %q", resourceType, rule.BackendDefaultsWhenSet, field.String())
 			}
 			for _, nested := range rule.BackendDefaults {
 				pattern, err := structpath.ParsePattern(joinPattern(field, nested.Field.String()))
@@ -256,4 +265,45 @@ func TestProvidedIDRulesIncludeParentIDFields(t *testing.T) {
 		fields = append(fields, rule.Field.String())
 	}
 	assert.ElementsMatch(t, []string{"catalog_name", "schema_name"}, fields)
+}
+
+// The single-node settings are backend defaults only while the remote spec reads back with
+// is_single_node: an unset flag, an explicit false (as the backend returns it) and an unknown
+// remote spec all leave them the user's.
+func TestRemoteAdditionRuleBackendDefaultsWhenSet(t *testing.T) {
+	var rule RemoteAdditionRule
+	for _, r := range GetResourceConfig("jobs").IgnoreRemoteAdditions {
+		if r.Field.String() == "job_clusters[*].new_cluster" {
+			rule = r
+		}
+	}
+	require.NotNil(t, rule.BackendDefaultsWhenSet)
+	path := structpath.MustParsePath("spark_conf['spark.databricks.cluster.profile']")
+
+	for _, tt := range []struct {
+		name       string
+		remoteSpec any
+		want       bool
+	}{
+		{
+			name:       "single node",
+			remoteSpec: &compute.ClusterSpec{IsSingleNode: true},
+			want:       true,
+		},
+		{
+			name:       "is_single_node explicitly false",
+			remoteSpec: &compute.ClusterSpec{IsSingleNode: false, ForceSendFields: []string{"IsSingleNode"}},
+		},
+		{
+			name:       "is_single_node unset",
+			remoteSpec: &compute.ClusterSpec{},
+		},
+		{
+			name: "remote spec unknown",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, rule.IsBackendDefault(path, "singleNode", tt.remoteSpec))
+		})
+	}
 }
