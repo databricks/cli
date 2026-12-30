@@ -49,8 +49,7 @@
   }
 }
 
->>> jq -r '.plan["resources.registered_models.model1"].action' tmp.plan.json
-skip
+>>> verify_no_drift.py tmp.plan.json
 
 === Declare aliases: 'champion' moves to version 2 and 'challenger' points at version 1
 
@@ -197,8 +196,7 @@ skip
   }
 }
 
->>> jq -r '.plan["resources.registered_models.model1"].action' tmp.plan.json
-skip
+>>> verify_no_drift.py tmp.plan.json
 
 === Drift: out of band, 'champion' moves back to version 1 and 'challenger' is deleted; deploy restores both
 
