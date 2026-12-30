@@ -46,3 +46,29 @@ func TestFindTasksWithLocalLibrariesEnvironmentDependencies(t *testing.T) {
 		assert.Len(t, FindTasksWithLocalLibraries(b), tc.expected, tc.dep)
 	}
 }
+
+func TestFindTasksWithLocalLibrariesForEachTask(t *testing.T) {
+	job := &resources.Job{}
+	job.Tasks = []jobs.Task{{
+		TaskKey: "loop",
+		ForEachTask: &jobs.ForEachTask{
+			Inputs: "[1, 2]",
+			Task: jobs.Task{
+				TaskKey:   "loop_iteration",
+				Libraries: []compute.Library{{Whl: "./dist/test.whl"}},
+			},
+		},
+	}}
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{"job": job},
+			},
+		},
+	}
+
+	tasks := FindTasksWithLocalLibraries(b)
+	assert.Len(t, tasks, 1)
+	assert.Equal(t, "loop_iteration", tasks[0].TaskKey)
+	assert.Empty(t, FindTasksWithLocalLibrariesByJob(b))
+}

@@ -11,13 +11,7 @@ func findAllTasks(b *bundle.Bundle) map[string]([]jobs.Task) {
 	r := b.Config.Resources
 	result := make(map[string]([]jobs.Task), 0)
 	for k := range b.Config.Resources.Jobs {
-		for _, task := range r.Jobs[k].Tasks {
-			result[k] = append(result[k], task)
-			// The task inside for_each_task has its own libraries.
-			if task.ForEachTask != nil {
-				result[k] = append(result[k], task.ForEachTask.Task)
-			}
-		}
+		result[k] = append(result[k], r.Jobs[k].Tasks...)
 	}
 
 	return result
@@ -50,16 +44,27 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 	return false
 }
 
+// FindTasksWithLocalLibraries also returns the task inside a for_each_task when it has
+// local libraries, so that a wheel used only there is built too.
 func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
 	var allTasks []jobs.Task
 	for _, jobTasks := range FindTasksWithLocalLibrariesByJob(b) {
 		allTasks = append(allTasks, jobTasks...)
 	}
+	for _, jobTasks := range findAllTasks(b) {
+		for _, task := range jobTasks {
+			if task.ForEachTask != nil && IsTaskWithLocalLibraries(task.ForEachTask.Task) {
+				allTasks = append(allTasks, task.ForEachTask.Task)
+			}
+		}
+	}
 	return allTasks
 }
 
 // FindTasksWithLocalLibrariesByJob is FindTasksWithLocalLibraries keyed by job, for callers
-// that need the task's own job (for example to resolve its job_cluster_key).
+// that need the task's own job (for example to resolve its job_cluster_key). It lists only
+// top-level tasks: its caller, the DBR check, points users at python_wheel_wrapper, which
+// does not wrap the task inside a for_each_task.
 func FindTasksWithLocalLibrariesByJob(b *bundle.Bundle) map[string][]jobs.Task {
 	tasks := findAllTasks(b)
 	envs := FindAllEnvironments(b)
