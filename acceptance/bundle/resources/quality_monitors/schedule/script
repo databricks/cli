@@ -1,0 +1,29 @@
+SCHEMA_NAME="main.qm_test_${UNIQUE_NAME}"
+TABLE_NAME="${SCHEMA_NAME}.test_table"
+
+trace $CLI schemas create "qm_test_${UNIQUE_NAME}" main -o json | jq '{full_name}'
+trace create_table.py "$TABLE_NAME"
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    # Don't fail the test on a failed delete; the error and exit code go to LOG.schema-delete.
+    $CLI schemas delete "$SCHEMA_NAME" --force &> LOG.schema-delete || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+trace $CLI bundle deploy
+
+trace $CLI quality-monitors get "$TABLE_NAME" | jq '.schedule | {pause_status, quartz_cron_expression, timezone_id}'
+
+title "Badness: the backend sets the read-only schedule.pause_status, and the plan shows it as a change to revert. Expected: 1 unchanged (https://github.com/databricks/cli/issues/9646, OSS-818)"
+trace $CLI bundle plan
+
+rm "$OUT_REQUESTS"
+trace $CLI bundle deploy
+trace print_requests.py '//unity-catalog/tables/'
+
+title "Badness: the update did not change pause_status, so every plan and deploy repeats it. Expected: 1 unchanged (https://github.com/databricks/cli/issues/9646, OSS-818)"
+trace $CLI bundle plan

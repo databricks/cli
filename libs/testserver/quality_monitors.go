@@ -64,6 +64,15 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 		info.TableName = tableName
 	}
 
+	// The backend sets the read-only pause_status of a schedule and returns it on every read;
+	// an update keeps the one the monitor has.
+	if info.Schedule != nil && info.Schedule.PauseStatus == "" {
+		info.Schedule.PauseStatus = catalog.MonitorCronSchedulePauseStatusUnpaused
+		if existing, ok := s.Monitors[tableName]; ok && existing.Schedule != nil && existing.Schedule.PauseStatus != "" {
+			info.Schedule.PauseStatus = existing.Schedule.PauseStatus
+		}
+	}
+
 	if info.DriftMetricsTableName == "" {
 		info.DriftMetricsTableName = tableName + "_drift_metrics"
 	}

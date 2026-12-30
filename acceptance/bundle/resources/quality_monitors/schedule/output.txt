@@ -1,0 +1,68 @@
+
+>>> [CLI] schemas create "qm_test_[UNIQUE_NAME]" main -o json | jq '{full_name}'
+{
+  "full_name": "main.qm_test_[UNIQUE_NAME]"
+}
+
+>>> create_table.py "main.qm_test_[UNIQUE_NAME].test_table"
+Created table main.qm_test_[UNIQUE_NAME].test_table
+Inserted sample data into main.qm_test_[UNIQUE_NAME].test_table
+Table main.qm_test_[UNIQUE_NAME].test_table is now visible (catalog_name=main)
+
+>>> [CLI] bundle deploy
+Bundle "quality-monitor-schedule-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/quality-monitor-schedule-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/quality-monitor-schedule-[UNIQUE_NAME]/default/files...
+Created quality_monitors.monitor1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] quality-monitors get "main.qm_test_[UNIQUE_NAME].test_table" | jq '.schedule | {pause_status, quartz_cron_expression, timezone_id}'
+{
+  "pause_status": "UNPAUSED",
+  "quartz_cron_expression": "0 0 12 * * ?",
+  "timezone_id": "UTC"
+}
+
+=== Badness: the backend sets the read-only schedule.pause_status, and the plan shows it as a change to revert. Expected: 1 unchanged (https://github.com/databricks/cli/issues/9646, OSS-818)
+
+>>> [CLI] bundle plan
+update quality_monitors.monitor1
+  - schedule.pause_status: (remote: "UNPAUSED")
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/quality-monitor-schedule-[UNIQUE_NAME]/default/files...
+Updated quality_monitors.monitor1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py '//unity-catalog/tables/'
+{
+  "method": "PUT",
+  "path": "/api/2.1/unity-catalog/tables/main.qm_test_[UNIQUE_NAME].test_table/monitor",
+  "body": {
+    "output_schema_name": "main.qm_test_[UNIQUE_NAME]",
+    "schedule": {
+      "quartz_cron_expression": "0 0 12 * * ?",
+      "timezone_id": "UTC"
+    },
+    "snapshot": {}
+  }
+}
+
+=== Badness: the update did not change pause_status, so every plan and deploy repeats it. Expected: 1 unchanged (https://github.com/databricks/cli/issues/9646, OSS-818)
+
+>>> [CLI] bundle plan
+update quality_monitors.monitor1
+  - schedule.pause_status: (remote: "UNPAUSED")
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.quality_monitors.monitor1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/quality-monitor-schedule-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
