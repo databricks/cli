@@ -62,7 +62,7 @@ func stageOf(src string) map[string]string {
 		if name, ok := strings.CutPrefix(l, "func "); ok {
 			fn, _, _ = strings.Cut(name, "(")
 		}
-		if _, rule, ok := strings.Cut(l, ": "); ok && strings.HasPrefix(l, "\t// ") {
+		if _, rule, ok := strings.Cut(l, ": "); ok && strings.HasPrefix(l, "\t") && strings.HasPrefix(strings.TrimLeft(l, "\t"), "// ") {
 			out[rule] = fn
 		}
 	}
@@ -270,9 +270,9 @@ func TestPerEntryEffectIsCreatedInsideTheGuard(t *testing.T) {
 `+writer("defaultSerialized", "resources.dashboards.*.serialized_dashboard", "any", "return readFile", "readFile string,"))
 	src, err := generate(dir)
 	require.NoError(t, err)
-	assert.Contains(t, string(src), `		if e0.DashboardConfig.SerializedDashboard == nil {
-			effReadFile := effect1(&effs, false, readFile, val(e0.FilePath))
-			effReadFile.start()`)
+	assert.Contains(t, string(src), `			if e0.DashboardConfig.SerializedDashboard == nil {
+				effReadFile := effect1(&effs, false, readFile, val(e0.FilePath))
+				effReadFile.start()`)
 }
 
 // Initialize calls the stages around the steps that make them stages: the resolution of the
@@ -430,7 +430,7 @@ func TestRejectTable(t *testing.T) {
 	src, err := generateSource(t, "//spec:reject resources.{dashboards.*.etag, job_runs.*.idempotency_token}\n")
 	require.NoError(t, err)
 	assert.Contains(t, src, `if e0.DashboardConfig.Etag != "" {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it", Detail: ""}}))`)
+				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0, "etag"), diag.Diagnostics{{Severity: diag.Error, Summary: "etag must not be set in bundle configuration: the CLI sets it"}}))`)
 	assert.Contains(t, src, `"idempotency_token must not be set in bundle configuration: the CLI sets it"`)
 }
 

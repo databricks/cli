@@ -88,6 +88,13 @@ it does not depend on, where the validation mutators ran.
 A command that needs part of initialize gets an entry: a generated function that runs only the
 rules that compute its targets.
 
+Within a stage, consecutive rules on the entries of the same map or list share one loop over it,
+and of the rules that may run next the generator takes one that shares the loops of the rule
+before it. A rule reads only the entry it runs on, so this changes no value: diagnostics come in the
+order of the entries instead of the rules. An error of a check still keeps later rules from seeing
+an entry that failed it: in a shared loop they run only while there is no error, and the stage ends
+once the loop does.
+
 ## Rules and the SDK
 
 The configuration types embed SDK structs, and `ForceSendFields` is how the current SDK records "set
@@ -121,8 +128,6 @@ not rules, and change with the SDK.
 
 ## Open decisions
 
-- One walk per container: fusing the loops makes diagnostics come in the order of the entries, not
-  of the rules.
 - A stage after path translation, or path translation as rules, for the app thumbnail, `Annotate*`
   and `artifacts.Prepare`.
 - The default task source: as a rule it runs before the Python code, which then sees `source: GIT`.
