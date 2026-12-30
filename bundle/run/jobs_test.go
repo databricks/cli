@@ -103,6 +103,33 @@ func TestJobRunnerCancel(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestJobRunnerCancelPollsInTheCLIOnTheFakeClock(t *testing.T) {
+	job := &resources.Job{ID: "123"}
+	b := &bundle.Bundle{Config: config.Root{Resources: config.Resources{Jobs: map[string]*resources.Job{"test_job": job}}}}
+	runner := jobRunner{key: "test", bundle: b, job: job}
+	m := mocks.NewMockWorkspaceClient(t)
+	b.SetWorkpaceClient(m.WorkspaceClient)
+
+	jobApi := m.GetMockJobsAPI()
+	jobApi.EXPECT().ListRunsAll(mock.Anything, mock.Anything).Return([]jobs.BaseRun{{RunId: 1}}, nil)
+	// The SDK waiter's timer is real, so the wait must not go through it.
+	sdkWait := &jobs.WaitGetRunJobTerminatedOrSkipped[struct{}]{
+		RunId: 1,
+		Poll: func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
+			t.Fatal("SDK waiter used on the fake clock")
+			return nil, nil
+		},
+	}
+	jobApi.EXPECT().CancelRun(mock.Anything, jobs.CancelRun{RunId: 1}).Return(sdkWait, nil)
+	jobApi.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).Return(&jobs.Run{
+		RunId: 1,
+		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated},
+	}, nil)
+
+	ctx := env.Set(t.Context(), retry.FakeClockVariable, "1")
+	require.NoError(t, runner.Cancel(ctx, CancelOptions{}))
+}
+
 func TestJobRunnerCancelNoWait(t *testing.T) {
 	job := &resources.Job{
 		ID: "123",

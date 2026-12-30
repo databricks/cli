@@ -344,8 +344,12 @@ func (r *jobRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 			if err != nil || opts.NoWait {
 				return err
 			}
+			var poll runPoller
+			if retry.OnFakeClock(errCtx) {
+				poll = pollRunTerminatedOrSkipped(w.Jobs, runId)
+			}
 			// Waits for the Terminated or Skipped state
-			_, err = waitForRun(errCtx, wait, nil, nil, opts.waitTimeout(jobRunTimeout))
+			_, err = waitForRun(errCtx, wait, poll, nil, opts.waitTimeout(jobRunTimeout))
 			return err
 		})
 	}

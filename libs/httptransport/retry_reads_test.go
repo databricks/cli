@@ -266,7 +266,8 @@ func TestRetryReadsGivesUpBeforeDeadline(t *testing.T) {
 }
 
 func TestRetryReadsHTTPTimeoutCountsFakePauses(t *testing.T) {
-	ctx := env.Set(t.Context(), retry.FakeClockVariable, "1")
+	ctx, cancel := retry.WithTimeout(env.Set(t.Context(), retry.FakeClockVariable, "1"), time.Hour)
+	defer cancel()
 	base, received := scriptedTransport(t, statuses(500, 500, 500)...)
 	// After the 1s pause, the 2s one would end at the 3s timeout, so the second 500 is returned.
 	cfg := &config.Config{HTTPTransport: base, HTTPTimeoutSeconds: 3}
@@ -276,6 +277,21 @@ func TestRetryReadsHTTPTimeoutCountsFakePauses(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 500, status)
 	assert.Equal(t, []string{"GET", "GET"}, *received)
+}
+
+func TestRetryReadsPausesForRealOutsideFakeLimits(t *testing.T) {
+	// Without a fake time limit, the read may be under an SDK waiter's real timer.
+	ctx := env.Set(env.Set(t.Context(), retry.FakeClockVariable, "1"), retry.IntervalMsVariable, "200")
+	base, received := scriptedTransport(t, statuses(500, 200)...)
+	cfg := &config.Config{HTTPTransport: base, HTTPTimeoutSeconds: 60}
+	RetryReads(cfg)
+
+	start := time.Now()
+	status, _, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 200, status)
+	assert.Len(t, *received, 2)
+	assert.GreaterOrEqual(t, time.Since(start), 200*time.Millisecond)
 }
 
 func TestWithoutReadRetries(t *testing.T) {

@@ -143,8 +143,13 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 		return base.RoundTrip(r)
 	}
 	start := time.Now()
-	// The pauses below count toward the HTTP timeout; on the fake clock they take no real time.
-	pauseCtx, budget := retry.StartDeadline(r.Context(), t.httpTimeout())
+	// The pauses below count toward the HTTP timeout. On the fake clock they take no real time, except
+	// outside every fake time limit: an SDK waiter may be timing the read on a real timer.
+	pauseCtx := r.Context()
+	if retry.OnFakeClock(pauseCtx) && !retry.HasFakeLimit(pauseCtx) {
+		pauseCtx = retry.WithRealClock(pauseCtx)
+	}
+	pauseCtx, budget := retry.StartDeadline(pauseCtx, t.httpTimeout())
 	// The SDK extends its inactivity timeout only on reads of the body that RoundTrip returns,
 	// so reading ahead stops well before the timeout and hands the rest of the body over.
 	readAheadUntil := start.Add(t.httpTimeout() / 2)

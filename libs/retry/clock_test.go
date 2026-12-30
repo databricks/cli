@@ -217,3 +217,18 @@ func TestPollTimeoutDoesNotCutCallbackPauses(t *testing.T) {
 	assert.True(t, IsTimedOut(err))
 	assert.Equal(t, []error{nil, nil}, sleepErrs)
 }
+
+func TestTimeLeftCountsOnlyTimeouts(t *testing.T) {
+	// A sleep limit and a StartDeadline aren't context deadlines on the real clock either.
+	ctx := WithSleepLimit(fakeClockContext(t), time.Second, func() {})
+	ctx, _ = StartDeadline(ctx, time.Second)
+	_, ok := TimeLeft(ctx)
+	assert.False(t, ok)
+
+	timeoutCtx, cancel := WithTimeout(ctx, time.Minute)
+	defer cancel()
+	require.NoError(t, Sleep(timeoutCtx, 100*time.Millisecond))
+	left, ok := TimeLeft(timeoutCtx)
+	require.True(t, ok)
+	assert.Equal(t, time.Minute-100*time.Millisecond, left)
+}

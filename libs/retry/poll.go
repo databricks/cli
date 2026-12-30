@@ -43,7 +43,7 @@ func Poll[T any](ctx context.Context, timeout time.Duration, fn func(context.Con
 	return Run(ctx, timeout, Continues, func(runCtx context.Context) (*T, error) {
 		fnCtx := ctx
 		if b := budgetFrom(runCtx); b != nil && b != budgetFrom(ctx) {
-			counted := &budget{parent: budgetFrom(ctx), cancel: nil, alsoSpends: b, mu: sync.Mutex{}, left: math.MaxInt64, expired: false}
+			counted := &budget{parent: budgetFrom(ctx), cancel: nil, endsContextDeadline: false, alsoSpends: b, mu: sync.Mutex{}, left: math.MaxInt64, expired: false}
 			fnCtx = context.WithValue(ctx, budgetKey{}, counted)
 		}
 		res, err := fn(fnCtx)

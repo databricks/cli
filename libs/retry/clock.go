@@ -85,6 +85,7 @@ func WithTimeout(ctx context.Context, timeout time.Duration) (context.Context, c
 	realCtx, cancelReal := context.WithTimeout(ctx, timeout)
 	fake := &fakeTimeoutContext{Context: nil, done: make(chan struct{}), mu: sync.Mutex{}, err: nil}
 	b := newBudget(ctx, timeout, func() { fake.end(context.DeadlineExceeded) })
+	b.endsContextDeadline = true
 	fake.Context = context.WithValue(realCtx, budgetKey{}, b)
 	stop := context.AfterFunc(realCtx, func() { fake.end(realCtx.Err()) })
 	return fake, func() {
@@ -128,16 +129,27 @@ func (c *fakeTimeoutContext) Err() error {
 }
 
 // TimeLeft is ctx.Deadline as time left. On the fake clock it is the least of that and the fake time
-// left on the timeouts of ctx.
+// left on the WithTimeout timeouts of ctx, the ones that are context deadlines on the real clock.
 func TimeLeft(ctx context.Context) (time.Duration, bool) {
 	deadline, ok := ctx.Deadline()
 	left := time.Until(deadline)
 	for b := budgetFrom(ctx); b != nil; b = b.parent {
-		if b.cancel != nil && (!ok || b.remaining() < left) {
+		if b.endsContextDeadline && (!ok || b.remaining() < left) {
 			left, ok = b.remaining(), true
 		}
 	}
 	return left, ok
+}
+
+// HasFakeLimit reports whether a time limit of this package is on ctx, on the fake clock. A pause
+// outside all of them may be under a real timer, such as an SDK waiter's, that Sleep can't advance.
+func HasFakeLimit(ctx context.Context) bool {
+	return budgetFrom(ctx) != nil
+}
+
+// WithRealClock returns ctx with Sleep and the time limits under it back on the real clock.
+func WithRealClock(ctx context.Context) context.Context {
+	return env.Set(ctx, FakeClockVariable, "false")
 }
 
 // Deadline is a time limit that a loop checks between its Sleep calls.
@@ -186,6 +198,8 @@ func budgetFrom(ctx context.Context) *budget {
 type budget struct {
 	parent *budget
 	cancel func()
+	// endsContextDeadline marks a WithTimeout budget, which is a context deadline on the real clock.
+	endsContextDeadline bool
 	// alsoSpends is a timeout that the sleeps under this budget count toward without being cut
 	// short by it: a Poll's, for the context its callback gets.
 	alsoSpends *budget
@@ -198,7 +212,7 @@ type budget struct {
 // newBudget starts a budget of left under the budgets of ctx. A budget of zero or less has run out:
 // a real timer of that length has already fired.
 func newBudget(ctx context.Context, left time.Duration, cancel func()) *budget {
-	b := &budget{parent: budgetFrom(ctx), cancel: cancel, alsoSpends: nil, mu: sync.Mutex{}, left: left, expired: left <= 0}
+	b := &budget{parent: budgetFrom(ctx), cancel: cancel, endsContextDeadline: false, alsoSpends: nil, mu: sync.Mutex{}, left: left, expired: left <= 0}
 	if b.expired && cancel != nil {
 		cancel()
 	}
