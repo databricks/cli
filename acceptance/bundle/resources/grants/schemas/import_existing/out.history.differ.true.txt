@@ -17,6 +17,34 @@
   }
 }
 {
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/8/plan-entries:batchCreate",
+  "body": {
+    "parent": "deployments/[DEPLOYMENT_ID]/versions/8",
+    "requests": [
+      {
+        "parent": "deployments/[DEPLOYMENT_ID]/versions/8",
+        "plan_entry_id": "schemas.grants_schema.grants",
+        "plan_entry": {
+          "changes": [
+            {
+              "path": "[principal='deco-test-user@databricks.com']",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "old_value": "{principal: \"deco-test-user@databricks.com\", privileges: [\"MANAGE\", \"USE_SCHEMA\"]}"
+            },
+            {
+              "path": "[principal='[USERNAME]'].privileges",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "old_value": "[\"CREATE_TABLE\", \"MANAGE\"]",
+              "new_value": "[\"USE_SCHEMA\"]"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+{
   "method": "PATCH",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/8/operations/schemas.grants_schema.grants",
   "q": {

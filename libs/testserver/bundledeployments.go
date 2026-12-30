@@ -101,8 +101,6 @@ type DmsDeployment struct {
 	Operations map[string]*bundledeployments.Operation
 	// PlanEntries holds the plan entries created with BatchCreatePlanEntries, by entry name.
 	PlanEntries map[string]json.RawMessage
-	// planEntryBytes is the size of the plan entries of each version, by version id.
-	planEntryBytes map[string]int
 	// lastSuccessfulVersionID is the highest version completed successfully.
 	// The read path treats a non-empty value as "DMS owns the state";
 	// the SDK Deployment struct does not yet carry this field.
@@ -898,13 +896,18 @@ func (s *FakeWorkspace) BatchCreatePlanEntries(req Request, deploymentID, versio
 			return apiError(409, "ALREADY_EXISTS", fmt.Sprintf("requests[%d]: the plan entry already exists", i))
 		}
 	}
-	if d.planEntryBytes[versionID]+batchBytes > maxVersionPlanEntryBytes {
-		return apiError(429, "RESOURCE_EXHAUSTED", fmt.Sprintf("the plan entries of version %s would take %d bytes, over the %d byte limit; leave out changes and count them in omitted_change_count", versionID, d.planEntryBytes[versionID]+batchBytes, maxVersionPlanEntryBytes))
+	versionBytes := batchBytes
+	for name, entry := range d.PlanEntries {
+		if strings.HasPrefix(name, parent+"/plan-entries/") {
+			versionBytes += len(entry)
+		}
+	}
+	if versionBytes > maxVersionPlanEntryBytes {
+		return apiError(429, "RESOURCE_EXHAUSTED", fmt.Sprintf("the plan entries of version %s would take %d bytes, over the %d byte limit; leave out changes and count them in omitted_change_count", versionID, versionBytes, maxVersionPlanEntryBytes))
 	}
 
 	if d.PlanEntries == nil {
 		d.PlanEntries = map[string]json.RawMessage{}
-		d.planEntryBytes = map[string]int{}
 	}
 	entries := make([]json.RawMessage, len(batch.Requests))
 	for i, entry := range batch.Requests {
@@ -912,7 +915,6 @@ func (s *FakeWorkspace) BatchCreatePlanEntries(req Request, deploymentID, versio
 		d.PlanEntries[name] = entry.PlanEntry
 		entries[i] = entry.PlanEntry
 	}
-	d.planEntryBytes[versionID] += batchBytes
 	return Response{Body: map[string]any{"plan_entries": entries}}
 }
 

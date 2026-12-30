@@ -120,6 +120,40 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 {
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/plan-entries:batchCreate",
+  "body": {
+    "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+    "requests": [
+      {
+        "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+        "plan_entry_id": "jobs.foo",
+        "plan_entry": {
+          "changes": [
+            {
+              "path": "max_concurrent_runs",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "old_value": "1",
+              "new_value": "4"
+            },
+            {
+              "path": "name",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "old_value": "\"foo-[UNIQUE_NAME]\"",
+              "new_value": "\"[dev [USERNAME]] foo-[UNIQUE_NAME]\""
+            },
+            {
+              "path": "tags",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "new_value": "{dev: \"[USERNAME]\"}"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+{
   "method": "PATCH",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.foo",
   "q": {

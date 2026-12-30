@@ -1,0 +1,9 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+print_requests.py --dms //api/2.0/bundle > /dev/null
+
+title "The service rejects the planned changes: the deploy goes on and completes its version"
+trace update_file.py databricks.yml "description: first" "description: second"
+trace $CLI bundle deploy --log-level debug --log-file LOG.deploy
+trace grep -o 'Not recording the planned changes of this deployment: .*turned off' LOG.deploy
+trace print_requests.py --dms //api/2.0/bundle --summary

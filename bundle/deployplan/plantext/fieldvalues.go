@@ -41,24 +41,17 @@ func ChangeValues(entry *deployplan.PlanEntry, path string) (FieldValues, error)
 	if ref != "" {
 		now = value{raw: ref, present: true, text: quote(ref)}
 	}
-	// The remote value is read only for the planner's redaction, which can mark
-	// it alone.
-	remoteVal, err := newValue(change.Remote)
-	if err != nil {
-		return FieldValues{}, err
+	result := FieldValues{
+		Unchanged: was.present == now.present && was.text == now.text,
+		// The planner can redact the remote value alone.
+		Hidden: deployplan.IsPlaintextCredential(path) || deployplan.IsRedacted(was.raw) || deployplan.IsRedacted(now.raw) || deployplan.IsRedacted(change.Remote),
 	}
-
-	result := FieldValues{Unchanged: was.present == now.present && was.text == now.text}
-	if deployplan.IsPlaintextCredential(path) || deployplan.IsRedacted(was.raw) || deployplan.IsRedacted(now.raw) || deployplan.IsRedacted(remoteVal.raw) {
-		result.Hidden = true
+	if result.Hidden || result.Unchanged {
 		return result, nil
 	}
 
 	var oldSpans, newSpans line
 	switch {
-	case result.Unchanged:
-		// The plan shows the value once; nothing changed in the config to record.
-		return result, nil
 	case was.present && now.present && ref != "":
 		oldSpans, newSpans = wholeValues(was, now)
 	case was.present && now.present:
@@ -69,12 +62,10 @@ func ChangeValues(entry *deployplan.PlanEntry, path string) (FieldValues, error)
 		oldSpans = line{{was.truncated(maxValueWidth), styleNone}}
 	}
 	if was.present {
-		old := oldSpans.text()
-		result.Old = &old
+		result.Old = new(oldSpans.text())
 	}
 	if now.present {
-		changed := newSpans.text()
-		result.New = &changed
+		result.New = new(newSpans.text())
 	}
 	return result, nil
 }

@@ -1,0 +1,26 @@
+
+>>> [CLI] bundle deploy
+Bundle "dms-plan-entries-rejected-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-rejected-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-rejected-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The service rejects the planned changes: the deploy goes on and completes its version
+
+>>> update_file.py databricks.yml "description: first" "description: second"
+
+>>> [CLI] bundle deploy --log-level debug --log-file LOG.deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-plan-entries-rejected-[UNIQUE_NAME]/default/files...
+Updated jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> grep -o 'Not recording the planned changes of this deployment: .*turned off' LOG.deploy
+Not recording the planned changes of this deployment: recording changes is turned off
+
+>>> print_requests.py --dms //api/2.0/bundle --summary
+POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions version_id=2
+POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/plan-entries:batchCreate
+PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.foo update_mask=state,error_message,resource_id,status
+POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete

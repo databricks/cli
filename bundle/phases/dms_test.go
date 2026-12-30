@@ -179,3 +179,27 @@ func TestActionToSDK(t *testing.T) {
 	_, err = actionToSDK(deployplan.Action{ActionType: deployplan.Undefined})
 	assert.Error(t, err)
 }
+
+func TestPlanEntryChangesLeavesOutWhatTheServiceCannotTakeOrDeployDoesNotApply(t *testing.T) {
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.foo": {Action: deployplan.Update, Changes: deployplan.Changes{
+			"name":        {Action: deployplan.Update, Old: "a", New: "b"},
+			"description": {Action: deployplan.Update, Old: "a", New: "b", StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet},
+			"tags":        {Action: deployplan.Skip, Old: "a", New: "b", Reason: deployplan.ReasonBackendDefault},
+		}},
+		"resources.jobs.rekeyed": {Action: deployplan.Update, StateOnly: true, ChangesID: true, Changes: deployplan.Changes{
+			"name": {Action: deployplan.Update, Old: "a", New: "b", ChangesID: true, Reason: deployplan.ReasonParentRenamed},
+		}},
+		"resources.secrets.token": {Action: deployplan.Update, Changes: deployplan.Changes{
+			"string_value": {Action: deployplan.Update, Old: "a", New: "b"},
+		}},
+	}}
+
+	changed, err := planEntryChanges(plan)
+	require.NoError(t, err)
+
+	assert.Equal(t, []dms.ResourceChanges{{
+		Key:     "jobs.foo",
+		Changes: []dms.FieldChange{{Path: "name", Action: dms.FieldChangeUpdate, OldValue: new(`"a"`), NewValue: new(`"b"`)}},
+	}}, changed)
+}

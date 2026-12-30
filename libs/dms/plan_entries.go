@@ -3,10 +3,8 @@ package dms
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/databricks-sdk-go"
@@ -37,7 +35,7 @@ type FieldChange struct {
 // ResourceChanges are the planned changes of one resource of a version, in the order the
 // history lists them.
 type ResourceChanges struct {
-	// Key is the bundle state key ("resources.jobs.foo").
+	// Key is the resource key as the service spells it ("jobs.foo", see StatePrefix).
 	Key     string
 	Changes []FieldChange
 }
@@ -63,9 +61,11 @@ type batchCreatePlanEntriesRequest struct {
 const (
 	maxPlanEntriesPerBatch = 100
 
-	// The service stores an entry in at most 256 KiB and a version's entries in at most 1 MiB.
+	// The service stores an entry in at most 256 KiB and a version's entries in at most 1 MiB,
+	// and rejects a longer path.
 	maxPlanEntryBytes        = 256 * 1024
 	maxVersionPlanEntryBytes = 1024 * 1024
+	maxPlanEntryPathBytes    = 1024
 )
 
 // RecordPlanEntries creates a plan entry for each resource with BatchCreatePlanEntries, under the
@@ -85,7 +85,7 @@ func RecordPlanEntries(ctx context.Context, w *databricks.WorkspaceClient, versi
 	for batch := range slices.Chunk(requests, maxPlanEntriesPerBatch) {
 		req := batchCreatePlanEntriesRequest{Parent: versionName, Requests: batch}
 		if err := client.Do(ctx, http.MethodPost, path, auth.WorkspaceIDHeaders(client.Config), nil, req, nil); err != nil {
-			return fmt.Errorf("recording the planned changes: %w", err)
+			return err
 		}
 	}
 	return nil
@@ -95,14 +95,17 @@ func RecordPlanEntries(ctx context.Context, w *databricks.WorkspaceClient, versi
 // as the JSON the request carries, which is never smaller than what the service stores: the
 // stored row names its fields by number and its action by a small enum. An entry keeps its
 // RECREATE changes first, then the others in order, as long as they fit. A resource that cannot
-// get even an empty entry within the version's limit, and every resource after it, gets none.
+// get even an empty entry within the version's limit, and every resource after it, gets none. A
+// change with a path the service rejects is left out too, so the rest of the batch is kept: the
+// empty path, the whole value of permissions or grants that a state written by an older CLI
+// can hold, and one over the length limit.
 func fitPlanEntries(versionName string, resources []ResourceChanges) []createPlanEntryRequest {
 	versionLeft := maxVersionPlanEntryBytes
 	var requests []createPlanEntryRequest
 	for _, r := range resources {
 		request := createPlanEntryRequest{
 			Parent:      versionName,
-			PlanEntryID: strings.TrimPrefix(r.Key, StatePrefix),
+			PlanEntryID: r.Key,
 			// The largest count the entry can end up with, so the overhead covers its digits.
 			PlanEntry: planEntry{OmittedChangeCount: len(r.Changes)},
 		}
@@ -115,7 +118,7 @@ func fitPlanEntries(versionName string, resources []ResourceChanges) []createPla
 		kept := make([]bool, len(r.Changes))
 		for _, recreate := range []bool{true, false} {
 			for i, change := range r.Changes {
-				if (change.Action == FieldChangeRecreate) != recreate {
+				if (change.Action == FieldChangeRecreate) != recreate || change.Path == "" || len(change.Path) > maxPlanEntryPathBytes {
 					continue
 				}
 				// One more byte for the comma between changes.
@@ -126,14 +129,12 @@ func fitPlanEntries(versionName string, resources []ResourceChanges) []createPla
 			}
 		}
 
-		request.PlanEntry.OmittedChangeCount = 0
 		for i, change := range r.Changes {
 			if kept[i] {
 				request.PlanEntry.Changes = append(request.PlanEntry.Changes, change)
-			} else {
-				request.PlanEntry.OmittedChangeCount++
 			}
 		}
+		request.PlanEntry.OmittedChangeCount = len(r.Changes) - len(request.PlanEntry.Changes)
 		versionLeft -= size
 		requests = append(requests, request)
 	}

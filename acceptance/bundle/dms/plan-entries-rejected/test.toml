@@ -1,0 +1,9 @@
+# The cloud harness ignores [[Server]] stubs, and Litebox serves DMS itself.
+Cloud = false
+Litebox = false
+
+# What the service answers while recording changes is turned off.
+[[Server]]
+Pattern = "POST /api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/plan-entries:batchCreate"
+Response.StatusCode = 400
+Response.Body = '''{"error_code": "FAILED_PRECONDITION", "message": "recording changes is turned off"}'''

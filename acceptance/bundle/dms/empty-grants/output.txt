@@ -110,6 +110,28 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 {
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/plan-entries:batchCreate",
+  "body": {
+    "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+    "requests": [
+      {
+        "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+        "plan_entry_id": "schemas.foo.grants",
+        "plan_entry": {
+          "changes": [
+            {
+              "path": "[principal='deco-test-user@databricks.com']",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "old_value": "{principal: \"deco-test-user@databricks.com\", privileges: [\"USE_SCHEMA\"]}"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+{
   "method": "PATCH",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo.grants",
   "q": {

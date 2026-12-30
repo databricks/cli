@@ -128,6 +128,29 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   }
 }
 {
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/plan-entries:batchCreate",
+  "body": {
+    "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+    "requests": [
+      {
+        "parent": "deployments/[DEPLOYMENT_ID]/versions/2",
+        "plan_entry_id": "schemas.grants_schema.grants",
+        "plan_entry": {
+          "changes": [
+            {
+              "path": "[principal='[USERNAME]'].privileges[0]",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "old_value": "\"CREATE_TABLE\"",
+              "new_value": "\"USE_SCHEMA\""
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+{
   "method": "PATCH",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.grants_schema.grants",
   "q": {
@@ -505,6 +528,29 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
     ],
     "previous_version_id": "3",
     "version_type": "VERSION_TYPE_DEPLOY"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/4/plan-entries:batchCreate",
+  "body": {
+    "parent": "deployments/[DEPLOYMENT_ID]/versions/4",
+    "requests": [
+      {
+        "parent": "deployments/[DEPLOYMENT_ID]/versions/4",
+        "plan_entry_id": "schemas.grants_schema.grants",
+        "plan_entry": {
+          "changes": [
+            {
+              "path": "[principal='[USERNAME]'].privileges",
+              "action": "FIELD_CHANGE_ACTION_UPDATE",
+              "old_value": "[\"CREATE_FUNCTION\", \"CREATE_TABLE\"]",
+              "new_value": "[\"USE_SCHEMA\"]"
+            }
+          ]
+        }
+      }
+    ]
   }
 }
 {

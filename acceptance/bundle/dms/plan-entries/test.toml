@@ -1,0 +1,3 @@
+# The service keeps recording changes off until its flag is on, so a cloud run would only show
+# the rejection, which the other bundle/dms tests already cover there.
+Cloud = false
