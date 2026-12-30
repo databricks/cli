@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2 // MIT
-	charm.land/bubbletea/v2 v2.2.0 // MIT
+	charm.land/bubbletea/v2 v2.4.1 // MIT
 	charm.land/cvt v1.0.1 // Apache-2.0
 	charm.land/huh/v2 v2.0.3 // MIT
 	charm.land/lipgloss/v2 v2.1.1 // MIT
@@ -14,7 +14,7 @@ require (
 	github.com/BurntSushi/toml v1.6.0 // MIT
 	github.com/Masterminds/semver/v3 v3.5.0 // MIT
 	github.com/charmbracelet/colorprofile v0.4.3 // MIT
-	github.com/charmbracelet/ultraviolet v0.0.0-20261125122737-8ed499892fb4 // MIT
+	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94 // MIT
 	github.com/charmbracelet/x/ansi v0.12.1 // MIT
 	github.com/databricks/databricks-sdk-go v0.218.0 // Apache-2.0
 	github.com/databricks/sdk-go/accessmanagement v0.16.0 // Apache-2.0
@@ -96,6 +96,7 @@ require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
+	github.com/bits-and-blooms/bitset v1.24.6 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect
