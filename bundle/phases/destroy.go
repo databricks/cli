@@ -195,8 +195,10 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, r
 	// with file cleanup regardless of whether state flush succeeds.
 	// Deleting root_path below does not delete a state_path outside it. Upload the state
 	// without the deleted resources there, so a later destroy or deploy does not act on them.
-	// A failure of either step fails the destroy before the local state is removed, so a
-	// rerun finishes it.
+	// A failure of either step fails the destroy before the local state is removed. When
+	// root_path exists, a rerun finishes it. When it was never created, the newer emptied
+	// local state makes a rerun report no deployment and the remote state keeps the deleted
+	// IDs until the next deploy from this checkout uploads its state.
 	pushState := statePathOutsideRoot(b)
 	if _, err := b.DeploymentBundle.StateDB.Finalize(ctx); err != nil {
 		if pushState {
