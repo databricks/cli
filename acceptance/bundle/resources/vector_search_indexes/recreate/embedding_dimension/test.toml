@@ -1,10 +1,8 @@
-# Index provisioning can outlast the script timeout, and no assertion here needs an online index
-# (plan, requests and the index spec only), so cap the wait as ../../basic/test.toml does. The cap
-# also bounds destroy's wait for the deletion. It stays nightly-only (CloudSlow from the parent):
-# recreate's own wait for the deletion is uncapped, as the new index needs the name.
-Env.DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT = "30"
+# The deploys keep their full waits: capped, the first deploy leaves the index provisioning and recreate's
+# delete of it then outlasts deleteIndexTimeout. Provisioning stays in this test's runtime, so give it room.
+TimeoutCloud = "40m"
 
-# Drops the warning the cap causes; see ../../basic/test.toml.
+# Drops the warning destroy's capped wait (see script) causes; see ../../basic/test.toml.
 [[Repls]]
 Old = 'Warn: [^\n]*Stopped waiting[^\n]*\n'
 New = ''
