@@ -83,15 +83,6 @@ func (r *ResourceVolume) DoUpdate(ctx context.Context, id string, config *Volume
 		ForceSendFields: utils.FilterFields[catalog.UpdateVolumeRequestContent](append(slices.Clone(volumeForceSend), config.ForceSendFields...), "NewName", "Owner"),
 	}
 
-	nameFromID, err := getNameFromID(id)
-	if err != nil {
-		return nil, err
-	}
-
-	if config.Name != nameFromID {
-		return nil, fmt.Errorf("internal error: unexpected change of name from %#v to %#v", nameFromID, config.Name)
-	}
-
 	response, err := r.client.Volumes.Update(ctx, updateRequest)
 	if err != nil {
 		return nil, err
