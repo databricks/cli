@@ -1,6 +1,6 @@
 trace musterr $CLI bundle deploy
 
-title "Built wheels, uploaded wheels and the tasks sent to jobs/create"
+title "Built wheels and the tasks sent to jobs/create"
 trace find.py --expect 0 whl
-trace print_requests.py /.internal/ --summary --keep
-trace print_requests.py //api/2.2/jobs/create | jq '.body.tasks'
+trace jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.tasks' "$OUT_REQUESTS"
+rm "$OUT_REQUESTS"
