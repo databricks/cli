@@ -139,12 +139,12 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    the cached function, each at BASE and at TARGET; a new cache has no hits
    or misses at BASE. A per-op benchmark drop can be a gain that no single
    CLI run sees.
-   For any speed-up, cached or not, ask in the review body, not as a nit,
-   for a before and after on a realistic input, with the cold first call
-   timed apart from warm calls, instead of a claim. Ask for a benchmark case
-   on an input that takes the expensive path, not only the shipped input,
-   which can hide an allocation cliff. A `sync.OnceValue` that moves work
-   out of `init()` or a package-level `var`, as
+   For any speed-up in code the CLI runs, cached or not, ask in the review
+   body, not as a nit, for a before and after on a realistic input, with the
+   cold first call timed apart from warm calls, instead of a claim. Also ask
+   for a benchmark case on an input that takes the expensive path, not only
+   the shipped input, which can hide an allocation cliff. A `sync.OnceValue`
+   that moves work out of `init()` or a package-level `var`, as
    `.agents/rules/style-guide-go.md` requires, needs only the list of inputs.
    Table: `cache (line) | key | inputs the result depends on | covered? |
    hits and misses at BASE / TARGET | calls per CLI process at BASE / TARGET`
