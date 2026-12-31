@@ -2131,6 +2131,9 @@ func dropStructIndices(typ reflect.Type, path *structpath.PathNode) *structpath.
 // deepCopy returns a copy of value that shares no maps, slices or pointers with it, so that the
 // referring resource can resolve its references without changing the target's config.
 func deepCopy(value any) (any, error) {
+	if value == nil {
+		return nil, nil
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
 		return nil, err

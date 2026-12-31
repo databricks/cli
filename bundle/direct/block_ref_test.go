@@ -70,3 +70,22 @@ func TestDropStructIndices(t *testing.T) {
 		})
 	}
 }
+
+func TestDeepCopy(t *testing.T) {
+	value, err := deepCopy(nil)
+	require.NoError(t, err)
+	assert.Nil(t, value)
+
+	tags := map[string]string{"a": "1"}
+	value, err = deepCopy(tags)
+	require.NoError(t, err)
+	assert.Equal(t, tags, value)
+	value.(map[string]string)["a"] = "2"
+	assert.Equal(t, "1", tags["a"])
+
+	task := &jobs.ConditionTask{Left: "x", Op: jobs.ConditionTaskOpEqualTo}
+	value, err = deepCopy(task)
+	require.NoError(t, err)
+	assert.Equal(t, task, value)
+	assert.NotSame(t, task, value)
+}
