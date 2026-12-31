@@ -191,11 +191,35 @@ func TestCreateRepeatsAfterTheDeletionThePlanFound(t *testing.T) {
 	db := newEmptyIDDeploymentState(t)
 	defer finalizeEmptyIDState(t, db)
 	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
-	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "foo", &emptyIDState{Name: "foo"}, nil))
+	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "FOO", &emptyIDState{Name: "foo"}, nil))
 
 	entry := &deployplan.PlanEntry{Action: deployplan.Create, Settling: true}
 	require.NoError(t, d.Deploy(ctx, db, &emptyIDState{Name: "foo"}, deployplan.Create, entry))
 	assert.Equal(t, 3, r.creates)
+}
+
+// A deletion the plan found at another name, as of a resource moved to another schema, never held
+// the name being created: a read there that finds nothing is worth one repeat only.
+func TestCreateRepeatsOnceAfterADeletionThePlanFoundElsewhere(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	r := &scriptedResource{reads: []string{"deleting", "gone"}, createErrs: []error{taken, taken}}
+	adapter, err := dresources.NewAdapter(r, "fake", nil)
+	require.NoError(t, err)
+	cfg := *adapter.ResourceConfig()
+	cfg.NameField = "name"
+	cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
+	adapter, err = adapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "old", &emptyIDState{Name: "old"}, nil))
+
+	entry := &deployplan.PlanEntry{Action: deployplan.Create, Settling: true}
+	err = d.Deploy(ctx, db, &emptyIDState{Name: "foo"}, deployplan.Create, entry)
+	assert.ErrorContains(t, err, "taken")
+	assert.Equal(t, 2, r.creates)
 }
 
 // settle_timeout bounds a settle, unless DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT is set: then the cap
