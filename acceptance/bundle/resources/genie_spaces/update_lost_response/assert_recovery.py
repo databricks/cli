@@ -39,7 +39,7 @@ else:
     expected = [[(status, ""), (200, "")]]
 assert attempts in expected, attempts
 
-# The next plan reads the space with its serialized_space, as `genie get-space --include-serialized-space` does.
+# The next plan's remote_state is the space as the API returns it, serialized_space included.
 next_entry = json.loads(Path(f"LOG.next-plan-{status}.json").read_text())["plan"]["resources.genie_spaces.my_space"]
 remote = next_entry["remote_state"]
 assert content in remote["serialized_space"], "the remote does not have the update"
