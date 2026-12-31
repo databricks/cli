@@ -17,15 +17,11 @@ Error: the last deployment was modified in the workspace. Changes might be overw
 
 Files: 0 uploaded, 0 deleted
 
-=== pipelines deploy does not have that flag
+=== pipelines deploy --force gets past the check
 
->>> musterr [CLI] pipelines deploy --force 2>&1 | head -n 1
-Error: unknown flag: --force
-
-=== bundle deploy --force gets past the check
-
->>> [CLI] bundle deploy --force
+>>> [CLI] pipelines deploy --force
 Recreated internal_immutable_snapshots.immutable
 Updated pipelines.my_pipeline
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
+View your pipeline my_pipeline here: [DATABRICKS_URL]/pipelines/[MY_PIPELINE_ID]?w=[WORKSPACE_ID]

@@ -1,0 +1,3 @@
+# sync never reads deployment history, the one thing DMS=true turns on. A test with no DMS
+# value also runs in CI's directdms cell (ENVFILTER=DMS=true), which would repeat this run.
+EnvMatrix.DMS = [""]
