@@ -142,18 +142,22 @@ func TestPatchWheel(t *testing.T) {
 	t.Setenv("VIRTUAL_ENV", "")
 	t.Setenv("UV_OFFLINE", "true")
 
+	// The wheel is pure Python (py3-none-any), so every Python version builds the same one: build it once.
+	projDir := t.TempDir()
+	writeProjectFiles(t, projDir, minimalPythonProject())
+	runCmd(t, projDir, "uv", "build", "-q", "--wheel", "--no-index", "--find-links", vendoredPackages, "--python", pythonVersions[0])
+	builtDist := filepath.Join(projDir, "dist")
+
 	for _, py := range pythonVersions {
 		t.Run(py, func(t *testing.T) {
 			t.Parallel()
 			tempDir := t.TempDir()
 
-			projFiles := minimalPythonProject()
-			writeProjectFiles(t, tempDir, projFiles)
-
 			runCmd(t, tempDir, "uv", "venv", "-q", "--python", py)
 
-			runCmd(t, tempDir, "uv", "build", "-q", "--wheel", "--no-index", "--find-links", vendoredPackages)
+			// Each variant patches its own copy, since the test changes the wheel's modification time.
 			distDir := filepath.Join(tempDir, "dist")
+			require.NoError(t, os.CopyFS(distDir, os.DirFS(builtDist)))
 			origWheel := getWheel(t, distDir)
 
 			patchedWheel, isBuilt, err := PatchWheel(origWheel, distDir)
