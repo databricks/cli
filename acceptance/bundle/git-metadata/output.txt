@@ -14,3 +14,11 @@
 {
   "bundle_root_path": "."
 }
+
+=== a bundle in a folder named like a reference: the folder name stays as it is
+
+>>> [CLI] bundle validate -o json | jq .bundle.git.bundle_root_path
+"bundles/${bundle.target}"
+
+>>> [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json" | jq .config.bundle.git.bundle_root_path
+"bundles/${bundle.target}"

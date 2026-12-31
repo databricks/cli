@@ -81,6 +81,15 @@ title "Credentials in the configured origin URL"
 git remote add origin https://github.com/acme/repo
 trace musterr $CLI bundle deployment auto-deploy create -t credentials
 
+title "A bundle in a folder named like a reference keeps the folder name"
+mkdir '${bundle.target}'
+cp sub/databricks.yml '${bundle.target}/'
+# Drop the requests of the steps above that print none.
+rm -f "$OUT_REQUESTS"
+trace withdir '${bundle.target}' $CLI bundle deployment auto-deploy create
+print_requests.py //git-webhooks
+rm -r '${bundle.target}'
+
 title "Outside a Git repository"
 rm -rf .git
 trace musterr $CLI bundle deployment auto-deploy create

@@ -49,6 +49,11 @@ var defaultPrefixes = []string{
 
 var artifactPath = dyn.MustPathFromString("artifacts")
 
+// LoadGitDetails sets bundle.git.bundle_root_path to the bundle's folder in its Git repository, as
+// found on disk. A folder can be named like a reference, such as bundles/${bundle.target}, so the
+// value is a path to keep as it is, not a string to resolve.
+var gitBundleRootPath = dyn.MustPathFromString("bundle.git.bundle_root_path")
+
 type resolveVariableReferences struct {
 	prefixes    []string
 	pattern     dyn.Pattern
@@ -277,8 +282,18 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 		normalized, _ := convert.Normalize(b.Config, root, convert.IncludeMissingFields)
 		unresolved := root
 
+		// Resolve around the computed bundle_root_path and put it back afterwards. normalized
+		// keeps it, so ${bundle.git.bundle_root_path} still resolves to it.
+		bundleRootPath, err := dyn.GetByPath(root, gitBundleRootPath)
+		if err == nil {
+			root, err = dyn.SetByPath(root, gitBundleRootPath, dyn.NilValue)
+			if err != nil {
+				return dyn.InvalidValue, err
+			}
+		}
+
 		// If the pattern is nil, we resolve references in the entire configuration.
-		root, err := dyn.MapByPattern(root, m.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+		root, err = dyn.MapByPattern(root, m.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 			// Resolve variable references in all values.
 			return dynvar.ResolveWithNilHook(v, func(path dyn.Path) (dyn.Value, error) {
 				// Rewrite the shorthand path ${var.foo} into ${variables.foo.value}.
@@ -319,6 +334,13 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 		})
 		if err != nil {
 			return dyn.InvalidValue, err
+		}
+
+		if bundleRootPath.IsValid() {
+			root, err = dyn.SetByPath(root, gitBundleRootPath, bundleRootPath)
+			if err != nil {
+				return dyn.InvalidValue, err
+			}
 		}
 
 		// Normalize the result because variable resolution may have been applied to non-string fields.
