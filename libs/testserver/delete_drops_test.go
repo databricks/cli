@@ -73,6 +73,16 @@ func TestSchemaForceDeleteDropsItsFeatureSpecs(t *testing.T) {
 	assert.Contains(t, w.FeatureSpecs, "main.other.spec")
 }
 
+func TestCatalogForceDeleteDropsItsFeatureSpecs(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
+	w.Catalogs["c"] = catalog.CatalogInfo{Name: "c"}
+	w.FeatureSpecs["c.s.spec"] = ml.FeatureSpec{Name: "c.s.spec"}
+	w.FeatureSpecs["main.s.spec"] = ml.FeatureSpec{Name: "main.s.spec"}
+	require.Zero(t, w.CatalogsDelete(Request{URL: &url.URL{RawQuery: "force=true"}}, "c").StatusCode)
+	assert.NotContains(t, w.FeatureSpecs, "c.s.spec")
+	assert.Contains(t, w.FeatureSpecs, "main.s.spec")
+}
+
 func TestPostgresProjectDeleteDropsItsSnapshotSchedulesAndPermissions(t *testing.T) {
 	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
 	w.PostgresProjects["projects/p"] = postgres.Project{Name: "projects/p"}
@@ -90,5 +100,6 @@ func TestMaterializedFeaturesListNeedsAFeatureAndAPageUpTo200(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusBadRequest, list("page_size=200"))
 	assert.Equal(t, http.StatusBadRequest, list("feature_name=main.s.f&page_size=1000"))
+	assert.Equal(t, http.StatusBadRequest, list("feature_name=main.s.f&page_size=-5"))
 	assert.Zero(t, list("feature_name=main.s.f&page_size=200"))
 }

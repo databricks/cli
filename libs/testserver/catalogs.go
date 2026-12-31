@@ -232,8 +232,8 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 }
 
 // CatalogsDelete always removes the catalog's classification config. With force it
-// also removes schemas, tables, volumes, functions, connections, registered models
-// and secrets.
+// also removes schemas, tables, volumes, functions (feature specs among them), connections,
+// registered models and secrets.
 func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -277,6 +277,11 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		for key, secret := range s.UCSecrets {
 			if strings.EqualFold(secret.CatalogName, name) {
 				delete(s.UCSecrets, key)
+			}
+		}
+		for spec := range s.FeatureSpecs {
+			if strings.HasPrefix(strings.ToLower(spec), strings.ToLower(name)+".") {
+				delete(s.FeatureSpecs, spec)
 			}
 		}
 	}

@@ -1,5 +1,6 @@
+# Of the same feature as the set's member, so a list by feature has two pages of one.
 $CLI feature-engineering create-materialized-feature \
-    --json "$materialized_feature" > LOG.standalone
+    --json "${materialized_feature/main.sales.amount/main.sales.quantity}" > LOG.standalone
 $CLI feature-engineering create-materialization-set \
     --json "$materialization_set" > LOG.set
 rm -f "$OUT_REQUESTS"
