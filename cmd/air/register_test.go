@@ -459,7 +459,7 @@ func TestRegisterFailedStagingSaysTheServersReason(t *testing.T) {
 }
 
 // The reason is text from the server. In JSON it goes in error.message, with control
-// characters removed and quotes escaped, so the envelope stays valid.
+// characters escaped and quotes escaped, so the envelope stays valid.
 func TestRegisterFailedStagingReasonInJSON(t *testing.T) {
 	// The raw message holds a JSON-escaped quote, an escape sequence and a bell.
 	message := `Databricks couldn't copy \"the weights\". \u001b[2mTry again\u0007 later.`
@@ -472,7 +472,7 @@ func TestRegisterFailedStagingReasonInJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "STAGING_FAILED", got.Error.Code)
 	assert.True(t, got.Error.Retryable)
-	assert.Equal(t, stagingCopyFailed+`. Databricks couldn't copy "the weights". Try again later.`, got.Error.Message)
+	assert.Equal(t, stagingCopyFailed+`. Databricks couldn't copy "the weights". \u001b[2mTry again\u0007 later.`, got.Error.Message)
 }
 
 // A reason the server sends with a poll of the staging status is shown too.

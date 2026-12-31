@@ -161,14 +161,12 @@ func (r *registerModelPackageResponse) environmentFailureReason() string {
 }
 
 // cleanFailureMessage makes the server's reason for a failure fit to show. It is text
-// from the server, so control characters are removed, as from any other server string,
+// from the server, so control characters are escaped, as in any other server string,
 // and a blank reason is no reason. Runs of whitespace, line breaks included, become one
-// space first: removing a line break would glue the words either side of it. The second
-// pass closes a gap that removing a control character left. A reason that doesn't end
-// in punctuation gets a full stop, so it reads as a sentence wherever it is shown.
+// space first, so that the reason stays one line. A reason that doesn't end in
+// punctuation gets a full stop, so it reads as a sentence wherever it is shown.
 func cleanFailureMessage(message string) string {
-	spaced := strings.Join(strings.Fields(message), " ")
-	reason := strings.Join(strings.Fields(stripControl(spaced)), " ")
+	reason := textutil.EscapeControlOneLine(strings.Join(strings.Fields(message), " "))
 	if reason == "" {
 		return reason
 	}

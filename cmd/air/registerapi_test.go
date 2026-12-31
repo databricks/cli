@@ -278,14 +278,14 @@ func TestCleanFailureMessage(t *testing.T) {
 			want:    "One. Two.",
 		},
 		{
-			name:    "control character between spaces leaves one space",
+			name:    "control character is escaped",
 			message: "One. \x07 Two.",
-			want:    "One. Two.",
+			want:    `One. \u0007 Two.`,
 		},
 		{
-			name:    "escape sequence is removed",
+			name:    "escape sequence is escaped",
 			message: "\x1b[31mOne\x1b[0m.",
-			want:    "One.",
+			want:    `\u001b[31mOne\u001b[0m.`,
 		},
 		{
 			name:    "a reason with no full stop gets one",
