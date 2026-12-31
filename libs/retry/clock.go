@@ -13,7 +13,7 @@ import (
 // pause between two reads only costs wall time. With it set, Sleep returns at once and a timeout
 // expires once the sleeps under it add up to it, so a wait that runs out of time still makes the
 // same reads.
-const FakeClockVariable = "DATABRICKS_BUNDLE_FAKE_CLOCK"
+const FakeClockVariable = "DATABRICKS_TEST_FAKE_CLOCK"
 
 // OnFakeClock reports whether FakeClockVariable is set, for a wait that has to take another path
 // to be on the fake clock, such as one that replaces an SDK waiter.
