@@ -2227,12 +2227,8 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	if isPreDeploy {
 		lookup = b.LookupReferencePreDeploy
 	}
-	adapter, err := b.getAdapterForKey(resourceKey)
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
-		return false
-	}
-	resolved, err := resolveStateRefs(ctx, sv, lookup, adapter.ResourceConfig().JSONFields)
+	jsonFields := dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).JSONFields
+	resolved, err := resolveStateRefs(ctx, sv, lookup, jsonFields)
 	if err != nil {
 		logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 		return false
