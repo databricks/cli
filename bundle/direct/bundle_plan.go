@@ -108,6 +108,9 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 			if err != nil {
 				return fmt.Errorf("loading plan entry %s: %w", resourceKey, err)
 			}
+			if err := adapter.ValidateState(sv.Value); err != nil {
+				return fmt.Errorf("loading plan entry %s: %w", resourceKey, err)
+			}
 			b.StateCache.Store(resourceKey, sv)
 		}
 
@@ -441,6 +444,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		sv, ok := b.StateCache.Load(resourceKey)
 		if !ok {
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no state cache entry found for %q", errorPrefix, resourceKey))
+			return false
+		}
+		if err := adapter.ValidateState(sv.Value); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 			return false
 		}
 

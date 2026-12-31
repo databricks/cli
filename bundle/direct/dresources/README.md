@@ -181,6 +181,10 @@ If the backend also has its own ID that a rename keeps (a volume's `volume_id`),
 
 An object at the recorded ID with a different internal ID is someone else's (ours was renamed away and another created under its name, or ours was deleted and created again): the plan treats ours as not there, so it never updates or deletes the other object. This applies only to a resource a rename can move (it has `internal_id_field`, `IDFromState` and `DoUpdateWithID`: schemas and volumes). A resource that stays at its ID, such as a postgres project (`internal_id_field: uid`), found there with another internal ID is the bundle's, recreated out of band: the plan adopts it, and the next save records its internal ID. A deploy then looks for ours at the ID the config gives it, as above. A delete (by destroy, or of a resource removed from config) has no config to give a new name, so it only drops the state entry and leaves the other object in place.
 
+## Required state fields: ValidateState
+
+Implement `ValidateState` to reject invalid desired state before resource operations. The framework calls it during planning, when loading a saved plan, and during apply after resolving references. At plan time, unresolved string references can still appear as `${...}`; validate them again after resolution. See `ResourcePostgresEndpoint.ValidateState`.
+
 ## Empty states: IsEmptyState
 
 If a desired state describes no resource at all (e.g. an empty grants list), implement `IsEmptyState`. The planner omits such a node instead of planning a create, and apply drops its state entry instead of persisting one.

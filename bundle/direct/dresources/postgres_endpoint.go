@@ -66,6 +66,13 @@ func (*ResourcePostgresEndpoint) PrepareState(input *resources.PostgresEndpoint)
 	}
 }
 
+func (*ResourcePostgresEndpoint) ValidateState(state *PostgresEndpointState) error {
+	if state.EndpointType == "" {
+		return errors.New("endpoint_type is required; for an existing endpoint, set its current type")
+	}
+	return nil
+}
+
 func (*ResourcePostgresEndpoint) RemapState(remote *PostgresEndpointRemote) *PostgresEndpointState {
 	return &PostgresEndpointState{
 		EndpointId: remote.EndpointId,

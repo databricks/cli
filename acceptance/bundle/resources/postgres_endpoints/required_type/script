@@ -1,0 +1,47 @@
+trace $CLI bundle deploy --auto-approve
+endpoint_id=$(read_id.py endpoint)
+$CLI postgres get-endpoint "$endpoint_id" | jq '{uid, endpoint_type: .status.endpoint_type}' > LOG.before
+trace $CLI bundle deployment unbind endpoint
+
+title "Reject omitted, null and empty types during bind"
+previous='endpoint_type: ${var.endpoint_type}'
+for replacement in '# endpoint_type omitted' 'endpoint_type: null' 'endpoint_type: ""'; do
+    update_file.py databricks.yml "$previous" "$replacement"
+    trace musterr $CLI bundle deployment bind endpoint "$endpoint_id" --auto-approve 2>&1 | contains.py 'endpoint_type is required'
+    previous="$replacement"
+done
+update_file.py databricks.yml "$previous" 'endpoint_type: ${var.endpoint_type}'
+
+title "Bind with the matching type"
+trace $CLI bundle deployment bind endpoint "$endpoint_id" --auto-approve
+
+title "Recover an endpoint whose saved type is empty"
+state_file=.databricks/bundle/default/resources.json
+jq '.state["resources.postgres_endpoints.endpoint"].state.endpoint_type = ""' "$state_file" > LOG.state
+mv LOG.state "$state_file"
+state_path=$($CLI bundle validate -o json | jq -r .workspace.state_path)
+MSYS_NO_PATHCONV=1 $CLI workspace import "$state_path/resources.json" --file "$state_file" --format RAW --overwrite
+
+trace musterr $CLI bundle plan --var endpoint_type= 2>&1 | contains.py 'endpoint_type is required'
+trace musterr $CLI bundle deploy --var endpoint_type= --auto-approve 2>&1 | contains.py 'endpoint_type is required'
+trace $CLI bundle plan -q
+trace $CLI bundle deploy --auto-approve
+
+title "An explicit type change still plans replacement"
+$CLI bundle plan --var endpoint_type=ENDPOINT_TYPE_READ_WRITE -o json > LOG.plan
+plan_filter.py resources.postgres_endpoints.endpoint < LOG.plan
+
+title "Reject an old saved plan before recreating its parent branch"
+update_file.py databricks.yml 'branch_id: required-type-branch' 'branch_id: replacement-branch'
+$CLI bundle plan -o json > LOG.parent-plan
+update_file.py databricks.yml 'branch_id: replacement-branch' 'branch_id: required-type-branch'
+jq -e '.plan["resources.postgres_branches.branch"].action == "recreate"' LOG.parent-plan > LOG.parent-action
+jq '.plan["resources.postgres_endpoints.endpoint"].new_state.value.endpoint_type = ""' LOG.parent-plan > invalid-plan.json
+trace musterr $CLI bundle deploy --plan invalid-plan.json --auto-approve 2>&1 | contains.py 'endpoint_type is required'
+$CLI postgres get-endpoint "$endpoint_id" | jq '{uid, endpoint_type: .status.endpoint_type}' > LOG.after
+trace diff.py LOG.before LOG.after
+
+title "Unbind and destroy remain available with an empty type"
+trace $CLI bundle deployment unbind endpoint --var endpoint_type=
+trace $CLI bundle deployment bind endpoint "$endpoint_id" --auto-approve
+trace $CLI bundle destroy --auto-approve --var endpoint_type=
