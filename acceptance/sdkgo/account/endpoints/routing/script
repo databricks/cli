@@ -1,0 +1,10 @@
+# DATABRICKS_WORKSPACE_ID is unset here, so the config takes the workspace ID that the
+# test server's host metadata names.
+trace $CLI account endpoints get-endpoint accounts/abc-123/endpoints/endpoint-1
+trace DATABRICKS_WORKSPACE_ID=1234 $CLI account endpoints get-endpoint accounts/abc-123/endpoints/endpoint-1
+trace DATABRICKS_WORKSPACE_ID=1234 $CLI account endpoints list-endpoints accounts/abc-123
+trace DATABRICKS_WORKSPACE_ID=1234 $CLI account endpoints create-endpoint accounts/abc-123 endpoint us-west-2
+trace DATABRICKS_WORKSPACE_ID=1234 $CLI account endpoints delete-endpoint accounts/abc-123/endpoints/endpoint-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

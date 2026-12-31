@@ -1,0 +1,15 @@
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: permission principal is required
+  at resources.secret_scopes.my_scope.permissions[0]
+  in resources.py:7:1
+
+Set one of user_name, group_name or service_principal_name
+
+Name: my_project
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+
+Found 1 error

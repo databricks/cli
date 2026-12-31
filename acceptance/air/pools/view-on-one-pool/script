@@ -1,0 +1,3 @@
+title "get with no pool id (json): a list of one pool"
+trace $CLI air pools get -o json
+pool_calls

@@ -1,0 +1,4 @@
+# The scope's permissions form an ACL node that depends on the scope, so validate reports the
+# cycle before deploy uploads files.
+trace musterr $CLI bundle validate
+trace musterr $CLI bundle deploy

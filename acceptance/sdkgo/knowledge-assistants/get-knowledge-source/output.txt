@@ -1,0 +1,30 @@
+
+>>> [CLI] knowledge-assistants get-knowledge-source "knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]"
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Employee policies",
+  "display_name": "Handbook",
+  "files": {
+    "path": "/Volumes/main/hr/handbook"
+  },
+  "id": "[UUID][1]",
+  "name": "knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]",
+  "source_type": "files",
+  "state": "UPDATED"
+}
+
+>>> musterr [CLI] knowledge-assistants get-knowledge-source \
+    "knowledge-assistants/[UUID][0]/knowledge-sources/[MISSING_ID]"
+Error: knowledge-assistants/[UUID][0]/knowledge-sources/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/knowledge-sources/[MISSING_ID]"
+}

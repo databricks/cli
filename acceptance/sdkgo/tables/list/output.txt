@@ -1,0 +1,89 @@
+
+>>> [CLI] tables list main default --omit-columns --include-browse
+Full Name           Table Type
+main.default.trips  EXTERNAL
+main.default.zones  EXTERNAL
+
+>>> [CLI] tables list main default --max-results 1
+Full Name           Table Type
+main.default.trips  EXTERNAL
+main.default.zones  EXTERNAL
+
+>>> [CLI] tables list main default -o json
+[
+  {
+    "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "data_source_format": "DELTA",
+    "full_name": "main.default.trips",
+    "metastore_id": "[UUID][0]",
+    "name": "trips",
+    "owner": "[USERNAME]",
+    "schema_name": "default",
+    "storage_location": "s3://bucket/trips",
+    "table_id": "[UUID][1]",
+    "table_type": "EXTERNAL",
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "data_source_format": "DELTA",
+    "full_name": "main.default.zones",
+    "metastore_id": "[UUID][0]",
+    "name": "zones",
+    "owner": "[USERNAME]",
+    "schema_name": "default",
+    "storage_location": "s3://bucket/zones",
+    "table_id": "[UUID][2]",
+    "table_type": "EXTERNAL",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/tables
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/tables",
+  "q": {
+    "catalog_name": "main",
+    "include_browse": "true",
+    "max_results": "0",
+    "omit_columns": "true",
+    "schema_name": "default"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/tables",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "1",
+    "schema_name": "default"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/tables",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "1",
+    "page_token": "1",
+    "schema_name": "default"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/tables",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "0",
+    "schema_name": "default"
+  }
+}

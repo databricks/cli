@@ -1,7 +1,8 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
-    trace $CLI bundle destroy --auto-approve
+    # Nothing is asserted after destroy, so cap its wait for the deletions.
+    trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=30 $CLI bundle destroy --auto-approve
     rm -f "$OUT_REQUESTS"
 }
 trap cleanup EXIT
@@ -27,7 +28,7 @@ print_requests create
 title "Change embedding_dimension (should trigger recreation)"
 trace update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 384"
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy --auto-approve
 

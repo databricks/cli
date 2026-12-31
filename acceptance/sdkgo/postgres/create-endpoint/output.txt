@@ -1,0 +1,89 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] postgres create-endpoint projects/proj-1/branches/production ep-nowait --no-wait
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.EndpointOperationMetadata"
+  },
+  "name": "projects/proj-1/branches/production/endpoints/ep-nowait/operations/[UUID][0]",
+  "response": {
+    "create_time": "[TIMESTAMP]",
+    "endpoint_id": "ep-nowait",
+    "name": "projects/proj-1/branches/production/endpoints/ep-nowait",
+    "parent": "projects/proj-1/branches/production",
+    "status": {
+      "current_state": "ACTIVE",
+      "disabled": false,
+      "endpoint_id": "ep-nowait",
+      "group": {
+        "enable_readable_secondaries": true,
+        "max": 1,
+        "min": 1
+      },
+      "hosts": {
+        "host": "[ENDPOINT_UID].database.us-east-1.cloud.databricks.com",
+        "read_only_host": "[ENDPOINT_UID].database.us-east-1.cloud.databricks.com"
+      },
+      "settings": {}
+    },
+    "uid": "[ENDPOINT_UID]",
+    "update_time": "[TIMESTAMP]"
+  }
+}
+
+=== without --no-wait, the command waits for the operation and prints the endpoint
+
+>>> [CLI] postgres create-endpoint projects/proj-1/branches/production ep-wait
+{
+  "create_time": "[TIMESTAMP]",
+  "endpoint_id": "ep-wait",
+  "name": "projects/proj-1/branches/production/endpoints/ep-wait",
+  "parent": "projects/proj-1/branches/production",
+  "status": {
+    "current_state": "ACTIVE",
+    "disabled": false,
+    "endpoint_id": "ep-wait",
+    "group": {
+      "enable_readable_secondaries": true,
+      "max": 1,
+      "min": 1
+    },
+    "hosts": {
+      "host": "[ENDPOINT_UID].database.us-east-1.cloud.databricks.com",
+      "read_only_host": "[ENDPOINT_UID].database.us-east-1.cloud.databricks.com"
+    },
+    "settings": {}
+  },
+  "uid": "[ENDPOINT_UID]",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints",
+  "q": {
+    "endpoint_id": "ep-nowait"
+  },
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints/ep-nowait/operations/[UUID][0]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints",
+  "q": {
+    "endpoint_id": "ep-wait"
+  },
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints/ep-wait/operations/[UUID][1]"
+}

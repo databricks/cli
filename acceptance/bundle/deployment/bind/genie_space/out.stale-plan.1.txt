@@ -1,0 +1,6 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Error: cannot update resources.genie_spaces.genie_space1: updating id=[GENIE_SPACE_ID]: the Genie space changed after the plan (etag "2", the plan read "1"); inspect the remote resource and run 'bundle plan' to create a fresh plan before deploying again
+
+Files: 5 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

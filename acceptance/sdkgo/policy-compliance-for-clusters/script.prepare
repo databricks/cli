@@ -1,0 +1,19 @@
+# Creates a policy that fixes the Spark version and sets POLICY_ID.
+create_pinned_policy() {
+  $CLI cluster-policies create --name pinned --definition '{"spark_version": {"type": "fixed", "value": "13.3.x-scala2.12"}}' > LOG.policy
+  POLICY_ID=$(jq -r .policy_id LOG.policy)
+  add_repl $POLICY_ID POLICY_ID
+}
+
+# Creates a cluster that uses the policy, shown as $1 in the output, and prints its ID.
+# The other arguments go to the create command.
+create_pinned_cluster() {
+  $CLI clusters create 13.3.x-scala2.12 --policy-id $POLICY_ID --num-workers 1 --node-type-id i3.xlarge "${@:2}" > LOG.$1
+  add_repl $(jq -r .cluster_id LOG.$1) $1
+  jq -r .cluster_id LOG.$1
+}
+
+# Edits the policy to fix another Spark version, so that its clusters no longer comply.
+repin_policy() {
+  $CLI cluster-policies edit $POLICY_ID --name pinned --definition '{"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"}}' > LOG.edit
+}

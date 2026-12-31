@@ -1,0 +1,13 @@
+bundle:
+  name: zip-missing-directory-entry-$UNIQUE_NAME
+
+# Only sync fixtures.zip.
+sync:
+  exclude:
+    - databricks.yml
+    - databricks.yml.tmpl
+    - script
+    - test.toml
+    - output.txt
+    - out.*
+    - repls.json

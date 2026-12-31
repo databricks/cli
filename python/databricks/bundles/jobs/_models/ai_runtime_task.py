@@ -38,7 +38,7 @@ class AiRuntimeTask:
 
     experiment: VariableOr[str]
     """
-    [Public Preview] MLflow experiment name for this run. If an experiment with this name
+    MLflow experiment name for this run. If an experiment with this name
     already exists under the calling user, the run is appended to it;
     otherwise a new experiment is created. To target a specific MLflow
     storage location (for example, when running as a service principal), set
@@ -56,7 +56,7 @@ class AiRuntimeTask:
 
     deployments: VariableOrList[DeploymentSpec] = field(default_factory=list)
     """
-    [Public Preview] Deployment specs for this task. Exactly one deployment is currently
+    Deployment specs for this task. Exactly one deployment is currently
     supported (a single entry where every node runs the same command); this
     is a current-Preview constraint. Role-split workloads (driver + worker,
     parameter server, separate eval node, etc.) with multiple entries are the
@@ -87,7 +87,7 @@ class AiRuntimeTask:
 
     mlflow_experiment_directory: VariableOrOptional[str] = None
     """
-    [Public Preview] Optional workspace directory under which the MLflow experiment named in
+    Optional workspace directory under which the MLflow experiment named in
     `experiment` is created. Must start with `/Workspace`. Set this when
     running as a service principal that has no default user directory; for
     regular users the experiment defaults to the user's home directory.
@@ -95,7 +95,7 @@ class AiRuntimeTask:
 
     mlflow_run: VariableOrOptional[str] = None
     """
-    [Public Preview] Optional display name for the MLflow run created under `experiment`. If
+    Optional display name for the MLflow run created under `experiment`. If
     omitted, MLflow generates a default name.
     """
 
@@ -132,7 +132,7 @@ class AiRuntimeTaskDict(TypedDict, total=False):
 
     experiment: VariableOr[str]
     """
-    [Public Preview] MLflow experiment name for this run. If an experiment with this name
+    MLflow experiment name for this run. If an experiment with this name
     already exists under the calling user, the run is appended to it;
     otherwise a new experiment is created. To target a specific MLflow
     storage location (for example, when running as a service principal), set
@@ -150,7 +150,7 @@ class AiRuntimeTaskDict(TypedDict, total=False):
 
     deployments: VariableOrList[DeploymentSpecParam]
     """
-    [Public Preview] Deployment specs for this task. Exactly one deployment is currently
+    Deployment specs for this task. Exactly one deployment is currently
     supported (a single entry where every node runs the same command); this
     is a current-Preview constraint. Role-split workloads (driver + worker,
     parameter server, separate eval node, etc.) with multiple entries are the
@@ -181,7 +181,7 @@ class AiRuntimeTaskDict(TypedDict, total=False):
 
     mlflow_experiment_directory: VariableOrOptional[str]
     """
-    [Public Preview] Optional workspace directory under which the MLflow experiment named in
+    Optional workspace directory under which the MLflow experiment named in
     `experiment` is created. Must start with `/Workspace`. Set this when
     running as a service principal that has no default user directory; for
     regular users the experiment defaults to the user's home directory.
@@ -189,7 +189,7 @@ class AiRuntimeTaskDict(TypedDict, total=False):
 
     mlflow_run: VariableOrOptional[str]
     """
-    [Public Preview] Optional display name for the MLflow run created under `experiment`. If
+    Optional display name for the MLflow run created under `experiment`. If
     omitted, MLflow generates a default name.
     """
 

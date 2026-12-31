@@ -1,0 +1,29 @@
+# The plain picker uses the default templates.
+trace ptytest --svg -- $CLI selftest tui run-select <<'TAPE'
+wait "Pick an item"
+snapshot plain
+key Down
+wait "▸ {delta-lake id-02}"
+snapshot plain-down
+key Enter
+wait "Selected:"
+snapshot plain-selected
+expect-exit 0
+TAPE
+
+# The rich picker starts in search mode, so typed text filters the clusters by name.
+trace ptytest --svg -- $CLI selftest tui run-select --rich <<'TAPE'
+wait "Choose a cluster"
+snapshot rich
+type "shared"
+wait-not "ml-gpu-experiments"
+snapshot rich-filtered
+key Down
+# The selected cluster shows its ID.
+wait "0123-456789-abcdef07"
+snapshot rich-down
+key Enter
+wait "Selected: all-purpose-shared"
+snapshot rich-selected
+expect-exit 0
+TAPE

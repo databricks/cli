@@ -33,6 +33,16 @@ class StreamingMode:
     duration string (e.g. "1 minute").
     """
 
+    max_rows_per_second: VariableOrOptional[int] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Maximum rows per second written to the online store by this feature's streaming flow. Unset
+    means no cap. Rolling-window and sawtooth-window aggregation features support it on their
+    streaming leg; column-selection features do not.
+    Materialized features which are computed together use the smallest value set among them.
+    """
+
     mode: VariableOrOptional[StreamingModeStreamingModeType] = None
     """
     The type of streaming mode used by the materialization pipeline.
@@ -64,6 +74,16 @@ class StreamingModeDict(TypedDict, total=False):
     
     [Private Preview] The desired data freshness for feature materialization, expressed as a
     duration string (e.g. "1 minute").
+    """
+
+    max_rows_per_second: VariableOrOptional[int]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Maximum rows per second written to the online store by this feature's streaming flow. Unset
+    means no cap. Rolling-window and sawtooth-window aggregation features support it on their
+    streaming leg; column-selection features do not.
+    Materialized features which are computed together use the smallest value set among them.
     """
 
     mode: VariableOrOptional[StreamingModeStreamingModeTypeParam]

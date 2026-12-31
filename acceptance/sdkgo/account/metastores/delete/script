@@ -1,0 +1,4 @@
+trace $CLI account metastores delete metastore-1 --force
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

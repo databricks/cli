@@ -1,0 +1,11 @@
+[[Server]]
+Pattern = "GET /api/2.0/preview/accounts/abc-123/access-control/rule-sets"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default",
+  "etag": "RENUAAABs+M/2w==",
+  "grant_rules": [
+    {"role": "roles/servicePrincipal.manager", "principals": ["users/someone@example.com"]}
+  ]
+}
+'''

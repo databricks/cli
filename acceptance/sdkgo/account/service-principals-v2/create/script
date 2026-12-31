@@ -1,0 +1,7 @@
+trace $CLI account service-principals-v2 create --display-name etl --application-id app-1 --external-id ext-1 --id 1234 --active
+
+# The stub answers every POST with the same body, so this call is here for its request.
+trace $CLI account service-principals-v2 create --json '{"displayName": "reporting", "active": false, "roles": [{"value": "account_admin"}]}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

@@ -69,6 +69,29 @@ type cmdIO struct {
 
 	// errWriter caches the wrapper LogString writes through; see stderrWriter.
 	errWriter atomic.Pointer[stderrWrapper]
+
+	// errMu serializes the plain writes to err (logs, diagnostics, prompts), which goroutines
+	// such as the deploy's parallel resource workers issue concurrently, while err need not be
+	// safe for concurrent writes. Bubble Tea programs write err directly: they need the
+	// stream itself, and only one runs at a time.
+	errMu sync.Mutex
+}
+
+// lockedWriter serializes writes to w with mu.
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l lockedWriter) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(b)
+}
+
+// lockedErr returns err with writes serialized by errMu.
+func (c *cmdIO) lockedErr() io.Writer {
+	return lockedWriter{mu: &c.errMu, w: c.err}
 }
 
 // stderrWrapper holds the writer stderrWriter caches. Interfaces can't be
@@ -81,12 +104,12 @@ type stderrWrapper struct {
 // the stderr capability flag, as the Bubble Tea programs drawing on stderr do.
 // Capabilities don't change over the cmdIO's life, so the wrapper is built on
 // first use and kept. Two concurrent first callers build equivalent wrappers
-// and one wins; this avoids a lock on every LogString call.
+// and one wins; this avoids a lock just to get the wrapper.
 func (c *cmdIO) stderrWriter() io.Writer {
 	if w := c.errWriter.Load(); w != nil {
 		return w.w
 	}
-	w := &stderrWrapper{w: rendererFor(c.capabilities, c.capabilities.termColor && c.capabilities.stderrIsTTY).Writer(c.err)}
+	w := &stderrWrapper{w: rendererFor(c.capabilities, c.capabilities.termColor && c.capabilities.stderrIsTTY).Writer(c.lockedErr())}
 	c.errWriter.CompareAndSwap(nil, w)
 	return c.errWriter.Load().w
 }

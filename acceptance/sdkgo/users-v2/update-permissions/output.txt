@@ -1,0 +1,79 @@
+
+=== update-permissions keeps the entries that it doesn't name
+
+>>> [CLI] users-v2 update-permissions --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_USE"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/authorization/passwords",
+  "object_type": "passwords"
+}
+
+=== without --json, it sends an empty body
+
+>>> [CLI] users-v2 update-permissions
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/authorization/passwords",
+  "object_type": "passwords"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //permissions/authorization/passwords
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/authorization/passwords",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_USE",
+        "user_name": "alpha@example.com"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/authorization/passwords",
+  "body": {}
+}

@@ -1,0 +1,23 @@
+
+>>> [CLI] experiments restore-run "[HEX_ID]"
+
+>>> [CLI] experiments get-run "[HEX_ID]" | run_stage
+json.run.info.lifecycle_stage = "active";
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/restore",
+  "body": {
+    "run_id": "[HEX_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}

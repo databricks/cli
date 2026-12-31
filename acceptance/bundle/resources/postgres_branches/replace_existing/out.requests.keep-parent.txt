@@ -1,0 +1,5 @@
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/production
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/production
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/production
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/production

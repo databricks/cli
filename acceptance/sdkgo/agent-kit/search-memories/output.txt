@@ -1,0 +1,88 @@
+
+>>> MSYS_NO_PATHCONV=1 [CLI] agent-kit search-memories "memory-stores/preferences" alice tea \
+    --path-prefix /drinks --page-size 3
+[
+  {
+    "managed_memory_entry": {
+      "actor_id": "alice",
+      "content": "Iced tea",
+      "create_time": "[TIMESTAMP]",
+      "description": "Favorite tea",
+      "name": "memory-stores/preferences/entries/[UUID]",
+      "path": "/drinks/iced",
+      "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+      "update_time": "[TIMESTAMP]"
+    },
+    "score": 2
+  },
+  {
+    "managed_memory_entry": {
+      "actor_id": "alice",
+      "content": "Green tea",
+      "create_time": "[TIMESTAMP]",
+      "name": "memory-stores/preferences/entries/tea",
+      "path": "/drinks/tea",
+      "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+      "update_time": "[TIMESTAMP]"
+    },
+    "score": 1
+  }
+]
+
+=== Search ignores the token and returns the top result
+
+>>> [CLI] agent-kit search-memories "memory-stores/preferences" alice tea \
+    --view MANAGED_MEMORY_ENTRY_VIEW_BASIC --page-size 1 --page-token ignored
+[
+  {
+    "managed_memory_entry": {
+      "actor_id": "alice",
+      "create_time": "[TIMESTAMP]",
+      "description": "Favorite tea",
+      "name": "memory-stores/preferences/entries/[UUID]",
+      "path": "/drinks/iced",
+      "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+      "update_time": "[TIMESTAMP]"
+    },
+    "score": 2
+  }
+]
+
+=== A relative prefix is invalid
+
+>>> musterr [CLI] agent-kit search-memories "memory-stores/preferences" alice tea --path-prefix drinks
+Error: Invalid path_prefix.
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries:search",
+  "body": {
+    "actor_id": "alice",
+    "page_size": 3,
+    "path_prefix": "/drinks",
+    "query": "tea"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries:search",
+  "body": {
+    "actor_id": "alice",
+    "page_size": 1,
+    "page_token": "ignored",
+    "query": "tea",
+    "view": "MANAGED_MEMORY_ENTRY_VIEW_BASIC"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries:search",
+  "body": {
+    "actor_id": "alice",
+    "path_prefix": "drinks",
+    "query": "tea"
+  }
+}

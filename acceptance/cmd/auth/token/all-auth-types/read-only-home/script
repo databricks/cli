@@ -1,0 +1,9 @@
+# CI runners can have no keyring and no writable home directory. M2M and OIDC
+# don't use the token store, so the flag doesn't open it.
+setup_empty_home
+export DATABRICKS_CLIENT_ID=test-client-id
+export DATABRICKS_CLIENT_SECRET=test-client-secret-value
+
+chmod 500 ./home
+trap 'chmod 700 ./home' EXIT
+trace $CLI auth token --experimental-all-auth-types --output text

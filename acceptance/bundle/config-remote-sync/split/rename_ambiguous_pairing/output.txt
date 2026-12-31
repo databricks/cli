@@ -24,10 +24,10 @@ Resource: resources.jobs.ambiguous_rename_job
 
 >>> diff.py databricks.yml.backup databricks.yml
 
->>> grep -c task_key: alpha databricks.yml
+>>> grep -c "task_key: alpha" databricks.yml
 1
 
->>> grep -c task_key: beta databricks.yml
+>>> grep -c "task_key: beta" databricks.yml
 1
 
 >>> [CLI] bundle destroy --auto-approve -t dev

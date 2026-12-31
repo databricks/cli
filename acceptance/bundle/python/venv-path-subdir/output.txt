@@ -29,7 +29,7 @@ Resources:
 
 === from a subdirectory with a relative DATABRICKS_BUNDLE_ROOT
 
->>> withdir src [CLI] bundle summary
+>>> DATABRICKS_BUNDLE_ROOT=.. withdir src [CLI] bundle summary
 Name: my_project
 Target: default
 Workspace:

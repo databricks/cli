@@ -937,6 +937,20 @@ func TestStripNamePrefix(t *testing.T) {
 			want:   "my_dash",
 		},
 		{
+			name:   "zero ops agent display_name with prefix",
+			path:   "resources.zero_ops_agents.my_agent.display_name",
+			value:  "[dev user] my_agent",
+			prefix: "[dev user] ",
+			want:   "my_agent",
+		},
+		{
+			name:   "zero ops agent display_name without prefix",
+			path:   "resources.zero_ops_agents.my_agent.display_name",
+			value:  "my_agent",
+			prefix: "[dev user] ",
+			want:   "my_agent",
+		},
+		{
 			name:   "name does not start with prefix",
 			path:   "resources.jobs.my_job.name",
 			value:  "my_job",
@@ -1182,6 +1196,55 @@ resources:
 			},
 		},
 	}, changes)
+}
+
+func TestExtractChangesServicePrincipalUserName(t *testing.T) {
+	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
+resources:
+  jobs:
+    my_job:
+      permissions:
+        - level: CAN_VIEW
+          user_name: aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee
+`))
+	require.NoError(t, err)
+	b := &bundle.Bundle{}
+	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return value, nil }))
+
+	for _, tc := range []struct {
+		name    string
+		changes deployplan.Changes
+		want    *ConfigChangeDesc
+		path    string
+	}{
+		{
+			name: "level",
+			changes: deployplan.Changes{
+				"[service_principal_name='" + principal + "'].level": {Action: deployplan.Update, Old: "CAN_VIEW", New: "CAN_VIEW", Remote: "CAN_MANAGE"},
+			},
+			path: "permissions[user_name='" + principal + "'].level",
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: "CAN_MANAGE"},
+		},
+		{
+			name: "whole list removal",
+			changes: deployplan.Changes{
+				"": {Action: deployplan.Update, Old: []dresources.StatePermission{{UserName: principal}}},
+			},
+			path: "permissions[user_name='" + principal + "']",
+			want: &ConfigChangeDesc{Operation: OperationRemove},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+				"resources.jobs.my_job":             {},
+				"resources.jobs.my_job.permissions": {Action: deployplan.Update, RemoteState: &dresources.PermissionsState{}, Changes: tc.changes},
+			}}
+			changes, _, err := ExtractChanges(t.Context(), b, plan)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, changes["resources.jobs.my_job"][tc.path])
+		})
+	}
 }
 
 func TestWithoutCurrentUserDefaults(t *testing.T) {
@@ -1475,4 +1538,18 @@ func TestExtractChangesReportsConfigOnlyFieldsSkip(t *testing.T) {
 		"description": {Operation: OperationReplace, Value: "b"},
 	}, changes["resources.apps.my_app"])
 	assert.Equal(t, []SkippedChange{{ResourceKey: "resources.apps.my_app", Reason: SkipReasonConfigOnlyFields}}, skipped)
+}
+
+// Policy-gated additions reach FilterClusterPolicyValues whichever reason the plan gives them:
+// it, not the plan, decides what to write back.
+func TestConvertPlanChangeKeepsPolicyGatedAdditions(t *testing.T) {
+	for _, reason := range []string{deployplan.ReasonRemoteAddition, deployplan.ReasonSetByPolicy} {
+		t.Run(reason, func(t *testing.T) {
+			cd := &deployplan.ChangeDesc{Action: deployplan.Skip, Reason: reason, Remote: "/Volumes/c/s/v/init.sh"}
+			got, err := convertPlanChange("resources.jobs.my_job", "job_clusters[job_cluster_key='c'].new_cluster.init_scripts[1].volumes.destination", cd, "", "", false)
+			require.NoError(t, err)
+			require.NotNil(t, got)
+			assert.Equal(t, OperationAdd, got.Operation)
+		})
+	}
 }

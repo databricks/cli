@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq ".resources.cluster_policies"
 {
   "json_string": {
     "name": "policy_json_string-[UNIQUE_NAME]",

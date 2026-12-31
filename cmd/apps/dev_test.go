@@ -3,6 +3,7 @@ package apps
 import (
 	"net"
 	"os"
+	"os/exec"
 	"testing"
 	"time"
 
@@ -82,4 +83,32 @@ func TestViteServerScriptEmbedded(t *testing.T) {
 	assert.Contains(t, scriptContent, "startViteServer")
 	assert.Contains(t, scriptContent, "createServer")
 	assert.Contains(t, scriptContent, "queriesHMRPlugin")
+}
+
+func TestStopViteWaitsForExit(t *testing.T) {
+	// A child that runs until it is stopped stands in for Vite.
+	viteCmd := exec.Command(os.Args[0], "-test.run=^TestStopViteChildProcess$")
+	viteCmd.Env = append(os.Environ(), "STOP_VITE_CHILD=1")
+	require.NoError(t, viteCmd.Start())
+	viteErr := make(chan error, 1)
+	go func() { viteErr <- viteCmd.Wait() }()
+
+	stopped := make(chan struct{})
+	go func() {
+		stopVite(cmdio.MockDiscard(t.Context()), viteCmd, viteErr)
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(10 * time.Second):
+		_ = viteCmd.Process.Kill()
+		t.Fatal("stopVite did not stop the process")
+	}
+}
+
+func TestStopViteChildProcess(t *testing.T) {
+	if os.Getenv("STOP_VITE_CHILD") == "" {
+		t.Skip("run by TestStopViteWaitsForExit")
+	}
+	time.Sleep(time.Minute)
 }

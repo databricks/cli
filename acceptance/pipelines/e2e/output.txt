@@ -57,7 +57,7 @@ View your pipeline lakeflow_project_etl_2 here: [DATABRICKS_URL]/pipelines/[UUID
 
 === Assert the second pipeline is created
 
->>> [CLI] pipelines get [UUID][2]
+>>> [CLI] pipelines get "[UUID][2]"
 {
   "creator_user_name": "[USERNAME]",
   "effective_publishing_mode": "DEFAULT_PUBLISHING_MODE",

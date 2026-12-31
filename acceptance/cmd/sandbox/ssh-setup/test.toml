@@ -1,5 +1,13 @@
 Ignore = ["databrickscfg"]
 
 [[Repls]]
-Old = 'sandbox-[0-9a-f]{64}'
+Old = '"<alias>"'
+New = "'<alias>'"
+
+[[Repls]]
+Old = 'sandbox-ecdsa-p384-[0-9a-f]{64}'
 New = '[SSH_IDENTITY]'
+
+[[Repls]]
+Old = 'sandbox-[0-9a-f]{64}'
+New = '[LEGACY_SSH_IDENTITY]'

@@ -70,6 +70,8 @@ func TestIsTransientRead(t *testing.T) {
 	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusNotFound}))
 	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusForbidden}))
 	assert.False(t, IsTransientRead(ctx, errors.New("boom")))
+	// A server's answer that quotes a transport error is not a cut-off body.
+	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "upstream: stream error: stream ID 1; PROTOCOL_ERROR"}))
 }
 
 // errTransient is a 504 the SDK does not retry.
@@ -146,7 +148,19 @@ func TestRetryMessage(t *testing.T) {
 func TestDeleteMissingAfterRetryIsSuccess(t *testing.T) {
 	errs := []error{errTransient, fs.ErrNotExist}
 	calls := 0
-	err := Delete(testContext(t), isNotExist, func() error {
+	err := Delete(testContext(t), isNotExist, func(context.Context) error {
+		calls++
+		return errs[calls-1]
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, calls)
+}
+
+func TestDeleteRetriesACutOffResponse(t *testing.T) {
+	// The first attempt was applied, but its response was cut off.
+	errs := []error{fmt.Errorf("response body: %w", io.ErrUnexpectedEOF), fs.ErrNotExist}
+	calls := 0
+	err := Delete(testContext(t), isNotExist, func(context.Context) error {
 		calls++
 		return errs[calls-1]
 	})
@@ -156,7 +170,7 @@ func TestDeleteMissingAfterRetryIsSuccess(t *testing.T) {
 
 func TestDeleteMissingOnFirstAttemptIsError(t *testing.T) {
 	calls := 0
-	err := Delete(testContext(t), isNotExist, func() error {
+	err := Delete(testContext(t), isNotExist, func(context.Context) error {
 		calls++
 		return fs.ErrNotExist
 	})
@@ -236,4 +250,18 @@ func TestIsTransientReadCoversACutOffBody(t *testing.T) {
 func TestIsTransientReadOfNoError(t *testing.T) {
 	// Callers classify the result of every attempt, successful ones included.
 	assert.False(t, IsTransientRead(t.Context(), nil))
+}
+
+func TestWithPauseWaitsTheGivenPause(t *testing.T) {
+	attempts := 0
+	start := time.Now()
+	_, err := WithPause(t.Context(), 10*time.Millisecond, IsTransient, func(context.Context) (struct{}, error) {
+		attempts++
+		return struct{}{}, errTransient
+	})
+	require.ErrorIs(t, err, errTransient)
+	assert.Equal(t, 1+MaxRetries, attempts)
+	elapsed := time.Since(start)
+	assert.GreaterOrEqual(t, elapsed, MaxRetries*10*time.Millisecond)
+	assert.Less(t, elapsed, DefaultInterval)
 }

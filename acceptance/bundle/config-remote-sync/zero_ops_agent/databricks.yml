@@ -1,0 +1,21 @@
+bundle:
+  name: test-bundle
+
+targets:
+  dev:
+    default: true
+    mode: development
+
+sync:
+  exclude:
+    - LOG.*
+
+resources:
+  zero_ops_agents:
+    monitor:
+      run_as:
+        user_name: tester@databricks.com
+      zero_ops_agent_id: sync-monitor
+      display_name: monitor
+      automatic_maintenance: {mode: NO_AUTOMATIC_MAINTENANCE}
+      pause_status: PAUSED

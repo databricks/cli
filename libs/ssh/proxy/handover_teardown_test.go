@@ -111,7 +111,8 @@ func TestServerEOFDuringHandoverIsACleanExit(t *testing.T) {
 	close(releaseAck)
 
 	select {
-	case <-handoverDone:
+	case err := <-handoverDone:
+		require.NoError(t, err)
 	case <-ctx.Done():
 		t.Fatal("the server handover did not finish")
 	}

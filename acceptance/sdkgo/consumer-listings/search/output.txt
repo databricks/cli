@@ -1,0 +1,296 @@
+
+>>> [CLI] consumer-listings search WEATHER
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][0]",
+    "summary": {
+      "listingType": "STANDARD",
+      "name": "Daily Weather",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "daily_weather",
+        "type": "SAMPLE"
+      },
+      "status": "PUBLISHED"
+    }
+  }
+]
+
+>>> [CLI] consumer-listings search es --is-free
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE"
+    },
+    "id": "[UUID][2]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Ocean Temperatures",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
+
+>>> [CLI] consumer-listings search es --is-private-exchange
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "PAID"
+    },
+    "id": "[UUID][4]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][1],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Partner Prices",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PRIVATE"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][1],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
+
+>>> [CLI] consumer-listings search es --page-size 1 --limit 2
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][5]",
+    "summary": {
+      "listingType": "PERSONALIZED",
+      "name": "Retail Sales Forecasts",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE"
+    },
+    "id": "[UUID][2]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Ocean Temperatures",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
+
+=== a page token that the API didn't issue
+
+>>> musterr [CLI] consumer-listings search es --page-token not-a-token
+Error: Invalid page_token
+
+=== without a query, the command loads the names for a prompt, which needs a terminal
+
+>>> musterr [CLI] consumer-listings search
+Error: expected to have Fuzzy matches query
+
+=== a negative --limit fails before sending a request
+
+>>> musterr [CLI] consumer-listings search es --limit -1
+Error: --limit must be a non-negative integer, got -1
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/search-listings",
+  "q": {
+    "query": "WEATHER"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/search-listings",
+  "q": {
+    "is_free": "true",
+    "query": "es"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/search-listings",
+  "q": {
+    "is_private_exchange": "true",
+    "query": "es"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/search-listings",
+  "q": {
+    "page_size": "1",
+    "query": "es"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/search-listings",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "query": "es"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/search-listings",
+  "q": {
+    "page_size": "1",
+    "page_token": "2",
+    "query": "es"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/search-listings",
+  "q": {
+    "page_token": "not-a-token",
+    "query": "es"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings"
+}
+
+=== --is-free=false
+
+>>> [CLI] consumer-listings search es --is-free=false
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][5]",
+    "summary": {
+      "listingType": "PERSONALIZED",
+      "name": "Retail Sales Forecasts",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE"
+    },
+    "id": "[UUID][2]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Ocean Temperatures",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "PAID"
+    },
+    "id": "[UUID][4]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][1],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Partner Prices",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PRIVATE"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][1],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/search-listings",
+  "q": {
+    "query": "es"
+  }
+}

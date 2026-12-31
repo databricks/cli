@@ -1,0 +1,8 @@
+title "with --no-wait, the command starts the operation and gets it once"
+trace $CLI postgres create-catalog cat_nowait --no-wait
+
+title "without --no-wait, the command waits for the operation and prints the catalog"
+trace $CLI postgres create-catalog cat_wait
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

@@ -1,0 +1,2 @@
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"email": {"addresses": ["ops@example.test"]}, "slack": {"url": "https://slack.test/alerts"}}}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID]", "body": {"config": {"email": {"addresses": ["ops@example.test"]}, "slack": {"url": "https://slack.test/alerts"}}}}

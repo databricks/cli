@@ -1,0 +1,76 @@
+
+>>> [CLI] providers list --max-results 1 -o json
+[
+  {
+    "authentication_type": "TOKEN",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "name": "partner",
+    "owner": "[USERNAME]",
+    "recipient_profile": {
+      "endpoint": "https://sharing.test",
+      "share_credentials_version": 1
+    },
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "authentication_type": "DATABRICKS",
+    "cloud": "aws",
+    "comment": "Orders",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "data_provider_global_metastore_id": "aws:us-west-2:[UUID]",
+    "metastore_id": "[UUID]",
+    "name": "supplier",
+    "owner": "[USERNAME]",
+    "region": "us-west-2",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> [CLI] providers list --data-provider-global-metastore-id "aws:us-west-2:[UUID]"
+[
+  {
+    "authentication_type": "DATABRICKS",
+    "cloud": "aws",
+    "comment": "Orders",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "data_provider_global_metastore_id": "aws:us-west-2:[UUID]",
+    "metastore_id": "[UUID]",
+    "name": "supplier",
+    "owner": "[USERNAME]",
+    "region": "us-west-2",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //providers
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/providers",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/providers",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/providers",
+  "q": {
+    "data_provider_global_metastore_id": "aws:us-west-2:[UUID]",
+    "max_results": "0"
+  }
+}

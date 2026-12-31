@@ -1,7 +1,9 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 envsubst < alert.json.tmpl > alert.json
 
-alert_id=$(trace $CLI alerts-v2 create-alert --json @alert.json | jq -r '.id')
+alert_id=$(
+    trace $CLI alerts-v2 create-alert --json @alert.json | jq -r '.id'
+)
 add_repl "$alert_id" ALERT_ID
 
 # Unbind leaves the alert in place; purge it so leaked alerts do not exhaust the

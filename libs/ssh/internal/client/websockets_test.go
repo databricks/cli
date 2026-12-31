@@ -6,11 +6,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/gorilla/websocket"
@@ -18,18 +20,57 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestServerSupportsResume(t *testing.T) {
+// An answer without a node count is one node; no answer is an unknown count.
+func TestServerCapabilities(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status int
 		body   string
-		want   bool
+		want   capabilities
 	}{
-		{"old server", http.StatusNotFound, "not found", false},
-		{"faulty v1 server", http.StatusOK, `{"resume":true}`, false},
-		{"corrected protocol", http.StatusOK, `{"resume_version":2}`, true},
-		{"unknown protocol", http.StatusOK, `{"resume_version":3}`, false},
-		{"invalid response", http.StatusOK, `{`, false},
+		{
+			// An older server, or a node whose server isn't up yet: unknown, left to the server.
+			name:   "old server",
+			status: http.StatusNotFound,
+			body:   "not found",
+			want:   capabilities{},
+		},
+		{
+			name:   "server not serving yet",
+			status: http.StatusBadGateway,
+			body:   "bad gateway",
+			want:   capabilities{},
+		},
+		{
+			name:   "faulty v1 server",
+			status: http.StatusOK,
+			body:   `{"resume":true}`,
+			want:   capabilities{NodeCount: 1},
+		},
+		{
+			name:   "single-node server",
+			status: http.StatusOK,
+			body:   `{"resume_version":2}`,
+			want:   capabilities{Resumable: true, NodeCount: 1},
+		},
+		{
+			name:   "unknown protocol",
+			status: http.StatusOK,
+			body:   `{"resume_version":3}`,
+			want:   capabilities{NodeCount: 1},
+		},
+		{
+			name:   "multi-node server",
+			status: http.StatusOK,
+			body:   `{"resume_version":2,"node_count":4}`,
+			want:   capabilities{Resumable: true, NodeCount: 4},
+		},
+		{
+			name:   "invalid response",
+			status: http.StatusOK,
+			body:   `{`,
+			want:   capabilities{},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mux := http.NewServeMux()
@@ -41,9 +82,9 @@ func TestServerSupportsResume(t *testing.T) {
 			defer server.Close()
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 			require.NoError(t, err)
-			resumable, err := serverSupportsResume(t.Context(), client, "cluster", 7772, "")
+			got, err := serverCapabilities(t.Context(), client, "cluster", 7772, "")
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, resumable)
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }
@@ -72,7 +113,7 @@ func TestCreateWebsocketConnectionReattachRejected(t *testing.T) {
 			require.NoError(t, err)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
-			_, err = createWebsocketConnection(ctx, client, proxy.DialRequest{ConnID: "test", ResumeCapable: true, Reattach: true}, "cluster", 7772, "")
+			_, err = createWebsocketConnection(ctx, client, proxy.DialRequest{ConnID: "test", ResumeCapable: true, Reattach: true}, "cluster", 7772, 0, "")
 			require.Error(t, err)
 			if tc.rejected {
 				assert.ErrorIs(t, err, proxy.ErrReattachRejected)
@@ -136,7 +177,7 @@ func TestCreateWebsocketConnectionRetriesRequestTimeout(t *testing.T) {
 	var output bytes.Buffer
 	err = proxy.RunClientProxy(ctx, input, &output, func() <-chan time.Time { return nil }, time.Hour, true,
 		func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
-			return createWebsocketConnection(ctx, client, req, "cluster", 7772, "")
+			return createWebsocketConnection(ctx, client, req, "cluster", 7772, 0, "")
 		})
 	// The client dials nothing more once RunClientProxy returns, so no handler can start after
 	// this Wait begins.
@@ -176,9 +217,18 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 	tests := []struct {
 		name string
 		host string
+		node int
 		dial proxy.DialRequest
 		want string
 	}{
+		{
+			// The server of a multi-node AI Runtime session passes the connection on to that node.
+			name: "a node other than 0 is named",
+			host: "http://127.0.0.1:8080",
+			node: 2,
+			dial: proxy.DialRequest{ConnID: "conn-1", ResumeCapable: true},
+			want: "ws://127.0.0.1:8080/driver-proxy-api/o/900800700600/1234-567890-abc/7772/ssh?delivered=0&id=conn-1&node=2&resume_version=2",
+		},
 		{
 			name: "https host is dialed over wss",
 			host: "https://my-workspace.cloud.databricks.test",
@@ -217,9 +267,121 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := buildProxyWebsocketURL(tt.host, "900800700600", "1234-567890-abc", 7772, tt.dial)
+			got, err := buildProxyWebsocketURL(tt.host, "900800700600", "1234-567890-abc", 7772, tt.node, tt.dial)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// ChooseNode is asked only when the session's server reports more than one node. Otherwise the
+// node stays as it was: a single-node answer checks it, and no answer leaves it to the server.
+func TestResolveNode(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    int
+		body      string
+		node      int
+		noChoose  bool
+		chooseErr error
+		asked     int
+		want      int
+		wantErr   string
+	}{
+		{
+			name:   "single-node session",
+			status: http.StatusOK,
+			body:   `{"resume_version":2}`,
+		},
+		{
+			name:   "multi-node session",
+			status: http.StatusOK,
+			body:   `{"resume_version":2,"node_count":3}`,
+			asked:  3,
+			want:   2,
+		},
+		{
+			name:   "no answer keeps the node",
+			status: http.StatusNotFound,
+			body:   "not found",
+			node:   2,
+			want:   2,
+		},
+		{
+			// --node, with no picker.
+			name:     "--node in range",
+			status:   http.StatusOK,
+			body:     `{"resume_version":2,"node_count":3}`,
+			node:     2,
+			noChoose: true,
+			want:     2,
+		},
+		{
+			name:     "--node out of range",
+			status:   http.StatusOK,
+			body:     `{"resume_version":2,"node_count":2}`,
+			node:     2,
+			noChoose: true,
+			wantErr:  "node 2 is not in this session, which has nodes 0 to 1",
+		},
+		{
+			// A Ctrl-C at the picker ends the connect with the picker's error.
+			name:      "picker interrupted",
+			status:    http.StatusOK,
+			body:      `{"resume_version":2,"node_count":3}`,
+			asked:     3,
+			chooseErr: cmdio.ErrCtrlC,
+			wantErr:   cmdio.ErrCtrlC.Error(),
+		},
+		{
+			// The picked node is checked like --node.
+			name:    "out of range",
+			status:  http.StatusOK,
+			body:    `{"resume_version":2,"node_count":2}`,
+			node:    2,
+			asked:   2,
+			wantErr: "node 2 is not in this session, which has nodes 0 to 1",
+		},
+		{
+			name:    "single-node answer checks the node",
+			status:  http.StatusOK,
+			body:    `{"resume_version":2}`,
+			node:    2,
+			wantErr: "node 2 is not in this session, which has only node 0",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/capabilities", func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
+			require.NoError(t, err)
+			asked := 0
+			opts := ClientOptions{Node: tc.node}
+			if !tc.noChoose {
+				opts.ChooseNode = func(_ context.Context, nodeCount int) (int, error) {
+					asked = nodeCount
+					return 2, tc.chooseErr
+				}
+			}
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
+			node, err := resolveNode(ctx, client, "cluster", 7772, opts)
+			// With a chooser and no node count, the user hears that the session went to node 0.
+			if tc.status != http.StatusOK && !tc.noChoose {
+				assert.Contains(t, stderr.String(), "Couldn't read this session's node count; connecting to node 0.")
+			}
+			assert.Equal(t, tc.asked, asked)
+			if tc.wantErr != "" {
+				assert.EqualError(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, node)
 		})
 	}
 }

@@ -1,0 +1,8 @@
+trace musterr $CLI bundle deploy
+
+# The index is still OFFLINE_FAILED, so the plan warns and the deploy fails again instead of
+# reporting it unchanged.
+trace $CLI bundle plan
+trace musterr $CLI bundle deploy
+
+trace $CLI vector-search-indexes get-index main.default.vs_index_sync_failed | jq '{name, detailed_state: .status.detailed_state, ready: (.status.ready // false)}'

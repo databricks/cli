@@ -13,11 +13,11 @@ If you already have dbt installed, just type 'cd my_dbt_sql; dbt init' to get st
 Refer to the README.md file for full "getting started" guide and production setup instructions.
 
 
->>> grep host: my_dbt_sql/databricks.yml
+>>> grep 'host:' my_dbt_sql/databricks.yml
       host: [DATABRICKS_URL]
       host: [DATABRICKS_URL]
 
->>> grep -E ^    default: [^{] my_dbt_sql/profile_template.yml
+>>> grep -E "^    default: [^{]" my_dbt_sql/profile_template.yml
     default: [DATABRICKS_HOST]
     default: /sql/2.0/warehouses/f00dcafe
     default: main
@@ -37,11 +37,11 @@ If you already have dbt installed, just type 'cd my_dbt_sql; dbt init' to get st
 Refer to the README.md file for full "getting started" guide and production setup instructions.
 
 
->>> grep host: my_dbt_sql/databricks.yml
+>>> grep 'host:' my_dbt_sql/databricks.yml
       host: [CUSTOM_HOST]?w=[WORKSPACE_ID]
       host: [CUSTOM_HOST]?w=[WORKSPACE_ID]
 
->>> grep -E ^    default: [^{] my_dbt_sql/profile_template.yml
+>>> grep -E "^    default: [^{]" my_dbt_sql/profile_template.yml
     default: [CUSTOM_HOSTNAME]
     default: /sql/2.0/warehouses/f00dcafe?o=[WORKSPACE_ID]
     default: main

@@ -1,4 +1,4 @@
-Badness = "The cloud run is enabled only on GCP: the AWS and Azure test workspaces lack the pipeline testing preview. Turn CloudEnvs.aws and CloudEnvs.azure back on once they have it."
+Badness = "The cloud run is enabled only on GCP: the AWS and Azure test workspaces lack the pipeline testing preview. Turn CloudEnvs.aws and CloudEnvs.azure back on once they have it (https://github.com/databricks/cli/issues/8655)."
 Cloud = true
 CloudSlow = true
 RecordRequests = true

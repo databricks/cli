@@ -1,0 +1,82 @@
+
+>>> [CLI] genie list-conversation-messages "[SPACE_ID]" "[CONVERSATION_ID]" --page-size 1
+{
+  "messages": [
+    {
+      "attachments": [
+        {
+          "attachment_id": "[ATTACHMENT_ID]",
+          "query": {
+            "query": "SELECT 7",
+            "query_result_metadata": {
+              "row_count": 1
+            },
+            "statement_id": "statement-1"
+          }
+        }
+      ],
+      "content": "How many orders?",
+      "conversation_id": "[CONVERSATION_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][0],
+      "last_updated_timestamp": [UNIX_TIME_MILLIS][0],
+      "message_id": "[MESSAGE_ID]",
+      "space_id": "[SPACE_ID]",
+      "status": "COMPLETED",
+      "user_id": [USERID]
+    }
+  ],
+  "next_page_token": "1"
+}
+
+>>> [CLI] genie list-conversation-messages "[SPACE_ID]" "[CONVERSATION_ID]" --page-token 1
+{
+  "messages": [
+    {
+      "attachments": [
+        {
+          "attachment_id": "[GENIE_ID][0]",
+          "query": {
+            "query": "SELECT 2",
+            "query_result_metadata": {
+              "row_count": 1
+            },
+            "statement_id": "statement-2"
+          }
+        }
+      ],
+      "content": "How many returns?",
+      "conversation_id": "[CONVERSATION_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][1],
+      "last_updated_timestamp": [UNIX_TIME_MILLIS][1],
+      "message_id": "[GENIE_ID][1]",
+      "space_id": "[SPACE_ID]",
+      "status": "COMPLETED",
+      "user_id": [USERID]
+    }
+  ]
+}
+
+>>> musterr [CLI] genie list-conversation-messages "[SPACE_ID]" missing
+Error: Genie conversation not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/missing/messages"
+}

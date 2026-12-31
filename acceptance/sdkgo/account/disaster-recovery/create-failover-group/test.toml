@@ -1,0 +1,12 @@
+Badness = "The positional form can never succeed: REGIONS and WORKSPACE_SETS are lists, and the generated command reads them with fmt.Sscan, which cannot scan into a list, so any value fails with 'invalid REGIONS'. The usage line and help still list both as positional arguments. They should be taken from --json only, or parsed as JSON."
+
+[[Server]]
+Pattern = "POST /api/disaster-recovery/v1/accounts/abc-123/failover-groups"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/failover-groups/fg-1",
+  "state": "CREATING",
+  "regions": ["us-east-1", "us-west-2"],
+  "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}]
+}
+'''

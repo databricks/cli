@@ -1,0 +1,4 @@
+trace $CLI account federation-policy get policy-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

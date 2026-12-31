@@ -25,6 +25,13 @@ func CurrentUserEmail(ctx context.Context, w *databricks.WorkspaceClient) (strin
 
 // UserWorkspaceDir returns the user's workspace home, honoring the env override.
 func UserWorkspaceDir(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	return UserWorkspaceDirWith(ctx, w, CurrentUserEmail)
+}
+
+// UserWorkspaceDirWith is UserWorkspaceDir with the user-name lookup supplied by
+// the caller, so a caller can serve it from a cache. The override checks run first
+// and never call the lookup.
+func UserWorkspaceDirWith(ctx context.Context, w *databricks.WorkspaceClient, currentEmail func(context.Context, *databricks.WorkspaceClient) (string, error)) (string, error) {
 	if override := env.Get(ctx, UserWorkspaceDirEnv); override != "" {
 		return override, nil
 	}
@@ -35,7 +42,7 @@ func UserWorkspaceDir(ctx context.Context, w *databricks.WorkspaceClient) (strin
 	if override != "" {
 		return override, nil
 	}
-	email, err := CurrentUserEmail(ctx, w)
+	email, err := currentEmail(ctx, w)
 	if err != nil {
 		return "", err
 	}

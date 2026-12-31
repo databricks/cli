@@ -1,0 +1,4 @@
+# Account commands send their requests to the account that DATABRICKS_ACCOUNT_ID names, on
+# the host the test server serves. Each case prints the requests its command sends.
+Env.DATABRICKS_ACCOUNT_ID = "abc-123"
+RecordRequests = true

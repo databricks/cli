@@ -12,11 +12,11 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the snapshot file exists
 
->>> find.py --expect 1 ^.databricks/bundle/default/sync-snapshots/[a-z0-9]+\.json
+>>> find.py --expect 1 '^.databricks/bundle/default/sync-snapshots/[a-z0-9]+\.json' > /dev/null
 
 === Assert bundle deployment path is created
 
->>> [CLI] workspace get-status //Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+>>> [CLI] workspace get-status "//Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]" | jq '{path, object_type}'
 {
   "path": "/Users/[USERNAME]/.bundle/[UNIQUE_NAME]",
   "object_type": "DIRECTORY"
@@ -24,7 +24,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the pipeline is created
 
->>> [CLI] pipelines get [UUID]
+>>> [CLI] pipelines get "[UUID]" | nostamp | jq "{spec}"
 {
   "spec": {
     "channel": "CURRENT",
@@ -68,7 +68,7 @@ Destroy: 2 deleted
 
 === Assert pipeline is deleted
 
->>> musterr [CLI] pipelines get [UUID]
+>>> musterr [CLI] pipelines get "[UUID]"
 Error: The specified pipeline [UUID] was not found.
 
 === Assert job is deleted:
@@ -76,7 +76,7 @@ Error: Job [FOO_ID] does not exist.
 
 === Assert destroy leaves the bundle state dir clean:
 
->>> find.py --dirs ^\.databricks(/|$)
+>>> find.py --dirs '^\.databricks(/|$)'
 .databricks
 .databricks/.gitignore
 .databricks/bundle
@@ -86,5 +86,5 @@ Error: Job [FOO_ID] does not exist.
 
 === Assert bundle deployment path is deleted
 
->>> musterr [CLI] workspace get-status //Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+>>> musterr [CLI] workspace get-status "//Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]"
 Error: Path (//Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]) doesn't exist.

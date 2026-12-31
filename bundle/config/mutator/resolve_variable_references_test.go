@@ -174,3 +174,36 @@ func TestIsVolumePathReferencePath(t *testing.T) {
 	require.False(t, isVolumePathReferencePath(dyn.MustPathFromString("resources.volumes.foo.name")))
 	require.False(t, isVolumePathReferencePath(dyn.MustPathFromString("resources.jobs.foo.name")))
 }
+
+func TestResolveVariableReferencesNonFiniteKeepsRoundWarnings(t *testing.T) {
+	root, loadDiags := config.LoadFromBytes("databricks.yml", []byte(`variables:
+  fraction:
+    value: inf
+  runs:
+    value: abc
+resources:
+  jobs:
+    j:
+      max_concurrent_runs: ${var.runs}
+  model_serving_endpoints:
+    e:
+      telemetry_config:
+        inference_table_config:
+          sampling_fraction: ${var.fraction}
+`))
+	require.NoError(t, loadDiags.Error())
+	b := &bundle.Bundle{Config: *root}
+
+	diags := bundle.Apply(t.Context(), b, ResolveVariableReferencesOnlyResources("variables"))
+	var summaries []string
+	for _, d := range diags {
+		summaries = append(summaries, d.Summary)
+	}
+	require.Contains(t, summaries, "+Inf is not supported: numbers must be finite")
+	require.Contains(t, summaries, `cannot parse "abc" as an integer`)
+
+	// The round's result is dropped, so the reference stays and no +Inf reaches the config.
+	v, err := dyn.GetByPath(b.Config.Value(), dyn.MustPathFromString("resources.model_serving_endpoints.e.telemetry_config.inference_table_config.sampling_fraction"))
+	require.NoError(t, err)
+	require.Equal(t, "${var.fraction}", v.MustString())
+}

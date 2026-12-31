@@ -1,0 +1,4 @@
+# The ACL of an object, which a case checks after a migration changes it.
+acl_fields() {
+  jq -c '.access_control_list'
+}

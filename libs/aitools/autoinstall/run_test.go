@@ -164,14 +164,15 @@ func TestRecordClearsInstallingWhenSettled(t *testing.T) {
 
 func TestRecordUnfinishedSettlesAndKeepsInstalling(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 	require.NoError(t, MarkInstalling(ctx, []string{"claude-code"}))
 	require.NoError(t, SaveInstallStateDigest(ctx, "digest"))
-	require.NoError(t, Record(ctx, "1.30.0", 1, "machine", time.Now()))
-	require.NoError(t, RecordUnfinished(ctx, "1.30.0", "machine"))
+	require.NoError(t, Record(ctx, "1.30.0", 1, "machine", at))
+	require.NoError(t, RecordUnfinished(ctx, "1.30.0", "machine", at))
 	s, err := Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, State{LastVersion: "1.30.0", Installing: true, PluginAgents: []string{"claude-code"}, InstallStateDigest: "digest", ID: "machine"}, s)
+	assert.Equal(t, State{LastVersion: "1.30.0", LastRun: at, Installing: true, PluginAgents: []string{"claude-code"}, InstallStateDigest: "digest", ID: "machine"}, s)
 }
 
 func TestRecordStoresTheLastFailedAttempt(t *testing.T) {
@@ -186,16 +187,36 @@ func TestRecordStoresTheLastFailedAttempt(t *testing.T) {
 	require.NoError(t, Record(ctx, "1.30.0", 0, "machine", at))
 	s, err = Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, State{LastVersion: "1.30.0", ID: "machine"}, s, "a settled version has no last attempt")
+	assert.Equal(t, State{LastVersion: "1.30.0", LastRun: at.UTC(), ID: "machine"}, s, "a settled version clears last attempt and records last run")
+}
+
+func TestRecordGateFailure(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+2", 2*60*60))
+
+	require.NoError(t, RecordGateFailure(ctx, "1.30.0", "machine", at))
+	s, err := Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: at.UTC(), ID: "machine"}, s)
+	assert.True(t, s.gateLookupFailed("1.30.0"))
 }
 
 func TestNextAttempt(t *testing.T) {
-	assert.Equal(t, 1, NextAttempt(State{}, "1.30.0"))
-	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.29.0", Attempts: 2}, "1.30.0"))
-	assert.Equal(t, 3, NextAttempt(State{LastVersion: "1.30.0", Attempts: 2}, "1.30.0"))
-	// A failed gate lookup started no install.
-	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.30.0", Attempts: MaxAttempts}, "1.30.0"))
-	assert.Equal(t, MaxAttempts+1, NextAttempt(State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: time.Now()}, "1.30.0"))
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	recent := now.Add(-time.Hour)
+	stale := now.Add(-CheckInterval)
+
+	assert.Equal(t, 1, NextAttempt(State{}, "1.30.0", now))
+	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.29.0", Attempts: 2, LastAttempt: recent}, "1.30.0", now))
+	assert.Equal(t, 3, NextAttempt(State{LastVersion: "1.30.0", Attempts: 2, LastAttempt: recent}, "1.30.0", now))
+	// A clock stepped back still advances the attempt count.
+	assert.Equal(t, 2, NextAttempt(State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: now.Add(time.Hour)}, "1.30.0", now))
+	// A failed gate lookup or exhausted retry cycle starts over at 1.
+	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: recent}, "1.30.0", now))
+	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: recent}, "1.30.0", now))
+	// Once CheckInterval passes, an incomplete retry cycle also resets to 1.
+	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: stale}, "1.30.0", now))
+	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.30.0", Attempts: 2, LastAttempt: stale}, "1.30.0", now))
 }
 
 func TestChildEnvCarriesTheRefusal(t *testing.T) {

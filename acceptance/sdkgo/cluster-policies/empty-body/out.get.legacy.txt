@@ -1,3 +1,0 @@
-
->>> [CLI] cluster-policies get a-policy -o json
-{}

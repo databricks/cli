@@ -1,0 +1,4 @@
+trace $CLI metastores update-assignment 1234567890123456 --default-catalog-name main --metastore-id 11111111-2222-3333-4444-555555555555
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/workspaces

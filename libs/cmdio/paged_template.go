@@ -117,7 +117,13 @@ func renderIteratorPagedTemplateCore[T any](
 	if c := fromContext(ctx); c.teaWindowSize != nil {
 		size = &tea.WindowSizeMsg{Width: c.teaWindowSize.Width, Height: pagerFallbackPageSize + pagerViewOverhead}
 	}
+	if size == nil {
+		size = fallbackWindowSize(ctx, out)
+	}
 	teaOpts = append(teaOpts, teaContextOptions(ctx, out, size)...)
+	// Bubble Tea's first WindowSizeMsg can arrive after the first page, so the
+	// model starts with the size the program starts with.
+	m.width, m.height = teaStartSize(ctx, out, size)
 	p := NewTeaProgram(m, in, out, nil, teaOpts...)
 	// Unlike cmdio.NewSpinner, the pager doesn't need to acquire/release
 	// through cmdIO: p.Run is blocking and tea restores the terminal on

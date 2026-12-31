@@ -18,37 +18,27 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentSqlParameter:
     """
-    :meta private: [EXPERIMENTAL]
-
     A parameter of a parameterized SQL example.
     """
 
     name: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The name of the parameter in the SQL.
+    The name of the parameter in the SQL.
     """
 
     default_value: VariableOrOptional[GenieAgentSqlParameterDefaultValue] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The parameter's default value.
+    The parameter's default value.
     """
 
     description: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the parameter.
+    Description of the parameter.
     """
 
     type_hint: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The parameter's data type, for example `STRING` or `INTEGER`.
+    The parameter's data type, for example `STRING` or `INTEGER`.
     """
 
     @classmethod
@@ -64,30 +54,22 @@ class GenieAgentSqlParameterDict(TypedDict, total=False):
 
     name: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The name of the parameter in the SQL.
+    The name of the parameter in the SQL.
     """
 
     default_value: VariableOrOptional[GenieAgentSqlParameterDefaultValueParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The parameter's default value.
+    The parameter's default value.
     """
 
     description: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the parameter.
+    Description of the parameter.
     """
 
     type_hint: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The parameter's data type, for example `STRING` or `INTEGER`.
+    The parameter's data type, for example `STRING` or `INTEGER`.
     """
 
 

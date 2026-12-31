@@ -1,0 +1,12 @@
+# Pins the default wheel source of a relative artifact path: from the bundle folder it is absolute; with a relative bundle root run from the parent it is pkg/dist/*.whl, and the build then fails (chdir pkg/pkg).
+title "default source, run from the bundle folder"
+cd pkg
+trace $CLI bundle validate -o json | jq '.artifacts.mine.files'
+cd ..
+
+title "default source, relative bundle root run from the parent folder"
+trace DATABRICKS_BUNDLE_ROOT=pkg $CLI bundle validate -o json | jq '.artifacts.mine.files'
+
+# The OS error text after the path differs on Windows; the path is what the test pins.
+title "deploy with a relative bundle root from the parent folder"
+trace DATABRICKS_BUNDLE_ROOT=pkg musterr $CLI bundle deploy 2>&1 | sed -E 's/(chdir [^:]*): .*/\1/'

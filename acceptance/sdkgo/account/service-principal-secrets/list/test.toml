@@ -1,0 +1,15 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/servicePrincipals/1234/credentials/secrets"
+Response.Body = '''
+{
+  "secrets": [
+    {"id": "secret-1", "secret_hash": "abc1", "status": "ACTIVE", "scopes": ["all-apis"], "create_time": "1999-01-02T03:04:05Z", "update_time": "1999-01-02T03:04:05Z", "expire_time": "1999-12-31T03:04:05Z"},
+    {"id": "secret-2", "status": "EXPIRED"}
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/servicePrincipals/9999/credentials/secrets"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Service principal 9999 does not exist."}'

@@ -1,0 +1,10 @@
+
+>>> [CLI] warehouses delete-default-warehouse-override default-warehouse-overrides/user-1
+
+=== Recorded requests
+
+>>> print_requests.py --get //default-warehouse-overrides
+{
+  "method": "DELETE",
+  "path": "/api/warehouses/v1/default-warehouse-overrides/user-1"
+}

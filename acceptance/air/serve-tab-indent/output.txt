@@ -1,0 +1,5 @@
+
+=== a tab that indents the line the parser stops on is named
+
+>>> musterr [CLI] air serve -f tab-indented.yaml --dry-run
+Error: invalid config tab-indented.yaml: yaml: line 4: found character that cannot start any token; a tab can't indent YAML, use spaces

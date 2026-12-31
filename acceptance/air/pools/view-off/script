@@ -1,0 +1,23 @@
+title "list pools (text)"
+trace $CLI air pools list
+pool_calls
+
+title "get pool (text)"
+trace $CLI air pools get pool-8xh100-alpha
+pool_calls
+
+title "get pool (json)"
+trace $CLI air pools get pool-8xh100-alpha -o json
+pool_calls
+
+title "get with no pool id: every pool, usage only"
+trace $CLI air pools get
+pool_calls
+
+title "get with no pool id (json): a list of pools"
+trace $CLI air pools get -o json
+pool_calls
+
+title "get a pool that does not exist"
+trace musterr $CLI air pools get no-such-pool
+pool_calls

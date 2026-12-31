@@ -1,0 +1,13 @@
+add_notebook_revisions
+
+trace $CLI clean-room-asset-revisions list cr NOTEBOOK_FILE analysis
+trace $CLI clean-room-asset-revisions list cr NOTEBOOK_FILE analysis --page-size 1
+
+title "An asset that doesn't exist"
+trace musterr $CLI clean-room-asset-revisions list cr NOTEBOOK_FILE missing
+
+title "An asset type that the API doesn't define goes out as is"
+trace musterr $CLI clean-room-asset-revisions list cr NOTEBOOK analysis
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

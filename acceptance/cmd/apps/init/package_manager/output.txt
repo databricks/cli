@@ -1,10 +1,10 @@
 
 === Missing pnpm fails before creating files, and the same name can be retried
 
->>> [CLI] apps init --name retry-app --template pnpm-template
+>>> PATH="[TEST_TMP_DIR]/fake-bin" musterr [CLI] apps init --name retry-app --template pnpm-template
 Error: pnpm is unavailable; use databricks apps init --package-manager npm, install pnpm with corepack enable pnpm or npx get-pnpm, or use databricks apps init --skip-install: exec: "pnpm": executable file not found in PATH
 
->>> [CLI] apps init --name retry-app --template pnpm-template --skip-install
+>>> PATH="[TEST_TMP_DIR]/fake-bin" [CLI] apps init --name retry-app --template pnpm-template --skip-install
 ✔ Creating project
 
 ✔ Project created successfully!
@@ -21,26 +21,26 @@ Error: pnpm is unavailable; use databricks apps init --package-manager npm, inst
 
 === Missing npm also fails before creating files
 
->>> [CLI] apps init --name missing-npm --template npm-only-template
+>>> PATH="[TEST_TMP_DIR]/empty-bin" musterr [CLI] apps init --name missing-npm --template npm-only-template
 Error: npm is unavailable; install it and retry, or use databricks apps init --skip-install to scaffold without running setup: exec: "npm": executable file not found in PATH
 
 === Explicit manager values must be nonempty and supported
 
->>> [CLI] apps init --name invalid-manager --package-manager= --skip-install
+>>> musterr [CLI] apps init --name invalid-manager --package-manager= --skip-install
 Error: --package-manager must be npm or pnpm
 
->>> [CLI] apps init --name invalid-manager --package-manager yarn --skip-install
+>>> musterr [CLI] apps init --name invalid-manager --package-manager yarn --skip-install
 Error: unknown package manager "yarn" (allowed: npm, pnpm)
 
 === Python templates reject an explicit Node.js package manager
 
->>> [CLI] apps init --name python-app --template python-template --package-manager npm --skip-install
+>>> PATH="[TEST_TMP_DIR]/fake-bin" musterr [CLI] apps init --name python-app --template "python-template" --package-manager npm --skip-install
 Error: --package-manager is only supported for Node.js templates; remove the flag for this template
 
->>> [CLI] apps init --name python-app --template python-pip-template --package-manager npm --skip-install
+>>> PATH="[TEST_TMP_DIR]/fake-bin" musterr [CLI] apps init --name python-app --template "python-pip-template" --package-manager npm --skip-install
 Error: --package-manager is only supported for Node.js templates; remove the flag for this template
 
->>> [CLI] apps init --name python-app --template python-template --skip-install
+>>> PATH="[TEST_TMP_DIR]/fake-bin" [CLI] apps init --name python-app --template python-template --skip-install
 ✔ Creating project
 
 ✔ Project created successfully!
@@ -91,7 +91,7 @@ pnpm@10.17.1+sha224.abc
 
 === Failed installs remove the project so the same name can be retried
 
->>> CLI_TEST_INSTALL_MODE=fail [CLI] apps init --name install-failed --template pnpm-template
+>>> musterr CLI_TEST_INSTALL_MODE=fail [CLI] apps init --name install-failed --template pnpm-template
 Warn: Background install failed: exit status 1, will retry during project initialization
 ✔ Creating project
 Error: Failed to install dependencies: exit status 1
@@ -113,25 +113,25 @@ Error: Failed to install dependencies: exit status 1
 
 === Validation after background preparation cancels installation and removes files
 
->>> CLI_TEST_INSTALL_MODE=wait [CLI] apps init --name validation-failed --template pnpm-template --run invalid
+>>> musterr CLI_TEST_INSTALL_MODE=wait [CLI] apps init --name validation-failed --template pnpm-template --run invalid
 Error: invalid --run value: "invalid" (must be none, dev, or dev-remote)
 
 === Failed background preparation is cleaned up even without an installer channel
 
->>> [CLI] apps init --name preparation-failed --template broken-template
+>>> musterr [CLI] apps init --name preparation-failed --template broken-template
 Warn: Failed to prepare package.json: package.json must contain a JSON object, skipping background install
 Error: load manifest: parse manifest: json: cannot unmarshal array into Go value of type manifest.Manifest
 
 === Failed setup removes the project
 
->>> CLI_TEST_NPM_VERSION=11.4.1 [CLI] apps init --name setup-failed --template setup-template
+>>> musterr CLI_TEST_NPM_VERSION=11.4.1 [CLI] apps init --name setup-failed --template setup-template
 ✔ Installing dependencies
 ✔ Creating project
 Error: Failed to run appkit setup: exit status 1
 
 === In-place failures preserve the current directory and existing git metadata
 
->>> CLI_TEST_INSTALL_MODE=fail [CLI] apps init --name . --template ../pnpm-template
+>>> musterr withdir in-place-failed CLI_TEST_INSTALL_MODE=fail [CLI] apps init --name . --template ../pnpm-template
 Warn: Background install failed: exit status 1, will retry during project initialization
 ✔ Creating project
 Warn: scaffold failed in current directory; review and clean up generated files manually (e.g. with git status / git clean -fd)
@@ -139,7 +139,7 @@ Error: Failed to install dependencies: exit status 1
 
 === A failed dev command preserves the completed project
 
->>> [CLI] apps init --name dev-failed --template pnpm-template --run dev
+>>> musterr [CLI] apps init --name dev-failed --template pnpm-template --run dev
 ✔ Installing dependencies
 ✔ Creating project
 
@@ -309,15 +309,15 @@ null
 
 === Lockless templates reject installation before creating the project
 
->>> [CLI] apps init --name lockless-app-npm --template standard-template --package-manager npm
+>>> musterr [CLI] apps init --name "lockless-app-npm" --template standard-template --package-manager "npm"
 Error: template has no npm-shrinkwrap.json or package-lock.json required by "npm ci"; add npm-shrinkwrap.json or package-lock.json to the template or use --skip-install to scaffold without installing dependencies
 
->>> [CLI] apps init --name lockless-app-pnpm --template standard-template --package-manager pnpm
+>>> musterr [CLI] apps init --name "lockless-app-pnpm" --template standard-template --package-manager "pnpm"
 Error: template has no pnpm-lock.yaml required by "pnpm install --frozen-lockfile"; add pnpm-lock.yaml to the template or use --skip-install to scaffold without installing dependencies
 
 === Npm-only custom template rejects pnpm before copying
 
->>> [CLI] apps init --name incompatible-app --template npm-only-template --package-manager pnpm --skip-install
+>>> musterr [CLI] apps init --name incompatible-app --template npm-only-template --package-manager pnpm --skip-install
 Error: template has package-lock.json but no pnpm-lock.yaml required by "pnpm install --frozen-lockfile"; use --package-manager npm or add pnpm-lock.yaml to the template
 
 === Npm-only custom template selects npm quietly
@@ -375,17 +375,17 @@ npm@10.8.3
 
 === Npm version detection failure stops before creating the project
 
->>> [CLI] apps init --name failed-app --template npm-only-template --package-manager npm
+>>> musterr [CLI] apps init --name failed-app --template npm-only-template --package-manager npm
 Error: detect npm version; ensure npm is installed and working, or use --skip-install: exit status 1
 
 === Npm invalid version stops before creating the project
 
->>> CLI_TEST_NPM_VERSION=invalid [CLI] apps init --name invalid-app --template npm-only-template --package-manager npm
+>>> musterr CLI_TEST_NPM_VERSION=invalid [CLI] apps init --name invalid-app --template npm-only-template --package-manager npm
 Error: npm --version returned invalid version "invalid"; ensure npm is working, or use --skip-install
 
 === Npm empty version stops before creating the project
 
->>> CLI_TEST_NPM_VERSION= [CLI] apps init --name empty-app --template npm-only-template --package-manager npm
+>>> musterr CLI_TEST_NPM_VERSION= [CLI] apps init --name empty-app --template npm-only-template --package-manager npm
 Error: npm --version returned invalid version ""; ensure npm is working, or use --skip-install
 
 === Version-like branch keeps pnpm

@@ -1,0 +1,49 @@
+{
+  "graph_elements": [
+    {
+      "identifier": "main.sales.orders_raw",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE",
+        "input_flows": ["main.sales.orders_raw"]
+      }
+    },
+    {
+      "identifier": "main.sales.orders_raw",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.sales.orders_raw"
+      }
+    },
+    {
+      "identifier": "orders_daily",
+      "dataset": {
+        "dataset_type": "MATERIALIZED_VIEW",
+        "input_flows": ["orders_daily"],
+        "is_private": true
+      }
+    },
+    {
+      "identifier": "orders_daily",
+      "flow": {
+        "flow_type": "MATERIALIZED_VIEW",
+        "input_datasets": ["main.sales.orders_raw"],
+        "output_dataset": "orders_daily"
+      }
+    },
+    {
+      "identifier": "orders_events",
+      "sink": {
+        "format": "kafka",
+        "input_flows": ["orders_events"]
+      }
+    },
+    {
+      "identifier": "orders_events",
+      "flow": {
+        "flow_type": "APPEND",
+        "input_datasets": ["orders_daily"],
+        "output_sink": "orders_events"
+      }
+    }
+  ]
+}

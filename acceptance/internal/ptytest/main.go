@@ -17,11 +17,10 @@
 //	expect-exit 0
 //	TAPE
 //
-// Each child runs in one canonical environment: the agent variables and COLUMNS
-// and LINES are scrubbed, and the color, CI and TERM variables are removed, so
-// the program sees the --term terminal, 256 colors by default, whatever the
-// shell exports. A test sets a variable with --env, which is applied last, so
-// --env NO_COLOR=1 sets color off. --env TERM=... replaces --term.
+// Each child inherits the environment, with TERM set from --term and COLUMNS and
+// LINES from the size, so the program sees that terminal, 256 colors by default.
+// A test sets a variable with --env, which is applied last, so --env NO_COLOR=1
+// sets color off. --env TERM=... replaces --term.
 //
 // The report goes to stdout: one block per snapshot and the exit status. On a
 // failure, a block with the error, the screen and the raw output tail goes to
@@ -48,6 +47,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,6 +65,10 @@ import (
 // harness sets it in runTest (acceptance/acceptance_test.go) and clears the
 // directory first, so the replays in it are this run's.
 const replayDirEnv = "ACC_REPLAY_DIR"
+
+// sizeEnv gives the size when --size is not set, so a test directory can set one
+// size for all its tapes with an Env entry in test.toml.
+const sizeEnv = "PTYTEST_SIZE"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
@@ -96,7 +100,7 @@ func defaultCreateRaw(name string) (io.WriteCloser, error) {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ptytest", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	size := fs.String("size", "", "terminal size as COLSxROWS (default: ptyterm's, 120x40)")
+	size := fs.String("size", "", "terminal size as COLSxROWS (default: $"+sizeEnv+", else ptyterm's, 120x40)")
 	termType := fs.String("term", "xterm-256color", "TERM for the program")
 	background := fs.String("background", "dark", "background the screen reports to OSC 10 and 11 queries, as the SVG images draw it: dark (light gray on near-black) or light (black on white)")
 	timeout := fs.Duration("timeout", 60*time.Second, "bound on the whole run")
@@ -115,13 +119,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	// Without --size the size is ptyterm's default, so there is one default to change.
+	// Without --size or sizeEnv the size is ptyterm's default, so there is one default to change.
+	sizeSource, sizeValue := "--size", *size
+	if sizeValue == "" {
+		sizeSource, sizeValue = sizeEnv, env.Get(context.Background(), sizeEnv)
+	}
 	var cols, rows int
-	if *size != "" {
+	if sizeValue != "" {
 		var err error
-		cols, rows, err = parseSize(*size)
+		cols, rows, err = parseSize(sizeValue)
 		if err != nil {
-			return fail(stderr, err)
+			return fail(stderr, fmt.Errorf("%s %w", sizeSource, err))
 		}
 	}
 	// A zero or negative bound would end the run or the settle at once, and fail or
@@ -195,7 +203,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		rawOut = f
 	}
 
-	childEnv := childEnvironment(os.Environ(), extraEnv)
+	if cols == 0 {
+		cols = ptyterm.DefaultCols
+	}
+	if rows == 0 {
+		rows = ptyterm.DefaultRows
+	}
+	childEnv := childEnvironment(os.Environ(), *termType, cols, rows, extraEnv)
 
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
@@ -286,67 +300,14 @@ func (n *noteSink) Note(text string) error {
 	return nil
 }
 
-// canonicalEnv returns environ with the agent scrub of ptyterm.ScrubEnv, and
-// without the variables that decide whether a program colors its output or
-// thinks it runs in CI. Goldens record one state of those variables, so the
-// binary pins it and a test varies it with --env. A shell that exports
-// COLORTERM or CI would otherwise change colors or prompts on one machine
-// and not another.
-func canonicalEnv(environ []string) []string {
-	out := make([]string, 0, len(environ))
-	for _, kv := range ptyterm.ScrubEnv(environ) {
-		key, _, _ := strings.Cut(kv, "=")
-		// The replay directory is the harness's instruction to this binary, not to
-		// the program; a ptytest the program runs would write into this run's replay.
-		if !pinnedEnvVars[key] && key != replayDirEnv {
-			out = append(out, kv)
-		}
-	}
-	return out
-}
-
-// childEnvironment returns the environment of the program. The --env values come
-// after the canonical environment, so a test can set back a value the binary
-// removes, and the last value of a name is the one the program sees.
-func childEnvironment(environ, extra []string) []string {
-	return append(canonicalEnv(environ), extra...)
-}
-
-// pinnedEnvVars are removed from every child. NO_COLOR, CLICOLOR and
-// CLICOLOR_FORCE, COLORTERM, COLORFGBG and TERM_PROGRAM are read by termenv
-// (github.com/muesli/termenv, output.go and termenv_unix.go), which cmdio's
-// capabilities use to pick the color profile. FORCE_COLOR is not: termenv does
-// not read it, and the harness removes it from its own environment. CI turns color off in cmdio and is also read by
-// termenv. The CI/CD providers are the variables that the Databricks SDK's
-// useragent/cicd.go checks, and libs/aitools/agents/hint.go reads that answer
-// too. TERM is removed so that the --term value, not the shell's, reaches the
-// child; an --env TERM is added after this and wins.
-var pinnedEnvVars = map[string]bool{
-	"TERM":                   true,
-	"COLORTERM":              true,
-	"COLORFGBG":              true,
-	"NO_COLOR":               true,
-	"CLICOLOR":               true,
-	"CLICOLOR_FORCE":         true,
-	"TERM_PROGRAM":           true,
-	"GOOGLE_CLOUD_SHELL":     true,
-	"ConEmuANSI":             true,
-	"ANSICON":                true,
-	"ANSICON_VER":            true,
-	"CI":                     true,
-	"GITHUB_ACTIONS":         true,
-	"GITLAB_CI":              true,
-	"JENKINS_URL":            true,
-	"TF_BUILD":               true,
-	"CIRCLECI":               true,
-	"TRAVIS":                 true,
-	"BITBUCKET_BUILD_NUMBER": true,
-	"PROJECT_ID":             true,
-	"BUILD_ID":               true,
-	"PROJECT_NUMBER":         true,
-	"LOCATION":               true,
-	"CODEBUILD_BUILD_ARN":    true,
-	"TFC_RUN_ID":             true,
+// childEnvironment returns the environment of the program: the inherited one,
+// then the terminal ptytest starts, TERM from --term and COLUMNS and LINES from
+// its size, then the --env values. The program sees the last value of a name, so
+// these replace the shell's, and --env replaces them. A resize changes the PTY,
+// not COLUMNS and LINES, so a program that prefers them sees the starting size.
+func childEnvironment(environ []string, term string, cols, rows int, extra []string) []string {
+	env := append(slices.Clip(environ), "TERM="+term, "COLUMNS="+strconv.Itoa(cols), "LINES="+strconv.Itoa(rows))
+	return append(env, extra...)
 }
 
 // backgroundColors returns the colors the screen reports for --background: the
@@ -368,7 +329,7 @@ func parseSize(s string) (int, int, error) {
 	cols, cerr := strconv.Atoi(c)
 	rows, rerr := strconv.Atoi(r)
 	if !ok || cerr != nil || rerr != nil || cols <= 0 || rows <= 0 {
-		return 0, 0, fmt.Errorf("--size %q: want COLSxROWS, such as 120x40", s)
+		return 0, 0, fmt.Errorf("%q: want COLSxROWS, such as 120x40", s)
 	}
 	return cols, rows, nil
 }

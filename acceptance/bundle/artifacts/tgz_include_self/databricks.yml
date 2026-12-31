@@ -1,0 +1,17 @@
+bundle:
+  name: test-bundle
+
+sync:
+  exclude:
+    - dist/**
+
+# The output file is under the packed path and dist/ is not gitignored
+# (sync.exclude does not apply to the artifact).
+artifacts:
+  code:
+    type: tgz
+    path: .
+    include:
+      - .
+    files:
+      - source: dist/code.tgz

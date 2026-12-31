@@ -1,0 +1,15 @@
+bundle:
+  name: dms-enrollment-bind-unbind-$UNIQUE_NAME
+
+resources:
+  jobs:
+    foo:
+      name: foo
+
+targets:
+  default:
+    default: true
+  # Development mode turns the deploy lock off, so nothing creates the remote state folder
+  # before the first history record.
+  dev:
+    mode: development

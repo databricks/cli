@@ -19,13 +19,13 @@ title "State keeps only a hash of the image"
 trace jq '.state["resources.apps.mykey"].state.thumbnail' .databricks/bundle/default/resources.json
 
 title "Redeploy with an unchanged image: no thumbnail request"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 trace print_requests >> out.requests.json
 
 title "New content at the same path: only the thumbnail is uploaded"
 cp red.png thumbnail.png
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 trace print_requests >> out.requests.json
 
@@ -37,7 +37,7 @@ trace print_requests.py //apps '^//api/2.0/bundle' | jq -r '.body.app_thumbnail.
 
 title "Remove thumbnail_path: the thumbnail is deleted"
 update_file.py databricks.yml $'      thumbnail_path: ./thumbnail.png\n' ''
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 trace print_requests >> out.requests.json
 trace $CLI apps get myappname | jq .thumbnail_url

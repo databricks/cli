@@ -1,0 +1,7 @@
+# Local only: the test server records the app and grants the app's service principal.
+Cloud = false
+
+# The second deploy and the destroy run in DMS-only mode, with the resources read from the deployment
+# metadata service. print_state.py prints that recorded state only when DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY
+# is set, so the variant is pinned to DMS=true.
+EnvMatrix.DMS = ["true"]

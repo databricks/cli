@@ -1,0 +1,15 @@
+RecordRequests = true
+
+Env.DATABRICKS_WAREHOUSE_ID = "wh-test"
+
+# Every statement gets this 3-row result; the requests pin the row limits.
+[[Server]]
+Pattern = "POST /api/2.0/sql/statements"
+Response.Body = '''
+{
+  "statement_id": "s1",
+  "status": {"state": "SUCCEEDED"},
+  "manifest": {"schema": {"columns": [{"name": "id"}]}, "total_chunk_count": 1},
+  "result": {"data_array": [["0"], ["1"], ["2"]]}
+}
+'''

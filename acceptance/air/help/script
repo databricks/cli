@@ -4,6 +4,9 @@
 title "help"
 trace $CLI air --help
 
+title "init help"
+trace $CLI air init --help
+
 title "list help"
 trace $CLI air list --help
 
@@ -12,6 +15,9 @@ trace $CLI air get --help
 
 title "pools help"
 trace $CLI air pools --help
+
+title "pools get help"
+trace $CLI air pools get --help
 
 title "images help"
 trace $CLI air images --help
@@ -24,6 +30,9 @@ trace $CLI air logs --help
 
 title "cancel help"
 trace $CLI air cancel --help
+
+title "ssh help: hidden from air --help, documented and marked experimental here"
+trace $CLI air ssh --help
 
 title "recap help"
 trace $CLI air recap2026 --help

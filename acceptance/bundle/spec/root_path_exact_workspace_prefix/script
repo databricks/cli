@@ -1,0 +1,2 @@
+# Pins that an exact /Workspace root_path is prefixed a second time, silently, to /Workspace/Workspace.
+trace $CLI bundle validate -o json | gron.py | grep 'workspace.root_path'

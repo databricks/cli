@@ -1,0 +1,17 @@
+create_pinned_policy
+create_pinned_cluster NONCOMPLIANT_CLUSTER_ID > LOG.noncompliant_id
+repin_policy
+# A cluster created after the policy changed complies with it.
+$CLI clusters create 15.4.x-scala2.12 --policy-id $POLICY_ID --num-workers 1 --node-type-id i3.xlarge > LOG.compliant
+add_repl $(jq -r .cluster_id LOG.compliant) COMPLIANT_CLUSTER_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI policy-compliance-for-clusters list-compliance $POLICY_ID
+
+trace $CLI policy-compliance-for-clusters list-compliance $POLICY_ID --page-size 1 -o json
+
+title "a policy that doesn't exist"
+trace musterr $CLI policy-compliance-for-clusters list-compliance 0000000000000000
+
+title "Recorded requests"
+trace print_requests.py --get //policies/clusters

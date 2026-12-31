@@ -1,0 +1,39 @@
+
+=== Without the flag, a profile with client credentials is rejected
+
+>>> musterr [CLI] auth token --profile m2m
+Error: profile "m2m" uses M2M authentication (client_id/client_secret). `databricks auth token` only supports U2M (user-to-machine) authentication tokens. To authenticate as a service principal, use the Databricks SDK directly
+
+=== With the flag, a profile with client credentials gets an M2M token
+
+>>> [CLI] auth token --profile m2m --experimental-all-auth-types
+{
+  "access_token": "oauth-token",
+  "token_type": "Bearer",
+  "expiry": "[EXPIRY]"
+}
+=== The profile can be the positional argument and set auth_type
+
+>>> [CLI] auth token m2m-auth-type --experimental-all-auth-types --output text
+oauth-token
+
+=== Only the M2M token request is sent
+
+>>> print_requests.py //oidc/v1/token
+{
+  "method": "POST",
+  "path": "/oidc/v1/token",
+  "raw_body": "grant_type=client_credentials&scope=all-apis"
+}
+{
+  "method": "POST",
+  "path": "/oidc/v1/token",
+  "raw_body": "grant_type=client_credentials&scope=all-apis"
+}
+
+=== The client secret is not printed, also with --debug
+
+=== With the flag, an M2M profile that matches DATABRICKS_HOST points at --profile
+
+>>> DATABRICKS_HOST="[DATABRICKS_URL]" musterr [CLI] auth token --experimental-all-auth-types
+Error: profile "m2m" uses M2M authentication (client_id/client_secret). Run the command with --profile m2m to get its token

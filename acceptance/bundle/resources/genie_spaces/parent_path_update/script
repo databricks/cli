@@ -11,4 +11,4 @@ trace $CLI bundle deploy
 # so the plan should show an update rather than a recreate (delete + create).
 envsubst < databricks.yml.tmpl | sed "s|PARENT_PATH_PLACEHOLDER|/Users/$CURRENT_USER_NAME/genie-new|" > databricks.yml
 title "Plan after changing parent_path should show update"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

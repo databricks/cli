@@ -1,0 +1,20 @@
+$CLI warehouses create --name setup --cluster-size 2X-Small --max-num-clusters 1 --no-wait > LOG.warehouse
+ID=$(jq -r .id LOG.warehouse)
+rm -f "$OUT_REQUESTS"
+
+title "permissions that were never set"
+trace $CLI warehouses get-permissions $ID
+trace print_requests.py --get //permissions/warehouses
+
+$CLI warehouses set-permissions $ID --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"group_name": "users", "permission_level": "CAN_USE"}, {"service_principal_name": "11111111-2222-4333-8444-555555555555", "permission_level": "CAN_MONITOR"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "an entry for a user, a group and a service principal"
+trace $CLI warehouses get-permissions $ID
+
+# A well-formed ID: the API rejects a malformed one with a 400 before it looks it up.
+title "a warehouse that doesn't exist"
+trace musterr $CLI warehouses get-permissions 0123456789abcdef
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/warehouses

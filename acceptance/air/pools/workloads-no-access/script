@@ -1,0 +1,11 @@
+title "get the pool without access (json): an error"
+trace musterr $CLI air pools get pool-1xh100-beta -o json
+pool_calls
+
+title "get with no pool id (text): the pool is shown with a note"
+trace $CLI air pools get
+pool_calls
+
+title "get with no pool id (json)"
+trace $CLI air pools get -o json
+pool_calls

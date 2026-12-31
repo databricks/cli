@@ -1,0 +1,46 @@
+
+>>> [CLI] git-credentials get "[CREDENTIAL_ID]" --principal-id [USERID]
+{
+  "credential_id": [CREDENTIAL_ID],
+  "git_email": "dev@example.test",
+  "git_provider": "gitHub",
+  "is_default_for_provider": true,
+  "name": "primary"
+}
+
+>>> [CLI] git-credentials get "[CREDENTIAL_ID]"
+{
+  "credential_id": [CREDENTIAL_ID],
+  "git_email": "dev@example.test",
+  "git_provider": "gitHub",
+  "is_default_for_provider": true,
+  "name": "primary"
+}
+
+>>> musterr [CLI] git-credentials get "[CREDENTIAL_ID]" --principal-id 2000012345
+Error: Git credential [CREDENTIAL_ID] does not exist.
+
+>>> musterr [CLI] git-credentials get invalid
+Error: invalid CREDENTIAL_ID: invalid
+
+=== Recorded requests
+
+>>> print_requests.py --get //git-credentials
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]",
+  "q": {
+    "principal_id": "[USERID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]",
+  "q": {
+    "principal_id": "2000012345"
+  }
+}

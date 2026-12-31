@@ -13,9 +13,9 @@ trap cleanup EXIT
 title "Outside the bundle, create an endpoint with the name the bundle uses, but of another endpoint_type"
 trace $CLI vector-search-endpoints create-endpoint "$ENDPOINT" STORAGE_OPTIMIZED --no-wait | jq '{name, endpoint_type}'
 
-title "The bundle's create request fails with a 504 that the backend did not apply: deploy takes the endpoint"
+title "The bundle's create request fails with a 504 that the backend did not apply: deploy does not take the endpoint, since the update to the config would recreate it"
 fault.py "POST /api/2.0/vector-search/endpoints" 504 0 1 TEMPORARILY_UNAVAILABLE
-trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
-title "The next deploy would delete the endpoint and create one of the bundle's type"
+title "The endpoint is left as it was, and the bundle has no state for it"
 trace $CLI bundle plan

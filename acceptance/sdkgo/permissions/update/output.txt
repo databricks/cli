@@ -1,0 +1,120 @@
+
+=== update keeps the entries that it doesn't name
+
+>>> [CLI] permissions update clusters 1234-567890-abcde123 --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/clusters/1234-567890-abcde123",
+  "object_type": "cluster"
+}
+
+=== update replaces the entry of a principal that it names
+
+>>> [CLI] permissions update clusters 1234-567890-abcde123 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RESTART"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_RESTART"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/clusters/1234-567890-abcde123",
+  "object_type": "cluster"
+}
+
+=== without --json, it sends an empty body
+
+>>> [CLI] permissions update clusters 1234-567890-abcde123
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_RESTART"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/clusters/1234-567890-abcde123",
+  "object_type": "cluster"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "alpha@example.com"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_RESTART"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
+  "body": {}
+}

@@ -1,0 +1,20 @@
+$CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first-name Ada --last-name Lovelace --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}' > LOG.request
+ID=$(jq -r .id LOG.request)
+rm -f "$OUT_REQUESTS"
+
+# With --json, the status goes in the JSON, since the share has no flag.
+trace $CLI provider-personalization-requests update $FORECAST_LISTING_ID $ID --reason "Shared the full data set" --json '{"status": "FULFILLED", "share": {"name": "forecast_share", "type": "FULL"}}'
+
+title "the consumer can install the listing once its request is fulfilled"
+trace $CLI consumer-installations create $FORECAST_LISTING_ID --catalog-name retail_forecasts | installation_fields
+
+title "the consumer can't request the listing again while its request is fulfilled"
+trace musterr $CLI consumer-personalization-requests create $FORECAST_LISTING_ID --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}'
+
+trace $CLI provider-personalization-requests update $FORECAST_LISTING_ID $ID DENIED --reason "Contract ended"
+
+title "nor once it is denied"
+trace musterr $CLI consumer-personalization-requests create $FORECAST_LISTING_ID --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider

@@ -21,6 +21,7 @@ import (
 // dynamically from config.ConfigAttributes via databrickscfg.AuthCredentialKeys().
 var patConfigureExtraClearKeys = []string{
 	"auth_type",
+	"group_id",
 	"scopes",
 	"databricks_cli_path",
 }

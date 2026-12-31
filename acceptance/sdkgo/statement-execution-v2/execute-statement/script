@@ -1,0 +1,10 @@
+trace $CLI statement-execution-v2 execute-statement $TEST_DEFAULT_WAREHOUSE_ID "SELECT 1"
+
+# A wait timeout of 0s returns before the statement ends.
+trace $CLI statement-execution-v2 execute-statement $TEST_DEFAULT_WAREHOUSE_ID --json '{"statement": "SELECT 2", "wait_timeout": "0s"}'
+
+title "a warehouse that doesn't exist"
+trace musterr $CLI statement-execution-v2 execute-statement missing-warehouse "SELECT 1"
+
+title "Recorded requests"
+trace print_requests.py --get //sql/warehouses

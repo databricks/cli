@@ -1,0 +1,53 @@
+
+=== one library in a subfolder of root_path
+
+>>> [CLI] bundle generate pipeline --existing-pipeline-id [UUID][0] --key p1 --config-dir . --source-dir src
+File successfully saved to src/transformations/bronze/load.py
+File successfully saved to src/transformations/silver/load.py
+Pipeline configuration successfully saved to p1.pipeline.yml
+
+>>> cat p1.pipeline.yml
+resources:
+  pipelines:
+    p1:
+      name: p1
+      libraries:
+        - notebook:
+            path: src/transformations/bronze/load.py
+      root_path: src
+
+>>> find.py '^src/'
+src/transformations/bronze/load.py
+src/transformations/silver/load.py
+
+=== two libraries with the same name in different subfolders of root_path
+
+>>> [CLI] bundle generate pipeline --existing-pipeline-id [UUID][1] --key p2 --config-dir . --source-dir src
+File successfully saved to src/transformations/bronze/load.py
+File successfully saved to src/transformations/silver/load.py
+Pipeline configuration successfully saved to p2.pipeline.yml
+
+>>> cat p2.pipeline.yml
+resources:
+  pipelines:
+    p2:
+      name: p2
+      libraries:
+        - notebook:
+            path: src/transformations/bronze/load.py
+        - notebook:
+            path: src/transformations/silver/load.py
+      root_path: src
+
+>>> find.py '^src/'
+src/transformations/bronze/load.py
+src/transformations/silver/load.py
+
+>>> [CLI] bundle validate
+Name: pipeline_root_path_library
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/pipeline_root_path_library/default
+
+Validation OK!

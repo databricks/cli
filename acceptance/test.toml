@@ -15,6 +15,9 @@ TimeoutCloud = '25m'
 
 TimeoutCIMultiplier = 2
 
+# Every test runs the CLI under test (see fixtures/cli).
+Fixtures.cli = true
+
 Env.PYTHONDONTWRITEBYTECODE = "1"
 Env.PYTHONUNBUFFERED = "1"
 Env.PYTHONUTF8 = "1"
@@ -23,13 +26,15 @@ Env.PYTHONUTF8 = "1"
 # applied in parallel, so the order of these lines is not deterministic. Sort each run of
 # them before comparing, so tests pin which resources were applied, not the order.
 # A test that needs the raw order sets SortLinesOn.deploy_actions = false.
-SortLines.deploy_actions = '^(Created|Updated|Deleted|Recreated|Resized) \S+$'
+SortLines.deploy_actions = '^(Created|Updated|Deleted|Recreated|Resized) \S+$|^(Skipped \S+|Changed the planned \w+ of \S+ to \w+): its references resolved to the deployed values'
 
 # Retries are timing dependent, so their warnings would make output flaky. They go to the
 # test log instead. A test that injects errors deterministically and asserts the warning
 # sets SuppressLines.warn_retry = "".
 # Errors without an HTTP status (e.g. unexpected EOF on a read) produce a bare "retrying".
-SuppressLines.warn_retry = '^Warn: (.*: )?retrying( after |$)'
+# A command that logs before the CLI sets up its logger prints the warning in the format of
+# Go's default logger, "2006/01/02 15:04:05 WARN retrying after ...".
+SuppressLines.warn_retry = '^(Warn: (.*: )?|\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} WARN )retrying( after |$)'
 
 # Post-command hooks log at debug level whether they ran. Their lines depend on the build
 # (development builds skip auto-install silently) and on the CLI version, so --debug goldens
@@ -46,6 +51,13 @@ SuppressLines.debug_telemetry_no_auth = '^(\d\d:\d\d:\d\d|HH:MM:SS) Debug: no au
 # datetime.datetime(2027, 1, 15, 9, 0)
 # >>> datetime.datetime.fromtimestamp(1900000000)
 # datetime.datetime(2030, 3, 17, 18, 46, 40)
+
+# A dev build may embed a +<git-sha> that the base-version replacement of the cli fixture
+# leaves behind (e.g. "[CLI_VERSION]+abc123def456"), which would otherwise bake into a
+# regenerated golden. Strip any such trailing suffix so goldens stay sha-independent.
+[[Repls]]
+Old = '\[CLI_VERSION\]\+[0-9a-f]{7,40}'
+New = '[CLI_VERSION]'
 
 [[Repls]]
 Old = '\b1[78]\d{17}\b'
@@ -89,11 +101,11 @@ New = "[METASTORE_NAME]"
 
 # Normalize plan_version so bumping it doesn't churn every recorded plan.
 [[Repls]]
-Old = '"plan_version": 2,'
+Old = '"plan_version": 3,'
 New = '"plan_version": [PLAN_VERSION],'
 
 [[Repls]]
-Old = 'json\.plan_version = 2;'
+Old = 'json\.plan_version = 3;'
 New = 'json.plan_version = [PLAN_VERSION];'
 
 # The lineage hash (libs/shortid) is not masked: fixture lineages hash to stable values, and

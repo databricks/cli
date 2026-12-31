@@ -1,3 +1,5 @@
+# Locking does not depend on the deployment metadata service.
+EnvMatrix.DMS = [""]
 Env.DATABRICKS_BUNDLE_HTTP_TIMEOUT_SECONDS = "5"
 Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 SuppressLines.warn_retry = ""

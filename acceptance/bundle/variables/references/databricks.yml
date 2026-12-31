@@ -1,0 +1,42 @@
+bundle:
+  name: references
+
+include:
+  - resources/*.yml
+  - targets.yml
+
+variables:
+  catalog:
+    default: main
+  env:
+    default: dev
+  schema:
+    description: References other variables
+    default: ${var.catalog}_${var.env}
+  node_type:
+    default: i3.xlarge
+  cluster:
+    description: Complex, with a reference inside
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      node_type_id: ${var.node_type}
+      num_workers: 1
+  spn_suffix:
+    default: spn
+  service_principal:
+    description: Lookup, with a reference in the name to look up
+    lookup:
+      service_principal: deco-test-${var.spn_suffix}
+  retries:
+    default: 2
+  timeout:
+    default: 600
+  api_token:
+    description: Sensitive, so its expression is left out
+    sensitive: true
+    default: token-${var.env}
+  from_cli:
+    description: Assigned with --var
+  unused:
+    default: nothing references this

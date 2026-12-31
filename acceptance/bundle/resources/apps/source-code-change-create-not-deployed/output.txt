@@ -1,10 +1,10 @@
 
 === The first app deployment fails
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Bundle "source-code-change-create-not-deployed" path: /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default/files...
-Error: cannot create resources.apps.myapp: waiting after creating id=myapp: Fault injected by test. (400 INJECTED)
+Error: created resources.apps.myapp, but deploying it failed: Fault injected by test. (400 INJECTED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/apps/myapp/deployments
 HTTP Status: 400 Bad Request
@@ -12,6 +12,7 @@ API error_code: INJECTED
 API message: Fault injected by test.
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_app_requests
 {
@@ -19,8 +20,7 @@ Files: 2 uploaded, 0 deleted
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "name": "myapp",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default/files/app"
+    "name": "myapp"
   }
 }
 {
@@ -49,6 +49,8 @@ null
 
 >>> [CLI] bundle plan
 update apps.myapp
+  + source_code_digest:
+      + "sha256:[HASH]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -86,12 +88,12 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> update_file.py databricks.yml name: myapp name: myapp-nowait
+>>> update_file.py databricks.yml "name: myapp" "name: myapp-nowait"
 
 >>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] bundle deploy
 Bundle "source-code-change-create-not-deployed" path: /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default/files...
-Warn: deploying resources.apps.myapp: Not waiting for creation of resources.apps.myapp (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0); it may still be in progress
+Warn: deploying resources.apps.myapp: Not waiting for its creation (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0)
 Created apps.myapp
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -106,8 +108,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "name": "myapp-nowait",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default/files/app"
+    "name": "myapp-nowait"
   }
 }
 
@@ -118,6 +119,8 @@ null
 
 >>> [CLI] bundle plan
 update apps.myapp
+  + source_code_digest:
+      + "sha256:[HASH]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

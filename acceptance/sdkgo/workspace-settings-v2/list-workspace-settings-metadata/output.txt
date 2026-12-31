@@ -1,0 +1,51 @@
+
+>>> [CLI] workspace-settings-v2 list-workspace-settings-metadata
+[
+  {
+    "name": "default_namespace",
+    "type": "StringMessage"
+  },
+  {
+    "description": "Whether users can forward ports to serverless compute, such as for an SSH tunnel.",
+    "display_name": "Port forwarding to serverless compute",
+    "name": "port_fwd_serverless_enabled",
+    "type": "BooleanMessage"
+  }
+]
+
+>>> [CLI] workspace-settings-v2 list-workspace-settings-metadata --page-size 1 -o json
+[
+  {
+    "name": "default_namespace",
+    "type": "StringMessage"
+  },
+  {
+    "description": "Whether users can forward ports to serverless compute, such as for an SSH tunnel.",
+    "display_name": "Port forwarding to serverless compute",
+    "name": "port_fwd_serverless_enabled",
+    "type": "BooleanMessage"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //settings-metadata
+{
+  "method": "GET",
+  "path": "/api/2.1/settings-metadata"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/settings-metadata",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/settings-metadata",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

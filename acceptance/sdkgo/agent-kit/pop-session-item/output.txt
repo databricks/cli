@@ -1,0 +1,48 @@
+
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
+{
+  "item": {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "role": "assistant",
+      "content": "Got it."
+    },
+    "item_id": "[UUID][0]"
+  }
+}
+
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
+{
+  "item": {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "role": "user",
+      "content": "I prefer green tea."
+    },
+    "item_id": "[UUID][1]"
+  }
+}
+
+=== The session is empty
+
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:pop",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:pop",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:pop",
+  "body": {}
+}

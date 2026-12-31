@@ -18,8 +18,7 @@ import (
 // change skills hints for that run: execute resolves them once.
 func TestExecuteSkillHintsOncePerRun(t *testing.T) {
 	testutil.CleanupEnvironment(t)
-	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "true")
-	ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())
+	ctx := env.Set(t.Context(), "DATABRICKS_CACHE_DIR", t.TempDir())
 	path := clicompat.LocalManifestPath(ctx)
 	// One entry applies to every CLI version.
 	testutil.WriteFile(t, path, `{"0.1.0": {"appkit": "0.84.0", "skills": "0.2.30", "skills_hints": true}}`)
@@ -41,16 +40,15 @@ func TestExecuteSkillHintsOncePerRun(t *testing.T) {
 	assert.True(t, after, "a cache refresh during the command changed skills hints for that run")
 }
 
-// A command run without execute has no deferred-hint slot. Its skills hint prints
-// when the command starts, instead of being dropped.
-func TestStartAgentHintWithoutSlotPrintsTheSkillsHint(t *testing.T) {
+// A command run without execute has no deferred-hint slot and still prints the install hint.
+func TestStartAgentHintWithoutSlotPrintsInstallHint(t *testing.T) {
 	testutil.SetAgentEnv(t, "CLAUDECODE", "1")
 	dir := t.TempDir()
 	const manifest = `{"version": "0.0.1", "skills": {"demo": {"version": "0.0.1", "description": "A skill for tests.", "files": ["SKILL.md"], "commands": ["clusters"]}}}`
 	testutil.WriteFile(t, filepath.Join(dir, "manifest.json"), manifest)
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 	ctx = env.WithUserHomeDir(ctx, t.TempDir())
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())
@@ -58,5 +56,6 @@ func TestStartAgentHintWithoutSlotPrintsTheSkillsHint(t *testing.T) {
 	cmd := &cobra.Command{Use: "clusters"}
 	(&cobra.Command{Use: "databricks"}).AddCommand(cmd)
 	startAgentHint(ctx, cmd, nil)
-	assert.Contains(t, stderr.String(), "databricks skills read demo")
+	assert.Contains(t, stderr.String(), "databricks aitools install")
+	assert.NotContains(t, stderr.String(), "databricks skills read demo")
 }

@@ -17,8 +17,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   },
   "body": {
     "description": "my_app_description",
-    "name": "[UNIQUE_NAME]",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default/files/app"
+    "name": "[UNIQUE_NAME]"
   }
 }
 
@@ -32,6 +31,32 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> print_app_requests
 
 === started: false -> (started omitted) -> deploy: no start/stop requests
+
+>>> [CLI] bundle plan -o json | plan_filter.py --no-skipped resources.apps.mykey
+{
+  "action": "update",
+  "state_only": true,
+  "new_state": {
+    "value": {
+      "description": "my_app_description",
+      "name": "[UNIQUE_NAME]",
+      "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default/files/app"
+    }
+  },
+  "changes": {
+    "lifecycle": {
+      "action": "update",
+      "reason": "started_omitted",
+      "state_only": true,
+      "old": {
+        "started": false
+      },
+      "remote": {
+        "started": false
+      }
+    }
+  }
+}
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default/files...

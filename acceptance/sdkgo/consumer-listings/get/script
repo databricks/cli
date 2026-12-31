@@ -1,0 +1,16 @@
+trace $CLI consumer-listings get $TAXI_LISTING_ID
+
+title "a listing of the caller's provider profile, once published"
+trace $CLI consumer-listings get $OCEAN_ID
+
+title "a draft"
+trace musterr $CLI consumer-listings get $DRAFT_ID
+
+title "a listing that doesn't exist"
+trace musterr $CLI consumer-listings get missing-listing
+
+title "without an ID, the command loads the names for a prompt, which needs a terminal"
+trace musterr $CLI consumer-listings get
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

@@ -24,7 +24,7 @@ Available raw skill directories (v0.2.62):
 
 0/1 raw skill directories installed (global)
 
->>> [CLI] aitools list --output json
+>>> [CLI] aitools list --output json | claude_plugin_installed
 {
   "global": {
     "delivery": "plugin",

@@ -5,28 +5,35 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dagrun"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
 // Apply deploys every node in plan, respecting dependency order. When reportApplied
 // is set, each resource is reported as soon as it is applied, so a long deploy shows
 // what it has done and a failing one still reports the resources it did apply. Nodes
 // run in parallel, so the lines come out in completion order, which varies per run.
+// Parent-managed deletes are reported after the graph finishes so their cascades can be verified.
 //
 // currentUser is the deploying principal's user name (workspace.current_user.userName). Create
-// recovery compares it with the creator of a Unity Catalog resource found after a failed create
-// request, so that a resource another user created under the same name is not taken over.
+// recovery compares it with the creator of a resource found after a failed create request (a
+// Unity Catalog resource, an app, a cluster policy or a database instance), so that a resource
+// another user created under the same name is not taken over.
 func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool) {
 	if plan == nil {
 		panic("Planning is not done")
@@ -40,6 +47,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		logdiag.LogError(ctx, err)
 		return
 	}
+	workers, err := Parallelism(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 
 	if len(plan.Plan) == 0 {
 		// Avoid creating state file if nothing to deploy
@@ -48,6 +60,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 	b.StateDB.AssertOpenedForWrite()
 	b.RemoteStateCache.Clear()
+	ctx = dresources.WithPlannedNames(ctx, b.plannedNames(plan))
 
 	g, err := makeGraph(plan)
 	if err != nil {
@@ -55,10 +68,19 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		return
 	}
 
+	// DeleteState drops IDs in every writing mode; retain their original IDs for verification.
+	initialDeleteIDs := make(map[string]string)
+	for resourceKey, entry := range plan.Plan {
+		if entry.Action == deployplan.Delete && !entry.IsStateOnly() {
+			initialDeleteIDs[resourceKey] = b.StateDB.GetResourceID(resourceKey)
+		}
+	}
+
 	// The state DB records every write with DMS from here on (via the buffer InitializeOperationBuffer opened
 	// in the deploy phase), so the service mirrors the WAL. Writes go out on one background
 	// goroutine, off the apply path, and are drained below once every worker has finished recording.
-	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
+	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
+		ctx := nodeContext(ctx, resourceKey)
 		entry, err := plan.WriteLockEntry(resourceKey)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: %w", resourceKey, err))
@@ -71,6 +93,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		}
 
 		defer plan.WriteUnlockEntry(resourceKey)
+
+		// Mark the entry attempted: the graph ran and reached this node. Together with
+		// DeployDurations (set on success below) this lets the summary distinguish a resource that
+		// was attempted and failed from one Apply never reached.
+		entry.Attempted = true
 
 		action := entry.Action
 		errorPrefix := fmt.Sprintf("cannot %s %s", action, resourceKey)
@@ -121,23 +148,28 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		}
 
 		if action == deployplan.Delete {
+			start := time.Now()
 			if entry.IsStateOnly() {
 				// The resource is already deleted remotely (Gone) or has no delete
 				// operation (StateOnly); either way only remove it from the state,
 				// without calling the delete API.
 				err = b.StateDB.DeleteState(ctx, resourceKey, false)
 			} else {
-				err = d.Destroy(ctx, &b.StateDB)
+				err = d.Destroy(ctx, &b.StateDB, entry)
 			}
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
-			// A state-only delete performs no backend operation, so don't report it,
-			// consistent with the summary (CountActions excludes it) and the terraform
-			// path in logDeploySummary.
-			if reportApplied && !entry.IsStateOnly() {
-				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
+			// A state-only delete performs no backend operation, so it is neither recorded nor
+			// reported, consistent with the plan and apply summaries. Of the completed deletes,
+			// only countable deletions are reported here: already-missing cleanups are not, and
+			// parent-managed outcomes are reported after the graph, once remote deletion is checked.
+			if !entry.IsStateOnly() {
+				b.DeployDurations.Store(resourceKey, time.Since(start))
+				if reportApplied && entry.Deleted {
+					cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
+				}
 			}
 			return true
 		}
@@ -161,37 +193,45 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 
-			// TODO: redo calcDiff to downgrade planned action if possible (?)
-			//
+			if planned := action; downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, plan) {
+				if reportApplied {
+					cmdio.LogString(ctx, downgradedLine(resourceKey, planned, entry))
+				}
+				action = entry.Action
+				errorPrefix = fmt.Sprintf("cannot %s %s", action, resourceKey)
+			}
+
 			// Success is recorded by the state writes inside Deploy, so a recreate reports
 			// each of its steps.
 			start := time.Now()
 			err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
+			entry.RecreateDeleted = d.recreateDeleted
 			if err != nil {
-				// Empty for a create that never got an ID, and for a recreate whose delete
-				// step already dropped it.
-				failedID := b.StateDB.GetResourceID(resourceKey)
-				b.StateDB.RecordFailure(resourceKey, failedID, err)
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				if recordErr := d.recordFailure(&b.StateDB, entry, err); recordErr != nil {
+					warning := diag.Warningf("%s: recording failure: %s", errorPrefix, recordErr)
+					logdiag.LogDiag(ctx, warning[0])
+				}
+				logdiag.LogError(ctx, applyError(errorPrefix, action, resourceKey, err))
 				return false
 			}
-			b.DeployDurations.Store(resourceKey, time.Since(start))
 			if d.createNotWaited {
 				b.CreatedNotWaited.Store(resourceKey, struct{}{})
 			}
 
-			// Reported before the remote-state refresh below: the resource is already
-			// deployed at this point, so the line is accurate even if the refresh fails.
+			// Marked (and reported) before the remote-state refresh below: the resource is
+			// already deployed at this point, so the summary count and the line are accurate
+			// even if the refresh fails.
+			b.DeployDurations.Store(resourceKey, time.Since(start))
 			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
-			if reportApplied && !entry.StateOnly {
+			if reportApplied && !entry.IsStateOnly() {
 				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 			}
 		}
 
-		// TODO: Note, we only really need remote state if there are remote references.
-		//       The graph includes edges for both local and remote references. The local references are
-		//       already resolved and should not play a role here.
-		needRemoteState := len(g.Adj[resourceKey]) > 0
+		// Only a reference to this resource needs its remote state. An edge from lifecycle.depends_on
+		// only orders the nodes, so it does not need the remote state of this resource.
+		// TODO: references to local values are resolved already and need no remote state either.
+		needRemoteState := hasReferringDependents(g, resourceKey)
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {
@@ -209,14 +249,52 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		return true
 	})
+
+	// Deletes run child-first, so a managed child's parent can only finish deleting after its node.
+	for _, action := range plan.GetActions() {
+		entry := plan.Plan[action.ResourceKey]
+		if _, applied := b.DeployDurations.Load(action.ResourceKey); !applied || !entry.Unbound || !entry.UnboundByParent {
+			continue
+		}
+		id := initialDeleteIDs[action.ResourceKey]
+		adapter, err := b.getAdapterForKey(action.ResourceKey)
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", action.ResourceKey, err))
+			continue
+		}
+		readCtx := nodeContext(dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources.")), action.ResourceKey)
+		_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+			return adapter.DoRead(ctx, id)
+		})
+		switch {
+		case apierr.IsMissing(err):
+			entry.Unbound = false
+			entry.UnboundByParent = false
+			entry.Deleted = true
+		case err != nil:
+			log.Warnf(ctx, "Removed %s id=%s from state because it is managed by its parent; could not confirm remote deletion: %s", action.ResourceKey, id, err)
+		default:
+			log.Warnf(ctx, "Removed %s id=%s from state because it is managed by its parent, but it still exists", action.ResourceKey, id)
+		}
+		if reportApplied && !entry.Unbound {
+			cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
+		}
+	}
+}
+
+// hasReferringDependents reports whether a node refers to key, rather than only ordering after it through
+// lifecycle.depends_on or a cluster spec naming a bundle policy by its literal ID.
+func hasReferringDependents(g *dagrun.Graph, key string) bool {
+	for _, edge := range g.Adj[key] {
+		if edge.Label != lifecycleDependsOnLabel && edge.Label != clusterPolicyGate {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
-	targetResourceKey, fieldPath := splitResourcePath(path)
-	targetGroup := config.GetResourceTypeFromKey(targetResourceKey)
-
-	// Translate Terraform-style field paths to DABs naming before lookup.
-	fieldPath, err := terraform_dabs_map.TerraformPathToDABs(targetGroup, fieldPath)
+	targetResourceKey, _, fieldPath, err := referenceTarget(path)
 	if err != nil {
 		return nil, err
 	}
@@ -260,4 +338,142 @@ func jsonDump(obj any) string {
 		return err.Error()
 	}
 	return string(bytes)
+}
+
+// plannedNames collects the names of the jobs and pipelines that plan creates or updates, for
+// create recovery (see dresources.WithPlannedNames).
+func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.PlannedNames {
+	names := dresources.NewPlannedNames()
+	for resourceKey, entry := range plan.Plan {
+		if entry.Action == deployplan.Skip || entry.Action == deployplan.Delete {
+			continue
+		}
+		sv, ok := b.StateCache.Load(resourceKey)
+		if !ok {
+			continue
+		}
+		_, nameIsRef := sv.Refs["name"]
+		switch v := sv.Value.(type) {
+		case *jobs.JobSettings:
+			names.Add("jobs", v.Name, !nameIsRef)
+		case *dresources.PipelineState:
+			names.Add("pipelines", v.Name, !nameIsRef)
+		}
+	}
+	return names
+}
+
+// downgradeAction marks the planned changes that delayed references made up as Skip, and reports
+// whether entry now does less: a lower action, or a state-only update when nothing is left to send.
+// Unless a change left may move the ID, the made-up changes are marked, and ChangesID cleared, even
+// when the action stays.
+//
+// A reference to a field of a resource being updated that only the backend sets is unknown at plan
+// time, so the planner diffs the literal "${...}" placeholder against the saved value and plans a
+// change. That change is made up when the resolved value
+// equals the saved one and the remote has not drifted from it: had the planner known the
+// value, it would not have reported the field. Such changes become Skip, so adapters that
+// check entry.Changes don't act on them either.
+//
+// Nothing is lowered when a dependency is created or recreated: the reference may resolve to
+// the same value, but it names a new object, and the dependent may have to follow it (a
+// catalog registering a database that a project recreate deleted). Only an action that the
+// changes alone explain is lowered, and only when nothing left may move the ID: a resource
+// found at a new ID, one with a real change that may rename it (a recreate lowered to a plain
+// update would send that change without moving the ID) or a state-only update stays. A made-up
+// change to an ID field, such as the object_id of permissions under a lowered recreate, names
+// the ID already deployed, so it does not count.
+func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan) bool {
+	action := entry.Action
+	if action == deployplan.Create || entry.StateOnly || entry.ID != "" || getMaxAction(entry.Changes) != action {
+		return false
+	}
+	for _, dep := range entry.DependsOn {
+		// The dependency has been applied: its action is final, including a downgrade. Only
+		// an action that keeps the object lets the dependent be lowered.
+		depEntry, err := plan.ReadLockEntry(dep.Node)
+		if err != nil {
+			log.Debugf(ctx, "%s: reading dependency %s: %s", resourceKey, dep.Node, err)
+			return false
+		}
+		depAction := deployplan.Undefined
+		if depEntry != nil {
+			depAction = depEntry.Action
+		}
+		plan.ReadUnlockEntry(dep.Node)
+		if depAction != deployplan.Skip && depAction != deployplan.Update {
+			return false
+		}
+	}
+
+	cfg := adapter.ResourceConfig()
+	generatedCfg := adapter.GeneratedResourceConfig()
+	var madeUp []*deployplan.ChangeDesc
+	remaining := make(deployplan.Changes, len(entry.Changes))
+	for pathStr, ch := range entry.Changes {
+		path, err := structpath.ParsePath(pathStr)
+		if err != nil {
+			log.Debugf(ctx, "%s: parsing change path %q: %s", resourceKey, pathStr, err)
+			return false
+		}
+		resolved, err := structaccess.Get(value, path)
+		remoteUnchanged := structdiff.IsEqual(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
+		if ch.CallsBackend() && err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
+			madeUp = append(madeUp, ch)
+			continue
+		}
+		remaining[pathStr] = ch
+	}
+
+	if len(madeUp) == 0 || remaining.HasIDChange() {
+		return false
+	}
+
+	for _, ch := range madeUp {
+		ch.Action = deployplan.Skip
+		ch.Reason = deployplan.ReasonResolvedUnchanged
+	}
+	// The ID stays, so the update must not re-key it.
+	entry.ChangesID = false
+	// A change with a missing or unknown action ranks below Skip, so lowered == Skip covers it too,
+	// as it did before; HasChangeExcept would count it as something to send.
+	lowered := getMaxAction(remaining)
+	if remaining.IsStateOnly() || lowered == deployplan.Skip {
+		// Nothing left to send. A state-only update, not a skip: it writes the saved state again,
+		// with the current dependencies and the changes the backend already has, and that completes
+		// the deployment metadata service operation staged for the planned action.
+		entry.Action = deployplan.Update
+		entry.StateOnly = true
+		return true
+	}
+	// remaining is a subset of the changes that explain action, so this never raises it.
+	entry.Action = lowered
+	return entry.Action != action
+}
+
+// downgradedLine tells the user that the deploy does less than the plan showed, e.g.
+// "Skipped job_runs.foo: its references resolved to the deployed values, so the planned
+// recreate is not needed".
+func downgradedLine(resourceKey string, planned deployplan.ActionType, entry *deployplan.PlanEntry) string {
+	key := strings.TrimPrefix(resourceKey, "resources.")
+	if entry.StateOnly {
+		return fmt.Sprintf("Skipped %s: its references resolved to the deployed values, so the planned %s is not needed", key, planned)
+	}
+	return fmt.Sprintf("Changed the planned %s of %s to %s: its references resolved to the deployed values", planned, key, entry.Action)
+}
+
+// applyError is the error a deploy reports for a resource whose Deploy failed. A resource the
+// failed call still changed (see dresources.Progress) is reported as what was done and then what
+// failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
+// since "cannot create" would say it does not exist. The summary still counts it as failed: the
+// next deploy finishes it. action is the action that ran: a recreate's partial step is its create.
+func applyError(errorPrefix string, action deployplan.ActionType, resourceKey string, err error) error {
+	if _, stepFailed := errors.AsType[*stepFailedError](err); !stepFailed {
+		return fmt.Errorf("%s: %w", errorPrefix, err)
+	}
+	done := "updated"
+	if action == deployplan.Create || action == deployplan.Recreate {
+		done = "created"
+	}
+	return fmt.Errorf("%s %s, but %w", done, resourceKey, err)
 }

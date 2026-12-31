@@ -1,0 +1,225 @@
+
+=== update keeps the entries that it doesn't name
+
+>>> [CLI] instance-pools update-permissions [UUID][0] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"service_principal_name": "[UUID][1]", "permission_level": "CAN_ATTACH_TO"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    }
+  ],
+  "object_id": "/instance-pools/[UUID][0]",
+  "object_type": "instance-pool"
+}
+
+=== update replaces the entry of a principal that it names
+
+>>> [CLI] instance-pools update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    }
+  ],
+  "object_id": "/instance-pools/[UUID][0]",
+  "object_type": "instance-pool"
+}
+
+=== without --json, it sends an empty body
+
+>>> [CLI] instance-pools update-permissions [UUID][0]
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    }
+  ],
+  "object_id": "/instance-pools/[UUID][0]",
+  "object_type": "instance-pool"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] instance-pools update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}], "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:90
+
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    }
+  ],
+  "object_id": "/instance-pools/[UUID][0]",
+  "object_type": "instance-pool"
+}
+
+=== an instance pool that doesn't exist
+
+>>> musterr [CLI] instance-pools update-permissions missing-pool --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}]}'
+Error: instance-pool missing-pool does not exist
+
+=== Recorded requests
+
+>>> print_requests.py //permissions/instance-pools
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/instance-pools/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "alpha@example.com"
+      },
+      {
+        "permission_level": "CAN_ATTACH_TO",
+        "service_principal_name": "[UUID][1]"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/instance-pools/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_MANAGE"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/instance-pools/[UUID][0]",
+  "body": {}
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/instance-pools/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_ATTACH_TO"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/instance-pools/missing-pool",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_ATTACH_TO"
+      }
+    ]
+  }
+}

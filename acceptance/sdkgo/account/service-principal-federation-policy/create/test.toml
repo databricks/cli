@@ -1,0 +1,12 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/servicePrincipals/1234/federationPolicies"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/servicePrincipals/1234/federationPolicies/policy-1",
+  "policy_id": "policy-1",
+  "service_principal_id": 1234,
+  "uid": "uid-1",
+  "create_time": "1999-01-02T03:04:05Z",
+  "oidc_policy": {"issuer": "https://issuer.example.test", "audiences": ["databricks"], "subject": "repo:org/repo"}
+}
+'''

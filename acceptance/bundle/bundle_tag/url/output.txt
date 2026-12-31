@@ -1,14 +1,26 @@
 
 >>> [CLI] bundle validate
+Warning: internal field: url
+  at resources.jobs.foo.url
+  in databricks.yml:8:7
+
+The CLI sets this field. The value in the configuration is ignored.
+
 Name: test-bundle
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Validation OK!
+Found 1 warning
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | nostamp | jq .resources
+Warning: internal field: url
+  at resources.jobs.foo.url
+  in databricks.yml:8:7
+
+The CLI sets this field. The value in the configuration is ignored.
+
 {
   "jobs": {
     "foo": {
@@ -22,18 +34,29 @@ Validation OK!
       "name": "Untitled",
       "queue": {
         "enabled": true
-      },
-      "url": "my_job_url"
+      }
     }
   }
 }
 
 >>> [CLI] bundle plan
+Warning: internal field: url
+  at resources.jobs.foo.url
+  in databricks.yml:8:7
+
+The CLI sets this field. The value in the configuration is ignored.
+
 create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Warning: internal field: url
+  at resources.jobs.foo.url
+  in databricks.yml:8:7
+
+The CLI sets this field. The value in the configuration is ignored.
+
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.foo
@@ -60,6 +83,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle summary
+Warning: internal field: url
+  at resources.jobs.foo.url
+  in databricks.yml:8:7
+
+The CLI sets this field. The value in the configuration is ignored.
+
 Name: test-bundle
 Target: default
 Workspace:
@@ -72,6 +101,12 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[FOO_ID]?w=[WORKSPACE_ID]
 
 >>> [CLI] bundle destroy --auto-approve
+Warning: internal field: url
+  at resources.jobs.foo.url
+  in databricks.yml:8:7
+
+The CLI sets this field. The value in the configuration is ignored.
+
 The following resources will be deleted:
   delete resources.jobs.foo
 

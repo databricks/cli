@@ -1,0 +1,2 @@
+RecordRequests = true
+Badness = "A reference to a null value embedded in a string is replaced by the text \"<nil>\", which is deployed as part of the string. Which result is correct (an empty string, a warning, or an error) is still open."

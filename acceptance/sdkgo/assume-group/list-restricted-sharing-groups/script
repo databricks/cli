@@ -1,0 +1,17 @@
+# Three groups are restricted, and the third is deleted after, which takes it out of the list.
+for name in alpha beta gamma; do
+  $CLI groups-v2 create --display-name $name > LOG.$name
+  $CLI assume-group create-restricted-sharing-group $(jq -r .id LOG.$name) > LOG.$name.restricted
+done
+add_repl "$(jq -r .id LOG.alpha)" ALPHA_ID
+add_repl "$(jq -r .id LOG.beta)" BETA_ID
+add_repl "$(jq -r .id LOG.gamma)" GAMMA_ID
+$CLI groups-v2 delete $(jq -r .id LOG.gamma)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI assume-group list-restricted-sharing-groups
+trace $CLI assume-group list-restricted-sharing-groups --page-size 1
+trace $CLI assume-group list-restricted-sharing-groups --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //access-control

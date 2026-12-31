@@ -1,0 +1,27 @@
+bundle:
+  name: deploy-postgres-parent-failure-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+resources:
+  postgres_projects:
+    my_project:
+      project_id: test-pg-proj-$UNIQUE_NAME
+      pg_version: 16
+
+  postgres_branches:
+    develop:
+      parent: ${resources.postgres_projects.my_project.id}
+      branch_id: develop
+      no_expiry: true
+
+  postgres_endpoints:
+    primary:
+      parent: ${resources.postgres_branches.develop.id}
+      endpoint_id: primary
+      replace_existing: true
+      endpoint_type: ENDPOINT_TYPE_READ_WRITE
+      autoscaling_limit_min_cu: 0.5
+      autoscaling_limit_max_cu: 4
+      suspend_timeout_duration: "600s"

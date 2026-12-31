@@ -1,0 +1,120 @@
+
+>>> [CLI] knowledge create-page --domain "domains/finance" --display-name Revenue \
+    --state PUBLISHED --description 'Total sales' --body '# Revenue' \
+    --request-id "[UUID][0]"
+{
+  "body": "# Revenue",
+  "create_time": "[TIMESTAMP]",
+  "description": "Total sales",
+  "display_name": "Revenue",
+  "domain": "domains/finance",
+  "name": "pages/[UUID][1]",
+  "owner_ids": [
+    "[USERID]"
+  ],
+  "state": "PUBLISHED",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Retry with the same request ID
+
+>>> [CLI] knowledge create-page --domain "domains/finance" --display-name Sales \
+    --request-id "[UUID][0]"
+{
+  "body": "# Revenue",
+  "create_time": "[TIMESTAMP]",
+  "description": "Total sales",
+  "display_name": "Revenue",
+  "domain": "domains/finance",
+  "name": "pages/[UUID][1]",
+  "owner_ids": [
+    "[USERID]"
+  ],
+  "state": "PUBLISHED",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== A published title must be unique in its domain
+
+>>> musterr [CLI] knowledge create-page --domain "domains/finance" --display-name Revenue \
+    --state PUBLISHED
+Error: A published page named Revenue already exists in domains/finance
+
+=== Synonyms are trimmed, deduplicated and sorted
+
+>>> [CLI] knowledge create-page --json '{
+    "domain": "domains/finance", "display_name": "Profit",
+    "synonyms": ["Net income", " Earnings ", "Earnings"]
+}'
+{
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Profit",
+  "domain": "domains/finance",
+  "name": "pages/[UUID][2]",
+  "owner_ids": [
+    "[USERID]"
+  ],
+  "state": "DRAFT",
+  "synonyms": [
+    "Earnings",
+    "Net income"
+  ],
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge
+{
+  "method": "POST",
+  "path": "/api/2.0/knowledge/pages",
+  "q": {
+    "request_id": "[UUID][0]"
+  },
+  "body": {
+    "body": "# Revenue",
+    "description": "Total sales",
+    "display_name": "Revenue",
+    "domain": "domains/finance",
+    "state": "PUBLISHED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/knowledge/pages",
+  "q": {
+    "request_id": "[UUID][0]"
+  },
+  "body": {
+    "display_name": "Sales",
+    "domain": "domains/finance"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/knowledge/pages",
+  "q": {
+    "request_id": "[UUID][3]"
+  },
+  "body": {
+    "display_name": "Revenue",
+    "domain": "domains/finance",
+    "state": "PUBLISHED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/knowledge/pages",
+  "q": {
+    "request_id": "[UUID][4]"
+  },
+  "body": {
+    "display_name": "Profit",
+    "domain": "domains/finance",
+    "synonyms": [
+      "Net income",
+      " Earnings ",
+      "Earnings"
+    ]
+  }
+}

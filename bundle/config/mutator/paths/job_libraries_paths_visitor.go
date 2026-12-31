@@ -10,12 +10,12 @@ func jobTaskLibrariesRewritePatterns(base dyn.Pattern) []jobRewritePattern {
 		{
 			base.Append(dyn.Key("libraries"), dyn.AnyIndex(), dyn.Key("whl")),
 			TranslateModeLocalRelative,
-			noSkipRewrite,
+			isEmptyOrResourceReference,
 		},
 		{
 			base.Append(dyn.Key("libraries"), dyn.AnyIndex(), dyn.Key("jar")),
 			TranslateModeLocalRelative,
-			noSkipRewrite,
+			isEmptyOrResourceReference,
 		},
 	}
 }
@@ -45,7 +45,7 @@ func jobLibrariesRewritePatterns() []jobRewritePattern {
 			),
 			TranslateModeLocalRelativeWithPrefix,
 			func(s string) bool {
-				return !libraries.IsLibraryLocal(s)
+				return !libraries.IsEnvironmentDependencyLocal(s)
 			},
 		},
 	}

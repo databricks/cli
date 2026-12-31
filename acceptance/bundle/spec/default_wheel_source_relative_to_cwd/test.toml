@@ -1,0 +1,13 @@
+Badness = "With a relative bundle root run from the parent folder, the default wheel source is pkg/dist/*.whl relative to the current folder, so the build runs in pkg/pkg and fails. Expected the source to resolve against the bundle root, and the build to succeed."
+
+# Windows prints local paths with backslashes.
+Ignore = ["pkg/.databricks"]
+
+# In JSON output each backslash is escaped, so replace the doubled form first.
+[[Repls]]
+Old = '\\\\'
+New = '/'
+
+[[Repls]]
+Old = '\\'
+New = '/'

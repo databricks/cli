@@ -1,0 +1,4 @@
+EnvMatrix.PYDAB_VERSION = [
+    # schemas are only supported in the latest version of the wheel
+    "current",
+]

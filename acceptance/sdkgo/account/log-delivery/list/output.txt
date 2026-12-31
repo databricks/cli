@@ -1,0 +1,67 @@
+
+>>> [CLI] account log-delivery list --status ENABLED --credentials-id creds-1 --storage-configuration-id storage-1
+[
+  {
+    "account_id": "abc-123",
+    "config_id": "[UUID][0]",
+    "config_name": "audit",
+    "creation_time": [UNIX_TIME_MILLIS][0],
+    "credentials_id": "creds-1",
+    "log_type": "AUDIT_LOGS",
+    "output_format": "JSON",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1",
+    "update_time": [UNIX_TIME_MILLIS][0],
+    "workspace_ids_filter": [
+      1234,
+      5678
+    ]
+  },
+  {
+    "account_id": "abc-123",
+    "config_id": "[UUID][1]",
+    "creation_time": [UNIX_TIME_MILLIS][1],
+    "credentials_id": "creds-1",
+    "log_type": "BILLABLE_USAGE",
+    "output_format": "CSV",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1",
+    "update_time": [UNIX_TIME_MILLIS][1]
+  },
+  {
+    "account_id": "abc-123",
+    "config_id": "[UUID][2]",
+    "config_name": "audit-prefixed",
+    "creation_time": [UNIX_TIME_MILLIS][2],
+    "credentials_id": "creds-1",
+    "delivery_path_prefix": "audit",
+    "log_type": "AUDIT_LOGS",
+    "output_format": "JSON",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1",
+    "update_time": [UNIX_TIME_MILLIS][2]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/log-delivery",
+  "q": {
+    "credentials_id": "creds-1",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/log-delivery",
+  "q": {
+    "credentials_id": "creds-1",
+    "page_token": "2",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1"
+  }
+}

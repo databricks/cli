@@ -1,0 +1,11 @@
+
+=== Inside a bundle
+
+>>> [CLI] labs foo bundle-cmd
+DATABRICKS_HOST=[DATABRICKS_URL]
+
+=== Inside a bundle with an invalid configuration
+
+>>> musterr [CLI] labs foo bundle-cmd
+Error: missing.yml defined in 'include' section does not match any files
+

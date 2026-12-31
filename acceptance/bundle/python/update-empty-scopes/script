@@ -1,0 +1,19 @@
+trace uv run $UV_ARGS -q $CLI bundle deploy
+rm "$OUT_REQUESTS"
+
+title "Set scopes outside the bundle"
+trace MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/apps/explicit-app/update --json '{"app": {"name": "explicit-app", "user_api_scopes": ["sql", "jobs"]}, "update_mask": "user_api_scopes"}' > LOG.explicit
+trace MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/apps/default-app/update --json '{"app": {"name": "default-app", "user_api_scopes": ["sql", "jobs"]}, "update_mask": "user_api_scopes"}' > LOG.default
+rm "$OUT_REQUESTS"
+
+title "Explicit empty scopes clear them; default scopes remain untouched"
+export CLEAR_SCOPES=1 DESCRIPTION=after
+trace uv run $UV_ARGS -q $CLI bundle validate -o json > LOG.validate.json
+jq '.resources.apps | {explicit: .explicit.user_api_scopes, default_has_scopes: (.default | has("user_api_scopes"))}' LOG.validate.json
+trace uv run $UV_ARGS -q $CLI bundle deploy
+# The SDK omits empty slices from the body; the mask clears the scopes.
+trace print_requests.py //apps '^//api/2.0/bundle' --del-body url --sort > out.deploy.requests.json
+trace $CLI apps get explicit-app | jq '{description, user_api_scopes}'
+trace $CLI apps get default-app | jq '{description, user_api_scopes}'
+
+trace uv run $UV_ARGS -q $CLI bundle destroy --auto-approve

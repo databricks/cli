@@ -1,0 +1,103 @@
+
+>>> [CLI] notification-destinations create --json '{"display_name": "On-call", "config": {"email": {"addresses": ["oncall@example.test"]}}}'
+{
+  "config": {
+    "email": {
+      "addresses": [
+        "oncall@example.test"
+      ]
+    }
+  },
+  "destination_type": "EMAIL",
+  "display_name": "On-call",
+  "id": "[UUID][0]"
+}
+
+>>> [CLI] notification-destinations create --display-name Alerts --json '{"config": {"slack": {"url": "https://hooks.slack.test/services/T0/B0/secret"}}}'
+{
+  "config": {
+    "slack": {
+      "url_set": true
+    }
+  },
+  "destination_type": "SLACK",
+  "display_name": "Alerts",
+  "id": "[UUID][1]"
+}
+
+=== a config with no destination
+
+>>> musterr [CLI] notification-destinations create --display-name Empty --json '{"config": {}}'
+Error: Config must configure exactly one destination type, with the fields it requires.
+
+=== a destination with none of its fields set
+
+>>> musterr [CLI] notification-destinations create --display-name Empty --json '{"config": {"email": {}}}'
+Error: Config must configure exactly one destination type, with the fields it requires.
+
+=== a Slack destination without the URL it requires
+
+>>> musterr [CLI] notification-destinations create --display-name Bot --json '{"config": {"slack": {"url_set": true, "channel_id": "C0", "oauth_token": "xoxb-0"}}}'
+Error: Config must configure exactly one destination type, with the fields it requires.
+
+=== Recorded requests
+
+>>> print_requests.py --get //notification-destinations
+{
+  "method": "POST",
+  "path": "/api/2.0/notification-destinations",
+  "body": {
+    "config": {
+      "email": {
+        "addresses": [
+          "oncall@example.test"
+        ]
+      }
+    },
+    "display_name": "On-call"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/notification-destinations",
+  "body": {
+    "config": {
+      "slack": {
+        "url": "https://hooks.slack.test/services/T0/B0/secret"
+      }
+    },
+    "display_name": "Alerts"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/notification-destinations",
+  "body": {
+    "config": {},
+    "display_name": "Empty"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/notification-destinations",
+  "body": {
+    "config": {
+      "email": {}
+    },
+    "display_name": "Empty"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/notification-destinations",
+  "body": {
+    "config": {
+      "slack": {
+        "channel_id": "C0",
+        "oauth_token": "xoxb-0",
+        "url_set": true
+      }
+    },
+    "display_name": "Bot"
+  }
+}

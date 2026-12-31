@@ -194,13 +194,14 @@ func TestWaitAfterDeadlineRejectsALateReturn(t *testing.T) {
 
 // A program that returned before the deadline passes, however late the waiter looks.
 func TestWaitAfterDeadlineAcceptsAnEarlyReturn(t *testing.T) {
-	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(100*time.Millisecond))
-	defer cancel()
 	term := newSession(t)
 	term.Run(func() error { return nil })
 	_, err := term.Wait(t.Context())
 	require.NoError(t, err)
-	<-ctx.Done()
+	// Run records the return time before Wait can see the return, so a deadline taken
+	// now is no earlier than it, yet has already passed.
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now())
+	defer cancel()
 
 	_, err = term.Wait(ctx)
 	assert.NoError(t, err)

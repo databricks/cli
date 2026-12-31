@@ -22,7 +22,7 @@ Resource: resources.cluster_policies.policy
 
 
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq -c '[.resources.cluster_policies.policy.permissions[] | {principal: (.user_name // .service_principal_name // .group_name), level}] | sort_by(.principal)'
 [{"principal":"users","level":"CAN_USE"}]
 
 === Sync again before deploy
@@ -39,7 +39,7 @@ Created cluster_policies.policy.permissions
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] permissions get cluster-policies [POLICY_ID]
+>>> [CLI] permissions get cluster-policies "[POLICY_ID]" | jq -c '[.access_control_list[] | select(.all_permissions[0].inherited | not) | {principal: (.user_name // .service_principal_name // .group_name), level: .all_permissions[0].permission_level}] | sort_by(.principal)'
 [{"principal":"users","level":"CAN_USE"}]
 
 >>> [CLI] bundle plan

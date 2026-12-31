@@ -1,3 +1,4 @@
+Fixtures.selection = true
 # Test selection has nothing to do with the deployment engine.
 
 # Git Bash rewrites an "A:..." argument as a Windows path (A: reads as a drive letter),

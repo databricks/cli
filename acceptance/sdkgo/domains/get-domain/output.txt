@@ -1,0 +1,26 @@
+
+>>> [CLI] domains get-domain "domains/[UUID]"
+{
+  "create_time": "[TIMESTAMP]",
+  "domain_id": "[UUID]",
+  "effective_draft": true,
+  "name": "domains/[UUID]",
+  "subtitle": "Sales data",
+  "tag_key": "sales",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] domains get-domain domains/missing
+Error: Domain missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //domains
+{
+  "method": "GET",
+  "path": "/api/2.0/domains/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/domains/missing"
+}

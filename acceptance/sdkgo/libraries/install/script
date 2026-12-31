@@ -1,0 +1,8 @@
+$CLI clusters create 15.4.x-scala2.12 --cluster-name setup --num-workers 1 --node-type-id r5d.large --no-wait > LOG.cluster
+CLUSTER_ID=$(jq -r .cluster_id LOG.cluster)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI libraries install --json '{"cluster_id": "'$CLUSTER_ID'", "libraries": [{"pypi": {"package": "requests", "repo": "https://pypi.example.test/simple"}}, {"jar": "dbfs:/a.jar"}, {"maven": {"coordinates": "org.example:lib:1.0", "exclusions": ["org.slf4j:slf4j-api"]}}]}'
+
+title "Recorded requests"
+trace print_requests.py --get //libraries

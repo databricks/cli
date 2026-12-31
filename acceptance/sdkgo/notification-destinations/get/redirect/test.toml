@@ -1,0 +1,11 @@
+IncludeRequestHeaders = ["Referer"]
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/old"
+Response.StatusCode = 302
+Response.Headers = { Location = ["/api/2.0/notification-destinations/new"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/new"
+Response.Body = '{"id":"new"}'
+Response.Headers = { "Content-Type" = ["application/json"] }

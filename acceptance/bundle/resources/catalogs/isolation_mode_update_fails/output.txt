@@ -1,0 +1,106 @@
+
+=== Create succeeds, setting isolation_mode fails
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: created resources.catalogs.catalog1, but setting isolation_mode failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/catalogs/mycatalog
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //unity-catalog/catalogs
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "body": {
+    "name": "mycatalog"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
+  "body": {
+    "isolation_mode": "ISOLATED"
+  }
+}
+
+>>> [CLI] catalogs get mycatalog | catalog_fields
+{
+  "name": "mycatalog",
+  "isolation_mode": "OPEN"
+}
+
+=== The catalog is in state without isolation_mode, so the next plan only sets it
+
+>>> [CLI] bundle plan
+update catalogs.catalog1
+  ~ isolation_mode: "ISOLATED" (remote: "OPEN")
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== The next deploy sets isolation_mode
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated catalogs.catalog1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/catalogs
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
+  "body": {
+    "comment": "",
+    "isolation_mode": "ISOLATED"
+  }
+}
+
+>>> [CLI] catalogs get mycatalog | catalog_fields
+{
+  "name": "mycatalog",
+  "isolation_mode": "ISOLATED"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== A recreate whose create step fails the same way is reported as created, since it is a create
+
+>>> [CLI] bundle plan
+recreate catalogs.catalog1
+  + storage_root: "s3://my-bucket/mycatalog" (forces recreate)
+
+Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: created resources.catalogs.catalog1, but setting isolation_mode failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/catalogs/mycatalog
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 1 deleted, 0 unchanged, 1 failed
+
+>>> [CLI] bundle plan
+update catalogs.catalog1
+  ~ isolation_mode: "ISOLATED" (remote: "OPEN")
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.catalog1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

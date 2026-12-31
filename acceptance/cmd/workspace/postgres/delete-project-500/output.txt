@@ -1,0 +1,10 @@
+
+=== delete-project answered with 500 after the backend applied it
+
+>>> musterr [CLI] postgres delete-project projects/acc-proj
+Error: Fault injected by test.
+
+>>> print_requests.py --get //postgres --del-field headers --del-field body --oneline
+{"method": "POST", "path": "/api/2.0/postgres/projects", "q": {"project_id": "acc-proj"}}
+{"method": "GET", "path": "/api/2.0/postgres/projects/acc-proj/operations/[UUID]"}
+{"method": "DELETE", "path": "/api/2.0/postgres/projects/acc-proj"}

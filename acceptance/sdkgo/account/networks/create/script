@@ -1,0 +1,25 @@
+title "create a network, with flags"
+trace $CLI account networks create --network-name network --vpc-id vpc-1
+
+title "--json sets the fields that have no flag"
+trace $CLI account networks create --json '{"network_name": "network", "vpc_id": "vpc-1", "subnet_ids": ["subnet-1", "subnet-2"], "security_group_ids": ["sg-1"], "vpc_endpoints": {"rest_api": ["vpce-1"], "dataplane_relay": ["vpce-2"]}}'
+
+title "--json sets gcp_network_info for a Google Cloud network"
+trace $CLI account networks create --json '{"network_name": "gcp-network", "gcp_network_info": {"network_project_id": "project-1", "vpc_id": "vpc-gcp", "subnet_id": "subnet-gcp", "subnet_region": "us-central1", "pod_ip_range_name": "pods", "service_ip_range_name": "services"}}'
+
+title "--json sets its keys over the flags, an empty string included"
+trace $CLI account networks create --network-name other --vpc-id vpc-2 --json '{"network_name": "network", "vpc_id": ""}'
+
+title "an unknown field in --json warns"
+trace $CLI account networks create --json '{"network_name": "network", "not_a_field": true}'
+
+title "a --json field of the wrong type warns and is left out"
+trace $CLI account networks create --json '{"network_name": "network", "subnet_ids": "subnet-1"}'
+
+# The stub answers every create alike, so the error case is one the CLI finds before it
+# sends a request.
+title "--json that isn't an object"
+trace musterr $CLI account networks create --json '"network"'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

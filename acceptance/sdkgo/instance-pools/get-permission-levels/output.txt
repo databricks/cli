@@ -1,0 +1,38 @@
+
+>>> [CLI] instance-pools get-permission-levels [UUID]
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "permission_level": "CAN_ATTACH_TO"
+    }
+  ]
+}
+
+=== an instance pool that doesn't exist still gets the levels of its type
+
+>>> [CLI] instance-pools get-permission-levels missing-pool
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "permission_level": "CAN_ATTACH_TO"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/instance-pools
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/instance-pools/[UUID]/permissionLevels"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/instance-pools/missing-pool/permissionLevels"
+}

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.resources.jobs | map_values({schedule, trigger, triggers} | with_entries(select(.value != null)))'
 {
   "schedule_job": {
     "schedule": {
@@ -60,7 +60,7 @@
   }
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan."resources.jobs.trigger_ref_job".new_state.value.trigger.sql_condition.file'
 {
   "path": "/Workspace/Users/[USERNAME]/.bundle/job_sql_condition_file/default/files/conditions/trigger.sql"
 }
