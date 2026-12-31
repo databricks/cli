@@ -265,7 +265,7 @@ func selectFiles(ctx context.Context, fileList *FileList, protected []string) ([
 }
 
 func (s *Sync) RunContinuous(ctx context.Context) error {
-	ticker := time.NewTicker(s.PollInterval)
+	ticker := time.NewTicker(s.PollInterval) //nolint:forbidigo // watch cadence for local files; a fake pause would spin RunOnce
 	defer ticker.Stop()
 
 	for {

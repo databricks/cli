@@ -31,6 +31,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/tailwriter"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
@@ -1622,7 +1623,7 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 		return createWebsocketConnection(ctx, client, req, clusterID, serverPort, opts.Node, opts.Liteswap)
 	})
 	requestHandoverTick := func() <-chan time.Time {
-		return time.After(opts.HandoverTimeout)
+		return time.After(opts.HandoverTimeout) //nolint:forbidigo // handover timer on the live tunnel
 	}
 	return proxy.RunClientProxy(ctx, os.Stdin, serverOutput(ctx), requestHandoverTick, opts.KeepaliveInterval, resumable, createConn)
 }
@@ -2321,7 +2322,7 @@ func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceCli
 			}
 		}
 		if retries < maxRetries-1 {
-			time.Sleep(serverMetadataPollInterval)
+			_ = retry.Sleep(ctx, serverMetadataPollInterval)
 		} else {
 			// A last lookup that could not read the server's state says nothing about whether
 			// the server is up, so it is not reported as a server that never became ready.
@@ -2575,7 +2576,7 @@ func waitStatusUpdater(ctx context.Context, spinnerUpdate func(string)) func(str
 // it has none, goes to update.
 func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) (string, error), update func(string), timeout, interval time.Duration) (serverMetadata, error) {
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
-	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	waitCtx, cancel := retry.WithTimeout(ctx, timeout)
 	defer cancel()
 	var lastErr error
 	// The check's last status, which says what the wait was for if it times out.
@@ -2605,10 +2606,7 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 		if waitCtx.Err() == nil || lastErr == nil {
 			lastErr = err
 		}
-		select {
-		case <-waitCtx.Done():
-		case <-time.After(interval):
-		}
+		_ = retry.Sleep(waitCtx, interval)
 	}
 	if ctx.Err() != nil {
 		return serverMetadata{}, ctx.Err()

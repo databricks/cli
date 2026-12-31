@@ -506,7 +506,7 @@ func (pc *proxyConnection) requestAck() {
 // runAckLoop keeps acknowledgment writes independent of payload reads and source
 // backpressure. A failed write closes the socket and lets the receiver reattach.
 func (pc *proxyConnection) runAckLoop(ctx context.Context) {
-	ticker := time.NewTicker(proxyAckInterval)
+	ticker := time.NewTicker(proxyAckInterval) //nolint:forbidigo // ack cadence for a live connection
 	defer ticker.Stop()
 	for {
 		select {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	databricksclient "github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -29,10 +30,8 @@ func ReadRunAcceleratorPool(ctx context.Context, client *databricks.WorkspaceCli
 	var err error
 	for attempt := range acceleratorPoolReadAttempts {
 		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return "", ctx.Err()
-			case <-time.After(AcceleratorPoolReadDelay):
+			if err := retry.Sleep(ctx, AcceleratorPoolReadDelay); err != nil {
+				return "", err
 			}
 		}
 		pool, err = FetchRunAcceleratorPool(ctx, client, runID)

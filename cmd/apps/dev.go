@@ -117,7 +117,7 @@ func startViteDevServer(ctx context.Context, appURL string, port int) (*exec.Cmd
 			if isViteReady(port) {
 				return viteCmd, viteErr, nil
 			}
-			time.Sleep(viteReadyCheckInterval)
+			time.Sleep(viteReadyCheckInterval) //nolint:forbidigo // waits for the local vite process
 		}
 	}
 

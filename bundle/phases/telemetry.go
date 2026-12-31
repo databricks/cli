@@ -336,7 +336,7 @@ func readGitRepoSize(ctx context.Context, root vfs.Path, read gitRepoSizeReader)
 	case <-ctx.Done():
 		select {
 		case res = <-resc:
-		case <-time.After(gitRepoSizeGrace):
+		case <-time.After(gitRepoSizeGrace): //nolint:forbidigo // shutdown grace for the git size read, not a wait on remote state
 			log.Debugf(ctx, "git repository size read did not return in time")
 			return git.RepositorySize{}, false
 		}

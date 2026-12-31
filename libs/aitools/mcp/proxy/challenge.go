@@ -589,7 +589,7 @@ func (h *signInHooks) stillChallengedText() string {
 // first. A call whose ctx is done once it has the turn gives the turn back and returns false, so a call the client
 // canceled before its own attempt starts touches no state.
 func (h *signInHooks) acquire(ctx context.Context, report func(ctx context.Context, pageURL string)) bool {
-	ticker := time.NewTicker(queueProgressInterval)
+	ticker := time.NewTicker(queueProgressInterval) //nolint:forbidigo // progress report keeps a queued client from giving up, in real time
 	defer ticker.Stop()
 	for {
 		select {

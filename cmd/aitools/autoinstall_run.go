@@ -540,7 +540,7 @@ func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop fu
 	shown := false
 	go func() {
 		defer close(exited)
-		t := time.NewTimer(delay)
+		t := time.NewTimer(delay) //nolint:forbidigo // the notice shows after real time, while the install runs
 		defer t.Stop()
 		select {
 		case <-t.C:

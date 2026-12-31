@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 )
 
@@ -224,10 +225,8 @@ func (c *Client) submit(ctx context.Context, statement, waitTimeout string, opts
 func (c *Client) Poll(ctx context.Context, s *Statement) (*Statement, error) {
 	interval := c.pollInterval
 	for isPending(s.resp.Status) {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(interval):
+		if err := retry.Sleep(ctx, interval); err != nil {
+			return nil, err
 		}
 
 		resp, err := c.api.GetStatementByStatementId(ctx, s.ID)

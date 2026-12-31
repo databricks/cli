@@ -113,7 +113,7 @@ func SignIn(ctx context.Context, w *databricks.WorkspaceClient, url, service str
 	defer cancel()
 	timer := time.AfterFunc(opts.Timeout, cancel)
 	defer timer.Stop()
-	ticker := time.NewTicker(opts.Poll)
+	ticker := time.NewTicker(opts.Poll) //nolint:forbidigo // sign-in poll runs in real time beside the real timeout above it
 	defer ticker.Stop()
 
 	// lastCheck is the failure of the last poll, if that poll failed. The timeout reports it.

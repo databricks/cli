@@ -13,6 +13,7 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
@@ -113,10 +114,8 @@ func connectWithRetry(ctx context.Context, cfg *pgx.ConnConfig, rc retryConfig, 
 	for attempt := 1; attempt <= rc.MaxAttempts; attempt++ {
 		if attempt > 1 {
 			cmdio.LogString(ctx, fmt.Sprintf("Connection attempt %d/%d failed, retrying in %v...", attempt-1, rc.MaxAttempts, delay))
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(delay):
+			if err := retry.Sleep(ctx, delay); err != nil {
+				return nil, err
 			}
 			if rc.MaxDelay > 0 {
 				delay = min(delay*2, rc.MaxDelay)

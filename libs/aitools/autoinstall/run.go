@@ -246,7 +246,7 @@ func lock(ctx context.Context, name string, wait time.Duration) (unlock func(), 
 			_ = f.Close()
 			return nil, fmt.Errorf("%s: %w", filepath.ToSlash(path), err)
 		}
-		time.Sleep(lockRetryInterval)
+		time.Sleep(lockRetryInterval) //nolint:forbidigo // another local process holds the lock
 	}
 }
 

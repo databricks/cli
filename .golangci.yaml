@@ -310,9 +310,10 @@ linters:
         path: "_test\\.go$"
         linters:
           - forbidigo
-      # Tests, the clock itself and the fake server's deliberate delays wait on real time.
+      # Tests, the clock itself, the fake server's deliberate delays and test-only helper packages
+      # (imported by no production code) wait on real time.
       - text: "Use retry\\.Sleep"
-        path: "_test\\.go$|^libs/retry/|^libs/testserver/|^acceptance/"
+        path: "_test\\.go$|^libs/retry/|^libs/testserver/|^acceptance/|^libs/termemu/|^libs/cmdio/cmdiotest/|^libs/testfile/|^cmd/labs/internal/testcli/"
         linters:
           - forbidigo
 issues:

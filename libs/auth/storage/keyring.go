@@ -319,7 +319,7 @@ func (k *keyringStore) Lookup(key string) (Entry, error) {
 		if err != nil || complete || attempt == splitLookupAttempts {
 			return e, err
 		}
-		time.Sleep(delay)
+		time.Sleep(delay) //nolint:forbidigo // re-read pause for a split token another process writes; Lookup has no ctx
 		delay *= 2
 	}
 }
@@ -455,7 +455,7 @@ func (k *keyringStore) withTimeout(op string, fn func() error) error {
 	select {
 	case err := <-ch:
 		return err
-	case <-time.After(k.timeout):
+	case <-time.After(k.timeout): //nolint:forbidigo // OS keyring call timeout is local I/O
 		return &TimeoutError{Op: op}
 	}
 }

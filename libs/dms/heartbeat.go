@@ -57,7 +57,7 @@ func startHeartbeat(ctx context.Context, send func(context.Context) error) *Hear
 }
 
 func (h *Heartbeat) run(ctx context.Context, send func(context.Context) error, interval time.Duration) {
-	timer := time.NewTimer(interval)
+	timer := time.NewTimer(interval) //nolint:forbidigo // heartbeat interval to a live peer
 	for {
 		select {
 		case <-ctx.Done():

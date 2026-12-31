@@ -878,7 +878,7 @@ func waitForNextBricklensPoll(ctx context.Context, pollStarted time.Time) error 
 // sleepOrCancel waits for d, or returns early with the context error if the
 // context is canceled (e.g. Ctrl-C) so the poll loop exits promptly.
 func sleepOrCancel(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
+	timer := time.NewTimer(d) //nolint:forbidigo // status polls run beside the log stream; a fake pause reorders STATUS and LOG events
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
