@@ -329,7 +329,8 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 		}
 
 		if !result.UpdatedResources.IsEmpty() && m.phase == PythonMutatorPhaseLoadResources {
-			return dyn.InvalidValue, fmt.Errorf("unexpected updated resources: %s", result.UpdatedResources.ToArray())
+			mutateDiags = mutateDiags.Extend(duplicateResourceKeyErrors(leftRoot, rightRoot, result.UpdatedResources))
+			return dyn.InvalidValue, mutateDiagsHasError
 		}
 
 		return newRoot, nil
