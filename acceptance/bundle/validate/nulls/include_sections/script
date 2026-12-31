@@ -1,0 +1,7 @@
+# resources/empty.job.yml has everything under its section commented out. Only a file named *.<type>.yml fails,
+# in the check that it defines a single resource. foo.job.yml defines a job, to show the empty file adds nothing.
+trace musterr $CLI bundle validate
+
+# The same with a targets section.
+update_file.py resources/empty.job.yml "resources:" "targets:"
+trace musterr $CLI bundle validate
