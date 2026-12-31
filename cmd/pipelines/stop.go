@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/spf13/cobra"
 )
 
@@ -40,6 +41,12 @@ func resolveStopArgument(ctx context.Context, b *bundle.Bundle, args []string) (
 
 // cancelWithTimeout cancels the runner's workload, waiting at most opts.Timeout for it to stop.
 func cancelWithTimeout(ctx context.Context, runner run.Runner, key string, opts StopCommandOpts) error {
+	if opts.Timeout > 0 {
+		// A timed stop waits on real time even in tests. Fake time would get it wrong both ways: SDK
+		// waiters (app, pipeline) time themselves on real timers that fake pauses don't advance, and
+		// the parallel waits of a job's runs would add up their pauses in the one limit.
+		ctx = retry.WithRealClock(ctx)
+	}
 	ctx, stop := WithWaitTimeout(ctx, opts.Timeout)
 	err := runner.Cancel(ctx, run.CancelOptions{NoWait: opts.NoWait, Timeout: opts.Timeout})
 	// Stopping the timer here keeps it from relabeling a real error that it did not cause.
