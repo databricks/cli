@@ -130,14 +130,22 @@ Destroy: 3 deleted
 Error: resource resources.secrets.ref_secret: sensitive field value now references resources.catalogs.source_catalog, which the saved plan does not depend on; run 'bundle plan' again
 
 
-=== a sensitive value with an unresolved reference: the plan shows neither the template nor its reference
+=== a sensitive value with an unresolved reference: the plan shows neither the template nor its reference, but keeps the dependency edge
 
->>> env BUNDLE_VAR_api_header='dummy-credential-${resources.catalogs.source_catalog.id}' [CLI] bundle plan -o json | contains.py '!dummy-credential' | jq -S '.plan["resources.secrets.escaped_secret"].new_state'
+>>> env BUNDLE_VAR_api_header='dummy-credential-${resources.catalogs.source_catalog.id}' [CLI] bundle plan -o json | contains.py '!dummy-credential' | jq -S '.plan["resources.secrets.escaped_secret"] | {new_state, depends_on}'
 {
-  "value": {
-    "catalog_name": "main",
-    "name": "escaped_secret",
-    "schema_name": "default",
-    "value": "[redacted]"
+  "depends_on": [
+    {
+      "label": "${resources.catalogs.source_catalog.id}",
+      "node": "resources.catalogs.source_catalog"
+    }
+  ],
+  "new_state": {
+    "value": {
+      "catalog_name": "main",
+      "name": "escaped_secret",
+      "schema_name": "default",
+      "value": "[redacted]"
+    }
   }
 }

@@ -48,5 +48,5 @@ print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-be
 trace musterr $CLI bundle deploy --plan .databricks/plan-literal.json
 print_requests.py ^//telemetry-ext --dms --summary
 
-title "a sensitive value with an unresolved reference: the plan shows neither the template nor its reference"
-trace env BUNDLE_VAR_api_header='dummy-credential-${resources.catalogs.source_catalog.id}' $CLI bundle plan -o json | contains.py '!dummy-credential' | jq -S '.plan["resources.secrets.escaped_secret"].new_state'
+title "a sensitive value with an unresolved reference: the plan shows neither the template nor its reference, but keeps the dependency edge"
+trace env BUNDLE_VAR_api_header='dummy-credential-${resources.catalogs.source_catalog.id}' $CLI bundle plan -o json | contains.py '!dummy-credential' | jq -S '.plan["resources.secrets.escaped_secret"] | {new_state, depends_on}'
