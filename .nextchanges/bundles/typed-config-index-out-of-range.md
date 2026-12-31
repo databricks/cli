@@ -1,0 +1,1 @@
+* A reference with an index past the end of a list, such as `${var.l[5]}` or `${workspace.current_user.emails[0].value}` for an identity without emails (a service principal), is now an error; before, it was left unresolved and the literal `${...}` string was deployed. ([#8177](https://github.com/databricks/cli/pull/8177))
