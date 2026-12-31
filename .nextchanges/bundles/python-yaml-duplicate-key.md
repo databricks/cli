@@ -1,0 +1,1 @@
+* Report a resource key defined both in YAML and in a Python `load_resources` function as a duplicate key, with both locations, instead of `unexpected updated resources`. ([#9768](https://github.com/databricks/cli/pull/9768))
