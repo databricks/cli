@@ -134,17 +134,24 @@ func listFeatures(ctx context.Context, api SweepAPI, substr string) ([]SweptObje
 	return found, nil
 }
 
-// listMaterializationSets lists the sets with a member whose feature name has substr: a set has no
-// name of its own. A set is listed once, however many of its members match.
+// listMaterializationSets lists the sets with a member whose feature listFeatures finds: a set has
+// no name of its own. A set is listed once, however many of its members match. The list refuses a
+// call without feature_name, and a page_size above 200 (AWS, 2026-12).
 func listMaterializationSets(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
-	members, err := listPaged("/api/2.0/feature-engineering/materialized-features", "materialized_features", "feature_name", "materialization_set_id", url.Values{"page_size": {"1000"}})(ctx, api, substr)
+	features, err := listFeatures(ctx, api, substr)
 	if err != nil {
 		return nil, err
 	}
 	var found []SweptObject
-	for _, m := range members {
-		if !slices.ContainsFunc(found, func(o SweptObject) bool { return o.ID == m.ID }) {
-			found = append(found, m)
+	for _, feature := range features {
+		members, err := listPaged("/api/2.0/feature-engineering/materialized-features", "materialized_features", "feature_name", "materialization_set_id", url.Values{"feature_name": {feature.ID}, "page_size": {"200"}})(ctx, api, "")
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range members {
+			if !slices.ContainsFunc(found, func(o SweptObject) bool { return o.ID == m.ID }) {
+				found = append(found, m)
+			}
 		}
 	}
 	return found, nil
