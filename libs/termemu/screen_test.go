@@ -1,12 +1,14 @@
 package termemu
 
 import (
+	"fmt"
 	"image/color"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"charm.land/cvt"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -691,6 +693,37 @@ func TestFlushedBaseAfterBottomWrapTakesMark(t *testing.T) {
 	assert.Equal(t, describe(feed(t, 2, 2, "aaaaa\u0301")), describe(s.Snapshot()))
 }
 
+// A mark after a flush joins its base in the cell cvt drew it in: on the next row
+// when the wrap pending after a wide glyph at the margin survives a NUL, and in
+// the last two columns when autowrap is off and the glyph does not fit. Matching
+// the cell before the write accented the earlier glyph in the first case and
+// erased the glyph in the second. The same bytes in one write are the expected
+// screen.
+func TestScreenMarkAfterFlushJoinsTheCellTheGlyphLandedIn(t *testing.T) {
+	tests := []struct {
+		name       string
+		cols, rows int
+		base, want string
+	}{
+		{"wrapped after NUL", 4, 3, "ab世\x00世", "ab世\n世\u0301"},
+		{"moved to the last columns with autowrap off", 4, 2, "\x1b[?7labc世", "ab世\u0301"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := NewScreen(tt.cols, tt.rows)
+			t.Cleanup(func() { _ = s.Close() })
+			_, err := s.Write([]byte(tt.base))
+			require.NoError(t, err)
+			s.Flush()
+			_, err = s.Write([]byte("\u0301"))
+			require.NoError(t, err)
+			s.Flush()
+			assert.Equal(t, tt.want, s.Snapshot().Text())
+			requireSameSnapshot(t, feed(t, tt.cols, tt.rows, tt.base+"\u0301"), s.Snapshot())
+		})
+	}
+}
+
 // pending is what lets the tape runner skip a frame that lacks held text. A
 // flush clears it, for both paths, and the runner then reads the whole frame.
 func TestScreenPendingUntilFlush(t *testing.T) {
@@ -883,9 +916,9 @@ func TestScreenInsertModeAtRightMargin(t *testing.T) {
 }
 
 // A pending wrap is held by cvt in the last column, and only some escape
-// sequences leave it in place. The next row holds "wxyz", so an insert that
-// lands on the wrong row shows. The expected text is what cvt does with each
-// sequence: a sequence that keeps the wrap moves the insert to the next row.
+// sequences clear it. The next row holds "wxyz", so an insert that lands on the
+// wrong row shows. The expected text is what cvt does with each sequence: a
+// sequence that keeps the wrap moves the insert to the next row.
 func TestScreenInsertModeWrapKeptOrClearedByEscapes(t *testing.T) {
 	const prefix = "\x1b[2;1Hwxyz\x1b[1;1Habcd"
 	tests := []struct {
@@ -899,6 +932,10 @@ func TestScreenInsertModeWrapKeptOrClearedByEscapes(t *testing.T) {
 		{"ICH keeps it", "\x1b[@", "abc\nXwxy"},
 		{"IL keeps it, and moves the row", "\x1b[L", "\nXabc\nwxyz"},
 		{"SU keeps it, and moves the row", "\x1b[S", "wxyz\nX"},
+		{"NUL keeps it", "\x00", "abcd\nXwxy"},
+		{"SCS keeps it", "\x1b(B", "abcd\nXwxy"},
+		{"DECSCUSR keeps it", "\x1b[2 q", "abcd\nXwxy"},
+		{"EL 1 keeps it", "\x1b[1K", "\nXwxy"},
 		{"CR clears it", "\r", "Xabc\nwxyz"},
 		{"CUP to the same column clears it", "\x1b[1;4H", "abcX\nwxyz"},
 		{"ECH clears it", "\x1b[X", "abcX\nwxyz"},
@@ -910,6 +947,44 @@ func TestScreenInsertModeWrapKeptOrClearedByEscapes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, feed(t, 4, 3, prefix+tt.escape+"\x1b[4hX").Text())
 		})
+	}
+}
+
+// cvtAlone returns the screen cvt shows for stream with no Screen in front of it.
+// stream must hold no query: nothing reads cvt's replies here.
+func cvtAlone(cols, rows int, stream string) *Snapshot {
+	emu := cvt.NewEmulator(cols, rows)
+	defer emu.Close()
+	_, _ = emu.Write([]byte(stream))
+	return (&Screen{cols: cols, rows: rows}).gridSnapshot(emu)
+}
+
+// The screen's copy of the pending wrap must be cleared exactly where cvt clears
+// its own. Outside insert mode the screen prints what cvt alone would, so cvt
+// alone is the expected screen. Each sequence follows a row that a narrow or a
+// wide glyph ends, and two glyphs follow it, so a copy that cvt does not share
+// wraps the second glyph a second time.
+func TestScreenWrapCopyFollowsCvt(t *testing.T) {
+	sequences := []string{
+		"\x00", "\a", "\t", "\b", "\r", "\n", "\v", "\f", "\x84", "\x8d",
+		"\x1b7", "\x1b8", "\x1bD", "\x1bE", "\x1bM", "\x1bc", "\x1b(B", "\x1b=",
+		"\x1b[m", "\x1b[?25l", "\x1b[2 q", "\x1b[@", "\x1b[P", "\x1b[L", "\x1b[M",
+		"\x1b[S", "\x1b[T", "\x1b[J", "\x1b[K", "\x1b[0K", "\x1b[1K", "\x1b[2K", "\x1b[?1K",
+		"\x1b[X", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D", "\x1b[E", "\x1b[F", "\x1b[G",
+		"\x1b[1;4H", "\x1b[I", "\x1b[Z", "\x1b[`", "\x1b[a", "\x1b[d", "\x1b[e", "\x1b[f",
+		"\x1b[r", "\x1b[s", "\x1b[u", "\x1b[?69h\x1b[1;4s", "\x1b[?1049h", "\x9b1K", "\x9bK",
+		"\x1b]0;title\a", "\x1b_apc\x1b\\",
+	}
+	for _, seq := range sequences {
+		for _, edge := range []struct{ row, next string }{{"abcd", "xy"}, {"ab世", "世x"}} {
+			stream := edge.row + seq + edge.next
+			t.Run(fmt.Sprintf("%q", stream), func(t *testing.T) {
+				want := cvtAlone(4, 3, stream)
+				got := feed(t, 4, 3, stream)
+				assert.Equal(t, want.Text(), got.Text())
+				assert.Equal(t, want.Cursor, got.Cursor)
+			})
+		}
 	}
 }
 
