@@ -2,6 +2,7 @@ trace $CLI bundle validate
 trace $CLI bundle plan
 
 title "The space that deploy sends: both values are escaped"
+# jq, not plan_filter.py or gron.py: the document is a JSON string that has to be decoded and then parsed.
 trace $CLI bundle plan -o json | jq -r '.plan["resources.genie_spaces.g"].new_state.value.serialized_space' > LOG.space.json
 cat LOG.space.json
 

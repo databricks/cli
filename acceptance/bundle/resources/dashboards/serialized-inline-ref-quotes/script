@@ -2,6 +2,7 @@ trace $CLI bundle validate
 trace $CLI bundle plan
 
 title "The dashboard that deploy sends: every value is escaped"
+# jq, not plan_filter.py or gron.py: the document is a JSON string that has to be decoded and then parsed.
 trace $CLI bundle plan -o json | jq -r '.plan["resources.dashboards.d"].new_state.value.serialized_dashboard' > LOG.dashboard.json
 cat LOG.dashboard.json
 
