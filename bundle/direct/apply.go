@@ -858,7 +858,9 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 // entry for the next deploy or destroy to resume.
 func (d *DeploymentUnit) waitDeletedThenDrop(ctx context.Context, db *dstate.DeploymentState, id string) error {
 	_, waited, err := dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "its deletion", func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, d.waitGone(ctx, id)
+		// WaitCapped applies the cap. A resource that bounds its own poll by it would time out
+		// first, as a failure rather than a cut-short wait.
+		return struct{}{}, d.waitGone(dresources.WithResourceMaxWait(ctx, maxWaitUnset), id)
 	})
 	if err != nil || !waited {
 		return err
