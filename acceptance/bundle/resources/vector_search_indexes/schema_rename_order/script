@@ -6,24 +6,18 @@ trap cleanup EXIT
 trace $CLI bundle deploy
 
 title "An index removed in the deploy that renames its schema is deleted before the rename, at its old name"
-trace python3 -c "
-import re
-p = 'databricks.yml'
-s = open(p).read()
-s = re.sub(r'    # A literal name.*?(?=    idx:)', '', s, flags=re.S)
-open(p, 'w').write(s)
-"
+grep -v REMOVE_LIT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace update_file.py databricks.yml "name: s1" "name: s1b"
-trace $CLI bundle plan -o json | jq -c '.plan["resources.vector_search_indexes.lit"] | {action, depends_on}'
+trace $CLI bundle plan -o json | plan_filter.py resources.vector_search_indexes.lit
 trace $CLI bundle deploy --auto-approve
 trace musterr $CLI vector-search-indexes get-index main.s1b.lit
 
 title "A schema that references an index moving out of it waits for its recreate, which deletes it before the rename"
 trace update_file.py databricks.yml 'main.${resources.schemas.s1.name}.idx' 'main.${resources.schemas.s2.name}.idx'
-trace update_file.py databricks.yml "name: s1b" 'name: s1c
-      comment: ${resources.vector_search_indexes.idx.name}'
+trace update_file.py databricks.yml "name: s1b" "name: s1c"
+trace update_file.py databricks.yml "#S1_COMMENT#" ""
 trace $CLI bundle deploy --auto-approve
-trace $CLI vector-search-indexes get-index main.s2.idx | jq -r .name
+trace $CLI vector-search-indexes get-index main.s2.idx | index_dimension
 trace musterr $CLI vector-search-indexes get-index main.s1c.idx
 
 # s1 waits for s2, so s1 takes the name s2 gives up.
@@ -39,28 +33,11 @@ trace musterr $CLI vector-search-indexes get-index main.s3.idx
 
 title "A new index under the old name of a schema renamed in the same deploy is refused"
 trace update_file.py databricks.yml "name: s3" "name: s4"
-cat >> databricks.yml <<'YAML'
-    fresh:
-      name: main.s3.fresh
-      endpoint_name: ${resources.vector_search_endpoints.ep.name}
-      primary_key: id
-      index_type: DIRECT_ACCESS
-      direct_access_index_spec:
-        schema_json: '{"id":"integer","vector":"array<float>"}'
-        embedding_vector_columns:
-          - name: vector
-            embedding_dimension: 768
-YAML
+trace update_file.py databricks.yml "#ADD_FRESH#" ""
 trace musterr $CLI bundle plan
 
 title "So is a recreate that keeps a literal name under a schema whose rename waits for it"
-trace python3 -c "
-import re
-p = 'databricks.yml'
-s = open(p).read()
-s = re.sub(r'    fresh:.*', '', s, flags=re.S)
-open(p, 'w').write(s)
-"
+grep -v REMOVE_FRESH databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace update_file.py databricks.yml "name: s4" "name: s3"
 trace update_file.py databricks.yml 'main.${resources.schemas.s1.name}.idx' 'main.s2.idx'
 trace update_file.py databricks.yml 'comment: ${resources.schemas.s2.name}' 'comment: ${resources.vector_search_indexes.idx.name}'
@@ -71,25 +48,14 @@ trace musterr $CLI bundle plan
 # s2 waits for s1, which waits for the index, so s2 takes over the name s1 gives up only after
 # the recreate. The index records no dependency on s1: its name differs from s1's in case.
 title "So is one whose name another rename takes over: the waiting rename still moves the new index"
-trace update_file.py databricks.yml "name: s3" 'name: s2
-      comment: ${resources.schemas.s1.name}'
+trace update_file.py databricks.yml "name: s3" "name: s2"
+trace update_file.py databricks.yml "#S2_COMMENT#" ""
 trace update_file.py databricks.yml "main.s2.idx" "main.S2.idx"
 trace musterr $CLI bundle plan
 
 title "So is a new index there: the waiting rename moves it after the create"
-trace update_file.py databricks.yml 'comment: ${resources.vector_search_indexes.idx.name}' 'comment: ${resources.vector_search_indexes.fresh.name}'
+trace update_file.py databricks.yml 'comment: ${resources.vector_search_indexes.idx.name}' 'comment: ${resources.vector_search_indexes.fresh2.name}'
 trace update_file.py databricks.yml "main.S2.idx" 'main.${resources.schemas.s1.name}.idx'
 trace update_file.py databricks.yml "embedding_dimension: 256" "embedding_dimension: 512"
-cat >> databricks.yml <<'YAML'
-    fresh:
-      name: main.S2.fresh
-      endpoint_name: ${resources.vector_search_endpoints.ep.name}
-      primary_key: id
-      index_type: DIRECT_ACCESS
-      direct_access_index_spec:
-        schema_json: '{"id":"integer","vector":"array<float>"}'
-        embedding_vector_columns:
-          - name: vector
-            embedding_dimension: 768
-YAML
+trace update_file.py databricks.yml "#ADD_FRESH2#" ""
 trace musterr $CLI bundle plan

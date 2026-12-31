@@ -14,7 +14,11 @@ trace update_file.py databricks.yml 'main.${resources.schemas.s.name}.idx_lit' '
 trace update_file.py databricks.yml 'main.${resources.schemas.s.name}.idx_own' 'main.${resources.schemas.s.name}.idx_own2'
 trace $CLI bundle plan
 trace $CLI bundle deploy --auto-approve
-trace print_state.py | jq -c '.state | to_entries[] | select(.key | contains("vector_search_indexes")) | {key, id: .value.__id__}'
+trace read_state.py vector_search_indexes by_id id
+trace read_state.py vector_search_indexes by_full_name id
+trace read_state.py vector_search_indexes to_literal id
+trace read_state.py vector_search_indexes own_rename id
+trace read_state.py vector_search_indexes always_literal id
 trace $CLI bundle plan
 
 title "A name that stays under the old schema name is refused: the rename would move the index away"
@@ -39,7 +43,7 @@ trace update_file.py databricks.yml "name: vs-endpoint" "name: vs-endpoint2"
 trace update_file.py databricks.yml "    ep:" "    ep2:"
 trace update_file.py databricks.yml "vector_search_endpoints.ep.name" "vector_search_endpoints.ep2.name"
 for i in 1 2 3 4 5; do
-    $CLI bundle plan -o json > /dev/null
+    $CLI bundle plan -o json >> LOG.plan
 done
 trace $CLI bundle plan
 

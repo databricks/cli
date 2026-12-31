@@ -46,12 +46,20 @@ Updated schemas.s
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 1 changed, 2 deleted, 4 unchanged
 
->>> print_state.py | jq -c '.state | to_entries[] | select(.key | contains("vector_search_indexes")) | {key, id: .value.__id__}'
-{"key":"resources.vector_search_indexes.always_literal","id":"main.s2mixed.idx_always"}
-{"key":"resources.vector_search_indexes.by_full_name","id":"main.s2mixed.idx_fn"}
-{"key":"resources.vector_search_indexes.by_id","id":"main.s2mixed.idx_id"}
-{"key":"resources.vector_search_indexes.own_rename","id":"main.S2Mixed.idx_own2"}
-{"key":"resources.vector_search_indexes.to_literal","id":"main.s2mixed.idx_lit"}
+>>> read_state.py vector_search_indexes by_id id
+vector_search_indexes by_id id='main.s2mixed.idx_id'
+
+>>> read_state.py vector_search_indexes by_full_name id
+vector_search_indexes by_full_name id='main.s2mixed.idx_fn'
+
+>>> read_state.py vector_search_indexes to_literal id
+vector_search_indexes to_literal id='main.s2mixed.idx_lit'
+
+>>> read_state.py vector_search_indexes own_rename id
+vector_search_indexes own_rename id='main.S2Mixed.idx_own2'
+
+>>> read_state.py vector_search_indexes always_literal id
+vector_search_indexes always_literal id='main.s2mixed.idx_always'
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 7 unchanged
@@ -61,8 +69,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 7 unchanged
 >>> update_file.py databricks.yml "name: S2Mixed" "name: s3"
 
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, so that the deploy follows the rename
-resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, so that the deploy follows the rename
+Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
+resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
 
 
 === So is one recreated for another change, which would delete it where it no longer is
@@ -70,8 +78,8 @@ resources.vector_search_indexes.to_literal: renaming schemas.s moves it from mai
 >>> update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 512"
 
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, so that the deploy follows the rename
-resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, so that the deploy follows the rename
+Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
+resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
 
 
 === Also when the name references the schema, but not its name, and differs from the saved one in case only
@@ -79,8 +87,8 @@ resources.vector_search_indexes.to_literal: renaming schemas.s moves it from mai
 >>> update_file.py databricks.yml "main.s2mixed.idx_lit" '${resources.schemas.s.catalog_name}.S2Mixed.Idx_Lit'
 
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, so that the deploy follows the rename
-resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, so that the deploy follows the rename
+Error: resources.vector_search_indexes.always_literal: renaming schemas.s moves it from main.s2mixed.idx_always to main.s3.idx_always, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
+resources.vector_search_indexes.to_literal: renaming schemas.s moves it from main.s2mixed.idx_lit to main.s3.idx_lit, which the plan does not follow; reference schemas.s in its name, or deploy the rename and this change separately
 
 
 >>> update_file.py databricks.yml '${resources.schemas.s.catalog_name}.S2Mixed.Idx_Lit' "main.s2mixed.idx_lit"
@@ -143,7 +151,7 @@ index drops all upserted vectors. Both can be expensive to rebuild:
   recreate resources.vector_search_indexes.always_literal
 Recreated vector_search_indexes.always_literal
 Updated schemas.s
-Files: 1 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 1 deleted, 5 unchanged
 
 >>> read_state.py vector_search_indexes always_literal id

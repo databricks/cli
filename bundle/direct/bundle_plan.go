@@ -581,10 +581,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 			return false
 		}
-		if err := followFullNameRenames(adapter, entry.Changes, fullNameRenames); err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
-			return false
-		}
+		followFullNameRenames(adapter, entry.Changes, fullNameRenames)
 		if b.HistoryAutoEnrolled {
 			skipDeploymentIDAttach(entry.Changes)
 		}
@@ -665,6 +662,11 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// never calls it.
 		if action == deployplan.Update && !entry.StateOnly && !entry.ChangesID && !adapter.HasDoUpdate() {
 			logdiag.LogError(ctx, fmt.Errorf("%s: resource does not support update action but plan produced update", errorPrefix))
+			return false
+		}
+		// A re-key only rewrites the state; any other update that changes the ID needs DoUpdateWithID.
+		if action == deployplan.Update && !entry.StateOnly && entry.ChangesID && !adapter.HasDoUpdateWithID() {
+			logdiag.LogError(ctx, fmt.Errorf("%s: resource does not support changing its ID on update but plan produced such an update", errorPrefix))
 			return false
 		}
 
@@ -1410,9 +1412,9 @@ func (b *DeploymentBundle) idRenameOf(resourceKey string) (*idRename, error) {
 // followFullNameRenames plans a recreate of a full-name ID field (see FullNameIDFields) that only
 // swaps the ID of a dependency renamed in this plan for its new one as an update that changes the ID,
 // as followsParentRename does for a parent ID field: UC already moved the resource along with it.
-func followFullNameRenames(adapter *dresources.Adapter, changes deployplan.Changes, renames []idRename) error {
+func followFullNameRenames(adapter *dresources.Adapter, changes deployplan.Changes, renames []idRename) {
 	if len(renames) == 0 {
-		return nil
+		return
 	}
 	for _, rule := range adapter.ResourceConfig().FullNameIDFields {
 		ch := changes[rule.Field.String()]
@@ -1433,7 +1435,6 @@ func followFullNameRenames(adapter *dresources.Adapter, changes deployplan.Chang
 			}
 		}
 	}
-	return nil
 }
 
 // planIDRenames returns the renames (see idRename) of the resources in plan that change their ID.
@@ -1534,14 +1535,12 @@ func checkFullNameFollowsRenames(adapter *dresources.Adapter, entry *deployplan.
 		case entry.ChangesID:
 			if name, ok := plannedFullName(adapter, entry.Changes, renames, true); ok {
 				planned = name
-			} else {
-				planned = moved
 			}
 		}
 		// A rename that only changes case leaves the name where it is.
 		if !strings.EqualFold(planned, moved) {
 			parent := strings.TrimPrefix(rename.key, "resources.")
-			return fmt.Sprintf("renaming %s moves it from %s to %s, which the plan does not follow; reference %s in its name, so that the deploy follows the rename",
+			return fmt.Sprintf("renaming %s moves it from %s to %s, which the plan does not follow; reference %s in its name, or deploy the rename and this change separately",
 				parent, id, moved, parent)
 		}
 	}
@@ -1565,7 +1564,7 @@ func checkNotVacated(name string, vacated []idRename) string {
 		return ""
 	}
 	parent := strings.TrimPrefix(r.key, "resources.")
-	return fmt.Sprintf("its new name %s is under %s, which renaming %s moves to %s; reference %s in its name",
+	return fmt.Sprintf("its new name %s is under %s, which renaming %s moves to %s; reference %s in its name, or deploy the rename and this change separately",
 		name, r.old, parent, r.new, parent)
 }
 

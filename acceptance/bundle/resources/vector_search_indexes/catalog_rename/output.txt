@@ -78,7 +78,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
 >>> update_file.py databricks.yml "name: myschema3" "name: myschema4"
 
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.by_catalog_id: renaming schemas.my_schema moves it from mycatalog3.myschema3.vs_index_id to mycatalog4.myschema4.vs_index_id, which the plan does not follow; reference schemas.my_schema in its name, so that the deploy follows the rename
+Error: resources.vector_search_indexes.by_catalog_id: renaming schemas.my_schema moves it from mycatalog3.myschema3.vs_index_id to mycatalog4.myschema4.vs_index_id, which the plan does not follow; reference schemas.my_schema in its name, or deploy the rename and this change separately
 
 
 === So is a recreate there: it would delete the index where the renames move it, then fail to create it
@@ -86,7 +86,7 @@ Error: resources.vector_search_indexes.by_catalog_id: renaming schemas.my_schema
 >>> update_file.py databricks.yml "embedding_dimension: 1024" "embedding_dimension: 2048"
 
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.by_catalog_id: its new name mycatalog4.myschema3.vs_index_id is under mycatalog4.myschema3, which renaming schemas.my_schema moves to mycatalog4.myschema4; reference schemas.my_schema in its name
+Error: resources.vector_search_indexes.by_catalog_id: its new name mycatalog4.myschema3.vs_index_id is under mycatalog4.myschema3, which renaming schemas.my_schema moves to mycatalog4.myschema4; reference schemas.my_schema in its name, or deploy the rename and this change separately
 
 
 >>> [CLI] bundle destroy --auto-approve

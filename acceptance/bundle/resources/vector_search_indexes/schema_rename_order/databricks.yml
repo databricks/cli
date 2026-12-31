@@ -5,26 +5,48 @@ resources:
   schemas:
     s1:
       catalog_name: main
+      #S1_COMMENT#comment: ${resources.vector_search_indexes.idx.name}
       name: s1
     s2:
       catalog_name: main
+      #S2_COMMENT#comment: ${resources.schemas.s1.name}
       name: s2
   vector_search_endpoints:
     ep:
       name: vs-endpoint
       endpoint_type: STANDARD
   vector_search_indexes:
-    # A literal name: its state records no dependency on the schema.
-    lit:
-      name: main.S1.Lit
-      endpoint_name: ${resources.vector_search_endpoints.ep.name}
-      primary_key: id
-      index_type: DIRECT_ACCESS
-      direct_access_index_spec:
-        schema_json: '{"id":"integer","vector":"array<float>"}'
-        embedding_vector_columns:
-          - name: vector
-            embedding_dimension: 768
+    # A literal name: its state records no dependency on the schema. # REMOVE_LIT
+    lit: # REMOVE_LIT
+      name: main.S1.Lit # REMOVE_LIT
+      endpoint_name: ${resources.vector_search_endpoints.ep.name} # REMOVE_LIT
+      primary_key: id # REMOVE_LIT
+      index_type: DIRECT_ACCESS # REMOVE_LIT
+      direct_access_index_spec: # REMOVE_LIT
+        schema_json: '{"id":"integer","vector":"array<float>"}' # REMOVE_LIT
+        embedding_vector_columns: # REMOVE_LIT
+          - name: vector # REMOVE_LIT
+            embedding_dimension: 768 # REMOVE_LIT
+    #ADD_FRESH#fresh: # REMOVE_FRESH
+    #ADD_FRESH#  name: main.s3.fresh # REMOVE_FRESH
+    #ADD_FRESH#  endpoint_name: ${resources.vector_search_endpoints.ep.name} # REMOVE_FRESH
+    #ADD_FRESH#  primary_key: id # REMOVE_FRESH
+    #ADD_FRESH#  index_type: DIRECT_ACCESS # REMOVE_FRESH
+    #ADD_FRESH#  direct_access_index_spec: # REMOVE_FRESH
+    #ADD_FRESH#    schema_json: '{"id":"integer","vector":"array<float>"}' # REMOVE_FRESH
+    #ADD_FRESH#    embedding_vector_columns: # REMOVE_FRESH
+    #ADD_FRESH#      - name: vector # REMOVE_FRESH
+    #ADD_FRESH#        embedding_dimension: 1024 # REMOVE_FRESH
+    #ADD_FRESH2#fresh2:
+    #ADD_FRESH2#  name: main.S2.fresh
+    #ADD_FRESH2#  endpoint_name: ${resources.vector_search_endpoints.ep.name}
+    #ADD_FRESH2#  primary_key: id
+    #ADD_FRESH2#  index_type: DIRECT_ACCESS
+    #ADD_FRESH2#  direct_access_index_spec:
+    #ADD_FRESH2#    schema_json: '{"id":"integer","vector":"array<float>"}'
+    #ADD_FRESH2#    embedding_vector_columns:
+    #ADD_FRESH2#      - name: vector
+    #ADD_FRESH2#        embedding_dimension: 1024
     idx:
       name: main.${resources.schemas.s1.name}.idx
       endpoint_name: ${resources.vector_search_endpoints.ep.name}

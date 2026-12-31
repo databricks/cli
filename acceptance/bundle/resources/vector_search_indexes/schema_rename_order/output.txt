@@ -12,18 +12,21 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === An index removed in the deploy that renames its schema is deleted before the rename, at its old name
 
->>> python3 -c "
-import re
-p = 'databricks.yml'
-s = open(p).read()
-s = re.sub(r'    # A literal name.*?(?=    idx:)', '', s, flags=re.S)
-open(p, 'w').write(s)
-"
-
 >>> update_file.py databricks.yml "name: s1" "name: s1b"
 
->>> [CLI] bundle plan -o json | jq -c '.plan["resources.vector_search_indexes.lit"] | {action, depends_on}'
-{"action":"delete","depends_on":[{"node":"resources.vector_search_endpoints.ep","label":"${resources.vector_search_endpoints.ep.name}"},{"node":"resources.schemas.s1"}]}
+>>> [CLI] bundle plan -o json | plan_filter.py resources.vector_search_indexes.lit
+{
+  "depends_on": [
+    {
+      "node": "resources.vector_search_endpoints.ep",
+      "label": "${resources.vector_search_endpoints.ep.name}"
+    },
+    {
+      "node": "resources.schemas.s1"
+    }
+  ],
+  "action": "delete"
+}
 
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-schema-rename-order/default/files...
@@ -44,8 +47,9 @@ Error: Unity Catalog entity main.s1b.lit does not exist.
 
 >>> update_file.py databricks.yml 'main.${resources.schemas.s1.name}.idx' 'main.${resources.schemas.s2.name}.idx'
 
->>> update_file.py databricks.yml "name: s1b" 'name: s1c
-      comment: ${resources.vector_search_indexes.idx.name}'
+>>> update_file.py databricks.yml "name: s1b" "name: s1c"
+
+>>> update_file.py databricks.yml "#S1_COMMENT#" ""
 
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-schema-rename-order/default/files...
@@ -59,8 +63,11 @@ Updated schemas.s1
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
 
->>> [CLI] vector-search-indexes get-index main.s2.idx | jq -r .name
-main.s2.idx
+>>> [CLI] vector-search-indexes get-index main.s2.idx | index_dimension
+{
+  "name": "main.s2.idx",
+  "dimension": 768
+}
 
 >>> musterr [CLI] vector-search-indexes get-index main.s1c.idx
 Error: Unity Catalog entity main.s1c.idx does not exist.
@@ -103,19 +110,13 @@ Error: Unity Catalog entity main.s3.idx does not exist.
 
 >>> update_file.py databricks.yml "name: s3" "name: s4"
 
+>>> update_file.py databricks.yml "#ADD_FRESH#" ""
+
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.fresh: its new name main.s3.fresh is under main.s3, which renaming schemas.s2 moves to main.s4; reference schemas.s2 in its name
+Error: resources.vector_search_indexes.fresh: its new name main.s3.fresh is under main.s3, which renaming schemas.s2 moves to main.s4; reference schemas.s2 in its name, or deploy the rename and this change separately
 
 
 === So is a recreate that keeps a literal name under a schema whose rename waits for it
-
->>> python3 -c "
-import re
-p = 'databricks.yml'
-s = open(p).read()
-s = re.sub(r'    fresh:.*', '', s, flags=re.S)
-open(p, 'w').write(s)
-"
 
 >>> update_file.py databricks.yml "name: s4" "name: s3"
 
@@ -128,30 +129,33 @@ open(p, 'w').write(s)
 >>> update_file.py databricks.yml "embedding_dimension: 512" "embedding_dimension: 256"
 
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.idx: its new name main.s2.idx is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name
+Error: resources.vector_search_indexes.idx: its new name main.s2.idx is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name, or deploy the rename and this change separately
 
 
 === So is one whose name another rename takes over: the waiting rename still moves the new index
 
->>> update_file.py databricks.yml "name: s3" 'name: s2
-      comment: ${resources.schemas.s1.name}'
+>>> update_file.py databricks.yml "name: s3" "name: s2"
+
+>>> update_file.py databricks.yml "#S2_COMMENT#" ""
 
 >>> update_file.py databricks.yml "main.s2.idx" "main.S2.idx"
 
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.idx: its new name main.S2.idx is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name
+Error: resources.vector_search_indexes.idx: its new name main.S2.idx is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name, or deploy the rename and this change separately
 
 
 === So is a new index there: the waiting rename moves it after the create
 
->>> update_file.py databricks.yml 'comment: ${resources.vector_search_indexes.idx.name}' 'comment: ${resources.vector_search_indexes.fresh.name}'
+>>> update_file.py databricks.yml 'comment: ${resources.vector_search_indexes.idx.name}' 'comment: ${resources.vector_search_indexes.fresh2.name}'
 
 >>> update_file.py databricks.yml "main.S2.idx" 'main.${resources.schemas.s1.name}.idx'
 
 >>> update_file.py databricks.yml "embedding_dimension: 256" "embedding_dimension: 512"
 
+>>> update_file.py databricks.yml "#ADD_FRESH2#" ""
+
 >>> musterr [CLI] bundle plan
-Error: resources.vector_search_indexes.fresh: its new name main.S2.fresh is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name
+Error: resources.vector_search_indexes.fresh2: its new name main.S2.fresh is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name, or deploy the rename and this change separately
 
 
 >>> [CLI] bundle destroy --auto-approve
