@@ -203,7 +203,7 @@ func deploymentBody(d *DmsDeployment) (map[string]any, error) {
 	// The service emits these blocks in proto field order rather than the SDK's
 	// alphabetical order, and `databricks api` prints response keys verbatim.
 	if gi := d.Deployment.GitInfo; gi != nil {
-		body["git_info"] = dmsGitInfo{OriginUrl: gi.OriginUrl, Branch: gi.Branch, Commit: gi.Commit}
+		body["git_info"] = dmsGitInfo{OriginUrl: gi.OriginUrl, Branch: gi.Branch, Commit: gi.Commit, BundleRootPath: gi.BundleRootPath}
 	}
 	if wi := d.Deployment.WorkspaceInfo; wi != nil {
 		body["workspace_info"] = dmsWorkspaceInfo{
@@ -219,9 +219,10 @@ func deploymentBody(d *DmsDeployment) (map[string]any, error) {
 
 // dmsGitInfo mirrors bundledeployments.GitInfo with fields in the service's key order.
 type dmsGitInfo struct {
-	OriginUrl string `json:"origin_url,omitempty"`
-	Branch    string `json:"branch,omitempty"`
-	Commit    string `json:"commit,omitempty"`
+	OriginUrl      string `json:"origin_url,omitempty"`
+	Branch         string `json:"branch,omitempty"`
+	Commit         string `json:"commit,omitempty"`
+	BundleRootPath string `json:"bundle_root_path,omitempty"`
 }
 
 // dmsWorkspaceInfo mirrors bundledeployments.WorkspaceInfo with fields in the service's

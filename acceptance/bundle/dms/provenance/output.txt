@@ -19,6 +19,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "cli_version": "[CLI_VERSION]",
     "git_info": {
       "branch": "main",
+      "bundle_root_path": ".",
       "commit": "[COMMIT]",
       "origin_url": "https://github.com/databricks/bundle-examples.git"
     },
@@ -78,12 +79,23 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   "git_info": {
     "origin_url": "https://github.com/databricks/bundle-examples.git",
     "branch": "main",
-    "commit": "[COMMIT]"
+    "commit": "[COMMIT]",
+    "bundle_root_path": "."
   },
   "workspace_info": {
     "root_path": "/Workspace/Users/[USERNAME]/.bundle/dms-provenance-[UNIQUE_NAME]/dev",
     "file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-provenance-[UNIQUE_NAME]/dev/files"
   }
+}
+
+=== The version returns the git_info it was created with
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1" | jq -S '.git_info'
+{
+  "branch": "main",
+  "bundle_root_path": ".",
+  "commit": "[COMMIT]",
+  "origin_url": "https://github.com/databricks/bundle-examples.git"
 }
 
 === The service lists the deployed job

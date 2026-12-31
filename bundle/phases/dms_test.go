@@ -2,6 +2,7 @@ package phases
 
 import (
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,6 +93,61 @@ func TestDeploymentMetadataForBindGitFolder(t *testing.T) {
 		GitFolderPath:  gitFolderPath,
 		BundleRootPath: "bundle",
 	}, deploymentMetadataForBind(b).Deployment().WorkspaceInfo)
+}
+
+func TestVersionGitInfo(t *testing.T) {
+	inRepo, notInRepo := true, false
+	cases := []struct {
+		name      string
+		git       config.Git
+		inGitRepo *bool
+		want      *bundledeployments.GitInfo
+	}{
+		{
+			name:      "git repository",
+			git:       config.Git{Branch: "main", Commit: "abc", OriginURL: "https://example.test/repo.git", BundleRootPath: "bundles/a"},
+			inGitRepo: &inRepo,
+			want:      &bundledeployments.GitInfo{Branch: "main", Commit: "abc", OriginUrl: "https://example.test/repo.git", BundleRootPath: "bundles/a"},
+		},
+		{
+			name:      "no git provenance",
+			git:       config.Git{BundleRootPath: "."},
+			inGitRepo: &notInRepo,
+		},
+		{
+			// Outside Git the path is relative to the sync root.
+			name:      "branch set outside git",
+			git:       config.Git{Branch: "main", BundleRootPath: "bundle"},
+			inGitRepo: &notInRepo,
+			want:      &bundledeployments.GitInfo{Branch: "main"},
+		},
+		{
+			name: "repository unknown",
+			git:  config.Git{Branch: "main", BundleRootPath: "bundle"},
+			want: &bundledeployments.GitInfo{Branch: "main"},
+		},
+		{
+			name:      "path at the limit",
+			git:       config.Git{Branch: "main", BundleRootPath: strings.Repeat("é", maxGitBundleRootPathChars)},
+			inGitRepo: &inRepo,
+			want:      &bundledeployments.GitInfo{Branch: "main", BundleRootPath: strings.Repeat("é", maxGitBundleRootPathChars)},
+		},
+		{
+			name:      "path over the limit",
+			git:       config.Git{Branch: "main", BundleRootPath: strings.Repeat("a", maxGitBundleRootPathChars+1)},
+			inGitRepo: &inRepo,
+			want:      &bundledeployments.GitInfo{Branch: "main"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := &bundle.Bundle{
+				Config:    config.Root{Bundle: config.Bundle{Git: c.git}},
+				InGitRepo: c.inGitRepo,
+			}
+			assert.Equal(t, c.want, versionGitInfo(b))
+		})
+	}
 }
 
 func TestStagedOperationsCoversEveryTouchedResource(t *testing.T) {
