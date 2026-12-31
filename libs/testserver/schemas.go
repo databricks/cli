@@ -235,7 +235,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 	}
 }
 
-// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions, connections, registered models and secrets in it too.
+// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions (feature specs among them), connections, registered models and secrets in it too.
 func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	defer s.LockUnlock()()
 
@@ -274,6 +274,11 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 		for key, secret := range s.UCSecrets {
 			if inUCSchema(secret.CatalogName, secret.SchemaName, schema.CatalogName, schema.Name) {
 				delete(s.UCSecrets, key)
+			}
+		}
+		for name := range s.FeatureSpecs {
+			if strings.HasPrefix(strings.ToLower(name), strings.ToLower(fullName)+".") {
+				delete(s.FeatureSpecs, name)
 			}
 		}
 	}

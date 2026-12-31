@@ -1,9 +1,13 @@
 package testserver
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/service/ml"
+	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -56,4 +60,24 @@ func TestZeroOpsAgentDeleteDropsItsNotificationSubscription(t *testing.T) {
 	w.ZeroOpsNotifications["a"] = zeroops.ZeroOpsAgentNotificationSubscription{}
 	require.Zero(t, w.ZeroOpsAgentDelete(Request{Vars: map[string]string{"zero_ops_agent_id": "a"}}).StatusCode)
 	assert.NotContains(t, w.ZeroOpsNotifications, "a")
+}
+
+func TestSchemaForceDeleteDropsItsFeatureSpecs(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
+	w.Schemas["main.s"] = catalog.SchemaInfo{CatalogName: "main", Name: "s", FullName: "main.s"}
+	w.FeatureSpecs["main.s.spec"] = ml.FeatureSpec{Name: "main.s.spec"}
+	w.FeatureSpecs["main.other.spec"] = ml.FeatureSpec{Name: "main.other.spec"}
+	require.Zero(t, w.SchemasDelete(Request{URL: &url.URL{RawQuery: "force=true"}}, "main.s").StatusCode)
+	assert.NotContains(t, w.FeatureSpecs, "main.s.spec")
+	assert.Contains(t, w.FeatureSpecs, "main.other.spec")
+}
+
+func TestPostgresProjectDeleteDropsItsSnapshotSchedulesAndPermissions(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
+	w.PostgresProjects["projects/p"] = postgres.Project{Name: "projects/p"}
+	w.PostgresSnapshotSchedules["projects/p/branches/production/snapshot-schedule"] = postgres.SnapshotSchedule{}
+	w.Permissions["/database-projects/p"] = iam.ObjectPermissions{}
+	require.Zero(t, w.PostgresProjectDelete("projects/p").StatusCode)
+	assert.Empty(t, w.PostgresSnapshotSchedules)
+	assert.NotContains(t, w.Permissions, "/database-projects/p")
 }
