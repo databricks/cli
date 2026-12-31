@@ -483,8 +483,8 @@ func defaultZeroOpsAgentRunAs(
 	return &zeroops.ExecutionIdentity{UserName: runAs.UserName, ServicePrincipalName: runAs.ServicePrincipalName}, true
 }
 
-// An agent's own run_as has exactly one identity; one written whole as a reference is checked where
-// the referenced value is defined. Without one, the agent needs the bundle's, which is not a group.
+// An agent's own run_as has exactly one identity; one written whole as a reference, such as
+// ${resources.zero_ops_agents.other.run_as}, is not checked here: its value is known at deploy. Without one, the agent needs the bundle's, which is not a group.
 func checkZeroOpsAgentRunAs(
 	agentRunAs *zeroops.ExecutionIdentity, // resources.zero_ops_agents.*.run_as
 	hasAgentRunAs bool,
