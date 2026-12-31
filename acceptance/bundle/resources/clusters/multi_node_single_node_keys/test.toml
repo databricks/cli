@@ -1,3 +1,5 @@
+Badness = '''config-remote-sync removes num_workers instead of writing num_workers: 0, the value the UI set, so the next deploy brings back 1 worker. The right output has "num_workers: replace" and "+      num_workers: 0" in the diff. https://github.com/databricks/cli/pull/9684 fixes it.'''
+
 # The standalone clusters resource boots a real cluster at deploy, which is slow; CloudSlow keeps
 # it out of the per-PR run, as in clusters/single_node.
 Cloud = true
