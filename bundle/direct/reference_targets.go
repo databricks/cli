@@ -75,7 +75,7 @@ func findReferenceTargetErrors(configRoot *config.Root, plan *deployplan.Plan) (
 				if err != nil {
 					continue
 				}
-				if configRoot.View().Written().Lookup(targetPath).IsValid() {
+				if configRoot.View().Lookup(targetPath).IsValid() {
 					continue
 				}
 				found = append(found, referenceTargetError{

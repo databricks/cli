@@ -249,7 +249,7 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 	// Snapshot the config Python receives, to record what Python wrote below.
 	var before config.Root
 	if b.Bitmap != nil {
-		if err := before.Assign(nil, b.Config.View().Written()); err != nil {
+		if err := before.Assign(nil, b.Config.View()); err != nil {
 			return diag.FromErr(err)
 		}
 	}

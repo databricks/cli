@@ -188,7 +188,7 @@ func setRunAsForAlerts(b *bundle.Bundle) {
 func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	var inheritsGroup bool
-	agents := b.Config.View().Written().Get("resources").Get("zero_ops_agents")
+	agents := b.Config.View().Get("resources").Get("zero_ops_agents")
 	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.ZeroOpsAgents)) {
 		agent := b.Config.Resources.ZeroOpsAgents[key]
 		if agent == nil {

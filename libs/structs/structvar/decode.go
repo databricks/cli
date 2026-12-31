@@ -76,7 +76,7 @@ func DecodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations Location
 		return nil, nil, err
 	}
 	// Report YAML errors anywhere in the document, also in values that are dropped.
-	if err := validate(src); err != nil {
+	if err := src.validateAll(); err != nil {
 		return nil, nil, err
 	}
 	src.mapLocations = mapLocations
@@ -137,44 +137,6 @@ func (sv *StructVar) assign(path *structpath.PathNode, src View, d decoder) (dia
 	})
 	sv.setLocations(path, n.locations())
 	return d.diags, nil
-}
-
-// validate reports the first YAML error in the document, in the order loading it would
-// find them, also in values that decoding drops.
-func validate(s source) error {
-	ys, ok := s.(*yamlSource)
-	if !ok {
-		return validateSource(s)
-	}
-	return ys.validateAll()
-}
-
-// validateSource validates a source that is not YAML.
-func validateSource(s source) error {
-	switch s.kind() {
-	case KindMap:
-		pairs, err := s.pairs()
-		if err != nil {
-			return err
-		}
-		for _, p := range pairs {
-			if err := validateSource(p.value); err != nil {
-				return err
-			}
-		}
-	case KindSequence:
-		elems, err := s.elems()
-		if err != nil {
-			return err
-		}
-		for _, e := range elems {
-			if err := validateSource(e); err != nil {
-				return err
-			}
-		}
-	default:
-	}
-	return nil
 }
 
 type decoder struct {

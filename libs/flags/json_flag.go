@@ -114,10 +114,10 @@ func (j *JsonFlag) Unmarshal(v any) diag.Diagnostics {
 		default:
 			expectedJsonType, expectedKind = "string", yaml.ScalarNode
 		}
-		// The input has the right shape, so the error is about a value inside it, such
-		// as a field the request type cannot hold ("unsupported type: uint8" for a
-		// json.RawMessage).
-		if node.Kind == expectedKind {
+		// An object or array of the right shape fails on a value inside it, such as a
+		// field the request type cannot hold ("unsupported type: uint8" for a
+		// json.RawMessage). A scalar that doesn't fit a scalar target is the wrong input.
+		if node.Kind == expectedKind && expectedKind != yaml.ScalarNode {
 			return diags.Extend(diag.FromErr(err))
 		}
 

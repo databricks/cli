@@ -55,7 +55,7 @@ func encodeTriggerValue(v structvar.View) (string, error) {
 	case structvar.KindMap, structvar.KindSequence:
 		out, err := json.Marshal(v.AsAny())
 		return string(out), err
-	case structvar.KindString, structvar.KindTime:
+	case structvar.KindString:
 		s, _ := v.AsString()
 		return s, nil
 	case structvar.KindBool:

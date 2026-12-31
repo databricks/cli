@@ -1,0 +1,10 @@
+
+=== An include pattern that matches nothing leaves no include value or location
+
+>>> [CLI] bundle validate -o json --include-locations | jq "{include, locations: .__locations.locations | keys}"
+{
+  "include": null,
+  "locations": [
+    "bundle"
+  ]
+}

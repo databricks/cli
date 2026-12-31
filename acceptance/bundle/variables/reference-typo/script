@@ -18,3 +18,6 @@ trace withdir double-nested-typo-multiple musterr $CLI bundle validate
 
 title "Volume schema and catalog references missing resources"
 trace withdir volume-missing-resources musterr $CLI bundle validate
+
+title '${var} and ${var[0]} name no variable: no suggestion'
+trace withdir var-without-name musterr $CLI bundle validate

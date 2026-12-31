@@ -1,0 +1,14 @@
+bundle:
+  name: var-without-name
+
+variables:
+  a:
+    default: 1
+  l:
+    default: x
+
+resources:
+  jobs:
+    j:
+      name: "${var}"
+      description: "${var[0]}"

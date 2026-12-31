@@ -390,6 +390,11 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []*st
 		path := sp
 		// Rewrite the shorthand path ${var.foo} into ${variables.foo.value}.
 		if path.HasPrefix(varPath) {
+			// ${var} or ${var[0]} names no variable: without this, the lookup of variables..value
+			// would suggest other variables as if they were close to it.
+			if nodes := path.AsSlice(); len(nodes) < 2 || !isStringKey(nodes[1]) {
+				return structvar.View{}, &structvar.ReferenceError{Reference: sp.String()}
+			}
 			path = structpath.Join(structpath.NewPath(nil, "variables", path.KeyAt(1), "value"), path.SkipPrefix(2).AsSlice()...)
 		}
 
@@ -432,7 +437,8 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []*st
 	// field (e.g. a variable reference resolved to an integer).
 	// A value that cannot be converted is dropped, which moves the elements after it in
 	// a sequence: apply the updates from the last element to the first.
-	slices.SortStableFunc(updates, func(a, b resolvedValue) int { return -comparePaths(a.path, b.path) })
+	// The paths are unique, so the sort need not be stable.
+	slices.SortFunc(updates, func(a, b resolvedValue) int { return -compareNodes(a.nodes, b.nodes) })
 	var updateDiags []diag.Diagnostics
 	b.Config.Update(func(sv *structvar.StructVar) {
 		for _, u := range updates {
@@ -457,9 +463,9 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []*st
 	return hasUpdates, diags
 }
 
-// comparePaths orders paths by their components; indices are compared as numbers.
-func comparePaths(a, b *structpath.PathNode) int {
-	as, bs := a.AsSlice(), b.AsSlice()
+// compareNodes orders two paths, given as their nodes, by their components; indices
+// are compared as numbers.
+func compareNodes(as, bs []*structpath.PathNode) int {
 	for i := 0; i < len(as) && i < len(bs); i++ {
 		ai, aok := as[i].Index()
 		bi, bok := bs[i].Index()
@@ -480,6 +486,8 @@ func comparePaths(a, b *structpath.PathNode) int {
 type resolvedValue struct {
 	path  *structpath.PathNode
 	value structvar.View
+	// nodes are path.AsSlice(), kept for sorting.
+	nodes []*structpath.PathNode
 }
 
 // resolveReferenceStrings resolves the reference strings of one base together and
@@ -497,7 +505,7 @@ func resolveReferenceStrings(out []resolvedValue, refs []referenceString, lookup
 		return out, err
 	}
 	for _, key := range slices.Sorted(maps.Keys(resolved)) {
-		out = append(out, resolvedValue{path: paths[key], value: resolved[key]})
+		out = append(out, resolvedValue{path: paths[key], value: resolved[key], nodes: paths[key].AsSlice()})
 	}
 	return out, nil
 }
@@ -585,4 +593,9 @@ func isVolumePathReferencePath(path *structpath.PathNode) bool {
 	return path.KeyAt(0) == "resources" &&
 		path.KeyAt(1) == "volumes" &&
 		path.KeyAt(3) == "volume_path"
+}
+
+func isStringKey(n *structpath.PathNode) bool {
+	_, ok := n.StringKey()
+	return ok
 }

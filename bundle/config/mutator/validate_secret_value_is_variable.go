@@ -81,7 +81,6 @@ func (v *validateSecretValueIsVariable) checkVariableDefault(b *bundle.Bundle, s
 		return nil
 	}
 
-	// The default path in the dynamic config for the variable's default field.
 	defaultPath := structpath.NewPath(nil, "variables", varName, "default")
 	locations := append(b.Config.GetLocationsOfExact(defaultPath), valueLocs...)
 

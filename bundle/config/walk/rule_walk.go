@@ -9,24 +9,6 @@ import (
 	"github.com/databricks/cli/libs/structs/structinfo"
 )
 
-// Possible optimizations, in the order to try them. The enum walk is 1.5x slower than
-// the generated walker it replaced (0.62 ms vs 0.42 ms for 1000 jobs, about 4 ns vs 2.6 ns
-// per visited field); the profile shows the time in field() itself, not in allocation.
-//   - Split each walk list by kind (nil-able pointers, enum strings, containers) and loop
-//     over each list separately: the shared switch on op.Kind is data-dependent and hard
-//     to predict, while the generated code has one specialised branch per field.
-//   - Unroll the recursion: copy the walk entries of a struct held by value into the
-//     parent's list with the offset added, and guard the entries of a pointer struct with
-//     one nil check, so a call and a loop setup per nested struct go away. Recursive types
-//     (jobs.Task -> ForEachTask -> Task) keep real recursion at the recursive edge.
-//   - The strings walk (strings_engine.go) is 1.3x slower than the generated one it replaced
-//     (2.9 ms vs 2.2 ms for 1000 jobs, 24k allocs vs 76k): the time is spread over the
-//     prologue of field(), the "${" search and the IsRef lookups, with no single hot spot.
-//     Splitting the cold paths (EmptyFields, interface and map values) out of field() to
-//     shrink its frame is the first thing to try.
-//   - Keep the node arena on the Go stack by passing nodes by value to callbacks that
-//     do not retain them (avoids write barriers on the heap arena).
-//
 // ruleWalk walks the configuration structs by the cached [structinfo.Type] of each struct:
 // a field is reached by adding an offset to the address of its struct, and only the
 // fields that lead to something the rule looks at are visited.

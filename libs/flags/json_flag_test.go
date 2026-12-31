@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -418,4 +419,17 @@ func TestRejectWrappedJSONIncludesExample(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Example:")
 	assert.Contains(t, err.Error(), `--json '{"spec":{}}'`)
+}
+
+func TestJsonFlagScalarOfTheWrongKind(t *testing.T) {
+	var body JsonFlag
+	require.NoError(t, body.Set(`null`))
+
+	var request string
+	diags := body.Unmarshal(&request)
+	require.True(t, diags.HasError())
+	errs := slices.DeleteFunc(diags, func(d diag.Diagnostic) bool { return d.Severity != diag.Error })
+	require.Len(t, errs, 1)
+	assert.Equal(t, "Invalid command input", errs[0].Summary)
+	assert.Equal(t, "expected JSON string, received nil", errs[0].Detail)
 }

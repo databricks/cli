@@ -70,7 +70,7 @@ func ValidateYAMLNode(file string, node *yaml.Node) error {
 	if err != nil {
 		return err
 	}
-	return validate(src)
+	return src.validateAll()
 }
 
 // aliasChain is an immutable list of alias nodes.
@@ -416,7 +416,6 @@ func (s *yamlSource) validateMapping() error {
 	return nil
 }
 
-// setPair sets the pair in pairs: an existing key keeps its position and key location.
 // pairSet is a list of pairs with unique keys, in the order the keys were first set.
 type pairSet struct {
 	pairs []sourcePair

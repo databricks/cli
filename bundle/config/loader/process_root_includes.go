@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type processRootIncludes struct{}
@@ -134,9 +135,11 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	// Swap out the original includes list with the expanded globs.
 	// Include is omitempty in the typed configuration, so an empty list must stay
 	// absent rather than be written as [].
-	b.Config.Include = nil
 	if len(files) > 0 {
 		b.Config.Include = files
+	} else if err := b.Config.Delete(structpath.NewPath(nil, "include")); err != nil {
+		// Also drops the location of the patterns, so that --include-locations has none.
+		return diag.FromErr(err)
 	}
 
 	// Track number of bundle YAML (or JSON) files in the configuration. The +1 is there
