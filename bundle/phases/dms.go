@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -297,8 +296,9 @@ func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metada
 	return deploymentID, nil
 }
 
-// maxGitBundleRootPathChars is the longest git_info.bundle_root_path the service accepts.
-const maxGitBundleRootPathChars = 1024
+// maxGitBundleRootPathBytes bounds git_info.bundle_root_path. The service accepts 1,024 characters,
+// but a version is stored with room for only about as many bytes.
+const maxGitBundleRootPathBytes = 1024
 
 // versionGitInfo is the Git provenance a version records, or nil when the bundle has none.
 func versionGitInfo(b *bundle.Bundle) *bundledeployments.GitInfo {
@@ -312,8 +312,8 @@ func versionGitInfo(b *bundle.Bundle) *bundledeployments.GitInfo {
 		OriginUrl: git.OriginURL,
 	}
 	// Outside a Git repository BundleRootPath is relative to the sync root, not to a repository.
-	// A path over the service's length limit is left out rather than failing the request.
-	if b.InGitRepo != nil && *b.InGitRepo && utf8.RuneCountInString(git.BundleRootPath) <= maxGitBundleRootPathChars {
+	// A longer path is left out rather than failing the request.
+	if b.InGitRepo != nil && *b.InGitRepo && len(git.BundleRootPath) <= maxGitBundleRootPathBytes {
 		gitInfo.BundleRootPath = git.BundleRootPath
 	}
 	return gitInfo

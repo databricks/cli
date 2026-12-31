@@ -127,14 +127,21 @@ func TestVersionGitInfo(t *testing.T) {
 			want: &bundledeployments.GitInfo{Branch: "main"},
 		},
 		{
-			name:      "path at the limit",
-			git:       config.Git{Branch: "main", BundleRootPath: strings.Repeat("é", maxGitBundleRootPathChars)},
+			// The path alone does not make a git_info.
+			name:      "path alone in a repository",
+			git:       config.Git{BundleRootPath: "."},
 			inGitRepo: &inRepo,
-			want:      &bundledeployments.GitInfo{Branch: "main", BundleRootPath: strings.Repeat("é", maxGitBundleRootPathChars)},
 		},
 		{
+			name:      "path at the limit",
+			git:       config.Git{Branch: "main", BundleRootPath: strings.Repeat("a", maxGitBundleRootPathBytes)},
+			inGitRepo: &inRepo,
+			want:      &bundledeployments.GitInfo{Branch: "main", BundleRootPath: strings.Repeat("a", maxGitBundleRootPathBytes)},
+		},
+		{
+			// Fewer characters than the limit, but more bytes.
 			name:      "path over the limit",
-			git:       config.Git{Branch: "main", BundleRootPath: strings.Repeat("a", maxGitBundleRootPathChars+1)},
+			git:       config.Git{Branch: "main", BundleRootPath: strings.Repeat("é", maxGitBundleRootPathBytes/2+1)},
 			inGitRepo: &inRepo,
 			want:      &bundledeployments.GitInfo{Branch: "main"},
 		},
