@@ -1,7 +1,6 @@
 package structvar
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -113,10 +112,10 @@ func (sv *StructVar) ResolveRef(reference string, value any, jsonFields ...strin
 			// a "${...}" it holds must not be read as a reference left to resolve.
 			var newValue string
 			if slices.Contains(jsonFields, pathKey) {
-				var scan jsonStringScanner
+				var scan JSONStringScanner
 				newValue = dynvar.ReplaceRefFunc(refValue, reference, func(before string) string {
-					if scan.insideString(before) {
-						return dynvar.Escape(jsonEscape(valueStr))
+					if scan.InsideString(before) {
+						return dynvar.Escape(JSONEscape(valueStr))
 					}
 					return dynvar.Escape(valueStr)
 				})
@@ -146,41 +145,6 @@ func (sv *StructVar) ResolveRef(reference string, value any, jsonFields ...strin
 	}
 
 	return nil
-}
-
-// jsonStringScanner tells whether JSON text ends inside a string literal. It is
-// given growing prefixes of the same text and scans each byte once.
-type jsonStringScanner struct {
-	scanned  int
-	inString bool
-	// skipNext is set after a backslash in a string: the next byte is escaped.
-	skipNext bool
-}
-
-func (j *jsonStringScanner) insideString(prefix string) bool {
-	for ; j.scanned < len(prefix); j.scanned++ {
-		switch {
-		case j.skipNext:
-			j.skipNext = false
-		case prefix[j.scanned] == '\\' && j.inString:
-			j.skipNext = true
-		case prefix[j.scanned] == '"':
-			j.inString = !j.inString
-		}
-	}
-	return j.inString
-}
-
-// jsonEscape returns s escaped as the contents of a JSON string. HTML characters
-// are kept as they are: escaping them changes no value but would change the text
-// of documents that are valid today, and with it their hash in state.
-func jsonEscape(s string) string {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(s)
-	b := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
-	return string(b[1 : len(b)-1])
 }
 
 // Cache is a thread-safe cache for StructVar instances keyed by resource key.

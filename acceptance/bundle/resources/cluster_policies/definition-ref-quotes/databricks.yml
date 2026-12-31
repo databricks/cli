@@ -22,3 +22,10 @@ resources:
         custom_tags.from_resource:
           type: fixed
           value: ${resources.schemas.gold.comment}
+    from_family:
+      name: from_family
+      policy_family_id: personal-vm
+      policy_family_definition_overrides:
+        custom_tags.from_resource:
+          type: fixed
+          value: ${resources.schemas.gold.comment}

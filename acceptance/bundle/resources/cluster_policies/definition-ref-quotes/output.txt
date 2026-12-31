@@ -8,3 +8,11 @@
 
 >>> jq -c '[.[].value]' LOG.definition.json
 ["the \"gold\" layer","the \"gold\" layer"]
+
+=== So is a policy family override
+
+>>> [CLI] bundle plan -o json | jq -r '.plan["resources.cluster_policies.from_family"].new_state.value.policy_family_definition_overrides' > LOG.overrides.json
+{"custom_tags.from_resource":{"type":"fixed","value":"the \"gold\" layer"}}
+
+>>> jq -c '[.[].value]' LOG.overrides.json
+["the \"gold\" layer"]

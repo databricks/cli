@@ -13,11 +13,13 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/variable"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 /*
@@ -280,7 +282,7 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 		// If the pattern is nil, we resolve references in the entire configuration.
 		root, err := dyn.MapByPattern(root, m.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 			// Resolve variable references in all values.
-			return dynvar.ResolveWithNilHook(v, func(path dyn.Path) (dyn.Value, error) {
+			return dynvar.ResolveWithEscape(v, func(path dyn.Path) (dyn.Value, error) {
 				// Rewrite the shorthand path ${var.foo} into ${variables.foo.value}.
 				if path.HasPrefix(varPath) {
 					newPath := dyn.NewPath(
@@ -315,7 +317,9 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 				}
 
 				return dyn.InvalidValue, dynvar.ErrSkipResolution
-			}, func() { m.embeddedReferenceToNull = true })
+			}, func() { m.embeddedReferenceToNull = true }, func(at dyn.Path, ref, before, value string) string {
+				return escapeInJSONField(append(slices.Clone(p), at...), ref, before, value)
+			})
 		})
 		if err != nil {
 			return dyn.InvalidValue, err
@@ -339,6 +343,23 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 	}
 
 	return hasUpdates, diags
+}
+
+// escapeInJSONField escapes a ${resources...} value written inside a JSON string of a
+// json_fields field, as the direct engine does for the references it resolves. Inline
+// documents are already marshaled to JSON strings when volume_path references resolve.
+func escapeInJSONField(at dyn.Path, ref, before, value string) string {
+	if len(at) != 4 || at[0].Key() != "resources" || !strings.HasPrefix(ref, "resources.") {
+		return value
+	}
+	if !slices.Contains(dresources.GetResourceConfig(at[1].Key()).JSONFields, at[3].Key()) {
+		return value
+	}
+	var scan structvar.JSONStringScanner
+	if !scan.InsideString(before) {
+		return value
+	}
+	return structvar.JSONEscape(value)
 }
 
 // resolveErrorDiags renders "did you mean" suggestions as a diagnostic Detail so

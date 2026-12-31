@@ -13,13 +13,14 @@ create dashboards.d
 create dashboards.raw
 create schemas.gold
 create schemas.silver
+create volumes.v
 
-Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
+Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged
 
 === The dashboard that deploy sends: every value is escaped
 
 >>> [CLI] bundle plan -o json | jq -r '.plan["resources.dashboards.d"].new_state.value.serialized_dashboard' > LOG.dashboard.json
-{"pages":[{"displayName":"the \"gold\" layer","name":"from_variable"},{"displayName":"the \"gold\" layer","name":"from_resource"},{"displayName":"C:\\silver\nlayer","name":"backslash_and_newline"}]}
+{"pages":[{"displayName":"the \"gold\" layer","name":"from_variable"},{"displayName":"the \"gold\" layer","name":"from_resource"},{"displayName":"C:\\silver\nlayer","name":"backslash_and_newline"},{"displayName":"/Volumes/main/gold/my\"vol","name":"volume_path"}]}
 
 === It is valid JSON
 
@@ -27,6 +28,7 @@ Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 "the \"gold\" layer"
 "the \"gold\" layer"
 "C:\\silver\nlayer"
+"/Volumes/main/gold/my\"vol"
 
 === A hand-written JSON string is escaped too
 

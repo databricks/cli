@@ -44,6 +44,16 @@ func ResolveWithNilHook(in dyn.Value, fn Lookup, onNilInterpolated func()) (out 
 	return resolver{in: in, fn: fn, onNilInterpolated: onNilInterpolated}.run()
 }
 
+// Escaper returns value as it is written into the string at path at of the input:
+// before is that string's text ahead of the reference ref (without "${}").
+type Escaper func(at dyn.Path, ref, before, value string) string
+
+// ResolveWithEscape is [ResolveWithNilHook], and also passes each value written
+// into a longer string of the input through escape.
+func ResolveWithEscape(in dyn.Value, fn Lookup, onNilInterpolated func(), escape Escaper) (out dyn.Value, err error) {
+	return resolver{in: in, fn: fn, onNilInterpolated: onNilInterpolated, escape: escape}.run()
+}
+
 // ReferenceError is returned for an unresolved variable reference. Suggestions
 // are carried as data so callers (which can import libs/diag) format them.
 type ReferenceError struct {
@@ -71,6 +81,10 @@ type resolver struct { //nolint:recvcheck // value receiver for run(), pointer f
 	lookups map[string]lookupResult
 
 	onNilInterpolated func()
+
+	// escape and paths (the input path of each key of refs) serve ResolveWithEscape.
+	escape Escaper
+	paths  map[string]dyn.Path
 }
 
 func (r resolver) run() (out dyn.Value, err error) {
@@ -94,6 +108,7 @@ func (r resolver) run() (out dyn.Value, err error) {
 
 func (r *resolver) collectVariableReferences() (err error) {
 	r.refs = make(map[string]Ref)
+	r.paths = make(map[string]dyn.Path)
 
 	// First walk the input to gather all values with a variable reference.
 	_, err = dyn.Walk(r.in, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
@@ -104,6 +119,7 @@ func (r *resolver) collectVariableReferences() (err error) {
 		}
 
 		r.refs[p.String()] = ref
+		r.paths[p.String()] = slices.Clone(p)
 		return v, nil
 	})
 
@@ -207,6 +223,11 @@ func (r *resolver) resolveRef(ref Ref, seen []string) (dyn.Value, error) {
 		}
 
 		start, end := ref.Spans[j][0], ref.Spans[j][1]
+		// Only a value written into a string of the input itself is escaped; one written
+		// into the value of another reference (seen is longer) is escaped with that value.
+		if r.escape != nil && len(seen) == 1 {
+			s = r.escape(r.paths[seen[0]], deps[j], ref.Str[:start], s)
+		}
 		sb.WriteString(ref.Str[consumed:start])
 		sb.WriteString(s)
 		consumed = end
