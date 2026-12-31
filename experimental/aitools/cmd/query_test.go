@@ -195,6 +195,16 @@ func TestCleanSQL(t *testing.T) {
 			in:   "SELECT ${x} AS v\n  -- it's\nFROM t",
 			out:  "SELECT ${x} AS v\nFROM t",
 		},
+		{
+			name: "backslash outside comment does not continue",
+			in:   "SELECT 1 \\\n  -- c\nFROM t",
+			out:  "SELECT 1 \\\nFROM t",
+		},
+		{
+			name: "backslash in literal does not continue",
+			in:   "SELECT 'a\\\n  -- b' AS v\n  -- c\nFROM t",
+			out:  "SELECT 'a\\\n  -- b' AS v\nFROM t",
+		},
 	}
 
 	for _, tc := range tests {
