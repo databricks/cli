@@ -31,9 +31,10 @@ type the path (e.g. `.nextchanges/cli/quickstart.md`), write the entry, commit.
   `([#5464](https://github.com/databricks/cli/pull/5464))` (your PR number). For
   an entry spanning several PRs, list them comma-separated:
   `([#5464](…), [#5500](…))`, as long as the introducing PR is included.
-- A PR that only moves an entry to a new path — another section, or another file
-  name — doesn't have to add its own link: an entry moved with its content
-  unchanged still belongs to the PR that introduced it. Changing the text in the
+- A PR that only moves or copies an entry to a new path — another section, or
+  another file name — doesn't have to add its own link: an entry whose content is
+  unchanged still belongs to the PR that introduced it. A copy keeps the original
+  too, so the same bullet then appears in both sections. Changing the text in the
   same PR makes it a new entry, which needs that PR's link.
 - Every `#5464` reference — inline or trailing — must be a full markdown link.
   A bare or paren-wrapped `#5464` is rejected: GitHub would render it as an

@@ -206,13 +206,12 @@ def infer_expected_pr(path, fallback_pr, base_ref, root):
     content, so moving an entry does not re-attribute it; a branch's own commits are
     never followed, since the squash-merge replaces them. A fragment not yet on
     main (added on the current branch, or uncommitted) has no such commit, so
-    ``fallback_pr`` — the current PR — is used, unless the fragment already exists
-    on the PR's base branch: a gh-stacked PR carries the fragments of the PRs it is
-    stacked on, and a PR that only moves or copies a fragment carries it unchanged, which
-    keep their own link, so ``None`` is returned for those and no specific PR is
-    imposed (see ``fragment_on_base``). Requires full git history (the workflow
-    checks out with ``fetch-depth: 0``); best-effort, so any git failure falls back
-    rather than erroring."""
+    ``fallback_pr`` — the current PR — is used, unless the fragment is already on
+    the PR's base branch, at the same path (inherited by a gh-stacked PR) or with the
+    same content (moved or copied by this PR): it keeps the link it already has, so
+    ``None`` is returned and no specific PR is imposed (see ``fragment_on_base``).
+    Requires full git history (the workflow checks out with ``fetch-depth: 0``);
+    best-effort, so any git failure falls back rather than erroring."""
     pr = squash_pr(subject_that_added(path, root))
     if pr:
         # -M100% follows only byte-identical renames: --follow also considers copies,
