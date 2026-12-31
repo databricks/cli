@@ -316,8 +316,8 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 // deleteUCServicesUnder deletes the feature specs, model, MCP and model provider services and
 // vector search indexes whose full name starts with prefix, for a force delete of their schema or
 // catalog, and the services' grants. deleteGrantsUnder drops the others' grants: a feature spec is
-// a function and an index a table. The services aren't in childSecurableTypes, because a rename
-// of their schema or catalog doesn't move them. The caller must hold the lock.
+// a function and an index a table. Of the services, only MCP services are in childSecurableTypes,
+// because only they move with a rename of their schema here. The caller must hold the lock.
 func (s *FakeWorkspace) deleteUCServicesUnder(prefix string) {
 	under := func(name string) bool { return strings.HasPrefix(strings.ToLower(name), strings.ToLower(prefix)) }
 	for key := range s.Grants {
