@@ -602,8 +602,8 @@ func (r *ResourceApp) DoDelete(ctx context.Context, id string, _ *AppState) erro
 }
 
 // computeUpdatingErrorMessages are the 400 BAD_REQUEST messages the Apps API returns for an
-// update or delete while the compute is UPDATING, or a deployment while it is STARTING, as seen
-// in cloud test runs:
+// update, delete or deployment while the compute is UPDATING or STARTING, as seen in cloud test
+// runs:
 //   - "Cannot update app X as its compute is in UPDATING state. App compute needs to be ACTIVE or STOPPED to update."
 //     (or in STARTING state)
 //   - "Cannot delete app X as it is not terminal with state UPDATING, and was updated less than 20 minutes ago. ..."
@@ -642,11 +642,11 @@ var errAppGoneWhileSettling = errors.New("app is gone")
 const computeSettleTimeout = 20 * time.Minute
 
 // retryWhileComputeSettles calls fn and, if the Apps API rejected it because the compute is
-// UPDATING, or STARTING for a deployment (see computeUpdatingErrorMessages), waits for the compute
-// to settle and calls fn again (see retry.With for the attempt limit and the pause between
-// attempts). The compute can enter UPDATING on its own shortly after a create or update returned,
-// and is still STARTING after a deploy whose wait for a new app failed. It returns the app as last read while waiting, or nil if
-// it did not wait, so a caller can refresh what it knew about the compute state.
+// UPDATING or STARTING (see computeUpdatingErrorMessages), waits for the compute to settle and
+// calls fn again (see retry.With for the attempt limit and the pause between attempts). The
+// compute can enter UPDATING on its own shortly after a create or update returned, and is still
+// STARTING after a deploy whose wait for a new app failed. It returns the app as last read while
+// waiting, or nil if it did not wait, so a caller can refresh what it knew about the compute state.
 //
 // If the wait itself fails, the error stays the API's 400 for callers that classify it (for
 // example retry.IsTransient in apply.go), with the wait failure only in the text. If the app
