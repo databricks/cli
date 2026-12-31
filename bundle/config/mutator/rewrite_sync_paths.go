@@ -63,6 +63,30 @@ func keepAnchor(raw, rewritten string) string {
 	return rewritten
 }
 
+// makePatternRelativeTo returns a dyn.MapFunc that rewrites an include or exclude
+// pattern like makeRelativeTo does and converts it to use Unix-style slashes.
+func (m *rewriteSyncPaths) makePatternRelativeTo(root string) dyn.MapFunc {
+	makeRelativeFn := m.makeRelativeTo(root)
+	return func(p dyn.Path, val dyn.Value) (dyn.Value, error) {
+		// A leading "!" negates the pattern, so it must stay in front. Joining and
+		// anchoring the rest treats "!./a.txt" like "./a.txt".
+		raw, negated := strings.CutPrefix(val.MustString(), "!")
+		relPath, err := makeRelativeFn(p, dyn.NewValue(raw, val.Locations()))
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+		str, ok := relPath.AsString()
+		if !ok {
+			return dyn.InvalidValue, fmt.Errorf("expected string value but got %s", relPath.Kind())
+		}
+		pattern := keepAnchor(raw, filepath.ToSlash(str))
+		if negated {
+			pattern = "!" + pattern
+		}
+		return dyn.NewValue(pattern, relPath.Locations()), nil
+	}
+}
+
 func (m *rewriteSyncPaths) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 		return dyn.Map(v, "sync", func(_ dyn.Path, v dyn.Value) (nv dyn.Value, err error) {
@@ -71,51 +95,17 @@ func (m *rewriteSyncPaths) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 				return dyn.InvalidValue, err
 			}
 
-			makeRelativeFn := m.makeRelativeTo(b.BundleRootPath)
+			makePatternRelativeFn := m.makePatternRelativeTo(b.BundleRootPath)
 
 			// Makes include and exclude paths relative to the bundle root first.
 			// Then converts them to use Unix-style slashes.
 			// This is required for the ignore.GitIgnore we use in libs/fileset to work correctly.
-			v, err = dyn.Map(v, "include", dyn.Foreach(func(p dyn.Path, val dyn.Value) (dyn.Value, error) {
-				// A leading "!" negates the pattern, so it must stay in front. Joining and
-				// anchoring the rest treats "!./a.txt" like "./a.txt".
-				raw, negated := strings.CutPrefix(val.MustString(), "!")
-				relPath, err := makeRelativeFn(p, dyn.NewValue(raw, val.Locations()))
-				if err != nil {
-					return dyn.InvalidValue, err
-				}
-				str, ok := relPath.AsString()
-				if !ok {
-					return dyn.InvalidValue, fmt.Errorf("expected string value but got %s", relPath.Kind())
-				}
-				pattern := keepAnchor(raw, filepath.ToSlash(str))
-				if negated {
-					pattern = "!" + pattern
-				}
-				return dyn.NewValue(pattern, relPath.Locations()), nil
-			}))
+			v, err = dyn.Map(v, "include", dyn.Foreach(makePatternRelativeFn))
 			if err != nil {
 				return dyn.InvalidValue, err
 			}
 
-			v, err = dyn.Map(v, "exclude", dyn.Foreach(func(p dyn.Path, val dyn.Value) (dyn.Value, error) {
-				// A leading "!" negates the pattern, so it must stay in front. Joining and
-				// anchoring the rest treats "!./a.txt" like "./a.txt".
-				raw, negated := strings.CutPrefix(val.MustString(), "!")
-				relPath, err := makeRelativeFn(p, dyn.NewValue(raw, val.Locations()))
-				if err != nil {
-					return dyn.InvalidValue, err
-				}
-				str, ok := relPath.AsString()
-				if !ok {
-					return dyn.InvalidValue, fmt.Errorf("expected string value but got %s", relPath.Kind())
-				}
-				pattern := keepAnchor(raw, filepath.ToSlash(str))
-				if negated {
-					pattern = "!" + pattern
-				}
-				return dyn.NewValue(pattern, relPath.Locations()), nil
-			}))
+			v, err = dyn.Map(v, "exclude", dyn.Foreach(makePatternRelativeFn))
 			if err != nil {
 				return dyn.InvalidValue, err
 			}
