@@ -183,7 +183,7 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *ser
 
 // waitForEndpointReady waits for the serving endpoint to be ready (not updating)
 func (r *ResourceModelServingEndpoint) waitForEndpointReady(ctx context.Context, name string) (*ModelServingEndpointRemote, error) {
-	details, err := r.client.ServingEndpoints.WaitGetServingEndpointNotUpdating(ctx, name, 35*time.Minute, nil)
+	details, err := waitServingEndpointNotUpdating(ctx, r.client.ServingEndpoints, name, 35*time.Minute)
 	if err != nil {
 		return nil, err
 	}
