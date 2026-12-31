@@ -1,0 +1,14 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "Moving the volume to another schema recreates it. A table holds the name there: the create is rejected, and the volume read finds nothing. The deleted volume never held that name"
+trace update_file.py databricks.yml "schema_name: default" "schema_name: other"
+fault.py "POST /api/2.1/unity-catalog/volumes" 409 0 10 TABLE_ALREADY_EXISTS
+trace musterr $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
