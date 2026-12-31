@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"go.yaml.in/yaml/v4"
@@ -111,16 +112,26 @@ func matchesAllowedValue(remote any, values []json.RawMessage) bool {
 // Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
 // path within that object, relative to it, whose value gates the rule. BackendDefaults holds
 // the values the backend adds to the object only while WhenSet is set, with fields relative
-// to the object; only a policy_id gate reads them.
+// to the object; only a policy_id gate reads them. With BackendDefaultsWhenSet, they apply
+// only while that path is also set in the remote object, such as the single-node settings,
+// which the backend adds only to a cluster spec that reads back with is_single_node.
 type RemoteAdditionRule struct {
-	Field           *structpath.PatternNode `yaml:"field"`
-	WhenSet         *structpath.PathNode    `yaml:"when_set"`
-	BackendDefaults []BackendDefaultRule    `yaml:"backend_defaults,omitempty"`
+	Field                  *structpath.PatternNode `yaml:"field"`
+	WhenSet                *structpath.PathNode    `yaml:"when_set"`
+	BackendDefaults        []BackendDefaultRule    `yaml:"backend_defaults,omitempty"`
+	BackendDefaultsWhenSet *structpath.PathNode    `yaml:"backend_defaults_when_set,omitempty"`
 }
 
 // IsBackendDefault reports whether remote, the remote value at relPath within the object, is
-// one of the rule's BackendDefaults.
-func (r RemoteAdditionRule) IsBackendDefault(relPath *structpath.PathNode, remote any) bool {
+// one of the rule's BackendDefaults. remoteObject is the object as the remote reads back, for
+// BackendDefaultsWhenSet; nil when unknown, which makes no value a backend default under it.
+func (r RemoteAdditionRule) IsBackendDefault(relPath *structpath.PathNode, remote, remoteObject any) bool {
+	if r.BackendDefaultsWhenSet != nil {
+		set, err := structaccess.Get(remoteObject, r.BackendDefaultsWhenSet)
+		if err != nil || set == nil || reflect.ValueOf(set).IsZero() {
+			return false
+		}
+	}
 	return isBackendDefault(r.BackendDefaults, relPath, remote)
 }
 

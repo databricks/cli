@@ -596,19 +596,27 @@ func pluginRemovalStep(ctx context.Context, a *agents.Agent, scope string) strin
 	return step
 }
 
-// cliMissingReason is why an agent whose CLI is not on PATH does not get the
-// plugin.
+// cliMissingReason is why an agent whose CLI is not on PATH, or cannot run
+// its plugin command, does not get the plugin.
 func cliMissingReason(it agentPlanItem) string {
+	if it.cliDetail != "" {
+		return fmt.Sprintf("'%s plugin' is not available (%s)", it.agent.Binary, it.cliDetail)
+	}
 	return fmt.Sprintf("'%s' is not on PATH", it.agent.Binary)
 }
 
-// switchToPluginStep is how an agent whose CLI is missing gets the plugin later.
+// switchToPluginStep is how an agent whose CLI is missing, or cannot run its
+// plugin command, gets the plugin later.
 func switchToPluginStep(inv installInvocation, it agentPlanItem) string {
+	if it.cliDetail != "" {
+		return fmt.Sprintf("install or update the %s CLI so '%s plugin' works and run %s", it.agent.DisplayName, it.agent.Binary, agentRerun(inv, it))
+	}
 	return fmt.Sprintf("install the %s CLI so '%s' is on PATH and run %s", it.agent.DisplayName, it.agent.Binary, agentRerun(inv, it))
 }
 
 // skillsFallbackText is the notice printed when an agent gets skill files
-// instead of the plugin because its CLI is missing.
+// instead of the plugin because its CLI is missing or cannot run its plugin
+// command.
 func skillsFallbackText(inv installInvocation, it agentPlanItem) string {
 	return fmt.Sprintf("Skipped the plugin for %s: %s. Installing skill files instead; to switch to the plugin, %s.",
 		it.agent.DisplayName, cliMissingReason(it), switchToPluginStep(inv, it))
@@ -623,8 +631,9 @@ func projectPluginWarning(scope string, it agentPlanItem) string {
 	return it.agent.DisplayName + " has the databricks plugin for this project, so this project will see both the plugin and the global skill files."
 }
 
-// pluginKeptText is the notice for an agent whose CLI is missing but which
-// already has the plugin, so no skill files are added next to it.
+// pluginKeptText is the notice for an agent whose CLI is missing, or cannot
+// run its plugin command, but which already has the plugin, so no skill files
+// are added next to it.
 func pluginKeptText(inv installInvocation, it agentPlanItem) string {
 	return fmt.Sprintf("%s already has the databricks plugin; it was not refreshed because %s. To refresh it, %s.",
 		it.agent.DisplayName, cliMissingReason(it), switchToPluginStep(inv, it))

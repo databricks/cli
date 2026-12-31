@@ -1,7 +1,8 @@
 trace uv run $UV_ARGS -q $CLI bundle deploy
-# Without a sync snapshot (sync: {paths: []}), read_id.py runs bundle validate, which loads databricks-bundles.
-yaml_id="$(uv run $UV_ARGS -q read_id.py yaml_job)"
-py_id="$(uv run $UV_ARGS -q read_id.py py_job)"
+# With DMS on and no sync snapshot (sync: {paths: []}), read_id.py runs bundle validate, which loads
+# databricks-bundles: read both IDs in one run.
+ids="$(uv run $UV_ARGS -q read_id.py yaml_job py_job)"
+{ read -r yaml_id; read -r py_id; } <<< "$ids"
 
 title "Edit both jobs remotely"
 edit_resource.py jobs $yaml_id <<PYEOF

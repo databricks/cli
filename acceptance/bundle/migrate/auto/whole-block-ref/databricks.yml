@@ -1,0 +1,23 @@
+bundle:
+  name: migrate-whole-block-ref
+
+resources:
+  jobs:
+    src:
+      name: "Source"
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: UTC
+      tasks:
+        - task_key: a
+          notebook_task:
+            notebook_path: /Workspace/Shared/x
+    dst:
+      name: "Destination"
+      # The script moves the whole-block reference from schedule to tasks, so each plan has one.
+      schedule: ${resources.jobs.src.schedule}
+      #ADD_TASKS_REF#tasks: ${resources.jobs.src.tasks}
+      tasks: # REMOVE_TASKS
+        - task_key: a # REMOVE_TASKS
+          notebook_task: # REMOVE_TASKS
+            notebook_path: /Workspace/Shared/x # REMOVE_TASKS

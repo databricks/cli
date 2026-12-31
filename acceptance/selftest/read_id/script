@@ -1,0 +1,6 @@
+mkdir -p .databricks/bundle/default
+cp state.json .databricks/bundle/default/resources.json
+
+# A missing name prints no line, so the call fails rather than move the next ID up into its line.
+trace musterr read_id.py missing foo
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

@@ -3,8 +3,10 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI model-registry update-model forecast --description "Weekly demand"
 trace musterr $CLI model-registry update-model forecast
-trace musterr $CLI model-registry update-model --json \
+# An explicit empty description clears it; only a missing one is rejected.
+trace $CLI model-registry update-model --json \
     '{"name": "forecast", "description": ""}'
+trace $CLI model-registry update-model forecast --description "Weekly demand"
 trace musterr $CLI model-registry update-model missing --description "Weekly demand"
 
 title "Recorded requests"

@@ -17,6 +17,9 @@ var (
 	pathTargetQps      = structpath.MustParsePath("target_qps")
 )
 
+// clearTargetQps is the PatchEndpoint value that clears target_qps, "as if it had never been set".
+const clearTargetQps = -1
+
 // VectorSearchEndpointRemote is remote state for a vector search endpoint. It embeds API response
 // fields for drift comparison and adds endpoint_uuid for permissions; deployment state id remains the endpoint name.
 type VectorSearchEndpointRemote struct {
@@ -119,9 +122,15 @@ func (r *ResourceVectorSearchEndpoint) DoUpdate(ctx context.Context, id string, 
 	}
 
 	if entry.Changes.HasChange(pathTargetQps) {
+		targetQps := config.TargetQps
+		// PATCH omits a zero target_qps and the backend keeps the old value; -1 is the API's
+		// value for clearing it, so removing target_qps from config takes effect.
+		if targetQps == 0 {
+			targetQps = clearTargetQps
+		}
 		_, err := r.client.VectorSearchEndpoints.PatchEndpoint(ctx, vectorsearch.PatchEndpointRequest{
 			EndpointName:    id,
-			TargetQps:       config.TargetQps,
+			TargetQps:       targetQps,
 			ForceSendFields: nil,
 		})
 		if err != nil {

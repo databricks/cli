@@ -20,6 +20,8 @@ resources:
             num_workers: 1
           libraries:
             - whl: ./dist/*.whl
+            - pypi:
+                package: requests
 
 targets:
   default:

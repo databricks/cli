@@ -1,0 +1,10 @@
+bundle:
+  name: stop-timeout
+
+resources:
+  pipelines:
+    my_pipeline:
+      name: my-pipeline
+      libraries:
+        - file:
+            path: pipeline_file.py
