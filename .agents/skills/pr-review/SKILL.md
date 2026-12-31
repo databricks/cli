@@ -680,9 +680,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      `out.test.toml` does not list `Badness`, so look in the test's and its
      parents' `test.toml` and the script.
    - When a PR adds a `Badness`, grep other tests of the same field or rule
-     for goldens that pin the same wrong value with no note. A scratch fix to
-     the rule, reverted afterwards, shows which goldens it would change. List
-     tests the PR doesn't touch in one line of the review body, not inline.
+     for goldens that pin the same wrong value with no note. A fix to the
+     code that produces the value, in a scratch copy, shows which goldens it
+     would change. List tests the PR doesn't touch in one line of the review
+     body, not inline, and ask for the same note in them in this PR or for a
+     reason their value is right.
 10. **User-facing text.** Read every new or changed changelog fragment
     (`.nextchanges/`), error message, warning and help text. It should be
     short, accurate and written for users, follow `.nextchanges/README.md`
