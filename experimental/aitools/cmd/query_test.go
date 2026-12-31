@@ -93,7 +93,7 @@ func TestCleanSQL(t *testing.T) {
 		{
 			name: "crlf literal",
 			in:   "SELECT 'a\r\n  -- b\r\n' AS v\r\n  -- c\r\nFROM t\r\n",
-			out:  "SELECT 'a\n  -- b\n' AS v\nFROM t",
+			out:  "SELECT 'a\r\n  -- b\r\n' AS v\nFROM t",
 		},
 		{
 			name: "dash line closes block comment",
@@ -125,12 +125,82 @@ func TestCleanSQL(t *testing.T) {
 			in:   "SELECT 1 AS `a\\`\n  -- c\nFROM t",
 			out:  "SELECT 1 AS `a\\`\nFROM t",
 		},
+		{
+			name: "raw string at line start",
+			in:   "SELECT\nr'C:\\'\n  -- c\nFROM t",
+			out:  "SELECT\nr'C:\\'\nFROM t",
+		},
+		{
+			name: "bare cr ends full-line comment",
+			in:   "-- note\rSELECT 1",
+			out:  "SELECT 1",
+		},
+		{
+			name: "bare cr ends inline comment",
+			in:   "SELECT 1 AS a -- it's\r, 'x\n  -- y' AS b",
+			out:  "SELECT 1 AS a -- it's\r, 'x\n  -- y' AS b",
+		},
+		{
+			name: "bare cr in literal kept",
+			in:   "SELECT 'a\r  b' AS v",
+			out:  "SELECT 'a\r  b' AS v",
+		},
+		{
+			name: "continued full-line comment dropped",
+			in:   "SELECT 1 AS a,\n-- note \\\n  3 AS c,\n  2 AS b",
+			out:  "SELECT 1 AS a,\n2 AS b",
+		},
+		{
+			name: "continued inline comment kept",
+			in:   "SELECT 1 AS a -- note \\\n  it's\n  , 'x\n  -- y' AS b",
+			out:  "SELECT 1 AS a -- note \\\nit's\n, 'x\n  -- y' AS b",
+		},
+		{
+			name: "crlf after backslash ends comment",
+			in:   "SELECT 1 AS a -- note \\\r\n, 2 AS b",
+			out:  "SELECT 1 AS a -- note \\\r\n, 2 AS b",
+		},
+		{
+			name: "crlf after backslash ends full-line comment",
+			in:   "SELECT 1 AS a,\r\n-- note \\\r\n2 AS b",
+			out:  "SELECT 1 AS a,\n2 AS b",
+		},
+		{
+			name: "space after backslash kept",
+			in:   "SELECT 1 AS a -- note \\ \n, 2 AS b",
+			out:  "SELECT 1 AS a -- note \\ \n, 2 AS b",
+		},
+		{
+			name: "tagged dollar body",
+			in:   "CREATE FUNCTION f() RETURNS STRING LANGUAGE PYTHON AS $py$\n    # it's $$\n    return 'x'\n$py$\n  -- c",
+			out:  "CREATE FUNCTION f() RETURNS STRING LANGUAGE PYTHON AS $py$\n    # it's $$\n    return 'x'\n$py$",
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.out, cleanSQL(tc.in))
 		})
+	}
+}
+
+func TestIsRawStringPrefix(t *testing.T) {
+	tests := []struct {
+		before string
+		want   bool
+	}{
+		{before: "", want: false},
+		{before: "r", want: true},
+		{before: "R", want: true},
+		{before: "x = r", want: true},
+		{before: "(R", want: true},
+		{before: "x", want: false},
+		{before: "a OR", want: false},
+		{before: "col_r", want: false},
+		{before: "c1r", want: false},
+	}
+	for _, tc := range tests {
+		assert.Equal(t, tc.want, isRawStringPrefix(tc.before), "before=%q", tc.before)
 	}
 }
 
