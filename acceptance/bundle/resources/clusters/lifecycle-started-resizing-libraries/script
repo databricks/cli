@@ -8,3 +8,8 @@ title "Deploy reinstalls the library and reports that it failed, as on a running
 fault.py "GET /api/2.0/libraries/cluster-status" 408 1 1
 trace musterr $CLI bundle deploy
 trace print_requests.py //libraries
+
+title "With a zero cap, deploy does not wait for the install, so it does not see the failure"
+rm -f "$OUT_REQUESTS"
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 $CLI bundle deploy
+trace print_requests.py //libraries
