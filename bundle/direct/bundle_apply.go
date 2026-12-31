@@ -348,8 +348,9 @@ func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *
 
 	// The remote state does not return some fields (input-only ones, such as an app's env values).
 	// One that held a reference in the target, or holds one inside it, has the value its apply
-	// resolved and sent.
-	if refs, ok := b.appliedRefs.Load(targetResourceKey); ok {
+	// resolved and sent, unless the target ignores local changes to it (an experiment's tags):
+	// then the value was never applied.
+	if refs, ok := b.appliedRefs.Load(targetResourceKey); ok && !b.ignoresLocalChanges(targetResourceKey, fieldPath) {
 		sv, ok := b.StateCache.Load(targetResourceKey)
 		if !ok {
 			return nil, fmt.Errorf("internal error: %s: missing state cache entry", targetResourceKey)
@@ -369,6 +370,26 @@ func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *
 	}
 
 	return value, err
+}
+
+// ignoresLocalChanges reports whether the resource at resourceKey ignores local changes to the
+// field at path, to a field inside it, or to a block that holds it.
+func (b *DeploymentBundle) ignoresLocalChanges(resourceKey string, path *structpath.PathNode) bool {
+	adapter, err := b.getAdapterForKey(resourceKey)
+	if err != nil {
+		return false
+	}
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if cfg == nil {
+			continue
+		}
+		for _, rule := range cfg.IgnoreLocalChanges {
+			if matchesFieldRuleBidirectional(path, rule.Field) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func jsonDump(obj any) string {

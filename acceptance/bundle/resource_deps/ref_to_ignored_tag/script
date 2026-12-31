@@ -1,0 +1,14 @@
+trace $CLI bundle deploy
+
+title "Point the tag at a new job: the experiment keeps its empty tag, so the model keeps its name"
+update_file.py databricks.yml 'value: ""' 'value: "${resources.jobs.new_job.id}"'
+update_file.py databricks.yml "#TO_ADD:" ""
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy --auto-approve
+replace_ids.py
+trace print_requests.py //api/2.1/unity-catalog/models | jq -c '{method, path, name: .body.name, new_name: .body.new_name}'
+
+title "Point the tag back: the model still keeps its name"
+update_file.py databricks.yml 'value: "${resources.jobs.new_job.id}"' 'value: ""'
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //api/2.1/unity-catalog/models | jq -c '{method, path, name: .body.name, new_name: .body.new_name}'
