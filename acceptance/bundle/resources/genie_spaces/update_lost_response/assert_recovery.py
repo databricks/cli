@@ -8,11 +8,11 @@ from pathlib import Path
 
 status = int(sys.argv[1])
 content = sys.argv[2]
-space_id = sys.argv[3]
 version = int(os.environ["SPACE_VERSION"])
 entry = json.loads(Path(f"LOG.plan-{status}.json").read_text())["plan"]["resources.genie_spaces.my_space"]
 planned_etag = entry["remote_state"]["etag"]
-target = f"PATCH /api/2.0/genie/spaces/{space_id}"
+saved = json.loads(Path(f"LOG.state-{status}.json").read_text())["state"]["resources.genie_spaces.my_space"]
+target = f"PATCH /api/2.0/genie/spaces/{saved['__id__']}"
 
 attempts = []
 for record in Path(f"LOG.sdk-{status}.json").read_text().splitlines():
@@ -39,8 +39,9 @@ else:
     expected = [[(status, ""), (200, "")]]
 assert attempts in expected, attempts
 
-remote = json.loads(Path(f"LOG.remote-{status}.json").read_text())
+# The next plan reads the space with its serialized_space, as `genie get-space --include-serialized-space` does.
+next_entry = json.loads(Path(f"LOG.next-plan-{status}.json").read_text())["plan"]["resources.genie_spaces.my_space"]
+remote = next_entry["remote_state"]
 assert content in remote["serialized_space"], "the remote does not have the update"
-state = json.loads(Path(f"LOG.state-{status}.json").read_text())["state"]["resources.genie_spaces.my_space"]["state"]
-assert state["etag"] == remote["etag"] != planned_etag, "the saved etag is not the remote one"
+assert saved["state"]["etag"] == remote["etag"] != planned_etag, "the saved etag is not the remote one"
 print(f"{status}: the update went through, and the saved etag is the remote one.")

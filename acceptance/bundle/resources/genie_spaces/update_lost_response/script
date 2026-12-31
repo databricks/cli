@@ -13,7 +13,6 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
-SPACE_ID=$(read_id.py my_space)
 
 OLD="Analyze sales orders by date"
 for STATUS in 504 503; do
@@ -28,9 +27,8 @@ for STATUS in 504 503; do
     fi
     fault.py --after-handler "PATCH /api/2.0/genie/spaces/*" "$STATUS" 0 1 "$ERROR_CODE"
     trace $CLI --log-level=debug --log-format=json --log-file="LOG.sdk-$STATUS.json" bundle deploy --plan "LOG.plan-$STATUS.json"
-    $CLI genie get-space "$SPACE_ID" --include-serialized-space > "LOG.remote-$STATUS.json"
     print_state.py > "LOG.state-$STATUS.json"
-    trace python3 assert_recovery.py "$STATUS" "$NEW" "$SPACE_ID"
     trace $CLI bundle plan -o json > "LOG.next-plan-$STATUS.json"
+    trace python3 assert_recovery.py "$STATUS" "$NEW"
     trace verify_no_drift.py "LOG.next-plan-$STATUS.json"
 done
