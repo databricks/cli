@@ -22,7 +22,7 @@ func TestCloudSweepersCoverEveryResourceType(t *testing.T) {
 			// Permissions and grants go with their resource.
 			continue
 		}
-		_, swept := cloudSweepers[typ]
+		_, swept := cloudSweepers[sweeperType(typ)]
 		_, skipped := CloudSkipped[typ]
 		assert.NotEqualf(t, swept, skipped, "%s needs a sweeper in cloudSweepers or a reason in CloudSkipped, not both", typ)
 	}
@@ -30,6 +30,11 @@ func TestCloudSweepersCoverEveryResourceType(t *testing.T) {
 		assert.Contains(t, dresources.SupportedResources, typ)
 	}
 	assert.ElementsMatch(t, slices.Collect(maps.Keys(cloudSweepers)), SweepOrder)
+	for typ, parent := range sweptWith {
+		assert.Contains(t, dresources.SupportedResources, typ)
+		assert.Contains(t, cloudSweepers, parent)
+		assert.NotContains(t, cloudSweepers, typ, "%s is swept with %s", typ, parent)
+	}
 }
 
 func TestSweepDeletesChildrenFirstAndRetries(t *testing.T) {

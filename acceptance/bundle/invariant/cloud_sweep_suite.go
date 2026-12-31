@@ -3,6 +3,8 @@ package invariant
 import (
 	"context"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -38,8 +40,8 @@ func cloudUnsweepable(v Variant, plan interruptedPlan) string {
 		return reason
 	}
 	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
-		if t := resourceType(key); t != "" && cloudSweepers[t].list == nil {
-			return key + " has a type with no entry in cloudSweepers"
+		if t := resourceType(key); t != "" && cloudSweepers[sweeperType(t)].list == nil {
+			return key + ": " + CloudSkipped[t]
 		}
 	}
 	return ""
@@ -53,8 +55,9 @@ func CloudUnsweepable(v Variant) string {
 // ForgetDeploy makes the next deploy of the variant's bundle start from nothing, as one that lost
 // both the local and the remote state.
 func ForgetDeploy(v Variant) {
-	clearBundleDir(v)
-	v.RenderConfig()
+	// Only the local state goes: rendering the config again would run its init hook a second
+	// time, and the schema or table the hook created is still there.
+	require.NoError(v.T(), os.RemoveAll(filepath.Join(v.TmpDir(), ".databricks")))
 	// Every config names its bundle test-bundle-$UNIQUE_NAME, and deploys to the default target.
 	v.MustCLI("workspace", "delete", "--recursive", "/Workspace/Users/"+v.CurrentUser()+"/.bundle/test-bundle-"+v.UniqueName()+"/default/state")
 }
@@ -107,8 +110,8 @@ func sweepNamed(v Variant, plan interruptedPlan, marker string) {
 	// Not nil, which Sweep takes for every type: a plan without resources leaves the bundle's files.
 	types := make([]string, 0, len(plan.Plan))
 	for key := range plan.Plan {
-		if rt := resourceType(key); rt != "" && !slices.Contains(types, rt) {
-			types = append(types, rt)
+		if rt := resourceType(key); rt != "" && !slices.Contains(types, sweeperType(rt)) {
+			types = append(types, sweeperType(rt))
 		}
 	}
 	// The subtest's context is canceled before its cleanups run, and the variant's timeout would

@@ -54,6 +54,11 @@ func run(v invariant.Variant) {
 	assert.Empty(t, counts.Leftovers)
 	var snapshot any
 	require.NoError(t, json.Unmarshal(v.WorkspaceSnapshot(), &snapshot))
+	// The fake's records of materialization set creates and of long-running operations name what
+	// they made; they are no workspace objects.
+	for _, records := range []string{"MaterializationSetCreates", "Operations", "PostgresOperations"} {
+		delete(snapshot.(map[string]any), records)
+	}
 	// A deleted experiment stays, on the cloud too: it has no purge API, and its name is free at
 	// once (AWS, 2026-12).
 	if experiments, ok := snapshot.(map[string]any)["Experiments"].(map[string]any); ok {
