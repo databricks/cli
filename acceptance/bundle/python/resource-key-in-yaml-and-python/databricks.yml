@@ -11,3 +11,8 @@ resources:
   jobs:
     my_job:
       name: from YAML
+    other_job:
+      name: from YAML
+  pipelines:
+    my_pipeline:
+      name: from YAML
