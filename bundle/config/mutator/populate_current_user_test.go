@@ -223,6 +223,48 @@ func TestPopulateCurrentUserCachesUnknownGroups(t *testing.T) {
 	assert.Zero(t, scimCalls.Load())
 }
 
+// A unified host serves several workspaces: two targets that authenticate with the same
+// token there but set different workspace IDs read different principals, including
+// workspace-local groups such as admins. The cache is shared by every bundle on the
+// machine, so the workspace ID keys the entry and each workspace reads its own.
+func TestPopulateCurrentUserCachesPerWorkspaceID(t *testing.T) {
+	server := testserver.New(t)
+	var meCalls atomic.Int32
+	server.Handle("GET", "/api/2.0/identity/me", func(req testserver.Request) any {
+		meCalls.Add(1)
+		return req.Workspace.IdentityMe(req.Token)
+	})
+	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(req testserver.Request) any {
+		return req.Workspace.IdentityMeTransitiveParentGroups(req.Token)
+	})
+	first := newPopulateBundle(t, server, "workspace-one")
+	first.WorkspaceClient(t.Context()).Config.WorkspaceID = "111"
+	require.NoError(t, bundle.Apply(t.Context(), first, PopulateCurrentUser()).Error())
+	assert.Equal(t, "tester@databricks.com", first.Config.Workspace.CurrentUser.UserName)
+
+	// Same host and token, another workspace: the first workspace's entry must not be
+	// served, so identity/me is read again.
+	secondClient, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:        server.URL,
+		Token:       "test-token",
+		WorkspaceID: "222",
+	})
+	require.NoError(t, err)
+	second := &bundle.Bundle{Config: config.Root{}}
+	second.Cache = first.Cache
+	second.SetWorkpaceClient(secondClient)
+	require.NoError(t, bundle.Apply(t.Context(), second, PopulateCurrentUser()).Error())
+	assert.Equal(t, int32(2), meCalls.Load())
+	assert.Equal(t, "tester@databricks.com", second.Config.Workspace.CurrentUser.UserName)
+
+	// The second workspace's entry is cached under its own workspace ID.
+	third := &bundle.Bundle{Config: config.Root{}}
+	third.Cache = first.Cache
+	third.SetWorkpaceClient(secondClient)
+	require.NoError(t, bundle.Apply(t.Context(), third, PopulateCurrentUser()).Error())
+	assert.Equal(t, int32(2), meCalls.Load())
+}
+
 func TestPopulateCurrentUserCanceledGroupsAreNotCached(t *testing.T) {
 	server := testserver.New(t)
 	ctx, cancel := context.WithCancel(t.Context())

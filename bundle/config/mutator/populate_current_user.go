@@ -15,10 +15,14 @@ import (
 
 type populateCurrentUser struct{}
 
-// currentUserCacheKey keys the cached principal and groups. Version keeps entries
-// written before the current shape, which records the API that served them, from being read.
+// currentUserCacheKey keys the cached principal and groups. The workspace ID is part of the
+// key because a unified host serves several workspaces: targets that authenticate with the
+// same token there read different principals, including workspace-local groups such as
+// admins. Version keeps entries written before the current shape, which records the API
+// that served them, from being read.
 type currentUserCacheKey struct {
 	Fingerprint bundle.UserFingerprint
+	WorkspaceID string
 	Version     int
 }
 
@@ -52,7 +56,11 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 		return nil
 	}
 	w := b.WorkspaceClient(ctx)
-	key := currentUserCacheKey{Fingerprint: b.GetUserFingerprint(ctx), Version: currentUserCacheVersion}
+	key := currentUserCacheKey{
+		Fingerprint: b.GetUserFingerprint(ctx),
+		WorkspaceID: w.Config.WorkspaceID,
+		Version:     currentUserCacheVersion,
+	}
 
 	// The groups are part of the cached value, so a cache hit makes no identity/me or
 	// parent-groups request. A failed groups read is cached as unknown groups, not as an error:
