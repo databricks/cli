@@ -1,0 +1,12 @@
+export TIMESERIES_KEY=tpep_pickup_datetime
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "The capped wait for the synced table is cut short: destroy fails and keeps the deployment"
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 musterr $CLI bundle destroy --auto-approve
+trace print_requests.py --method DELETE --oneline //synced_tables
+
+title "The next destroy waits for the synced table again and does not delete it again"
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 musterr $CLI bundle destroy --auto-approve
+trace print_requests.py --method DELETE --oneline //synced_tables

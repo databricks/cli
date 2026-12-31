@@ -18,10 +18,11 @@ Error: cannot recreate resources.postgres_synced_tables.my_table: waiting after 
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 3 unchanged, 1 failed
 
->>> [CLI] bundle destroy --auto-approve
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 musterr [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.postgres_catalogs.my_catalog
   delete resources.postgres_projects.my_project
+  delete resources.postgres_synced_tables.my_table
   delete resources.schemas.pipeline_storage
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
@@ -32,5 +33,8 @@ all their branches, databases, and endpoints. All data stored in them will be pe
   delete resources.postgres_projects.my_project
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/recreate-capped-postgres-synced-table-[UNIQUE_NAME]/default
+
+Warn: destroying resources.postgres_synced_tables.my_table: Stopped waiting for its deletion after 1s (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT)
+Error: still being deleted: resources.postgres_synced_tables.my_table; run 'bundle destroy' again to finish
 
 Destroy: 3 deleted

@@ -44,8 +44,19 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	ctx = d.withResourceKey(ctx)
 	if actionType == deployplan.Create {
 		if planEntry.Settling {
+			oldID := db.GetResourceID(d.ResourceKey)
+			if entry, _ := db.GetResourceEntry(d.ResourceKey); entry.DeletionPending {
+				// An earlier recreate deleted the old resource and did not see it gone.
+				if err := d.waitGone(ctx, oldID); err != nil {
+					return err
+				}
+				if err := db.DeleteState(ctx, d.ResourceKey, true); err != nil {
+					return fmt.Errorf("deleting state: %w", err)
+				}
+				return d.Create(ctx, db, newState)
+			}
 			// The plan found the old resource being deleted (see PlanEntry.Settling).
-			if err := d.waitDeleted(ctx, db.GetResourceID(d.ResourceKey)); err != nil {
+			if err := d.waitDeleted(ctx, oldID); err != nil {
 				return err
 			}
 		}
@@ -476,26 +487,28 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 		deleted = deleteAttempts > 1
 	}
 
-	// Drop the state entry so a subsequent failure of Create or WaitAfterDelete
-	// leaves no malformed (empty-ID) entry behind. The next plan will see "no
-	// state" and retry as Create.
+	// Wait for asynchronous teardown to finish before re-creating the same name. The entry is
+	// kept, marked, until the old resource is gone, so a deploy interrupted or failing here
+	// resumes the wait (see dstate.ResourceEntry.DeletionPending). The general delete-wait stays
+	// uncapped; we only pass the already-resolved RESOURCE_MAX_WAIT so a resource that opts in
+	// can bound its own poll by it.
+	if d.Adapter.HasWaitAfterDelete() {
+		if err := db.MarkDeletionPending(ctx, d.ResourceKey, oldID); err != nil {
+			return fmt.Errorf("recording pending deletion id=%s: %w", oldID, err)
+		}
+		if err := d.waitGone(dresources.WithResourceMaxWait(ctx, d.MaxWait), oldID); err != nil {
+			return err
+		}
+	}
+
+	// Drop the state entry so a subsequent failure of Create leaves no malformed (empty-ID)
+	// entry behind. The next plan will see "no state" and retry as Create.
 	//
 	// Recorded as a recreate rather than a delete: if the create below fails, this is the
 	// operation DMS is left with, and it says the resource is mid-recreate.
 	err = db.DeleteState(ctx, d.ResourceKey, true)
 	if err != nil {
 		return fmt.Errorf("deleting state: %w", err)
-	}
-
-	// Wait for asynchronous teardown to finish before re-creating the same
-	// name. Done after DeleteState so the bundle stays consistent if the wait
-	// times out — the resource is no longer tracked in state, retry on next plan.
-	// The general delete-wait stays uncapped; we only pass the already-resolved
-	// RESOURCE_MAX_WAIT so a resource that opts in can bound its own poll by it.
-	// A NotFound means the resource is gone, which is the success the wait polls for.
-	err = d.Adapter.WaitAfterDelete(dresources.WithResourceMaxWait(ctx, d.MaxWait), oldID)
-	if err != nil && !apierr.IsMissing(err) {
-		return fmt.Errorf("waiting after deleting id=%s: %w", oldID, err)
 	}
 	d.recreateDeleted = deleted
 
@@ -767,6 +780,12 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 }
 
 func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState, oldID string, entry *deployplan.PlanEntry) error {
+	if entry.Settling {
+		// An earlier delete went through and the plan found the resource still there (see
+		// dstate.ResourceEntry.DeletionPending): only its wait is left.
+		return d.waitDeletedThenDrop(ctx, db, oldID)
+	}
+
 	oldState, err := d.loadPersistedState(db)
 	if err != nil {
 		return err
@@ -803,6 +822,19 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 		}
 	}
 
+	if waitAfterDelete && !unbound && d.Adapter.HasWaitAfterDelete() {
+		// The entry stays, marked, until the resource is gone, so an interrupted or cut-short
+		// wait is resumed by the next deploy or destroy, and its parents are deleted after it.
+		if err := db.MarkDeletionPending(ctx, d.ResourceKey, oldID); err != nil {
+			return fmt.Errorf("recording pending deletion id=%s: %w", oldID, err)
+		}
+		if err := d.waitDeletedThenDrop(ctx, db, oldID); err != nil {
+			return err
+		}
+		entry.Deleted = deleted
+		return nil
+	}
+
 	err = db.DeleteState(ctx, d.ResourceKey, false)
 	if err != nil {
 		return fmt.Errorf("deleting state id=%s: %w", oldID, err)
@@ -815,23 +847,35 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 		}
 		return nil
 	}
-	if !waitAfterDelete {
-		return nil
-	}
-
-	// Successful deletes and accepted non-missing-error recovery can need teardown waiting,
-	// even when a rejected first attempt cannot be counted. First missing and known unbinding
-	// skip the wait. Unlike Recreate's general wait, this one is capped: only Recreate needs
-	// the name released for the create that follows.
-	_, _, err = dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "its deletion", func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, d.Adapter.WaitAfterDelete(ctx, oldID)
-	})
-	// A NotFound means the resource is gone, which is the success the wait polls for.
-	if err != nil && !apierr.IsMissing(err) {
-		return fmt.Errorf("waiting after deleting id=%s: %w", oldID, err)
-	}
 	entry.Deleted = deleted
+	return nil
+}
 
+// waitDeletedThenDrop waits for the deleted resource at id to be gone, its entry marked as pending
+// deletion, and then drops the entry. Successful deletes and accepted non-missing-error recovery
+// can need it, even when a rejected first attempt cannot be counted; a first missing and known
+// unbinding do not. The wait is capped by RESOURCE_MAX_WAIT: a cut-short wait keeps the marked
+// entry for the next deploy or destroy to resume.
+func (d *DeploymentUnit) waitDeletedThenDrop(ctx context.Context, db *dstate.DeploymentState, id string) error {
+	_, waited, err := dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "its deletion", func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, d.waitGone(ctx, id)
+	})
+	if err != nil || !waited {
+		return err
+	}
+	if err := db.DeleteState(ctx, d.ResourceKey, false); err != nil {
+		return fmt.Errorf("deleting state id=%s: %w", id, err)
+	}
+	return nil
+}
+
+// waitGone runs WaitAfterDelete for the resource at id. A NotFound means the resource is gone,
+// which is the success the wait polls for.
+func (d *DeploymentUnit) waitGone(ctx context.Context, id string) error {
+	err := d.Adapter.WaitAfterDelete(ctx, id)
+	if err != nil && !apierr.IsMissing(err) {
+		return fmt.Errorf("waiting after deleting id=%s: %w", id, err)
+	}
 	return nil
 }
 

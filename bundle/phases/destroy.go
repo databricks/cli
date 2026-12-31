@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/files"
@@ -164,7 +166,8 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// Flush WAL to local state file before deleting remote files.
 	// Warn instead of hard-error: resources are already deleted, so proceed
 	// with file cleanup regardless of whether state flush succeeds.
-	if _, err := b.DeploymentBundle.StateDB.Finalize(ctx); err != nil {
+	remaining, err := b.DeploymentBundle.StateDB.Finalize(ctx)
+	if err != nil {
 		diags := diag.WarningFromErr(err)
 		if len(diags) > 0 {
 			logdiag.LogDiag(ctx, diags[0])
@@ -172,6 +175,14 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	}
 
 	if logdiag.HasError(ctx) {
+		return
+	}
+
+	// A delete whose wait RESOURCE_MAX_WAIT cut short keeps its entry (see
+	// dstate.ResourceEntry.DeletionPending). The deployment stays, so the next destroy waits for it
+	// and then finishes.
+	if len(remaining) > 0 {
+		logdiag.LogError(ctx, fmt.Errorf("still being deleted: %s; run 'bundle destroy' again to finish", strings.Join(slices.Sorted(maps.Keys(remaining)), ", ")))
 		return
 	}
 

@@ -274,7 +274,8 @@ type PlanEntry struct {
 	// state-only (which a skip of such a resource becomes), waits for it, and fails, failing its
 	// dependents, if it settled in a failed state. On a Recreate it acts only if the deploy lowers
 	// the entry. On a Create it marks an old resource the plan found being deleted: the create waits
-	// until it is gone.
+	// until it is gone. On a Delete it marks a resource an earlier delete left being torn down (see
+	// dstate.ResourceEntry.DeletionPending): applying waits for it without deleting it again.
 	Settling    bool                     `json:"settling,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`

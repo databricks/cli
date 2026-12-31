@@ -940,6 +940,11 @@ func (a *Adapter) StateWithoutApply(newState any) (any, error) {
 	return outs[0], nil
 }
 
+// HasWaitAfterDelete reports whether the resource implements WaitAfterDelete.
+func (a *Adapter) HasWaitAfterDelete() bool {
+	return a.waitAfterDelete != nil
+}
+
 // WaitAfterDelete waits for the resource to be fully removed after DoDelete.
 // If the resource doesn't implement this method, this is a no-op.
 func (a *Adapter) WaitAfterDelete(ctx context.Context, id string) error {

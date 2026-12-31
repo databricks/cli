@@ -377,6 +377,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 					log.Warnf(ctx, "reading %s id=%q: %s", resourceKey, id, err)
 					// This is not an error during deletion, so don't return false here
 				}
+			} else if dbentry, _ := b.StateDB.GetResourceEntry(resourceKey); dbentry.DeletionPending {
+				// An earlier delete went through and its wait did not see the resource gone:
+				// applying waits again rather than deleting again.
+				entry.Settling = true
 			} else if status, _ := adapter.Status(ctx, remoteState); deletedAlready(status) {
 				// The resource is in a transient terminal-teardown state (e.g. an app in
 				// DELETING) that a GET still returns but a second delete would reject.
@@ -441,6 +445,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		dbentry, hasEntry := b.StateDB.GetResourceEntry(resourceKey)
+		if dbentry.DeletionPending {
+			// An earlier recreate deleted the old resource and did not see it gone: the create
+			// waits for that first (see Deploy).
+			entry.Action = deployplan.Create
+			entry.Settling = true
+			return true
+		}
 		// Missing or legacy empty-ID entries need creation or adoption. Pending observations
 		// are not owned state: ImportOnPlan must resolve the current ID and reread it, and
 		// resource types without adoption support cannot resume them.

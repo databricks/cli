@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -489,6 +490,7 @@ func TestDeleteOutcomes(testingT *testing.T) {
 		waitErr             error
 		wantErr             error
 		wantStateID         string
+		wantPending         bool
 		wantDeleted         bool
 		wantUnbound         bool
 		wantUnboundByParent bool
@@ -545,11 +547,13 @@ func TestDeleteOutcomes(testingT *testing.T) {
 			wantWaitCalls: 1,
 		},
 		{
-			name:          "wait failure does not record a completed delete",
+			name:          "wait failure does not record a completed delete and keeps the entry marked",
 			deleteErrors:  []error{nil},
 			waitErr:       assert.AnError,
 			wantErr:       assert.AnError,
 			wantWaitCalls: 1,
+			wantStateID:   "old-id",
+			wantPending:   true,
 		},
 		{
 			name:          "uncounted recovery wait failure remains a failure",
@@ -558,6 +562,8 @@ func TestDeleteOutcomes(testingT *testing.T) {
 			waitErr:       assert.AnError,
 			wantErr:       assert.AnError,
 			wantWaitCalls: 1,
+			wantStateID:   "old-id",
+			wantPending:   true,
 		},
 		{
 			name:         "unexpected error retains state",
@@ -611,6 +617,7 @@ func TestDeleteOutcomes(testingT *testing.T) {
 			assert.Equal(testingT, len(test.deleteErrors), resource.deleteCalls)
 			assert.Equal(testingT, test.wantWaitCalls, resource.waitCalls)
 			assert.Equal(testingT, test.wantStateID, db.GetResourceID(unit.ResourceKey))
+			assert.Equal(testingT, test.wantPending, pendingDeletion(testingT, db, unit.ResourceKey))
 		})
 	}
 }
@@ -632,6 +639,7 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 		wantError     error
 		wantDeleted   bool
 		wantID        string
+		wantPending   bool
 		wantWaitCalls int
 	}{
 		{
@@ -692,11 +700,13 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 			wantID:       "old-id",
 		},
 		{
-			name:          "wait failure leaves deletion incomplete",
+			name:          "wait failure leaves deletion incomplete and the entry marked",
 			deleteErrors:  []error{nil},
 			waitError:     waitError,
 			wantError:     waitError,
 			wantWaitCalls: 1,
+			wantID:        "old-id",
+			wantPending:   true,
 		},
 		{
 			name:          "replacement failure preserves completed deletion",
@@ -735,6 +745,7 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 			assert.Equal(t, len(test.deleteErrors), resource.deleteCalls)
 			assert.Equal(t, test.wantWaitCalls, resource.waitCalls)
 			assert.Equal(t, test.wantID, db.GetResourceID(d.ResourceKey))
+			assert.Equal(t, test.wantPending, pendingDeletion(t, db, d.ResourceKey))
 		})
 	}
 }
@@ -869,4 +880,80 @@ func TestRecordStateOnlyChangesPermissionsRecordsNewState(t *testing.T) {
 	got, err := recordStateOnlyChanges(persisted, newState, changes)
 	require.NoError(t, err)
 	assert.Same(t, newState, got)
+}
+
+// pendingDeletion reports whether the latest write of db's entry for key, read from its write-ahead
+// log, marks it as pending deletion.
+func pendingDeletion(t *testing.T, db *dstate.DeploymentState, key string) bool {
+	t.Helper()
+	data, err := os.ReadFile(db.Path + ".wal")
+	require.NoError(t, err)
+	pending := false
+	for line := range strings.Lines(string(data)) {
+		var entry dstate.WALEntry
+		if json.Unmarshal([]byte(line), &entry) != nil || entry.Key != key {
+			continue
+		}
+		pending = entry.Value != nil && entry.Value.DeletionPending
+	}
+	return pending
+}
+
+// A delete that an earlier run sent and did not see finish is only waited for again, and the entry
+// is dropped once the wait ends.
+func TestDeleteResumesAPendingDeletion(t *testing.T) {
+	resource := &goneAfterDeleteResource{}
+	adapter, err := dresources.NewAdapter(resource, "fake", nil)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(t, db.SaveState(t.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+	entry := &deployplan.PlanEntry{Settling: true}
+
+	require.NoError(t, unit.Delete(t.Context(), db, "old-id", entry))
+
+	assert.Equal(t, 0, resource.deleteCalls)
+	assert.Equal(t, 1, resource.waitCalls)
+	assert.False(t, entry.Deleted)
+	assert.Empty(t, db.GetResourceID(unit.ResourceKey))
+}
+
+// A wait that RESOURCE_MAX_WAIT cuts short keeps the entry, marked, for the next run to resume.
+func TestDeleteKeepsTheEntryWhenItsWaitIsCutShort(t *testing.T) {
+	resource := &goneAfterDeleteResource{deleteErrors: []error{nil}}
+	adapter, err := dresources.NewAdapter(resource, "fake", nil)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: 0}
+	require.NoError(t, db.SaveState(t.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+	entry := &deployplan.PlanEntry{}
+
+	require.NoError(t, unit.Delete(t.Context(), db, "old-id", entry))
+
+	assert.Equal(t, 1, resource.deleteCalls)
+	assert.Equal(t, 0, resource.waitCalls)
+	assert.Equal(t, "old-id", db.GetResourceID(unit.ResourceKey))
+	assert.True(t, pendingDeletion(t, db, unit.ResourceKey))
+}
+
+// A deploy after a recreate that did not see the old resource gone waits for it, drops the old
+// entry, and creates the new resource without deleting anything.
+func TestDeployResumesAPendingRecreate(t *testing.T) {
+	resource := &goneAfterDeleteResource{}
+	adapter, err := dresources.NewAdapter(resource, "fake", nil)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(t, db.SaveState(t.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+	// What the deploy started with: the entry an interrupted recreate left.
+	db.Data.State = map[string]dstate.ResourceEntry{unit.ResourceKey: {ID: "old-id", DeletionPending: true}}
+
+	require.NoError(t, unit.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, deployplan.Create, &deployplan.PlanEntry{Settling: true}))
+
+	assert.Equal(t, 0, resource.deleteCalls)
+	assert.Equal(t, 1, resource.waitCalls)
+	assert.Equal(t, "new-id", db.GetResourceID(unit.ResourceKey))
 }

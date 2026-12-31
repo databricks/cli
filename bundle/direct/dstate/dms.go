@@ -15,6 +15,7 @@ type RecordedState struct {
 	State           json.RawMessage             `json:"state"`
 	DependsOn       []deployplan.DependsOnEntry `json:"depends_on,omitempty"`
 	AdoptionPending bool                        `json:"adoption_pending,omitempty"`
+	DeletionPending bool                        `json:"deletion_pending,omitempty"`
 }
 
 // applyDMSState fills in the resource state from what DMS recorded. For a deployment that uses DMS
@@ -59,5 +60,6 @@ func stateEntry(res dms.Resource) (ResourceEntry, error) {
 		State:           recorded.State,
 		DependsOn:       recorded.DependsOn,
 		AdoptionPending: recorded.AdoptionPending,
+		DeletionPending: recorded.DeletionPending,
 	}, nil
 }
