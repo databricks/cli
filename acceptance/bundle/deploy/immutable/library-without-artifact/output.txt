@@ -15,12 +15,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === The uploaded snapshot has no artifacts folder
 
->>> python3 -c 'import sys, zipfile; print(*sorted(zipfile.ZipFile(sys.argv[1]).namelist()), sep="\n")' .databricks/bundle/default/snapshots/*.zip
-.databricks/snapshot-metadata.json
+>>> ziplist.py .databricks/bundle/default/snapshots/*.zip
 files/databricks.yml
 files/databricks.yml.tmpl
 files/lib/my_lib-0.1-py3-none-any.whl
 files/main.py
+.databricks/snapshot-metadata.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

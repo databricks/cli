@@ -12,4 +12,4 @@ title "The job depends on a wheel in the snapshot's artifacts folder"
 trace $CLI jobs get "$(read_id.py my_job)" | jq '.settings.environments[0].spec.dependencies'
 
 title "The uploaded snapshot has no artifacts folder"
-trace python3 -c 'import sys, zipfile; print(*sorted(zipfile.ZipFile(sys.argv[1]).namelist()), sep="\n")' .databricks/bundle/default/snapshots/*.zip
+trace ziplist.py .databricks/bundle/default/snapshots/*.zip
