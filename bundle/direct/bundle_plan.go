@@ -367,7 +367,15 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 				return adapter.DoRead(ctx, id)
 			})
-			if err != nil {
+			if dbentry, _ := b.StateDB.GetResourceEntry(resourceKey); dbentry.DeletionPending && !apierr.IsMissing(err) {
+				// An earlier delete went through and its wait did not see the resource gone:
+				// applying waits again rather than deleting again, also when this read failed.
+				if err != nil {
+					log.Warnf(ctx, "reading %s id=%q: %s", resourceKey, id, err)
+					remoteState = nil
+				}
+				entry.Settling = true
+			} else if err != nil {
 				if apierr.IsMissing(err) {
 					// The resource is already deleted remotely. Keep the Delete entry so
 					// that applying it removes the stale state entry, but mark it Gone so
@@ -377,10 +385,6 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 					log.Warnf(ctx, "reading %s id=%q: %s", resourceKey, id, err)
 					// This is not an error during deletion, so don't return false here
 				}
-			} else if dbentry, _ := b.StateDB.GetResourceEntry(resourceKey); dbentry.DeletionPending {
-				// An earlier delete went through and its wait did not see the resource gone:
-				// applying waits again rather than deleting again.
-				entry.Settling = true
 			} else if status, _ := adapter.Status(ctx, remoteState); deletedAlready(status) {
 				// The resource is in a transient terminal-teardown state (e.g. an app in
 				// DELETING) that a GET still returns but a second delete would reject.

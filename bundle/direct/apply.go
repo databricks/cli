@@ -47,7 +47,7 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 			oldID := db.GetResourceID(d.ResourceKey)
 			if entry, _ := db.GetResourceEntry(d.ResourceKey); entry.DeletionPending {
 				// An earlier recreate deleted the old resource and did not see it gone.
-				if err := d.waitGone(ctx, oldID); err != nil {
+				if err := d.waitGone(dresources.WithResourceMaxWait(ctx, d.MaxWait), oldID); err != nil {
 					return err
 				}
 				if err := db.DeleteState(ctx, d.ResourceKey, true); err != nil {
@@ -854,16 +854,23 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 // waitDeletedThenDrop waits for the deleted resource at id to be gone, its entry marked as pending
 // deletion, and then drops the entry. Successful deletes and accepted non-missing-error recovery
 // can need it, even when a rejected first attempt cannot be counted; a first missing and known
-// unbinding do not. The wait is capped by RESOURCE_MAX_WAIT: a cut-short wait keeps the marked
-// entry for the next deploy or destroy to resume.
+// unbinding do not. The wait is capped by RESOURCE_MAX_WAIT. A wait it cuts short fails, keeping
+// the marked entry for the next deploy or destroy to resume, and failing the resources that wait
+// for this one, such as its parents in a destroy.
 func (d *DeploymentUnit) waitDeletedThenDrop(ctx context.Context, db *dstate.DeploymentState, id string) error {
 	_, waited, err := dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "its deletion", func(ctx context.Context) (struct{}, error) {
 		// WaitCapped applies the cap. A resource that bounds its own poll by it would time out
 		// first, as a failure rather than a cut-short wait.
 		return struct{}{}, d.waitGone(dresources.WithResourceMaxWait(ctx, maxWaitUnset), id)
 	})
-	if err != nil || !waited {
+	if err != nil {
 		return err
+	}
+	if !waited {
+		// One read settles a resource that went quickly, as with RESOURCE_MAX_WAIT=0.
+		if _, err := d.Adapter.DoRead(ctx, id); !apierr.IsMissing(err) {
+			return fmt.Errorf("id=%s is still being deleted; the next deploy or destroy waits for it again", id)
+		}
 	}
 	if err := db.DeleteState(ctx, d.ResourceKey, false); err != nil {
 		return fmt.Errorf("deleting state id=%s: %w", id, err)

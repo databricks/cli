@@ -919,23 +919,53 @@ func TestDeleteResumesAPendingDeletion(t *testing.T) {
 	assert.Empty(t, db.GetResourceID(unit.ResourceKey))
 }
 
-// A wait that RESOURCE_MAX_WAIT cuts short keeps the entry, marked, for the next run to resume.
-func TestDeleteKeepsTheEntryWhenItsWaitIsCutShort(t *testing.T) {
-	resource := &goneAfterDeleteResource{deleteErrors: []error{nil}}
-	adapter, err := dresources.NewAdapter(resource, "fake", nil)
-	require.NoError(t, err)
-	db := newEmptyIDDeploymentState(t)
-	defer finalizeEmptyIDState(t, db)
-	unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: 0}
-	require.NoError(t, db.SaveState(t.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
-	entry := &deployplan.PlanEntry{}
+// A wait that RESOURCE_MAX_WAIT cuts short fails and keeps the entry, marked, for the next run to
+// resume, unless one read finds the resource gone.
+func TestDeleteWhoseWaitIsCutShort(t *testing.T) {
+	missing := &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST"}
+	for _, test := range []struct {
+		name        string
+		readError   error
+		wantErr     string
+		wantStateID string
+		wantPending bool
+	}{
+		{
+			name:        "still there",
+			wantErr:     "id=old-id is still being deleted; the next deploy or destroy waits for it again",
+			wantStateID: "old-id",
+			wantPending: true,
+		},
+		{
+			name:        "already gone",
+			readError:   missing,
+			wantStateID: "",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			resource := &goneAfterDeleteResource{deleteErrors: []error{nil}, readError: test.readError}
+			adapter, err := dresources.NewAdapter(resource, "fake", nil)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: 0}
+			require.NoError(t, db.SaveState(t.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+			entry := &deployplan.PlanEntry{}
 
-	require.NoError(t, unit.Delete(t.Context(), db, "old-id", entry))
+			err = unit.Delete(t.Context(), db, "old-id", entry)
 
-	assert.Equal(t, 1, resource.deleteCalls)
-	assert.Equal(t, 0, resource.waitCalls)
-	assert.Equal(t, "old-id", db.GetResourceID(unit.ResourceKey))
-	assert.True(t, pendingDeletion(t, db, unit.ResourceKey))
+			if test.wantErr != "" {
+				require.EqualError(t, err, test.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, 1, resource.deleteCalls)
+			assert.Equal(t, 0, resource.waitCalls)
+			assert.Equal(t, test.wantErr == "", entry.Deleted)
+			assert.Equal(t, test.wantStateID, db.GetResourceID(unit.ResourceKey))
+			assert.Equal(t, test.wantPending, pendingDeletion(t, db, unit.ResourceKey))
+		})
+	}
 }
 
 // A deploy after a recreate that did not see the old resource gone waits for it, drops the old

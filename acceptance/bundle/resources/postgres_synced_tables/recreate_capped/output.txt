@@ -35,6 +35,12 @@ all their branches, databases, and endpoints. All data stored in them will be pe
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/recreate-capped-postgres-synced-table-[UNIQUE_NAME]/default
 
 Warn: destroying resources.postgres_synced_tables.my_table: Stopped waiting for its deletion after 1s (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT)
-Error: still being deleted: resources.postgres_synced_tables.my_table; run 'bundle destroy' again to finish
+Error: cannot delete resources.postgres_synced_tables.my_table: id=synced_tables/lakebase_test_[UNIQUE_NAME].public.trips_synced is still being deleted; the next deploy or destroy waits for it again
 
-Destroy: 3 deleted
+Error: cannot delete resources.schemas.pipeline_storage: dependency failed: resources.postgres_synced_tables.my_table
+
+Error: cannot delete resources.postgres_catalogs.my_catalog: dependency failed: resources.postgres_synced_tables.my_table
+
+Error: cannot delete resources.postgres_projects.my_project: dependency failed: resources.postgres_synced_tables.my_table
+
+Destroy: 0 deleted, 4 failed
