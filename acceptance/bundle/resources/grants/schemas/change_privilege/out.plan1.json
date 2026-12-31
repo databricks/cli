@@ -20,7 +20,6 @@
       ],
       "action": "update",
       "add_only": true,
-      "new_parent": true,
       "new_state": {
         "value": {
           "securable_type": "schema",

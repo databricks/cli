@@ -100,12 +100,6 @@ func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
 			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
 		},
 		{
-			name:            "untracked grants follow a rename additively",
-			parentAction:    deployplan.Update,
-			parentChangesID: true,
-			addOnly:         true,
-		},
-		{
 			name:         "plan-time not found defers additively",
 			parentAction: deployplan.Skip,
 			addOnly:      true,
@@ -178,8 +172,6 @@ func TestSavedAddOnlyRejectsOtherResourcesAndActions(test *testing.T) {
 		resourceKey string
 		action      deployplan.ActionType
 		changesID   bool
-		// newParentOnly sets new_parent without add_only, which only an edited plan can hold.
-		newParentOnly bool
 	}{
 		{
 			name:        "permissions",
@@ -212,19 +204,13 @@ func TestSavedAddOnlyRejectsOtherResourcesAndActions(test *testing.T) {
 			action:      deployplan.Update,
 			changesID:   true,
 		},
-		{
-			name:          "new parent without add only",
-			resourceKey:   "resources.schemas.foo.grants",
-			action:        deployplan.Update,
-			newParentOnly: true,
-		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			deployment := &DeploymentBundle{}
 			deployment.StateDB.OpenWithData(filepath.Join(test.TempDir(), "state.json"), dstate.NewDatabase("test", 0))
 			plan := deployplan.NewPlanDirect()
 			plan.Lineage = "test"
-			plan.Plan[testCase.resourceKey] = &deployplan.PlanEntry{Action: testCase.action, ChangesID: testCase.changesID, AddOnly: !testCase.newParentOnly, NewParent: testCase.newParentOnly}
+			plan.Plan[testCase.resourceKey] = &deployplan.PlanEntry{Action: testCase.action, ChangesID: testCase.changesID, AddOnly: true}
 			assert.ErrorContains(test, deployment.ValidatePlanAgainstState(nil, plan), "incompatible add_only grants update")
 		})
 	}

@@ -1,11 +1,10 @@
 
 === Grants of a schema created in the same deploy are managed right away
 
->>> jq .plan["resources.schemas.created.grants"] | {action, add_only, new_parent} plan.json
+>>> jq .plan["resources.schemas.created.grants"] | {action, add_only} plan.json
 {
   "action": "update",
-  "add_only": true,
-  "new_parent": true
+  "add_only": true
 }
 
 >>> [CLI] bundle deploy
@@ -20,16 +19,15 @@ Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
 >>> print_state.py
 false
 
-=== A recreate can be lowered to a no-op during deploy, so its first grants stay pending
+=== So are the first grants of a schema recreated in the same deploy
 
 >>> jq .plan["resources.schemas.recreated"].action plan.json
 "recreate"
 
->>> jq .plan["resources.schemas.recreated.grants"] | {action, add_only, new_parent} plan.json
+>>> jq .plan["resources.schemas.recreated.grants"] | {action, add_only} plan.json
 {
   "action": "update",
-  "add_only": true,
-  "new_parent": null
+  "add_only": true
 }
 
 >>> [CLI] bundle deploy --auto-approve
@@ -43,4 +41,4 @@ Files: 2 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
 
 >>> print_state.py
-true
+false

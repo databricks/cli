@@ -359,15 +359,15 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}
 
-	// Additive grants of an existing securable leave pending file state too; other first updates
-	// can record pending history when they fail. Persist the feature fence remotely before either
-	// can be staged. Finalize drops it again when the deploy leaves no pending entry. A matching
-	// adoption only records state, so it needs no fence up front.
+	// Persist the feature fence remotely before history can record pending adoption state: an
+	// adoption, or a first update of an update-only resource, records it when it fails. Finalize
+	// drops it again when the deploy leaves no pending observation. A matching adoption only
+	// records state, so it needs no fence up front.
 	for _, action := range plan.GetActions() {
 		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(action.ResourceKey)]
 		entry := plan.Plan[action.ResourceKey]
-		needsAdoptionFence := entry.LeavesAdoptionPending() || (b.DeploymentBundle.StateDB.RecordsHistory() &&
-			((entry.Import && !entry.StateOnly) || (action.ActionType == deployplan.Update && !adapter.HasDoCreate() && b.DeploymentBundle.StateDB.GetResourceID(action.ResourceKey) == "")))
+		needsAdoptionFence := b.DeploymentBundle.StateDB.RecordsHistory() &&
+			((entry.Import && !entry.StateOnly) || (action.ActionType == deployplan.Update && !adapter.HasDoCreate() && b.DeploymentBundle.StateDB.GetResourceID(action.ResourceKey) == ""))
 		if !needsAdoptionFence {
 			continue
 		}

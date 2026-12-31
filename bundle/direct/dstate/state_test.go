@@ -27,7 +27,7 @@ func TestOpenSaveFinalizeRoundTrip(t *testing.T) {
 	var db DeploymentState
 	require.NoError(t, db.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
 
-	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{"key": "val"}, nil, false))
+	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{"key": "val"}, nil))
 	mustFinalize(t, &db)
 
 	// Re-open and verify persisted data.
@@ -100,7 +100,7 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 		noFence bool
 	}{
 		{
-			name: "file-only pending adoption keeps the fence until it is adopted",
+			name: "file-only adoption adds no feature",
 			mode: ReadingFile,
 		},
 		{
@@ -141,11 +141,11 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 				db.EnableAdoptionProvenance()
 			}
 			_, hasFeature := db.StateFeatures()[FeatureAdoptionProvenance]
-			assert.Equal(test, !testCase.noFence, hasFeature)
+			assert.Equal(test, testCase.history && !testCase.noFence, hasFeature)
 			require.NoError(test, assertNoUnsupportedFeatures(db.StateFeatures()))
 			require.NoError(test, db.UpgradeToWrite())
 			if !testCase.history {
-				require.NoError(test, db.SaveState(test.Context(), "resources.schemas.foo", "main.foo", map[string]string{"name": "foo"}, nil, true))
+				require.NoError(test, db.SaveState(test.Context(), "resources.schemas.foo", "main.foo", map[string]string{"name": "foo"}, nil))
 			}
 			mustFinalize(test, &db)
 			raw, err := os.ReadFile(path)
@@ -153,23 +153,9 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 			var persisted Database
 			require.NoError(test, json.Unmarshal(raw, &persisted))
 			_, hasFeature = persisted.Features[FeatureAdoptionProvenance]
-			// The file-only case saves its pending entry through SaveState below.
-			assert.Equal(test, testCase.pending || !testCase.history, hasFeature)
+			assert.Equal(test, testCase.pending, hasFeature)
 			if testCase.mode == WritingDeploymentHistoryOnly {
 				assert.Empty(test, persisted.State)
-			}
-			if !testCase.history {
-				assert.True(test, persisted.State["resources.schemas.foo"].AdoptionPending)
-				require.NoError(test, db.Open(test.Context(), path, ReadingFile, WithRecovery(true), OpenDmsArgs{}))
-				require.NoError(test, db.UpgradeToWrite())
-				require.NoError(test, db.SaveState(test.Context(), "resources.schemas.foo", "main.foo", map[string]string{"name": "foo"}, nil, false))
-				mustFinalize(test, &db)
-				require.NoError(test, db.Open(test.Context(), path, ReadingFile, WithRecovery(true), OpenDmsArgs{}))
-				assert.NotContains(test, db.StateFeatures(), FeatureAdoptionProvenance)
-				entry, found := db.GetResourceEntry("resources.schemas.foo")
-				require.True(test, found)
-				assert.False(test, entry.AdoptionPending)
-				mustFinalize(test, &db)
 			}
 		})
 	}
@@ -414,7 +400,7 @@ func TestCLIVersionRecordsLastWriter(t *testing.T) {
 
 	var db DeploymentState
 	require.NoError(t, db.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
-	require.NoError(t, db.SaveState(t.Context(), "resources.jobs.my_job", "123", map[string]string{"k": "v"}, nil, false))
+	require.NoError(t, db.SaveState(t.Context(), "resources.jobs.my_job", "123", map[string]string{"k": "v"}, nil))
 	mustFinalize(t, &db)
 
 	var reopened DeploymentState
@@ -453,7 +439,7 @@ func TestHeaderOnlyWALRecoveryDoesNotAdvanceSerial(t *testing.T) {
 	// Commit serial 1 with one resource.
 	var db DeploymentState
 	require.NoError(t, db.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
-	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{}, nil, false))
+	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{}, nil))
 	mustFinalize(t, &db)
 
 	var committed DeploymentState
@@ -503,7 +489,7 @@ func TestDeleteState(t *testing.T) {
 
 	var db DeploymentState
 	require.NoError(t, db.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
-	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{}, nil, false))
+	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{}, nil))
 	mustFinalize(t, &db)
 
 	var db2 DeploymentState
@@ -536,7 +522,7 @@ func TestGetOrInitLineageReadableBeforeWriteAndPersisted(t *testing.T) {
 	// Upgrading to write reuses the same lineage (it goes into the WAL header),
 	// and a write makes it durable.
 	require.NoError(t, db.UpgradeToWrite())
-	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{}, nil, false))
+	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{}, nil))
 	mustFinalize(t, &db)
 
 	// Re-open: the persisted lineage matches the one read before the write.

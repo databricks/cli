@@ -162,7 +162,7 @@ func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 	db := newEmptyIDDeploymentState(t)
 	defer finalizeEmptyIDState(t, db)
 	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
-	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil, false))
+	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
 
 	err = d.UpdateWithID(t.Context(), db, "old-id", &emptyIDState{Name: "bar"}, &deployplan.PlanEntry{})
 	require.EqualError(t, err, "update returned an empty resource id")
@@ -339,7 +339,7 @@ func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
 	db := newEmptyIDDeploymentState(t)
 	defer finalizeEmptyIDState(t, db)
 	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
-	require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil, false))
+	require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
 
 	entry := &deployplan.PlanEntry{}
 	require.NoError(t, d.Delete(ctx, db, "old-id", entry))
@@ -357,7 +357,7 @@ func seedDeploymentState(t *testing.T, path, key, id string, state any, dependsO
 	t.Helper()
 	db := &dstate.DeploymentState{}
 	require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
-	require.NoError(t, db.SaveState(t.Context(), key, id, state, dependsOn, false))
+	require.NoError(t, db.SaveState(t.Context(), key, id, state, dependsOn))
 	_, err := db.Finalize(t.Context())
 	require.NoError(t, err)
 }
@@ -463,7 +463,7 @@ func TestDeletePermissionWarningFollowsStateRemoval(testingT *testing.T) {
 	db := newEmptyIDDeploymentState(testingT)
 	defer finalizeEmptyIDState(testingT, db)
 	unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
-	require.NoError(testingT, db.SaveState(testingT.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil, false))
+	require.NoError(testingT, db.SaveState(testingT.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
 	entry := &deployplan.PlanEntry{}
 	var logs bytes.Buffer
 	warningCount := 0
@@ -614,7 +614,7 @@ func TestDeleteOutcomes(testingT *testing.T) {
 			db := newEmptyIDDeploymentState(testingT)
 			defer finalizeEmptyIDState(testingT, db)
 			unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
-			require.NoError(testingT, db.SaveState(ctx, unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil, false))
+			require.NoError(testingT, db.SaveState(ctx, unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
 			entry := &deployplan.PlanEntry{}
 
 			err = unit.Delete(ctx, db, "old-id", entry)
@@ -743,7 +743,7 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 			db := newEmptyIDDeploymentState(t)
 			defer finalizeEmptyIDState(t, db)
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
-			require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil, false))
+			require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
 			err = d.Recreate(ctx, db, "old-id", &emptyIDState{Name: "bar"})
 			if test.wantError != nil {
 				require.ErrorIs(t, err, test.wantError)

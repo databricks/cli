@@ -239,7 +239,7 @@ func TestRecordFailureAdoptionProvenance(test *testing.T) {
 				Run(func(_ context.Context, request bundledeployments.UpdateOperationRequest) { recorded = request }).
 				Return(&bundledeployments.Operation{SequenceId: 1}, recordErr)
 			if testCase.saveActual {
-				require.NoError(test, db.SaveState(ctx, unit.ResourceKey, "remote-id", &emptyIDState{Name: "actual successful write"}, nil, false))
+				require.NoError(test, db.SaveState(ctx, unit.ResourceKey, "remote-id", &emptyIDState{Name: "actual successful write"}, nil))
 			}
 			cause := errors.New("original apply or wait failure")
 			err = unit.recordFailure(db, &deployplan.PlanEntry{Import: true, ID: "remote-id", RemoteState: testCase.remote}, cause)

@@ -154,9 +154,9 @@ func TestDeployGrantsSnapshotRetryBoundary(t *testing.T) {
 			}
 			entry := &deployplan.PlanEntry{Action: deployplan.Update, AddOnly: !test.managed && !test.withID && !test.plannedRemote}
 			if test.withID {
-				require.NoError(t, db.SaveState(ctx, unit.ResourceKey, "schema/main.old", desired, nil, false))
+				require.NoError(t, db.SaveState(ctx, unit.ResourceKey, "schema/main.old", desired, nil))
 			} else if test.managed {
-				require.NoError(t, db.SaveState(ctx, unit.ResourceKey, "schema/main.resolved", desired, nil, false))
+				require.NoError(t, db.SaveState(ctx, unit.ResourceKey, "schema/main.resolved", desired, nil))
 			}
 			if test.withID {
 				entry.ChangesID = true
@@ -214,7 +214,7 @@ func TestDeployGrantsSnapshotRetryBoundary(t *testing.T) {
 				require.NoError(t, err)
 				var persisted dstate.Database
 				require.NoError(t, json.Unmarshal(raw, &persisted))
-				assert.Equal(t, entry.AddOnly, persisted.State[unit.ResourceKey].AdoptionPending)
+				assert.False(t, persisted.State[unit.ResourceKey].AdoptionPending)
 			}
 		})
 	}

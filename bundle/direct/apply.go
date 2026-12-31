@@ -140,7 +140,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	if err != nil {
 		return err
 	}
-	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil, false)
+	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil)
 	if err != nil {
 		return fmt.Errorf("saving state after creating id=%s: %w", newID, err)
 	}
@@ -167,7 +167,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 
 	// State types are pointers, so this is false when StateBeforeWait returned newState itself.
 	if waited && stateBeforeWait != newState {
-		err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil, false)
+		err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
 		if err != nil {
 			return fmt.Errorf("saving state after waiting for id=%s: %w", newID, err)
 		}
@@ -273,7 +273,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 			return fmt.Errorf("deleting state id=%s: %w", id, err)
 		}
 	} else {
-		err = d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState, planEntry.LeavesAdoptionPending())
+		err = d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState)
 		if err != nil {
 			return fmt.Errorf("saving state id=%s: %w", id, err)
 		}
@@ -328,7 +328,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 		return err
 	}
 
-	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState, planEntry.LeavesAdoptionPending())
+	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
 	}
@@ -399,8 +399,7 @@ func (d *DeploymentUnit) followParentRename(ctx context.Context, db *dstate.Depl
 	}
 
 	log.Infof(ctx, "Re-keyed %s id=%#v (previously %#v) after its parent's rename", d.ResourceKey, movedID, oldID)
-	recordedEntry, _ := db.GetResourceEntry(d.ResourceKey)
-	err = d.saveState(ctx, db, movedID, state, d.DependsOn, planEntry.RemoteState, recordedEntry.AdoptionPending)
+	err = d.saveState(ctx, db, movedID, state, d.DependsOn, planEntry.RemoteState)
 	if err != nil {
 		return "", fmt.Errorf("saving state id=%s: %w", movedID, err)
 	}
@@ -416,7 +415,7 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 	}
 	log.Infof(ctx, "Re-keyed %s id=%#v (previously %#v)", d.ResourceKey, newID, oldID)
 
-	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState, false)
+	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", newID, err)
 	}
@@ -457,7 +456,7 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 		planRemote = planEntry.RemoteState
 	}
 
-	err = d.saveState(ctx, db, id, state, d.DependsOn, planRemote, false)
+	err = d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", id, err)
 	}
@@ -569,7 +568,7 @@ func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) boo
 // It first records the internal ID in state (see ResourceLifecycleConfig.InternalIDField), from the
 // remote state the operation returned or else from planRemote, the object as the plan read it (nil
 // for a new object).
-func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentState, newID string, state any, dependsOn []deployplan.DependsOnEntry, planRemote any, adoptionPending bool) error {
+func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentState, newID string, state any, dependsOn []deployplan.DependsOnEntry, planRemote any) error {
 	remote := d.RemoteState
 	if remote == nil {
 		remote = planRemote
@@ -582,7 +581,7 @@ func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentSta
 	if err != nil {
 		return err
 	}
-	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn, adoptionPending)
+	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
 }
 
 func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
@@ -666,7 +665,7 @@ func (d *DeploymentUnit) savePartialState(ctx context.Context, db *dstate.Deploy
 		}
 	}
 	log.Infof(ctx, "Saving the partial state of %s id=%#v", d.ResourceKey, id)
-	saveErr := d.saveState(ctx, db, id, state, d.DependsOn, planRemote, false)
+	saveErr := d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
 	if saveErr != nil {
 		return fmt.Errorf("%w (saving the partial state of id=%s also failed: %w)", err, id, saveErr)
 	}
