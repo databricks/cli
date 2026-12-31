@@ -1,2 +1,3 @@
-# validate does not deploy.
+# The script only runs bundle validate, which ignores deployment history, the one thing DMS=true
+# turns on. Drop this line if the script starts deploying.
 EnvMatrix.DMS = [""]
