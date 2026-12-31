@@ -16,14 +16,6 @@ resources:
       - field: deployment
         reason: auto
 
-      # The backend fills in a user name for a single-user cluster.
-      - field: tasks[*].new_cluster.single_user_name
-        reason: managed
-      - field: job_clusters[*].new_cluster.single_user_name
-        reason: managed
-      - field: tasks[*].for_each_task.task.new_cluster.single_user_name
-        reason: managed
-
       # Deprecated field the backend computes.
       - field: tasks[*].new_cluster.enable_elastic_disk
         reason: managed
