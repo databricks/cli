@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/databricks/cli/libs/safeerr"
+
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -1327,6 +1329,7 @@ resources:
 			b := &DeploymentBundle{Adapters: adapters}
 			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{}, false)
 			assert.ErrorContains(t, err, "cannot plan resources.jobs."+key+": resource configuration not found")
+			assert.Equal(t, "cannot plan jobs.*: resource configuration not found; resource keys must not contain \".\" or \"[\"", safeerr.SafeError(err))
 		})
 	}
 }
