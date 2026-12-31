@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/apps"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -268,7 +269,7 @@ func TestStopApp(t *testing.T) {
 		app:    b.Config.Resources.Apps["my_app"],
 	}
 
-	err := r.Cancel(ctx)
+	err := r.Cancel(ctx, CancelOptions{})
 	require.NoError(t, err)
 }
 
@@ -319,4 +320,27 @@ func TestBuildAppDeploymentWithValueFrom(t *testing.T) {
 	require.Equal(t, "COMBINED_VAR", deployment.EnvVars[2].Name)
 	require.Equal(t, "default_value", deployment.EnvVars[2].Value)
 	require.Equal(t, "secrets/override", deployment.EnvVars[2].ValueFrom)
+}
+
+func TestStopAppTimeout(t *testing.T) {
+	ctx, b, mwc := setupBundle(t)
+	var got time.Duration
+	mwc.GetMockAppsAPI().EXPECT().Stop(mock.Anything, apps.StopAppRequest{
+		Name: "my_app",
+	}).Return(&apps.WaitGetAppStopped[apps.App]{
+		Poll: func(timeout time.Duration, _ func(*apps.App)) (*apps.App, error) {
+			got = timeout
+			return &apps.App{Name: "my_app"}, nil
+		},
+	}, nil)
+
+	r := appRunner{
+		key:    "my_app",
+		bundle: b,
+		app:    b.Config.Resources.Apps["my_app"],
+	}
+
+	err := r.Cancel(ctx, CancelOptions{Timeout: time.Hour})
+	require.NoError(t, err)
+	assert.Equal(t, time.Hour, got)
 }

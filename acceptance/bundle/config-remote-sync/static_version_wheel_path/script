@@ -1,0 +1,62 @@
+#!/bin/bash
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# The artifact is built with setuptools, as in dynamic_version_wheel_path.
+uv venv -q .venv
+venv_activate
+uv pip install -q --no-index setuptools
+
+$CLI bundle deploy &> LOG.deploy
+job_id="$(read_id.py my_job)"
+
+sync_ui() {
+  $CLI bundle config-remote-sync --save -o json --select-ids jobs:$job_id | jq '{status, skippedChanges, changes: (.changes | map_values(map_values([.operation, .reason // empty] | join(": "))))}'
+}
+
+title "Sync with no remote edit: the wheel keeps its upload path, so nothing is reported"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+title "Add a library in the UI"
+edit_resource.py jobs $job_id <<EOF
+r["tasks"][0]["libraries"].append({"pypi": {"package": "numpy"}})
+EOF
+
+title "Sync: the remote list holds the uploaded wheel path next to the added library, so it is skipped"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+# The next step starts from the deployed libraries.
+$CLI bundle deploy &> LOG.reset
+
+title "Remove the other library in the UI"
+edit_resource.py jobs $job_id <<EOF
+del r["tasks"][0]["libraries"][1]
+EOF
+
+title "Sync: the remote list still holds the uploaded wheel path, so it is skipped"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+
+# The next step starts from the deployed libraries.
+$CLI bundle deploy &> LOG.reset
+
+title "Remove the wheel in the UI"
+edit_resource.py jobs $job_id <<EOF
+del r["tasks"][0]["libraries"][0]
+EOF
+
+title "Sync: the removal of ./dist/*.whl is written"
+cp databricks.yml databricks.yml.backup
+sync_ui
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

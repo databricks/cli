@@ -1,0 +1,75 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created cluster_policies.my_policy
+Created jobs.my_job
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The single-node settings come from the policy
+
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_conf|custom_tags")))'
+{
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.custom_tags": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
+    "remote": {
+      "ResourceClass": "SingleNode"
+    }
+  },
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_conf": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
+    "remote": {
+      "spark.databricks.cluster.profile": "singleNode",
+      "spark.master": "local[*]"
+    }
+  }
+}
+
+=== Removing them from the policy: the job's leftover values are drift, since the spec is not single node
+
+>>> [CLI] bundle plan
+update cluster_policies.my_policy
+  ~ definition:
+      - "{\"custom_tags.ResourceClass\":{\"type\":\"fixed\",\"value\":\"SingleNode\"},\"num_workers\":{\"type\":\"fixed\",\"value\":0},\"spark_conf.spark.databricks.cluster.profile\":{\"type\":\"fixed\",\"value\":\"singleNode\"},\"spark_conf.spark.master\":{\"type\":\"fixed\",\"value\":\"local[*]\"},\"spark_version\":{\"type…"
+      + "{\"num_workers\":{\"type\":\"fixed\",\"value\":0},\"spark_version\":{\"type…"
+
+update jobs.my_job
+  ~ job_clusters[job_cluster_key='job_cluster'].new_cluster:
+    - custom_tags: (remote: {ResourceClass: "SingleNode"})
+    - spark_conf:
+        @ {spark.databricks.cluster.profile: "singleNode", spark.master: "local[*]"}
+
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
+
+=== One deploy removes them from the job
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated cluster_policies.my_policy
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster | {spark_conf, custom_tags}'
+{
+  "spark_conf": null,
+  "custom_tags": null
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.my_policy
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 2 deleted

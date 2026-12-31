@@ -214,8 +214,8 @@ const CloudPoll = 15 * time.Second
 // Sweep deletes the objects whose name has opts.Substr. Until each one is gone, up to opts.Wait,
 // it lists again and deletes what is still there: an app refuses a delete for up to 20 minutes
 // after it last changed state, and an app or pipeline delete finishes later. Every type gets one
-// round of deletes, even after the wait ran out on an earlier one. A list that fails is reported
-// in the returned error, after the other types are swept. It returns what it found before and
+// round of deletes, even after the wait ran out on an earlier one. A list that fails listAttempts
+// times is reported in the returned error, after the other types are swept. It returns what it found before and
 // after.
 func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, error) {
 	types, substr, dryRun, logf := opts.Types, opts.Substr, opts.DryRun, opts.Logf
@@ -232,7 +232,7 @@ func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, e
 	var errs []error
 	for _, t := range order {
 		for attempt := 0; ; attempt++ {
-			found, err := listMatching(ctx, api, t, substr, match)
+			found, err := listMatching(ctx, api, t, substr, match, logf, opts.Poll)
 			if err != nil {
 				// The other types are still swept: one type's API being off, say the legacy
 				// model registry, mustn't leave the rest behind.
@@ -276,19 +276,48 @@ func Sweep(ctx context.Context, api SweepAPI, opts SweepOptions) (SweepCounts, e
 	return counts, errors.Join(errs...)
 }
 
-func listMatching(ctx context.Context, api SweepAPI, t, substr string, match func(string) bool) ([]SweptObject, error) {
-	found, err := cloudSweepers[t].list(ctx, api, substr)
+// listAttempts is how many times a list is tried: a list can fail while other runs delete their own
+// objects, as Unity Catalog's model list does on a model deleted midway.
+const listAttempts = 3
+
+func listMatching(ctx context.Context, api SweepAPI, t, substr string, match func(string) bool, logf func(string, ...any), poll time.Duration) ([]SweptObject, error) {
+	found, err := retryList(ctx, t, logf, poll, func() ([]SweptObject, error) { return cloudSweepers[t].list(ctx, api, substr) })
 	if err != nil {
-		return nil, fmt.Errorf("sweep: list %s: %w", t, err)
+		return nil, fmt.Errorf("sweep: %w", err)
 	}
 	return slices.DeleteFunc(found, func(o SweptObject) bool { return !match(o.Name) }), nil
+}
+
+// retryList calls list until it succeeds, listAttempts times at most, poll apart, and not after ctx
+// is done. It logs each failed attempt.
+func retryList[T any](ctx context.Context, t string, logf func(string, ...any), poll time.Duration, list func() (T, error)) (T, error) {
+	for i := 1; ; i++ {
+		v, err := list()
+		if err == nil {
+			return v, nil
+		}
+		if i == listAttempts || ctx.Err() != nil {
+			return v, fmt.Errorf("list %s, after %d attempts: %w", t, i, err)
+		}
+		logf("sweep: list %s, attempt %d: %s", t, i, err)
+		select {
+		case <-ctx.Done():
+			// The list's own error, not the canceled context's of one more try.
+			return v, fmt.Errorf("list %s, after %d attempts: %w", t, i, err)
+		case <-time.After(poll):
+		}
+	}
 }
 
 // CountLimited returns how many objects of a limited type the workspace has, a cluster only when
 // not terminated: a terminated one stays listed for 30 days but runs nothing. It leaves out serving
 // endpoints whose name starts with "databricks-": those are the foundation models Databricks hosts
-// in every workspace, one more with each model release.
-func CountLimited(ctx context.Context, api SweepAPI, typ string) (int, error) {
+// in every workspace, one more with each model release. A list is retried as in Sweep.
+func CountLimited(ctx context.Context, api SweepAPI, typ string, logf func(string, ...any), poll time.Duration) (int, error) {
+	return retryList(ctx, typ, logf, poll, func() (int, error) { return countLimited(ctx, api, typ) })
+}
+
+func countLimited(ctx context.Context, api SweepAPI, typ string) (int, error) {
 	if typ != "clusters" {
 		found, err := cloudSweepers[typ].list(ctx, api, "")
 		if typ == "model_serving_endpoints" {

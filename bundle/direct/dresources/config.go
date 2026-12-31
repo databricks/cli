@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"go.yaml.in/yaml/v4"
@@ -111,16 +112,26 @@ func matchesAllowedValue(remote any, values []json.RawMessage) bool {
 // Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
 // path within that object, relative to it, whose value gates the rule. BackendDefaults holds
 // the values the backend adds to the object only while WhenSet is set, with fields relative
-// to the object; only a policy_id gate reads them.
+// to the object; only a policy_id gate reads them. With BackendDefaultsWhenSet, they apply
+// only while that path is also set in the remote object, such as the single-node settings,
+// which the backend adds only to a cluster spec that reads back with is_single_node.
 type RemoteAdditionRule struct {
-	Field           *structpath.PatternNode `yaml:"field"`
-	WhenSet         *structpath.PathNode    `yaml:"when_set"`
-	BackendDefaults []BackendDefaultRule    `yaml:"backend_defaults,omitempty"`
+	Field                  *structpath.PatternNode `yaml:"field"`
+	WhenSet                *structpath.PathNode    `yaml:"when_set"`
+	BackendDefaults        []BackendDefaultRule    `yaml:"backend_defaults,omitempty"`
+	BackendDefaultsWhenSet *structpath.PathNode    `yaml:"backend_defaults_when_set,omitempty"`
 }
 
 // IsBackendDefault reports whether remote, the remote value at relPath within the object, is
-// one of the rule's BackendDefaults.
-func (r RemoteAdditionRule) IsBackendDefault(relPath *structpath.PathNode, remote any) bool {
+// one of the rule's BackendDefaults. remoteObject is the object as the remote reads back, for
+// BackendDefaultsWhenSet; nil when unknown, which makes no value a backend default under it.
+func (r RemoteAdditionRule) IsBackendDefault(relPath *structpath.PathNode, remote, remoteObject any) bool {
+	if r.BackendDefaultsWhenSet != nil {
+		set, err := structaccess.Get(remoteObject, r.BackendDefaultsWhenSet)
+		if err != nil || set == nil || reflect.ValueOf(set).IsZero() {
+			return false
+		}
+	}
 	return isBackendDefault(r.BackendDefaults, relPath, remote)
 }
 
@@ -155,11 +166,26 @@ type ResourceLifecycleConfig struct {
 	// It also counts as a stable output (StableOutputFields) without being listed there.
 	InternalIDField string `yaml:"internal_id_field,omitempty"`
 
-	// NameField: the state field holding the resource's ID, a name the bundle chooses and the API
-	// keeps unique (an app's name). When a create is rejected because the name is taken, the
+	// NameField: the state field holding the resource's name, which the bundle chooses and the API
+	// keeps unique (an app's name). The name is the ID, or with parent_id_fields composes it, as a
+	// schema's catalog_name.name does through IDFromState. It must be the one field in
+	// provided_id_fields or updatable_id_fields. When a create is rejected because the name is taken, the
 	// framework reads the resource there, and if its Status says it is being deleted, waits for it
-	// to be gone and creates it again. Requires Status.
+	// to be gone and creates it again. A create that fails uncertainly is recovered by reading the
+	// resource there too (see CreateTimeField).
 	NameField string `yaml:"name_field,omitempty"`
+
+	// CreateTimeField: the remote field holding when the resource was created, an int64 in Unix
+	// milliseconds, an *sdktime.Time or an RFC 3339 string. Requires NameField. A create that fails
+	// uncertainly may have created the resource: the framework reads it by name and binds it, then
+	// updates it to the config, if this deployment created it, that is, no earlier than the first
+	// create request (see Adapter.CheckCreated). Otherwise the create's error is returned.
+	CreateTimeField string `yaml:"create_time_field,omitempty"`
+
+	// CreatorField: the remote field holding the user name or application id that created the
+	// resource, a string. Requires CreateTimeField. Recovery also requires it to be the deploying
+	// identity.
+	CreatorField string `yaml:"creator_field,omitempty"`
 
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.
 	RecreateOnChanges []FieldRule `yaml:"recreate_on_changes,omitempty"`
@@ -271,6 +297,8 @@ var empty = ResourceLifecycleConfig{
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",
 	NameField:             "",
+	CreateTimeField:       "",
+	CreatorField:          "",
 	RecreateOnChanges:     nil,
 	ProvidedIDFields:      nil,
 	UpdatableIDFields:     nil,

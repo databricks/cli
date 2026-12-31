@@ -251,6 +251,65 @@ func registerTestCheckpoint(t *testing.T, fake *fakeModelServing, req registerMo
 	return resp, states, err
 }
 
+func TestCleanFailureMessage(t *testing.T) {
+	tests := []struct {
+		name    string
+		message string
+		want    string
+	}{
+		{
+			name:    "no reason",
+			message: "",
+			want:    "",
+		},
+		{
+			name:    "blank reason",
+			message: " \t\r\n ",
+			want:    "",
+		},
+		{
+			name:    "line break reads as a space",
+			message: "Databricks couldn't copy the weights.\nTry again.",
+			want:    "Databricks couldn't copy the weights. Try again.",
+		},
+		{
+			name:    "carriage return and tab read as spaces",
+			message: "One.\r\n\tTwo.",
+			want:    "One. Two.",
+		},
+		{
+			name:    "control character between spaces leaves one space",
+			message: "One. \x07 Two.",
+			want:    "One. Two.",
+		},
+		{
+			name:    "escape sequence is removed",
+			message: "\x1b[31mOne\x1b[0m.",
+			want:    "One.",
+		},
+		{
+			name:    "a reason with no full stop gets one",
+			message: "Quota exceeded",
+			want:    "Quota exceeded.",
+		},
+		{
+			name:    "a question or exclamation mark ends the reason",
+			message: "Is the key revoked?",
+			want:    "Is the key revoked?",
+		},
+		{
+			name:    "a reason ending in a multi-byte character gets a full stop",
+			message: "Quota exceeded é",
+			want:    "Quota exceeded é.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, cleanFailureMessage(tt.message))
+		})
+	}
+}
+
 func TestRegisterAndFinalizePollsStagingThenFinalizes(t *testing.T) {
 	fake := newFakeModelServing(t, stagingInProgress)
 	fake.statuses = []string{statusInProgress, statusSucceeded}

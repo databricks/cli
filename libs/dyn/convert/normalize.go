@@ -357,7 +357,8 @@ func (n normalizeOptions) normalizeSlice(typ reflect.Type, src dyn.Value, seen [
 
 // The scalar rules of normalizeString, normalizeBool, normalizeInt and normalizeFloat are
 // repeated in libs/sdkgo/normalize.go, which doesn't import this package. Keep them in
-// sync; TestNormalizeMessageMatchesClassic in libs/sdkgo compares the two.
+// sync: TestNormalizeMessageMatchesClassic in libs/sdkgo checks those against a golden
+// written by these, so a change here is not caught.
 func (n normalizeOptions) normalizeString(typ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 

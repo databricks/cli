@@ -33,9 +33,11 @@ const (
 
 // BlockedError reports that a plugin operation could not be performed for an
 // agent. The command layer maps Reason to a user-facing message and decides
-// whether to skip-with-warning or hard-fail (per the non-TTY policy). It never
-// causes a fall back to skills: install gives skill files to an agent whose
-// CLI is not on PATH when it plans the run, before any plugin install.
+// whether to skip-with-warning or hard-fail (per the non-TTY policy). A failed
+// plugin install never causes a fall back to skills: install gives skill files
+// to an agent whose CLI is not on PATH, or whose CLI cannot run its plugin
+// command (see ProbePluginCLI), when it plans the run, before any plugin
+// install.
 type BlockedError struct {
 	Agent  string
 	Reason string
@@ -298,9 +300,49 @@ func appendScopeArg(args []string, scope string) []string {
 	return append(args, "--scope", scope)
 }
 
-// probePluginCLI resolves the agent's binary and confirms its CLI exposes the
+// pluginProbeCacheKey is the context key of the probe results of a run.
+type pluginProbeCacheKey struct{}
+
+// pluginProbeResult is one agent's ProbePluginCLI result.
+type pluginProbeResult struct {
+	bin string
+	err error
+}
+
+// pluginProbeCache holds the ProbePluginCLI results of a run, by agent name.
+type pluginProbeCache struct {
+	mu      sync.Mutex
+	results map[string]pluginProbeResult
+}
+
+// WithPluginProbeCache returns a context in which ProbePluginCLI runs each
+// agent's CLI at most once, so the install picker, its plan and the plugin
+// install share one `<agent> plugin --help`, which can take up to
+// pluginProbeTimeout.
+func WithPluginProbeCache(ctx context.Context) context.Context {
+	return context.WithValue(ctx, pluginProbeCacheKey{}, &pluginProbeCache{results: map[string]pluginProbeResult{}})
+}
+
+// ProbePluginCLI resolves the agent's binary and confirms its CLI exposes the
 // plugin subcommand, so we don't register a marketplace on a CLI that can't
-// install plugins. Returns the resolved absolute path.
+// install plugins. Returns the resolved absolute path. In a context from
+// WithPluginProbeCache, an agent's result is reused for the rest of the run.
+func ProbePluginCLI(ctx context.Context, agent *agents.Agent) (string, error) {
+	cache, ok := ctx.Value(pluginProbeCacheKey{}).(*pluginProbeCache)
+	if !ok {
+		return probePluginCLI(ctx, agent)
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if r, ok := cache.results[agent.Name]; ok {
+		return r.bin, r.err
+	}
+	bin, err := probePluginCLI(ctx, agent)
+	cache.results[agent.Name] = pluginProbeResult{bin: bin, err: err}
+	return bin, err
+}
+
+// probePluginCLI is ProbePluginCLI without the cache.
 func probePluginCLI(ctx context.Context, agent *agents.Agent) (string, error) {
 	bin, err := agents.ResolveBinary(agent)
 	if err != nil {
@@ -377,7 +419,7 @@ func InstallPluginForAgent(ctx context.Context, agent *agents.Agent, nativeScope
 		return PluginRecord{}, &BlockedError{Agent: agent.Name, Reason: ReasonNoPlugin}
 	}
 
-	bin, err := probePluginCLI(ctx, agent)
+	bin, err := ProbePluginCLI(ctx, agent)
 	if err != nil {
 		return PluginRecord{}, err
 	}

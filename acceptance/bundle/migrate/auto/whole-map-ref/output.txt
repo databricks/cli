@@ -1,20 +1,58 @@
 
-=== Replay a prior terraform deployment of two jobs; dst has the same tags and failure emails as src
+=== Replay a prior terraform deployment of three jobs; dst has the same tags and failure emails as src, dst_new has no tags
 
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate
 
 === Plan with dst's tags referring to src's whole tags map
 
->>> musterr [CLI] bundle plan
-Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.dst: cannot set resolved value for field "tags": cannot convert map[string]interface {} to map[string]string
+>>> [CLI] bundle plan
+Warn: migration to direct: resource jobs.dst_new field tags: deployed value <nil> differs from the referenced value map[team:analytics]; using the deployed value
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+update jobs.dst_new
+  + tags: {team: "analytics"}
 
-The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
-
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 === Plan with dst's failure emails referring to src's whole list
 
->>> musterr [CLI] bundle plan
-Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.dst: cannot set resolved value for field "email_notifications.on_failure": cannot convert []interface {} to []string
+>>> [CLI] bundle plan
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+update jobs.dst_new
+  + tags: {team: "analytics"} (remote: not set)
 
-The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
+=== Deploy with both of dst's references
+
+>>> [CLI] bundle deploy
+Warn: migration to direct: resource jobs.dst_new field tags: deployed value <nil> differs from the referenced value map[team:analytics]; using the deployed value
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Bundle "migrate-whole-map-ref" path: /Workspace/Users/[USERNAME]/.bundle/migrate-whole-map-ref/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-whole-map-ref/default/files...
+Migrated 3 resources to direct deployment engine.
+Updated jobs.dst_new
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+=== State of dst and dst_new
+
+>>> print_state.py | gron.py | grep -E 'jobs.dst(_new)?.state.(tags|email_notifications)'
+json.state.resources.jobs.dst.state.email_notifications.on_failure[0] = "oncall@example.com";
+json.state.resources.jobs.dst.state.tags.team = "analytics";
+json.state.resources.jobs.dst_new.state.email_notifications.on_failure[0] = "oncall@example.com";
+json.state.resources.jobs.dst_new.state.tags.team = "analytics";
+
+=== Redeploy is a no-op
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.dst
+  delete resources.jobs.dst_new
+  delete resources.jobs.src
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/migrate-whole-map-ref/default
+
+Destroy: 3 deleted

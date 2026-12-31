@@ -48,8 +48,10 @@ import (
 // runs with three differences (crashOptions): a real workspace can't be replayed, so each cut is a
 // deploy of its own in a new bundle, which a proxy makes die at the cut (cloudBackend); only node
 // writes count as events, since file uploads get errors the CLI retries; and only each node's first
-// write and first WAL line are cut. The end has no backend there, so only the engine state is
-// compared.
+// write and first WAL line are cut, unless INVARIANT_CLOUD_UNSAMPLED (CloudUnsampledEnv) asks for
+// every cut a cloud deploy can be stopped at: the cuts after WAL lines but before the first node
+// write skip there (cloudBackend.reachCut). The end has no backend there, so only the engine state
+// is compared.
 func CrashedCreate(v Variant) {
 	runCrashed(v, nil)
 }
@@ -82,7 +84,9 @@ func runCrashed(v Variant, second func(v Variant)) {
 
 	var backend crashBackend
 	if v.Cloud() {
-		backend = newCloudBackend(v, second)
+		cloud := newCloudBackend(v, second)
+		defer cloud.reference.fallback()
+		backend = cloud
 	} else {
 		backend = newReplayBackend(v)
 	}

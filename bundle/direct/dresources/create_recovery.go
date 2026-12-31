@@ -76,9 +76,10 @@ func repeatCreate[R any](create func(ctx context.Context) (R, error)) func(ctx c
 //
 // Errors that leave no doubt about the outcome, and a done context, are returned as is.
 //
-// This is the one implementation of this recovery; TestCreateRecoveryCoverage checks that every
-// resource either uses it, marks an idempotent create retrySafe, repeats a create that carries an
-// idempotency token with repeatTokenCreate, or is listed in createRecoveryOptOut.
+// This is the one implementation of this recovery in DoCreate; TestCreateRecoveryCoverage checks that
+// every resource either uses it, marks an idempotent create retrySafe, repeats a create that carries
+// an idempotency token with repeatTokenCreate, has a create_time_field (the framework's recovery, see
+// DeploymentUnit.Create), or is listed in createRecoveryOptOut.
 func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], createErr error) (R, error) {
 	return recoverCreateChecked(ctx, rc, rc.checkCreatedInWindow, false, createErr)
 }
@@ -201,24 +202,47 @@ func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R]
 // checkCreatedInWindow is recoverCreate's check: found was created no earlier than the first
 // request, allowing for clock skew, and by the deploying identity when createdBy is set.
 func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *T, createErr error) error {
+	created, ok := rc.createTime(found)
+	if rc.createdBy == nil {
+		return checkWindow(ctx, rc.name, rc.start, created, ok, "", false, createErr)
+	}
+	return checkWindow(ctx, rc.name, rc.start, created, ok, rc.createdBy(found), true, createErr)
+}
+
+// CheckCreated returns nil if remote, the resource a create request named name found after it failed
+// with createErr, was created by this deployment, and otherwise the error to report instead. It is
+// the window and creator check of recoverCreate, for a resource whose config has a create_time_field
+// and, if it has one, a creator_field. start is when the create request was first sent.
+func (a *Adapter) CheckCreated(ctx context.Context, name string, remote any, start time.Time, createErr error) error {
+	created, ok := a.createTime(remote)
+	if a.creatorPath == nil {
+		return checkWindow(ctx, name, start, created, ok, "", false, createErr)
+	}
+	return checkWindow(ctx, name, start, created, ok, a.creator(remote), true, createErr)
+}
+
+// checkWindow returns nil if a resource found by name was created no earlier than the first create
+// request, start, allowing for clock skew, and by the deploying identity when checkCreator is set.
+// ok is false when the response omits the create time.
+func checkWindow(ctx context.Context, name string, start, created time.Time, ok bool, creator string, checkCreator bool, createErr error) error {
 	// Without the time check, a resource that existed before the deploy would be taken over:
 	// our request would have failed with "already exists" only if it reached that check.
-	created, ok := rc.createTime(found)
 	if !ok {
-		return &recoveryError{msg: rc.name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
+		return &recoveryError{msg: name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
 	}
-	if created.Before(rc.start.Add(-createTimeSkew)) {
-		return &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}
+	if created.Before(start.Add(-createTimeSkew)) {
+		return &recoveryError{msg: name + " exists but was not created by this deployment", err: createErr}
 	}
-	if rc.createdBy != nil {
-		me := currentUser(ctx)
-		if me == "" {
-			log.Warnf(ctx, "checking who created %s: the deploying identity is not known", rc.name)
-			return createErr
-		}
-		if creator := rc.createdBy(found); creator != me {
-			return &recoveryError{msg: fmt.Sprintf("%s exists but was created by %s, not by the deploying identity %s", rc.name, creator, me), err: createErr}
-		}
+	if !checkCreator {
+		return nil
+	}
+	me := currentUser(ctx)
+	if me == "" {
+		log.Warnf(ctx, "checking who created %s: the deploying identity is not known", name)
+		return createErr
+	}
+	if creator != me {
+		return &recoveryError{msg: fmt.Sprintf("%s exists but was created by %s, not by the deploying identity %s", name, creator, me), err: createErr}
 	}
 	return nil
 }
@@ -271,6 +295,19 @@ func (e *recoveryError) Error() string {
 }
 
 func (e *recoveryError) Unwrap() error { return e.err }
+
+// NotUsedError is the error for a resource found after a failed create request that is not used,
+// for the reason msg gives; it wraps createErr (see recoveryError).
+func NotUsedError(msg string, createErr error) error {
+	return &recoveryError{msg: msg, err: createErr}
+}
+
+// IsNotUsed reports whether err refuses a resource found after a failed create request (see
+// NotUsedError and CheckCreated).
+func IsNotUsed(err error) bool {
+	_, ok := errors.AsType[*recoveryError](err)
+	return ok
+}
 
 // IsAlreadyExists reports whether a create request failed because the resource exists. Features,
 // dashboards, vector search endpoints, AI Gateway services (checked for model provider services),

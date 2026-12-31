@@ -26,15 +26,11 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 
-=== pipelines deploy does not have that flag
+=== pipelines deploy --force gets past the check
 
->>> musterr [CLI] pipelines deploy --force 2>&1 | head -n 1
-Error: unknown flag: --force
-
-=== bundle deploy --force gets past the check
-
->>> [CLI] bundle deploy --force
+>>> [CLI] pipelines deploy --force
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-remote-edit/default/files...
 Updated dashboards.my_dashboard
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+View your dashboard my_dashboard here: [DATABRICKS_URL]/dashboardsv3/[MY_DASHBOARD_ID]/published?w=[WORKSPACE_ID]

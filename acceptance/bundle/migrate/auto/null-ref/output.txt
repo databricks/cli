@@ -1,0 +1,62 @@
+
+=== Replay a prior terraform deployment of two jobs with no description, tags or trigger
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+=== Add a description to job_a that refers to a new tag of job_b
+
+>>> [CLI] bundle plan
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+update jobs.job_a
+  + description: "team x"
+
+update jobs.job_b
+  + tags: {team: "x"} (remote: not set)
+
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
+
+=== Add a timeout to job_a that refers to a new trigger of job_b
+
+>>> [CLI] bundle plan
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+update jobs.job_a
+  + description: "team x"
+  ~ timeout_seconds: 0 → 1
+
+update jobs.job_b
+  + tags: {team: "x"} (remote: not set)
+  + trigger:
+      = {pause_status: "UNPAUSED", periodic: {interval: 1, unit: "HOURS"}}
+      @ not set
+
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
+
+=== Deploy migrates to direct and sets both fields
+
+>>> [CLI] bundle deploy
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Bundle "migrate-null-ref" path: /Workspace/Users/[USERNAME]/.bundle/migrate-null-ref/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-null-ref/default/files...
+Migrated 2 resources to direct deployment engine.
+Updated jobs.job_a
+Updated jobs.job_b
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //api/2.2/jobs/reset | gron.py | grep -E "description|timeout_seconds"
+json[1].body.new_settings.description = "team x";
+json[1].body.new_settings.timeout_seconds = 1;
+
+=== Redeploy is a no-op
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job_a
+  delete resources.jobs.job_b
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/migrate-null-ref/default
+
+Destroy: 2 deleted

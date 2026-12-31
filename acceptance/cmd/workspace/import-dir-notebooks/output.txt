@@ -40,28 +40,28 @@ Import complete
 === get-status with return_export_info reports the format a notebook was imported in
 
 >>> [CLI] api get "/api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pyNb&return_export_info=true" | export_info_fields
-{"object_type":"NOTEBOOK","repos_export_format":"SOURCE"}
+{"object_type":"NOTEBOOK","language":"PYTHON","repos_export_format":"SOURCE"}
 
 >>> [CLI] api get "/api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rNb&return_export_info=true" | export_info_fields
-{"object_type":"NOTEBOOK","repos_export_format":"SOURCE"}
+{"object_type":"NOTEBOOK","language":"R","repos_export_format":"SOURCE"}
 
 >>> [CLI] api get "/api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlNb&return_export_info=true" | export_info_fields
-{"object_type":"NOTEBOOK","repos_export_format":"SOURCE"}
+{"object_type":"NOTEBOOK","language":"SQL","repos_export_format":"SOURCE"}
 
 >>> [CLI] api get "/api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaNb&return_export_info=true" | export_info_fields
-{"object_type":"NOTEBOOK","repos_export_format":"SOURCE"}
+{"object_type":"NOTEBOOK","language":"SCALA","repos_export_format":"SOURCE"}
 
 >>> [CLI] api get "/api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pythonJupyterNb&return_export_info=true" | export_info_fields
-{"object_type":"NOTEBOOK","repos_export_format":"JUPYTER"}
+{"object_type":"NOTEBOOK","language":"PYTHON","repos_export_format":"JUPYTER"}
 
 >>> [CLI] api get "/api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rJupyterNb&return_export_info=true" | export_info_fields
-{"object_type":"NOTEBOOK","repos_export_format":"JUPYTER"}
+{"object_type":"NOTEBOOK","language":"PYTHON","repos_export_format":"JUPYTER"}
 
 >>> [CLI] api get "/api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaJupyterNb&return_export_info=true" | export_info_fields
-{"object_type":"NOTEBOOK","repos_export_format":"JUPYTER"}
+{"object_type":"NOTEBOOK","language":"PYTHON","repos_export_format":"JUPYTER"}
 
 >>> [CLI] api get "/api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlJupyterNotebook&return_export_info=true" | export_info_fields
-{"object_type":"NOTEBOOK","repos_export_format":"JUPYTER"}
+{"object_type":"NOTEBOOK","language":"PYTHON","repos_export_format":"JUPYTER"}
 
 === import-dir without --overwrite skips every existing notebook
 

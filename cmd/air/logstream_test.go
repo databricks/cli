@@ -2037,9 +2037,9 @@ func TestStreamBricklensTerminalWithRecordsDoesNotFallBack(t *testing.T) {
 }
 
 func TestStreamBricklensActiveEmptyProbesMLflow(t *testing.T) {
-	oldInterval := retryCheckInterval
-	retryCheckInterval = time.Millisecond
-	t.Cleanup(func() { retryCheckInterval = oldInterval })
+	oldInterval := bricklensPollInterval
+	bricklensPollInterval = time.Millisecond
+	t.Cleanup(func() { bricklensPollInterval = oldInterval })
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
