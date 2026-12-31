@@ -39,8 +39,8 @@ targets:
     workspace:
       root_path: /Users/${workspace.current_user.userName}/custom
 
-  # Set through a variable, so it doesn't get the /Workspace prefix: the paths keep the
-  # same values as before the rewrite covered variables and Python.
+  # Set through a variable, so it doesn't get the /Workspace prefix: the literal /Workspace
+  # in front of a workspace path is not doubled here and gets no new warning.
   root_from_variable:
     workspace:
       root_path: ${var.shared_root}

@@ -11,7 +11,7 @@ trace $CLI bundle validate -o json | paths
 
 cd from_outside
 # Git Bash on Windows would turn the leading-/ values below into Windows paths.
-# One value each: the rewrite reports the values of several variables in no fixed order.
+# One value each: the warnings for several variables come in no fixed order.
 title "A value passed with --var"
 trace MSYS_NO_PATHCONV=1 $CLI bundle validate -o json --var 'from_outside=/Workspace${workspace.file_path}/from_var.py' | python_file
 trace MSYS_NO_PATHCONV=1 $CLI bundle validate -o json --var 'from_outside_slash=/Workspace/${workspace.file_path}/from_var_slash.py' | python_file
