@@ -137,9 +137,10 @@ type IResource interface {
 	// [Optional] KeepsRemoteFieldOnUpdate reports whether an in-place update to newState leaves the
 	// remote-only field at path as remoteState has it, though the field is not a stable output: its
 	// value follows inputs the update may change. A reference to the field then resolves from
-	// remoteState at plan time instead of after the update. managesPermissions says the deploy also
-	// sets the resource's permissions, which may change its owner. Return false when unsure: a true
-	// that does not hold leaves dependents with a stale value.
+	// remoteState at plan time instead of after the update. managesPermissions says the plan has a
+	// permissions node for the resource, whatever its action: that node may not be planned yet, and
+	// the permissions it sets may change the owner. Return false when unsure: a true that does not
+	// hold leaves dependents with a stale value.
 	// Example: func (*ResourceJob) KeepsRemoteFieldOnUpdate(path *structpath.PathNode, newState *jobs.JobSettings, remoteState *JobRemote, managesPermissions bool) bool
 	KeepsRemoteFieldOnUpdate(path *structpath.PathNode, newState, remoteState any, managesPermissions bool) bool
 }

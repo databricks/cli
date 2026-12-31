@@ -53,9 +53,8 @@ trace writes
 trace actions
 
 title "Running other as the deploying user keeps run_as_user_name"
-update_file.py databricks.yml "description: second" "description: third
-      run_as:
-        user_name: $CURRENT_USER_NAME"
+update_file.py databricks.yml "#RUN_AS#" ""
+update_file.py databricks.yml "user_name: DEPLOYING_USER" "user_name: $CURRENT_USER_NAME"
 trace actions
 deploy
 trace writes

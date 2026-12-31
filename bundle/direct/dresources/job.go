@@ -319,8 +319,8 @@ func parseJobID(id string) (int64, error) {
 // KeepsRemoteFieldOnUpdate reports whether an update to newState keeps run_as_user_name. The
 // backend sets it to the run_as principal, or without run_as to the job's owner, so it is known
 // to stay when run_as names the principal it holds now, or when the job has no run_as before or
-// after, the deploy does not set permissions (which name the owner) and the job runs as its
-// creator, as a job does whose owner no one changed. A job without run_as reads back with no
+// after, the bundle sets no permissions for it (they name the owner; any permissions node counts,
+// as its plan may not be ready yet) and the job runs as its creator, as a job does whose owner no one changed. A job without run_as reads back with no
 // run_as and its creator as run_as_user_name, also after a reset (measured on AWS).
 func (*ResourceJob) KeepsRemoteFieldOnUpdate(path *structpath.PathNode, newState *jobs.JobSettings, remote *JobRemote, managesPermissions bool) bool {
 	if path.String() != "run_as_user_name" || remote.RunAsUserName == "" {

@@ -6,6 +6,9 @@ resources:
     other:
       name: other-job
       description: first
+      # The script enables run_as for the deploying user, then sets another principal.
+      #RUN_AS#run_as:
+      #RUN_AS#  user_name: DEPLOYING_USER
 
     # The bundle sets its permissions, which name the owner it runs as, so its
     # run_as_user_name stays unknown at plan time while it is updated.

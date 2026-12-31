@@ -6,7 +6,6 @@ Bundle "job-runs-interrupted-run-lowered" path: /Workspace/Users/[USERNAME]/.bun
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-interrupted-run-lowered/default/files...
 Created jobs.my_job
 Created jobs.other
-Created jobs.other.permissions
 Error: cannot create resources.job_runs.my_run: waiting after creating id=[MY_RUN_ID]: Fault injected by test. (403 INJECTED)
 
 Endpoint: GET [DATABRICKS_URL]/api/2.2/jobs/runs/get?run_id=[MY_RUN_ID]
@@ -17,7 +16,7 @@ API message: Fault injected by test.
 Error: cannot create resources.jobs.downstream_job: dependency failed: resources.job_runs.my_run
 
 Files: 1 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
 
 === other changes too, so the plan shows a recreate of the run that the deploy lowers
 
@@ -74,7 +73,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_
 Output from job_runs.my_run: id=[MY_RUN_ID]: SUCCESS
 Created jobs.downstream_job
 Files: 2 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 0 deleted, 3 unchanged
+Resources: 1 created, 1 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] jobs get [DOWNSTREAM_JOB_ID] -o json | jq -c ".settings.tags"
 {"run_result":"SUCCESS"}

@@ -3,14 +3,13 @@ bundle:
 
 resources:
   jobs:
-    # The bundle sets its permissions, which name the owner it runs as, so its
+    # It runs as a group, which run_as_user_name is not known to follow, so its
     # run_as_user_name stays unknown at plan time while it is updated.
     other:
       name: other-job
       description: first
-      permissions:
-        - level: CAN_VIEW
-          group_name: users
+      run_as:
+        group_name: users
 
     my_job:
       name: my-job

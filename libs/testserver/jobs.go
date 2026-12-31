@@ -75,14 +75,17 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 	return &response
 }
 
-// jobRunAsUserName returns the run_as_user_name the Jobs API reports for runAs: the user or
-// service principal it names, or fallback (the creator, or the job's earlier value) without one.
-// The value for a group was not measured on a workspace.
-func jobRunAsUserName(runAs *jobs.JobRunAs, fallback string) string {
-	if runAs == nil {
-		return fallback
+// jobRunAsUserName returns what the Jobs API reports as a job's run_as_user_name: the user or
+// service principal its run_as names, or its owner (IS_OWNER, by default the creator), like
+// pipelineRunAsUserName. It is derived on each read, so a change of owner through the
+// Permissions API shows. The value for a group run_as was not measured on a workspace.
+// Call with s.mu held.
+func (s *FakeWorkspace) jobRunAsUserName(job jobs.Job) string {
+	owner := s.objectOwner("jobs", strconv.FormatInt(job.JobId, 10))
+	if job.Settings == nil || job.Settings.RunAs == nil {
+		return owner
 	}
-	return cmp.Or(runAs.UserName, runAs.ServicePrincipalName, fallback)
+	return cmp.Or(job.Settings.RunAs.UserName, job.Settings.RunAs.ServicePrincipalName, owner)
 }
 
 // validateJobRunAsAndTrigger mirrors the Jobs API rejecting, on create and reset, a run_as with no
@@ -195,7 +198,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 		JobId:           jobId,
 		Settings:        &jobSettings,
 		CreatorUserName: creator,
-		RunAsUserName:   jobRunAsUserName(jobSettings.RunAs, creator),
+		RunAsUserName:   creator,
 		CreatedTime:     s.nowMilli(),
 	}
 	return Response{Body: jobs.CreateResponse{JobId: jobId}}
@@ -243,7 +246,7 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 	s.Jobs[jobId] = jobs.Job{
 		JobId:           jobId,
 		CreatorUserName: prevjob.CreatorUserName,
-		RunAsUserName:   jobRunAsUserName(request.NewSettings.RunAs, prevjob.RunAsUserName),
+		RunAsUserName:   prevjob.RunAsUserName,
 		CreatedTime:     prevjob.CreatedTime,
 		Settings:        &request.NewSettings,
 	}
@@ -308,7 +311,6 @@ func (s *FakeWorkspace) JobsUpdate(req Request) Response {
 	jobFixUps(&settings)
 
 	job.Settings = &settings
-	job.RunAsUserName = jobRunAsUserName(settings.RunAs, job.RunAsUserName)
 	s.Jobs[request.JobId] = job
 	return Response{}
 }
@@ -503,6 +505,7 @@ func (s *FakeWorkspace) JobsGet(req Request) Response {
 	}
 
 	job = setSourceIfNotSet(job)
+	job.RunAsUserName = s.jobRunAsUserName(job)
 
 	// Paginate tasks to match real API behavior: max 100 tasks per response.
 	// Use page_token (the offset as a string) to fetch subsequent pages.
@@ -594,6 +597,7 @@ func (s *FakeWorkspace) JobsList(req Request) Response {
 			continue
 		}
 		job = setSourceIfNotSet(job)
+		job.RunAsUserName = s.jobRunAsUserName(job)
 		baseJob := jobs.BaseJob{}
 		if err := jsonConvert(job, &baseJob); err != nil {
 			return Response{
