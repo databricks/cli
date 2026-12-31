@@ -1,0 +1,49 @@
+
+=== Deploy a schema, and rename it out of band
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created schemas.raw
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] schemas update "main.test-schema-raw-[UNIQUE_NAME]" --new-name "test-schema-bronze-[UNIQUE_NAME]" | schema_fields
+{
+  "full_name": "main.test-schema-bronze-[UNIQUE_NAME]",
+  "schema_id": "[UUID]"
+}
+
+=== Rename the key in the config and follow the rename, without a bind
+
+=== Deploy finds the old key's schema at the new name, which the new key's config names, so it sends no delete. The new key's create finds the schema there, which the warning says to bind
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Warning: resources.schemas.raw: found at id="main.test-schema-bronze-[UNIQUE_NAME]" after a rename outside the bundle, but schemas.bronze manages it or is in it, so no delete is sent for it, and its entry is dropped from the deployment state. A resource the rename moved there is no longer at its recorded ID: to keep managing it, run 'bundle deployment bind' for it.
+
+Error: cannot create resources.schemas.bronze: Schema 'test-schema-bronze-[UNIQUE_NAME]' already exists (400 SCHEMA_ALREADY_EXISTS)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.1/unity-catalog/schemas
+HTTP Status: 400 Bad Request
+API error_code: SCHEMA_ALREADY_EXISTS
+API message: Schema 'test-schema-bronze-[UNIQUE_NAME]' already exists
+
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //unity-catalog
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "main",
+    "name": "test-schema-bronze-[UNIQUE_NAME]"
+  }
+}
+
+>>> [CLI] schemas get "main.test-schema-bronze-[UNIQUE_NAME]" | schema_fields
+{
+  "full_name": "main.test-schema-bronze-[UNIQUE_NAME]",
+  "schema_id": "[UUID]"
+}

@@ -1,0 +1,31 @@
+
+=== Deploy two schemas and a feature spec in one, and rename the other out of band
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created feature_specs.spec1
+Created schemas.other
+Created schemas.schema1
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+{
+  "full_name": "main.test-schema-renamed",
+  "schema_id": "[UUID]"
+}
+
+=== Remove the renamed schema from the config, and move the feature spec into it
+
+=== The plan finds the schema at its new name, but the config puts the feature spec in it, so it plans no delete for the schema
+
+>>> [CLI] bundle plan
+Warning: resources.schemas.schema1: found at id="main.test-schema-renamed" after a rename outside the bundle, but feature_specs.spec1 manages it or is in it, so no delete is sent for it, and its entry is dropped from the deployment state. A resource the rename moved there is no longer at its recorded ID: to keep managing it, run 'bundle deployment bind' for it.
+
+recreate feature_specs.spec1
+  ~ name: (forces recreate)
+      - "main.other-schema.myspec"
+      + "main.test-schema-renamed.myspec"
+
+Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged

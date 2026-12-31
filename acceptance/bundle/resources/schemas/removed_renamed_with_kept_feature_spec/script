@@ -7,5 +7,7 @@ title "Remove the schema from the config and keep the feature spec, which the re
 grep -v REMOVE_SCHEMA databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 update_file.py databricks.yml "main.test-schema." "main.test-schema-renamed."
 
-title "The plan finds the schema at its new name, but the feature spec the bundle keeps is in it, so it plans no delete for the schema"
-trace $CLI bundle plan
+title "Deploy finds the schema at its new name, but the feature spec the bundle keeps is in it, so it sends no delete for the schema. The spec is no longer at its recorded name, so its create finds the one the rename moved, which the warning says to bind"
+trace musterr $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
+trace $CLI schemas get "main.test-schema-renamed" | schema_fields

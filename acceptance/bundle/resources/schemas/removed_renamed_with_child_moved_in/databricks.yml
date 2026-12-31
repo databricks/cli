@@ -1,0 +1,19 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    schema1: # REMOVE_SCHEMA
+      catalog_name: main # REMOVE_SCHEMA
+      name: test-schema # REMOVE_SCHEMA
+    other:
+      catalog_name: main
+      name: other-schema
+  feature_specs:
+    spec1:
+      name: main.other-schema.myspec
+      features:
+        - feature_lookup:
+            table: main.other-schema.user_features
+            lookup_keys: [user_id]
+            feature_names: [age]

@@ -1,0 +1,11 @@
+title "Deploy two schemas and a feature spec in one, and rename the other out of band"
+trace $CLI bundle deploy
+trace $CLI schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Remove the renamed schema from the config, and move the feature spec into it"
+grep -v REMOVE_SCHEMA databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml "name: main.other-schema.myspec" "name: main.test-schema-renamed.myspec"
+
+title "The plan finds the schema at its new name, but the config puts the feature spec in it, so it plans no delete for the schema"
+trace $CLI bundle plan
