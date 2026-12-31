@@ -1,7 +1,10 @@
 settle_timeout: 20m
 
 # A create rejected because a database instance being deleted holds the name waits for it to be gone.
+# A create that fails uncertainly may have created the instance: the framework finds it by name.
 name_field: name
+create_time_field: creation_time
+creator_field: creator
 
 provided_id_fields:
   - field: name

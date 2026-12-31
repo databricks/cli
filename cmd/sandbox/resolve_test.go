@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -333,4 +335,45 @@ func TestCheckCachedNameRenamedToUncachedID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "sad-otter-5678", id)
 	assert.False(t, byName)
+}
+
+func TestCheckNameIsNotID(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	named := &sdk.Sandbox{Name: "sandboxes/other-sandbox-1"}
+
+	err := checkNameIsNotID(ctx, newLookupAPI(t, http.StatusOK), testSandboxID, named)
+	assert.EqualError(t, err, `"`+testSandboxID+`" is both the name of sandbox other-sandbox-1 and the ID of another sandbox — pass sandboxes/other-sandbox-1 or sandboxes/`+testSandboxID+` to say which one to delete`)
+
+	assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusNotFound), testSandboxID, named))
+
+	// Any other answer is inconclusive, so the delete stops.
+	for _, status := range []int{http.StatusBadRequest, http.StatusForbidden, http.StatusConflict} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			err := checkNameIsNotID(ctx, newLookupAPI(t, status), testSandboxID, named)
+			assert.ErrorContains(t, err, `failed to check whether "`+testSandboxID+`" is also a sandbox ID`)
+			assert.ErrorContains(t, err, `pass sandboxes/other-sandbox-1 to delete the sandbox named "`+testSandboxID+`"`)
+		})
+	}
+}
+
+func TestCheckNameIsNotIDSkipsNamesThatCannotBeIDs(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	named := &sdk.Sandbox{Name: "sandboxes/other-sandbox-1"}
+
+	// The lookup server fails the test on any request: the API accepts none
+	// of these as an ID, so they must not be looked up.
+	for _, name := range []string{"My_Project", "my_box", "1box", "box-", "my box", "team/box", "..", "box?x", "a" + strings.Repeat("b", 63), "abcdef12-3456-7890-abcd-ef1234567890"} {
+		t.Run(name, func(t *testing.T) {
+			assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusOK), name, named))
+		})
+	}
+}
+
+func TestCouldBeSandboxID(t *testing.T) {
+	for _, id := range []string{testSandboxID, "a", "abcdef1234567890abcdef1234567890", "a" + strings.Repeat("b", 62)} {
+		assert.True(t, couldBeSandboxID(id), id)
+	}
+	for _, id := range []string{"", "My_Project", "1box", "box-", "a" + strings.Repeat("b", 63), "abcdef12-3456-7890-abcd-ef1234567890"} {
+		assert.False(t, couldBeSandboxID(id), id)
+	}
 }

@@ -1,0 +1,6 @@
+
+>>> [CLI] bundle validate -o json | gron.py | grep -E '^json\.resources\.jobs\.[a-z_]+\.name '
+json.resources.jobs.foo.name = "foo";
+
+>>> [CLI] bundle validate -o json | gron.py | grep -E '^json\.resources\.jobs\.[a-z_]+\.name '
+json.resources.jobs.foo.name = "foo";

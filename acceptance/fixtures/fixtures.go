@@ -7,6 +7,7 @@ import (
 	// Imported for the fixtures they register.
 	_ "github.com/databricks/cli/acceptance/fixtures/cli"
 	_ "github.com/databricks/cli/acceptance/fixtures/fakeagent"
+	_ "github.com/databricks/cli/acceptance/fixtures/fakenpm"
 	_ "github.com/databricks/cli/acceptance/fixtures/linuxreleases"
 	_ "github.com/databricks/cli/acceptance/fixtures/oldcli"
 	_ "github.com/databricks/cli/acceptance/fixtures/ptytest"

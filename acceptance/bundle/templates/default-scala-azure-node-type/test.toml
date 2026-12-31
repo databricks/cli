@@ -1,4 +1,2 @@
-Badness = "On Azure, default-scala with a standard cluster generates the AWS node type i3.xlarge. It should generate an Azure node type (Standard_D3_v2), like default-python and dbt-sql do."
-
 # Makes the CLI treat the test workspace as an Azure one.
 Env.DATABRICKS_CLOUD = "Azure"

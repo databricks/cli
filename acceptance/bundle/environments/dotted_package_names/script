@@ -1,2 +1,3 @@
 trace $CLI bundle validate
-trace musterr $CLI bundle deploy
+trace $CLI bundle deploy
+trace print_requests.py //api/2.2/jobs/create | gron.py | grep dependencies

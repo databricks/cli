@@ -21,7 +21,6 @@ import (
 	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
-	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
@@ -268,18 +267,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
 
 	server.Handle("GET", "/api/2.1/clusters/list", func(req Request) any {
-		return compute.ListClustersResponse{
-			Clusters: []compute.ClusterDetails{
-				{
-					ClusterName: "some-test-cluster",
-					ClusterId:   "4321",
-				},
-				{
-					ClusterName: "some-other-cluster",
-					ClusterId:   "9876",
-				},
-			},
-		}
+		return req.Workspace.ClustersList()
 	})
 
 	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req Request) any {
@@ -737,6 +725,9 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/lakeview/dashboards/{dashboard_id}", func(req Request) any {
 		return req.Workspace.DashboardGet(req)
 	})
+	server.Handle("GET", "/api/2.0/lakeview/dashboards", func(req Request) any {
+		return req.Workspace.DashboardList(req)
+	})
 	server.Handle("POST", "/api/2.0/lakeview/dashboards", func(req Request) any {
 		return req.Workspace.DashboardCreate(req)
 	})
@@ -1032,6 +1023,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("DELETE", "/api/2.0/apps/{name}/thumbnail", func(req Request) any {
 		return req.Workspace.AppsDeleteThumbnail(req.Vars["name"])
+	})
+
+	server.Handle("GET", "/api/2.0/apps", func(req Request) any {
+		return req.Workspace.AppsList(req)
 	})
 
 	server.Handle("GET", "/api/2.0/apps/{name}", func(req Request) any {
@@ -1449,7 +1444,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.FeaturesUpdate(req, req.Vars["full_name"])
 	})
 	server.Handle("DELETE", "/api/2.0/feature-engineering/features/{full_name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.Features, req.Vars["full_name"])
+		return req.Workspace.FeaturesDelete(req.Vars["full_name"])
 	})
 
 	// Feature Engineering materialization sets:
@@ -1500,7 +1495,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
+		return deleteUCService(req, req.Workspace.ModelProviderServices, "model_provider_service")
 	})
 
 	const skills = "/api/2.1/unity-catalog/skills"

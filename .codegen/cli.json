@@ -7167,6 +7167,10 @@
           "description": "Branch the source was deployed from.",
           "launch_stage": "PRIVATE_PREVIEW"
         },
+        "bundle_root_path": {
+          "description": "Path of the bundle root (the directory containing databricks.yml) relative\nto the Git repository root. Uses forward slashes, with \".\" for the repository\nroot. Up to 1,024 characters; must not start with `/` or contain `..`\nsegments. Unset when the path is unknown.",
+          "launch_stage": "PRIVATE_PREVIEW"
+        },
         "commit": {
           "description": "Commit SHA of the deployed source.",
           "launch_stage": "PRIVATE_PREVIEW"
@@ -19751,7 +19755,7 @@
       "description": "Request to cancel the pending enforcement for a cluster.",
       "fields": {
         "allow_missing": {
-          "description": "If true and no pending enforcement exists, the request will succeed but no action\nwill be taken.",
+          "description": "If true and no pending enforcement exists, the request will succeed but no action\nwill be taken. If false (the default) and no pending enforcement exists, the request\nfails.",
           "launch_stage": "GA"
         },
         "cluster_id": {
@@ -48863,7 +48867,7 @@
     "ml.BackfillFeaturesRequest": {
       "fields": {
         "backfill_ranges": {
-          "description": "Time ranges of source data to backfill. Ranges must not overlap.",
+          "description": "Time ranges to backfill: ranges of source data, or of feature value times when range_mode is\nOUTPUT_RANGE. Ranges must not overlap.",
           "items_ref": "ml.BackfillRange",
           "launch_stage": "PRIVATE_PREVIEW"
         },
@@ -48877,6 +48881,14 @@
         "feature_full_names": {
           "description": "Full names of the features to backfill. All features must share the same interval between\nvalues and the same offset. The interval is the slide_duration of a sliding window or the\nwindow_duration of a tumbling window.",
           "launch_stage": "PRIVATE_PREVIEW"
+        },
+        "range_mode": {
+          "description": "How to read backfill_ranges. Defaults to SOURCE_RANGE.",
+          "ref": "ml.BackfillRangeMode",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
         },
         "request_id": {
           "description": "Idempotency token for the request.",
@@ -48901,7 +48913,7 @@
       "description": "Progress and configuration for a backfill.",
       "fields": {
         "backfill_ranges": {
-          "description": "The requested time ranges, each aligned outward to the boundaries at which the features emit\nvalues. Ranges that overlap after alignment are combined into one. The backfill stops at the\nmost recent materialized values, so a range may extend past the values that it recomputed.",
+          "description": "The requested time ranges, each aligned outward to the boundaries at which the features emit\nvalues. Ranges that overlap after alignment are combined into one. The backfill stops at the\nmost recent materialized values, so a range may extend past the values that it recomputed.\nWith range_mode OUTPUT_RANGE, these are ranges of feature value times instead of source data.",
           "items_ref": "ml.BackfillRange",
           "launch_stage": "PRIVATE_PREVIEW",
           "behaviors": [
@@ -48959,6 +48971,14 @@
             "OUTPUT_ONLY"
           ]
         },
+        "range_mode": {
+          "description": "How backfill_ranges are read.",
+          "ref": "ml.BackfillRangeMode",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
         "state": {
           "description": "Current state of the backfill.",
           "ref": "ml.BackfillOperationMetadataState",
@@ -49000,7 +49020,7 @@
       }
     },
     "ml.BackfillRange": {
-      "description": "A time range of source data for a backfill. The range is aligned outward to the boundaries at\nwhich the feature emits values: every slide_duration for a sliding window or every\nwindow_duration for a tumbling window, shifted by offset. Feature values up to one\nwindow_duration after the aligned end may change. The backfill stops at the most recent\nmaterialized values and leaves later values to materialization.",
+      "description": "A time range for a backfill. The range is aligned outward to the boundaries at which the feature\nemits values: every slide_duration for a sliding window or every window_duration for a tumbling\nwindow, shifted by offset. By default it is a range of source data, and feature values up to one\nwindow_duration after the aligned end may change. With BackfillFeaturesRequest.range_mode\nOUTPUT_RANGE, it is a range of feature value times instead, and only the values inside it\nchange. The backfill stops at the most recent materialized values and leaves later values to\nmaterialization.",
       "fields": {
         "end_time": {
           "description": "End of the backfill range, exclusive. If unset, defaults to the most recent materialized values.",
@@ -49016,6 +49036,17 @@
             "OPTIONAL"
           ]
         }
+      }
+    },
+    "ml.BackfillRangeMode": {
+      "description": "How a backfill reads its requested time ranges.",
+      "enum": [
+        "SOURCE_RANGE",
+        "OUTPUT_RANGE"
+      ],
+      "enum_launch_stages": {
+        "OUTPUT_RANGE": "PRIVATE_PREVIEW",
+        "SOURCE_RANGE": "PRIVATE_PREVIEW"
       }
     },
     "ml.BackfillSource": {
@@ -50666,7 +50697,7 @@
       "description": "Backfill status of one requested feature.",
       "fields": {
         "date_statuses": {
-          "description": "Status of each output date range, covering each requested range plus one window after its end;\nadjacent ranges with the same state and phase are merged. Failed ranges appear while the\nbackfill is still running and turn SUCCEEDED if a retry succeeds; empty for column-selection\nfeatures and for a feature deleted after the backfill was submitted.",
+          "description": "Status of each output date range. The statuses cover each requested range plus one window after\nits end, or only the requested ranges when range_mode is OUTPUT_RANGE. Adjacent ranges with the\nsame state and phase are merged. Failed ranges appear while the backfill is still running and\nturn SUCCEEDED if a retry succeeds; empty for column-selection features and for a feature\ndeleted after the backfill was submitted.",
           "items_ref": "ml.BackfillDateRangeStatus",
           "launch_stage": "PRIVATE_PREVIEW",
           "behaviors": [
@@ -51284,8 +51315,30 @@
         }
       }
     },
-    "ml.GetMaterializationSetRequest": {},
-    "ml.GetMaterializedFeatureRequest": {},
+    "ml.GetMaterializationSetRequest": {
+      "fields": {
+        "view": {
+          "description": "Which readiness details to return.",
+          "ref": "ml.MaterializationView",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        }
+      }
+    },
+    "ml.GetMaterializedFeatureRequest": {
+      "fields": {
+        "view": {
+          "description": "Which readiness details to return.",
+          "ref": "ml.MaterializationView",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        }
+      }
+    },
     "ml.GetMetricHistoryResponse": {
       "fields": {
         "metrics": {
@@ -52819,6 +52872,39 @@
         }
       }
     },
+    "ml.MaterializationReadiness": {
+      "description": "Readiness of a materialized feature or materialization set.",
+      "fields": {
+        "message": {
+          "description": "Why the state is FAILED.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "state": {
+          "description": "The readiness state.",
+          "ref": "ml.MaterializationReadinessState",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        }
+      }
+    },
+    "ml.MaterializationReadinessState": {
+      "description": "Readiness state of a materialized feature or materialization set.",
+      "enum": [
+        "PENDING",
+        "READY",
+        "FAILED"
+      ],
+      "enum_launch_stages": {
+        "FAILED": "PRIVATE_PREVIEW",
+        "PENDING": "PRIVATE_PREVIEW",
+        "READY": "PRIVATE_PREVIEW"
+      }
+    },
     "ml.MaterializationRunProgress": {
       "description": "Progress of a requested run, which may materialize multiple members of the set.",
       "fields": {
@@ -52867,6 +52953,13 @@
     "ml.MaterializationSet": {
       "description": "A group of materialized features created and managed as a single unit.",
       "fields": {
+        "active_operation": {
+          "description": "Name of the set's active operation, if any. Format: operations/{operation_id}.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
         "materialization_set_id": {
           "description": "Server-assigned unique identifier for the materialization set.",
           "launch_stage": "PRIVATE_PREVIEW",
@@ -52880,6 +52973,14 @@
           "launch_stage": "PRIVATE_PREVIEW",
           "behaviors": [
             "OPTIONAL"
+          ]
+        },
+        "readiness": {
+          "description": "The set's readiness, from its members' readiness and its active operation.",
+          "ref": "ml.MaterializationReadiness",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
           ]
         }
       }
@@ -53030,6 +53131,17 @@
         }
       }
     },
+    "ml.MaterializationView": {
+      "description": "Controls which readiness details are returned.",
+      "enum": [
+        "MATERIALIZATION_VIEW_BASIC",
+        "MATERIALIZATION_VIEW_FULL"
+      ],
+      "enum_launch_stages": {
+        "MATERIALIZATION_VIEW_BASIC": "PRIVATE_PREVIEW",
+        "MATERIALIZATION_VIEW_FULL": "PRIVATE_PREVIEW"
+      }
+    },
     "ml.MaterializedFeature": {
       "description": "A materialized feature represents a feature that is continuously computed and stored.",
       "fields": {
@@ -53158,6 +53270,14 @@
           "launch_stage": "PRIVATE_PREVIEW",
           "behaviors": [
             "OPTIONAL"
+          ]
+        },
+        "readiness": {
+          "description": "Whether the materialization job or pipeline of the materialized feature has run.\nListMaterializedFeatures leaves it unset.",
+          "ref": "ml.MaterializationReadiness",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
           ]
         },
         "streaming_mode": {
@@ -154823,7 +154943,7 @@
                 },
                 {
                   "name": "backfill_ranges",
-                  "description": "Time ranges of source data to backfill. Ranges must not overlap.",
+                  "description": "Time ranges to backfill: ranges of source data, or of feature value times when range_mode is\nOUTPUT_RANGE. Ranges must not overlap.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -154850,7 +154970,7 @@
                 },
                 {
                   "name": "backfill_ranges",
-                  "description": "Time ranges of source data to backfill. Ranges must not overlap.",
+                  "description": "Time ranges to backfill: ranges of source data, or of feature value times when range_mode is\nOUTPUT_RANGE. Ranges must not overlap.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -154870,7 +154990,7 @@
             "all_fields": [
               {
                 "name": "backfill_ranges",
-                "description": "Time ranges of source data to backfill. Ranges must not overlap.",
+                "description": "Time ranges to backfill: ranges of source data, or of feature value times when range_mode is\nOUTPUT_RANGE. Ranges must not overlap.",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -154899,6 +155019,22 @@
                   "array_value": {
                     "is_string": true
                   }
+                }
+              },
+              {
+                "name": "range_mode",
+                "description": "How to read backfill_ranges. Defaults to SOURCE_RANGE.",
+                "is_request_body_field": true,
+                "entity": {
+                  "pascal_name": "BackfillRangeMode",
+                  "enum": [
+                    {
+                      "content": "OUTPUT_RANGE"
+                    },
+                    {
+                      "content": "SOURCE_RANGE"
+                    }
+                  ]
                 }
               },
               {
@@ -156130,6 +156266,15 @@
                 }
               },
               {
+                "name": "active_operation",
+                "description": "Name of the set's active operation, if any. Format: operations/{operation_id}.",
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "entity": {
+                  "is_string": true
+                }
+              },
+              {
                 "name": "materialization_set_id",
                 "description": "Server-assigned unique identifier for the materialization set.",
                 "is_request_body_field": true,
@@ -156147,6 +156292,17 @@
                     "pascal_name": "MaterializedFeature",
                     "is_object": true
                   }
+                }
+              },
+              {
+                "name": "readiness",
+                "description": "The set's readiness, from its members' readiness and its active operation.",
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "is_optional_object": true,
+                "entity": {
+                  "pascal_name": "MaterializationReadiness",
+                  "is_object": true
                 }
               }
             ],
@@ -156459,6 +156615,17 @@
                       "content": "SNAPSHOT"
                     }
                   ]
+                }
+              },
+              {
+                "name": "readiness",
+                "description": "Whether the materialization job or pipeline of the materialized feature has run.\nListMaterializedFeatures leaves it unset.",
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "is_optional_object": true,
+                "entity": {
+                  "pascal_name": "MaterializationReadiness",
+                  "is_object": true
                 }
               },
               {
@@ -157869,6 +158036,22 @@
                 "entity": {
                   "is_string": true
                 }
+              },
+              {
+                "name": "view",
+                "description": "Which readiness details to return.",
+                "is_query": true,
+                "entity": {
+                  "pascal_name": "MaterializationView",
+                  "enum": [
+                    {
+                      "content": "MATERIALIZATION_VIEW_BASIC"
+                    },
+                    {
+                      "content": "MATERIALIZATION_VIEW_FULL"
+                    }
+                  ]
+                }
               }
             ],
             "required_positional_arguments": [
@@ -157954,6 +158137,22 @@
                 "is_path": true,
                 "entity": {
                   "is_string": true
+                }
+              },
+              {
+                "name": "view",
+                "description": "Which readiness details to return.",
+                "is_query": true,
+                "entity": {
+                  "pascal_name": "MaterializationView",
+                  "enum": [
+                    {
+                      "content": "MATERIALIZATION_VIEW_BASIC"
+                    },
+                    {
+                      "content": "MATERIALIZATION_VIEW_FULL"
+                    }
+                  ]
                 }
               }
             ],
@@ -159878,6 +160077,15 @@
                 }
               },
               {
+                "name": "active_operation",
+                "description": "Name of the set's active operation, if any. Format: operations/{operation_id}.",
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "entity": {
+                  "is_string": true
+                }
+              },
+              {
                 "name": "materialization_set_id",
                 "description": "Server-assigned unique identifier for the materialization set.",
                 "is_request_body_field": true,
@@ -159895,6 +160103,17 @@
                     "pascal_name": "MaterializedFeature",
                     "is_object": true
                   }
+                }
+              },
+              {
+                "name": "readiness",
+                "description": "The set's readiness, from its members' readiness and its active operation.",
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "is_optional_object": true,
+                "entity": {
+                  "pascal_name": "MaterializationReadiness",
+                  "is_object": true
                 }
               }
             ],
@@ -160282,6 +160501,17 @@
                       "content": "SNAPSHOT"
                     }
                   ]
+                }
+              },
+              {
+                "name": "readiness",
+                "description": "Whether the materialization job or pipeline of the materialized feature has run.\nListMaterializedFeatures leaves it unset.",
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "is_optional_object": true,
+                "entity": {
+                  "pascal_name": "MaterializationReadiness",
+                  "is_object": true
                 }
               },
               {
@@ -217729,7 +217959,7 @@
             "all_fields": [
               {
                 "name": "allow_missing",
-                "description": "If true and no pending enforcement exists, the request will succeed but no action\nwill be taken.",
+                "description": "If true and no pending enforcement exists, the request will succeed but no action\nwill be taken. If false (the default) and no pending enforcement exists, the request\nfails.",
                 "is_request_body_field": true,
                 "entity": {
                   "is_bool": true

@@ -92,7 +92,7 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 			// Pure reference - use original typed value
 			err = structaccess.Set(sv.Value, pathNode, value)
 			if err != nil {
-				return fmt.Errorf("cannot set (%T).%s to %T (%#v): %w", sv.Value, pathNode.String(), value, value, err)
+				return fmt.Errorf("cannot set (%T).%s to %T: %w", sv.Value, pathNode.String(), value, err)
 			}
 			// Remove the fully resolved reference
 			delete(sv.Refs, pathKey)
@@ -100,10 +100,12 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 			// Partial reference or multiple references - do string replacement
 			valueStr, err := structaccess.ConvertToString(value)
 			if err != nil {
-				return fmt.Errorf("cannot set %s to %T (%#v): %w", pathNode.String(), value, value, err)
+				return fmt.Errorf("cannot set %s to %T: %w", pathNode.String(), value, err)
 			}
 
-			newValue := dynvar.ReplaceRef(refValue, reference, valueStr)
+			// refValue is in escaped form and valueStr is literal text, so escape it:
+			// a "${...}" it holds must not be read as a reference left to resolve.
+			newValue := dynvar.ReplaceRef(refValue, reference, dynvar.Escape(valueStr))
 
 			// The struct gets the unescaped form ("$${x}" -> "${x}"), since that is what
 			// is sent to the API. sv.Refs keeps the escaped form so the still-pending

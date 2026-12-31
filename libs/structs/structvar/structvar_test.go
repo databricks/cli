@@ -169,6 +169,43 @@ func TestResolveRefMultiReference(t *testing.T) {
 	assert.Equal(t, map[string]string{}, sv.Refs) // fully resolved, reference removed
 }
 
+// A value that does not fit its field may hold a secret, so the errors of both reference
+// resolutions must name the value's type without printing the value itself.
+func TestResolveRefErrorLeavesOutValue(t *testing.T) {
+	secret := &TestObj{Name: "s3cr3t"}
+
+	// A pure reference set to a value of the wrong type fails the set.
+	sv := structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"age": "${var.name}"},
+	)
+	err := sv.ResolveRef("${var.name}", secret)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "*structvar_test.TestObj")
+	assert.NotContains(t, err.Error(), "s3cr3t")
+
+	// A partial reference whose value has no string form fails the conversion.
+	sv = structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"name": "x ${var.name}"},
+	)
+	err = sv.ResolveRef("${var.name}", secret)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "*structvar_test.TestObj")
+	assert.NotContains(t, err.Error(), "s3cr3t")
+
+	// A string that does not parse into the field's type fails the set; the quoted
+	// input of the parse error is the value and must stay out of the message too.
+	sv = structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"age": "${var.name}"},
+	)
+	err = sv.ResolveRef("${var.name}", "job bar")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot parse value as int")
+	assert.NotContains(t, err.Error(), "job bar")
+}
+
 func TestResolveRefEscaped(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -207,6 +244,63 @@ func TestResolveRefEscaped(t *testing.T) {
 			assert.Empty(t, sv.Refs)
 		})
 	}
+}
+
+func TestResolveRefValueHoldsLiteral(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{
+			name:  "literal placeholder",
+			value: "run with ${param}",
+			want:  "like a: run with ${param}",
+		},
+		{
+			name:  "literal that names a resource field",
+			value: "run with ${resources.jobs.a.name}",
+			want:  "like a: run with ${resources.jobs.a.name}",
+		},
+		{
+			name:  "literal with a doubled dollar",
+			value: "run with $${param}",
+			want:  "like a: run with $${param}",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sv := structvar.NewStructVar(
+				&TestObj{},
+				map[string]string{"name": "like a: ${var.name}"},
+			)
+
+			require.NoError(t, sv.ResolveRef("${var.name}", tt.value))
+
+			// A resolved value is literal text: a "${...}" in it is not a reference
+			// still to resolve, and reaches the struct as it is.
+			assert.Equal(t, tt.want, sv.Value.(*TestObj).Name)
+			assert.Empty(t, sv.Refs)
+		})
+	}
+}
+
+func TestResolveRefValueHoldsPendingReference(t *testing.T) {
+	sv := structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"name": "${var.name} ${var.other}"},
+	)
+
+	// The value spells the other reference of the same field.
+	require.NoError(t, sv.ResolveRef("${var.name}", "${var.other}"))
+	assert.Equal(t, "${var.other} ${var.other}", sv.Value.(*TestObj).Name)
+	assert.Equal(t, map[string]string{"name": "$${var.other} ${var.other}"}, sv.Refs)
+
+	// Only the real reference is substituted, not the one that came in with the value.
+	require.NoError(t, sv.ResolveRef("${var.other}", "X"))
+	assert.Equal(t, "${var.other} X", sv.Value.(*TestObj).Name)
+	assert.Empty(t, sv.Refs)
 }
 
 func TestResolveRefJobSettings(t *testing.T) {

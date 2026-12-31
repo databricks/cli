@@ -1,0 +1,23 @@
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: resource key must not be empty
+  at resources.jobs['']
+  in resources.py:6:1
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Name: my_project
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+
+Found 1 error
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle plan
+Error: resource key must not be empty
+  at resources.jobs['']
+  in resources.py:6:1
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+

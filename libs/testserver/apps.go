@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -531,9 +532,10 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 	}
 }
 
-// deleteApp ends an app's teardown: the app and its deployment findings are gone.
+// deleteApp ends an app's teardown: the app, its permissions and its deployment findings are gone.
 func (s *FakeWorkspace) deleteApp(name string) {
 	delete(s.Apps, name)
+	delete(s.Permissions, "/apps/"+name)
 	prefix := "apps/" + name + "/deployments/"
 	maps.DeleteFunc(s.deploymentFindings,
 		func(parent string, _ []apps.AppDeploymentScanFinding) bool {
@@ -541,4 +543,38 @@ func (s *FakeWorkspace) deleteApp(name string) {
 		})
 	delete(s.appCreateRejectedWhileDeleting, name)
 	delete(s.appReadWhileDeleting, name)
+	delete(s.appListedWhileDeleting, name)
+}
+
+// AppsList lists the apps, DELETING ones too. A deleted app is gone about a minute after the
+// delete (AWS, 2026-12); the fake has no clock, so a DELETING app is gone on the list after the
+// first one that found it DELETING. Only a list's first page advances teardowns: one between its
+// pages would shift what the next page holds.
+func (s *FakeWorkspace) AppsList(req Request) Response {
+	defer s.LockUnlock()()
+
+	q := req.URL.Query()
+	if q.Get("page_token") == "" {
+		for _, name := range slices.Sorted(maps.Keys(s.Apps)) {
+			app := s.Apps[name]
+			if app.ComputeStatus == nil || app.ComputeStatus.State != apps.ComputeStateDeleting {
+				continue
+			}
+			if s.appListedWhileDeleting[name] {
+				s.deleteApp(name)
+			} else {
+				s.appListedWhileDeleting[name] = true
+			}
+		}
+	}
+	var items []apps.App
+	for _, name := range slices.Sorted(maps.Keys(s.Apps)) {
+		items = append(items, s.Apps[name])
+	}
+	size, _ := strconv.Atoi(q.Get("page_size"))
+	page, token, invalid := pageFromToken(items, cmp.Or(size, 100), q.Get("page_token"))
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: apps.ListAppsResponse{Apps: page, NextPageToken: token}}
 }

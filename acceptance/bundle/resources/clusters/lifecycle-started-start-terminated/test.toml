@@ -1,0 +1,27 @@
+# Local only: the cluster is stubbed so that it stays TERMINATED after clusters/start.
+Cloud = false
+RecordRequests = true
+
+Ignore = [".databricks"]
+
+[[Server]]
+Pattern = "GET /api/2.1/clusters/get"
+Response.Body = '''{
+  "cluster_id": "1126-000000-stopped",
+  "cluster_name": "my-cluster",
+  "spark_version": "15.4.x-scala2.12",
+  "node_type_id": "i3.xlarge",
+  "driver_node_type_id": "i3.xlarge",
+  "autotermination_minutes": 60,
+  "autoscale": {"min_workers": 1, "max_workers": 4},
+  "state": "TERMINATED",
+  "state_message": "Inactive cluster terminated"
+}'''
+
+[[Server]]
+Pattern = "GET /api/2.0/libraries/cluster-status"
+Response.Body = '''{"cluster_id": "1126-000000-stopped"}'''
+
+[[Server]]
+Pattern = "POST /api/2.1/clusters/start"
+Response.Body = '{}'

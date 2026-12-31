@@ -192,8 +192,9 @@ func (f *clusterPolicyFilter) clusterPath(path *structpath.PathNode) (*structpat
 
 // isPolicyOnlySubtree requires every leaf to be absent from authored config and
 // set by the remote cluster's policy: under a fixed element, equal to an opted-in default, or
-// one of the backend defaults rule lists for a cluster with a policy, such as the single-node
-// settings the Jobs API adds.
+// one of the backend defaults rule lists for a cluster with a policy while the remote spec has
+// rule's BackendDefaultsWhenSet, such as the single-node settings the Jobs API adds to a
+// single-node spec.
 func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath *structpath.PathNode, rule dresources.RemoteAdditionRule, path *structpath.PathNode, value any, policyID string) (bool, error) {
 	leaves := appendLeaves(nil, path, value)
 	if len(leaves) == 0 {
@@ -218,20 +219,49 @@ func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath *structpath.PathNo
 	if err != nil {
 		return false, err
 	}
+	mlRuntime, err := f.dropsMLRuntime(definition, clusterPath, applyDefaults == true)
+	if err != nil {
+		return false, err
+	}
+	remoteSpec, _ := structaccess.Get(f.remote, clusterPath)
 	for _, leaf := range leaves {
 		relPath := leaf.path.SkipPrefix(clusterPath.Len())
-		if !definition.IsPolicyValue(relPath, leaf.value, applyDefaults == true) && !isRuleDefault(rule, relPath, leaf.value) {
+		if mlRuntime && relPath.String() == "use_ml_runtime" && leaf.value == true {
+			continue
+		}
+		if !definition.IsPolicyValue(relPath, leaf.value, applyDefaults == true) && !isRuleDefault(rule, relPath, leaf.value, remoteSpec) {
 			return false, nil
 		}
 	}
 	return true, nil
 }
 
-// isRuleDefault reports whether value, at relPath within a cluster spec, is a backend default
-// of rule. The rules name a map key in bracket form, which matchesKey also tries.
-func isRuleDefault(rule dresources.RemoteAdditionRule, relPath *structpath.PathNode, value any) bool {
+// dropsMLRuntime reports whether use_ml_runtime: true on the cluster at clusterPath is not
+// written back. The backend stores the "-ml" of an ML version the policy supplies that way
+// (https://github.com/databricks/cli/issues/9573), so it goes only with the version itself: a
+// version that is written back, such as one resolved from an auto: default, needs it to stay
+// an ML runtime.
+func (f *clusterPolicyFilter) dropsMLRuntime(definition clusterpolicy.Definition, clusterPath *structpath.PathNode, applyDefaults bool) (bool, error) {
+	if _, ok := definition.SuppliesMLRuntime(applyDefaults); !ok {
+		return false, nil
+	}
+	versionPath := structpath.NewStringKey(clusterPath, "spark_version")
+	authored, err := f.authoredValue(versionPath)
+	if err != nil || authored != nil {
+		return false, err
+	}
+	version, _ := structaccess.Get(f.remote, versionPath)
+	return definition.IsPolicyValue(structpath.NewStringKey(nil, "spark_version"), version, applyDefaults), nil
+}
+
+// isRuleDefault reports whether value, at relPath within a cluster spec that reads back as
+// remoteSpec, is a backend default of rule. The rules name a map key in bracket form, which
+// matchesKey also tries.
+func isRuleDefault(rule dresources.RemoteAdditionRule, relPath *structpath.PathNode, value, remoteSpec any) bool {
 	key, ok := relPath.StringKey()
-	return ok && matchesKey(relPath.Parent(), key, value, rule.IsBackendDefault)
+	return ok && matchesKey(relPath.Parent(), key, value, func(path *structpath.PathNode, value any) bool {
+		return rule.IsBackendDefault(path, value, remoteSpec)
+	})
 }
 
 // authoredValue returns the config value at path, or nil when the config does not declare

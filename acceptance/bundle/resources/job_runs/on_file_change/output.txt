@@ -212,9 +212,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === removing on_file_change is unchanged and does not run
 
->>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
-
 === bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change/default/files...
 Files: 2 uploaded, 0 deleted

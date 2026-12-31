@@ -400,7 +400,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 
 	if planFromFile {
 		// Initialize DeploymentBundle for applying the loaded plan
-		err := b.DeploymentBundle.InitForApply(ctx, b.WorkspaceClient(ctx), plan)
+		err := b.DeploymentBundle.InitForApply(ctx, b.WorkspaceClient(ctx), plan, &b.Config)
 		if err != nil {
 			logdiag.LogError(ctx, err)
 			return
@@ -423,6 +423,13 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 				return
 			}
 			log.Warnf(ctx, "Could not enable deployment history for this deploy: %s", err)
+			// The plan carries the version this deploy meant to create, but this deploy could not
+			// confirm the service holds it as this deploy's version, so the resources must not
+			// point at it.
+			if err := b.DeploymentBundle.DropDeploymentVersionStamp(); err != nil {
+				logdiag.LogError(ctx, err)
+				return
+			}
 		}
 	}
 

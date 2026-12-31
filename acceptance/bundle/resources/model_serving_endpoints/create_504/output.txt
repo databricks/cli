@@ -11,7 +11,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> print_requests.py --get //serving-endpoints | jq -r '.method + " " + .path'
 POST /api/2.0/serving-endpoints
 GET /api/2.0/serving-endpoints/test-endpoint
-GET /api/2.0/serving-endpoints/test-endpoint
 
 === The create request times out and the endpoint was not created: deploy repeats the create
 
@@ -27,5 +26,4 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 POST /api/2.0/serving-endpoints
 GET /api/2.0/serving-endpoints/test-endpoint
 POST /api/2.0/serving-endpoints
-GET /api/2.0/serving-endpoints/test-endpoint
 GET /api/2.0/serving-endpoints/test-endpoint

@@ -7,9 +7,10 @@ trap cleanup EXIT
 
 trace $CLI bundle deploy
 
-title "The deployed app is listed without a URL"
+title "The deployed app is listed with its URL"
 trace $CLI bundle summary
 trace $CLI bundle summary -o json | jq '.resources.apps.myapp | {id, url}'
 
-title "The deployed app cannot be opened"
-trace musterr $CLI bundle open myapp
+title "The deployed app opens at its URL"
+export BROWSER=echo_browser.py
+trace $CLI bundle open myapp

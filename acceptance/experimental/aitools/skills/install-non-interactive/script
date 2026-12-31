@@ -119,3 +119,11 @@ title "nothing can be set up: the run fails instead of exiting 0"
 # Cursor only supports global skills, so a project-scope run has nothing to do.
 "$rm_bin" -rf "${USERPROFILE:-$HOME}/.claude"
 trace musterr $CLI aitools install --scope=project
+
+title "an agent CLI on PATH that cannot run its plugin command gets skill files"
+# Every plugin command of the stand-ins fails, as with the launcher VS Code's
+# terminal puts on PATH for GitHub Copilot CLI when that CLI is not installed.
+# The detected plugin agents get skill files instead of failing the run.
+export PATH="$fake_agent_path:$PATH"
+trace $CLI aitools install
+check_claude_skills

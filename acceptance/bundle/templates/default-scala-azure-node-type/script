@@ -4,8 +4,7 @@ $CLI bundle init default-scala --config-file scala.json &> LOG.init-scala
 title "default-python picks an Azure node type\n"
 grep node_type_id my_python/resources/sample_job.job.yml | contains.py Standard_D3_v2
 
-# The test runner replaces i3.xlarge with [NODE_TYPE_ID], so contains.py asserts the raw value.
-title "default-scala writes an AWS node type\n"
-grep node_type_id my_scala/resources/my_scala.job.yml | contains.py i3.xlarge
+title "default-scala picks an Azure node type\n"
+grep node_type_id my_scala/resources/my_scala.job.yml | contains.py Standard_D3_v2
 
 rm -r my_python my_scala

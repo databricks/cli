@@ -1,0 +1,2 @@
+# An empty (null) workspace section is the same as an absent one.
+trace $CLI bundle validate

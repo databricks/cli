@@ -1,0 +1,74 @@
+
+=== Bind a cluster that matches the config and is autoscaling right now
+
+>>> [CLI] bundle deployment bind my_cluster 1126-000000-resizing --auto-approve
+Successfully bound cluster with an id '1126-000000-resizing'
+Run 'bundle deploy' to deploy changes to your workspace
+
+=== Plan reports no changes: a resizing cluster is started
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Deploy succeeds and sends no clusters/start
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //clusters
+
+=== A change to another field edits the resizing cluster and sends no clusters/start
+
+>>> update_file.py databricks.yml "autotermination_minutes: 60" "autotermination_minutes: 90"
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated clusters.my_cluster
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //clusters
+{
+  "method": "POST",
+  "path": "/api/2.1/clusters/edit",
+  "body": {
+    "autoscale": {
+      "max_workers": 4,
+      "min_workers": 1
+    },
+    "autotermination_minutes": 90,
+    "cluster_id": "1126-000000-resizing",
+    "cluster_name": "my-cluster",
+    "node_type_id": "[NODE_TYPE_ID]",
+    "spark_version": "15.4.x-scala2.12"
+  }
+}
+
+=== With started=false, plan and deploy terminate the resizing cluster
+
+>>> update_file.py databricks.yml "started: true" "started: false"
+
+>>> [CLI] bundle plan
+update clusters.my_cluster
+  ~ lifecycle.started: true → false
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.clusters.my_cluster: Not waiting for its update (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0)
+Updated clusters.my_cluster
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //clusters
+{
+  "method": "POST",
+  "path": "/api/2.1/clusters/delete",
+  "body": {
+    "cluster_id": "1126-000000-resizing"
+  }
+}

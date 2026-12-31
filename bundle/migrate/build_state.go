@@ -260,6 +260,11 @@ func BuildStateFromTF(
 				warningsSeen = true
 			}
 
+			value, err = decodeToFieldType(sv.Value, fieldPath, value)
+			if err != nil {
+				return warningsSeen, fmt.Errorf("%s: cannot decode resolved value for field %q: %w", node, pending.fieldPathStr, err)
+			}
+
 			// Set the resolved value directly and remove the ref entry.
 			if err := structaccess.Set(sv.Value, fieldPath, value); err != nil {
 				return warningsSeen, fmt.Errorf("%s: cannot set resolved value for field %q: %w", node, pending.fieldPathStr, err)
@@ -336,6 +341,23 @@ func BuildStateFromTF(
 	}
 
 	return warningsSeen, nil
+}
+
+// decodeToFieldType converts a map or list read from the terraform state, decoded as
+// map[string]any or []any, into the type of the field it is set on. A reference to a whole map
+// or list (tags: ${resources.jobs.src.tags}) resolves to such a value. Scalars are returned
+// as is: structaccess.Set converts them.
+func decodeToFieldType(target any, fieldPath *structpath.PathNode, value any) (any, error) {
+	switch value.(type) {
+	case map[string]any, []any:
+	default:
+		return value, nil
+	}
+	typ, err := structaccess.TypeAt(reflect.TypeOf(target), fieldPath)
+	if err != nil {
+		return nil, err
+	}
+	return structaccess.DecodeJSONAs(typ, value)
 }
 
 // unsetField sets the field at fieldPath to its type's zero value.
@@ -459,14 +481,6 @@ func reconcileIDFields(ctx context.Context, adapter *dresources.Adapter, group, 
 			deployedStr, ok2 := deployedVal.(string)
 			if !ok1 || !ok2 {
 				return fmt.Errorf("id field %q: expected string values, got config %T and deployed %T", rule.Field.String(), configVal, deployedVal)
-			}
-
-			// References are extracted by state field name, so one in a renamed field (a secret
-			// scope's name) is never resolved: it stays a literal template here, and the plan
-			// compares that same literal, so there is no config value to reconcile. Other fields
-			// had their references resolved above, and a resolved value may contain "${".
-			if renamed && dynvar.ContainsVariableReference(configStr) {
-				continue
 			}
 
 			// UC identifier names are case-insensitive and UC strips trailing slashes from

@@ -21,6 +21,13 @@ resources:
         custom_tags.CostCenter:
           type: fixed
           value: from-policy
+    # Leaves is_single_node to the job, so a multi-node cluster can use it.
+    multi_node_policy:
+      name: test-multi-node-policy-$UNIQUE_NAME
+      definition:
+        custom_tags.CostCenter:
+          type: fixed
+          value: from-policy
 
   jobs:
     my_job:
@@ -43,6 +50,15 @@ resources:
             node_type_id: $NODE_TYPE_ID
             num_workers: 1
             data_security_mode: SINGLE_USER
+        # A policy but not single node: the backend adds no single-node settings, so ones
+        # added to it out-of-band are drift.
+        - job_cluster_key: multi_node
+          new_cluster:
+            policy_id: ${resources.cluster_policies.multi_node_policy.id}
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 2
+            data_security_mode: SINGLE_USER
       tasks:
         - task_key: on_job_cluster
           job_cluster_key: job_cluster
@@ -50,6 +66,10 @@ resources:
             python_file: ./hello_world.py
         - task_key: on_no_policy
           job_cluster_key: no_policy
+          spark_python_task:
+            python_file: ./hello_world.py
+        - task_key: on_multi_node
+          job_cluster_key: multi_node
           spark_python_task:
             python_file: ./hello_world.py
         # Declares is_single_node itself, and a spark_conf key and a tag that must still be

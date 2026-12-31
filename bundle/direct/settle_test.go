@@ -337,6 +337,7 @@ func TestCreateWaitsForADeletingResourceThatHoldsTheName(t *testing.T) {
 			require.NoError(t, err)
 			cfg := *adapter.ResourceConfig()
 			cfg.NameField = "name"
+			cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
 			cfg.SettleTimeout = tt.settleTimeout
 			adapter, err = adapter.WithResourceConfig(&cfg)
 			require.NoError(t, err)
@@ -371,6 +372,7 @@ func TestCreateBacksOffAfterANameRelease(t *testing.T) {
 		require.NoError(t, err)
 		cfg := *adapter.ResourceConfig()
 		cfg.NameField = "name"
+		cfg.ProvidedIDFields = []dresources.FieldRule{{Field: mustParsePattern(t, "name"), Reason: "id_field"}}
 		adapter, err = adapter.WithResourceConfig(&cfg)
 		require.NoError(t, err)
 		db := newEmptyIDDeploymentState(t)
