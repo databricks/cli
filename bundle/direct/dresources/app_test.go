@@ -1,6 +1,7 @@
 package dresources
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -546,17 +547,26 @@ func TestAppDoUpdate_RetriesWhileComputeSettles(t *testing.T) {
 		// lifecycleStarted is lifecycle.started in the config; nil means not set.
 		lifecycleStarted *bool
 		compute          fakeAppCompute
-		wantUpdates      int
-		wantStarts       int
-		wantStops        int
-		wantDeploys      int
-		wantMissing      bool
+		// updateMessage is the 400 message of the first update; empty means the UPDATING one.
+		updateMessage string
+		wantUpdates   int
+		wantStarts    int
+		wantStops     int
+		wantDeploys   int
+		wantMissing   bool
 	}{
 		{
 			name:        "retries after compute leaves UPDATING",
 			planStarted: true,
 			compute:     fakeAppCompute{transitional: []apps.ComputeState{apps.ComputeStateUpdating}, settled: new(apps.ComputeStateActive)},
 			wantUpdates: 2,
+		},
+		{
+			name:          "retries after compute leaves STARTING",
+			planStarted:   true,
+			compute:       fakeAppCompute{transitional: []apps.ComputeState{apps.ComputeStateStarting}, settled: new(apps.ComputeStateActive)},
+			updateMessage: "Cannot update app test-app as its compute is in STARTING state. App compute needs to be ACTIVE or STOPPED to update.",
+			wantUpdates:   2,
 		},
 		{
 			name:             "starts an app that settled to STOPPED",
@@ -600,7 +610,7 @@ func TestAppDoUpdate_RetriesWhileComputeSettles(t *testing.T) {
 			server.Handle("POST", "/api/2.0/apps/{name}/update", func(req testserver.Request) any {
 				updates++
 				if updates == 1 {
-					return appBadRequest(appComputeUpdatingUpdateMessage)
+					return appBadRequest(cmp.Or(tc.updateMessage, appComputeUpdatingUpdateMessage))
 				}
 				return apps.AppUpdate{Status: &apps.AppUpdateUpdateStatus{State: apps.AppUpdateUpdateStatusUpdateStateSucceeded}}
 			})
