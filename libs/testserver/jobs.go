@@ -77,8 +77,8 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 
 // jobRunAsUserName returns what the Jobs API reports as a job's run_as_user_name: the user or
 // service principal its run_as names, or its owner (IS_OWNER, by default the creator), like
-// pipelineRunAsUserName. It is derived on each read, so a change of owner through the
-// Permissions API shows. The value for a group run_as was not measured on a workspace.
+// pipelineRunAsUserName. JobsGet derives it on each read, so a change of owner through the
+// Permissions API shows (jobs/list returns no run_as_user_name). The value for a group run_as was not measured on a workspace.
 // Call with s.mu held.
 func (s *FakeWorkspace) jobRunAsUserName(job jobs.Job) string {
 	owner := s.objectOwner("jobs", strconv.FormatInt(job.JobId, 10))
@@ -597,7 +597,6 @@ func (s *FakeWorkspace) JobsList(req Request) Response {
 			continue
 		}
 		job = setSourceIfNotSet(job)
-		job.RunAsUserName = s.jobRunAsUserName(job)
 		baseJob := jobs.BaseJob{}
 		if err := jsonConvert(job, &baseJob); err != nil {
 			return Response{
