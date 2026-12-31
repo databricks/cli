@@ -1,9 +1,24 @@
 package structaccess
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 )
+
+// DecodeJSONAs converts value, as decoded from JSON into any (map[string]any, []any, json.Number,
+// ...), into type t with a JSON round trip, so it can be set on or compared with a field of type t.
+func DecodeJSONAs(t reflect.Type, value any) (any, error) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	decoded := reflect.New(t)
+	if err := json.Unmarshal(raw, decoded.Interface()); err != nil {
+		return nil, err
+	}
+	return decoded.Elem().Interface(), nil
+}
 
 func ConvertToString(value any) (string, error) {
 	originalValue := value
