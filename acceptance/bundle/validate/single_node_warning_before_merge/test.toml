@@ -1,1 +1,0 @@
-Badness = "A job cluster with a policy_id gets the single-node warning when a target override sets num_workers: 0, because the check runs before the override is merged into the job cluster by job_cluster_key and looks at the override alone. No warning is expected: the merged cluster has a policy_id, and the same override on a clusters resource gives none."

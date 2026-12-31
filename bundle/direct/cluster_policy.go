@@ -243,7 +243,8 @@ func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpoli
 }
 
 // classifyPolicyAddition classifies a remote-only value at path inside a cluster spec gated
-// on a policy by rule. relPath is the value's path relative to the spec.
+// on a policy by rule. relPath is the value's path relative to the spec, and remoteSpec is the
+// spec as the remote reads back, or nil when unknown.
 //
 // The value is skipped as ReasonSetByPolicy only when every leaf of it is supplied by the policy
 // or is a backend default of the resource or of rule, as in a custom_tags map with both a
@@ -252,7 +253,7 @@ func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpoli
 // as configured, which drops it, and the backend applies the current policy again. When the
 // policy cannot be read, the value is skipped as remote_addition, as it was before policies
 // were read.
-func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, rule dresources.RemoteAdditionRule, policyID string, spec any, path, relPath *structpath.PathNode, remote any) (reason, details string, ok bool) {
+func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, rule dresources.RemoteAdditionRule, policyID string, spec, remoteSpec any, path, relPath *structpath.PathNode, remote any) (reason, details string, ok bool) {
 	// A policy installs its libraries on the clusters that use it, but lists them outside its
 	// definition, so the definition cannot tell them from libraries a job run installed.
 	if key, ok := relPath.Prefix(1).StringKey(); ok && key == "libraries" {
@@ -308,7 +309,7 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 			return
 		}
 		backendDefault = true
-		supplied = cfg.IsBackendDefault(appendPath(path, leafPath), value) || rule.IsBackendDefault(appendPath(relPath, leafPath), value)
+		supplied = cfg.IsBackendDefault(appendPath(path, leafPath), value) || rule.IsBackendDefault(leafRelPath, value, remoteSpec)
 	})
 	if !supplied {
 		return "", "", false

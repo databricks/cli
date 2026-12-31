@@ -1,0 +1,33 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy without target_qps"
+trace $CLI bundle deploy
+
+endpoint_name="vs-endpoint-${UNIQUE_NAME}"
+
+title "Set target_qps outside the bundle"
+trace $CLI vector-search-endpoints patch-endpoint "${endpoint_name}" --target-qps 5 | jq '.scaling_info'
+
+title "Plan proposes clearing it, and deploy clears it"
+trace $CLI bundle plan | contains.py "Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+trace print_requests.py '//vector-search/endpoints'
+trace $CLI bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"
+
+title "An explicit target_qps: 0 clears a remote value the same way"
+cat >> databricks.yml <<'YAML'
+      target_qps: 0
+YAML
+trace $CLI vector-search-endpoints patch-endpoint "${endpoint_name}" --target-qps 3 | jq '.scaling_info'
+trace $CLI bundle plan | contains.py "Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+trace print_requests.py '//vector-search/endpoints'
+trace $CLI bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"

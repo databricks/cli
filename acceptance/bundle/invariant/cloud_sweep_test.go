@@ -2,6 +2,7 @@ package invariant
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -21,7 +22,7 @@ func TestCloudSweepersCoverEveryResourceType(t *testing.T) {
 			// Permissions and grants go with their resource.
 			continue
 		}
-		_, swept := cloudSweepers[typ]
+		_, swept := cloudSweepers[sweeperType(typ)]
 		_, skipped := CloudSkipped[typ]
 		assert.NotEqualf(t, swept, skipped, "%s needs a sweeper in cloudSweepers or a reason in CloudSkipped, not both", typ)
 	}
@@ -29,6 +30,11 @@ func TestCloudSweepersCoverEveryResourceType(t *testing.T) {
 		assert.Contains(t, dresources.SupportedResources, typ)
 	}
 	assert.ElementsMatch(t, slices.Collect(maps.Keys(cloudSweepers)), SweepOrder)
+	for typ, parent := range sweptWith {
+		assert.Contains(t, dresources.SupportedResources, typ)
+		assert.Contains(t, cloudSweepers, parent)
+		assert.NotContains(t, cloudSweepers, typ, "%s is swept with %s", typ, parent)
+	}
 }
 
 func TestSweepDeletesChildrenFirstAndRetries(t *testing.T) {
@@ -133,6 +139,83 @@ func TestSweepGoesOnAfterAListFails(t *testing.T) {
 	assert.Equal(t, 0, counts.After["schemas"])
 }
 
+func TestSweepRetriesAFailedList(t *testing.T) {
+	var deleted []string
+	store := map[string][]SweptObject{"registered_models": {{ID: "main.default.test-model-inv1x", Name: "test-model-inv1x"}}}
+	withSweepers(t, store, nil, &deleted)
+	list := cloudSweepers["registered_models"].list
+	failures := 2
+	cloudSweepers["registered_models"] = sweeper{
+		list: func(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
+			if failures > 0 {
+				failures--
+				return nil, assert.AnError
+			}
+			return list(ctx, api, substr)
+		},
+		remove: cloudSweepers["registered_models"].remove,
+	}
+
+	var logged []string
+	logf := func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	counts, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", DryRun: false, Wait: time.Minute, Poll: time.Millisecond, Logf: logf})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"main.default.test-model-inv1x"}, deleted)
+	assert.Empty(t, counts.Leftovers)
+	assert.Contains(t, logged, "sweep: list registered_models, attempt 2: "+assert.AnError.Error())
+}
+
+// failingList makes typ's list fail every time and counts the calls.
+func failingList(t *testing.T, typ string) *int {
+	var deleted []string
+	withSweepers(t, map[string][]SweptObject{typ: nil}, nil, &deleted)
+	calls := 0
+	cloudSweepers[typ] = sweeper{list: func(context.Context, SweepAPI, string) ([]SweptObject, error) {
+		calls++
+		return nil, assert.AnError
+	}}
+	return &calls
+}
+
+func TestSweepGivesUpAfterListAttempts(t *testing.T) {
+	calls := failingList(t, "registered_models")
+	_, err := Sweep(t.Context(), nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", Wait: time.Minute, Poll: time.Millisecond, Logf: t.Logf})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, 3, *calls)
+}
+
+func TestSweepStopsRetryingOnADoneContext(t *testing.T) {
+	calls := failingList(t, "registered_models")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := Sweep(ctx, nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", Wait: time.Minute, Poll: time.Hour, Logf: t.Logf})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, 1, *calls)
+}
+
+func TestSweepStopsRetryingWhenCanceledDuringThePause(t *testing.T) {
+	var deleted []string
+	withSweepers(t, map[string][]SweptObject{"registered_models": nil}, nil, &deleted)
+	ctx, cancel := context.WithCancel(t.Context())
+	calls := 0
+	cloudSweepers["registered_models"] = sweeper{list: func(context.Context, SweepAPI, string) ([]SweptObject, error) {
+		calls++
+		// Canceled in the pause after this failure.
+		time.AfterFunc(10*time.Millisecond, cancel)
+		return nil, assert.AnError
+	}}
+	_, err := Sweep(ctx, nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", Wait: time.Minute, Poll: time.Hour, Logf: t.Logf})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, 1, calls)
+}
+
+func TestCountLimitedRetriesAFailedList(t *testing.T) {
+	calls := failingList(t, "apps")
+	_, err := CountLimited(t.Context(), nil, "apps", t.Logf, time.Millisecond)
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, 3, *calls)
+}
+
 func TestSweepWaitsForADeleteThatFinishesLater(t *testing.T) {
 	// The app is gone a moment after its delete, as a cloud app is.
 	var deletedAt time.Time
@@ -167,7 +250,49 @@ func TestCountLimitedSkipsHostedModels(t *testing.T) {
 	}}
 	withSweepers(t, store, nil, &deleted)
 
-	n, err := CountLimited(t.Context(), nil, "model_serving_endpoints")
+	n, err := CountLimited(t.Context(), nil, "model_serving_endpoints", t.Logf, time.Millisecond)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
+}
+
+// hookVariant is the variant sweepNamed needs: its cleanup hook calls onCleanup. The embedded
+// Variant is nil, so any other call panics.
+type hookVariant struct {
+	Variant
+	t         *testing.T
+	onCleanup func()
+}
+
+func (v *hookVariant) T() *testing.T                            { return v.t }
+func (v *hookVariant) WithoutDeadline() Variant                 { return v }
+func (v *hookVariant) Cleanup(deployed bool)                    { v.onCleanup() }
+func (v *hookVariant) RunCLI(...string) (string, string, error) { return "", "", nil }
+
+func TestSweepNamedSweepsBeforeTheCleanupHook(t *testing.T) {
+	// A canary batch exports the dry run, which would make the sweep only list.
+	t.Setenv(CloudDryRunEnv, "false")
+	var deleted []string
+	store := map[string][]SweptObject{
+		"materialization_sets": {{ID: "set1", Name: "main.feat_inv1x.f"}},
+		"features":             {{ID: "main.feat_inv1x.f", Name: "main.feat_inv1x.f"}},
+		"schemas":              {{ID: "main.feat_inv1x", Name: "feat_inv1x"}},
+	}
+	withSweepers(t, store, nil, &deleted)
+	saved := subtestSweepPoll
+	t.Cleanup(func() { subtestSweepPoll = saved })
+	subtestSweepPoll = time.Millisecond
+	hookRan := false
+	v := &hookVariant{t: t, onCleanup: func() {
+		// The config's cleanup hook drops the schema, after which no list finds the feature or its set.
+		hookRan = true
+		deleted = append(deleted, "cleanup hook")
+		store["schemas"], store["features"], store["materialization_sets"] = nil, nil, nil
+	}}
+	plan := interruptedPlan{Plan: map[string]planEntry{
+		"resources.features.foo":             {},
+		"resources.materialization_sets.bar": {},
+	}}
+	sweepNamed(v, plan, "inv1x")
+	require.True(t, hookRan)
+	assert.Equal(t, []string{"set1", "main.feat_inv1x.f", "cleanup hook"}, deleted)
 }

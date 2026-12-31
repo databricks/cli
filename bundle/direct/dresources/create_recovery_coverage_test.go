@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
@@ -26,7 +27,7 @@ import (
 // request, with the reason. TestCreateRecoveryCoverage fails for a resource that neither recovers
 // nor is listed here, and for a listed resource that recovers.
 //
-// A resource recovers in one of four ways:
+// A resource recovers in one of five ways:
 //   - its create is idempotent (a PUT, or a set of the desired value), so DoCreate wraps the error
 //     with retrySafe and DeploymentUnit.Create repeats the request;
 //   - its create request carries an idempotency token, so DoCreate repeats it with the same token
@@ -35,7 +36,9 @@ import (
 //     which looks the resource up by name and uses it if it was created after the first request;
 //   - the create request marks the resource as this deploy's (jobs and pipelines carry the
 //     deployment history version), so DoCreate calls recoverStampedCreate, which looks it up by name
-//     and that mark.
+//     and that mark;
+//   - its config has a create_time_field, so DoCreate returns the error and the framework looks it
+//     up by name and binds it (see DeploymentUnit.Create in bundle/direct/apply.go).
 //
 // None works for an unstamped resource whose id the backend assigns, unless the create request
 // takes an idempotency token, or for one whose read response has no create time: a resource found
@@ -244,10 +247,26 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 					require.NoError(t, err)
 					state := prepareTestState(t, resourceType, adapter, client)
 					transport.arm(failAt, applied)
+					start := time.Now()
 					id, repeated, err := doCreateLikeApply(ctx, adapter, state)
 					require.NotNil(t, transport.injected, "DoCreate sent fewer mutating requests than on success")
 					require.Equal(t, createReq.withoutIDs(), transport.injected.withoutIDs(), "DoCreate sent other requests than on success")
 
+					if adapter.ResourceConfig().CreateTimeField != "" {
+						apiErr, isAPIErr := errors.AsType[*apierr.APIError](err)
+						require.True(t, isAPIErr && apiErr.StatusCode == http.StatusGatewayTimeout,
+							"%s is recovered by the framework, which needs DoCreate to return the failed %s %s (got %v)", resourceType, createReq.method, createReq.path, err)
+						// The framework's lookup (DeploymentUnit.Create): the resource is read at its
+						// name, and one the request created is taken as this deployment's.
+						remote, readErr := adapter.DoRead(ctx, adapter.Name(state))
+						if !applied {
+							require.True(t, apierr.IsMissing(readErr), "%s: reading a resource the request did not create: %v", resourceType, readErr)
+							return
+						}
+						require.NoError(t, readErr)
+						require.NoError(t, adapter.CheckCreated(ctx, adapter.Name(state), remote, start, err), "%s: the create_time_field or creator_field of the created resource", resourceType)
+						return
+					}
 					if reason, ok := createRecoveryOptOut[resourceType]; ok {
 						apiErr, isAPIErr := errors.AsType[*apierr.APIError](err)
 						require.True(t, isAPIErr && apiErr.StatusCode == http.StatusGatewayTimeout,

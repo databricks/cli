@@ -306,7 +306,13 @@ func (s *FakeWorkspace) PostgresProjectDelete(name string) Response {
 			delete(s.PostgresSnapshots, key)
 		}
 	}
+	for key := range s.PostgresSnapshotSchedules {
+		if strings.HasPrefix(key, branchPrefix) {
+			delete(s.PostgresSnapshotSchedules, key)
+		}
+	}
 	delete(s.PostgresProjects, name)
+	delete(s.Permissions, "/database-projects/"+strings.TrimPrefix(name, "projects/"))
 
 	return Response{
 		Body: s.createOperationLocked(name, nil),

@@ -18,7 +18,8 @@ files:
 - `mutators.py` — a `@<singular>_mutator` that appends `" (updated)"` to a required
   string field; it runs over both instances.
 - `script` — copy it verbatim (`bundle validate --output json | jq "pick(...)"`).
-- `test.toml` — `Cloud = false`.
+- `test.toml` — `Cloud = false` and `EnvMatrix.DMS = [""]`: validate does not deploy,
+  so a `DMS=true` variant would only repeat the same run.
 - `output.txt` — generated, never hand-written.
 
 ## Authoring a new one

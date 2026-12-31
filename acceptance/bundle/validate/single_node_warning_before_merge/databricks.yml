@@ -19,11 +19,47 @@ resources:
             node_type_id: i3.xlarge
             policy_id: my-policy
             num_workers: 2
+        - job_cluster_key: no_policy
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 2
+        - job_cluster_key: default_workers
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
       tasks:
         - task_key: main
           job_cluster_key: main
           notebook_task:
             notebook_path: /Workspace/Shared/notebook
+        - task_key: own_cluster
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            policy_id: my-policy
+            num_workers: 2
+          notebook_task:
+            notebook_path: /Workspace/Shared/notebook
+        - task_key: for_each
+          for_each_task:
+            inputs: "[1, 2]"
+            task:
+              task_key: for_each_iteration
+              new_cluster:
+                spark_version: 15.4.x-scala2.12
+                node_type_id: i3.xlarge
+                policy_id: my-policy
+                num_workers: 2
+              notebook_task:
+                notebook_path: /Workspace/Shared/notebook
+  pipelines:
+    my_pipeline:
+      name: my-pipeline
+      clusters:
+        - label: default
+          policy_id: my-policy
+          num_workers: 2
 
 targets:
   dev:
@@ -37,3 +73,23 @@ targets:
             - job_cluster_key: main
               new_cluster:
                 num_workers: 0
+            - job_cluster_key: no_policy
+              new_cluster:
+                num_workers: 0
+            - job_cluster_key: default_workers
+              new_cluster:
+                node_type_id: i3.2xlarge
+          tasks:
+            - task_key: own_cluster
+              new_cluster:
+                num_workers: 0
+            - task_key: for_each
+              for_each_task:
+                task:
+                  new_cluster:
+                    num_workers: 0
+      pipelines:
+        my_pipeline:
+          clusters:
+            - label: default
+              num_workers: 0

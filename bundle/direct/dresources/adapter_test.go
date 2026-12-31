@@ -160,10 +160,45 @@ func TestWithResourceConfig(t *testing.T) {
 	_, err = jobs.WithResourceConfig(&cfg)
 	assert.EqualError(t, err, "settle_timeout requires Status")
 
+	// A name_field needs no Status: a create that fails is read by it, and with no Status the
+	// resource never counts as being deleted.
 	cfg = *jobs.ResourceConfig()
 	cfg.NameField = "name"
 	_, err = jobs.WithResourceConfig(&cfg)
-	assert.EqualError(t, err, "name_field requires Status")
+	assert.EqualError(t, err, "name_field name must be the one field in provided_id_fields or updatable_id_fields")
+	namePattern, err := structpath.ParsePattern("name")
+	require.NoError(t, err)
+	cfg.ProvidedIDFields = []FieldRule{{Field: namePattern, Reason: "id_field"}}
+	_, err = jobs.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	// With a parent, the name only composes the ID, and IDFromState composes it.
+	cfg.ParentIDFields = []FieldRule{{Field: namePattern, Reason: "parent"}}
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "parent_id_fields requires IDFromState")
+
+	catalogAdapter, err := NewAdapter(SupportedResources["catalogs"], "catalogs", nil)
+	require.NoError(t, err)
+	cfg = *catalogAdapter.ResourceConfig()
+	cfg.NameField, cfg.CreateTimeField, cfg.CreatorField = "", "", ""
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	cfg.CreateTimeField = "created_at"
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "create_time_field requires name_field")
+	cfg.NameField = "name"
+	cfg.CreateTimeField = "name"
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	require.NoError(t, err, "a string create time is accepted")
+	cfg.CreateTimeField = "created_at"
+	cfg.CreatorField = "created_at"
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	assert.ErrorContains(t, err, "creator_field must be a string")
+	cfg.CreatorField = "created_by"
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	cfg.CreateTimeField = ""
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "creator_field requires create_time_field")
 
 	volumes, err := NewAdapter(SupportedResources["volumes"], "volumes", nil)
 	require.NoError(t, err)

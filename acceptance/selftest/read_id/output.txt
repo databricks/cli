@@ -1,0 +1,6 @@
+
+>>> musterr read_id.py missing foo
+Cannot find resource with name='missing'. Available: ['resources.jobs.foo']
+[FOO_ID]
+
+Exit code: 1

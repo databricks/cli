@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
   at resources.pipelines.foo.development
   in databricks.yml:14:20
 
@@ -12,7 +12,7 @@ Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the pipeline is created with catalog
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
   at resources.pipelines.foo.development
   in databricks.yml:14:20
 
@@ -48,7 +48,7 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
 >>> update_file.py databricks.yml "target: \${resources.schemas.bar.name}" "#target: \${resources.schemas.bar.name}"
 
 >>> [CLI] bundle plan -q 2>&1
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
   at resources.pipelines.foo.development
   in databricks.yml:14:20
 
@@ -59,7 +59,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 === Redeploy the bundle (should recreate the pipeline)
 
 >>> musterr [CLI] bundle deploy --force-lock
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
   at resources.pipelines.foo.development
   in databricks.yml:14:20
 
@@ -77,7 +77,7 @@ To proceed, use --auto-approve after reviewing the plan above.
 Files: 1 uploaded, 0 deleted
 
 >>> [CLI] bundle destroy --auto-approve
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
   at resources.pipelines.foo.development
   in databricks.yml:14:20
 

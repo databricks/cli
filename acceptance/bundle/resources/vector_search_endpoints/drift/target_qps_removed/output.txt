@@ -16,7 +16,7 @@ update vector_search_endpoints.my_endpoint
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
-=== Deploy does not clear it, so the next plan still proposes the change (drift)
+=== Deploy clears it, so the next plan has no changes
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/drift-vs-endpoint-target-qps-removed-[UNIQUE_NAME]/default/files...
@@ -28,14 +28,13 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {
   "method": "PATCH",
   "path": "/api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]",
-  "body": {}
+  "body": {
+    "target_qps": -1
+  }
 }
 
->>> [CLI] bundle plan | contains.py "Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged"
-update vector_search_endpoints.my_endpoint
-  - target_qps: (remote: 2)
-
-Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

@@ -8,8 +8,11 @@ for enable_pydabs in yes no; do
     (
         cd my_pydabs
 
-        trace uv venv --quiet
-        trace uv pip install --quiet $DATABRICKS_BUNDLES_WHEEL
+        # Only the Python resources need a venv: databricks.yml has no python section otherwise.
+        if [ "$enable_pydabs" = yes ]; then
+            trace uv venv --quiet
+            trace uv pip install --quiet $DATABRICKS_BUNDLES_WHEEL
+        fi
 
         trace $CLI bundle validate --output json | jq "pick(.resources)" > ../enable_pydabs=$enable_pydabs
     )

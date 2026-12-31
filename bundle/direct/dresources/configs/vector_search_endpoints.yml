@@ -1,3 +1,8 @@
+# A create that fails uncertainly may have created the endpoint: the framework finds it by name.
+name_field: name
+create_time_field: creation_timestamp
+creator_field: creator
+
 settle_timeout: 60m
 
 provided_id_fields:

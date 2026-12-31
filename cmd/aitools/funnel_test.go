@@ -579,6 +579,7 @@ func TestInstallFunnelDetectedPluginAgents(t *testing.T) {
 		name            string
 		claudeConfigDir bool // Claude Code detected by ~/.claude; its CLI is never on PATH
 		codexOnPath     bool // Codex detected by its CLI, whose plugin install fails
+		copilotLauncher bool // `copilot` on PATH, but its plugin command fails
 		pluginInstalled bool
 		wantErr         error
 		wantShape       []string
@@ -599,6 +600,14 @@ func TestInstallFunnelDetectedPluginAgents(t *testing.T) {
 			name:            "CLI missing, skill files instead",
 			claudeConfigDir: true,
 			codexOnPath:     true,
+			wantShape: []string{
+				"STARTED", "FLAGS_VALIDATED", "SCOPE_RESOLVED", "AGENTS_SELECTED", "PLAN_CONFIRMED",
+				"SKILLS_INSTALLED", "FINISHED:SUCCESS:",
+			},
+		},
+		{
+			name:            "plugin command unavailable, skill files instead",
+			copilotLauncher: true,
 			wantShape: []string{
 				"STARTED", "FLAGS_VALIDATED", "SCOPE_RESOLVED", "AGENTS_SELECTED", "PLAN_CONFIRMED",
 				"SKILLS_INSTALLED", "FINISHED:SUCCESS:",
@@ -638,10 +647,14 @@ func TestInstallFunnelDetectedPluginAgents(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude"), 0o755))
 			}
 			var wantPluginCalls []pluginCall
-			if tc.codexOnPath {
+			switch {
+			case tc.codexOnPath:
 				fakeBinsOnPath(t, "codex")
 				wantPluginCalls = []pluginCall{{agent: agents.NameCodex}}
-			} else {
+			case tc.copilotLauncher:
+				fakeBinsOnPath(t, "copilot")
+				stubPluginProbe(t, errCopilotLauncher)
+			default:
 				fakeBinsOnPath(t)
 			}
 			t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")

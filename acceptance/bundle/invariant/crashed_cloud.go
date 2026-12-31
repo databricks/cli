@@ -12,6 +12,10 @@ type cloudBackend struct {
 	second func(v Variant)
 	// plan is the config's first plan: its types are what a cut may leave behind.
 	plan interruptedPlan
+	// sampled runs two cuts of each node (sampleCuts).
+	sampled bool
+	// reference sweeps what the reference deploy leaves behind.
+	reference *referenceSweep
 }
 
 func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
@@ -21,19 +25,27 @@ func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
 	if reason := cloudUnsweepable(v, plan); reason != "" {
 		t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
 	}
-	return &cloudBackend{second: second, plan: plan}
+	return &cloudBackend{second: second, plan: plan, sampled: cloudSampled(v), reference: newReferenceSweep(v, plan)}
 }
 
-// options keeps a cloud run to two cuts of each node: each cut is a deploy, which takes minutes.
-func (b *cloudBackend) options() crashOptions { return crashOptions{sampleCuts: true} }
+// options keeps a cloud run to two cuts of each node, unless asked for all: each cut is a deploy,
+// which takes minutes.
+func (b *cloudBackend) options() crashOptions { return crashOptions{sampleCuts: b.sampled} }
 
-// recorded destroys the reference: each cut deploys a bundle of its own.
+// recorded destroys the reference: each cut deploys a bundle of its own. The destroy only trashes
+// some types, such as dashboards, so the sweep follows.
 func (b *cloudBackend) recorded(v Variant, _ *timeline, _ *end) {
 	destroy(v)
+	b.reference.sweep()
 }
 
 func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 	t := v.T()
+	// A deploy cut before its first node write dies at its first write of any kind, the lock or a
+	// file upload, which comes before the WAL is opened.
+	if c.writes == 0 && c.walChanges > 0 {
+		t.Skip("on cloud, a deploy can't be stopped after WAL lines but before its first node write")
+	}
 	useNewBundle(v)
 	got := newEnd(v)
 	// Cleanups run last first, so the sweep runs after the destroy, even one that failed.
@@ -43,14 +55,12 @@ func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 		if !t.Failed() {
 			stdout, stderr, err := w.RunCLI("bundle", "destroy", "--auto-approve")
 			if err == nil {
-				w.Cleanup(false)
 				return
 			}
 			t.Errorf("bundle destroy failed:\n%s%s", stdout, stderr)
 		}
 		// The crashed deploy may still hold the lock.
 		_, _, _ = w.RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
-		w.Cleanup(false)
 	})
 	if b.second != nil {
 		deployAndNote(v, got)

@@ -4,7 +4,7 @@
 
 === deploy initial genie space
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy --var=warehouse=my-warehouse-1234
 Bundle "genie space update inplace" path: /Workspace/Users/[USERNAME]/.bundle/genie space update inplace/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie space update inplace/default/files...
 Created genie_spaces.test_genie_space
@@ -29,7 +29,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === update the genie space file using bundle generate
 
->>> [CLI] bundle generate genie-space --resource test_genie_space --force
+>>> [CLI] bundle generate genie-space --resource test_genie_space --force --var=warehouse=my-warehouse-1234
 Writing genie space to space.geniespace.json
 
 >>> cat space.geniespace.json

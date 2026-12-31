@@ -75,12 +75,15 @@ ignore_remote_additions:
   # https://github.com/databricks/cli/issues/6512
   #
   # backend_defaults are the single-node keys in clusters.yml. The Jobs API fills them in
-  # once the spec has a policy_id, whether the policy or the spec sets is_single_node; a spec
-  # without one reads back as authored, so there the keys are the user's and stay drift.
+  # once the spec has a policy_id and is single node, whether the policy or the spec sets
+  # is_single_node; the spec then reads back with it. Elsewhere the keys are the user's or a
+  # policy's and stay drift: a spec without a policy reads back as authored, and a legacy
+  # single-node spec (num_workers 0 and these keys, no is_single_node) does not get them.
   # The core count in local[*, N] follows the node type, so spark.master cannot be pinned.
   # https://github.com/databricks/cli/issues/9573
   - field: tasks[*].new_cluster
     when_set: policy_id
+    backend_defaults_when_set: is_single_node
     backend_defaults:
       - field: spark_conf['spark.databricks.cluster.profile']
         values: ["singleNode"]
@@ -89,6 +92,7 @@ ignore_remote_additions:
         values: ["SingleNode"]
   - field: tasks[*].for_each_task.task.new_cluster
     when_set: policy_id
+    backend_defaults_when_set: is_single_node
     backend_defaults:
       - field: spark_conf['spark.databricks.cluster.profile']
         values: ["singleNode"]
@@ -97,6 +101,7 @@ ignore_remote_additions:
         values: ["SingleNode"]
   - field: job_clusters[*].new_cluster
     when_set: policy_id
+    backend_defaults_when_set: is_single_node
     backend_defaults:
       - field: spark_conf['spark.databricks.cluster.profile']
         values: ["singleNode"]

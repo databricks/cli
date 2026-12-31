@@ -2,7 +2,8 @@
 >>> [CLI] bundle validate -t dev
 Warning: Single node cluster is not correctly configured
   at resources.jobs.my_job.job_clusters[1].new_cluster
-  in databricks.yml:39:17
+  in databricks.yml:24:13
+     databricks.yml:78:17
 
 num_workers should be 0 only for single-node clusters. To create a
 valid single node cluster please ensure that the following properties
@@ -24,14 +25,16 @@ Workspace:
 
 Found 1 warning
 
->>> [CLI] bundle validate -t dev -o json 2>LOG.validate | jq '[.resources.clusters.my_cluster, .resources.jobs.my_job.job_clusters[].new_cluster] | map({policy_id, num_workers})'
-[
-  {
-    "policy_id": "my-policy",
-    "num_workers": 0
-  },
-  {
-    "policy_id": "my-policy",
-    "num_workers": 0
-  }
-]
+>>> [CLI] bundle validate -t dev -o json 2>LOG.validate | gron.py | grep -E 'policy_id|num_workers'
+json.resources.clusters.my_cluster.num_workers = 0;
+json.resources.clusters.my_cluster.policy_id = "my-policy";
+json.resources.jobs.my_job.job_clusters[0].new_cluster.num_workers = 0;
+json.resources.jobs.my_job.job_clusters[0].new_cluster.policy_id = "my-policy";
+json.resources.jobs.my_job.job_clusters[1].new_cluster.num_workers = 0;
+json.resources.jobs.my_job.job_clusters[2].new_cluster.num_workers = 0;
+json.resources.jobs.my_job.tasks[0].for_each_task.task.new_cluster.num_workers = 0;
+json.resources.jobs.my_job.tasks[0].for_each_task.task.new_cluster.policy_id = "my-policy";
+json.resources.jobs.my_job.tasks[2].new_cluster.num_workers = 0;
+json.resources.jobs.my_job.tasks[2].new_cluster.policy_id = "my-policy";
+json.resources.pipelines.my_pipeline.clusters[0].num_workers = 0;
+json.resources.pipelines.my_pipeline.clusters[0].policy_id = "my-policy";

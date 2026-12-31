@@ -4,7 +4,7 @@
 
 === deploy initial dashboard
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy --var=warehouse=my-warehouse-1234
 Bundle "dashboard update inplace" path: /Workspace/Users/[USERNAME]/.bundle/dashboard update inplace/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard update inplace/default/files...
 Created dashboards.test_dashboard
@@ -31,7 +31,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === update the dashboard file using bundle generate
 
->>> [CLI] bundle generate dashboard --resource test_dashboard --force
+>>> [CLI] bundle generate dashboard --resource test_dashboard --force --var=warehouse=my-warehouse-1234
 Writing dashboard to dash.lvdash.json
 
 >>> cat dash.lvdash.json
