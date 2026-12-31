@@ -5,8 +5,7 @@ Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 Ignore = ["databricks.yml", "space.geniespace.json"]
 
 # The API compares an etag only with the current export version (2); version 1 takes the read-before-write check.
-# Version 1 runs only with history recording on (DMS=true) and version 2 only with it off (DMS=).
-# CI runs each DMS value in its own cell, so no cell runs this test twice.
+# CI runs each DMS value in its own cell, so pairing each with one version means no cell runs this test twice.
 EnvMatrix.SPACE_VERSION = ["1", "2"]
 EnvMatrixExclude.plain_v1 = ["DMS=", "SPACE_VERSION=1"]
 EnvMatrixExclude.dms_v2 = ["DMS=true", "SPACE_VERSION=2"]
