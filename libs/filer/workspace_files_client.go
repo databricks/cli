@@ -174,6 +174,25 @@ func NewWorkspaceFilesClient(w *databricks.WorkspaceClient, root string, opts ..
 }
 
 func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io.Reader, mode ...WriteMode) error {
+	// Buffer the file contents because we may need to retry below and we cannot read twice.
+	body, err := io.ReadAll(reader)
+	if err != nil {
+		return err
+	}
+	return w.write(ctx, name, body, zipRetryNone, mode...)
+}
+
+// zipRetry records what write already did after a 404 for a .zip the workspace
+// extracts, so that each step runs at most once.
+type zipRetry int
+
+const (
+	zipRetryNone zipRetry = iota
+	zipRetryParentCreated
+	zipRetryFoldersCreated
+)
+
+func (w *WorkspaceFilesClient) write(ctx context.Context, name string, body []byte, retry zipRetry, mode ...WriteMode) error {
 	absPath, err := w.root.Join(name)
 	if err != nil {
 		return err
@@ -186,12 +205,6 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		url.PathEscape(strings.TrimLeft(absPath, "/")),
 		overwrite,
 	)
-
-	// Buffer the file contents because we may need to retry below and we cannot read twice.
-	body, err := io.ReadAll(reader)
-	if err != nil {
-		return err
-	}
 
 	err = w.upload(ctx, absPath, urlPath, body, overwrite)
 
@@ -220,6 +233,10 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 
 	// This API returns a 404 if the parent directory does not exist.
 	if aerr.StatusCode == http.StatusNotFound {
+		if !w.zipStoredAsFile && isZipPath(absPath) {
+			return w.zipNotFound(ctx, name, absPath, body, retry, mode)
+		}
+
 		if !slices.Contains(mode, CreateParentDirectories) {
 			return noSuchDirectoryError{path.Dir(absPath)}
 		}
@@ -231,11 +248,7 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		}
 
 		// Retry without CreateParentDirectories mode flag.
-		err = w.Write(ctx, name, bytes.NewReader(body), sliceWithout(mode, CreateParentDirectories)...)
-		if _, ok := errors.AsType[noSuchDirectoryError](err); ok && !w.zipStoredAsFile && path.Ext(absPath) == ".zip" {
-			return w.retryZipWithEntryFolders(ctx, name, absPath, body, mode)
-		}
-		return err
+		return w.write(ctx, name, body, retry, sliceWithout(mode, CreateParentDirectories)...)
 	}
 
 	// This API returns 409 if the file already exists, when the object type is file
@@ -271,28 +284,62 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 	return err
 }
 
-// retryZipWithEntryFolders handles a 404 for a .zip whose parent folder exists.
-// import-file extracts the archive into that folder entry by entry and answers 404
-// when an entry's folder has no entry of its own in the archive, so the CLI creates
-// those folders and uploads once more. Entries extracted before the 404 are already
-// written, so without overwrite the upload is not repeated.
-func (w *WorkspaceFilesClient) retryZipWithEntryFolders(ctx context.Context, name, absPath string, body []byte, mode []WriteMode) error {
+// zipNotFound handles a 404 for a .zip that import-file extracts into its parent
+// folder entry by entry. Besides a missing parent, the 404 can be for the folder
+// of an entry that has no entry of its own in the archive (Python's zipfile,
+// "zip -D"); the CLI then creates the folders of the archive's files and uploads
+// once more. Entries extracted before the 404 stay written, so that upload needs
+// overwrite; without it, and when it still fails, the error names the archive.
+func (w *WorkspaceFilesClient) zipNotFound(ctx context.Context, name, absPath string, body []byte, retry zipRetry, mode []WriteMode) error {
 	parent := path.Dir(absPath)
-	folders := zipEntryFolders(body)
-	if len(folders) > 0 && slices.Contains(mode, OverwriteIfExists) {
-		for _, dir := range folders {
-			err := w.mkdirsForWrite(ctx, path.Join(parent, dir), absPath)
-			if err != nil {
+	switch retry {
+	case zipRetryNone:
+		createParent := slices.Contains(mode, CreateParentDirectories)
+		// With overwrite, retrying in an existing parent is safe, so create the parent
+		// and retry as for other files; mkdirs is a no-op when it exists. Without
+		// overwrite, entries extracted before the 404 would conflict on a retry, so
+		// only a missing parent allows one.
+		if !createParent || !slices.Contains(mode, OverwriteIfExists) {
+			_, err := w.workspaceClient.Workspace.GetStatusByPath(ctx, parent)
+			if err == nil {
+				// The 404 is for the folder of one of the archive's entries.
+				break
+			}
+			if !errors.Is(err, apierr.ErrNotFound) {
 				return err
 			}
+			if !createParent {
+				return noSuchDirectoryError{parent}
+			}
 		}
-		err := w.Write(ctx, name, bytes.NewReader(body), sliceWithout(mode, CreateParentDirectories)...)
-		if _, ok := errors.AsType[noSuchDirectoryError](err); !ok {
+		err := w.mkdirsForWrite(ctx, parent, absPath)
+		if err != nil {
+			return err
+		}
+		return w.write(ctx, name, body, zipRetryParentCreated, sliceWithout(mode, CreateParentDirectories)...)
+	case zipRetryParentCreated:
+		// The parent exists now, so the 404 is for the folder of one of the entries.
+	case zipRetryFoldersCreated:
+		return zipEntryFolderError{absPath}
+	}
+
+	folders := zipEntryFolders(body)
+	if len(folders) == 0 || !slices.Contains(mode, OverwriteIfExists) {
+		return zipEntryFolderError{absPath}
+	}
+	for _, dir := range folders {
+		err := w.mkdirsForWrite(ctx, path.Join(parent, dir), absPath)
+		if err != nil {
 			return err
 		}
 	}
-	return fmt.Errorf("unable to import %s: the workspace extracts a .zip into %s and could not find the folder of one of its entries; "+
-		"add a directory entry for each folder to the archive", absPath, parent)
+	return w.write(ctx, name, body, zipRetryFoldersCreated, sliceWithout(mode, CreateParentDirectories)...)
+}
+
+// isZipPath reports whether import-file extracts an upload to absPath. It matches
+// the extension case-sensitively, as the endpoint does.
+func isZipPath(absPath string) bool {
+	return strings.HasSuffix(absPath, ".zip")
 }
 
 // mkdirsForWrite creates dir for the upload of absPath.
@@ -310,11 +357,10 @@ func (w *WorkspaceFilesClient) mkdirsForWrite(ctx context.Context, dir, absPath 
 	return nil
 }
 
-// zipEntryFolders returns the folders, relative to the archive's own folder, that
-// hold the files of the archive in body, without the ones that only hold other
-// folders (mkdirs creates those). Entries the workspace skips (__MACOSX) and names
-// that would leave the archive's folder are left out. It returns nil for a body that
-// isn't a zip archive.
+// zipEntryFolders returns the deepest folders, relative to the archive's own folder,
+// that hold the files of the archive in body; mkdirs creates their parents. Entries
+// the workspace skips (__MACOSX) and names that are absolute or leave the archive's
+// folder are left out. It returns nil for a body that isn't a zip archive.
 func zipEntryFolders(body []byte) []string {
 	// With GODEBUG=zipinsecurepath=0 the reader is usable despite ErrInsecurePath;
 	// the names it means are skipped below.
@@ -325,10 +371,12 @@ func zipEntryFolders(body []byte) []string {
 	folders := map[string]bool{}
 	ancestors := map[string]bool{}
 	for _, f := range zr.File {
-		if f.FileInfo().IsDir() || strings.HasPrefix(f.Name, "__MACOSX") || !fs.ValidPath(f.Name) {
+		name := path.Clean(f.Name)
+		if f.FileInfo().IsDir() || strings.HasPrefix(f.Name, "__MACOSX") ||
+			path.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
 			continue
 		}
-		dir := path.Dir(f.Name)
+		dir := path.Dir(name)
 		if dir == "." {
 			continue
 		}
@@ -347,12 +395,12 @@ func zipEntryFolders(body []byte) []string {
 	return leaves
 }
 
-// upload sends body to absPath once. import-file extracts any path ending in ".zip"
-// (case-sensitive), so with zipStoredAsFile such an archive goes through
+// upload sends body to absPath once. import-file extracts a .zip (see isZipPath),
+// so with zipStoredAsFile such an archive goes through
 // /workspace/import with format=RAW, which stores it as a file. Like import-file, it
 // answers 404 when the parent folder is missing.
 func (w *WorkspaceFilesClient) upload(ctx context.Context, absPath, urlPath string, body []byte, overwrite bool) error {
-	if !w.zipStoredAsFile || !strings.HasSuffix(absPath, ".zip") {
+	if !w.zipStoredAsFile || !isZipPath(absPath) {
 		return w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
 	}
 	return w.importRaw(ctx, absPath, body, overwrite)

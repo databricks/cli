@@ -37,3 +37,10 @@ trace list "$remote"
 trace list "$remote/cases"
 trace MSYS_NO_PATHCONV=1 $CLI workspace export "$remote/cases/one.json" --format AUTO
 trace list "$remote/nested/a/b"
+
+title "workspace import-dir extracts it with --overwrite, and names the archive without"
+mkdir importdir
+cp fixtures.zip importdir/
+trace MSYS_NO_PATHCONV=1 musterr $CLI workspace import-dir importdir "$remote/imported"
+trace MSYS_NO_PATHCONV=1 $CLI workspace import-dir importdir "$remote/imported" --overwrite
+trace list "$remote/imported/cases"

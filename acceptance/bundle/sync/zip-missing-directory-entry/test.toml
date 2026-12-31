@@ -1,2 +1,2 @@
 Cloud = true
-Ignore = [".databricks", "fixtures.zip", "nested"]
+Ignore = [".databricks", "fixtures.zip", "nested", "importdir"]

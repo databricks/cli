@@ -46,7 +46,12 @@ func TestZipEntryFolders(t *testing.T) {
 			want: []string{"pkg"},
 		},
 		{
-			name: "macOS metadata and names that leave the archive's folder are skipped",
+			name: "names are cleaned",
+			body: zipOf(t, "./cases/one.json", "a/../b/c.txt", "d//e.txt"),
+			want: []string{"b", "cases", "d"},
+		},
+		{
+			name: "macOS metadata and names that are absolute or leave the archive's folder are skipped",
 			body: zipOf(t, "__MACOSX/x/._a", "../up/a.txt", "/abs/a.txt", "a/../../b/c.txt", "ok/a.txt"),
 			want: []string{"ok"},
 		},
