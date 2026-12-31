@@ -36,7 +36,7 @@ func CommandBundleDestroy(cmd *cobra.Command, args []string, autoApprove, forceD
 			b.AutoApprove = autoApprove
 
 			// apps delete and pipelines destroy the bundle too.
-			b.Command = "destroy"
+			b.CommandVerb = "destroy"
 
 			// Destroy uploads nothing, so it must work from a checkout where local
 			// files (sources, prebuilt artifacts) were deleted or never built.

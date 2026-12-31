@@ -159,7 +159,7 @@ func resolveProfileAmbiguity(cmd *cobra.Command, b *bundle.Bundle, originalErr e
 
 // configureBundle loads the bundle configuration and configures flag values, if any.
 func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
-	b.Command = cmd.Name()
+	b.CommandVerb = cmd.Name()
 
 	// Load bundle and select target.
 	ctx := cmd.Context()

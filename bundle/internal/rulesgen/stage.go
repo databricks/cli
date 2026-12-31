@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -325,4 +326,36 @@ func (g *generator) entryGroup(all *group, en entry) (*group, error) {
 
 func newGroup(name string) *group {
 	return &group{name: name, nodes: map[string]*node{}, raw: map[string]binding{}}
+}
+
+// oneCheckPerField fails when two checks of the same field run in the same stage: what is valid
+// for a field is read in one function. A check that is a concern of its own says why
+// (//spec:separate).
+func oneCheckPerField(all *group, stageOf map[string]int) error {
+	first := map[string]*node{}
+	reported := map[[2]*rule]bool{}
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(all.nodes)) {
+		n := all.nodes[id]
+		if n.rule.kind != kindCheck || n.rule.table != "" || n.target == nil || n.rule.separate != "" {
+			continue
+		}
+		key := fmt.Sprintf("%d %s", stageOf[id], n.target.path)
+		o, ok := first[key]
+		if !ok {
+			first[key] = n
+			continue
+		}
+		if o.rule != n.rule {
+			a, b := o.rule, n.rule
+			if b.index < a.index {
+				a, b = b, a
+			}
+			if !reported[[2]*rule{a, b}] {
+				reported[[2]*rule{a, b}] = true
+				errs = append(errs, b.errorf("checks %s, as %s does, in %s: merge them into one check, or say why it is separate (//spec:separate <why>)", n.target.path, a.fn, stages[stageOf[id]].name))
+			}
+		}
+	}
+	return errors.Join(errs...)
 }

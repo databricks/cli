@@ -144,7 +144,7 @@ func TestRunAsWorksForAllowedResources(t *testing.T) {
 	}
 
 	diags := InitializeResources(t.Context(), b)
-	diags = diags.Extend(checkRunAs(*b.Config.RunAs, false, "alice", b.Config.Resources))
+	diags = diags.Extend(checkRunAs(*b.Config.RunAs, false, false, "alice", b.Config.Resources))
 	assert.NoError(t, diags.Error())
 
 	for _, job := range b.Config.Resources.Jobs {
@@ -291,7 +291,7 @@ func TestRunAsGroupSupportBehavior(t *testing.T) {
 			case "alerts":
 				_, ok := defaultAlertRunAs(group, false)
 				assert.False(t, ok)
-				assert.ErrorContains(t, checkRunAs(*group, false, "deployer", r.Resources).Error(), "run_as.group_name")
+				assert.ErrorContains(t, checkRunAs(*group, false, false, "deployer", r.Resources).Error(), "run_as.group_name")
 			case "zero_ops_agents":
 				_, ok := defaultZeroOpsAgentRunAs(group)
 				assert.False(t, ok)
@@ -310,7 +310,7 @@ func TestRunAsErrorForUnsupportedResources(t *testing.T) {
 			continue
 		}
 		r := load(t, fmt.Sprintf("resources:\n  %s:\n    foo:\n      path: bar\n", rt))
-		diags := checkRunAs(jobs.JobRunAs{UserName: "bob"}, false, "alice", r.Resources)
+		diags := checkRunAs(jobs.JobRunAs{UserName: "bob"}, false, false, "alice", r.Resources)
 		require.Error(t, diags.Error(), rt)
 		assert.Contains(t, diags.Error().Error(), "do not support a setting a run_as user that is different from the owner.\n"+
 			"Current identity: alice. Run as identity: bob.\n"+
@@ -341,7 +341,7 @@ func TestRunAsNoErrorForSupportedResources(t *testing.T) {
 			continue
 		}
 		r := load(t, fmt.Sprintf("resources:\n  %s:\n    foo:\n      name: bar\n", rt))
-		require.NoError(t, checkRunAs(jobs.JobRunAs{UserName: "bob"}, false, "alice", r.Resources).Error(), rt)
+		require.NoError(t, checkRunAs(jobs.JobRunAs{UserName: "bob"}, false, false, "alice", r.Resources).Error(), rt)
 	}
 }
 
@@ -367,7 +367,7 @@ func TestRunAsIdentities(t *testing.T) {
 	} {
 		t.Run(tc.runAs, func(t *testing.T) {
 			r := load(t, "run_as: "+tc.runAs)
-			diags := checkRunAs(*r.RunAs, false, "deployer", r.Resources)
+			diags := checkRunAs(*r.RunAs, false, false, "deployer", r.Resources)
 			if tc.wantError {
 				require.ErrorContains(t, diags.Error(), "run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name")
 			} else {
@@ -384,16 +384,16 @@ func TestRunAsLegacyGroup(t *testing.T) {
 			r := load(t, "run_as: "+runAs)
 			written := len(r.GetLocationsOfExact(structpath.MustParsePath("run_as.group_name"))) > 0
 			require.True(t, written)
-			require.ErrorContains(t, checkLegacyRunAsGroup(*r.RunAs, true, written).Error(), "run_as.group_name is not supported with experimental.use_legacy_run_as")
+			require.ErrorContains(t, checkRunAs(*r.RunAs, true, written, "deployer", r.Resources).Error(), "run_as.group_name is not supported with experimental.use_legacy_run_as")
 		})
 	}
 }
 
 func TestRunAsGroupResources(t *testing.T) {
 	group := jobs.JobRunAs{GroupName: "group"}
-	assert.ErrorContains(t, checkRunAs(group, false, "group", load(t, "resources: {alerts: {test: {}}}").Resources).Error(), "alerts do not support run_as.group_name")
-	assert.ErrorContains(t, checkRunAs(group, false, "group", load(t, "resources: {model_serving_endpoints: {test: {}}}").Resources).Error(), `Run as identity: group "group"`)
-	assert.NoError(t, checkRunAs(group, false, "group", load(t, "resources: {alerts: {test: {run_as: {service_principal_name: sp}}}}").Resources).Error())
+	assert.ErrorContains(t, checkRunAs(group, false, false, "group", load(t, "resources: {alerts: {test: {}}}").Resources).Error(), "alerts do not support run_as.group_name")
+	assert.ErrorContains(t, checkRunAs(group, false, false, "group", load(t, "resources: {model_serving_endpoints: {test: {}}}").Resources).Error(), `Run as identity: group "group"`)
+	assert.NoError(t, checkRunAs(group, false, false, "group", load(t, "resources: {alerts: {test: {run_as: {service_principal_name: sp}}}}").Resources).Error())
 	assert.ErrorContains(t, checkZeroOpsAgentRunAs(nil, false, "", &group).Error(), "zero_ops_agents do not support run_as.group_name")
 	assert.NoError(t, checkZeroOpsAgentRunAs(&zeroops.ExecutionIdentity{ServicePrincipalName: "sp"}, true, "", &group).Error())
 }

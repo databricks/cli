@@ -14,13 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func development(b *bundle.Bundle) diag.Diagnostics {
-	return checkDevelopmentMode(b.Config.Bundle.Mode, b.Config.Presets, b.Config.Workspace, b.Config.Workspace.CurrentUser)
+func mode(b *bundle.Bundle) diag.Diagnostics {
+	return checkMode(b.Config.Bundle.Mode, b.Config.Presets, b.Config.Workspace, b.Config.Workspace.CurrentUser, b.Target, b.Config.Resources)
 }
 
-func production(b *bundle.Bundle) diag.Diagnostics {
-	return checkProductionMode(b.Config.Bundle.Mode, b.Target, b.Config.Workspace.CurrentUser, b.Config.Resources)
-}
+var development, production = mode, mode
 
 func TestValidateProductionPipelines(t *testing.T) {
 	b := &bundle.Bundle{Config: config.Root{
@@ -58,10 +56,8 @@ func TestProcessTargetModeProductionOkWithRootPath(t *testing.T) {
 	require.Empty(t, production(b))
 }
 
-func TestCheckTargetMode(t *testing.T) {
-	require.Empty(t, checkTargetMode(config.Development))
-	require.Empty(t, checkTargetMode(config.Production))
-	require.EqualError(t, checkTargetMode("staging").Error(), "unsupported value 'staging' specified for 'mode': must be either 'development' or 'production'")
+func TestCheckModeUnsupported(t *testing.T) {
+	require.EqualError(t, checkMode("staging", config.Presets{}, config.Workspace{}, nil, nil, config.Resources{}).Error(), "unsupported value 'staging' specified for 'mode': must be either 'development' or 'production'")
 }
 
 func TestValidateDevelopmentMode(t *testing.T) {

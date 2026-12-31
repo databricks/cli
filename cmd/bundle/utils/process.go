@@ -16,7 +16,6 @@ import (
 	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/reftable"
-	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy"
 	"github.com/databricks/cli/bundle/deploy/metadata"
@@ -226,16 +225,6 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		cmd.SetContext(ctx)
 	}
 
-	// An invalid or removed DATABRICKS_BUNDLE_ENGINE fails the command before initialization, as
-	// the error of the command: the commands with JSON output report it there.
-	if diags := rules.EngineEnv(ctx, b); diags.HasError() {
-		d := diags[0]
-		if d.Detail != "" {
-			return b, nil, errors.New(d.Summary + "\n\n" + d.Detail)
-		}
-		return b, nil, errors.New(d.Summary)
-	}
-
 	// Initialization resolves variable references, so note them before it runs.
 	var references reftable.Snapshot
 	if opts.IncludeReferences {
@@ -272,15 +261,6 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		err := opts.PostInitFunc(ctx, b)
 		if err != nil {
 			return b, nil, err
-		}
-	}
-
-	// A command that skips initialization (bundle run -- <cmd>) checks the engine with the
-	// rules initialize runs.
-	if opts.SkipInitialize {
-		bundle.ApplyContext(ctx, b, bundle.RulesStep("rules.Engine", rules.Engine))
-		if logdiag.HasError(ctx) {
-			return b, nil, root.ErrAlreadyPrinted
 		}
 	}
 

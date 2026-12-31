@@ -248,9 +248,9 @@ type Bundle struct {
 	// leave the terraform state untouched.
 	MigratingToDirect bool
 
-	// Command is the name of the command that runs ("destroy" for every command that destroys a
-	// bundle): the rules a command does not need are disabled for it (//spec:disable).
-	Command string
+	// CommandVerb is the last word of the command that runs, such as "run" for both bundle run and
+	// pipelines run; "destroy" for every command that destroys a bundle.
+	CommandVerb string
 
 	// Quiet is the output verbosity reduction requested via -q/--quiet, which is
 	// repeatable: QuietSummary drops the per-resource lines, QuietAll additionally

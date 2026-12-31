@@ -12,7 +12,6 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
@@ -37,13 +36,6 @@ import (
 // Auto-deploy reads the Git details of the bundle and nothing else of initialize: the sync root
 // stands in for the repository root outside a Git repository.
 //spec:entry Git bundle.git, InGitRepo, WorktreeRoot, checkGit
-
-// The check of DATABRICKS_BUNDLE_ENGINE, which fails a command before initialize: the commands
-// with JSON output report that error in it.
-//spec:entry EngineEnv checkEngineFromEnv
-
-// The check of bundle.engine alone, for the commands that skip initialize.
-//spec:entry Engine checkEngine, checkTerraformEngineRemoved, checkEngineFromEnv
 
 // The merges of the lists by key alone, for the code that reloads a configuration without
 // initializing it.
@@ -78,48 +70,6 @@ func checkResourceDefined(
 //spec:noref bundle.name Do not use ${...} in the bundle name: it is part of the path of the bundle's state, and a name that changes at run time can deploy the bundle twice or leave resources behind on destroy.
 
 //spec:deprecated bundle.terraform The Terraform deployment engine was removed in Databricks CLI v1.20.0: the setting has no effect. Remove it.
-
-func checkEngine(
-	configured engine.EngineType, // bundle.engine@raw
-) diag.Diagnostics {
-	if _, ok := engine.Parse(string(configured)); ok || configured == engine.EngineNotSet {
-		return nil
-	}
-	return failure(fmt.Sprintf("invalid value %q for engine (expected %q)", configured, engine.EngineDirect), "")
-}
-
-// The Terraform engine was removed. The commands that only read a deployment (summary) or run
-// what it deployed (run) still load a bundle that pins it.
-//
-//spec:disable summary, run
-func checkTerraformEngineRemoved(
-	configured engine.EngineType, // bundle.engine@raw
-) diag.Diagnostics {
-	if parsed, _ := engine.Parse(string(configured)); parsed != engine.EngineTerraform {
-		return nil
-	}
-	return failure(engine.TerraformRemovedSummary, engine.TerraformRemovedConfigDetail)
-}
-
-// DATABRICKS_BUNDLE_ENGINE picks the engine when the configuration does not.
-//
-//spec:disable summary, run
-func checkEngineFromEnv(
-	engineEnv string, // env.DATABRICKS_BUNDLE_ENGINE
-	configured engine.EngineType, // bundle.engine@raw
-) diag.Diagnostics {
-	if configured != engine.EngineNotSet {
-		return nil
-	}
-	parsed, ok := engine.Parse(engineEnv)
-	switch {
-	case !ok:
-		return diag.Errorf("unexpected setting for %s=%#v (expected 'direct')", engine.EnvVar, engineEnv)
-	case parsed == engine.EngineTerraform:
-		return failure(engine.TerraformRemovedSummary, engine.TerraformRemovedEnvDetail)
-	}
-	return nil
-}
 
 // warning and failure are the diagnostic of a check: the generator gives it the check's path and
 // the locations of that path.
@@ -817,6 +767,8 @@ func setArtifactDynamicVersion(
 
 // A bundle root in /Workspace/Shared is readable and writable by all workspace users, unless the
 // top-level permissions give CAN_MANAGE to the users group.
+//
+//spec:separate it checks the permissions a shared root needs, not where the path may be
 func checkSharedRootPermissions(
 	workspaceRootPath string, // workspace.root_path
 	bundlePermissions []resources.Permission, // permissions

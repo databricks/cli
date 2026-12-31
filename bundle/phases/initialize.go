@@ -10,11 +10,14 @@ import (
 	"github.com/databricks/cli/bundle/apps"
 	"github.com/databricks/cli/bundle/artifacts"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/config/mutator"
 	pythonmutator "github.com/databricks/cli/bundle/config/mutator/python"
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/scripts"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 )
 
@@ -25,6 +28,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 	log.Info(ctx, "Phase: initialize")
 
 	bundle.ApplySeqContext(ctx, b,
+		bundle.RulesStep("engine.Check", checkEngine),
 
 		// The rules of bundle/config/rules that run on the configuration as written, before variables
 		// are resolved: the checks of what the user wrote, the sync paths and root, the current user,
@@ -173,4 +177,16 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 	// Variables have their final values now; record them for the fields that
 	// were set through a ${var.*} reference.
 	b.Bitmap.ResolveVariables(b.Config.View())
+}
+
+// checkEngine fails initialize on an engine the CLI cannot deploy with. The commands that skip
+// initialize (bundle run -- <cmd>, autodeploy trigger) do not use the engine.
+func checkEngine(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	diags := engine.Check(b.Config.Bundle.Engine, env.Get(ctx, engine.EnvVar), b.CommandVerb)
+	for i := range diags {
+		for _, p := range diags[i].Paths {
+			diags[i].Locations = append(diags[i].Locations, b.Config.GetLocationsOf(p)...)
+		}
+	}
+	return diags
 }

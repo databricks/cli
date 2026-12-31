@@ -460,28 +460,33 @@ func normalizePrefix(prefix string) string {
 }
 
 // The target modes are development and production.
-func checkTargetMode(
-	mode config.Mode, // bundle.mode
-) diag.Diagnostics {
-	if mode == config.Development || mode == config.Production {
-		return nil
-	}
-	return diag.Errorf("unsupported value '%s' specified for 'mode': must be either 'development' or 'production'", mode)
-}
-
+//
 // A development deployment is the current user's: its paths and name prefix name the user, and its
 // triggers are not unpaused by default.
 //
+// A production deployment has no development pipeline, and sets its root path: else two users
+// would deploy their own copies. Only a recommendation when the jobs run as another identity or a
+// service principal deploys, as then one identity owns the deployment.
+//
 //spec:locations effective
-func checkDevelopmentMode(
+func checkMode(
 	mode config.Mode, // bundle.mode
 	presets config.Presets, // presets
 	workspace config.Workspace, // workspace
 	user *config.User, // workspace.current_user
+	target *config.Target, // b.Target
+	all config.Resources, // resources
 ) diag.Diagnostics {
-	if mode != config.Development {
-		return nil
+	switch mode {
+	case config.Development:
+		return developmentModeDiagnostics(presets, workspace, user)
+	case config.Production:
+		return productionModeDiagnostics(target, user, all)
 	}
+	return diag.Errorf("unsupported value '%s' specified for 'mode': must be either 'development' or 'production'", mode)
+}
+
+func developmentModeDiagnostics(presets config.Presets, workspace config.Workspace, user *config.User) diag.Diagnostics {
 	at := func(d diag.Diagnostics, field string) diag.Diagnostics {
 		d[0].Paths = []*structpath.PathNode{structpath.MustParsePath(field)}
 		return d
@@ -515,18 +520,7 @@ func checkDevelopmentMode(
 	return diags
 }
 
-// A production deployment has no development pipeline, and sets its root path: else two users
-// would deploy their own copies. Only a recommendation when the jobs run as another identity or a
-// service principal deploys, as then one identity owns the deployment.
-func checkProductionMode(
-	mode config.Mode, // bundle.mode
-	target *config.Target, // b.Target
-	user *config.User, // workspace.current_user
-	all config.Resources, // resources
-) diag.Diagnostics {
-	if mode != config.Production {
-		return nil
-	}
+func productionModeDiagnostics(target *config.Target, user *config.User, all config.Resources) diag.Diagnostics {
 	for _, pipeline := range all.Pipelines {
 		if pipeline.Development { //nolint:staticcheck // SA1019: deprecated in the SDK, still a bundle setting
 			return diag.Errorf("target with 'mode: production' cannot include a pipeline with 'development: true'")

@@ -109,9 +109,9 @@ it.
 value the Python models must not see, such as a field the CLI fills in: it is the only directive that says where a rule
 runs, and it is needed only for that reason.
 
-`//spec:disable <command>, ...` skips the rule in those commands (`b.Command`, the name of the
-command; "destroy" for each one that destroys a bundle): the checks of what a command that only
-reads or removes a deployment need not deploy. `//spec:locations exact` gives a check's
+A rule that depends on the command takes `commandVerb string // b.CommandVerb`, the last word of
+the command ("run" for both bundle run and pipelines run, "destroy" for each command that destroys a
+bundle), and tests it itself. `//spec:locations exact` gives a check's
 diagnostics the locations of their own path only; `//spec:locations effective` only the location of the
 value in effect, not also those of the definitions it overrides.
 
@@ -119,8 +119,10 @@ The generator is strict. These are errors: a `//spec:` comment outside the doc c
 (other than a table line or an entry); a doc comment with directives on a function that is
 neither a rule nor named by one; `//spec:check`, `//spec:default`, `//spec:rewrite`, `//spec:set`
 and `//spec:arg`, which the name and the comments replace; an unknown directive; two rules that
-do the same; a parameter the function does not use (other than `_`); and a parameter without a
-comment that is neither a context name below nor a let or an effect.
+do the same; a parameter the function does not use (other than `_`); a parameter without a
+comment that is neither a context name below nor a let or an effect; and two checks of the same
+field in the same stage, so that what is valid for a field is read in one function. A check that
+is a concern of its own says why: `//spec:separate <why>`.
 
 A rule on a field runs where the field's parents exist: below a map, once for every entry, in any
 order, unless a rule in the loop may end the stage in it (returns an error, merges or waits for an

@@ -127,6 +127,9 @@ func generate(dir string) ([]byte, error) {
 		return nil, err
 	}
 	g.stageOf = stageOf
+	if err := oneCheckPerField(all, stageOf); err != nil {
+		return nil, err
+	}
 	var groups []*group
 	for s, st := range stages {
 		gr := newGroup(st.name)
@@ -925,8 +928,6 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 		ordered bool
 	}
 	out := make([]emitted, len(order))
-	// commandTests names, once per stage, whether b.Command is one a rule runs for.
-	commandTests := map[string]string{}
 	for i, n := range order {
 		if n.rule.kind == kindLet || n.rule.kind == kindEffect {
 			continue
@@ -934,21 +935,6 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 		units, text, err := g.emitNode(n)
 		if err != nil {
 			return err
-		}
-		if len(n.rule.disable) > 0 {
-			// Inside the loops, so that rules of every command can share them.
-			g.imports["slices"] = "slices"
-			quoted := make([]string, len(n.rule.disable))
-			for j, c := range n.rule.disable {
-				quoted[j] = strconv.Quote(c)
-			}
-			cond := fmt.Sprintf("!slices.Contains([]string{%s}, b.Command)", strings.Join(quoted, ", "))
-			name, ok := commandTests[cond]
-			if !ok {
-				name = fmt.Sprintf("forCommand%d", len(commandTests)+1)
-				commandTests[cond] = name
-			}
-			units = append(units, unit{head: "if " + name + " {", shared: true})
 		}
 		// An error of a check ends the run after the last of its fields, as an error of a mutator
 		// ends the run after all it reports. A table of warnings has no error.
@@ -1101,9 +1087,6 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 	}
 	if usesEffects {
 		line(w, "var effs effects\ndefer effs.wait()")
-	}
-	for _, cond := range slices.Sorted(maps.Keys(commandTests)) {
-		line(w, "%s := %s", commandTests[cond], cond)
 	}
 	w.Write(body.Bytes())
 	line(w, "return diags\n}")

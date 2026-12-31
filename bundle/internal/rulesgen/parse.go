@@ -79,9 +79,9 @@ type rule struct {
 	// final: a default, a rewrite or a set on resources that runs in the Final stage, after the
 	// Python code, for a value the Python models must not see (//spec:final).
 	final bool
-	// disable lists the commands the rule does not run in (//spec:disable): those that only
-	// read or remove a deployment, for checks of what they need not deploy.
-	disable []string
+	// separate: why a check is a concern of its own, beside another check of its field in its
+	// stage (//spec:separate).
+	separate string
 	// sync: an effect that runs on the goroutine of the rules.
 	sync bool
 	// locations: how a check's diagnostics are located (//spec:locations): "exact", the locations
@@ -309,16 +309,15 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, file, inferred string, com
 			r.final = true
 			continue
 		}
-		if kind == "disable" {
-			for c := range strings.SplitSeq(rest, ",") {
-				if c = strings.TrimSpace(c); c != "" {
-					r.disable = append(r.disable, c)
-				}
+		if kind == "separate" {
+			if rest == "" {
+				return nil, r.errorf("//spec:separate needs the reason")
 			}
-			if len(r.disable) == 0 {
-				return nil, r.errorf("//spec:disable needs the commands")
-			}
+			r.separate = rest
 			continue
+		}
+		if kind == "disable" {
+			return nil, r.errorf("//spec:disable is replaced by a parameter commandVerb string // b.CommandVerb: the rule tests the command itself")
 		}
 		if kind == kindLet || kind == kindEffect && rest == "" {
 			return nil, r.errorf("//spec:%s is inferred: a function a rule names as a parameter is an effect if it returns an error, a let otherwise", kind)

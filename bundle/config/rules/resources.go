@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/cmdio"
@@ -285,12 +286,16 @@ func resourceKeyHasStar(
 // can still be destroyed, unbound and bound again under a new key.
 //
 //spec:locations exact
-//spec:disable destroy, unbind, summary
+//spec:separate it checks the key of every resource type, not what a resource holds
 func checkResourceKey(
 	_ bool, // presence(resources.*.*)
+	commandVerb string, // b.CommandVerb
 	key string,
 ) diag.Diagnostics {
-	const rename = "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."
+	if removesOrReads(commandVerb) {
+		return nil
+	}
+	const rename = validate.RenameResourceKeyDetail
 	switch {
 	case strings.ContainsAny(key, ".["):
 		return failure(fmt.Sprintf(`resource key %q must not contain "." or "["`, key), rename)
@@ -300,17 +305,24 @@ func checkResourceKey(
 	return nil
 }
 
+// removesOrReads reports the commands that only remove or read a deployment. commandVerb is the
+// last word of the command (b.CommandVerb).
+func removesOrReads(commandVerb string) bool {
+	return slices.Contains([]string{"destroy", "unbind", "summary"}, commandVerb)
+}
+
 // A library entry sets one of the library types; a typo such as "wheel" for "whl" sets none. The
 // API rejects such an entry, and plan matches cluster libraries by their type. An entry written
 // whole as a reference is checked where the referenced value is defined. Egg is a library type
 // too, though deprecated and not suggested.
 //
-//spec:disable destroy, unbind, summary
+// The commands that only remove or read a deployment do not check.
 func checkLibraryType(
 	library compute.Library, // resources.{cluster_policies.*.libraries[*], clusters.*.libraries[*], jobs.*.tasks[*].libraries[*], jobs.*.tasks[*].for_each_task.task.libraries[*]}
+	commandVerb string, // b.CommandVerb
 	reference string,
 ) diag.Diagnostics {
-	if reference != "" || library.Whl != "" || library.Jar != "" || library.Pypi != nil || library.Maven != nil || library.Cran != nil ||
+	if removesOrReads(commandVerb) || reference != "" || library.Whl != "" || library.Jar != "" || library.Pypi != nil || library.Maven != nil || library.Cran != nil ||
 		library.Requirements != "" || library.Egg != "" { //nolint:staticcheck // a deprecated type still sets the library type
 		return nil
 	}
@@ -345,14 +357,19 @@ var runAsUnsupportedResources = []string{
 	"apps",
 }
 
+// The legacy mode of run_as does not support a group.
 func checkRunAs(
 	runAs jobs.JobRunAs, // run_as
 	legacy bool, // experimental.use_legacy_run_as
+	groupWritten bool, // written(run_as.group_name)
 	userName string, // workspace.current_user.userName
 	all config.Resources, // resources
 ) diag.Diagnostics {
 	if legacy {
-		return nil
+		if runAs.GroupName == "" && !groupWritten {
+			return nil
+		}
+		return failure("run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity", "")
 	}
 	if !oneIdentity(&runAs) {
 		return failure("run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name", "")
@@ -407,17 +424,6 @@ func oneIdentity(runAs *jobs.JobRunAs) bool {
 		}
 	}
 	return count == 1
-}
-
-func checkLegacyRunAsGroup(
-	runAs jobs.JobRunAs, // run_as
-	legacy bool, // experimental.use_legacy_run_as
-	groupWritten bool, // written(run_as.group_name)
-) diag.Diagnostics {
-	if !legacy || runAs.GroupName == "" && !groupWritten {
-		return nil
-	}
-	return failure("run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity", "")
 }
 
 func checkLegacyRunAs(

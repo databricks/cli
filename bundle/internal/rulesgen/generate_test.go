@@ -230,13 +230,29 @@ func TestGenerateErrors(t *testing.T) {
 		},
 		{
 			name: "a directive outside a doc comment",
-			src:  "//spec:disable destroy\n\nvar x = 1\n",
-			err:  "//spec:disable is not in the doc comment of a function",
+			src:  "//spec:locations exact\n\nvar x = 1\n",
+			err:  "//spec:locations is not in the doc comment of a function",
 		},
 		{
 			name: "directives without a kind",
-			src:  "//spec:disable destroy\nfunc f() string { return \"\" }\n",
+			src:  "//spec:locations exact\nfunc f() string { return \"\" }\n",
 			err:  "//spec: directives without a kind directive, and no rule names it as a parameter",
+		},
+		{
+			name: "two checks of a field in a stage",
+			src: check("checkA", `return diag.Errorf("a %s", name)`, "name string, // bundle.name") +
+				check("checkB", `return diag.Errorf("%s", name)`, "name string, // bundle.name"),
+			err: "checkB: checks bundle.name, as checkA does, in Final: merge them into one check, or say why it is separate (//spec:separate <why>)",
+		},
+		{
+			name: "a separate check without the reason",
+			src:  "//spec:separate\n" + check("checkA", `return diag.Errorf("a %s", name)`, "name string, // bundle.name"),
+			err:  "//spec:separate needs the reason",
+		},
+		{
+			name: "a rule disabled for commands",
+			src:  "//spec:disable destroy\nfunc checkX(x string, // bundle.name\n) diag.Diagnostics { return nil }\n",
+			err:  "//spec:disable is replaced by a parameter commandVerb string // b.CommandVerb",
 		},
 		{
 			name: "an unknown directive",
@@ -550,4 +566,10 @@ func generateSource(t *testing.T, src string) (string, error) {
 	writeRules(t, dir, "r.go", src)
 	out, err := generate(dir)
 	return string(out), err
+}
+
+// A check that says why it is separate may check a field another check of its stage checks.
+func TestSeparateCheckOfAField(t *testing.T) {
+	require.NoError(t, generateFrom(t, check("checkA", `return diag.Errorf("a %s", name)`, "name string, // bundle.name")+
+		"//spec:separate it checks something else\n"+check("checkB", `return diag.Errorf("%s", name)`, "name string, // bundle.name")))
 }
