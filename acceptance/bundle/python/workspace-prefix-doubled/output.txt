@@ -2,19 +2,64 @@
 >>> uv run [UV_ARGS] -q [CLI] bundle validate --output json | gron.py | grep workspace.destination
 Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/init.sh". Please update this to "${workspace.file_path}/init.sh".
   at resources.clusters.from_yaml.init_scripts[0].workspace.destination
-  in databricks.yml:21:26
+  in databricks.yml:25:26
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 Warning: substring "/Workspace/${workspace.file_path}" found in "/Workspace/${workspace.file_path}/init_slash.sh". Please update this to "${workspace.file_path}/init_slash.sh".
   at resources.clusters.from_yaml.init_scripts[1].workspace.destination
-  in databricks.yml:23:26
+  in databricks.yml:27:26
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Warning: substring "/Workspace${var.init_dir}" found in "/Workspace${var.init_dir}/init_var.sh" resolves to a path that starts with /Workspace/Workspace. Please update it to use "${var.init_dir}" instead.
+  at resources.clusters.from_yaml.init_scripts[2].workspace.destination
+  in databricks.yml:29:26
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/init.sh" resolves to a path that starts with /Workspace/Workspace. Please update it to use "${workspace.file_path}" instead.
+  at resources.clusters.from_python.init_scripts[0].workspace.destination
+  in resources.py:8:1
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Warning: substring "/Workspace/${workspace.file_path}" found in "/Workspace/${workspace.file_path}/init_slash.sh" resolves to a path that starts with /Workspace/Workspace. Please update it to use "${workspace.file_path}" instead.
+  at resources.clusters.from_python.init_scripts[1].workspace.destination
+  in resources.py:8:1
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Warning: substring "/Workspace${var.init_dir}" found in "/Workspace${var.init_dir}/init_var.sh" resolves to a path that starts with /Workspace/Workspace. Please update it to use "${var.init_dir}" instead.
+  at resources.clusters.from_python.init_scripts[2].workspace.destination
+  in resources.py:8:1
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/init.sh" resolves to a path that starts with /Workspace/Workspace. Please update it to use "${workspace.file_path}" instead.
+  at resources.clusters.from_mutator.init_scripts[0].workspace.destination
+  in mutators.py:7:1
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Warning: substring "/Workspace/${workspace.file_path}" found in "/Workspace/${workspace.file_path}/init_slash.sh" resolves to a path that starts with /Workspace/Workspace. Please update it to use "${workspace.file_path}" instead.
+  at resources.clusters.from_mutator.init_scripts[1].workspace.destination
+  in mutators.py:7:1
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Warning: substring "/Workspace${var.init_dir}" found in "/Workspace${var.init_dir}/init_var.sh" resolves to a path that starts with /Workspace/Workspace. Please update it to use "${var.init_dir}" instead.
+  at resources.clusters.from_mutator.init_scripts[2].workspace.destination
+  in mutators.py:7:1
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
 json.resources.clusters.from_mutator.init_scripts[0].workspace.destination = "/Workspace/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init.sh";
 json.resources.clusters.from_mutator.init_scripts[1].workspace.destination = "/Workspace//Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init_slash.sh";
+json.resources.clusters.from_mutator.init_scripts[2].workspace.destination = "/Workspace/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init_var.sh";
 json.resources.clusters.from_python.init_scripts[0].workspace.destination = "/Workspace/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init.sh";
 json.resources.clusters.from_python.init_scripts[1].workspace.destination = "/Workspace//Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init_slash.sh";
+json.resources.clusters.from_python.init_scripts[2].workspace.destination = "/Workspace/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init_var.sh";
 json.resources.clusters.from_yaml.init_scripts[0].workspace.destination = "/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init.sh";
 json.resources.clusters.from_yaml.init_scripts[1].workspace.destination = "/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init_slash.sh";
+json.resources.clusters.from_yaml.init_scripts[2].workspace.destination = "/Workspace/Workspace/Users/[USERNAME]/.bundle/my_project/default/files/init_var.sh";

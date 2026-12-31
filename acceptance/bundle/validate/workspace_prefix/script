@@ -11,19 +11,21 @@ trace $CLI bundle validate -o json | paths
 
 cd from_outside
 # Git Bash on Windows would turn the leading-/ values below into Windows paths.
-# One --var each: the rewrite reports the values of several in no fixed order.
+# One value each: the rewrite reports the values of several variables in no fixed order.
 title "A value passed with --var"
 trace MSYS_NO_PATHCONV=1 $CLI bundle validate -o json --var 'from_outside=/Workspace${workspace.file_path}/from_var.py' | python_file
 trace MSYS_NO_PATHCONV=1 $CLI bundle validate -o json --var 'from_outside_slash=/Workspace/${workspace.file_path}/from_var_slash.py' | python_file
 
 title "A value passed in an environment variable"
-trace MSYS_NO_PATHCONV=1 BUNDLE_VAR_from_outside='/Workspace${workspace.file_path}/from_env.py' BUNDLE_VAR_from_outside_slash='/Workspace/${workspace.file_path}/from_env_slash.py' $CLI bundle validate -o json | python_file
+trace MSYS_NO_PATHCONV=1 BUNDLE_VAR_from_outside='/Workspace${workspace.file_path}/from_env.py' $CLI bundle validate -o json | python_file
+trace MSYS_NO_PATHCONV=1 BUNDLE_VAR_from_outside_slash='/Workspace/${workspace.file_path}/from_env_slash.py' $CLI bundle validate -o json | python_file
 
 title "A value from the variables file"
 trace $CLI bundle validate -o json -t from_file | python_file
+trace $CLI bundle validate -o json -t from_file_slash | python_file
 
 cd ../workspace_paths
-for target in file_path_slash file_path_no_slash root_without_prefix override; do
+for target in file_path_slash file_path_no_slash state_and_resource_no_slash root_without_prefix root_from_variable override; do
   title "The workspace paths themselves: target $target"
   trace $CLI bundle validate -o json -t $target | paths
 done

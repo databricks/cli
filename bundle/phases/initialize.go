@@ -116,6 +116,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Resolves and sets values for bundle variables in the following order: from environment variables, from variable files and then defaults
 		mutator.SetVariables(),
 
+		// Reads (dynamic): variables.*.value (set from the environment or a variables file), workspace.*_path
+		// Warns about "/Workspace" in front of workspace paths that already start with it.
+		// RewriteWorkspacePrefix runs before SetVariables and doesn't see these values.
+		mutator.WarnDoubledWorkspacePrefixInVariables(),
+
 		// Reads (dynamic): * (strings) (searches for references to variables)
 		// Updates (dynamic): variables.*.sensitive (marks variables used as the value of a sensitive resource field)
 		// Rejects references to sensitive variables outside sensitive resource fields and other sensitive variables.

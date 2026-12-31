@@ -26,6 +26,9 @@ func init() {
 	internal.RegisterFixture("cli_1_8", Release("1.8.0", "CLI_1_8"))
 	// CLI version that predates the hashed_fields feature. Used by acceptance/bundle/hashing
 	internal.RegisterFixture("cli_1_16_1", Release("1.16.1", "CLI_1_16_1"))
+	// CLI version that predates rewriting "/Workspace${...}" in Python resources. Used by
+	// acceptance/bundle/python/workspace-prefix-upgrade
+	internal.RegisterFixture("cli_1_34", Release("1.34.0", "CLI_1_34"))
 }
 
 // Release is a fixture that exports the released CLI version as envVar.

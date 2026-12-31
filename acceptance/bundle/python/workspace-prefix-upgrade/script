@@ -1,0 +1,16 @@
+# assets_dir is a field whose change recreates the monitor, so a deployment made before the
+# rewrite covered Python must see no change: with a root outside /Workspace the prefix
+# doesn't double, and under /Workspace the doubled value is kept with a warning.
+for target in default_root shared_root; do
+  title "Target $target: released CLI deploys"
+  uv run $UV_ARGS -q $CLI_1_34 bundle deploy -t $target &> LOG.deploy_old
+  contains.py '!panic' '!internal error' 'Resources: 2 created' < LOG.deploy_old > /dev/null
+  print_state.py -t $target | gron.py | grep assets_dir
+
+  title "Target $target: current CLI plans no change"
+  trace uv run $UV_ARGS -q $CLI bundle plan -t $target | contains.py "0 to add, 0 to change, 0 to delete"
+
+  uv run $UV_ARGS -q $CLI bundle destroy -t $target --auto-approve &> LOG.destroy
+done
+
+rm -fr __pycache__

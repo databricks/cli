@@ -3,6 +3,10 @@ bundle:
 
 sync: {paths: []} # don't need to copy files
 
+variables:
+  init_dir:
+    default: ${workspace.file_path}
+
 python:
   resources:
     - "resources:load_resources"
@@ -21,6 +25,8 @@ resources:
             destination: /Workspace${workspace.file_path}/init.sh
         - workspace:
             destination: /Workspace/${workspace.file_path}/init_slash.sh
+        - workspace:
+            destination: /Workspace${var.init_dir}/init_var.sh
     # mutators.py adds the same init script to this cluster.
     from_mutator:
       cluster_name: from_mutator

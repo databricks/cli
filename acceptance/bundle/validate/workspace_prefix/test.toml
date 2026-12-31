@@ -1,4 +1,4 @@
-Badness = "Several paths come out as /Workspace/Workspace/Users/[USERNAME]/... or, with a slash before the reference, /Workspace//Workspace/Users/[USERNAME]/...; each should have /Workspace once: the references through a variable (through_variable, through_variable_slash), the BUNDLE_VAR_* and variables-file values in from_outside, and the file_path and python_file of target file_path_no_slash."
+Badness = "Several paths come out as /Workspace/Workspace/Users/[USERNAME]/... or, with a slash before the reference, /Workspace//Workspace/Users/[USERNAME]/..., with a warning at most; each should have /Workspace once: the references through a variable (through_variable, through_variable_slash), the BUNDLE_VAR_* and variables-file values in from_outside, and the file_path and python_file of target file_path_no_slash. Changing them can change what an existing deployment points to, so it needs a design."
 
 # Written by validate: from_outside keeps its .databricks committed, so the cleanup leaves it.
 Ignore = ["from_outside/.databricks/.gitignore", "workspace_paths/.databricks"]

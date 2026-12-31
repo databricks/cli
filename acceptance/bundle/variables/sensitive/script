@@ -9,3 +9,6 @@ trace withdir invalid-variable musterr $CLI bundle validate
 
 title "Sensitive variable passed as the value of a non-sensitive variable"
 trace withdir redact musterr $CLI bundle validate --var 'target_schema=${var.api_credential}'
+
+title "A sensitive value from the environment with a /Workspace prefix is not quoted in the warning"
+trace withdir redact env MSYS_NO_PATHCONV=1 BUNDLE_VAR_api_credential='/Workspace${workspace.root_path}/dummy-credential' $CLI bundle validate 2>&1 | contains.py '!dummy-credential'

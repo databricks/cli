@@ -1,0 +1,36 @@
+
+=== Target default_root: released CLI deploys
+json.state.resources.data_quality_monitors.from_python.state.data_profiling_config.assets_dir = "/Workspace/Workspace/Users/[USERNAME]/.bundle/my_project/default_root/assets_python";
+json.state.resources.data_quality_monitors.from_yaml.state.data_profiling_config.assets_dir = "/Workspace/Users/[USERNAME]/.bundle/my_project/default_root/assets_yaml";
+
+=== Target default_root: current CLI plans no change
+
+>>> uv run [UV_ARGS] -q [CLI] bundle plan -t default_root | contains.py "0 to add, 0 to change, 0 to delete"
+Warning: substring "/Workspace${workspace.root_path}" found in "/Workspace${workspace.root_path}/assets_yaml". Please update this to "${workspace.root_path}/assets_yaml".
+  at resources.data_quality_monitors.from_yaml.data_profiling_config.assets_dir
+  in databricks.yml:20:21
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Warning: substring "/Workspace${workspace.root_path}" found in "/Workspace${workspace.root_path}/assets_python" resolves to a path that starts with /Workspace/Workspace. Please update it to use "${workspace.root_path}" instead.
+  at resources.data_quality_monitors.from_python.data_profiling_config.assets_dir
+  in resources.py:8:1
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Target shared_root: released CLI deploys
+json.state.resources.data_quality_monitors.from_python.state.data_profiling_config.assets_dir = "/Workspace/Shared/example/assets_python";
+json.state.resources.data_quality_monitors.from_yaml.state.data_profiling_config.assets_dir = "/Shared/example/assets_yaml";
+
+=== Target shared_root: current CLI plans no change
+
+>>> uv run [UV_ARGS] -q [CLI] bundle plan -t shared_root | contains.py "0 to add, 0 to change, 0 to delete"
+Warning: substring "/Workspace${workspace.root_path}" found in "/Workspace${workspace.root_path}/assets_yaml". Please update this to "${workspace.root_path}/assets_yaml".
+  at resources.data_quality_monitors.from_yaml.data_profiling_config.assets_dir
+  in databricks.yml:20:21
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

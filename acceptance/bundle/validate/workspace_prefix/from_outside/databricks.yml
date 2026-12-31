@@ -24,5 +24,6 @@ targets:
   default:
     default: true
 
-  # Assigns from_outside and from_outside_slash from .databricks/bundle/from_file/variable-overrides.json.
+  # Assign from_outside and from_outside_slash from .databricks/bundle/<target>/variable-overrides.json.
   from_file: {}
+  from_file_slash: {}
