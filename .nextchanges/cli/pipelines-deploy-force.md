@@ -1,0 +1,1 @@
+* `pipelines deploy` now accepts `--force`, as `bundle deploy` does, so the advice to use `--force` after a Git branch mismatch, a dashboard modified remotely or a modified immutable snapshot can be followed. ([#9745](https://github.com/databricks/cli/pull/9745))

@@ -7,8 +7,5 @@ $CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{}' > LOG.remote-up
 title "The error tells the user to pass --force"
 trace musterr $CLI pipelines deploy
 
-title "pipelines deploy does not have that flag"
-trace musterr $CLI pipelines deploy --force 2>&1 | head -n 1
-
-title "bundle deploy --force gets past the check"
-trace $CLI bundle deploy --force
+title "pipelines deploy --force gets past the check"
+trace $CLI pipelines deploy --force
