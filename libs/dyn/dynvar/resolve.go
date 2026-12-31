@@ -44,14 +44,16 @@ func ResolveWithNilHook(in dyn.Value, fn Lookup, onNilInterpolated func()) (out 
 	return resolver{in: in, fn: fn, onNilInterpolated: onNilInterpolated}.run()
 }
 
-// Escaper returns value as it is written into the string at path at of the input:
-// before is that string's text ahead of the reference ref (without "${}").
+// Escaper returns value as it is written into the string at path at, where before
+// is that string's text ahead of the reference ref (without "${}"). The path is in
+// the lookup's terms: base followed by the path in the input for a string of the
+// input, or the referenced path for a string reached through another reference.
 type Escaper func(at dyn.Path, ref, before, value string) string
 
 // ResolveWithEscape is [ResolveWithNilHook], and also passes each value written
-// into a longer string of the input through escape.
-func ResolveWithEscape(in dyn.Value, fn Lookup, onNilInterpolated func(), escape Escaper) (out dyn.Value, err error) {
-	return resolver{in: in, fn: fn, onNilInterpolated: onNilInterpolated, escape: escape}.run()
+// into a longer string through escape. base is the path of in the lookup's root.
+func ResolveWithEscape(in dyn.Value, base dyn.Path, fn Lookup, onNilInterpolated func(), escape Escaper) (out dyn.Value, err error) {
+	return resolver{in: in, fn: fn, onNilInterpolated: onNilInterpolated, escape: escape, base: base}.run()
 }
 
 // ReferenceError is returned for an unresolved variable reference. Suggestions
@@ -82,8 +84,9 @@ type resolver struct { //nolint:recvcheck // value receiver for run(), pointer f
 
 	onNilInterpolated func()
 
-	// escape and paths (the input path of each key of refs) serve ResolveWithEscape.
+	// escape, base and paths (the input path of each key of refs) serve ResolveWithEscape.
 	escape Escaper
+	base   dyn.Path
 	paths  map[string]dyn.Path
 }
 
@@ -223,10 +226,8 @@ func (r *resolver) resolveRef(ref Ref, seen []string) (dyn.Value, error) {
 		}
 
 		start, end := ref.Spans[j][0], ref.Spans[j][1]
-		// Only a value written into a string of the input itself is escaped; one written
-		// into the value of another reference (seen is longer) is escaped with that value.
-		if r.escape != nil && len(seen) == 1 {
-			s = r.escape(r.paths[seen[0]], deps[j], ref.Str[:start], s)
+		if r.escape != nil {
+			s = r.escape(r.location(seen), deps[j], ref.Str[:start], s)
 		}
 		sb.WriteString(ref.Str[consumed:start])
 		sb.WriteString(s)
@@ -289,4 +290,17 @@ func (r *resolver) replaceVariableReferences() (dyn.Value, error) {
 		// We have a variable reference; return the resolved value.
 		return nv, nil
 	})
+}
+
+// location returns where the string being interpolated is, for the Escaper: seen
+// starts with the key of a string of the input, and each later entry is the path of
+// a referenced value that was itself a string with references.
+func (r *resolver) location(seen []string) dyn.Path {
+	if len(seen) > 1 {
+		p, err := dyn.NewPathFromString(seen[len(seen)-1])
+		if err == nil {
+			return p
+		}
+	}
+	return append(slices.Clone(r.base), r.paths[seen[0]]...)
 }

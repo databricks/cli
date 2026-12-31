@@ -282,7 +282,7 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 		// If the pattern is nil, we resolve references in the entire configuration.
 		root, err := dyn.MapByPattern(root, m.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 			// Resolve variable references in all values.
-			return dynvar.ResolveWithEscape(v, func(path dyn.Path) (dyn.Value, error) {
+			return dynvar.ResolveWithEscape(v, p, func(path dyn.Path) (dyn.Value, error) {
 				// Rewrite the shorthand path ${var.foo} into ${variables.foo.value}.
 				if path.HasPrefix(varPath) {
 					newPath := dyn.NewPath(
@@ -317,9 +317,7 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 				}
 
 				return dyn.InvalidValue, dynvar.ErrSkipResolution
-			}, func() { m.embeddedReferenceToNull = true }, func(at dyn.Path, ref, before, value string) string {
-				return escapeInJSONField(append(slices.Clone(p), at...), ref, before, value)
-			})
+			}, func() { m.embeddedReferenceToNull = true }, escapeInJSONField)
 		})
 		if err != nil {
 			return dyn.InvalidValue, err

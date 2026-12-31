@@ -41,3 +41,8 @@ resources:
       warehouse_id: abc
       # In a JSON string written by hand, a ${resources...} value is escaped the same way.
       serialized_dashboard: '{"pages":[{"name":"from_resource","displayName":"${resources.schemas.gold.comment}"}]}'
+  jobs:
+    copy:
+      name: copy
+      # A document copied by reference is shown escaped as in its own field.
+      description: ${resources.dashboards.d.serialized_dashboard}

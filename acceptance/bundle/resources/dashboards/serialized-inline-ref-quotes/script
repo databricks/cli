@@ -18,3 +18,5 @@ title "bundle summary shows the deployed values escaped the same way"
 trace $CLI bundle deploy &> LOG.deploy
 trace $CLI bundle summary -o json | jq -r '.resources.dashboards.d.serialized_dashboard' > LOG.summary.json
 trace jq -c '.pages[].displayName' LOG.summary.json
+trace $CLI bundle summary -o json | jq -r '.resources.jobs.copy.description' > LOG.copy.json
+trace jq -c '.pages[].displayName' LOG.copy.json

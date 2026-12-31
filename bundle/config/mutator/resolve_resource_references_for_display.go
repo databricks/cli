@@ -3,7 +3,6 @@ package mutator
 import (
 	"context"
 	"reflect"
-	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -59,9 +58,7 @@ func (m *resolveResourceReferencesForDisplay) Apply(ctx context.Context, b *bund
 		resolved, err := dyn.MapByPattern(root, pattern, func(p dyn.Path, resource dyn.Value) (dyn.Value, error) {
 			// A resolved id is a string; normalize so it gets the field's type (e.g. int job_id).
 			// Escaped as deploy escapes it, so a JSON document in it stays valid JSON.
-			v, err := dynvar.ResolveWithEscape(resource, lookup, nil, func(at dyn.Path, ref, before, value string) string {
-				return escapeInJSONField(append(slices.Clone(p), at...), ref, before, value)
-			})
+			v, err := dynvar.ResolveWithEscape(resource, p, lookup, nil, escapeInJSONField)
 			if err != nil {
 				log.Debugf(ctx, "Not resolving references in %s for display: %s", p, err)
 				return resource, nil
