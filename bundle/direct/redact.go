@@ -1,7 +1,7 @@
 package direct
 
 import (
-	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -38,41 +38,6 @@ func isSensitivePath(rules []dresources.FieldRule, path *structpath.PathNode) bo
 		}
 	}
 	return false
-}
-
-// holdsSensitiveRef reports whether a restored state has a reference in a sensitive field.
-func holdsSensitiveRef(adapter *dresources.Adapter, sv *structvar.StructVar) (bool, error) {
-	for key := range sv.Refs {
-		path, err := structpath.ParsePath(key)
-		if err != nil {
-			return false, fmt.Errorf("parsing reference path %q: %w", key, err)
-		}
-		if isSensitivePath(adapter.ResourceConfig().SensitiveFields, path) {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// sensitiveBuildOutput returns a sensitive field of sv that references a build output, with the field path and
-// the reference. deploy --plan does not run the build, so such a reference cannot be resolved before the uploads.
-func sensitiveBuildOutput(adapter *dresources.Adapter, sv *structvar.StructVar) (string, string, bool) {
-	for _, key := range slices.Sorted(maps.Keys(sv.Refs)) {
-		path, err := structpath.ParsePath(key)
-		if err != nil || !isSensitivePath(adapter.ResourceConfig().SensitiveFields, path) {
-			continue
-		}
-		refs, ok := dynvar.NewRef(dyn.V(sv.Refs[key]))
-		if !ok {
-			continue
-		}
-		for _, target := range refs.References() {
-			if isBuildOutput(target) {
-				return key, "${" + target + "}", true
-			}
-		}
-	}
-	return "", "", false
 }
 
 // redactSensitiveFields replaces (or zeros) scalar fields in s (a pointer to a typed struct)
@@ -200,10 +165,12 @@ func redactPlanEntry(adapter *dresources.Adapter, entry *deployplan.PlanEntry) e
 }
 
 // restoreSensitiveFields restores the sensitive fields of a saved plan's state, planned, from the config.
-// The values and their references come from buildPlannedState, as makePlan builds them. A reference
-// to a resource the plan does not depend on is an error, since apply would not order the resource
-// before this one. The references are resolved before deploy by resolvePlanRefs, as planning does.
-func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, dependsOn []deployplan.DependsOnEntry, planned *structvar.StructVar, root *config.Root) error {
+// The values come from buildPlannedState, as makePlan builds them, so apply sends what a plain deploy
+// sends. Only a value the configuration sets is restored: a field that still holds a reference after
+// initialize cannot be resolved without deploying the other resources or running the build, so it is
+// refused and only a plain deploy sends it. A reference to a resource the config no longer has is
+// reported as such, since a new plan is what the config change needs.
+func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, planned *structvar.StructVar, root *config.Root) error {
 	rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).SensitiveFields
 	if len(rules) == 0 {
 		return nil
@@ -232,6 +199,7 @@ func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, dep
 		return fmt.Errorf("resource %s: %w", resourceKey, err)
 	}
 
+	var errs []error
 	for _, path := range paths {
 		plannedValue, err := structaccess.Get(planned.Value, path)
 		if err != nil {
@@ -246,7 +214,10 @@ func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, dep
 			if !isZeroValue(plannedValue) {
 				return fmt.Errorf("resource %s: the config has no value for sensitive field %s; set the variable it uses with --var or BUNDLE_VAR_<name>", resourceKey, path)
 			}
-		} else if err := structaccess.Set(planned.Value, path, value); err != nil {
+			delete(planned.Refs, path.String())
+			continue
+		}
+		if err := structaccess.Set(planned.Value, path, value); err != nil {
 			return fmt.Errorf("resource %s: restoring sensitive field %s: %w", resourceKey, path, err)
 		}
 
@@ -256,52 +227,42 @@ func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, dep
 			delete(planned.Refs, key)
 			continue
 		}
-		if target, ok := unplannedReference(dependsOn, ref); ok {
-			return fmt.Errorf("resource %s: sensitive field %s now references %s, which the saved plan does not depend on; run 'bundle plan' again", resourceKey, path, target)
+		if err := checkSensitiveRefTargets(root, resourceKey, path, ref); err != nil {
+			return err
 		}
-		if planned.Refs == nil {
-			planned.Refs = make(map[string]string)
-		}
-		planned.Refs[key] = ref
+		errs = append(errs, fmt.Errorf("resource %s: sensitive field %s references %s, which deploy --plan cannot resolve; run 'bundle deploy' without --plan", resourceKey, path, ref))
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
-// unplannedReference returns a resource that ref refers to and that dependsOn does not list through a
-// reference edge, if there is one. A lifecycle.depends_on edge only orders the resources: apply does not
-// refresh such a target's remote state, so a reference to it would read the saved plan's redacted one.
-func unplannedReference(dependsOn []deployplan.DependsOnEntry, ref string) (string, bool) {
+// checkSensitiveRefTargets reports a resource the reference of a sensitive field points to that is no
+// longer in the config. Such a reference is refused anyway, but the missing resource is what a new
+// plan addresses, so it is the error to act on.
+func checkSensitiveRefTargets(root *config.Root, resourceKey string, path *structpath.PathNode, ref string) error {
 	r, ok := dynvar.NewRef(dyn.V(ref))
 	if !ok {
-		return "", false
+		return nil
 	}
 	for _, target := range r.References() {
-		// A build output is not a resource, so the plan has no dependency for it. restoreSavedPlanStates
-		// refuses one in a sensitive field before this check.
-		if isBuildOutput(target) {
-			continue
-		}
 		p, err := dyn.NewPathFromString(target)
 		if err != nil {
-			return target, true
+			continue
 		}
 		node, _ := config.GetNodeAndType(p)
 		if node == nil {
-			return target, true
+			continue
 		}
 		nodeKey := node.String()
-		if !slices.ContainsFunc(dependsOn, func(d deployplan.DependsOnEntry) bool {
-			return d.Node == nodeKey && isReferenceEdge(d.Label)
-		}) {
-			return nodeKey, true
+		targetConfig, err := root.GetResourceConfig(nodeKey)
+		if err != nil {
+			return fmt.Errorf("resource %s: %w", resourceKey, err)
+		}
+		if targetConfig == nil {
+			return fmt.Errorf("%s is not in the config; run 'bundle plan' again", nodeKey)
 		}
 	}
-	return "", false
+	return nil
 }
-
-// referenceLookup returns the value a reference resolves to before deploy, or errDelayed when the value
-// is only known after the target is deployed.
-type referenceLookup func(context.Context, *structpath.PathNode) (any, error)
 
 // isZeroValue reports whether a field of a saved plan's state holds no value.
 func isZeroValue(v any) bool {

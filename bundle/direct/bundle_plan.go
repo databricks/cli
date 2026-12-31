@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
@@ -75,67 +74,18 @@ func ValidatePlanAgainstState(stateDB *dstate.DeploymentState, plan *deployplan.
 }
 
 // CheckSensitivePlanValues returns one error per resource that stops a saved plan from being applied:
-// a sensitive field the plan sets whose config value is empty, a resource the config no longer has,
-// or a reference in a sensitive field that cannot be resolved. It runs the same restore and reference
-// resolution as InitForApply, before anything is uploaded or created. The config holds the values from
-// --var, BUNDLE_VAR_, defaults, targets and the variable-overrides file alike, and an id the plan
-// keeps comes from the open state, the way InitForApply resolves it. The state may be nil, which
-// leaves every id reference to apply.
-func CheckSensitivePlanValues(ctx context.Context, root *config.Root, stateDB *dstate.DeploymentState, plan *deployplan.Plan) []error {
+// a sensitive field the plan sets whose config value is empty, a resource the config no longer has, or
+// a sensitive field that still holds a reference after initialize. It runs the same restore as
+// InitForApply, before anything is uploaded or created. The config holds the values from --var,
+// BUNDLE_VAR_, the variable-overrides file and targets alike.
+func CheckSensitivePlanValues(root *config.Root, plan *deployplan.Plan) []error {
 	adapters, err := dresources.InitAll(nil)
 	if err != nil {
 		return []error{err}
 	}
 	b := &DeploymentBundle{Adapters: adapters, Plan: plan}
-	states, resolve, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
-	for resourceKey, sv := range states {
-		b.StateCache.Store(resourceKey, sv)
-	}
-	_, remoteErrs := b.planRemoteStates(plan)
-	errs = append(errs, remoteErrs...)
-	unresolved, resolveErrs := b.resolvePlanRefs(ctx, plan, resolve, b.restoreLookup(stateDB))
-	errs = append(errs, resolveErrs...)
-	// A state whose resolution failed or was skipped on a failed dependency is reported by that
-	// error alone: the input-only check must not refuse it too.
-	pruneResolved(resolve, states, unresolved)
-	errs = append(errs, b.checkInputOnlyRefs(plan, states, resolve)...)
+	_, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
 	return errs
-}
-
-// restoredTarget returns nil when the restore has the state of the target. An internal resource, such as the
-// immutable snapshot that deploy adds to the config, has none before deploy: its value is left for apply, which
-// reads the resource from its remote state. Any other resource the restore has no state for is no longer in the
-// config, so its reference cannot be resolved the way planning resolved it.
-func (b *DeploymentBundle) restoredTarget(targetResourceKey string) error {
-	if _, ok := b.StateCache.Load(targetResourceKey); ok {
-		return nil
-	}
-	// deploy --plan skips the build, so a build output has no value here and the reference is left unresolved.
-	// A sensitive field that holds one is refused before the uploads (see restoreSavedPlanStates). A reference
-	// that reaches it through an unchanged resource is not sent either: apply does not write that resource, and
-	// the value comes from its remote state.
-	if isBuildOutput(targetResourceKey) || strings.HasPrefix(config.GetResourceTypeFromKey(targetResourceKey), "internal_") {
-		return errDelayed
-	}
-	return fmt.Errorf("%s is not in the config; run 'bundle plan' again", targetResourceKey)
-}
-
-// isBuildOutput reports whether a reference target is a build output, such as artifacts.<name>.build. It is not a
-// resource, so config.GetResourceTypeFromKey does not parse it.
-func isBuildOutput(target string) bool {
-	p, err := dyn.NewPathFromString(target)
-	return err == nil && len(p) > 0 && p[0].Key() == "artifacts"
-}
-
-// restoreLookup resolves a reference from the state the restore built and the remote states the plan carries.
-func (b *DeploymentBundle) restoreLookup(stateDB *dstate.DeploymentState) referenceLookup {
-	return func(ctx context.Context, path *structpath.PathNode) (any, error) {
-		targetResourceKey, _ := splitResourcePath(path)
-		if err := b.restoredTarget(targetResourceKey); err != nil {
-			return nil, err
-		}
-		return b.lookupPreDeploy(ctx, path, true, stateDB)
-	}
 }
 
 // planRemoteStates returns the remote state each plan entry carries, typed as its adapter reads it, and
@@ -173,60 +123,13 @@ func (b *DeploymentBundle) planRemoteStates(plan *deployplan.Plan) (map[string]a
 	return typedStates, errs
 }
 
-// resolvePlanRefs resolves the references of the states in resolve, in graph order, as CalculatePlan does
-// before deploy, so a reference to a resource that has references of its own sees the resolved value.
-// It returns one error per resource whose references do not resolve, and the resources it did not
-// resolve: their own error or a dependency's is reported instead.
-func (b *DeploymentBundle) resolvePlanRefs(ctx context.Context, plan *deployplan.Plan, resolve map[string]bool, lookup referenceLookup) (map[string]bool, []error) {
-	g, err := makeGraph(plan)
-	if err != nil {
-		return nil, []error{err}
-	}
-	unresolved := make(map[string]bool)
-	var mu sync.Mutex
-	var errs []error
-	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
-		if !resolve[resourceKey] {
-			return true
-		}
-		if failedDependency != nil {
-			// The dependency's error is already in errs.
-			mu.Lock()
-			unresolved[resourceKey] = true
-			mu.Unlock()
-			return false
-		}
-		sv, ok := b.StateCache.Load(resourceKey)
-		if !ok {
-			return true
-		}
-		if _, err := resolveStateRefs(ctx, sv, lookup); err != nil {
-			mu.Lock()
-			unresolved[resourceKey] = true
-			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
-			mu.Unlock()
-			return false
-		}
-		return true
-	})
-	return unresolved, errs
-}
-
 // restoreSavedPlanStates returns the typed state that apply deploys for each plan entry with a new state, with
-// the sensitive fields the plan redacted restored from root, and the set of states whose references are resolved
-// before deploy. Every problem is returned, one per resource. A build output in a sensitive field of a planned
-// resource is refused, since deploy --plan does not run the build.
-//
-// Only the states with a reference in a sensitive field are resolved; planning resolved the other references
-// already or left them for apply, and deploy --plan does not resolve them again. An unchanged resource has no new
-// state in the plan. A secret that holds a reference is built from the config as planning builds it, so that a
-// reference to a resource the config no longer has is refused before any upload. The state of an unchanged
-// resource that such a reference reaches, directly or through the references of other resources, is built the same way.
-func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor func(string) (*dresources.Adapter, error)) (map[string]*structvar.StructVar, map[string]bool, []error) {
+// the sensitive fields the plan redacted restored from root. Every problem is returned, one per resource.
+// Only a value the configuration sets is restored: a sensitive field that still holds a reference after
+// initialize is refused, since deploy --plan does not deploy the other resources or run the build (see
+// restoreSensitiveFields). An unchanged resource has no new state in the plan, so nothing is restored for it.
+func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor func(string) (*dresources.Adapter, error)) (map[string]*structvar.StructVar, []error) {
 	states := make(map[string]*structvar.StructVar)
-	resolve := make(map[string]bool)
-	// failed holds the resources whose restore reported an error, so that a reference to one is not reported again.
-	failed := make(map[string]bool)
 	var errs []error
 	for _, resourceKey := range slices.Sorted(maps.Keys(plan.Plan)) {
 		entry := plan.Plan[resourceKey]
@@ -235,348 +138,28 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		}
 		adapter, err := adapterFor(resourceKey)
 		if err != nil {
-			failed[resourceKey] = true
 			errs = append(errs, fmt.Errorf("converting plan entry %s: %w", resourceKey, err))
 			continue
 		}
 		sv, err := entry.NewState.ToStructVar(adapter.StateType())
 		if err != nil {
-			failed[resourceKey] = true
 			errs = append(errs, fmt.Errorf("loading plan entry %s: %w", resourceKey, err))
 			continue
 		}
-		// The references are the plan entry's own map. Resolving them must not change the plan.
+		// The references are the plan entry's own map. Resolving them at apply must not change the plan.
 		sv.Refs = maps.Clone(sv.Refs)
-		if err := restoreSensitiveFields(adapter, resourceKey, entry.DependsOn, sv, root); err != nil {
-			failed[resourceKey] = true
+		if err := restoreSensitiveFields(adapter, resourceKey, sv, root); err != nil {
 			errs = append(errs, err)
-			continue
-		}
-		holds, err := holdsSensitiveRef(adapter, sv)
-		if err != nil {
-			failed[resourceKey] = true
-			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
-			continue
-		}
-		if field, target, ok := sensitiveBuildOutput(adapter, sv); ok {
-			failed[resourceKey] = true
-			errs = append(errs, fmt.Errorf("resource %s: sensitive field %s references build output %s; deploy --plan cannot use a build output in a sensitive field, so run 'bundle deploy' without --plan", resourceKey, field, target))
 			continue
 		}
 		states[resourceKey] = sv
-		if holds {
-			resolve[resourceKey] = true
-		}
 	}
-
-	// Only resource types with sensitive fields are checked here, so a bundle without them builds nothing.
-	for _, resourceKey := range slices.Sorted(maps.Keys(plan.Plan)) {
-		entry := plan.Plan[resourceKey]
-		if entry.Action != deployplan.Skip || hasNewState(entry) {
-			continue
-		}
-		adapter, err := adapterFor(resourceKey)
-		if err != nil {
-			failed[resourceKey] = true
-			errs = append(errs, fmt.Errorf("converting plan entry %s: %w", resourceKey, err))
-			continue
-		}
-		if len(adapter.ResourceConfig().SensitiveFields) == 0 {
-			continue
-		}
-		state, err := buildUnchangedState(root, adapter, resourceKey)
-		if err != nil {
-			failed[resourceKey] = true
-			errs = append(errs, err)
-			continue
-		}
-		if state == nil {
-			continue
-		}
-		holds, err := holdsSensitiveRef(adapter, state)
-		if err != nil {
-			failed[resourceKey] = true
-			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
-			continue
-		}
-		// A state without a sensitive reference is not resolved, so its references are neither sent nor checked.
-		if holds {
-			if err := checkUnchangedRefs(adapter, resourceKey, entry.DependsOn, state); err != nil {
-				failed[resourceKey] = true
-				errs = append(errs, err)
-				continue
-			}
-			states[resourceKey] = state
-			resolve[resourceKey] = true
-		}
-	}
-
-	queue := slices.Sorted(maps.Keys(resolve))
-	for len(queue) > 0 {
-		resourceKey := queue[0]
-		queue = queue[1:]
-		for _, target := range referencedResources(states[resourceKey]) {
-			if _, ok := states[target]; ok || failed[target] {
-				continue
-			}
-			entry, ok := plan.Plan[target]
-			if !ok || entry.Action != deployplan.Skip || hasNewState(entry) {
-				continue
-			}
-			adapter, err := adapterFor(target)
-			if err != nil {
-				failed[target] = true
-				errs = append(errs, fmt.Errorf("converting plan entry %s: %w", target, err))
-				continue
-			}
-			state, err := buildUnchangedState(root, adapter, target)
-			if err != nil {
-				failed[target] = true
-				errs = append(errs, err)
-				continue
-			}
-			if state == nil {
-				continue
-			}
-			if err := checkUnchangedRefs(adapter, target, entry.DependsOn, state); err != nil {
-				failed[target] = true
-				errs = append(errs, err)
-				continue
-			}
-			states[target] = state
-			resolve[target] = true
-			queue = append(queue, target)
-		}
-	}
-
-	// A resolved state must not take the path of a library of an unchanged resource: see checkUploadedRefs.
-	for _, resourceKey := range slices.Sorted(maps.Keys(resolve)) {
-		if err := checkUploadedRefs(root, plan, resourceKey, states[resourceKey]); err != nil {
-			failed[resourceKey] = true
-			delete(resolve, resourceKey)
-			errs = append(errs, err)
-		}
-	}
-
-	// A state that refers to a resource whose restore failed is not resolved: that resource's error is reported,
-	// and the reference would otherwise be reported again as a resource that is not in the config.
-	pruneResolved(resolve, states, failed)
-	return states, resolve, errs
-}
-
-// pruneResolved drops the dropped states from resolve, then every state that refers to a dropped
-// state, directly or through other dropped states: its resolution would fail or be skipped on the
-// dropped dependency, and the failure already reported is the one to act on. The states it drops
-// join dropped.
-func pruneResolved(resolve map[string]bool, states map[string]*structvar.StructVar, dropped map[string]bool) {
-	for resourceKey := range dropped {
-		delete(resolve, resourceKey)
-	}
-	for pruned := true; pruned; {
-		pruned = false
-		for resourceKey := range resolve {
-			if slices.ContainsFunc(referencedResources(states[resourceKey]), func(target string) bool { return dropped[target] }) {
-				delete(resolve, resourceKey)
-				dropped[resourceKey] = true
-				pruned = true
-			}
-		}
-	}
-}
-
-// checkUploadedRefs returns an error for the first reference of a resolved state to a library path of an unchanged
-// resource. The build replaces that path with the uploaded one, and deploy --plan does not run the build, so the
-// local path would be sent. A planned resource holds the built value in its new state, so it is not refused.
-func checkUploadedRefs(root *config.Root, plan *deployplan.Plan, resourceKey string, sv *structvar.StructVar) error {
-	for _, path := range slices.Sorted(maps.Keys(sv.Refs)) {
-		refs, ok := dynvar.NewRef(dyn.V(sv.Refs[path]))
-		if !ok {
-			continue
-		}
-		for _, target := range refs.References() {
-			structPath, err := structpath.ParsePath(target)
-			if err != nil {
-				// resolveStateRefs reports the reference.
-				continue
-			}
-			// The field is compared in DABs naming, as the config holds it: a reference may spell it with
-			// Terraform names, and the lookup translates it the same way.
-			targetKey, _, fieldPath, err := referenceTarget(structPath)
-			if err != nil {
-				// The lookup reports a field that has no DABs equivalent.
-				continue
-			}
-			entry, ok := plan.Plan[targetKey]
-			if !ok || entry.Action != deployplan.Skip || hasNewState(entry) {
-				continue
-			}
-			configPath := targetKey
-			if fieldPath != nil {
-				configPath += "." + fieldPath.String()
-			}
-			dynPath, err := dyn.NewPathFromString(configPath)
-			if err != nil {
-				continue
-			}
-			if isUploadedPath(root.Value(), dynPath) {
-				return fmt.Errorf("resource %s: field %s references %s, which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan", resourceKey, path, target)
-			}
-		}
-	}
-	return nil
-}
-
-// checkInputOnlyRefs returns one error per resolved state that kept a reference to a field of an
-// unchanged resource which the API does not return. It runs over the states restoreSavedPlanStates
-// left in resolve, after resolvePlanRefs: a reference that resolution settled from the config or the
-// state database is gone, and a state whose dependency failed is reported by that failure alone. A
-// resource the plan creates or updates carries the resolved value in its new state, so only an
-// unchanged target is refused: its state is rebuilt from the config at apply, where the reference
-// survives and the remote state, which never returns the field, is read instead.
-func (b *DeploymentBundle) checkInputOnlyRefs(plan *deployplan.Plan, states map[string]*structvar.StructVar, resolve map[string]bool) []error {
-	var errs []error
-	for _, resourceKey := range slices.Sorted(maps.Keys(resolve)) {
-		sv, ok := states[resourceKey]
-		if !ok {
-			continue
-		}
-		for _, path := range slices.Sorted(maps.Keys(sv.Refs)) {
-			refs, ok := dynvar.NewRef(dyn.V(sv.Refs[path]))
-			if !ok {
-				continue
-			}
-			for _, target := range refs.References() {
-				structPath, err := structpath.ParsePath(target)
-				if err != nil {
-					// resolveStateRefs reports the reference.
-					continue
-				}
-				targetKey, _, fieldPath, err := referenceTarget(structPath)
-				if err != nil || fieldPath == nil {
-					// The lookup reports a field that has no DABs equivalent.
-					continue
-				}
-				entry, ok := plan.Plan[targetKey]
-				if !ok || entry.Action != deployplan.Skip || hasNewState(entry) {
-					continue
-				}
-				adapter, err := b.getAdapterForKey(targetKey)
-				if err != nil {
-					continue
-				}
-				if !isInputOnlyField(adapter, fieldPath) || adapter.FieldFilledOnRead(fieldPath) {
-					continue
-				}
-				errs = append(errs, fmt.Errorf("resource %s: field %s references %s, which the API does not return for the unchanged %s; deploy --plan cannot resolve it, so run 'bundle deploy' without --plan", resourceKey, path, target, targetKey))
-				break
-			}
-		}
-	}
-	return errs
-}
-
-// isInputOnlyField reports whether the API accepts the field but never returns it, per the resource's
-// ignore_remote_changes rules: the remote state is always empty there, whatever the config sends.
-func isInputOnlyField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
-	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
-		if cfg == nil {
-			continue
-		}
-		if reason, ok := findMatchingRule(path, cfg.IgnoreRemoteChanges); ok {
-			if strings.Contains(reason, "input_only") || reason == "not_returned_by_api" {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// isUploadedPath reports whether the config path p of v is a local library that the build replaces with its
-// uploaded location. The build rewrites a value only when the check paired with the matched pattern classifies
-// it as a local library, so any other value at such a path, such as a workspace path, a package spec or a Maven
-// coordinate, is sent as it is.
-func isUploadedPath(v dyn.Value, p dyn.Path) bool {
-	value, err := dyn.GetByPath(v, p)
-	if err != nil {
-		return false
-	}
-	s, ok := value.AsString()
-	if !ok {
-		return false
-	}
-	for _, lp := range config.LibraryUploadPatterns {
-		found := false
-		_, err := dyn.MapByPattern(v, lp.Pattern, func(q dyn.Path, x dyn.Value) (dyn.Value, error) {
-			found = found || q.Equal(p)
-			return x, nil
-		})
-		if err == nil && found {
-			return lp.IsLocal(s)
-		}
-	}
-	return false
+	return states, errs
 }
 
 // hasNewState reports whether a plan entry carries a new state. An unchanged resource has none.
 func hasNewState(entry *deployplan.PlanEntry) bool {
 	return entry.NewState != nil && len(entry.NewState.Value) > 0
-}
-
-// buildUnchangedState builds the state of an unchanged resource from the config, as planning builds it. It
-// returns nil when the config no longer has the resource.
-func buildUnchangedState(root *config.Root, adapter *dresources.Adapter, resourceKey string) (*structvar.StructVar, error) {
-	inputConfig, err := root.GetResourceConfig(resourceKey)
-	if err != nil {
-		return nil, fmt.Errorf("resource %s: %w", resourceKey, err)
-	}
-	if inputConfig == nil {
-		return nil, nil
-	}
-	state, err := buildPlannedState(adapter, resourceKey, inputConfig, root)
-	if err != nil {
-		return nil, fmt.Errorf("resource %s: %w", resourceKey, err)
-	}
-	return state, nil
-}
-
-// checkUnchangedRefs returns an error for the first reference of an unchanged resource, rebuilt from the config,
-// that its plan entry does not depend on. Such a reference is resolved without an edge to its target in the graph
-// that makeGraph builds from the plan, so it can race with the target. The error is the one a planned resource gets.
-func checkUnchangedRefs(adapter *dresources.Adapter, resourceKey string, dependsOn []deployplan.DependsOnEntry, sv *structvar.StructVar) error {
-	for _, path := range slices.Sorted(maps.Keys(sv.Refs)) {
-		target, ok := unplannedReference(dependsOn, sv.Refs[path])
-		if !ok {
-			continue
-		}
-		kind := "field"
-		if p, err := structpath.ParsePath(path); err == nil && isSensitivePath(adapter.ResourceConfig().SensitiveFields, p) {
-			kind = "sensitive field"
-		}
-		return fmt.Errorf("resource %s: %s %s now references %s, which the saved plan does not depend on; run 'bundle plan' again", resourceKey, kind, path, target)
-	}
-	return nil
-}
-
-// referencedResources returns the resources that the references of sv point to, sorted and without repeats.
-func referencedResources(sv *structvar.StructVar) []string {
-	var keys []string
-	for _, refString := range sv.Refs {
-		refs, ok := dynvar.NewRef(dyn.V(refString))
-		if !ok {
-			continue
-		}
-		for _, pathString := range refs.References() {
-			path, err := structpath.ParsePath(pathString)
-			if err != nil {
-				// resolveStateRefs reports the reference.
-				continue
-			}
-			key, _ := splitResourcePath(path)
-			keys = append(keys, key)
-		}
-	}
-	slices.Sort(keys)
-	return slices.Compact(keys)
 }
 
 // InitForApply initializes the DeploymentBundle for applying a pre-computed plan. The sensitive
@@ -609,7 +192,7 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 
 	b.Plan = plan
 
-	states, resolve, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
+	states, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
@@ -617,24 +200,13 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		b.StateCache.Store(resourceKey, sv)
 	}
 
-	// Planning resolves an unchanged resource from the remote state it read, so the remote states the
-	// plan carries are loaded before the references are resolved.
+	// The plan carries the remote states as JSON; apply reads them typed, the way planning cached them.
 	remoteStates, errs := b.planRemoteStates(plan)
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 	for resourceKey, remoteState := range remoteStates {
 		plan.Plan[resourceKey].RemoteState = remoteState
-	}
-
-	unresolved, errs := b.resolvePlanRefs(ctx, plan, resolve, b.restoreLookup(&b.StateDB))
-	if len(errs) > 0 {
-		return errors.Join(errs...)
-	}
-	// A state whose resolution failed or was skipped is gone: its error is the one reported above.
-	pruneResolved(resolve, states, unresolved)
-	if errs := b.checkInputOnlyRefs(plan, states, resolve); len(errs) > 0 {
-		return errors.Join(errs...)
 	}
 	return nil
 }
@@ -2514,12 +2086,11 @@ func checkReferenceFieldExists(adapter *dresources.Adapter, fieldPath, path *str
 }
 
 func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
-	return b.lookupPreDeploy(ctx, path, false, &b.StateDB)
+	return b.lookupPreDeploy(ctx, path, &b.StateDB)
 }
 
-// lookupPreDeploy resolves a reference before deploy. fromPlan is set when the remote states are the ones a saved
-// plan carries: those are redacted, so a sensitive field is left for apply, which reads it after the refresh.
-func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath.PathNode, fromPlan bool, stateDB *dstate.DeploymentState) (any, error) {
+// lookupPreDeploy resolves a reference before deploy.
+func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath.PathNode, stateDB *dstate.DeploymentState) (any, error) {
 	targetResourceKey, _, fieldPath, err := referenceTarget(path)
 	if err != nil {
 		return nil, err
@@ -2546,7 +2117,7 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 		return lookupID(targetEntry, stateDB, targetResourceKey)
 	}
 
-	// An unchanged resource has no new_state in a saved plan; its state comes from the cache instead.
+	// An unchanged resource has no new_state; its state comes from the cache instead.
 	if targetEntry.NewState == nil && targetAction != deployplan.Skip {
 		return nil, fmt.Errorf("internal error: %s: action is %q missing new_state", targetResourceKey, targetEntry.Action)
 	}
@@ -2604,9 +2175,6 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	if configValidErr != nil && remoteValidErr == nil {
 		// The field is only present in remote state schema.
 		if canReadRemoteCache {
-			if fromPlan && dresources.TouchesSensitiveField(adapter.ResourceConfig().SensitiveFields, fieldPath) {
-				return nil, errDelayed
-			}
 			remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
 			if ok {
 				return structaccess.Get(remoteState, fieldPath)
@@ -2626,9 +2194,6 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	}
 
 	if canReadRemoteCache {
-		if fromPlan && dresources.TouchesSensitiveField(adapter.ResourceConfig().SensitiveFields, fieldPath) {
-			return nil, errDelayed
-		}
 		remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
 		if ok {
 			return structaccess.Get(remoteState, fieldPath)
@@ -2690,6 +2255,10 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 
 	return true
 }
+
+// referenceLookup returns the value a reference resolves to, or errDelayed when the value is only
+// known after the target is deployed.
+type referenceLookup func(context.Context, *structpath.PathNode) (any, error)
 
 // resolveStateRefs resolves the references of sv that lookup resolves, and reports whether it resolved
 // any. A delayed reference stays in place for apply; any other lookup error is returned.
