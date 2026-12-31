@@ -13,3 +13,8 @@ title "A hand-written JSON string is escaped too"
 trace $CLI bundle plan -o json | jq -r '.plan["resources.dashboards.raw"].new_state.value.serialized_dashboard' > LOG.raw.json
 cat LOG.raw.json
 trace jq -c '.pages[].displayName' LOG.raw.json
+
+title "bundle summary shows the deployed values escaped the same way"
+trace $CLI bundle deploy &> LOG.deploy
+trace $CLI bundle summary -o json | jq -r '.resources.dashboards.d.serialized_dashboard' > LOG.summary.json
+trace jq -c '.pages[].displayName' LOG.summary.json

@@ -37,3 +37,15 @@ Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> jq -c '.pages[].displayName' LOG.raw.json
 "the \"gold\" layer"
+
+=== bundle summary shows the deployed values escaped the same way
+
+>>> [CLI] bundle deploy &> LOG.deploy
+
+>>> [CLI] bundle summary -o json | jq -r '.resources.dashboards.d.serialized_dashboard' > LOG.summary.json
+
+>>> jq -c '.pages[].displayName' LOG.summary.json
+"the \"gold\" layer"
+"the \"gold\" layer"
+"C:\\silver\nlayer"
+"/Volumes/main/gold/my\"vol"

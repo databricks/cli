@@ -19,15 +19,69 @@ func TestEscapeInJSONField(t *testing.T) {
 		before string
 		want   string
 	}{
-		{"inside a string of a dashboard", "resources.dashboards.d.serialized_dashboard", volumePath, `{"a":"`, escaped},
-		{"inside a string of a genie space", "resources.genie_spaces.g.serialized_space", volumePath, `{"a":"`, escaped},
-		{"inside a string of a policy override", "resources.cluster_policies.p.policy_family_definition_overrides", volumePath, `{"a":{"value":"`, escaped},
-		{"outside a string", "resources.dashboards.d.serialized_dashboard", volumePath, `{"a":`, value},
-		{"after a closed string", "resources.dashboards.d.serialized_dashboard", volumePath, `{"a":"\"",`, value},
-		{"not a JSON field", "resources.dashboards.d.display_name", volumePath, `"`, value},
-		{"a resource type without JSON fields", "resources.jobs.j.name", volumePath, `"`, value},
-		{"nested inside a field", "resources.dashboards.d.serialized_dashboard.x", volumePath, `"`, value},
-		{"a variable", "resources.dashboards.d.serialized_dashboard", "var.layer", `{"a":"`, value},
+		{
+			name:   "inside a string of a dashboard",
+			at:     "resources.dashboards.d.serialized_dashboard",
+			ref:    volumePath,
+			before: `{"a":"`,
+			want:   escaped,
+		},
+		{
+			name:   "inside a string of a genie space",
+			at:     "resources.genie_spaces.g.serialized_space",
+			ref:    volumePath,
+			before: `{"a":"`,
+			want:   escaped,
+		},
+		{
+			name:   "inside a string of a policy override",
+			at:     "resources.cluster_policies.p.policy_family_definition_overrides",
+			ref:    volumePath,
+			before: `{"a":{"value":"`,
+			want:   escaped,
+		},
+		{
+			name:   "outside a string",
+			at:     "resources.dashboards.d.serialized_dashboard",
+			ref:    volumePath,
+			before: `{"a":`,
+			want:   value,
+		},
+		{
+			name:   "after a closed string",
+			at:     "resources.dashboards.d.serialized_dashboard",
+			ref:    volumePath,
+			before: `{"a":"\"",`,
+			want:   value,
+		},
+		{
+			name:   "not a JSON field",
+			at:     "resources.dashboards.d.display_name",
+			ref:    volumePath,
+			before: `"`,
+			want:   value,
+		},
+		{
+			name:   "a resource type without JSON fields",
+			at:     "resources.jobs.j.name",
+			ref:    volumePath,
+			before: `"`,
+			want:   value,
+		},
+		{
+			name:   "nested inside a field",
+			at:     "resources.dashboards.d.serialized_dashboard.x",
+			ref:    volumePath,
+			before: `"`,
+			want:   value,
+		},
+		{
+			name:   "a variable",
+			at:     "resources.dashboards.d.serialized_dashboard",
+			ref:    "var.layer",
+			before: `{"a":"`,
+			want:   value,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
