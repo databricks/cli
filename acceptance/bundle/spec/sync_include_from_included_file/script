@@ -1,2 +1,2 @@
-# Pins that sync.include entries in an included file are joined to that file's folder: *.py becomes resources/*.py and "sub/" loses its trailing slash, with no warning for those two shapes.
+# Pins that sync.include entries in an included file are joined to that file's folder: *.py becomes resources/*.py and "sub/" loses its trailing slash, with no warning for those two shapes. A negation stays in front: "!skip.py" becomes "!resources/skip.py" instead of a literal "resources/!skip.py" that matches no file.
 trace $CLI bundle validate -o json | jq '.sync.include'
