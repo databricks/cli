@@ -104,6 +104,9 @@ func sweepSubtest(v Variant, plan interruptedPlan) {
 	sweepNamed(v, plan, v.UniqueName())
 }
 
+// subtestSweepPoll is the Poll of sweepNamed; a test against fake sweepers shortens it.
+var subtestSweepPoll = CloudPoll
+
 // sweepNamed deletes whatever of the types in plan has marker in its name, then runs the config's
 // cleanup hook, which on cloud waits for it: the features sweep finds a feature through the
 // schema the init hook made, which the cleanup hook drops. A leftover fails the test.
@@ -125,7 +128,7 @@ func sweepNamed(v Variant, plan interruptedPlan, marker string) {
 		t.Errorf("%s", err)
 		return
 	}
-	counts, err := Sweep(ctx, CLIAPI{V: v.WithoutDeadline()}, SweepOptions{Types: types, Substr: marker, DryRun: dryRun, Wait: 30 * time.Minute, Poll: CloudPoll, Logf: t.Logf})
+	counts, err := Sweep(ctx, CLIAPI{V: v.WithoutDeadline()}, SweepOptions{Types: types, Substr: marker, DryRun: dryRun, Wait: 30 * time.Minute, Poll: subtestSweepPoll, Logf: t.Logf})
 	if err != nil {
 		t.Errorf("%s", err)
 		return

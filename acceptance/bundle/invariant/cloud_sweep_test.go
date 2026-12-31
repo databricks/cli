@@ -254,3 +254,43 @@ func TestCountLimitedSkipsHostedModels(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 }
+
+// hookVariant is the variant sweepNamed needs: its cleanup hook calls onCleanup. The embedded
+// Variant is nil, so any other call panics.
+type hookVariant struct {
+	Variant
+	t         *testing.T
+	onCleanup func()
+}
+
+func (v *hookVariant) T() *testing.T                            { return v.t }
+func (v *hookVariant) WithoutDeadline() Variant                 { return v }
+func (v *hookVariant) Cleanup(deployed bool)                    { v.onCleanup() }
+func (v *hookVariant) RunCLI(...string) (string, string, error) { return "", "", nil }
+
+func TestSweepNamedSweepsBeforeTheCleanupHook(t *testing.T) {
+	var deleted []string
+	store := map[string][]SweptObject{
+		"materialization_sets": {{ID: "set1", Name: "main.feat_inv1x.f"}},
+		"features":             {{ID: "main.feat_inv1x.f", Name: "main.feat_inv1x.f"}},
+		"schemas":              {{ID: "main.feat_inv1x", Name: "feat_inv1x"}},
+	}
+	withSweepers(t, store, nil, &deleted)
+	saved := subtestSweepPoll
+	t.Cleanup(func() { subtestSweepPoll = saved })
+	subtestSweepPoll = time.Millisecond
+	hookRan := false
+	v := &hookVariant{t: t, onCleanup: func() {
+		// The config's cleanup hook drops the schema, after which no list finds the feature or its set.
+		hookRan = true
+		deleted = append(deleted, "cleanup hook")
+		store["schemas"], store["features"], store["materialization_sets"] = nil, nil, nil
+	}}
+	plan := interruptedPlan{Plan: map[string]planEntry{
+		"resources.features.foo":             {},
+		"resources.materialization_sets.bar": {},
+	}}
+	sweepNamed(v, plan, "inv1x")
+	require.True(t, hookRan)
+	assert.Equal(t, []string{"set1", "main.feat_inv1x.f", "cleanup hook"}, deleted)
+}
