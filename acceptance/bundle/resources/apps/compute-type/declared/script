@@ -11,9 +11,10 @@ trace $CLI bundle deploy
 trace print_requests.py //apps
 $CLI apps get $UNIQUE_NAME -o json | app_fields
 
-# The update API does not take compute_type: the field can only be set on create.
+# The update API does not take compute_type: the field can only be set on create. Workspaces
+# reject it with different errors, so only the rejection is checked.
 title "Update compute_type through the API"
-trace musterr env MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/apps/$UNIQUE_NAME/update --json "{\"app\": {\"name\": \"$UNIQUE_NAME\", \"compute_type\": \"LIQUID\"}, \"update_mask\": \"compute_type\"}"
+trace musterr env MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/apps/$UNIQUE_NAME/update --json "{\"app\": {\"name\": \"$UNIQUE_NAME\", \"compute_type\": \"LIQUID\"}, \"update_mask\": \"compute_type\"}" 2> LOG.update
 
 title "Plan again with no change"
 trace $CLI bundle plan
@@ -24,7 +25,8 @@ title "Change compute_type to LIQUID"
 trace update_file.py databricks.yml PROVISIONED LIQUID
 trace $CLI bundle plan
 
-# With the field gone from the config, config and remote agree again.
+# With the field gone from the config, the app keeps PROVISIONED, the default outside a space,
+# whether or not the workspace returns compute_type.
 title "Remove compute_type"
 grep -v REMOVE_COMPUTE_TYPE databricks.yml > databricks.yml.new
 mv databricks.yml.new databricks.yml

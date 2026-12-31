@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -900,4 +901,25 @@ func TestAppDoUpdate_DeploysOnceComputeLeavesStarting(t *testing.T) {
 	assert.Equal(t, 0, compute.starts)
 	// appdeploy.Deploy repeats the deployment once on its own; the third follows the wait.
 	assert.Equal(t, 3, deploys)
+}
+
+// In a space an unset compute_type is a micro app, not PROVISIONED, so removing an explicit
+// PROVISIONED still recreates the app. The acceptance tests' workspaces have no spaces.
+func TestAppOverrideChangeDesc_ComputeTypeInSpaceStillRecreates(t *testing.T) {
+	path := structpath.MustParsePath("compute_type")
+	change := &ChangeDesc{
+		Old:    apps.AppComputeTypeProvisioned,
+		Remote: apps.AppComputeTypeProvisioned,
+		Action: deployplan.Recreate,
+		Reason: "immutable",
+	}
+	remote := &AppRemote{
+		Name:        "app",
+		Space:       "my-space",
+		ComputeType: apps.AppComputeTypeProvisioned,
+	}
+
+	require.NoError(t, (&ResourceApp{}).OverrideChangeDesc(t.Context(), path, change, remote))
+	assert.Equal(t, deployplan.Recreate, change.Action)
+	assert.Equal(t, "immutable", change.Reason)
 }

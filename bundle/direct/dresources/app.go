@@ -545,8 +545,30 @@ func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathN
 			change.Action = deployplan.Skip
 			change.Reason = "no active deployment"
 		}
+	case "compute_type":
+		// Outside a space an unset compute_type means PROVISIONED, and workspaces differ in what
+		// they return: older ones drop the field, newer ones return the value the client set.
+		// So adding or removing an explicit PROVISIONED, or a remote that omits it, leaves the
+		// app on the same compute and is no change. In a space an unset compute_type is a micro
+		// app, and the values compare as they are. A change already skipped keeps its reason,
+		// such as remote_already_set, which records the config's value.
+		if remote != nil && remote.Space == "" && change.Action == deployplan.Recreate &&
+			computeTypeOrDefault(change.Old) == computeTypeOrDefault(change.New) &&
+			computeTypeOrDefault(change.New) == computeTypeOrDefault(change.Remote) {
+			change.Action = deployplan.Skip
+			change.Reason = deployplan.ReasonBackendDefault
+		}
 	}
 	return nil
+}
+
+// computeTypeOrDefault returns v, an app's compute_type in a plan change, with an unset
+// value read as PROVISIONED, the default outside a space.
+func computeTypeOrDefault(v any) any {
+	if v == nil || v == apps.AppComputeType("") {
+		return apps.AppComputeTypeProvisioned
+	}
+	return v
 }
 
 func isComputeStopped(app *apps.App) bool {
