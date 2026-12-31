@@ -428,6 +428,14 @@ var prefixedNameFields = map[string]string{
 	"cluster_policies":        "name",
 }
 
+// normalizedPrefixTypes are the resource types whose names get normalizePrefix(prefix), which
+// is empty for a prefix without letters or digits, such as "_".
+var normalizedPrefixTypes = map[string]bool{
+	"model_serving_endpoints": true,
+	"registered_models":       true,
+	"schemas":                 true,
+}
+
 // addPrefix returns name with prefix, except when name is a reference to a name that
 // is prefixed too.
 func addPrefix(b *bundle.Bundle, prefix, name string) string {
@@ -453,6 +461,9 @@ func refersToPrefixedName(b *bundle.Bundle, name string) bool {
 		return false
 	}
 	if resourceType == "schemas" && skipNamePrefixForSchema(b) {
+		return false
+	}
+	if normalizedPrefixTypes[resourceType] && normalizePrefix(b.Config.Presets.NamePrefix) == "" {
 		return false
 	}
 	field, ok := prefixedNameFields[resourceType]

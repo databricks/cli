@@ -109,6 +109,39 @@ func TestApplyPresetsNamePrefixReferenceToName(t *testing.T) {
 	assert.Equal(t, "${resources.registered_models.m.name}", r.RegisteredModels["to_model"].Name)
 }
 
+// A prefix without letters or digits normalizes to "", so schemas, registered models and serving
+// endpoints get no prefix and a reference to their names must still get one.
+func TestApplyPresetsNamePrefixReferenceToUnprefixedName(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Presets: config.Presets{
+				NamePrefix: "_",
+			},
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{
+					"to_job":    {JobSettings: jobs.JobSettings{Name: "${resources.jobs.base.name}"}},
+					"to_schema": {JobSettings: jobs.JobSettings{Name: "${resources.schemas.s.name}"}},
+				},
+				Models: map[string]*resources.MlflowModel{
+					"to_endpoint": {CreateModelRequest: ml.CreateModelRequest{Name: "${resources.model_serving_endpoints.e.name}"}},
+				},
+				RegisteredModels: map[string]*resources.RegisteredModel{
+					"to_model": {CreateRegisteredModelRequest: catalog.CreateRegisteredModelRequest{Name: "${resources.registered_models.m.name}"}},
+				},
+			},
+		},
+	}
+
+	diags := bundle.Apply(t.Context(), b, ApplyPresets())
+	require.NoError(t, diags.Error())
+
+	r := b.Config.Resources
+	assert.Equal(t, "${resources.jobs.base.name}", r.Jobs["to_job"].Name)
+	assert.Equal(t, "_${resources.schemas.s.name}", r.Jobs["to_schema"].Name)
+	assert.Equal(t, "_${resources.model_serving_endpoints.e.name}", r.Models["to_endpoint"].Name)
+	assert.Equal(t, "${resources.registered_models.m.name}", r.RegisteredModels["to_model"].Name)
+}
+
 // TestPrefixedNameFieldsMatchApply checks that prefixedNameFields names exactly the field that Apply
 // prefixes for every resource type, so a reference to that field is not prefixed twice.
 func TestPrefixedNameFieldsMatchApply(t *testing.T) {
