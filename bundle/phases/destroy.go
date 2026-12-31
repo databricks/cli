@@ -44,8 +44,9 @@ func remotePathExists(ctx context.Context, b *bundle.Bundle, workspacePath strin
 // deploymentExists reports whether root_path exists, and whether a deployment exists at all.
 // When file_path, artifact_path and state_path are all outside root_path, a deploy never creates
 // root_path; such a deployment exists while state_path holds a state file. A successful destroy
-// deletes that file, so one that lists no resources is left by a destroy that stopped partway,
-// and destroying again finishes the cleanup. A local state alone does not count: it can be left
+// deletes that file. One that lists no resources (left by a deploy that removed every resource, or
+// by a destroy that stopped partway) is still a deployment: destroy then just cleans up. A local
+// state alone does not count: it can be left
 // over from another bundle that used this directory. When any of these paths is under root_path,
 // a missing root_path was deleted, and a state left at an outside state_path (older CLIs did not
 // remove it) is not acted on.
@@ -222,8 +223,10 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, s
 	// before the deployment record below: with deployment history, the remote state carries the
 	// history marker, and a marker left after its record is gone would block the next deploy. If
 	// this fails, the remote state that is left keeps the destroy discoverable, so a rerun proceeds
-	// and finishes the cleanup. If a step after it fails, a rerun finds no deployment, and an empty
-	// deployment history record can be left behind; it lists no resources and blocks nothing.
+	// and finishes the cleanup. If a step after it fails, a rerun still finds the deployment through
+	// root_path when root_path exists. When root_path was never created, a rerun finds no
+	// deployment, and an empty deployment history record can be left behind; it lists no resources
+	// and blocks nothing.
 	if stateOutsideRoot {
 		if err := statemgmt.DeleteRemoteState(ctx, b, stateDesc); err != nil {
 			logdiag.LogError(ctx, err)
