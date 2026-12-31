@@ -69,6 +69,10 @@ type ProcessOptions struct {
 	// Implies ReadState
 	AlwaysPull bool
 
+	// If true, on_file_change triggers are not fingerprinted: for commands that only read the
+	// deployment, which would otherwise fail on a watched file they cannot read.
+	SkipFileTriggers bool
+
 	// If true, calls statemgmt.Load() to read the state and update resources with IDs; also resolves
 	// ${resources.*} references for display (ResolveResourceReferencesForDisplay).
 	// Implies ReadState
@@ -651,7 +655,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// phases.Initialize resolves, so it is skipped along with it; `bundle deploy
 	// --plan` recomputes fingerprints that the loaded plan then overrides with the
 	// ones it recorded.
-	if !opts.SkipInitialize {
+	if !opts.SkipInitialize && !opts.SkipFileTriggers {
 		bundle.ApplyContext(ctx, b, mutator.ResolveJobRunFileTriggers())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
