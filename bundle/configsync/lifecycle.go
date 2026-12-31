@@ -70,6 +70,8 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, re
 		if cd.New != nil && remoteValue == nil && isEmptyValue(configValue) && isPinnedDefault(rc, path, configValue, remoteState) {
 			return nil, nil
 		}
+		// A resource-level rule's when_set is relative to the resource root, which is the
+		// remoteState the filter checks it against.
 		for _, rule := range rc.BackendDefaults {
 			if len(rule.Values) > 0 && isNestedPattern(path, rule.Field) {
 				f.defaults.BackendDefaults = append(f.defaults.BackendDefaults, rule)
