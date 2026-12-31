@@ -453,6 +453,14 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				continue
 			}
 
+			// A preset would turn the written zero into its own value on the next deploy, so the
+			// file would say one thing and the workspace another.
+			if configChange.keptZero && presetOverridesZero(b, resourceKey, fieldPath) {
+				leaveUnapplied(ctx, configChange, fullPath, "a preset of the target sets the field on deploy")
+				skipped++
+				continue
+			}
+
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)

@@ -10,6 +10,7 @@ trap cleanup EXIT
 $CLI bundle deploy
 job1_id="$(read_id.py job1)"
 job2_id="$(read_id.py job2)"
+job3_id="$(read_id.py job3)"
 pipeline1_id="$(read_id.py pipeline1)"
 
 title "Modify jobs"
@@ -27,6 +28,15 @@ r["trigger"] = {
 }
 EOF
 
+echo
+echo "Set max_concurrent_runs to 0, which the development-mode preset replaces on deploy"
+edit_resource.py jobs $job2_id <<EOF
+r["max_concurrent_runs"] = 0
+EOF
+edit_resource.py jobs $job3_id <<EOF
+r["max_concurrent_runs"] = 0
+EOF
+
 # Disabled for now - queue removal test
 # echo
 # echo "Disable queueing"
@@ -39,6 +49,8 @@ echo "Change edition and channel"
 edit_resource.py pipelines $pipeline1_id <<EOF
 r["edition"] = "CORE"
 r["channel"] = "PREVIEW"
+# The development-mode preset sets development: true on deploy.
+r["development"] = False
 EOF
 
 title "Detect and save all changes"

@@ -34,8 +34,8 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs get [MY_JOB_ID] | jq .settings.max_concurrent_runs
-0
+>>> [CLI] jobs get [MY_JOB_ID] | gron.py | grep max_concurrent_runs
+json.settings.max_concurrent_runs = 0;
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

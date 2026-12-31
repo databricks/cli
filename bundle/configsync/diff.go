@@ -203,7 +203,8 @@ func keepRemoteZero(change *ConfigChangeDesc, resourceKey, path string, changeDe
 	}
 	remote := reflect.ValueOf(changeDesc.Remote)
 	switch remote.Kind() {
-	case reflect.Bool, reflect.Int, reflect.Int32, reflect.Int64, reflect.Float32, reflect.Float64:
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
 	default:
 		return nil
 	}
@@ -236,6 +237,20 @@ func keepRemoteZero(change *ConfigChangeDesc, resourceKey, path string, changeDe
 	change.Value = value
 	change.keptZero = true
 	return nil
+}
+
+// presetOverridesZero reports whether a preset of the bundle's target replaces a false or 0 at
+// fieldPath on deploy: max_concurrent_runs under jobs_max_concurrent_runs, as in development
+// mode, and pipeline development under pipelines_development.
+func presetOverridesZero(b *bundle.Bundle, resourceKey, fieldPath string) bool {
+	presets := b.Config.Presets
+	switch config.GetResourceTypeFromKey(resourceKey) {
+	case "jobs":
+		return fieldPath == "max_concurrent_runs" && presets.JobsMaxConcurrentRuns != 0
+	case "pipelines":
+		return fieldPath == "development" && config.IsExplicitlyEnabled(presets.PipelinesDevelopment)
+	}
+	return false
 }
 
 // convertPlanChange converts a plan change at path in resourceKey, returning nil when there is

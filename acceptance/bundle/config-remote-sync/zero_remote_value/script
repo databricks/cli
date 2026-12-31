@@ -23,5 +23,5 @@ rm databricks.yml.backup
 
 title "Redeploy and read back"
 trace $CLI bundle deploy
-trace $CLI jobs get $job_id | jq .settings.max_concurrent_runs
+trace $CLI jobs get $job_id | gron.py | grep max_concurrent_runs
 trace $CLI bundle plan

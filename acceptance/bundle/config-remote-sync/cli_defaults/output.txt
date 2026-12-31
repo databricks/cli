@@ -2,18 +2,25 @@ Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/tes
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.job1
 Created jobs.job2
+Created jobs.job3
 Created pipelines.pipeline1
 Files: 2 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Modify jobs
 Change max_concurrent_runs, name, change default tag
+
+Set max_concurrent_runs to 0, which the development-mode preset replaces on deploy
 
 === Modify pipeline
 Change edition and channel
 
 === Detect and save all changes
-Detected changes in 2 resource(s):
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.job2 unapplied, listed below with their reasons.
+Left some changes to resources.jobs.job3 unapplied, listed below with their reasons.
+Left some changes to resources.pipelines.pipeline1 unapplied, listed below with their reasons.
+Detected changes in 4 resource(s):
 
 Resource: resources.jobs.job1
   max_concurrent_runs: add
@@ -21,8 +28,15 @@ Resource: resources.jobs.job1
   tags['dev']: add
   trigger.pause_status: add
 
+Resource: resources.jobs.job2
+  max_concurrent_runs: skip (a preset of the target sets the field on deploy)
+
+Resource: resources.jobs.job3
+  max_concurrent_runs: skip (a preset of the target sets the field on deploy)
+
 Resource: resources.pipelines.pipeline1
   channel: add
+  development: skip (a preset of the target sets the field on deploy)
   edition: add
 
 
@@ -47,7 +61,7 @@ Resource: resources.pipelines.pipeline1
 +      name: Custom Job Name
      job2:
        tasks:
-@@ -38,2 +43,4 @@
+@@ -50,2 +55,4 @@
          - notebook:
              path: /Users/{{workspace_user_name}}/notebook
 +      channel: PREVIEW
@@ -57,6 +71,7 @@ Resource: resources.pipelines.pipeline1
 The following resources will be deleted:
   delete resources.jobs.job1
   delete resources.jobs.job2
+  delete resources.jobs.job3
   delete resources.pipelines.pipeline1
 
 This action will result in the deletion of the following Lakeflow Spark Declarative Pipelines along with the
@@ -65,4 +80,4 @@ Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascad
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 3 deleted
+Destroy: 4 deleted
