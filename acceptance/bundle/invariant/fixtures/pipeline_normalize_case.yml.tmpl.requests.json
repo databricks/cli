@@ -9,7 +9,7 @@
         "kind": "BUNDLE",
         "metadata_file_path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state/metadata.json"
       },
-      "edition": "pro",
+      "edition": "advanced",
       "libraries": [
         {
           "file": {
@@ -18,6 +18,7 @@
         }
       ],
       "name": "test-pipeline-[UNIQUE_NAME]",
+      "serverless": true,
       "target": "test_schema_[UNIQUE_NAME]"
     }
   }
