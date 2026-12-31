@@ -1,0 +1,20 @@
+
+=== A numeric workspace ID is sent as the routing header of the .zip upload
+
+>>> print_requests.py //workspace/import | jq '{path, headers}'
+{
+  "path": "/api/2.0/workspace/import",
+  "headers": {
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  }
+}
+
+=== The "none" workspace ID is not sent
+
+>>> print_requests.py //workspace/import | jq '{path, headers}'
+{
+  "path": "/api/2.0/workspace/import",
+  "headers": null
+}

@@ -1,3 +1,0 @@
-Badness = "A local .zip library (here a pip dependency of a serverless environment) is uploaded to a workspace artifact_path through the import-file endpoint, which extracts a .zip into the upload directory instead of storing it. Deploy succeeds and points the job at <artifact_path>/.internal/mypkg-0.1.0.zip, where no file exists, so the job cannot install the library. The archive should be stored as a file at that path, as it is when artifact_path is a UC volume."
-Cloud = true
-Ignore = [".databricks", "dist"]
