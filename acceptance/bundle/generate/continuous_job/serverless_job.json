@@ -1,0 +1,14 @@
+{
+  "name": "Continuous Serverless",
+  "continuous": {
+    "pause_status": "UNPAUSED"
+  },
+  "tasks": [
+    {
+      "task_key": "stream",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/stream"
+      }
+    }
+  ]
+}

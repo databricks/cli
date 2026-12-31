@@ -1,0 +1,49 @@
+
+=== The recommendation is off unless the variable is set
+
+>>> [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
+
+=== With the variable set, one recommendation lists every continuous job on classic compute
+
+>>> [CLI] bundle validate
+Recommendation: A continuous job on classic compute that runs a streaming workload can also run as a serverless pipeline in continuous mode. See https://docs.databricks.com/ldp/concepts/pipeline-mode
+  at resources.jobs.continuous_existing_cluster.continuous
+     resources.jobs.continuous_job_cluster.continuous
+     resources.jobs.continuous_new_cluster.continuous
+  in databricks.yml:38:9
+     databricks.yml:22:9
+     databricks.yml:9:9
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 recommendation
+
+>>> [CLI] bundle deploy
+Recommendation: A continuous job on classic compute that runs a streaming workload can also run as a serverless pipeline in continuous mode. See https://docs.databricks.com/ldp/concepts/pipeline-mode
+  at resources.jobs.continuous_existing_cluster.continuous
+     resources.jobs.continuous_job_cluster.continuous
+     resources.jobs.continuous_new_cluster.continuous
+  in databricks.yml:38:9
+     databricks.yml:22:9
+     databricks.yml:9:9
+
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.continuous_existing_cluster
+Created jobs.continuous_job_cluster
+Created jobs.continuous_new_cluster
+Created jobs.continuous_serverless
+Created jobs.scheduled_new_cluster
+Files: 1 uploaded, 0 deleted
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged

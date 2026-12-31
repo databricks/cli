@@ -1,0 +1,14 @@
+CLASSIC_JOB_ID=$($CLI jobs create --json @classic_job.json | jq -r .job_id)
+add_repl "$CLASSIC_JOB_ID" CLASSIC_JOB_ID
+SERVERLESS_JOB_ID=$($CLI jobs create --json @serverless_job.json | jq -r .job_id)
+add_repl "$SERVERLESS_JOB_ID" SERVERLESS_JOB_ID
+
+title "The recommendation is off unless the variable is set"
+trace $CLI bundle generate job --existing-job-id $CLASSIC_JOB_ID --key classic --config-only
+
+title "With the variable set, a continuous job on classic compute gets the recommendation"
+export DATABRICKS_BUNDLE_STREAMING_PIPELINE_NOTICE=true
+trace $CLI bundle generate job --existing-job-id $CLASSIC_JOB_ID --key classic --config-only --force
+trace $CLI bundle generate job --existing-job-id $SERVERLESS_JOB_ID --key serverless --config-only
+
+rm -r resources
