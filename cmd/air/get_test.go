@@ -1012,3 +1012,26 @@ func TestConfigCanSupplyMaxRetries(t *testing.T) {
 	reported := &jobs.Run{RunType: jobs.RunTypeSubmitRun, Tasks: []jobs.RunTask{{MaxRetries: 0, ForceSendFields: []string{"MaxRetries"}}}}
 	assert.False(t, configCanSupplyMaxRetries(reported))
 }
+
+// A sweep's run name of only control characters is no name: the text view has no Job Run
+// Name row, as for an unnamed sweep, rather than a row of escapes.
+func TestGetSweepLeavesOutAControlOnlyRunName(t *testing.T) {
+	const sweepRun = `{"run_id": 5, "run_name": "\u001b[2J\u0007", "state": {"life_cycle_state": "RUNNING"},
+		"tasks": [{"task_key": "sweep", "run_id": 6, "for_each_task": {"stats": {"task_run_stats": {"total_iterations": 2, "active_iterations": 2}}}}]}`
+	var meCalls atomic.Int32
+	srv := getRunServer(t, &meCalls, sweepRun, map[string]string{"6": `{}`})
+
+	var buf bytes.Buffer
+	ctx := cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL))
+	// The template is the command's own, as root sets it from the command's annotation.
+	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputText, nil, &buf, &buf, "", getTemplate))
+	cmd := withOutput(newGetCommand(), flags.OutputText)
+	cmd.SetContext(ctx)
+	cmd.SetOut(&buf)
+	require.NoError(t, cmd.RunE(cmd, []string{"5"}))
+
+	out := buf.String()
+	assert.Contains(t, out, "Sweep Run ID: 5\n")
+	assert.NotContains(t, out, "Job Run Name")
+	assert.NotContains(t, out, `\u00`)
+}
