@@ -160,7 +160,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{
 				"task_key":      "new",
 				"notebook_task": map[string]any{"notebook_path": "/nb"},
-				"new_cluster":   map[string]any{"spark_version": "16.4.x-scala2.12", "node_type_id": "i3.xlarge"},
+				"new_cluster":   map[string]any{"spark_version": "16.4.x-scala2.12", "node_type_id": "i3.xlarge", "single_user_name": "user@example.com"},
 			}},
 		},
 		{
@@ -178,7 +178,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			}},
 			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{
 				"job_cluster_key": "shared",
-				"new_cluster":     map[string]any{"spark_version": "16.4.x-scala2.12"},
+				"new_cluster":     map[string]any{"spark_version": "16.4.x-scala2.12", "single_user_name": "user@example.com"},
 			}},
 		},
 		{
@@ -209,12 +209,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				"for_each_task": map[string]any{"inputs": "[1]", "task": map[string]any{
 					"task_key":      "inner",
 					"notebook_task": map[string]any{"notebook_path": "nb", "source": "GIT"},
-					"new_cluster": map[string]any{
-						"spark_version":       "16.4.x-scala2.12",
-						"enable_elastic_disk": false,
-						"data_security_mode":  "SINGLE_USER",
-						"single_user_name":    "user@example.com",
-					},
+					"new_cluster":   map[string]any{"spark_version": "16.4.x-scala2.12", "enable_elastic_disk": false, "data_security_mode": "SINGLE_USER", "single_user_name": "user@example.com"},
 				}},
 			}},
 		},
