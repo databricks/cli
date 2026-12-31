@@ -1,0 +1,23 @@
+bundle:
+  name: sensitive-variables
+
+variables:
+  c_value:
+    description: Sensitive value of secret c, supplied with BUNDLE_VAR_c_value.
+    sensitive: true
+
+resources:
+  secrets:
+    #ADD_D#d:
+    #ADD_D#  name: d
+    #ADD_D#  catalog_name: main
+    #ADD_D#  schema_name: default
+    #ADD_D#  value: ${var.c_value}
+    #ADD_D#  lifecycle:
+    #ADD_D#    depends_on:
+    #ADD_D#      - resource: secrets.c
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}

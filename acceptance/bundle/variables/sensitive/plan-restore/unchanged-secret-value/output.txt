@@ -1,0 +1,40 @@
+
+=== the deployed values make the schema and the secret unchanged
+
+>>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy | contains.py '!escaped-' '!u-value'
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created secrets.u
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> jq '[.plan["resources.schemas.s"].action, .plan["resources.secrets.u"].action]' .databricks/plan-skip.json
+[
+  "skip",
+  "skip"
+]
+
+=== rotating the value of the unchanged secret needs a new plan: the saved plan leaves it alone
+
+>>> env BUNDLE_VAR_u_value=u-value-two [CLI] bundle deploy --plan .databricks/plan-skip.json | contains.py '!escaped-' '!u-value' '!u-value-two'
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+=== a new plan shows the rotated value
+
+>>> env BUNDLE_VAR_u_value=u-value-two [CLI] bundle plan -o json | contains.py '!u-value-two' | jq -c '.plan["resources.secrets.u"] | {action: .action, new: .changes.value.new}'
+{"action":"update","new":"[redacted]"}
+
+=== a reference added to the unchanged secret needs a new plan too
+
+>>> env BUNDLE_VAR_u_value=u-value-two [CLI] bundle deploy --plan .databricks/plan-skip.json | contains.py '!escaped-'
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+=== the new plan orders the secret after the schema
+
+>>> env BUNDLE_VAR_u_value=u-value-two [CLI] bundle plan -o json | contains.py '!escaped-' | jq -c '.plan["resources.secrets.u"] | {action: .action, depends_on: .depends_on}'
+{"action":"update","depends_on":[{"node":"resources.schemas.s","label":"${resources.schemas.s.name}"}]}

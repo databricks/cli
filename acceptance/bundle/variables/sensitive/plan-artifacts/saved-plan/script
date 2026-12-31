@@ -1,0 +1,35 @@
+# The unchanged job holds a build output but does not need rebuilding on apply.
+title "deploy the job"
+trace $CLI bundle deploy
+
+title "the job is unchanged in the plan"
+$CLI bundle plan -o json > .databricks/plan.json
+trace jq -S '.plan | map_values(.action)' .databricks/plan.json
+
+title "deploy --plan applies the unchanged job"
+trace $CLI bundle deploy --plan .databricks/plan.json
+
+title "a secret that references the job's id: deploy --plan is refused before any upload or create"
+update_file.py databricks.yml '#ADD_SECRET#' ''
+$CLI bundle plan -o json > .databricks/plan-secret.json
+trace jq -S '.plan | map_values(.action)' .databricks/plan-secret.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-secret.json
+print_requests.py ^//telemetry-ext --dms --summary
+
+update_file.py databricks.yml '#ADD_BUILD#' ''
+title "a secret whose value is a build output: deploy --plan is refused before any upload"
+$CLI bundle plan -o json > .databricks/plan-build.json
+trace jq -S '.plan | map_values(.action)' .databricks/plan-build.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-build.json
+print_requests.py ^//telemetry-ext --dms --summary
+
+title "a plain deploy creates both secrets"
+trace $CLI bundle destroy --auto-approve
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body | {name}' | sort > .databricks/plain-names.json
+jq -c '.name' .databricks/plain-names.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS 'select(.body.name == "sec") | .body' | sort > .databricks/plain-sec.json
+jq -e --arg id "$(read_id.py test-job)" '.value == $id' .databricks/plain-sec.json > .databricks/LOG.plain-id

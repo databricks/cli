@@ -1,0 +1,18 @@
+bundle:
+  name: sensitive-variables
+
+resources:
+  #ADD_SECRET#secrets:
+  #ADD_SECRET#  sec_literal:
+  #ADD_SECRET#    name: sec_literal
+  #ADD_SECRET#    catalog_name: main
+  #ADD_SECRET#    schema_name: default
+  #ADD_SECRET#    value: ${resources.apps.literal_app.config.env[0].value}
+  apps:
+    literal_app:
+      name: literal-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: hello
