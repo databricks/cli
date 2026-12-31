@@ -6,7 +6,7 @@
 === Add a description to job_a that refers to a new tag of job_b
 
 >>> [CLI] bundle plan
-Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine, see https://github.com/databricks/cli/issues/6765
 update jobs.job_a
   + description: "team x"
 
@@ -18,7 +18,7 @@ Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 === Add a timeout to job_a that refers to a new trigger of job_b
 
 >>> [CLI] bundle plan
-Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine, see https://github.com/databricks/cli/issues/6765
 update jobs.job_a
   + description: "team x"
   ~ timeout_seconds: 0 → 1
@@ -34,7 +34,7 @@ Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 === Deploy migrates to direct and sets both fields
 
 >>> [CLI] bundle deploy
-Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine, see https://github.com/databricks/cli/issues/6765
 Bundle "migrate-null-ref" path: /Workspace/Users/[USERNAME]/.bundle/migrate-null-ref/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-null-ref/default/files...
 Migrated 2 resources to direct deployment engine.
