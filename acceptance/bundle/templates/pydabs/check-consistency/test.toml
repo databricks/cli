@@ -2,3 +2,12 @@ EnvMatrix.INCLUDE_JOB = ["yes", "no"]
 EnvMatrix.INCLUDE_PIPELINE = ["yes", "no"]
 EnvMatrix.INCLUDE_PYTHON = ["yes", "no"]
 EnvMatrix.SERVERLESS = ["yes", "no"]
+
+# With INCLUDE_JOB, INCLUDE_PIPELINE and INCLUDE_PYTHON all "no" no resources render, so SERVERLESS
+# changes nothing: the SERVERLESS=no variant keeps that check.
+EnvMatrixExclude.no_resources = ["INCLUDE_JOB=no", "INCLUDE_PIPELINE=no", "INCLUDE_PYTHON=no", "SERVERLESS=yes"]
+
+# Root test.toml sets PYTHONDONTWRITEBYTECODE. bundle validate starts Python twice in the venv only this
+# variant uses: let the first start write the bytecode the second reads. UV_COMPILE_BYTECODE, as in
+# bundle/python, compiles the whole library at install, which costs about what it saves here.
+Env.PYTHONDONTWRITEBYTECODE = ""
