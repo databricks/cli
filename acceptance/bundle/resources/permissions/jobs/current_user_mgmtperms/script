@@ -1,5 +1,5 @@
 # One job per case, so the cases share one deploy.
-trace $CLI bundle validate -o json | nostamp.py | jq '.resources.jobs | map_values(.permissions)'
+trace $CLI bundle validate -o json | jq '.resources.jobs | map_values(.permissions)'
 $CLI bundle plan -o json | plan_filter.py > out.plan.json
 
 rm "$OUT_REQUESTS"
