@@ -750,7 +750,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 	}
 
-	// After the filter, which may drop the target (recordKeptRemote skips it then).
+	// After the filter, so a resource it drops is not checked.
 	b.recordKeptRemote(plan)
 
 	for _, entry := range plan.Plan {
@@ -2247,21 +2247,47 @@ func (b *DeploymentBundle) updateKeepsRemoteField(targetResourceKey string, adap
 	return true, nil
 }
 
-// recordKeptRemote copies the fields the plan took as kept by an update (see
-// updateKeepsRemoteField) into their entries, for the apply to check.
+// keptValue returns the value of a field that the plan took as kept by the update of
+// targetResourceKey (see updateKeepsRemoteField).
+func (b *DeploymentBundle) keptValue(targetResourceKey, field string) (any, bool) {
+	fields, ok := b.keptRemote.Load(targetResourceKey)
+	if !ok {
+		return nil, false
+	}
+	return fields.(*sync.Map).Load(field)
+}
+
+// recordKeptRemote records, on each entry that deploys, the references it resolved with a value
+// taken as kept by an update (see keptValue), for the apply to check (see PlanEntry.KeptRemote).
 func (b *DeploymentBundle) recordKeptRemote(plan *deployplan.Plan) {
-	b.keptRemote.Range(func(key, fields any) bool {
+	b.keptRefs.Range(func(key, refs any) bool {
 		entry := plan.Plan[key.(string)]
-		if entry == nil {
-			return true
+		if entry != nil && entry.Action != deployplan.Skip {
+			entry.KeptRemote = refs.(map[string]any)
 		}
-		entry.KeptRemote = map[string]any{}
-		fields.(*sync.Map).Range(func(field, value any) bool {
-			entry.KeptRemote[field.(string)] = value
-			return true
-		})
 		return true
 	})
+}
+
+// lookupRecordingKept returns LookupReferencePreDeploy for the references of resourceKey, which
+// also records each one it resolves with a value taken as kept by an update (see keptValue), for
+// PlanEntry.KeptRemote.
+func (b *DeploymentBundle) lookupRecordingKept(resourceKey string) referenceLookup {
+	return func(ctx context.Context, path *structpath.PathNode) (any, error) {
+		value, err := b.LookupReferencePreDeploy(ctx, path)
+		if err != nil {
+			return value, err
+		}
+		targetKey, _, fieldPath, err := referenceTarget(path)
+		if err != nil {
+			return nil, err
+		}
+		if kept, ok := b.keptValue(targetKey, fieldPath.String()); ok {
+			refs, _ := b.keptRefs.LoadOrStore(resourceKey, map[string]any{})
+			refs.(map[string]any)[path.String()] = kept
+		}
+		return value, nil
+	}
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.
@@ -2274,7 +2300,7 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 
 	lookup := b.LookupReferencePostDeploy
 	if isPreDeploy {
-		lookup = b.LookupReferencePreDeploy
+		lookup = b.lookupRecordingKept(resourceKey)
 	}
 	resolved, err := resolveStateRefs(ctx, sv, lookup)
 	if err != nil {

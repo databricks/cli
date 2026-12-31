@@ -13,14 +13,17 @@ trace $CLI bundle deploy
 other_id=$(read_id.py other)
 rm -f "$OUT_REQUESTS"
 
-title "The saved plan updates other and recreates run_as_ref with run_as_user_name resolved"
+title "The saved plan updates other and id_ref, and recreates run_as_ref with run_as_user_name resolved"
 update_file.py databricks.yml "description: first" "description: second"
 update_file.py databricks.yml "q: first" "q: second"
+update_file.py databricks.yml "v1, after job" "v2, after job"
 $CLI bundle plan -o json > plan.json
-trace jq -c '.plan["resources.jobs.other"] | {action, kept_remote}' plan.json
-trace jq -c '.plan["resources.job_runs.run_as_ref"] | {action, job_parameters: .new_state.value.job_parameters}' plan.json
+trace jq -c '.plan["resources.jobs.id_ref"] | {action, kept_remote}' plan.json
+trace jq -c '.plan["resources.job_runs.run_as_ref"] | {action, kept_remote, p: .new_state.value.job_parameters.p}' plan.json
+# A plan without run_as_ref checks nothing at deploy.
+trace $CLI bundle plan --select jobs.id_ref -o json | jq -c '[.plan | to_entries[] | select(.value.kept_remote) | .key]'
 
-title "run_as changes outside the bundle before the deploy: the saved plan fails, and run_as_ref does not run the job with the old value"
+title "run_as changes outside the bundle before the deploy: run_as_ref fails instead of running the job with the old value; the rest deploys"
 trace $CLI jobs update --json '{"job_id": '$other_id', "new_settings": {"run_as": {"service_principal_name": "11111111-2222-3333-4444-555555555555"}}}'
 trace musterr $CLI bundle deploy --plan plan.json
 trace print_requests.py --summary --sort //jobs/reset //jobs/run-now

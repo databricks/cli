@@ -15,6 +15,11 @@ resources:
           notebook_task:
             notebook_path: /Workspace/test
 
+    # Only references other's ID, which no change of owner or run_as affects.
+    id_ref:
+      name: id-ref
+      description: v1, after job ${resources.jobs.other.id}
+
   job_runs:
     # job_parameters recreate the run: the plan resolves p to the current value, and q's
     # change plans a new run with it.
@@ -23,3 +28,5 @@ resources:
       job_parameters:
         p: ${resources.jobs.other.run_as_user_name}
         q: first
+        # Orders the run after id_ref, so the deploy's output is in a fixed order.
+        r: ${resources.jobs.id_ref.id}

@@ -71,8 +71,12 @@ type DeploymentBundle struct {
 	refTypes sync.Map
 
 	// keptRemote maps a resource key to a *sync.Map of the remote-only fields its update keeps,
-	// to the value references to them resolved with at plan time (see PlanEntry.KeptRemote).
+	// to their value (see updateKeepsRemoteField).
 	keptRemote sync.Map
+
+	// keptRefs maps a resource key to the references (map[string]any) it resolved from keptRemote
+	// at plan time, for PlanEntry.KeptRemote.
+	keptRefs sync.Map
 
 	// DeployDurations maps a resource key to the time.Duration its operation took.
 	// Only completed operations are recorded; state-only deletes are excluded.

@@ -283,11 +283,11 @@ type PlanEntry struct {
 	// the entry. On a Create it marks an old resource the plan found being deleted: the create waits
 	// until it is gone.
 	Settling bool `json:"settling,omitempty"`
-	// KeptRemote maps a remote-only field of an Update to the value the plan resolved
-	// references to it with, because the update keeps it (see
-	// dresources.Adapter.KeepsRemoteFieldOnUpdate). Applying the entry fails if the field reads
-	// back with another value, such as after the owner changed since the plan was saved, so
-	// dependents are not deployed with a stale value.
+	// KeptRemote maps each reference in NewState that the plan resolved from the remote state of a
+	// resource it updates, because the update keeps the field (see
+	// dresources.Adapter.KeepsRemoteFieldOnUpdate), to the value it resolved it with. Applying the
+	// entry fails, before it sends anything, if that resource reads back with another value after
+	// its update, such as after its owner changed since the plan was saved.
 	KeptRemote  map[string]any           `json:"kept_remote,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`

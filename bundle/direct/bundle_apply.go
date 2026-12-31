@@ -180,6 +180,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		// We don't keep NewState around for 'skip' nodes
 
 		if action != deployplan.Skip {
+			if err := b.checkKeptRemote(entry); err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+
 			if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
 				return false
 			}
@@ -234,7 +239,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		// Only a reference to this resource needs its remote state. An edge from lifecycle.depends_on
 		// only orders the nodes, so it does not need the remote state of this resource.
 		// TODO: references to local values are resolved already and need no remote state either.
-		needRemoteState := hasReferringDependents(g, resourceKey) || len(entry.KeptRemote) > 0
+		needRemoteState := hasReferringDependents(g, resourceKey)
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {
@@ -248,10 +253,6 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 			b.RemoteStateCache.Store(resourceKey, d.RemoteState)
-			if err := checkKeptRemote(entry, d.RemoteState); err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", resourceKey, err))
-				return false
-			}
 		}
 
 		return true
@@ -485,22 +486,36 @@ func applyError(errorPrefix string, action deployplan.ActionType, resourceKey st
 	return fmt.Errorf("%s %s, but %w", done, resourceKey, err)
 }
 
-// checkKeptRemote returns an error if a field the plan took as kept by the update (see
-// PlanEntry.KeptRemote) reads back with another value after it, for instance because the owner or
-// run_as changed outside the bundle after the plan was saved. The dependents that the plan resolved
-// with the old value then fail instead of deploying it; the next plan sees the new one. Values are
-// compared as JSON, since a saved plan holds them decoded from JSON.
-func checkKeptRemote(entry *deployplan.PlanEntry, remoteState any) error {
-	for _, field := range slices.Sorted(maps.Keys(entry.KeptRemote)) {
-		path, err := structpath.ParsePath(field)
+// checkKeptRemote returns an error if a reference the plan resolved with a value it took as kept
+// by an update (see PlanEntry.KeptRemote) reads another value now that the update is applied, for
+// instance because the owner or run_as changed outside the bundle after the plan was saved. The
+// entry is then not deployed with the old value; the next plan sees the new one. The resource
+// read back after its update, as every resource with references to it is (see
+// hasReferringDependents). One the plan does not update in this deploy (--select dropped it) is
+// not read again, like the target of any reference the plan read from its remote state. Values
+// are scalars, compared as JSON, since a saved plan holds them decoded from JSON.
+func (b *DeploymentBundle) checkKeptRemote(entry *deployplan.PlanEntry) error {
+	for _, ref := range slices.Sorted(maps.Keys(entry.KeptRemote)) {
+		path, err := structpath.ParsePath(ref)
 		if err != nil {
 			return err
 		}
-		value, err := structaccess.Get(remoteState, path)
+		targetKey, _, fieldPath, err := referenceTarget(path)
 		if err != nil {
 			return err
 		}
-		planned, err := json.Marshal(entry.KeptRemote[field])
+		if !b.Plan.HasEntry(targetKey) {
+			continue
+		}
+		remoteState, ok := b.RemoteStateCache.Load(targetKey)
+		if !ok {
+			return fmt.Errorf("internal error: no remote state for %s after its update", targetKey)
+		}
+		value, err := structaccess.Get(remoteState, fieldPath)
+		if err != nil {
+			return err
+		}
+		planned, err := json.Marshal(entry.KeptRemote[ref])
 		if err != nil {
 			return err
 		}
@@ -509,7 +524,7 @@ func checkKeptRemote(entry *deployplan.PlanEntry, remoteState any) error {
 			return err
 		}
 		if !bytes.Equal(planned, actual) {
-			return fmt.Errorf("%s is %s after the update, but the plan resolved references to it as %s, which it expected the update to keep; its dependents are not deployed. Run the deploy again to plan them with the new value", field, actual, planned)
+			return fmt.Errorf("${%s} is %s after the update of %s, but the plan resolved it as %s, which it expected the update to keep. Run the deploy again to plan with the new value", ref, actual, targetKey, planned)
 		}
 	}
 	return nil
