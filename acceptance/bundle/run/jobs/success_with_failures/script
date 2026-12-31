@@ -1,0 +1,32 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+replace_ids.py
+
+title "a run that ends SUCCESS_WITH_FAILURES prints no task output"
+trace $CLI bundle run my_job
+
+title "and with -o json stdout is empty, which is not valid JSON"
+trace $CLI bundle run my_job -o json > out.run.json
+trace cat out.run.json
+
+# Serverless retries a failed task once, so fail_task can appear twice; unique keeps one.
+# The test server leaves out an empty state_message, which the Jobs API sends.
+title "the run's tasks: fail_task failed, skipped_task did not run, leaf_task succeeded"
+$CLI jobs list-runs --job-id $(read_id.py my_job) --expand-tasks -o json > LOG.runs.json
+trace jq -c '.[0].tasks | map({task_key, state: .state.life_cycle_state, result_state: .state.result_state, state_message: (.state.state_message // "")}) | unique' LOG.runs.json
+
+title "jobs get-run-output has the leaf task's output that bundle run did not print"
+leaf_run_id=$(jq -r '.[0].tasks[] | select(.task_key == "leaf_task") | .run_id' LOG.runs.json)
+add_repl "$leaf_run_id" LEAF_TASK_RUN_ID
+trace $CLI jobs get-run-output "$leaf_run_id" | jq -r '.notebook_output.result'
+
+title "and reports the skipped task as an error"
+skipped_run_id=$(jq -r '.[0].tasks[] | select(.task_key == "skipped_task") | .run_id' LOG.runs.json)
+add_repl "$skipped_run_id" SKIPPED_TASK_RUN_ID
+trace $CLI jobs get-run-output "$skipped_run_id" | jq -r '.error'

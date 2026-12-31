@@ -653,7 +653,8 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 	// Execute PythonWheelTasks locally and store their output.
 	var tasks []jobs.RunTask
 	if job.Settings != nil {
-		for _, t := range job.Settings.Tasks {
+		results := map[string]jobs.RunResultState{}
+		for _, t := range tasksInRunOrder(job.Settings.Tasks) {
 			// Mirror the Jobs service installing a task's libraries on its existing
 			// (all-purpose) cluster at run time, so cluster-status reports them like on cloud.
 			s.installTaskLibrariesOnCluster(t)
@@ -662,6 +663,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 			taskRun := jobs.RunTask{
 				RunId:                  taskRunId,
 				TaskKey:                t.TaskKey,
+				DependsOn:              t.DependsOn,
 				CleanRoomsNotebookTask: t.CleanRoomsNotebookTask,
 				State: &jobs.RunState{
 					LifeCycleState: jobs.RunLifeCycleStateTerminated,
@@ -670,6 +672,13 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 			}
 			tasks = append(tasks, taskRun)
 			s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
+
+			if upstreamFailed(t, results) {
+				*taskRun.State = upstreamFailedState
+				s.JobRunOutputs[taskRunId] = jobs.RunOutput{Error: upstreamFailedOutputError}
+				results[t.TaskKey] = taskRun.State.ResultState
+				continue
+			}
 
 			var logs string
 			var notebookResult *string
@@ -719,7 +728,16 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 					Logs: logs,
 				}
 			}
+			results[t.TaskKey] = taskRun.State.ResultState
 		}
+		// Tasks run in dependency order, but the run lists them as the job does.
+		position := map[string]int{}
+		for i, t := range job.Settings.Tasks {
+			position[t.TaskKey] = i
+		}
+		slices.SortStableFunc(tasks, func(a, b jobs.RunTask) int {
+			return cmp.Compare(position[a.TaskKey], position[b.TaskKey])
+		})
 	}
 
 	s.JobRuns[runId] = jobs.Run{
@@ -1273,6 +1291,58 @@ func sparkVersionToPython(task jobs.Task) string {
 	return "3.10"
 }
 
+// tasksInRunOrder orders tasks so that each comes after the tasks it depends on,
+// keeping the job's order otherwise, so a task can see how its upstream tasks ended.
+func tasksInRunOrder(tasks []jobs.Task) []jobs.Task {
+	ordered := make([]jobs.Task, 0, len(tasks))
+	placed := map[string]bool{}
+	for len(ordered) < len(tasks) {
+		progressed := false
+		for _, t := range tasks {
+			if placed[t.TaskKey] || slices.ContainsFunc(t.DependsOn, func(dep jobs.TaskDependency) bool { return !placed[dep.TaskKey] }) {
+				continue
+			}
+			ordered = append(ordered, t)
+			placed[t.TaskKey] = true
+			progressed = true
+		}
+		if !progressed {
+			// A cycle or a dependency on a task the job doesn't have, which the Jobs API rejects
+			// but this server stores: run the rest in job order.
+			for _, t := range tasks {
+				if !placed[t.TaskKey] {
+					ordered = append(ordered, t)
+					placed[t.TaskKey] = true
+				}
+			}
+		}
+	}
+	return ordered
+}
+
+// upstreamFailedState is how the Jobs API reports a task it skipped because an upstream
+// task failed. Measured on serverless.
+var upstreamFailedState = jobs.RunState{
+	LifeCycleState: jobs.RunLifeCycleStateSkipped,
+	ResultState:    jobs.RunResultStateUpstreamFailed,
+	StateMessage:   "An upstream task failed.",
+}
+
+// upstreamFailedOutputError is what jobs/runs/get-output reports for such a task. Measured on serverless.
+const upstreamFailedOutputError = "Run result unavailable: The task was skipped because not all its dependencies were executed and succeeded."
+
+// upstreamFailed reports whether the Jobs API would skip the task because an upstream task
+// did not succeed. Only the default run_if, ALL_SUCCESS, is modeled; a task with any other
+// condition (e.g. ALL_DONE) runs.
+func upstreamFailed(task jobs.Task, results map[string]jobs.RunResultState) bool {
+	if task.RunIf != jobs.RunIfAllSuccess {
+		return false
+	}
+	return slices.ContainsFunc(task.DependsOn, func(dep jobs.TaskDependency) bool {
+		return results[dep.TaskKey] != jobs.RunResultStateSuccess
+	})
+}
+
 // terminateRun completes the run, rolling task outcomes up into the run-level
 // state the way the Jobs API does: one failed task fails the whole run, and the
 // run reports INTERNAL_ERROR in the deprecated life_cycle_state even though its
@@ -1280,7 +1350,8 @@ func sparkVersionToPython(task jobs.Task) string {
 func terminateRun(run *jobs.Run) {
 	for i := range run.Tasks {
 		// Tasks that were never executed (jobs/runs/submit) are still running.
-		if run.Tasks[i].State.LifeCycleState != jobs.RunLifeCycleStateTerminated {
+		if run.Tasks[i].State.LifeCycleState != jobs.RunLifeCycleStateTerminated &&
+			run.Tasks[i].State.LifeCycleState != jobs.RunLifeCycleStateSkipped {
 			run.Tasks[i].State.LifeCycleState = jobs.RunLifeCycleStateTerminated
 			run.Tasks[i].State.ResultState = jobs.RunResultStateSuccess
 		}
@@ -1290,6 +1361,34 @@ func terminateRun(run *jobs.Run) {
 		LifeCycleState: jobs.RunLifeCycleStateTerminated,
 		ResultState:    jobs.RunResultStateSuccess,
 	}
+
+	// The leaf tasks decide the outcome: when they all succeed, failures upstream
+	// (e.g. before a run_if: ALL_DONE task) only downgrade it to SUCCESS_WITH_FAILURES.
+	hasDownstream := map[string]bool{}
+	for _, task := range run.Tasks {
+		for _, dep := range task.DependsOn {
+			hasDownstream[dep.TaskKey] = true
+		}
+	}
+	failed := 0
+	leavesSucceeded := true
+	for _, task := range run.Tasks {
+		if task.State.ResultState != jobs.RunResultStateSuccess {
+			failed++
+			leavesSucceeded = leavesSucceeded && hasDownstream[task.TaskKey]
+		}
+	}
+	if failed > 0 && leavesSucceeded {
+		run.State.ResultState = jobs.RunResultStateSuccessWithFailures
+		// Tasks skipped because their upstream failed count as failed too.
+		plural := ""
+		if failed > 1 {
+			plural = "s"
+		}
+		run.State.StateMessage = fmt.Sprintf("The job run succeeded with %d failed task%s", failed, plural)
+		return
+	}
+
 	for _, task := range run.Tasks {
 		if task.State.ResultState != jobs.RunResultStateSuccess {
 			run.State.LifeCycleState = jobs.RunLifeCycleStateInternalError

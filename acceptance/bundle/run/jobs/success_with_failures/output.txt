@@ -1,0 +1,48 @@
+
+>>> [CLI] bundle deploy
+Bundle "success-with-failures-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created jobs.my_job
+Files: 4 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== a run that ends SUCCESS_WITH_FAILURES prints no task output
+
+>>> [CLI] bundle run my_job
+Run URL: [RUN_URL]
+
+[TIMESTAMP] "success-with-failures-[UNIQUE_NAME]" RUNNING
+[TIMESTAMP] "success-with-failures-[UNIQUE_NAME]" TERMINATED SUCCESS_WITH_FAILURES The job run succeeded with 2 failed tasks
+
+=== and with -o json stdout is empty, which is not valid JSON
+
+>>> [CLI] bundle run my_job -o json > out.run.json
+Run URL: [RUN_URL]
+
+[TIMESTAMP] "success-with-failures-[UNIQUE_NAME]" RUNNING
+[TIMESTAMP] "success-with-failures-[UNIQUE_NAME]" TERMINATED SUCCESS_WITH_FAILURES The job run succeeded with 2 failed tasks
+
+>>> cat out.run.json
+
+=== the run's tasks: fail_task failed, skipped_task did not run, leaf_task succeeded
+
+>>> jq -c '.[0].tasks | map({task_key, state: .state.life_cycle_state, result_state: .state.result_state, state_message: (.state.state_message // "")}) | unique' LOG.runs.json
+[{"task_key":"fail_task","state":"TERMINATED","result_state":"FAILED","state_message":"Workload failed, see run output for details"},{"task_key":"leaf_task","state":"TERMINATED","result_state":"SUCCESS","state_message":""},{"task_key":"skipped_task","state":"SKIPPED","result_state":"UPSTREAM_FAILED","state_message":"An upstream task failed."}]
+
+=== jobs get-run-output has the leaf task's output that bundle run did not print
+
+>>> [CLI] jobs get-run-output "[LEAF_TASK_RUN_ID]" | jq -r '.notebook_output.result'
+leaf done
+
+=== and reports the skipped task as an error
+
+>>> [CLI] jobs get-run-output "[SKIPPED_TASK_RUN_ID]" | jq -r '.error'
+Run result unavailable: The task was skipped because not all its dependencies were executed and succeeded.
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 1 deleted
