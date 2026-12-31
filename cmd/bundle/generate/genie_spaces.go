@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/bundle/generate"
 	"github.com/databricks/cli/bundle/resources"
 	"github.com/databricks/cli/cmd/bundle/deployment"
+	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dyn"
@@ -303,13 +304,28 @@ func (g *genieSpace) initialize(ctx context.Context, b *bundle.Bundle) {
 	g.relativeGenieSpaceDir = filepath.ToSlash(rel)
 }
 
-func (g *genieSpace) runForResource(ctx context.Context, b *bundle.Bundle) {
-	ctx = loadStateForGenerate(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
+// runForResource initializes the bundle and pulls its deployment state, which the resource lookup needs.
+func (g *genieSpace) runForResource(cmd *cobra.Command) error {
+	ctx := cmd.Context()
+	b, stateDesc, err := utils.ProcessBundleRet(cmd, utils.ProcessOptions{
+		SkipInitContext: true,
+		InitFunc:        func(b *bundle.Bundle) { g.initialize(ctx, b) },
+		AlwaysPull:      true,
+	})
+	if err != nil {
+		return err
 	}
 
-	g.updateGenieSpaceForResource(ctx, b)
+	loadStateForGenerate(cmd.Context(), b, stateDesc)
+	if logdiag.HasError(cmd.Context()) {
+		return root.ErrAlreadyPrinted
+	}
+
+	g.updateGenieSpaceForResource(cmd.Context(), b)
+	if logdiag.HasError(cmd.Context()) {
+		return root.ErrAlreadyPrinted
+	}
+	return nil
 }
 
 func (g *genieSpace) runForExisting(ctx context.Context, b *bundle.Bundle) {
@@ -326,6 +342,10 @@ func (g *genieSpace) RunE(cmd *cobra.Command, args []string) error {
 	ctx := logdiag.InitContext(cmd.Context())
 	cmd.SetContext(ctx)
 
+	if g.resource != "" {
+		return g.runForResource(cmd)
+	}
+
 	b := root.MustConfigureBundle(cmd)
 	if b == nil || logdiag.HasError(ctx) {
 		return root.ErrAlreadyPrinted
@@ -336,11 +356,7 @@ func (g *genieSpace) RunE(cmd *cobra.Command, args []string) error {
 		return root.ErrAlreadyPrinted
 	}
 
-	if g.resource != "" {
-		g.runForResource(ctx, b)
-	} else {
-		g.runForExisting(ctx, b)
-	}
+	g.runForExisting(ctx, b)
 
 	if logdiag.HasError(ctx) {
 		return root.ErrAlreadyPrinted
