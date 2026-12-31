@@ -1,5 +1,6 @@
 # These LTS releases serve no credential under /Workspace/.proc/self in either access
 # mode, so the CLI finds none. This records that, and fails once it changes.
+Badness = "DBR 14.3 and 15.4 serve no credential under /Workspace/.proc/self in either access mode, so every task finds no credentials. The right output is auth type runtime and the notebook user, as on dedicated clusters from DBR 16.4; only a runtime that serves the credential can give it."
 EnvMatrix.SPARK_VERSION = ["14.3.x-scala2.12", "15.4.x-scala2.12"]
 EnvMatrix.ACCESS_MODE = ["SINGLE_USER", "USER_ISOLATION"]
 EnvMatrixExclude.standard_14 = ["ACCESS_MODE=USER_ISOLATION", "SPARK_VERSION=14.3.x-scala2.12"]
