@@ -155,7 +155,8 @@ func TestPatchWheel(t *testing.T) {
 
 			runCmd(t, tempDir, "uv", "venv", "-q", "--python", py)
 
-			// Each variant patches its own copy, since the test changes the wheel's modification time.
+			// Each variant patches its own copy: PatchWheel writes its output here and the test changes the
+			// original's modification time, and both would race with the parallel subtests.
 			distDir := filepath.Join(tempDir, "dist")
 			require.NoError(t, os.CopyFS(distDir, os.DirFS(builtDist)))
 			origWheel := getWheel(t, distDir)
