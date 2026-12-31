@@ -9,5 +9,5 @@ resources:
     vol1:
       catalog_name: main
       schema_name: default
-      name: vol1
+      name: Vol1
       volume_type: MANAGED

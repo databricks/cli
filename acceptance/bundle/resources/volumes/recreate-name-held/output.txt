@@ -33,7 +33,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
   "path": "/api/2.1/unity-catalog/volumes",
   "body": {
     "catalog_name": "main",
-    "name": "vol1",
+    "name": "Vol1",
     "schema_name": "default",
     "storage_location": "s3://bucket/vol1",
     "volume_type": "EXTERNAL"
@@ -44,7 +44,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
   "path": "/api/2.1/unity-catalog/volumes",
   "body": {
     "catalog_name": "main",
-    "name": "vol1",
+    "name": "Vol1",
     "schema_name": "default",
     "storage_location": "s3://bucket/vol1",
     "volume_type": "EXTERNAL"
@@ -55,7 +55,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
   "path": "/api/2.1/unity-catalog/volumes",
   "body": {
     "catalog_name": "main",
-    "name": "vol1",
+    "name": "Vol1",
     "schema_name": "default",
     "storage_location": "s3://bucket/vol1",
     "volume_type": "EXTERNAL"
