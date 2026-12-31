@@ -1,6 +1,6 @@
 # CreateVersion is rejected, so the version stamped onto resources at plan time never exists.
-# The deployed job and pipeline must not point at it. read_id.py can't find them: it reads the
-# deployment's recorded resources, and with every version rejected none are recorded.
+# The deployed job and pipeline must not point at it. With every version rejected the deployment
+# lists no resources, so the state helpers read resources.json and say so in the output.
 show_deployment_stamps() {
     job_id=$(jq -r '.state["resources.jobs.foo"].__id__' .databricks/bundle/default/resources.json)
     add_repl "$job_id" JOB_ID
@@ -28,6 +28,13 @@ trace update_file.py databricks.yml 'name: foo' 'name: renamed'
 trace update_file.py databricks.yml 'name: bar' 'name: bar-renamed'
 trace $CLI bundle deploy
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
+title "Deployment history lists no resources, so the state helpers read resources.json"
+trace replace_ids.py
+grep -q '"New": "\[FOO_ID\]"' "$ACC_REPLS" && echo "replace_ids.py registered [FOO_ID]"
+trace read_state.py jobs foo id name
+trace print_state.py
+trace read_id.py foo
 
 title "The updated resources still carry no version stamp"
 show_deployment_stamps
