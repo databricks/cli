@@ -307,3 +307,40 @@ func TestRemoteAdditionRuleBackendDefaultsWhenSet(t *testing.T) {
 		})
 	}
 }
+
+// The single-node keys are a standalone cluster's backend defaults only while it reads back
+// with is_single_node: on any other cluster they are the user's, such as a switch to legacy
+// single node outside the bundle.
+func TestClusterSingleNodeBackendDefaultsWhenSet(t *testing.T) {
+	cfg := GetResourceConfig("clusters")
+	path := structpath.MustParsePath("spark_conf['spark.databricks.cluster.profile']")
+
+	for _, tt := range []struct {
+		name   string
+		remote any
+		want   bool
+	}{
+		{
+			name:   "single node",
+			remote: &ClusterRemote{IsSingleNode: true},
+			want:   true,
+		},
+		{
+			name:   "is_single_node explicitly false",
+			remote: &ClusterRemote{IsSingleNode: false, ForceSendFields: []string{"IsSingleNode"}},
+		},
+		{
+			name:   "is_single_node unset",
+			remote: &ClusterRemote{},
+		},
+		{
+			name: "remote unknown",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, cfg.IsBackendDefault(path, "singleNode", tt.remote))
+		})
+	}
+	// An ungated rule does not need the remote.
+	assert.True(t, cfg.IsBackendDefault(structpath.MustParsePath("node_type_id"), "i3.xlarge", nil))
+}

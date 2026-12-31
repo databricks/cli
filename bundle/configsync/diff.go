@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/log"
@@ -139,13 +138,11 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		}
 
 		resourceChanges := make(ResourceChanges)
-		job, _ := entry.RemoteState.(*dresources.JobRemote)
-		gitSource := job != nil && job.GitSource != nil
 		configOnlyFields := false
 
 		if entry.Changes != nil {
 			for path, changeDesc := range entry.Changes {
-				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix, gitSource)
+				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix, entry.RemoteState)
 				if err != nil {
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
@@ -181,8 +178,8 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 
 // convertPlanChange converts a plan change at path in resourceKey, returning nil when there is
 // nothing to write back. owner is the principal the resource runs as by default, if it is a job,
-// and gitSource reports whether that job has git_source.
-func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) (*ConfigChangeDesc, error) {
+// and remoteState is the resource as the remote reads back, or nil when unknown.
+func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string, remoteState any) (*ConfigChangeDesc, error) {
 	fullPath := resourceKey + "." + path
 	// Policy-gated additions go on to FilterClusterPolicyValues, which decides what to write
 	// back: it keeps values inside arrays, for example, even when the policy supplies them.
@@ -200,12 +197,12 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	if diffedByField(changeDesc.New, changeDesc.Remote) {
 		return nil, nil
 	}
-	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource)
+	synced, err := applyLifecycle(resourceKey, path, changeDesc, remoteState)
 	var elements []elementChange
 	dropsConfigOnlyFields := errors.Is(err, errConfigOnlyFields)
 	if dropsConfigOnlyFields {
 		var aligned bool
-		elements, aligned, err = alignElements(resourceKey, path, changeDesc, owner, namePrefix, gitSource)
+		elements, aligned, err = alignElements(resourceKey, path, changeDesc, owner, namePrefix, remoteState)
 		if err != nil {
 			return nil, fmt.Errorf("failed to align list elements: %w", err)
 		}

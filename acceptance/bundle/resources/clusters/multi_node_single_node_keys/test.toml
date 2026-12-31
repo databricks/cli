@@ -1,0 +1,16 @@
+# The standalone clusters resource boots a real cluster at deploy, which is slow; CloudSlow keeps
+# it out of the per-PR run, as in clusters/single_node.
+Cloud = true
+CloudSlow = true
+
+RecordRequests = false
+
+Ignore = [
+    "databricks.yml",
+    "databricks.yml.backup",
+    "edit.json",
+]
+
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"
+# config-remote-sync tests are not run on Windows.
+GOOS.windows = false

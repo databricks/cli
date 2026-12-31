@@ -35,10 +35,12 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 		field         string
 		remote        any
 		applyDefaults bool
-		definition    string
-		action        deployplan.ActionType
-		reason        string
-		details       string
+		// singleNode: the cluster reads back with is_single_node.
+		singleNode bool
+		definition string
+		action     deployplan.ActionType
+		reason     string
+		details    string
 	}{
 		{
 			name:    "fixed scalar",
@@ -105,12 +107,20 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 		},
 		{
 			// The backend adds ResourceClass to single-node clusters (backend_defaults).
-			name:    "map with a fixed key and a backend default",
-			field:   "custom_tags",
-			remote:  map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
-			action:  deployplan.Skip,
-			reason:  deployplan.ReasonSetByPolicy,
-			details: "policy id=p1",
+			name:       "map with a fixed key and a backend default",
+			field:      "custom_tags",
+			remote:     map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
+			singleNode: true,
+			action:     deployplan.Skip,
+			reason:     deployplan.ReasonSetByPolicy,
+			details:    "policy id=p1",
+		},
+		{
+			// On a cluster that is not single node, ResourceClass is the user's.
+			name:   "map with a fixed key and a single-node tag on a cluster that is not single node",
+			field:  "custom_tags",
+			remote: map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
+			action: deployplan.Update,
 		},
 		{
 			name:    "array element under a wildcard rule",
@@ -189,8 +199,9 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: definition}, nil).Maybe()
 
 			newState := &dresources.ClusterState{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults}
+			remoteState := &dresources.ClusterRemote{IsSingleNode: tt.singleNode}
 			changes := deployplan.Changes{tt.field: &deployplan.ChangeDesc{Remote: tt.remote}}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil, allInBundle), changes, newState, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil, allInBundle), changes, newState, remoteState, nil))
 			assert.Equal(t, tt.action, changes[tt.field].Action)
 			assert.Equal(t, tt.reason, changes[tt.field].Reason)
 			assert.Equal(t, tt.details, changes[tt.field].ReasonDetails)

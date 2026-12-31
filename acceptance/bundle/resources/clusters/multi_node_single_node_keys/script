@@ -1,0 +1,28 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+cluster_id=$(read_id.py multi_node)
+
+title "Switch the cluster to legacy single node outside the bundle"
+# These are the keys the backend adds to an is_single_node cluster, but this cluster is not one,
+# so here they are the user's and must be drift.
+# No node_type_id: bundle deploy drops it when instance_pool_id is set (ClusterFixups); do the same here.
+$CLI clusters get "$cluster_id" | jq '{cluster_id, cluster_name, spark_version, instance_pool_id,
+  data_security_mode, autotermination_minutes, num_workers: 0,
+  spark_conf: {"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*]"},
+  custom_tags: {"ResourceClass": "SingleNode"}}' > edit.json
+trace $CLI clusters edit --json @edit.json &> LOG.edit
+trace $CLI bundle plan -q
+trace $CLI bundle plan -o json | jq -S '.plan["resources.clusters.multi_node"].changes
+  | with_entries(select(.key | test("spark_conf|custom_tags|num_workers")))'
+
+title "config-remote-sync writes them back"
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

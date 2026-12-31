@@ -925,8 +925,8 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 		recreateEmptyStructChange := recreate &&
 			(isEmptyStruct(reflect.ValueOf(ch.Old)) || isEmptyStruct(reflect.ValueOf(ch.New))) &&
 			!structdiff.IsEqual(ch.Old, ch.New) &&
-			!cfg.IsBackendDefault(path, ch.New) &&
-			!generatedCfg.IsBackendDefault(path, ch.New)
+			!cfg.IsBackendDefault(path, ch.New, remoteState) &&
+			!generatedCfg.IsBackendDefault(path, ch.New, remoteState)
 
 		// Config never sets the internal ID; the framework records it from the remote state.
 		if adapter.IsInternalIDField(path) {
@@ -967,10 +967,10 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 			ch.Action = action
 			ch.Reason = reason
 			ch.ChangesID = action == deployplan.Update
-		} else if reason, ok := shouldSkipBackendDefault(cfg, path, ch); ok {
+		} else if reason, ok := shouldSkipBackendDefault(cfg, path, ch, remoteState); ok {
 			ch.Action = deployplan.Skip
 			ch.Reason = reason
-		} else if reason, ok := shouldSkipBackendDefault(generatedCfg, path, ch); ok {
+		} else if reason, ok := shouldSkipBackendDefault(generatedCfg, path, ch, remoteState); ok {
 			ch.Action = deployplan.Skip
 			ch.Reason = reason
 		} else if reason, ok := shouldSkipNormalized(cfg, path, ch); ok {
@@ -1757,10 +1757,7 @@ func shouldSkipRemoteAddition(ctx context.Context, cfg *dresources.ResourceLifec
 		return "", "", false
 	}
 	if policyID, isPolicy := gate.(string); isPolicy && rule.WhenSet.String() == clusterPolicyGate {
-		// The remote has the object, since it holds the remote-only value; nil only without a
-		// remote state.
-		remoteObject, _ := structaccess.Get(remoteState, path.Prefix(rule.Field.Len()))
-		return policies.classifyPolicyAddition(ctx, cfg, rule, policyID, object, remoteObject, path, path.SkipPrefix(rule.Field.Len()), ch.Remote)
+		return policies.classifyPolicyAddition(ctx, cfg, rule, policyID, object, remoteState, path, path.SkipPrefix(rule.Field.Len()), ch.Remote)
 	}
 	return deployplan.ReasonRemoteAddition, "", true
 }
@@ -1812,12 +1809,13 @@ func recreateOrBackendDefault(ch *deployplan.ChangeDesc, reason string) (deployp
 
 // shouldSkipBackendDefault checks if a change should be skipped because the remote value
 // is a known backend default. Applies when old and new are nil but remote is set.
-// If the rule has allowed values, the remote value must match one of them.
-func shouldSkipBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, ch *deployplan.ChangeDesc) (string, bool) {
+// If the rule has allowed values, the remote value must match one of them. remoteState is the
+// resource as the remote reads back, for rules gated with when_set.
+func shouldSkipBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, ch *deployplan.ChangeDesc, remoteState any) (string, bool) {
 	if cfg == nil || ch.Old != nil || ch.New != nil || ch.Remote == nil {
 		return "", false
 	}
-	if cfg.IsBackendDefault(path, ch.Remote) {
+	if cfg.IsBackendDefault(path, ch.Remote, remoteState) {
 		return deployplan.ReasonBackendDefault, true
 	}
 
@@ -1833,7 +1831,7 @@ func shouldSkipBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *str
 	iter := rv.MapRange()
 	for iter.Next() {
 		childPath := structpath.NewBracketString(path, iter.Key().String())
-		if !cfg.IsBackendDefault(childPath, iter.Value().Interface()) {
+		if !cfg.IsBackendDefault(childPath, iter.Value().Interface(), remoteState) {
 			return "", false
 		}
 	}

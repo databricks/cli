@@ -1550,6 +1550,12 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	}
 	for _, p := range cfg.BackendDefaults {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "BackendDefaults: %s", p.Field)
+		// A gate is read from the remote.
+		if p.WhenSet != nil {
+			gate, err := structpath.ParsePattern(p.WhenSet.String())
+			require.NoError(t, err)
+			assert.NoError(t, structaccess.ValidatePattern(remoteType, gate), "BackendDefaults when_set: %s", p.WhenSet)
+		}
 	}
 	for _, p := range cfg.NormalizeSlash {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeSlash: %s", p.Field)
