@@ -1,0 +1,4 @@
+# The Python code replaces the configuration; the recorded variable origins stay.
+trace uv run $UV_ARGS -q $CLI bundle summary -o json --include-locations | jq -c ".__variable_origins"
+
+rm -fr .databricks __pycache__

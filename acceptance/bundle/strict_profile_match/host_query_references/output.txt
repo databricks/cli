@@ -1,0 +1,21 @@
+
+=== A host with ?o= is kept as written in the configuration and in references, and workspace_id stays empty
+
+>>> [CLI] bundle validate -t t -o json | jq "{ws: .workspace, d: .resources.jobs.j.description}"
+{
+  "ws": {
+    "artifact_path": "/Workspace/Users/[USERNAME]/.bundle/probe/t/artifacts",
+    "current_user": {
+      "domain_friendly_name": "[USERNAME]",
+      "id": "[USERID]",
+      "short_name": "[USERNAME]",
+      "userName": "[USERNAME]"
+    },
+    "file_path": "/Workspace/Users/[USERNAME]/.bundle/probe/t/files",
+    "host": "[CUSTOM_HOST]/?o=2222222222",
+    "resource_path": "/Workspace/Users/[USERNAME]/.bundle/probe/t/resources",
+    "root_path": "/Workspace/Users/[USERNAME]/.bundle/probe/t",
+    "state_path": "/Workspace/Users/[USERNAME]/.bundle/probe/t/state"
+  },
+  "d": "host=[CUSTOM_HOST]/?o=2222222222 id="
+}

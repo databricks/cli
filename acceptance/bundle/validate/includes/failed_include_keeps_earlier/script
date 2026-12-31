@@ -1,0 +1,5 @@
+title "An include that fails to load keeps the includes loaded before it"
+# Written here, as yamlfmt cannot format a file that does not parse.
+printf 'resources:\n  jobs:\n    from_b:\n      name: [unclosed\n' > b.yml
+trace musterr $CLI bundle validate -o json | jq .resources
+rm b.yml
