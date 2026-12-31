@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/databricks/cli/bundle/config"
@@ -13,6 +14,19 @@ import (
 )
 
 var resourcesPrefix = dyn.MustPathFromString("resources")
+
+// ValidateServicePrincipalPermissionReferences rejects top-level grants to bundle principals
+// that are not declared in the config. An unresolved application ID for a declared resource
+// is deferred until that resource is created; a missing resource can never resolve.
+func ValidateServicePrincipalPermissionReferences(cfg *config.Root) error {
+	for i, permission := range cfg.Permissions {
+		key, undefined := resources.UndefinedServicePrincipalReference(cfg.Resources.ServicePrincipals, permission.ServicePrincipalName)
+		if undefined {
+			return fmt.Errorf("permissions[%d] references undefined service principal %q", i, key)
+		}
+	}
+	return nil
+}
 
 // ResolveConfigAgainstState resolves ${resources.*} references within the resource at
 // target so its runner ("bundle run") sees concrete values rather than references. For a

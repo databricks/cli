@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/stretchr/testify/require"
@@ -50,4 +51,16 @@ func TestResolveServicePrincipalPermissionsRequireState(t *testing.T) {
 	ready, deferred := ResolveServicePrincipalPermissionsFromData(dstate.Database{}, input)
 	require.Empty(t, ready)
 	require.Equal(t, input, deferred)
+}
+
+func TestValidateServicePrincipalPermissionReferences(t *testing.T) {
+	cfg := &config.Root{
+		Permissions: []resources.Permission{{ServicePrincipalName: "${resources.service_principals.typo.application_id}"}},
+	}
+	require.EqualError(t, ValidateServicePrincipalPermissionReferences(cfg), `permissions[0] references undefined service principal "typo"`)
+
+	cfg.Resources.ServicePrincipals = map[string]*resources.ServicePrincipal{
+		"typo": {},
+	}
+	require.NoError(t, ValidateServicePrincipalPermissionReferences(cfg))
 }

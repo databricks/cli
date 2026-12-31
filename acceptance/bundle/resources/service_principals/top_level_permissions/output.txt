@@ -1,4 +1,25 @@
 
+=== Reject a reference to an undefined principal
+
+>>> musterr [CLI] bundle validate
+Error: permissions references undefined service principal "typo"
+  at permissions[1]
+  in databricks.yml:7:5
+
+Name: test-sp-permissions-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-sp-permissions-[UNIQUE_NAME]/default
+
+Found 1 error
+
+>>> musterr [CLI] bundle deploy
+Error: permissions references undefined service principal "typo"
+  at permissions[1]
+  in databricks.yml:7:5
+
+
 === Deploy the principal and defer its folder grant
 
 >>> [CLI] bundle deploy
@@ -50,6 +71,25 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 >>> [CLI] jobs get-permissions "[JOB1_ID]" | jq -r --arg id "[APP_ID]" '.access_control_list[] | select(.service_principal_name == $id) | .all_permissions[] | select(.inherited | not) | .permission_level'
 CAN_VIEW
 
+=== Merge duplicate folder grants at the highest level
+
+>>> update_file.py databricks.yml 'level: CAN_VIEW' 'level: CAN_MANAGE'
+
+>>> update_file.py databricks.yml '#ADD_LITERAL#' ''
+
+>>> update_file.py databricks.yml 'APP_ID' "[APP_ID]"
+
+>>> update_file.py databricks.yml 'LITERAL_LEVEL' 'CAN_VIEW'
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-permissions-[UNIQUE_NAME]/default/files...
+Updated jobs.job1.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py //permissions/directories --method PUT --oneline | jq -c --arg app_id "[APP_ID]" '[.body.access_control_list[] | select(.service_principal_name == $app_id) | .permission_level]'
+["CAN_MANAGE"]
+
 === Redeploy retains the principal with one folder grant
 
 >>> [CLI] bundle deploy
@@ -68,7 +108,7 @@ Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
         "user_name": "[USERNAME]"
       },
       {
-        "permission_level": "CAN_READ",
+        "permission_level": "CAN_MANAGE",
         "service_principal_name": "[APP_ID]"
       }
     ]

@@ -135,3 +135,19 @@ func TestPermissionsNormalizeServicePrincipalUserName(t *testing.T) {
 	assert.Equal(t, want, got)
 	assert.Equal(t, principal, input[0].UserName)
 }
+
+func TestMergePermissionsByPrincipal(t *testing.T) {
+	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	got := MergePermissionsByPrincipal([]resources.Permission{
+		{Level: "CAN_VIEW", ServicePrincipalName: principal},
+		{Level: "CAN_MANAGE", GroupName: "team"},
+		{Level: "CAN_MANAGE", UserName: principal},
+		{Level: "CAN_VIEW", GroupName: "team"},
+		{Level: "CAN_VIEW", UserName: "alice@example.test"},
+	})
+	assert.Equal(t, []resources.Permission{
+		{Level: "CAN_MANAGE", ServicePrincipalName: principal},
+		{Level: "CAN_MANAGE", GroupName: "team"},
+		{Level: "CAN_VIEW", UserName: "alice@example.test"},
+	}, got)
+}

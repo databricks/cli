@@ -6,6 +6,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+title "Reject a reference to an undefined principal"
+update_file.py databricks.yml 'resources.service_principals.sp1.application_id' 'resources.service_principals.typo.application_id'
+trace musterr $CLI bundle validate
+rm -f "$OUT_REQUESTS"
+trace musterr $CLI bundle deploy
+test -z "$(print_requests.py --keep //workspace/import --method POST)"
+test -z "$(print_requests.py --keep //ServicePrincipals --method POST)"
+test -z "$(print_requests.py //permissions/directories --method PUT)"
+update_file.py databricks.yml 'resources.service_principals.typo.application_id' 'resources.service_principals.sp1.application_id'
+
 title "Deploy the principal and defer its folder grant"
 trace $CLI bundle deploy
 SP_ID=$(read_id.py sp1)
@@ -21,6 +31,15 @@ trace $CLI bundle plan
 title "The principal holds CAN_VIEW on the job"
 JOB_ID=$(read_id.py job1)
 trace $CLI jobs get-permissions "$JOB_ID" | jq -r --arg id "$APP_ID" '.access_control_list[] | select(.service_principal_name == $id) | .all_permissions[] | select(.inherited | not) | .permission_level'
+
+title "Merge duplicate folder grants at the highest level"
+rm -f "$OUT_REQUESTS"
+trace update_file.py databricks.yml 'level: CAN_VIEW' 'level: CAN_MANAGE'
+trace update_file.py databricks.yml '#ADD_LITERAL#' ''
+trace update_file.py databricks.yml 'APP_ID' "$APP_ID"
+trace update_file.py databricks.yml 'LITERAL_LEVEL' 'CAN_VIEW'
+trace $CLI bundle deploy
+trace print_requests.py //permissions/directories --method PUT --oneline | jq -c --arg app_id "$APP_ID" '[.body.access_control_list[] | select(.service_principal_name == $app_id) | .permission_level]'
 
 title "Redeploy retains the principal with one folder grant"
 rm -f "$OUT_REQUESTS"

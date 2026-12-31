@@ -96,6 +96,31 @@ func mergeStatePermission(a, b StatePermission) StatePermission {
 	return a
 }
 
+// MergePermissionsByPrincipal merges duplicate principals at their highest declared permission level.
+func MergePermissionsByPrincipal(permissions []resources.Permission) []resources.Permission {
+	grants := make([]StatePermission, len(permissions))
+	for i, permission := range permissions {
+		userName, servicePrincipalName := iamutil.NormalizePrincipal(permission.UserName, permission.ServicePrincipalName)
+		grants[i] = StatePermission{
+			Level:                permission.Level,
+			UserName:             userName,
+			ServicePrincipalName: servicePrincipalName,
+			GroupName:            permission.GroupName,
+		}
+	}
+	grants = mergeGrantsByPrincipal(grants, permissionKey, mergeStatePermission)
+	result := make([]resources.Permission, len(grants))
+	for i, grant := range grants {
+		result[i] = resources.Permission{
+			Level:                grant.Level,
+			UserName:             grant.UserName,
+			ServicePrincipalName: grant.ServicePrincipalName,
+			GroupName:            grant.GroupName,
+		}
+	}
+	return result
+}
+
 func mergeGrantsByPrincipal[T any](grants []T, key func(T) (string, string), merge func(T, T) T) []T {
 	if len(grants) == 0 {
 		return grants

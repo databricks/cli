@@ -55,12 +55,14 @@ func TestPermissionDiagnosticsReferencedDeployer(t *testing.T) {
 	const deployer = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
 	const reference = "${resources.service_principals.sp.application_id}"
 	for _, tc := range []struct {
-		name        string
-		principalID string
-		noPrincipal bool
-		level       iam.PermissionLevel
-		value       string
-		wantAdvice  bool
+		name          string
+		principalID   string
+		noPrincipal   bool
+		humanDeployer bool
+		level         iam.PermissionLevel
+		value         string
+		wantAdvice    bool
+		wantError     bool
 	}{
 		{
 			name:        "matching application ID",
@@ -76,9 +78,16 @@ func TestPermissionDiagnosticsReferencedDeployer(t *testing.T) {
 			wantAdvice:  true,
 		},
 		{
-			name:  "application ID not set",
+			name:  "service principal application ID not set",
 			level: "CAN_MANAGE",
 			value: reference,
+		},
+		{
+			name:          "human deployer with application ID not set",
+			humanDeployer: true,
+			level:         "CAN_MANAGE",
+			value:         reference,
+			wantAdvice:    true,
 		},
 		{
 			name:        "application ID is a reference",
@@ -98,7 +107,7 @@ func TestPermissionDiagnosticsReferencedDeployer(t *testing.T) {
 			noPrincipal: true,
 			level:       "CAN_MANAGE",
 			value:       reference,
-			wantAdvice:  true,
+			wantError:   true,
 		},
 		{
 			name:       "insufficient level",
@@ -109,13 +118,22 @@ func TestPermissionDiagnosticsReferencedDeployer(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := mockBundle([]resources.Permission{{Level: tc.level, ServicePrincipalName: tc.value}})
-			b.Config.Workspace.CurrentUser.UserName = deployer
+			currentUser := deployer
+			if tc.humanDeployer {
+				currentUser = "testuser@databricks.com"
+			}
+			b.Config.Workspace.CurrentUser.UserName = currentUser
 			if !tc.noPrincipal {
 				principal := &resources.ServicePrincipal{}
 				principal.ApplicationId = tc.principalID
 				b.Config.Resources.ServicePrincipals = map[string]*resources.ServicePrincipal{"sp": principal}
 			}
 			diags := bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics())
+			if tc.wantError {
+				require.Error(t, diags.Error())
+				require.Contains(t, diags[0].Summary, "undefined service principal")
+				return
+			}
 			if tc.wantAdvice {
 				require.Len(t, diags, 1)
 				require.Equal(t, diag.Recommendation, diags[0].Severity)
@@ -253,6 +271,9 @@ func TestPermissionDiagnosticsRunAsAccess(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			deployment := mockBundle(testCase.permissions)
+			deployment.Config.Resources.ServicePrincipals = map[string]*resources.ServicePrincipal{
+				"sp1": {},
+			}
 			deployment.Config.RunAs = &testCase.runAs
 			deployment.Config.Workspace.SyncMode = testCase.syncMode
 			deployment.Config.Workspace.FilePath = testCase.filePath
@@ -340,6 +361,10 @@ func TestImmutablePrincipalPermissionError(t *testing.T) {
     level: CAN_VIEW
 workspace:
   sync_mode: immutable
+resources:
+  service_principals:
+    sp1:
+      display_name: principal
 `)
 	diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
 	require.Len(t, diags, 1)
@@ -395,6 +420,10 @@ func TestServicePrincipalPermissionFieldDiagnostics(t *testing.T) {
     level: CAN_MANAGE
   - %s: %s
     level: CAN_VIEW
+resources:
+  service_principals:
+    sp1:
+      display_name: principal
 `, tc.field, tc.value))
 			diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
 			if tc.wantErr {

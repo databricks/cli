@@ -223,6 +223,10 @@ func uploadPlanLibraries(ctx context.Context, b *bundle.Bundle, plan *deployplan
 // The deploy phase deploys artifacts and resources.
 // If readPlanPath is provided, the plan is loaded from that file instead of being calculated.
 func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHandler, libs map[string][]libraries.LocationToUpdate, plan *deployplan.Plan, dmsDeployment *bundledeployments.Deployment) {
+	if err := direct.ValidateServicePrincipalPermissionReferences(&b.Config); err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 	log.Info(ctx, "Phase: deploy")
 
 	// Core mutators that CRUD resources and modify deployment state. These

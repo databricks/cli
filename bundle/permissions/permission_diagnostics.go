@@ -72,6 +72,9 @@ func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) dia
 
 // An unresolved bundle principal may be the deployer; the state is not open here.
 func bundlePrincipalMayBeDeployer(b *bundle.Bundle) bool {
+	if !iamutil.IsServicePrincipal(b.Config.Workspace.CurrentUser.User) {
+		return false
+	}
 	for _, permission := range b.Config.Permissions {
 		if permission.Level != CAN_MANAGE {
 			continue
@@ -165,6 +168,14 @@ func servicePrincipalPermissionFieldDiagnostics(b *bundle.Bundle) diag.Diagnosti
 		path := structpath.NewPath(nil, "permissions", i)
 		check("user_name", permission.UserName, path)
 		check("group_name", permission.GroupName, path)
+		if key, undefined := resources.UndefinedServicePrincipalReference(b.Config.Resources.ServicePrincipals, permission.ServicePrincipalName); undefined {
+			diags = append(diags, diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   fmt.Sprintf("permissions references undefined service principal %q", key),
+				Locations: b.Config.GetLocationsOf(path),
+				Paths:     []*structpath.PathNode{path},
+			})
+		}
 	}
 
 	err := structwalk.Walk(&b.Config.Resources, func(path *structpath.PathNode, value any, _ *reflect.StructField) {

@@ -84,6 +84,35 @@ func TestApplyWorkspaceRootPermissions(t *testing.T) {
 	require.Empty(t, diags)
 }
 
+func TestApplyWorkspaceRootPermissionsMergesDuplicatePrincipals(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Workspace: config.Workspace{RootPath: "/Users/foo@bar.test"},
+			Permissions: []resources.Permission{
+				{Level: CAN_MANAGE, ServicePrincipalName: "app-id"},
+				{Level: CAN_VIEW, ServicePrincipalName: "app-id"},
+			},
+		},
+	}
+
+	m := mocks.NewMockWorkspaceClient(t)
+	b.SetWorkpaceClient(m.WorkspaceClient)
+	workspaceApi := m.GetMockWorkspaceAPI()
+	workspaceApi.EXPECT().GetStatusByPath(mock.Anything, "/Users/foo@bar.test").Return(&workspace.ObjectInfo{
+		ObjectId: 1234,
+	}, nil)
+	workspaceApi.EXPECT().SetPermissions(mock.Anything, workspace.WorkspaceObjectPermissionsRequest{
+		AccessControlList: []workspace.WorkspaceObjectAccessControlRequest{
+			{ServicePrincipalName: "app-id", PermissionLevel: "CAN_MANAGE"},
+		},
+		WorkspaceObjectId:   "1234",
+		WorkspaceObjectType: "directories",
+	}).Return(&workspace.WorkspaceObjectPermissions{}, nil)
+
+	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissions())
+	require.Empty(t, diags)
+}
+
 func TestApplyWorkspaceRootPermissionsForAllPaths(t *testing.T) {
 	b := &bundle.Bundle{
 		Config: config.Root{

@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/paths"
 	"github.com/databricks/cli/libs/diag"
@@ -128,6 +129,7 @@ func isRejectedGrant(err error) bool {
 // the deployment state. It returns nil only when no permissions are declared, in
 // which case no folders are synced.
 func giveAccessForWorkspaceRoot(ctx context.Context, b *bundle.Bundle, wsConfig config.Workspace, declared []resources.Permission) (*WorkspacePathPermissions, error) {
+	declared = dresources.MergePermissionsByPrincipal(declared)
 	var permissions []workspace.WorkspaceObjectAccessControlRequest
 	for _, p := range declared {
 		level, err := GetWorkspaceObjectPermissionLevel(string(p.Level))
