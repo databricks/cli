@@ -139,7 +139,10 @@ func rebasePattern(rel, pattern string) string {
 		// A pattern that leaves the sync root, such as "/../x" at the bundle root, gets
 		// no slash: libs/fileset cleans "/../x" to "/x", which matches inside the sync
 		// root. "../x" matches nothing.
-		if pattern != ".." && !strings.HasPrefix(pattern, "../") {
+		// The sync root itself, which "/" and "./" at the bundle root become, gets no
+		// slash either: libs/fileset would clean "/." to "/", which matches every path,
+		// while "." matches nothing.
+		if pattern != "." && pattern != ".." && !strings.HasPrefix(pattern, "../") {
 			pattern = "/" + pattern
 		}
 	case rel != "." && !strings.Contains(pattern, "/") && !dynvar.ContainsVariableReference(pattern):

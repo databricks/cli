@@ -310,6 +310,29 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			atBundleRoot: "!../../x",
 			atParentRoot: "!../x",
 		},
+		// The bundle root itself matches nothing at the default sync root, as before:
+		// libs/fileset would clean "/." to "/", which matches every path. Under the
+		// parent root, "/app" matches every file in the bundle folder.
+		{
+			pattern:      "./",
+			atBundleRoot: ".",
+			atParentRoot: "/app",
+		},
+		{
+			pattern:      "/",
+			atBundleRoot: ".",
+			atParentRoot: "/app",
+		},
+		{
+			pattern:      "!./",
+			atBundleRoot: "!.",
+			atParentRoot: "!/app",
+		},
+		{
+			pattern:      "!/",
+			atBundleRoot: "!.",
+			atParentRoot: "!/app",
+		},
 		{
 			pattern:      "src/*.csv",
 			atBundleRoot: "src/*.csv",
