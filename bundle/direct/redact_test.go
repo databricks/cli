@@ -167,8 +167,8 @@ const (
 )
 
 // TestRestoreSensitiveFields checks the value a saved plan's sensitive field is restored to: what a
-// plain deploy sends from the same config. A reference is kept for apply to resolve, and an escaped
-// reference is sent as the literal it escapes.
+// plain deploy sends from the same config. A reference the config still holds is refused, and an
+// escaped reference is sent as the literal it escapes.
 func TestRestoreSensitiveFields(t *testing.T) {
 	adapter := secretAdapter(t)
 
@@ -178,7 +178,6 @@ func TestRestoreSensitiveFields(t *testing.T) {
 		planned     string
 		configValue string
 		wantValue   string
-		wantRefs    map[string]string
 		plannedRefs map[string]string
 		withCatalog bool
 		wantErr     string
@@ -270,11 +269,7 @@ func TestRestoreSensitiveFields(t *testing.T) {
 			secret := planned.Value.(*catalog.Secret)
 			assert.Equal(t, tc.wantValue, secret.Value)
 			assert.Empty(t, secret.EffectiveValue)
-			if tc.wantRefs == nil {
-				assert.Empty(t, planned.Refs)
-			} else {
-				assert.Equal(t, tc.wantRefs, planned.Refs)
-			}
+			assert.Empty(t, planned.Refs)
 		})
 	}
 }
@@ -422,10 +417,10 @@ func TestCheckSensitivePlanValuesRefusesBuildOutput(t *testing.T) {
 	assert.EqualError(t, errs[0], "resource resources.secrets.s: sensitive field value references ${artifacts.test_artifact.build}, which deploy --plan cannot resolve; run 'bundle deploy' without --plan")
 }
 
-// TestCheckSensitivePlanValuesAllowsUnplannedReferenceOutsideSensitiveFields checks that a reference a secret gains
-// in a non-sensitive field after planning is not refused: an unchanged secret whose sensitive fields hold no
-// reference is not resolved, so the reference is never sent.
-func TestCheckSensitivePlanValuesAllowsUnplannedReferenceOutsideSensitiveFields(t *testing.T) {
+// TestCheckSensitivePlanValuesSkipsUnchangedEntries checks that an unchanged (skip) plan entry is not
+// checked: it has no new_state, so nothing in it is restored or read, and a reference one of its
+// fields holds is never refused.
+func TestCheckSensitivePlanValuesSkipsUnchangedEntries(t *testing.T) {
 	root := syncedRoot(t, &config.Root{Resources: config.Resources{
 		Secrets: map[string]*resources.Secret{
 			"c": {Secret: catalog.Secret{Name: "c", Value: "literal"}},
