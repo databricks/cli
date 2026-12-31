@@ -4,7 +4,11 @@
 # tty's echo first, so a typed line is never drawn and the screen shows only what the commands print. The other blocks
 # run sh -c programs with fixed output. Together they run every tape command and every ptytest flag, and the OSC 11 reply
 # that --background sets.
+# No run depends on another, so they run in five groups at once, each writing its own log. The logs are printed in
+# order at the end, so output.txt is the same as when the runs go one after another.
 repl='stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done'
+pids=()
+(
 # --env adds a variable to the child's environment after the inherited one, so the reader can echo it.
 trace ptytest --svg --env 'ANSWER=42' -- sh -c "$repl" <<'TAPE'
 wait "ready"
@@ -129,7 +133,10 @@ snapshot overwritten
 eof
 expect-exit 0
 TAPE
+) > LOG.group1 2>&1 9>&2 &
+pids+=($!)
 
+(
 # sleep is here only to show the command: a test that sleeps to let a program get ready guesses at its timing, so
 # wait for the text the program prints when it is ready. The line printed half a second after ready is absent from the
 # first snapshot and present after the sleep. A settle covers a window of quiet, not readiness: it returns once the
@@ -179,7 +186,10 @@ trace musterr ptytest --wait-timeout 500ms -- sh -c 'echo ready; exec cat' <<'TA
 wait "ready"
 wait "never shown"
 TAPE
+) > LOG.group2 2>&1 9>&2 &
+pids+=($!)
 
+(
 # --timeout bounds the whole run. The program never exits, so the run ends at the bound and the failure names it.
 trace musterr ptytest --timeout 1s -- sh -c 'echo ready; exec cat' <<'TAPE'
 wait "ready"
@@ -246,7 +256,10 @@ cat -v LOG.raw
 
 # --tape reads the tape from a file instead of stdin. The file is an input of this test.
 trace ptytest --tape tape.txt -- sh -c 'echo ready; exec cat'
+) > LOG.group3 2>&1 9>&2 &
+pids+=($!)
 
+(
 # snapshot settles before it captures. The second line comes only after the tape types a line, so the default window
 # of 300ms ends with the snapshot showing only "first", on any machine. The line after that is the one the program
 # prints a second after the first, which --settle 2s waits past, so the same snapshot shows both lines.
@@ -266,7 +279,10 @@ snapshot settle-2s
 eof
 expect-exit 0
 TAPE
+) > LOG.group4 2>&1 9>&2 &
+pids+=($!)
 
+(
 # --background sets the colors the screen reports for OSC 11. The program asks for the background and reads the
 # reply: the reply ends in BEL, not a newline, so the tty is read without canonical mode and dd reads its 24 bytes.
 # Echo is off, so the reply is not drawn. cat -v shows its bytes as text: ESC is ^[ and BEL is ^G. BSD and GNU cat both
@@ -304,3 +320,12 @@ snapshot picker
 eof
 expect-exit 0
 TAPE
+) > LOG.group5 2>&1 9>&2 &
+pids+=($!)
+
+status=0
+for pid in "${pids[@]}"; do
+    wait "$pid" || status=$?
+done
+cat LOG.group{1..5}
+exit "$status"
