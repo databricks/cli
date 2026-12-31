@@ -1,0 +1,6 @@
+Badness = "With sync_mode: immutable, a local library that no artifact lists is left out of the snapshot's artifacts folder, but the job is deployed with a path to it there, so the job refers to a file that does not exist. The snapshot should contain every local library the resources use, as a deploy with sync_mode: overwrite uploads them."
+
+Cloud = true
+
+# Disable the MSYS2 conversion of the /Workspace/... arguments into Windows paths.
+Env.MSYS_NO_PATHCONV = "1"
