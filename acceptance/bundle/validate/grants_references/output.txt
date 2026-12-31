@@ -1,10 +1,10 @@
 
 === Grants after loading
-Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
-  in databricks.yml:28:9
-
 Warning: resources.mcp_services.indexed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
   in databricks.yml:44:9
+
+Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:28:9
 
 Warning: resources.schemas.myschema.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
   in databricks.yml:13:9
@@ -14,11 +14,11 @@ Warning: resources.schemas.myschema.grants: the entries for editors cannot be me
 === Plan
 
 >>> [CLI] bundle plan
-Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
-  in databricks.yml:28:9
-
 Warning: resources.mcp_services.indexed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
   in databricks.yml:44:9
+
+Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:28:9
 
 Warning: resources.schemas.myschema.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
   in databricks.yml:13:9
@@ -37,11 +37,11 @@ Plan: 8 to add, 0 to change, 0 to delete, 0 unchanged
 === Destroy
 
 >>> [CLI] bundle destroy --auto-approve
-Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
-  in databricks.yml:28:9
-
 Warning: resources.mcp_services.indexed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
   in databricks.yml:44:9
+
+Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:28:9
 
 Warning: resources.schemas.myschema.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
   in databricks.yml:13:9

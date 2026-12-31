@@ -66,6 +66,11 @@ func mergeAllGrants(v dyn.Value) (dyn.Value, diag.Diagnostics, error) {
 		}
 		return dyn.NewValue(out, grants.Locations()), nil
 	})
+	// The configuration is rebuilt from typed structs between mutators, and Go map order
+	// changes the order of resources of one type. Each summary starts with its path.
+	slices.SortStableFunc(diags, func(a, b diag.Diagnostic) int {
+		return strings.Compare(a.Summary, b.Summary)
+	})
 	return v, diags, err
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
@@ -230,4 +231,32 @@ func TestMergeGrantsReferences(t *testing.T) {
 			assert.Equal(t, tc.want, grants.AsAny())
 		})
 	}
+}
+
+// The configuration comes from typed structs, so resources of one type are visited in
+// Go map order; the warnings must not depend on it.
+func TestMergeGrantsWarningsAreSortedByPath(t *testing.T) {
+	keys := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	schemas := map[string]*resources.Schema{}
+	var want []string
+	for _, key := range keys {
+		schemas[key] = &resources.Schema{
+			CatalogName: "main", Name: key,
+			Grants: []catalog.PrivilegeAssignment{
+				{Principal: "editors", Privileges: []catalog.Privilege{"SELECT"}},
+				{Principal: "editors", Privileges: []catalog.Privilege{"${resources.schemas.a.grants[0].privileges[0]}"}},
+			},
+		}
+		want = append(want, "resources.schemas."+key+".grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal")
+	}
+	b := &bundle.Bundle{Config: config.Root{Resources: config.Resources{Schemas: schemas}}}
+
+	diags := bundle.Apply(t.Context(), b, resourcemutator.MergeGrants())
+	require.NoError(t, diags.Error())
+
+	var got []string
+	for _, d := range diags {
+		got = append(got, d.Summary)
+	}
+	assert.Equal(t, want, got)
 }
