@@ -1,0 +1,14 @@
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "The wait for the synced table's deletion fails: its entry is kept, and its parents fail and are kept"
+# Offset 1: the plan reads it first, then the wait does.
+fault.py "GET /api/2.0/postgres/synced_tables/lakebase_test_dc.public.trips_synced" 403 1 1 PERMISSION_DENIED
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py --method DELETE --oneline //api
+
+title "The next destroy waits for it again without a second delete, also when the plan cannot read it"
+# The cap ends the wait, which the testserver never finishes; a capped wait counts as done.
+fault.py "GET /api/2.0/postgres/synced_tables/lakebase_test_dc.public.trips_synced" 403 0 1 PERMISSION_DENIED
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 $CLI bundle destroy --auto-approve
+trace print_requests.py --method DELETE --oneline //api

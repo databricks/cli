@@ -1,7 +1,7 @@
 cleanup() {
-    # The failed recreate keeps the synced table's entry while it is being deleted, and the
-    # testserver never finishes that, so destroy waits for it again, capped, and fails.
-    trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 musterr $CLI bundle destroy --auto-approve
+    # The failed recreate keeps the synced table's entry while it is being deleted, so destroy
+    # waits for it again. The testserver never finishes that; the cap ends the wait.
+    trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
 

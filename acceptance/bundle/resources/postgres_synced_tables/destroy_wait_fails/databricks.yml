@@ -1,5 +1,5 @@
 bundle:
-  name: destroy-capped-postgres-synced-table-dc
+  name: destroy-wait-fails-postgres-synced-table-dc
 
 sync:
   paths: []

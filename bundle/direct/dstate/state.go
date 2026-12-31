@@ -359,8 +359,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 
 // MarkDeletionPending records that the resource at id was deleted and is still being torn down,
 // keeping the state and edges its entry had when the deploy started. The entry stays until
-// DeleteState, so an interrupted or cut-short wait is resumed by the next deploy or destroy, and
-// a destroy still deletes the resource's parents after it.
+// DeleteState, so a wait that fails or is interrupted is resumed by the next deploy or destroy.
 func (db *DeploymentState) MarkDeletionPending(ctx context.Context, key, id string) error {
 	entry, _ := db.GetResourceEntry(key)
 	entry.ID = id

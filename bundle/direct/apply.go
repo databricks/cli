@@ -823,8 +823,8 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	if waitAfterDelete && !unbound && d.Adapter.HasWaitAfterDelete() {
-		// The entry stays, marked, until the resource is gone, so an interrupted or cut-short
-		// wait is resumed by the next deploy or destroy, and its parents are deleted after it.
+		// The entry stays, marked, until the wait ends, so a wait that fails or is interrupted is
+		// resumed by the next deploy or destroy.
 		if err := db.MarkDeletionPending(ctx, d.ResourceKey, oldID); err != nil {
 			return fmt.Errorf("recording pending deletion id=%s: %w", oldID, err)
 		}
@@ -854,23 +854,17 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 // waitDeletedThenDrop waits for the deleted resource at id to be gone, its entry marked as pending
 // deletion, and then drops the entry. Successful deletes and accepted non-missing-error recovery
 // can need it, even when a rejected first attempt cannot be counted; a first missing and known
-// unbinding do not. The wait is capped by RESOURCE_MAX_WAIT. A wait it cuts short fails, keeping
-// the marked entry for the next deploy or destroy to resume, and failing the resources that wait
-// for this one, such as its parents in a destroy.
+// unbinding do not. A wait that fails or is interrupted keeps the marked entry for the next
+// deploy or destroy to resume. One that RESOURCE_MAX_WAIT cuts short counts as done, as the cap
+// asks.
 func (d *DeploymentUnit) waitDeletedThenDrop(ctx context.Context, db *dstate.DeploymentState, id string) error {
-	_, waited, err := dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "its deletion", func(ctx context.Context) (struct{}, error) {
+	_, _, err := dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), "its deletion", func(ctx context.Context) (struct{}, error) {
 		// WaitCapped applies the cap. A resource that bounds its own poll by it would time out
 		// first, as a failure rather than a cut-short wait.
 		return struct{}{}, d.waitGone(dresources.WithResourceMaxWait(ctx, maxWaitUnset), id)
 	})
 	if err != nil {
 		return err
-	}
-	if !waited {
-		// One read settles a resource that went quickly, as with RESOURCE_MAX_WAIT=0.
-		if _, err := d.Adapter.DoRead(ctx, id); !apierr.IsMissing(err) {
-			return fmt.Errorf("id=%s is still being deleted; the next deploy or destroy waits for it again", id)
-		}
 	}
 	if err := db.DeleteState(ctx, d.ResourceKey, false); err != nil {
 		return fmt.Errorf("deleting state id=%s: %w", id, err)
