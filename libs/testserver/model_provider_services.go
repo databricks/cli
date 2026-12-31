@@ -76,16 +76,3 @@ func (s *FakeWorkspace) ModelProviderServicesUpdate(req Request, name string) Re
 		Body: existing,
 	}
 }
-
-// ModelProviderServicesDelete fakes DELETE /api/2.1/unity-catalog/model-provider-services/{name}.
-// UC drops a securable's grants with it, so a recreated service starts without them.
-func (s *FakeWorkspace) ModelProviderServicesDelete(name string) Response {
-	defer s.LockUnlock()()
-
-	if _, ok := s.ModelProviderServices[name]; !ok {
-		return Response{StatusCode: http.StatusNotFound}
-	}
-	delete(s.ModelProviderServices, name)
-	delete(s.Grants, grantsKey("model_provider_service", name))
-	return Response{}
-}

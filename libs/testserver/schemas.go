@@ -3,10 +3,12 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 )
 
 const testMetastoreName = "deco-uc-prod-isolated-aws-us-east-1"
@@ -235,7 +237,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 	}
 }
 
-// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions (feature specs among them), connections, registered models and secrets in it too.
+// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions (feature specs among them), connections, registered models, secrets, model, MCP and model provider services and vector search indexes in it too.
 func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	defer s.LockUnlock()()
 
@@ -276,11 +278,19 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 				delete(s.UCSecrets, key)
 			}
 		}
-		for name := range s.FeatureSpecs {
-			if strings.HasPrefix(strings.ToLower(name), strings.ToLower(fullName)+".") {
-				delete(s.FeatureSpecs, name)
-			}
-		}
+		s.deleteUCServicesUnder(fullName + ".")
 	}
 	return Response{}
+}
+
+// deleteUCServicesUnder deletes the feature specs, model, MCP and model provider services and
+// vector search indexes whose full name starts with prefix, for a force delete of their schema or
+// catalog. deleteGrantsUnder drops their grants. The caller must hold the lock.
+func (s *FakeWorkspace) deleteUCServicesUnder(prefix string) {
+	under := func(name string) bool { return strings.HasPrefix(strings.ToLower(name), strings.ToLower(prefix)) }
+	maps.DeleteFunc(s.FeatureSpecs, func(name string, _ ml.FeatureSpec) bool { return under(name) })
+	maps.DeleteFunc(s.ModelServices, func(name string, _ catalog.ModelService) bool { return under(name) })
+	maps.DeleteFunc(s.McpServices, func(name string, _ catalog.McpService) bool { return under(name) })
+	maps.DeleteFunc(s.ModelProviderServices, func(name string, _ catalog.ModelProviderService) bool { return under(name) })
+	maps.DeleteFunc(s.VectorSearchIndexes, func(name string, _ fakeVectorSearchIndex) bool { return under(name) })
 }

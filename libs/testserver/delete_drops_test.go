@@ -35,7 +35,17 @@ func TestDeleteDropsTheGrants(t *testing.T) {
 			name:     "model provider service",
 			grantsOn: grantsKey("model_provider_service", "main.default.m"),
 			create:   func(w *FakeWorkspace) { w.ModelProviderServices["main.default.m"] = catalog.ModelProviderService{} },
-			delete:   func(w *FakeWorkspace) Response { return w.ModelProviderServicesDelete("main.default.m") },
+			delete: func(w *FakeWorkspace) Response {
+				return deleteUCService(Request{Workspace: w, Vars: map[string]string{"name": "main.default.m"}}, w.ModelProviderServices, "model_provider_service")
+			},
+		},
+		{
+			name:     "model service",
+			grantsOn: grantsKey("model_service", "main.default.ms"),
+			create:   func(w *FakeWorkspace) { w.ModelServices["main.default.ms"] = catalog.ModelService{} },
+			delete: func(w *FakeWorkspace) Response {
+				return deleteUCService(Request{Workspace: w, Vars: map[string]string{"name": "main.default.ms"}}, w.ModelServices, "model_service")
+			},
 		},
 		{
 			name:     "vector search index",
@@ -63,24 +73,53 @@ func TestZeroOpsAgentDeleteDropsItsNotificationSubscription(t *testing.T) {
 	assert.NotContains(t, w.ZeroOpsNotifications, "a")
 }
 
-func TestSchemaForceDeleteDropsItsFeatureSpecs(t *testing.T) {
-	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
-	w.Schemas["main.s"] = catalog.SchemaInfo{CatalogName: "main", Name: "s", FullName: "main.s"}
-	w.FeatureSpecs["main.s.spec"] = ml.FeatureSpec{Name: "main.s.spec"}
-	w.FeatureSpecs["main.other.spec"] = ml.FeatureSpec{Name: "main.other.spec"}
-	require.Zero(t, w.SchemasDelete(Request{URL: &url.URL{RawQuery: "force=true"}}, "main.s").StatusCode)
-	assert.NotContains(t, w.FeatureSpecs, "main.s.spec")
-	assert.Contains(t, w.FeatureSpecs, "main.other.spec")
+// addUCServices adds a feature spec, a model, MCP and model provider service and a vector search
+// index named prefix+"x", each with grants.
+func addUCServices(w *FakeWorkspace, prefix string) {
+	name := prefix + "x"
+	w.FeatureSpecs[name] = ml.FeatureSpec{Name: name}
+	w.ModelServices[name] = catalog.ModelService{}
+	w.McpServices[name] = catalog.McpService{}
+	w.ModelProviderServices[name] = catalog.ModelProviderService{}
+	w.VectorSearchIndexes[name] = fakeVectorSearchIndex{}
+	for _, kind := range []string{"function", "model_service", "mcp_service", "model_provider_service", "table"} {
+		w.Grants[grantsKey(kind, name)] = []catalog.PrivilegeAssignment{{Principal: "account users"}}
+	}
 }
 
-func TestCatalogForceDeleteDropsItsFeatureSpecs(t *testing.T) {
+// assertUCServices checks that the objects addUCServices named prefix+"x" are all there, or all gone.
+func assertUCServices(t *testing.T, w *FakeWorkspace, prefix string, there bool) {
+	name := prefix + "x"
+	check := assert.NotContains
+	if there {
+		check = assert.Contains
+	}
+	check(t, w.FeatureSpecs, name)
+	check(t, w.ModelServices, name)
+	check(t, w.McpServices, name)
+	check(t, w.ModelProviderServices, name)
+	check(t, w.VectorSearchIndexes, name)
+	check(t, w.Grants, grantsKey("model_provider_service", name))
+}
+
+func TestSchemaForceDeleteDropsItsServicesAndIndexes(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
+	w.Schemas["main.s"] = catalog.SchemaInfo{CatalogName: "main", Name: "s", FullName: "main.s"}
+	addUCServices(w, "main.s.")
+	addUCServices(w, "main.other.")
+	require.Zero(t, w.SchemasDelete(Request{URL: &url.URL{RawQuery: "force=true"}}, "main.s").StatusCode)
+	assertUCServices(t, w, "main.s.", false)
+	assertUCServices(t, w, "main.other.", true)
+}
+
+func TestCatalogForceDeleteDropsItsServicesAndIndexes(t *testing.T) {
 	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
 	w.Catalogs["c"] = catalog.CatalogInfo{Name: "c"}
-	w.FeatureSpecs["c.s.spec"] = ml.FeatureSpec{Name: "c.s.spec"}
-	w.FeatureSpecs["main.s.spec"] = ml.FeatureSpec{Name: "main.s.spec"}
+	addUCServices(w, "c.s.")
+	addUCServices(w, "main.s.")
 	require.Zero(t, w.CatalogsDelete(Request{URL: &url.URL{RawQuery: "force=true"}}, "c").StatusCode)
-	assert.NotContains(t, w.FeatureSpecs, "c.s.spec")
-	assert.Contains(t, w.FeatureSpecs, "main.s.spec")
+	assertUCServices(t, w, "c.s.", false)
+	assertUCServices(t, w, "main.s.", true)
 }
 
 func TestPostgresProjectDeleteDropsItsSnapshotSchedulesAndPermissions(t *testing.T) {
