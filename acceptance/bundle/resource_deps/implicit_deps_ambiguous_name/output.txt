@@ -1,0 +1,33 @@
+
+=== Every run gives the same result
+json.resources.volumes.my_volume.schema_name = "${resources.schemas.schema_a.name}";
+json.resources.volumes.other_volume.catalog_name = "${resources.catalogs.cat_a.name}";
+
+>>> [CLI] bundle validate
+Warning: catalog mycatalog is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b
+  at resources.catalogs.cat_a
+     resources.catalogs.cat_b
+  in databricks.yml:9:7
+     databricks.yml:11:7
+
+Unity Catalog names are unique, so deploy fails when it creates the second one.
+
+Warning: schema main.same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b
+  at resources.schemas.schema_a
+     resources.schemas.schema_b
+  in databricks.yml:14:7
+     databricks.yml:17:7
+
+Unity Catalog names are unique, so deploy fails when it creates the second one.
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 2 warnings
+
+=== Deploy fails on the second create
+Error: cannot create resources.catalogs.cat_?: Catalog 'mycatalog' already exists (400 CATALOG_ALREADY_EXISTS)
+Error: cannot create resources.schemas.schema_?: Schema 'same' already exists (400 SCHEMA_ALREADY_EXISTS)

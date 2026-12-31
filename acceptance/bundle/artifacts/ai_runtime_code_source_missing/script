@@ -1,0 +1,12 @@
+trace $CLI bundle deploy
+print_requests.py > /dev/null
+
+title "The tarball is gone; deploy must fail before deleting the uploaded files"
+$CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
+rm code.tgz
+# Not traced: the command line differs between the variants, and the error shows its
+# config location only without a saved plan, so the full output goes to LOG.deploy.
+musterr $CLI bundle deploy $(readplanarg tmp.plan.json) 2>&1 | contains.py "Error: file doesn't exist code.tgz" > LOG.deploy
+
+title "Workspace deletes and mkdirs of the failed deploy"
+trace print_requests.py --oneline //workspace/delete //workspace/mkdirs

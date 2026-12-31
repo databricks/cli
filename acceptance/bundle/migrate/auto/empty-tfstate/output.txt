@@ -1,8 +1,8 @@
 
 === Deploy with bundle.engine: direct and an empty terraform state — migrate (0 resources)
 
->>> [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+>>> [CLI] bundle deploy 2>&1 | contains.py 'Migrated 0 resources to direct deployment engine.'
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 0 resources to direct deployment engine.
@@ -11,7 +11,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === Empty state migrated: resources.json written, local terraform state backed up
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/resources.json
 .databricks/bundle/default/terraform/terraform.tfstate.backup
 
@@ -22,7 +22,7 @@ direct_migrated_via_config true
 
 === The remote had no terraform state, so nothing terraform-related is backed up remotely
 
->>> print_requests.py //workspace-files/import-file //workspace/delete --sort
+>>> print_requests.py //workspace-files/import-file //workspace/delete --sort | jq '.method + " " + .path' | contains.py '!terraform.tfstate'
 "POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/databricks.yml"
 "POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock"
 "POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock"
@@ -41,7 +41,7 @@ resources.json: remote direct state serial=2 lineage="test-lineage"
 
 === Next deploy uses direct engine by default (no more mismatch warning, no re-migration)
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy 2>&1 | contains.py '!does not match the existing state'
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged

@@ -27,7 +27,8 @@ const clusterPolicyGate = "policy_id"
 // policy cannot be read is left out entirely and reported as skipped: its changes may
 // pair with each other (e.g. autoscale -> num_workers), so a partial result is unsafe.
 //
-// policies is the loader the plan read policies with, so both see the same definitions.
+// policies is the plan's loader: a policy the bundle doesn't manage is read once for both.
+// The plan doesn't read the bundle's own policies, so they are read here.
 func FilterClusterPolicyValues(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, policies *clusterpolicy.Loader, changes Changes) (Changes, []SkippedChange, error) {
 	lookupPolicy := func(id string) (clusterpolicy.Definition, error) {
 		return policies.Get(ctx, id)
@@ -73,7 +74,7 @@ type clusterPolicyFilter struct {
 	lookupPolicy func(string) (clusterpolicy.Definition, error)
 	config       any
 	remote       any
-	clusterRoots []*structpath.PatternNode
+	clusterRules []dresources.RemoteAdditionRule
 }
 
 func (f *clusterPolicyFilter) filterChanges(changes ResourceChanges) (ResourceChanges, error) {
@@ -114,7 +115,7 @@ func (f *clusterPolicyFilter) filterChanges(changes ResourceChanges) (ResourceCh
 // additions. It reports keep=false when the whole value comes from the policy. Values
 // outside cluster specs are descended into because they may contain whole clusters.
 func (f *clusterPolicyFilter) prune(path *structpath.PathNode, value any, isChangeRoot bool) (any, bool, error) {
-	clusterPath, inCluster := f.clusterPath(path)
+	clusterPath, rule, inCluster := f.clusterPath(path)
 	if !inCluster {
 		return f.pruneChildren(path, value)
 	}
@@ -132,7 +133,7 @@ func (f *clusterPolicyFilter) prune(path *structpath.PathNode, value any, isChan
 	}
 	// Keep required fields, but still filter their optional children.
 	if isChangeRoot || !isRequiredField(f.remote, path) {
-		policyOnly, err := f.isPolicyOnlySubtree(clusterPath, path, value, policyID)
+		policyOnly, err := f.isPolicyOnlySubtree(clusterPath, rule, path, value, policyID)
 		if err != nil {
 			return nil, false, err
 		}
@@ -178,19 +179,23 @@ func (f *clusterPolicyFilter) pruneChildren(path *structpath.PathNode, value any
 	}
 }
 
-// clusterPath finds the cluster spec containing a field; the spec itself is excluded.
-func (f *clusterPolicyFilter) clusterPath(path *structpath.PathNode) (*structpath.PathNode, bool) {
-	for _, root := range f.clusterRoots {
-		if path.HasPatternPrefix(root) && path.Len() > root.Len() {
-			return path.Prefix(root.Len()), true
+// clusterPath finds the cluster spec containing a field, and the rule gating it on its policy;
+// the spec itself is excluded.
+func (f *clusterPolicyFilter) clusterPath(path *structpath.PathNode) (*structpath.PathNode, dresources.RemoteAdditionRule, bool) {
+	for _, rule := range f.clusterRules {
+		if path.HasPatternPrefix(rule.Field) && path.Len() > rule.Field.Len() {
+			return path.Prefix(rule.Field.Len()), rule, true
 		}
 	}
-	return nil, false
+	return nil, dresources.RemoteAdditionRule{}, false
 }
 
 // isPolicyOnlySubtree requires every leaf to be absent from authored config and
-// set by the remote cluster's policy: under a fixed element, or equal to an opted-in default.
-func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath, path *structpath.PathNode, value any, policyID string) (bool, error) {
+// set by the remote cluster's policy: under a fixed element, equal to an opted-in default, or
+// one of the backend defaults rule lists for a cluster with a policy while the remote spec has
+// rule's BackendDefaultsWhenSet, such as the single-node settings the Jobs API adds to a
+// single-node spec.
+func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath *structpath.PathNode, rule dresources.RemoteAdditionRule, path *structpath.PathNode, value any, policyID string) (bool, error) {
 	leaves := appendLeaves(nil, path, value)
 	if len(leaves) == 0 {
 		return false, nil
@@ -214,12 +219,49 @@ func (f *clusterPolicyFilter) isPolicyOnlySubtree(clusterPath, path *structpath.
 	if err != nil {
 		return false, err
 	}
+	mlRuntime, err := f.dropsMLRuntime(definition, clusterPath, applyDefaults == true)
+	if err != nil {
+		return false, err
+	}
+	remoteSpec, _ := structaccess.Get(f.remote, clusterPath)
 	for _, leaf := range leaves {
-		if !definition.IsPolicyValue(leaf.path.SkipPrefix(clusterPath.Len()), leaf.value, applyDefaults == true) {
+		relPath := leaf.path.SkipPrefix(clusterPath.Len())
+		if mlRuntime && relPath.String() == "use_ml_runtime" && leaf.value == true {
+			continue
+		}
+		if !definition.IsPolicyValue(relPath, leaf.value, applyDefaults == true) && !isRuleDefault(rule, relPath, leaf.value, remoteSpec) {
 			return false, nil
 		}
 	}
 	return true, nil
+}
+
+// dropsMLRuntime reports whether use_ml_runtime: true on the cluster at clusterPath is not
+// written back. The backend stores the "-ml" of an ML version the policy supplies that way
+// (https://github.com/databricks/cli/issues/9573), so it goes only with the version itself: a
+// version that is written back, such as one resolved from an auto: default, needs it to stay
+// an ML runtime.
+func (f *clusterPolicyFilter) dropsMLRuntime(definition clusterpolicy.Definition, clusterPath *structpath.PathNode, applyDefaults bool) (bool, error) {
+	if _, ok := definition.SuppliesMLRuntime(applyDefaults); !ok {
+		return false, nil
+	}
+	versionPath := structpath.NewStringKey(clusterPath, "spark_version")
+	authored, err := f.authoredValue(versionPath)
+	if err != nil || authored != nil {
+		return false, err
+	}
+	version, _ := structaccess.Get(f.remote, versionPath)
+	return definition.IsPolicyValue(structpath.NewStringKey(nil, "spark_version"), version, applyDefaults), nil
+}
+
+// isRuleDefault reports whether value, at relPath within a cluster spec that reads back as
+// remoteSpec, is a backend default of rule. The rules name a map key in bracket form, which
+// matchesKey also tries.
+func isRuleDefault(rule dresources.RemoteAdditionRule, relPath *structpath.PathNode, value, remoteSpec any) bool {
+	key, ok := relPath.StringKey()
+	return ok && matchesKey(relPath.Parent(), key, value, func(path *structpath.PathNode, value any) bool {
+		return rule.IsBackendDefault(path, value, remoteSpec)
+	})
 }
 
 // authoredValue returns the config value at path, or nil when the config does not declare
@@ -289,9 +331,9 @@ func policyFilterForResource(b *bundle.Bundle, resourceKey string, remote any, l
 	filter := &clusterPolicyFilter{remote: remote, lookupPolicy: lookupPolicy}
 	switch remote.(type) {
 	case *dresources.JobRemote:
-		filter.clusterRoots = policyClusterRoots("jobs")
+		filter.clusterRules = policyClusterRules("jobs")
 	case *dresources.ClusterRemote:
-		filter.clusterRoots = policyClusterRoots("clusters")
+		filter.clusterRules = policyClusterRules("clusters")
 	default:
 		// Only jobs and clusters expand policy values into their remote state.
 		return nil, nil
@@ -305,14 +347,14 @@ func policyFilterForResource(b *bundle.Bundle, resourceKey string, remote any, l
 	return filter, nil
 }
 
-// policyClusterRoots reuses the direct engine's policy-gated remote addition rules,
-// which mark where the backend applies policy values. A nil root is the resource itself.
-func policyClusterRoots(resourceType string) []*structpath.PatternNode {
-	var roots []*structpath.PatternNode
+// policyClusterRules reuses the direct engine's policy-gated remote addition rules,
+// which mark where the backend applies policy values. A nil Field is the resource itself.
+func policyClusterRules(resourceType string) []dresources.RemoteAdditionRule {
+	var rules []dresources.RemoteAdditionRule
 	for _, rule := range dresources.GetResourceConfig(resourceType).IgnoreRemoteAdditions {
 		if rule.WhenSet.String() == clusterPolicyGate {
-			roots = append(roots, rule.Field)
+			rules = append(rules, rule)
 		}
 	}
-	return roots
+	return rules
 }

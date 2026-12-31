@@ -1,0 +1,9 @@
+create_space '{"version":1}'
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie get-space "$SPACE"
+trace $CLI genie get-space "$SPACE" --include-serialized-space
+trace musterr $CLI genie get-space missing
+
+title "Recorded requests"
+trace print_requests.py --get //genie

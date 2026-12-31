@@ -15,11 +15,11 @@ Error: Job [JOB_ID] does not exist.
 
 === --json with a quoted integer
 
->>> [CLI] jobs delete --json {"job_id": "[OTHER_JOB_ID]"}
+>>> [CLI] jobs delete --json '{"job_id": "'[OTHER_JOB_ID]'"}'
 
 === an unknown field in --json warns
 
->>> [CLI] jobs delete --json {"job_id": [THIRD_JOB_ID], "not_a_field": true}
+>>> [CLI] jobs delete --json '{"job_id": '[THIRD_JOB_ID]', "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:34
 

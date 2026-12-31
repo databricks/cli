@@ -1,0 +1,74 @@
+
+>>> [CLI] queries list-visualizations "[UUID][0]"
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Daily",
+    "id": "[UUID][1]",
+    "query_id": "[UUID][0]",
+    "serialized_options": "{}",
+    "type": "table",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Monthly",
+    "id": "[UUID][2]",
+    "query_id": "[UUID][0]",
+    "serialized_options": "{}",
+    "type": "table",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] queries list-visualizations "[UUID][0]" --page-size 1 -o json
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Daily",
+    "id": "[UUID][1]",
+    "query_id": "[UUID][0]",
+    "serialized_options": "{}",
+    "type": "table",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Monthly",
+    "id": "[UUID][2]",
+    "query_id": "[UUID][0]",
+    "serialized_options": "{}",
+    "type": "table",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> musterr [CLI] queries list-visualizations missing
+Error: Query not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/queries
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/queries/[UUID][0]/visualizations"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/queries/[UUID][0]/visualizations",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/queries/[UUID][0]/visualizations",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/queries/missing/visualizations"
+}

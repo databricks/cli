@@ -1,5 +1,16 @@
 RecordRequests = true
 
+# Generated commands don't recover a write that fails with 500, 502 or 504 or after the backend
+# applied it: the SDK sends most writes once. The few writes libs/httptransport repeats because they
+# are safe to repeat (isRetriableWrite) lose these faults here too; cmd/workspace/write-retried
+# covers them. See "Fault injection" in acceptance/README.md.
+FaultSkip = [
+  "POST /** 50[024]", "POST /** *-after",
+  "PUT /** 50[024]", "PUT /** *-after",
+  "PATCH /** 50[024]", "PATCH /** *-after",
+  "DELETE /** 50[024]", "DELETE /** *-after",
+]
+
 # The testserver mints these per run.
 [[Repls]]
 Old = 'deploy-\d+'

@@ -6,8 +6,9 @@ package consumer_installations
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"marketplaces/v1.ConsumerTerms": {Fields: map[string]*sdkgo.Field{
@@ -16,7 +17,6 @@ var climodMapping = sdkgo.Mapping{
 		"marketplaces/v1.CreateInstallationRequest": {Fields: map[string]*sdkgo.Field{
 			"accepted_consumer_terms": {Go: "AcceptedConsumerTerms", Pointer: true, Type: "object", Ref: "marketplaces/v1.ConsumerTerms"},
 			"catalog_name":            {Go: "CatalogName", Pointer: true, Type: "string"},
-			"listing_id":              {Go: "ListingId", Pointer: true, Type: "string"},
 			"recipient_type":          {Go: "RecipientType", Type: "string", Enum: "marketplaces/v1.DeltaSharingRecipientType"},
 			"repo_detail":             {Go: "RepoDetail", Pointer: true, Type: "object", Ref: "marketplaces/v1.RepoInstallation"},
 			"share_name":              {Go: "ShareName", Pointer: true, Type: "string"},
@@ -56,10 +56,8 @@ var climodMapping = sdkgo.Mapping{
 			"updated_by":      {Go: "UpdatedBy", Pointer: true, Type: "string"},
 		}},
 		"marketplaces/v1.UpdateInstallationRequest": {Fields: map[string]*sdkgo.Field{
-			"installation":    {Go: "Installation", Pointer: true, Type: "object", Ref: "marketplaces/v1.InstallationDetail"},
-			"installation_id": {Go: "InstallationId", Pointer: true, Type: "string"},
-			"listing_id":      {Go: "ListingId", Pointer: true, Type: "string"},
-			"rotate_token":    {Go: "RotateToken", Pointer: true, Type: "boolean"},
+			"installation": {Go: "Installation", Pointer: true, Type: "object", Ref: "marketplaces/v1.InstallationDetail"},
+			"rotate_token": {Go: "RotateToken", Pointer: true, Type: "boolean"},
 		}},
 	},
 	Enums: map[string]*sdkgo.Enum{

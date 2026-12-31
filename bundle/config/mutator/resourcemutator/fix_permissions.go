@@ -118,8 +118,8 @@ func choosePrincipal(value func(field string) string) (field string, ignored []s
 	return field, ignored
 }
 
-// readPrincipal returns the principal of a permission entry as "<field>:<value>", the field
-// it is taken from, and the other principal fields that are set (the permission ignores them).
+// readPrincipal returns an identity key, the declared field, and ignored principal fields.
+// A UUID user_name is keyed as service_principal_name, but its declared field stays user_name.
 func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
 	value := func(f string) string {
 		s, _ := dyn.GetValue(v, f).AsString()
@@ -128,6 +128,13 @@ func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
 	field, ignored = choosePrincipal(value)
 	if field == "" {
 		return "", "", nil
+	}
+	user, sp := iamutil.NormalizePrincipal(value("user_name"), value("service_principal_name"))
+	if user != "" {
+		return "user_name:" + user, field, ignored
+	}
+	if sp != "" {
+		return "service_principal_name:" + sp, field, ignored
 	}
 	return field + ":" + value(field), field, ignored
 }
@@ -232,9 +239,15 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diag
 	var newPermissions []dyn.Value
 
 	for _, principal := range principals {
-		permission := createPermissionFromPrincipal(principal, levelPerPrincipal[principal])
-		// Keep the entry that sets the level as is: its source location lets config-remote-sync write it back.
-		if original := maxPermission[principal]; reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
+		original := maxPermission[principal]
+		level := levelPerPrincipal[principal]
+		// Emit the winning declaration under its original field to retain its source location.
+		if user, _ := dyn.GetValue(original, "user_name").AsString(); iamutil.IsServicePrincipalName(user) {
+			principal = "user_name:" + user
+		}
+		permission := createPermissionFromPrincipal(principal, level)
+		// Keep the original so config-remote-sync can write back through its source location.
+		if reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
 			permission = original
 		}
 		newPermissions = append(newPermissions, permission)

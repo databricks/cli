@@ -1,0 +1,73 @@
+
+>>> [CLI] ip-access-lists create office ALLOW
+{
+  "ip_access_list": {
+    "address_count": 0,
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": [USERID],
+    "enabled": true,
+    "label": "office",
+    "list_id": "[UUID][0]",
+    "list_type": "ALLOW",
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": [USERID]
+  }
+}
+
+>>> [CLI] ip-access-lists create --json '{
+    "label":"blocked",
+    "list_type":"BLOCK",
+    "ip_addresses":["192.0.2.0/24","198.51.100.7"]
+}'
+{
+  "ip_access_list": {
+    "address_count": 2,
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": [USERID],
+    "enabled": true,
+    "ip_addresses": [
+      "192.0.2.0/24",
+      "198.51.100.7"
+    ],
+    "label": "blocked",
+    "list_id": "[UUID][1]",
+    "list_type": "BLOCK",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": [USERID]
+  }
+}
+
+>>> musterr [CLI] ip-access-lists create "" BLOCK
+Error: Label cannot be empty.
+
+=== Recorded requests
+
+>>> print_requests.py --get //ip-access-lists
+{
+  "method": "POST",
+  "path": "/api/2.0/ip-access-lists",
+  "body": {
+    "label": "office",
+    "list_type": "ALLOW"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ip-access-lists",
+  "body": {
+    "ip_addresses": [
+      "192.0.2.0/24",
+      "198.51.100.7"
+    ],
+    "label": "blocked",
+    "list_type": "BLOCK"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ip-access-lists",
+  "body": {
+    "label": "",
+    "list_type": "BLOCK"
+  }
+}

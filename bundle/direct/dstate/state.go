@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +18,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/atomicfile"
@@ -95,7 +96,10 @@ type DeploymentState struct {
 	Path    string
 	Data    Database
 	mu      sync.Mutex
-	walFile *os.File
+	walFile io.WriteCloser
+
+	// walStore holds the WAL. It is taken from the context of Open or UpgradeToWrite.
+	walStore WALStore
 
 	// persistedFeatures tracks disk markers separately from configuration changes in Data.
 	persistedFeatures map[string]struct{}
@@ -670,6 +674,7 @@ func (db *DeploymentState) reset() {
 
 func (db *DeploymentState) unlockedOpen(ctx context.Context, path string, mode Mode, withRecovery WithRecovery, dmsDeployment OpenDmsArgs) error {
 	db.Path = path
+	db.walStore = WALStoreFromContext(ctx)
 	db.operationBufferStats = nil
 	db.mode = mode
 	db.DeploymentID = dmsDeployment.DeploymentID
@@ -701,12 +706,12 @@ func (db *DeploymentState) unlockedOpen(ctx context.Context, path string, mode M
 	}
 
 	walPath := db.Path + walSuffix
-	_, err = os.Stat(walPath)
+	walExists, err := db.walStore.Exists(walPath)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		// no WAL, nothing to do
 	case err != nil:
 		return fmt.Errorf("failed to stat WAL file %s: %w", walPath, err)
+	case !walExists:
+		// no WAL, nothing to do
 	default: // WAL exists
 		switch {
 		case mode == WritingDeploymentHistoryOnly:
@@ -816,7 +821,7 @@ func (db *DeploymentState) replayWAL(ctx context.Context) error {
 	if err != nil {
 		if errors.Is(err, errStaleWAL) {
 			log.Debugf(ctx, "Deleting stale WAL file %s", walPath)
-			_ = os.Remove(walPath)
+			_ = db.walStore.Remove(walPath)
 			return nil
 		}
 		return fmt.Errorf("WAL recovery failed: %w", err)
@@ -826,7 +831,7 @@ func (db *DeploymentState) replayWAL(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := os.Remove(walPath); err != nil {
+	if err := db.walStore.Remove(walPath); err != nil {
 		return fmt.Errorf("failed to remove WAL file %s: %w", walPath, err)
 	}
 	return nil
@@ -838,7 +843,7 @@ func (db *DeploymentState) mergeWalIntoState(ctx context.Context) (bool, error) 
 	}
 
 	walPath := db.Path + walSuffix
-	walFile, err := os.Open(walPath)
+	walFile, err := db.walStore.Open(walPath)
 	if err != nil {
 		return false, fmt.Errorf("failed to open WAL file %s: %w", walPath, err)
 	}
@@ -906,7 +911,7 @@ func (db *DeploymentState) mergeWalIntoState(ctx context.Context) (bool, error) 
 	if len(corruptedLines) > 0 {
 		corruptedPath := walPath + ".corrupted"
 		corruptedData := bytes.Join(corruptedLines, []byte("\n"))
-		if writeErr := os.WriteFile(corruptedPath, corruptedData, 0o600); writeErr != nil {
+		if writeErr := db.walStore.WriteFile(corruptedPath, corruptedData); writeErr != nil {
 			log.Warnf(ctx, "Failed to save corrupted WAL entries to %s: %v", corruptedPath, writeErr)
 		} else {
 			log.Warnf(ctx, "Saved %d corrupted WAL entries to %s", len(corruptedLines), corruptedPath)
@@ -1015,8 +1020,8 @@ func (db *DeploymentState) Finalize(ctx context.Context) (resourcestate.Exported
 }
 
 // UpgradeToWrite enables writes using the history features already selected in Data.
-// DMS-authoritative state writes to the service; file state opens a WAL.
-func (db *DeploymentState) UpgradeToWrite() error {
+// DMS-authoritative state writes to the service; file state opens a WAL in the store on ctx.
+func (db *DeploymentState) UpgradeToWrite(ctx context.Context) error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -1039,6 +1044,7 @@ func (db *DeploymentState) UpgradeToWrite() error {
 		if _, shadow := db.Data.Features[FeatureDeploymentHistoryShadow]; shadow {
 			db.mode = WritingDeploymentHistoryShadow
 		}
+		db.walStore = WALStoreFromContext(ctx)
 		if err := db.setupWal(); err != nil {
 			db.mode = ReadingFile
 			return err
@@ -1056,12 +1062,9 @@ func (db *DeploymentState) setupWal() error {
 	}
 
 	walPath := db.Path + walSuffix
-	if err := os.MkdirAll(filepath.Dir(walPath), 0o755); err != nil {
-		return fmt.Errorf("failed to create state directory: %w", err)
-	}
-	walFile, err := os.OpenFile(walPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	walFile, err := db.walStore.Create(walPath)
 	if err != nil {
-		return fmt.Errorf("failed to open WAL file %s: %w", walPath, err)
+		return err
 	}
 	db.walFile = walFile
 	walHead := Header{
@@ -1089,7 +1092,7 @@ func (db *DeploymentState) setupWal() error {
 		// without it on the unexpected WAL file.
 		db.walFile.Close()
 		db.walFile = nil
-		os.Remove(walPath)
+		_ = db.walStore.Remove(walPath)
 		return fmt.Errorf("failed to write WAL header to %s: %w", walPath, err)
 	}
 	return nil
@@ -1144,14 +1147,7 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 		resourceType := config.GetResourceTypeFromKey(key)
 
 		var etag string
-		// Extract etag for resources that use it for drift detection
-		// (dashboards, genie_spaces, and genie_agents). They follow the pattern of
-		// persisting the backend-returned etag in state and comparing it
-		// against the remote on the next plan.
-		// covered by test cases:
-		//   - bundle/deploy/dashboard/detect-change
-		//   - bundle/resources/genie_spaces/simple
-		if (resourceType == "dashboards" || resourceType == "genie_spaces" || resourceType == "genie_agents") && len(entry.State) > 0 {
+		if dresources.GetResourceConfig(resourceType).RequireEtag && len(entry.State) > 0 {
 			var holder struct {
 				Etag string `json:"etag"`
 			}
@@ -1242,7 +1238,7 @@ func (db *DeploymentState) dataForFile() Database {
 	return db.Data
 }
 
-func appendJSONLine(file *os.File, obj any) error {
+func appendJSONLine(file io.Writer, obj any) error {
 	data, err := json.Marshal(obj)
 	if err != nil {
 		return err

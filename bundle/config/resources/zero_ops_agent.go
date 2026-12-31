@@ -20,6 +20,9 @@ type ZeroOpsAgentConfig struct {
 
 	// The SDK takes this as a query parameter on create.
 	ZeroOpsAgentId string `json:"zero_ops_agent_id,omitempty"`
+
+	// The notification subscription is managed through a separate API.
+	Notifications []zeroops.EventSubscription `json:"notifications,omitempty"`
 }
 
 func (a *ZeroOpsAgentConfig) UnmarshalJSON(b []byte) error {

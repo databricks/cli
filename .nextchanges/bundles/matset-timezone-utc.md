@@ -1,0 +1,1 @@
+* `bundle plan` and `bundle deploy` no longer recreate a materialization set when a member's `cron_schedule_trigger.timezone_id` changes only between unset and `UTC`, or its `mode` only between unset and `MANUAL`. ([#9265](https://github.com/databricks/cli/pull/9265))

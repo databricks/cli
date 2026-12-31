@@ -1,5 +1,5 @@
 
->>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"name": "ignored", "instructions": "Answer in one sentence.", "guidelines": ["Cite the docs."]}, "update_mask": "instructions,guidelines"}
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"name": "ignored", "instructions": "Answer in one sentence.", "guidelines": ["Cite the docs."]}, "update_mask": "instructions,guidelines"}'
 {
   "creation_time": "[TIMESTAMP]",
   "creator": "[USERNAME]",
@@ -14,12 +14,12 @@
 
 === An update without update_mask
 
->>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer in one word."}}
+>>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"instructions": "Answer in one word."}}'
 Error: update_mask is required
 
 === update_mask that names a field twice
 
->>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer in two sentences."}, "update_mask": "instructions,instructions"}
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"instructions": "Answer in two sentences."}, "update_mask": "instructions,instructions"}'
 {
   "creation_time": "[TIMESTAMP]",
   "creator": "[USERNAME]",
@@ -34,7 +34,7 @@ Error: update_mask is required
 
 === update_mask that replaces every field
 
->>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*"}
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*"}'
 {
   "agent_artifact_path": "",
   "creation_time": "[TIMESTAMP]",
@@ -52,11 +52,13 @@ Error: update_mask is required
 
 === update_mask with a field that doesn't exist
 
+>>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,nope"}' &> out.unknown-mask-field.[SDK].txt
+
 === update_mask with an empty path
 
 === An update without custom_llm
 
->>> [CLI] agent-bricks update-custom-llm [UUID] --json {"update_mask": "guidelines"}
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json '{"update_mask": "guidelines"}'
 {
   "agent_artifact_path": "",
   "creation_time": "[TIMESTAMP]",
@@ -73,3 +75,5 @@ Error: update_mask is required
 Error: please provide command input in JSON format by specifying the --json flag
 
 === Recorded requests
+
+>>> print_requests.py --get //custom-llms &> out.requests.[SDK].txt

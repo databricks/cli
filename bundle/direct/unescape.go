@@ -11,10 +11,10 @@ import (
 	"github.com/databricks/cli/libs/structs/structwalk"
 )
 
-// unescapeRefs rewrites "$${" to "${" in every string field of state, in place.
+// UnescapeRefs rewrites "$${" to "${" in every string field of state, in place.
 // Configs use "$${...}" for placeholders that the Databricks runtime interprets,
 // so the API must receive them with a single "$".
-func unescapeRefs(state any) error {
+func UnescapeRefs(state any) error {
 	var paths []*structpath.PathNode
 	var values []string
 

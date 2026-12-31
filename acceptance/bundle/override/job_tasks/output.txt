@@ -1,3 +1,5 @@
+
+>>> musterr [CLI] bundle validate -o json -t development 2> out.development.stderr.txt | jq .resources.jobs.foo
 {
   "max_concurrent_runs": 1,
   "name": "job",
@@ -28,7 +30,7 @@
   ]
 }
 
->>> musterr [CLI] bundle validate -o json -t staging
+>>> musterr [CLI] bundle validate -o json -t staging | jq .resources.jobs.foo
 Error: file test1.py not found
 
 {

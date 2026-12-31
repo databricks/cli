@@ -1,1 +1,1 @@
-musterr trace $CLI bundle validate
+trace musterr $CLI bundle validate

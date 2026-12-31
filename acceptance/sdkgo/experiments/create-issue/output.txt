@@ -1,0 +1,69 @@
+
+>>> [CLI] experiments create-issue "experiments/[ID]" "Slow response" HIGH \
+    --issue-id "iss-[HEX_ID]" --description "Timeout" --last-seen-time [TIMESTAMP]
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "description": "Timeout",
+  "issue_id": "iss-[HEX_ID]",
+  "last_seen_time": "[TIMESTAMP]",
+  "last_updated_by": "[USERNAME]",
+  "name": "experiments/[ID]/issues/iss-[HEX_ID]",
+  "severity": "HIGH",
+  "source_type": "MANUAL",
+  "status": "PENDING",
+  "title": "Slow response",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] experiments create-issue "experiments/[ID]" "Retry" LOW \
+    --issue-id "iss-[HEX_ID]"
+Error: Issue already exists.
+
+>>> [CLI] experiments delete-experiment "[ID]"
+
+>>> musterr [CLI] experiments create-issue "experiments/[ID]" "New issue" LOW
+Error: Experiment [ID] not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues",
+  "q": {
+    "issue_id": "iss-[HEX_ID]"
+  },
+  "body": {
+    "description": "Timeout",
+    "last_seen_time": "[TIMESTAMP]",
+    "severity": "HIGH",
+    "title": "Slow response"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues",
+  "q": {
+    "issue_id": "iss-[HEX_ID]"
+  },
+  "body": {
+    "severity": "LOW",
+    "title": "Retry"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/delete",
+  "body": {
+    "experiment_id": "[ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues",
+  "body": {
+    "severity": "LOW",
+    "title": "New issue"
+  }
+}

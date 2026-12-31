@@ -26,7 +26,7 @@ Global Flags:
 
 === An unknown method prints the help and succeeds
 
->>> [CLI] api options /api/2.0/test/echo
+>>> MSYS_NO_PATHCONV=1 [CLI] api options /api/2.0/test/echo
 Perform Databricks API call
 
 Usage:

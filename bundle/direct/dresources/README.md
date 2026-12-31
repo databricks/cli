@@ -31,6 +31,92 @@ Choose the right category:
  - **`recreate_on_changes`**: Changing this field requires delete + create. Use for truly immutable fields (name, type, location). The reason should reference API docs or TF provider.
  - **`updatable_id_fields`**: Changing this field changes the resource's ID. Requires `DoUpdateWithID` to be implemented.
 
+## Etag-protected resources
+
+Use `require_etag: true` in `configs/<resource_type>.yml` for a top-level resource
+whose API supports conditional updates and whose etag identifies edits that need
+the user's consent before a bundle overwrites them. Dashboards and Genie Agents
+opt in. Genie Spaces do not: backend migrations can change their etag without a
+user edit. Their updates still send the plan snapshot's etag (step 4 below), so a
+`serialized_space` edit after planning fails the update, and a fresh plan reads a
+migrated etag. The etag does not cover metadata such as the title, and the API
+accepts it only with `serialized_space`, so an update without one sends no etag.
+The API also rejects an etag sent with a `serialized_space` at an older export
+version than its current one, so for a file below the version the plan read, which
+the backend migrates on write, the update instead reads the space just before the
+write and fails if its etag is no longer the plan's. An edit between that read and
+the write is not detected. Nor is one before the engine retries such a write after
+a lost response: that write may have moved the etag, so the retry resends it
+without the read. An etag field alone is not a reason to enable the policy.
+
+The shared `CheckResourcesModifiedRemotely` predeploy check compares the last
+successful deployment's etag with `DoReadEtag` before scripts or uploads. `bundle plan`
+warns about a change; `bundle deploy` rejects it unless the user passes `--force`.
+Resources removed from config and legacy state without a recorded etag are not
+treated as unacknowledged edits. Missing remote resources follow normal planning
+and recreation. Failed reads are errors, not permission to overwrite.
+
+`CheckPlanModifiedRemotely` applies the same consent rule to each selected update
+or recreate in a saved plan. It also rejects missing snapshot etags, even with
+`--force`. Saved plans retain their original remote snapshot; loading one must not
+replace its etag with a fresh GET. A fresh deploy checks its computed snapshot too,
+to detect edits made between predeploy validation and planning.
+
+When onboarding another compatible resource:
+
+1. Return a nonempty top-level `etag` from `DoRead` and implement `DoReadEtag` for
+   the predeploy check. Read only what is needed for the token, not related state
+   such as a dashboard's published content. The shared `RemoteEtag` helper accepts
+   typed state and saved-plan maps. State export copies top-level etags for opted-in
+   resources without a resource-name list. Binding also records the remote etag
+   automatically for resources that opt in.
+2. Preserve the etag returned by a successful create or update in the state that
+   the engine persists. Do not replace the deployment baseline during a later
+   read-only plan. Mark server-derived etags as output-only; they are not bundle
+   inputs or local configuration changes.
+3. Set `require_etag: true` in the hand-written lifecycle config. Adapter validation
+   requires `DoReadEtag`; there is no fallback to a full `DoRead`. No new predeploy
+   mutator or resource-name switch is needed.
+4. Pass the plan snapshot's etag to every conditional update. `--force` acknowledges
+   changes observed before planning; it must never remove this API precondition.
+   A missing planned token is an error, not an unconditional update.
+5. Account for both SDK retries and the engine retrying the entire `DoUpdate`.
+   Before a step after a successful write, call `Progress` with the written token,
+   so the engine records it and does not repeat the write.
+   Never fetch a new token merely to retry a rejected write over someone else's
+   edit. Ambiguous-write recovery must prove that the complete intended write is
+   already present; if equality cannot be established, fail closed and ask the
+   user to inspect the remote resource and create a fresh plan.
+6. Extend acceptance coverage for normal and saved plans, `--force`, an edit after
+   planning, legacy state, partial failures and lost successful-write responses.
+   Use `fault.py --after-handler` to retain server side effects while replacing a
+   response. Verify the next plan and deployment baseline, not just the exit code.
+   Set `Cloud = true` for behavior that also needs verification against the API.
+
+`recoverEtagWrite` is an exceptional, time-bounded read after an ambiguous write error,
+not a second update or a general read-before-write pattern. Its resource-specific
+match predicate must compare every writable field in the request, including fields not
+covered by the backend's etag. It requires a nonempty remote token and returns the
+original write error if a read fails or the remote payload still differs at the
+deadline. It re-reads while the token is unchanged, or while the resource's
+converging predicate confirms the part of the write that the token covers; any
+other changed token stops recovery. Dashboard
+recovery also requires the token to differ from the request's token and compares
+serialized JSON after the API's known normalization. Unknown normalization fails
+closed; it is not permission to ignore additional fields. JSON comparison must
+preserve exact numbers and reject malformed or trailing input. Genie Agent etags cover
+only the definition, not metadata, and a read can show a new definition before the
+metadata written with it. Recovery of a metadata-only update may keep the
+same token. Either way it waits for the complete requested metadata and definition to
+match the read response.
+
+For Genie Agents, these token checks protect definition changes, not concurrent
+metadata changes. The [public SDK contract](https://github.com/databricks/databricks-sdk-go/blob/6722610c53c3cc468576134e4396df06584f1be9/service/genieagents/model.go#L734-L737)
+also permits metadata to have been applied when an update returns `ABORTED`.
+Failure therefore does not imply that remote metadata is unchanged. If recovery
+cannot establish complete equality, inspect the remote resource and create a
+fresh plan; do not retry automatically with a newly fetched token.
+
 ## Update mask
 
 When implementing DoUpdate, use a **static list** of updatable API field names or `*` if the API supports it.
@@ -39,34 +125,45 @@ Do **not** derive update mask field names from `entry.Changes`. The paths in `en
 
 If a resource has fields that must not be sent in updates (deploy-only, lifecycle-only, etc.), document them explicitly with a `var` block and a comment explaining each exclusion.
 
-## Failed create requests: recoverCreate and retrySafe
+## Failed create requests: the framework, recoverCreate and retrySafe
 
 A create request can fail with a timeout or a 5xx after the backend applied it. Repeating it then fails with "already exists", or creates a second resource when the backend assigns the ID. Each DoCreate handles this in one of these ways:
 
- - If the create is idempotent (a PUT, or setting the desired value), return the error wrapped with `retrySafe(err)`; the framework repeats the request on transient errors.
- - If the bundle chooses the name and the API keeps it unique, call `recoverCreate` (create_recovery.go) on the error. It looks the resource up by name, uses it if it was created after the first request (the read response must carry a create time), and repeats the request while the resource is missing.
+ - If the create is idempotent (a PUT, or setting the desired value), return the error wrapped with `retrySafe(err)`; the framework repeats the request on transient errors. A DoUpdate that sends the whole desired state can opt in the same way; any other update is not repeated after a cut-off response.
+ - If the create request takes an idempotency token, mint it once in DoCreate and send the request through `repeatTokenCreate` (create_token.go), which repeats it with the same token; the backend answers a repeat with what the first request created.
+ - If the bundle chooses the name and the API keeps it unique, set `name_field` and `create_time_field` in the config (and `creator_field` if the read returns the creator), and return the error from DoCreate unchanged. `create_time_field` names an int64 (Unix milliseconds), `*sdktime.Time` or RFC 3339 string field that DoRead returns. The framework (DeploymentUnit.Create) then reads the resource by name: one created by this deployment (no earlier than the first request, by the deploying identity) is recorded in the state and updated to the config; one it did not create fails the deploy with the create's error; a missing one is created again. The limits are listed on DeploymentUnit.Create.
  - If the create request marks the resource as this deploy's, call `recoverStampedCreate`, which replaces the create-time window. Jobs and pipelines carry the deployment history deployment and version (deployment_recovery.go); they recover only with deployment history on, and when no other job (for a pipeline, no other pipeline) that the plan creates or updates has the same name. A name the plan cannot resolve yet turns recovery off for its whole type.
 
-`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do none of these, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
+`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource whose config sets `create_time_field` must return the error from DoCreate, for the framework to recover. Resources that repeat their create with a token are listed in `createRepeatsWithToken`. A resource that can do none of these, e.g. because the backend assigns its ID and the request takes no token, is listed in `createRecoveryOptOut` with the reason.
 
-## Partial failures: createdPartially and updatedPartially
+## Partial progress: Progress
 
-When DoCreate or DoUpdate makes more than one call and a later one fails, or a DoCreate's inline wait fails, the resource is already changed. Return the error wrapped with `createdPartially(id, state, step, err)` from DoCreate, or `updatedPartially(state, step, err)` from DoUpdate, where `state` is the desired state without what failed to apply and `step` names what failed, such as `"setting isolation_mode"`. The framework records it and reports `created <resource>, but <step> failed: <err>` (or `updated ...`), so the next plan applies only what is missing instead of creating the resource again or comparing it against the state from before the update. Examples: a dashboard whose publish fails is recorded with `published: false`; an app whose thumbnail upload fails is recorded without the thumbnail; a Postgres resource whose create operation cannot be waited for is recorded as requested. `DoUpdateWithID` does not support it.
+When DoCreate or DoUpdate makes more than one call, or waits for an operation, the resource is changed before the call ends. Report each step that may fail or take long with a direct call, before the step:
 
-A partial create is recorded without the remote state, so the next plan's state-only update records any `internal_id_field`. It skips `WaitAfterCreate`, and the framework applies `StateBeforeWait` to it, so what only `WaitAfterCreate` makes true is left out. Prefer `WaitAfterCreate` with `StateBeforeWait` for a follow-up call that may be skipped under `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0`; use `createdPartially` for a call that is part of the create. A follow-up call after an update could also go in `WaitAfterUpdate`, which runs after the framework saved the state, but that hook must return the same remote state as DoUpdate (TestAll), so a call that changes what the read reports, such as a dashboard publish, uses `updatedPartially`. The framework does not retry an update that returns a partial state, since a repeated attempt that fails earlier would lose it, so retry transient failures of the later call inside DoUpdate.
+```go
+partial := *config
+partial.IsolationMode = ""
+dresources.Progress(ctx, created.Name, &partial, "setting isolation_mode")
+```
 
-**Once a new resource is recorded, its create is never repeated, so an update planned for it must finish it.** A failed create request is still retried or recovered (see above). But once the resource exists and the framework recorded it (a partial create, or the state recorded before `WaitAfterCreate`), the next deploy plans from the recorded state, and only a recreate, which deletes the resource first, calls DoCreate again. That plan may find nothing left to apply, or a change that forces a recreate (a job run that finished FAILED); when it plans an update, DoUpdate must:
+`id` is the resource's id, `state` the desired state without what this step and the later ones apply, and `step` names the step. The framework records `state` right away, so a deploy that fails or is killed during the step leaves the resource tracked with what was applied. When the call returns, the framework records the final state; when it fails, the deploy reports `created <resource>, but <step> failed: <err>` (or `updated ...`). Return the step's error as it is. The recorded state is what makes the next deploy finish the step: the plan diffs it against the config and schedules an update for what it lacks, and DoUpdate applies it (see below). Examples: a catalog recorded without `isolation_mode`, a dashboard recorded unpublished.
+
+`./task checks` runs `tools/checkprogress`, which checks that each call is in a method of the resource and passes the resource's state type. A create or update that reported progress is not repeated in the same deploy: the next deploy plans an update from a fresh read, and that update finishes it. So retry a transient failure of a later step inside the method itself, as the dashboard publish does.
+
+`DoUpdateWithID` does not support `Progress`.
+
+**Once a new resource is recorded, its create is never repeated, so an update planned for it must finish it.** A failed create request is still retried or recovered (see above). But once the resource exists and the framework recorded it (a `Progress` call, or the state recorded when DoCreate returns), the next deploy plans from the recorded state, and only a recreate, which deletes the resource first, calls DoCreate again. That plan may find nothing left to apply, or a change that forces a recreate (a job run that finished FAILED); when it plans an update, DoUpdate must:
 
 - be idempotent: running it again with the same config, after it was applied in full or in part, changes nothing that is already right;
-- continue from every state a create can leave, not only from a state an earlier DoUpdate wrote: what DoCreate records with `createdPartially`, e.g. a catalog without `isolation_mode` or a dashboard unpublished, and what a failed or skipped `WaitAfterCreate` leaves (see `StateBeforeWait`), e.g. an app without `source_code_digest`.
+- continue from every state a create can leave, not only from a state an earlier DoUpdate wrote: what DoCreate records with `Progress`, e.g. a catalog without `isolation_mode` or a dashboard unpublished, e.g. an app without `source_code_digest` when its deployment failed or was not waited for.
 
 A test that fails a create after the resource exists and then deploys again shows both: the second deploy plans an update and converges (example: `acceptance/bundle/resources/catalogs/isolation_mode_update_fails`).
 
-## Async APIs: WaitAfterCreate / WaitAfterUpdate
+## Async APIs: Status
 
-For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
+For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `Status`, and call `dresources.Pending(ctx)` in DoCreate or DoUpdate once the request that starts the async work succeeded: when the method returns, the framework reads the resource until `Status` leaves `StatusPending`, for up to `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT` when it is set, longer or shorter, and otherwise for up to the resource's `settle_timeout` (24 hours without one). A resource that other resources depend on is not capped, since they need it settled, so it waits for its `settle_timeout` even with the variable set. Nor is the wait for a deletion before a create, for a resource with `name_field`: a create that skipped it would only fail. Each of up to three repeats of the create waits for up to `settle_timeout`. Set `settle_timeout` from how long the backend is known to take, so a stuck resource fails its deploy sooner; it requires `Status`. A remote state the method returns is checked first, so a resource that is already settled costs no read. `./task checks` runs `tools/checkwaits`, which checks that DoCreate and DoUpdate end with neither a wait nor a read, that a wait in DoCreate comes after a `Progress` call, and that only a resource with `Status` calls `Pending`; its `allowed` list names the resources that still break a rule. The plan calls `Status` too, so a deploy waits for a resource an earlier deploy left still settling, and a resource that settled as `StatusFailed` fails what depends on it.
 
-If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
+Work that has to wait in between, such as an app deployment once its compute is up, or a cluster's libraries once it runs, stays in DoCreate or DoUpdate. A wait there must come after a `Progress` call (see above) whose state leaves out what the wait and the steps after it make true: without one, a deploy killed during the wait leaves a new resource untracked, and the next deploy fails to create it again. Run a wait in DoCreate under `WaitCapped`, so `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT` bounds it; a wait it skipped or cut short leaves the state of the last `Progress` call, and the next deploy applies the rest. Example: `ResourceApp.DoCreate` reports progress without `source_code_digest` before it deploys the app.
 
 ## State recorded without a deploy: StateWithoutApply
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -16,6 +17,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 type applyPresets struct{}
@@ -293,6 +295,21 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 		genieAgent.DisplayName = prefix + genieAgent.DisplayName
 	}
 
+	// ZeroOps Agents: Prefix, TriggerPauseStatus
+	// Keep zero_ops_agent_id stable so a prefix change doesn't recreate the agent.
+	for _, agent := range r.ZeroOpsAgents {
+		if agent == nil {
+			continue
+		}
+		agent.DisplayName = prefix + agent.DisplayName
+		if t.TriggerPauseStatus != "" && agent.PauseStatus == "" {
+			agent.PauseStatus = zeroops.ZeroOpsAgentPauseStatusPaused
+			if t.TriggerPauseStatus == config.Unpaused {
+				agent.PauseStatus = zeroops.ZeroOpsAgentPauseStatusUnpaused
+			}
+		}
+	}
+
 	// Apps: No presets
 
 	// Alerts: Prefix, TriggerPauseStatus
@@ -301,16 +318,7 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 			continue
 		}
 		a.DisplayName = prefix + a.DisplayName
-		if t.TriggerPauseStatus != "" {
-			paused := sql.SchedulePauseStatusPaused
-			if t.TriggerPauseStatus == config.Unpaused {
-				paused = sql.SchedulePauseStatusUnpaused
-			}
-			// Only set pause status if a schedule is defined and pause status is not already set
-			if a.Schedule.QuartzCronSchedule != "" && a.Schedule.PauseStatus == "" {
-				a.Schedule.PauseStatus = paused
-			}
-		}
+		mutator.ApplyAlertTriggerPauseStatus(&a.AlertV2, t.TriggerPauseStatus)
 	}
 
 	// SQL Warehouses: Prefix, Tags

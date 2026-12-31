@@ -53,8 +53,9 @@ type AttachOptions struct {
 	ServerVersion string
 	// The server was started by an earlier session: see client.ClientOptions.Reconnect.
 	Reconnect bool
-	// The node of a multi-node session: see client.ClientOptions.Node.
-	Node int
+	// The node of a multi-node session: see client.ClientOptions.Node and ChooseNode.
+	Node       int
+	ChooseNode func(ctx context.Context, nodeCount int) (int, error)
 }
 
 // CheckAttach runs `ssh connect`'s pre-compute checks, so a session that can't work fails early.
@@ -162,6 +163,7 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		ServerVersion:         a.ServerVersion,
 		Reconnect:             a.Reconnect,
 		Node:                  a.Node,
+		ChooseNode:            a.ChooseNode,
 		ShutdownDelay:         defaultShutdownDelay,
 		MaxClients:            defaultMaxClients,
 		HandoverTimeout:       defaultHandoverTimeout,

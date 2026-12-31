@@ -1,0 +1,6 @@
+$CLI apps create reports --no-wait > LOG.app
+
+setup_tag() {
+    $CLI workspace-entity-tag-assignments create-tag-assignment apps reports team \
+        --tag-value sales > LOG.tag
+}

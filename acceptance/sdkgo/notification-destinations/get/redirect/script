@@ -1,0 +1,4 @@
+# KD-6. The redirected request carries the original URL in Referer.
+trace $CLI notification-destinations get old
+print_requests.py --get --oneline //notification-destinations \
+    > out.requests.$DATABRICKS_CLI_GO_SDK.txt

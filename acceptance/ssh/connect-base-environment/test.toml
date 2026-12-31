@@ -15,21 +15,11 @@ GOOS.linux = true
 GOOS.darwin = false
 GOOS.windows = false
 
-# The test server has no environments API, so stub the workspace base environments the CLI
-# resolves --base-environment against: a CPU one and a GPU one.
+# The test server has no Databricks-provided (system) environments, so the script creates
+# system-gpu-env-id like the others. Get doesn't serve system environments, only the listing does,
+# so stub its Get as not found: the CLI must find resource IDs in the listing.
 [[Server]]
-Pattern = "GET /api/environments/v1/workspace-base-environments"
-Response.Body = '''
-{
-  "workspace_base_environments": [
-    {"name": "workspace-base-environments/cpu-env-id", "display_name": "team-cpu", "base_environment_type": "CPU"},
-    {"name": "workspace-base-environments/gpu-env-id", "display_name": "team-gpu", "base_environment_type": "GPU"}
-  ]
-}
-'''
-
-[[Server]]
-Pattern = "GET /api/environments/v1/workspace-base-environments/cpu-env-id"
-Response.Body = '''
-{"name": "workspace-base-environments/cpu-env-id", "display_name": "team-cpu", "base_environment_type": "CPU"}
-'''
+Pattern = "GET /api/environments/v1/workspace-base-environments/system-gpu-env-id"
+Response.StatusCode = 404
+Response.Body = '{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"Workspace base environment not found."}'
+Response.Headers = { "Content-Type" = ["application/json"] }

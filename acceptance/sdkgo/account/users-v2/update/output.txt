@@ -1,5 +1,5 @@
 
->>> [CLI] account users-v2 update 1234 --json {"userName": "someone@example.com", "displayName": "Someone", "active": true}
+>>> [CLI] account users-v2 update 1234 --json '{"userName": "someone@example.com", "displayName": "Someone", "active": true}'
 
 === Recorded requests
 

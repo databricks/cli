@@ -1,0 +1,10 @@
+start_chat
+$CLI genie execute-message-query "$SPACE" "$CHAT" "$MSG" > LOG.rerun
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie get-message-attachment-query-result "$SPACE" "$CHAT" "$MSG" "$ATT"
+trace musterr $CLI genie get-message-attachment-query-result \
+    "$SPACE" "$CHAT" "$MSG" missing
+
+title "Recorded requests"
+trace print_requests.py --get //genie

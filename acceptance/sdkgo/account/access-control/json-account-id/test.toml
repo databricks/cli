@@ -1,8 +1,3 @@
-# Each SDK sends the request to one of the two accounts.
 [[Server]]
 Pattern = "PUT /api/2.0/preview/accounts/abc-123/access-control/rule-sets"
-Response.Body = '{"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "etag": "e2"}'
-
-[[Server]]
-Pattern = "PUT /api/2.0/preview/accounts/other-456/access-control/rule-sets"
 Response.Body = '{"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "etag": "e2"}'

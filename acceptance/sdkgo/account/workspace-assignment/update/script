@@ -3,9 +3,8 @@ trace $CLI account workspace-assignment update 1234 5678 --json '{"permissions":
 title "Recorded requests"
 trace print_requests.py --get //accounts/
 
-# KD-21: on the modular SDK, --json sets the path fields with no warning, and its
-# account_id replaces the configured account in the path. The arguments still set the
-# workspace and the principal.
 title "--json that sets the path fields"
-trace $CLI account workspace-assignment update 1234 5678 --json '{"permissions": ["USER"], "workspace_id": 9999, "principal_id": 1, "account_id": "other"}' &> out.path-fields.$DATABRICKS_CLI_GO_SDK.txt
-print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace $CLI account workspace-assignment update 1234 5678 --json '{"permissions": ["USER"], "workspace_id": 9999, "principal_id": 1, "account_id": "other"}'
+
+title "Recorded requests of the path fields"
+trace print_requests.py --get //accounts/

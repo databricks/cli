@@ -1,0 +1,8 @@
+# Separate from escaped_ref: here the literal comes in with the value of a reference,
+# not from the field's own config.
+
+# Also deploy from the saved plan: f's reference to a.id is resolved from plan.json,
+# where the literal it already holds must still read as a literal.
+EnvMatrix.READPLAN = ["", "1"]
+
+Ignore = ["plan.json"]

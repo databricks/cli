@@ -8,7 +8,7 @@ Created jobs.job_with_run_as
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --nostamp //jobs
+>>> print_requests.py --nostamp //jobs | contains.py "!GET" "POST"
 {
   "method": "POST",
   "path": "/api/2.2/jobs/create",
@@ -43,7 +43,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] jobs get [JOB_WITH_RUN_AS_ID]
+>>> [CLI] jobs get [JOB_WITH_RUN_AS_ID] | jq -r '.settings.run_as'
 {
   "user_name": "deco-test-user@databricks.com"
 }
@@ -63,7 +63,7 @@ Updated jobs.job_with_run_as
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --nostamp //jobs
+>>> print_requests.py --nostamp //jobs | contains.py "!GET" "POST"
 {
   "method": "POST",
   "path": "/api/2.2/jobs/reset",
@@ -98,7 +98,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] jobs get [JOB_WITH_RUN_AS_ID]
+>>> [CLI] jobs get [JOB_WITH_RUN_AS_ID] | jq -r '.settings.run_as'
 {
   "user_name": "deco-test-user@databricks.com"
 }

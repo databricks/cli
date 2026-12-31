@@ -1,0 +1,17 @@
+$CLI database create-database-instance orders --capacity CU_1 --no-wait > LOG.instance
+
+create_table() {
+    $CLI database create-database-table main.public.orders \
+        --database-instance-name orders --logical-database-name sales > LOG.table
+}
+
+SYNCED_TABLE='{
+  "name": "main.public.items",
+  "database_instance_name": "orders",
+  "logical_database_name": "sales",
+  "spec": {
+    "source_table_full_name": "main.raw.items",
+    "primary_key_columns": ["id"],
+    "scheduling_policy": "TRIGGERED"
+  }
+}'

@@ -1,0 +1,9 @@
+create_endpoint scoring
+rm -f "$OUT_REQUESTS"
+
+trace $CLI serving-endpoints build-logs scoring classifier
+trace musterr $CLI serving-endpoints build-logs scoring unknown-model
+trace musterr $CLI serving-endpoints build-logs missing classifier
+
+title "Recorded requests"
+trace print_requests.py --get //serving-endpoints

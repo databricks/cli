@@ -6,7 +6,7 @@
 === Deploy migrates to direct and honors lifecycle.depends_on
 
 >>> [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 1 resource to direct deployment engine.
@@ -19,7 +19,7 @@ direct_migrated_via_default true
 
 === The edge is recorded in the plan
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan | map_values(.depends_on)'
 {
   "resources.jobs.other_job": [
     {

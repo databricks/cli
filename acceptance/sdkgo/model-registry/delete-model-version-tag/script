@@ -1,0 +1,13 @@
+create_version
+$CLI model-registry set-model-version-tag forecast 1 team retail
+$CLI model-registry set-model-version-tag forecast 1 score 95
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry delete-model-version-tag forecast 1 team
+trace musterr $CLI model-registry delete-model-version-tag forecast 2 team
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
+
+trace $CLI model-registry get-model-version forecast 1 | jq '.model_version.tags'
+rm -f "$OUT_REQUESTS"

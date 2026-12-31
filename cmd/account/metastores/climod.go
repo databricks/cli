@@ -6,62 +6,33 @@ package metastores
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"uc/metastores/v1.AccountsCreateMetastoreRequest": {Fields: map[string]*sdkgo.Field{
-			"account_id":     {Go: "AccountId", Pointer: true, Type: "string"},
 			"metastore_info": {Go: "MetastoreInfo", Pointer: true, Type: "object", Ref: "uc/metastores/v1.CreateAccountsMetastore"},
 		}},
 		"uc/metastores/v1.AccountsUpdateMetastoreRequest": {Fields: map[string]*sdkgo.Field{
-			"account_id":     {Go: "AccountId", Pointer: true, Type: "string"},
-			"metastore_id":   {Go: "MetastoreId", Pointer: true, Type: "string"},
 			"metastore_info": {Go: "MetastoreInfo", Pointer: true, Type: "object", Ref: "uc/metastores/v1.UpdateAccountsMetastore"},
 		}},
 		"uc/metastores/v1.CreateAccountsMetastore": {Fields: map[string]*sdkgo.Field{
-			"cloud":                           {Go: "Cloud", Pointer: true, Type: "string"},
-			"created_at":                      {Go: "CreatedAt", Pointer: true, Type: "integer", Int64: true},
-			"created_by":                      {Go: "CreatedBy", Pointer: true, Type: "string"},
-			"default_data_access_config_id":   {Go: "DefaultDataAccessConfigId", Pointer: true, Type: "string"},
-			"delta_sharing_organization_name": {Go: "DeltaSharingOrganizationName", Pointer: true, Type: "string"},
-			"delta_sharing_recipient_token_lifetime_in_seconds": {Go: "DeltaSharingRecipientTokenLifetimeInSeconds", Pointer: true, Type: "integer", Int64: true},
-			"delta_sharing_scope":                               {Go: "DeltaSharingScope", Type: "string", Enum: "uc/metastores/v1.DeltaSharingScope_Enum"},
-			"external_access_enabled":                           {Go: "ExternalAccessEnabled", Pointer: true, Type: "boolean"},
-			"global_metastore_id":                               {Go: "GlobalMetastoreId", Pointer: true, Type: "string"},
-			"metastore_id":                                      {Go: "MetastoreId", Pointer: true, Type: "string"},
-			"name":                                              {Go: "Name", Pointer: true, Type: "string"},
-			"owner":                                             {Go: "Owner", Pointer: true, Type: "string"},
-			"privilege_model_version":                           {Go: "PrivilegeModelVersion", Pointer: true, Type: "string"},
-			"region":                                            {Go: "Region", Pointer: true, Type: "string"},
-			"storage_root":                                      {Go: "StorageRoot", Pointer: true, Type: "string"},
-			"storage_root_credential_id":                        {Go: "StorageRootCredentialId", Pointer: true, Type: "string"},
-			"storage_root_credential_name":                      {Go: "StorageRootCredentialName", Pointer: true, Type: "string"},
-			"updated_at":                                        {Go: "UpdatedAt", Pointer: true, Type: "integer", Int64: true},
-			"updated_by":                                        {Go: "UpdatedBy", Pointer: true, Type: "string"},
+			"external_access_enabled": {Go: "ExternalAccessEnabled", Pointer: true, Type: "boolean"},
+			"name":                    {Go: "Name", Pointer: true, Type: "string"},
+			"region":                  {Go: "Region", Pointer: true, Type: "string"},
+			"storage_root":            {Go: "StorageRoot", Pointer: true, Type: "string"},
 		}},
 		"uc/metastores/v1.UpdateAccountsMetastore": {Fields: map[string]*sdkgo.Field{
-			"clean_room_secure_connect_enablement": {Go: "CleanRoomSecureConnectEnablement", Type: "string", Enum: "uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum"},
-			"cloud":                                {Go: "Cloud", Pointer: true, Type: "string"},
-			"created_at":                           {Go: "CreatedAt", Pointer: true, Type: "integer", Int64: true},
-			"created_by":                           {Go: "CreatedBy", Pointer: true, Type: "string"},
-			"default_data_access_config_id":        {Go: "DefaultDataAccessConfigId", Pointer: true, Type: "string"},
-			"delta_sharing_organization_name":      {Go: "DeltaSharingOrganizationName", Pointer: true, Type: "string"},
+			"clean_room_secure_connect_enablement":              {Go: "CleanRoomSecureConnectEnablement", Type: "string", Enum: "uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum"},
+			"delta_sharing_organization_name":                   {Go: "DeltaSharingOrganizationName", Pointer: true, Type: "string"},
 			"delta_sharing_recipient_token_lifetime_in_seconds": {Go: "DeltaSharingRecipientTokenLifetimeInSeconds", Pointer: true, Type: "integer", Int64: true},
 			"delta_sharing_scope":                               {Go: "DeltaSharingScope", Type: "string", Enum: "uc/metastores/v1.DeltaSharingScope_Enum"},
 			"delta_sharing_secure_connect_enablement":           {Go: "DeltaSharingSecureConnectEnablement", Type: "string", Enum: "uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum"},
 			"external_access_enabled":                           {Go: "ExternalAccessEnabled", Pointer: true, Type: "boolean"},
-			"global_metastore_id":                               {Go: "GlobalMetastoreId", Pointer: true, Type: "string"},
-			"metastore_id":                                      {Go: "MetastoreId", Pointer: true, Type: "string"},
-			"name":                                              {Go: "Name", Pointer: true, Type: "string"},
 			"owner":                                             {Go: "Owner", Pointer: true, Type: "string"},
 			"privilege_model_version":                           {Go: "PrivilegeModelVersion", Pointer: true, Type: "string"},
-			"region":                                            {Go: "Region", Pointer: true, Type: "string"},
-			"storage_root":                                      {Go: "StorageRoot", Pointer: true, Type: "string"},
 			"storage_root_credential_id":                        {Go: "StorageRootCredentialId", Pointer: true, Type: "string"},
-			"storage_root_credential_name":                      {Go: "StorageRootCredentialName", Pointer: true, Type: "string"},
-			"updated_at":                                        {Go: "UpdatedAt", Pointer: true, Type: "integer", Int64: true},
-			"updated_by":                                        {Go: "UpdatedBy", Pointer: true, Type: "string"},
 		}},
 	},
 	Enums: map[string]*sdkgo.Enum{

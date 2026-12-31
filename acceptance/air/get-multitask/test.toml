@@ -67,6 +67,7 @@ Response.Body = '''
       "environment_key": "eval_env",
       "ai_runtime_task": {
         "experiment": "/Users/user@example.com/eval-exp",
+        "unity_catalog_image_path": "main.training.eval:v1",
         "deployments": [
           {"compute": {"accelerator_type": "GPU_8xH100", "accelerator_count": 8}}
         ]

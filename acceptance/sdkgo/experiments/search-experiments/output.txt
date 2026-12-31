@@ -1,0 +1,46 @@
+
+>>> [CLI] experiments search-experiments --filter "name = '/Shared/training'" \
+    --view-type ACTIVE_ONLY --max-results 10
+[
+  {
+    "artifact_location": "dbfs:/databricks/mlflow-tracking/[ID]",
+    "experiment_id": "[ID]",
+    "lifecycle_stage": "active",
+    "name": "/Shared/training",
+    "tags": [
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.experiment.sourceName",
+        "value": "/Shared/training"
+      },
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.ownerEmail",
+        "value": "[USERNAME]"
+      },
+      {
+        "key": "mlflow.experimentType",
+        "value": "MLFLOW_EXPERIMENT"
+      }
+    ]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/search",
+  "body": {
+    "filter": "name = '/Shared/training'",
+    "max_results": 10,
+    "view_type": "ACTIVE_ONLY"
+  }
+}

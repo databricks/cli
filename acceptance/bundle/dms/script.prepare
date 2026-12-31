@@ -14,6 +14,17 @@ version_fields() {
     jq -S '{status, completion_reason} + (if .source then {source} else {} end)'
 }
 
+# deployment_fields projects a DMS deployment to the metadata these tests assert. A null
+# deployment_mode is kept: it is how the service reports a target with no mode.
+deployment_fields() {
+    jq -S '{deployment_mode, last_version_id, target_name}'
+}
+
+# job_deployment_fields projects a job to its name and the deployment it is stamped with.
+job_deployment_fields() {
+    jq -S '{name: .settings.name, deployment: .settings.deployment}'
+}
+
 deployment_history_telemetry() {
     jq -r 'select(.path? == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.experimental.bool_values[] | select(.key == "deployment_history_enabled") | "\(.key) \(.value)"' "$OUT_REQUESTS"
 }

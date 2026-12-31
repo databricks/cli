@@ -1,0 +1,10 @@
+bundle:
+  name: compute-type-added-$UNIQUE_NAME
+
+resources:
+  apps:
+    mykey:
+      name: $UNIQUE_NAME
+      description: my app
+      #ADD_COMPUTE_TYPE#compute_type: PROVISIONED
+      source_code_path: ./app

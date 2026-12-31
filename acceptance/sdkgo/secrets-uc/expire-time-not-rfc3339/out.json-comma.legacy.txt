@@ -1,5 +1,5 @@
 
->>> [CLI] secrets-uc create-secret --json {"name": "json-comma", "catalog_name": "main", "schema_name": "default", "value": "value", "expire_time": "3030-01-02T03:04:05,5Z"}
+>>> "[CLI] secrets-uc create-secret --json {"name": "json-comma", "catalog_name": "main", "schema_name": "default", "value": "value", "expire_time": "3030-01-02T03:04:05,5Z"}" 9>&2
 {
   "catalog_name": "main",
   "create_time": "[TIMESTAMP]",

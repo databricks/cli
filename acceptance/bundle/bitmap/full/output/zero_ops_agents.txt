@@ -55,3 +55,9 @@
 5623 resources.zero_ops_agents.*.permissions[*].user_name
 5624 resources.zero_ops_agents.*.permissions[*].service_principal_name
 5625 resources.zero_ops_agents.*.permissions[*].group_name
+5626 resources.zero_ops_agents.*.notifications
+5627 resources.zero_ops_agents.*.notifications[*]
+5628 resources.zero_ops_agents.*.notifications[*].event_type
+5629 resources.zero_ops_agents.*.notifications[*].receivers
+5630 resources.zero_ops_agents.*.notifications[*].receivers[*]
+5631 resources.zero_ops_agents.*.notifications[*].receivers[*].destination_id

@@ -37,7 +37,7 @@
 
 === list the folder
 
->>> [CLI] workspace list /Users/[USERNAME]/[UNIQUE_NAME] --output json
+>>> [CLI] workspace list /Users/[USERNAME]/[UNIQUE_NAME] --output json | jq '.[] | {path, object_type}'
 {
   "path": "/Users/[USERNAME]/[UNIQUE_NAME]/hello.txt",
   "object_type": "FILE"
@@ -54,7 +54,7 @@
 
 === stat the file
 
->>> [CLI] workspace get-status /Users/[USERNAME]/[UNIQUE_NAME]/hello.txt
+>>> [CLI] workspace get-status /Users/[USERNAME]/[UNIQUE_NAME]/hello.txt | jq '{path, object_type}'
 {
   "path": "/Users/[USERNAME]/[UNIQUE_NAME]/hello.txt",
   "object_type": "FILE"
@@ -101,7 +101,7 @@ hello, world
 
 === stat the file again
 
->>> [CLI] workspace get-status /Users/[USERNAME]/[UNIQUE_NAME]/hello.txt
+>>> musterr [CLI] workspace get-status /Users/[USERNAME]/[UNIQUE_NAME]/hello.txt
 Error: Path (/Users/[USERNAME]/[UNIQUE_NAME]/hello.txt) doesn't exist.
 
 >>> print_requests
@@ -140,7 +140,7 @@ ID  Type  Language  Path
 
 === list the folder again
 
->>> [CLI] workspace list /Users/[USERNAME]/[UNIQUE_NAME]
+>>> musterr [CLI] workspace list /Users/[USERNAME]/[UNIQUE_NAME]
 Error: Path (/Users/[USERNAME]/[UNIQUE_NAME]) doesn't exist.
 
 >>> print_requests

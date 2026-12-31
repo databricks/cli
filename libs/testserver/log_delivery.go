@@ -27,7 +27,7 @@ func (s *FakeWorkspace) LogDeliveryCreate(req Request, accountID string) Respons
 	// the delivery_start_time that the API defaults to the current month.
 	config := body.LogDeliveryConfiguration
 	config.AccountId = accountID
-	config.ConfigId = nextUUID()
+	config.ConfigId = s.nextUUID()
 	if config.Status == "" {
 		config.Status = billing.LogDeliveryConfigStatusEnabled
 	}

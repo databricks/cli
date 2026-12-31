@@ -7,3 +7,7 @@ agent_api() {
 agent_fields() {
     jq '{display_name, description, run_as}'
 }
+
+notification_fields() {
+    jq '[.event_subscriptions[]? | {event_type, receivers: [.receivers[] | {destination_id}]}]'
+}

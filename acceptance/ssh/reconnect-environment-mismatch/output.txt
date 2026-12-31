@@ -20,11 +20,11 @@ Error: failed to ensure that ssh server is running: the running SSH server canno
 
 === Reported error category
 
->>> jq -r select(.path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.ssh_tunnel_event.error_category [OUTPUT_DIR]/out.requests.txt
+>>> jq -r 'select(.path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.ssh_tunnel_event.error_category' "[OUTPUT_DIR]/out.requests.txt"
 UNKNOWN
 UNKNOWN
 UNKNOWN
 
-=== Jobs submitted by ssh connect
+=== Keys stored and jobs submitted by ssh connect
 
->>> print_requests.py //api/2.2/jobs/runs/submit
+>>> print_requests.py //api/2.0/secrets/put //api/2.2/jobs/runs/submit

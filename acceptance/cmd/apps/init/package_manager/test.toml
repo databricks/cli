@@ -1,4 +1,5 @@
 Env.DATABRICKS_APPKIT_TEMPLATE_PATH = "template"
+Fixtures.fakenpm = true
 Ignore = [
     "empty-bin",
     "in-place-failed",

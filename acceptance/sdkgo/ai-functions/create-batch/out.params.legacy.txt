@@ -1,3 +1,3 @@
 
->>> musterr [CLI] ai-functions create-batch --json {"endpoint": "ai_extract", "input_ref": "/Volumes/main/default/batch/json.jsonl", "output_ref": "/Volumes/main/default/batch/output/", "params": {"schema": ["invoice_id", "total"]}}
+>>> musterr "[CLI] ai-functions create-batch --json {"endpoint": "ai_extract", "input_ref": "/Volumes/main/default/batch/json.jsonl", "output_ref": "/Volumes/main/default/batch/output/", "params": {"schema": ["invoice_id", "total"]}}" 9>&2
 Error: unsupported type: uint8

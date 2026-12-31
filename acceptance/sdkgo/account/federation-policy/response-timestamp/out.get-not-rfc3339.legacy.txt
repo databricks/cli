@@ -1,0 +1,7 @@
+
+>>> "[CLI] account federation-policy get policy-3" 9>&2
+{
+  "create_time": "1999-01-02 03:04:05",
+  "name": "accounts/abc-123/federationPolicies/policy-3",
+  "policy_id": "policy-3"
+}

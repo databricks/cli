@@ -10,7 +10,10 @@ import (
 	"strings"
 )
 
-var envContextKey int
+var (
+	envContextKey         int
+	envIsolatedContextKey int
+)
 
 func copyMap(m map[string]string) map[string]string {
 	out := make(map[string]string, len(m))
@@ -33,6 +36,22 @@ func setMap(ctx context.Context, m map[string]string) context.Context {
 	return context.WithValue(ctx, &envContextKey, m)
 }
 
+// IsIsolated reports whether ctx carries an isolated environment via [WithEnv].
+func IsIsolated(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	isolated, _ := ctx.Value(&envIsolatedContextKey).(bool)
+	return isolated
+}
+
+// WithEnv returns a context whose environment is isolated to a copy of envMap,
+// without falling back to the process environment.
+func WithEnv(ctx context.Context, envMap map[string]string) context.Context {
+	ctx = context.WithValue(ctx, &envIsolatedContextKey, true)
+	return setMap(ctx, copyMap(envMap))
+}
+
 // Lookup key in the context or the environment.
 // Context has precedence.
 func Lookup(ctx context.Context, key string) (string, bool) {
@@ -42,6 +61,10 @@ func Lookup(ctx context.Context, key string) (string, bool) {
 	v, ok := m[key]
 	if ok {
 		return v, true
+	}
+
+	if IsIsolated(ctx) {
+		return "", false
 	}
 
 	// Fall back to the environment.
@@ -124,7 +147,11 @@ func UserHomeDir(ctx context.Context) (string, error) {
 
 // All returns environment variables that are defined in both os.Environ
 // and this package. `env.Set(ctx, x, y)` will override x from os.Environ.
+// When [WithEnv] is used, only the context environment is returned.
 func All(ctx context.Context) map[string]string {
+	if IsIsolated(ctx) {
+		return copyMap(getMap(ctx))
+	}
 	m := map[string]string{}
 	for _, line := range os.Environ() {
 		split := strings.SplitN(line, "=", 2)

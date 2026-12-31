@@ -1,7 +1,7 @@
 
 === A pipeline that refers to a job waits for the job's permissions
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan | map_values(.depends_on)'
 {
   "resources.jobs.notify": null,
   "resources.jobs.notify.permissions": [

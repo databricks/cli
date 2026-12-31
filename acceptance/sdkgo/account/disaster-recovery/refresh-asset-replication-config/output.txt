@@ -1,0 +1,114 @@
+
+>>> [CLI] account disaster-recovery refresh-asset-replication-config \
+    "accounts/abc-123/failover-groups/fg-1" --validate-only
+{
+  "failover_group": {
+    "create_time": "[TIMESTAMP]",
+    "effective_primary_region": "us-east-1",
+    "etag": "[UUID][0]",
+    "initial_primary_region": "",
+    "name": "accounts/abc-123/failover-groups/fg-1",
+    "regions": [
+      "us-east-1",
+      "us-west-2"
+    ],
+    "state": "ACTIVE",
+    "workspace_sets": [
+      {
+        "name": "set-1",
+        "replicate_workspace_assets": true,
+        "workspace_ids": [
+          "1234",
+          "5678"
+        ]
+      }
+    ]
+  }
+}
+
+>>> [CLI] account disaster-recovery refresh-asset-replication-config "accounts/abc-123/failover-groups/fg-1"
+{
+  "failover_group": {
+    "create_time": "[TIMESTAMP]",
+    "effective_primary_region": "us-east-1",
+    "etag": "[UUID][1]",
+    "initial_primary_region": "",
+    "name": "accounts/abc-123/failover-groups/fg-1",
+    "regions": [
+      "us-east-1",
+      "us-west-2"
+    ],
+    "state": "ACTIVE",
+    "update_time": "[TIMESTAMP]",
+    "workspace_sets": [
+      {
+        "name": "set-1",
+        "replicate_workspace_assets": true,
+        "workspace_ids": [
+          "1234",
+          "5678"
+        ]
+      }
+    ]
+  }
+}
+
+>>> [CLI] account disaster-recovery refresh-asset-replication-config \
+    "accounts/abc-123/failover-groups/fg-1" --json '{"validate_only": true}'
+{
+  "failover_group": {
+    "create_time": "[TIMESTAMP]",
+    "effective_primary_region": "us-east-1",
+    "etag": "[UUID][1]",
+    "initial_primary_region": "",
+    "name": "accounts/abc-123/failover-groups/fg-1",
+    "regions": [
+      "us-east-1",
+      "us-west-2"
+    ],
+    "state": "ACTIVE",
+    "update_time": "[TIMESTAMP]",
+    "workspace_sets": [
+      {
+        "name": "set-1",
+        "replicate_workspace_assets": true,
+        "workspace_ids": [
+          "1234",
+          "5678"
+        ]
+      }
+    ]
+  }
+}
+
+>>> musterr [CLI] account disaster-recovery refresh-asset-replication-config \
+    accounts/abc-123/failover-groups/missing
+Error: Failover group accounts/abc-123/failover-groups/missing does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/failover-groups/fg-1/refreshAssetReplicationConfig",
+  "body": {
+    "validate_only": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/failover-groups/fg-1/refreshAssetReplicationConfig",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/failover-groups/fg-1/refreshAssetReplicationConfig",
+  "body": {
+    "validate_only": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/failover-groups/missing/refreshAssetReplicationConfig",
+  "body": {}
+}

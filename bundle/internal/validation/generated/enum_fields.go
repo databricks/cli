@@ -213,8 +213,10 @@ var EnumFields = map[string][]string{
 
 	"resources.materialization_sets.*.materialized_features[*].cron_schedule_trigger.mode": {"DERIVED", "MANUAL"},
 	"resources.materialization_sets.*.materialized_features[*].pipeline_schedule_state":    {"ACTIVE", "PAUSED", "SNAPSHOT"},
+	"resources.materialization_sets.*.materialized_features[*].readiness.state":            {"FAILED", "PENDING", "READY"},
 	"resources.materialization_sets.*.materialized_features[*].streaming_mode.mode":        {"STREAMING_MODE_TYPE_MBM", "STREAMING_MODE_TYPE_RTM"},
 	"resources.materialization_sets.*.materialized_features[*].table_trigger.condition":    {"TABLE_TRIGGER_CONDITION_ALL_UPDATED", "TABLE_TRIGGER_CONDITION_ANY_UPDATED"},
+	"resources.materialization_sets.*.readiness.state":                                     {"FAILED", "PENDING", "READY"},
 
 	"resources.mcp_services.*.config.rate_limits[*].key":            {"RATE_LIMIT_KEY_SERVICE", "RATE_LIMIT_KEY_SERVICE_PRINCIPAL", "RATE_LIMIT_KEY_USER", "RATE_LIMIT_KEY_USER_DEFAULT", "RATE_LIMIT_KEY_USER_GROUP"},
 	"resources.mcp_services.*.config.rate_limits[*].renewal_period": {"RATE_LIMIT_RENEWAL_PERIOD_HOUR", "RATE_LIMIT_RENEWAL_PERIOD_MINUTE"},
@@ -367,6 +369,7 @@ var EnumFields = map[string][]string{
 	"resources.volumes.*.volume_type": {"EXTERNAL", "MANAGED"},
 
 	"resources.zero_ops_agents.*.automatic_maintenance.mode":                        {"BASIC_RETRY_ONLY", "NO_AUTOMATIC_MAINTENANCE"},
+	"resources.zero_ops_agents.*.notifications[*].event_type":                       {"ZERO_OPS_NEW_INSIGHT"},
 	"resources.zero_ops_agents.*.pause_status":                                      {"PAUSED", "UNPAUSED"},
 	"resources.zero_ops_agents.*.permissions[*].level":                              {"CAN_MANAGE", "CAN_MANAGE_INSIGHTS", "CAN_VIEW"},
 	"resources.zero_ops_agents.*.scope.include[*].all_accessible.resource_types[*]": {"JOB"},

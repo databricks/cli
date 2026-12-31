@@ -1,5 +1,5 @@
 
->>> [CLI] account service-principals-v2 list --attributes id,displayName --excluded-attributes roles --filter displayName sw "e" --sort-by displayName --sort-order descending --limit 2
+>>> [CLI] account service-principals-v2 list --attributes id,displayName --excluded-attributes roles --filter 'displayName sw "e"' --sort-by displayName --sort-order descending --limit 2
 [
   {
     "active": true,

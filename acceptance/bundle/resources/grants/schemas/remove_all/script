@@ -21,8 +21,6 @@ trace $CLI grants get schema main.schema_remove_all_$UNIQUE_NAME | gron.py --noi
 
 # The revoking deploy drops the emptied grants node from state, so from here on both
 # engines plan the schema alone.
-{
-    trace $CLI bundle plan
-    trace $CLI bundle deploy
-    trace $CLI bundle plan
-} &> out.plan.txt
+trace $CLI bundle plan &> out.plan.txt
+trace $CLI bundle deploy >> out.plan.txt 2>&1
+trace $CLI bundle plan >> out.plan.txt 2>&1

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json -t development
+>>> [CLI] bundle validate -o json -t development | jq '.resources.jobs'
 {
   "foo": {
     "deployment": {
@@ -35,7 +35,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -o json -t staging
+>>> [CLI] bundle validate -o json -t staging | jq '.resources.jobs'
 {
   "foo": {
     "deployment": {

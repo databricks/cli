@@ -1,6 +1,15 @@
 bundle:
   name: test-bundle
 
+targets:
+  dev:
+    default: true
+    mode: development
+
+sync:
+  exclude:
+    - LOG.*
+
 resources:
   zero_ops_agents:
     monitor:

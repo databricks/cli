@@ -6,8 +6,9 @@ package statement_execution_v2
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"statementexecution/v2.ExecuteStatementRequest": {Fields: map[string]*sdkgo.Field{
@@ -22,7 +23,6 @@ var climodMapping = sdkgo.Mapping{
 			"schema":          {Go: "Schema", Pointer: true, Type: "string"},
 			"statement":       {Go: "Statement", Pointer: true, Type: "string"},
 			"wait_timeout":    {Go: "WaitTimeout", Pointer: true, Type: "string"},
-			"warehouse_id":    {Go: "WarehouseId", Pointer: true, Type: "string"},
 		}},
 		"statementexecution/v2.QueryTag": {Fields: map[string]*sdkgo.Field{
 			"key":   {Go: "Key", Pointer: true, Type: "string"},

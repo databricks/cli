@@ -12,7 +12,7 @@ Workspace:
 
 Found 1 warning
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.bundle | {cluster_id, compute_id}'
 Warning: compute_id is deprecated, please use cluster_id instead
   at bundle.compute_id
   in databricks.yml:4:15

@@ -1,0 +1,28 @@
+
+>>> [CLI] model-registry get-model-version-download-uri forecast 1
+{
+  "artifact_uri": "dbfs:/runs/first"
+}
+
+>>> musterr [CLI] model-registry get-model-version-download-uri forecast 2
+Error: Model version not found: forecast version 2
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/model-versions/get-download-uri",
+  "q": {
+    "name": "forecast",
+    "version": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/model-versions/get-download-uri",
+  "q": {
+    "name": "forecast",
+    "version": "2"
+  }
+}

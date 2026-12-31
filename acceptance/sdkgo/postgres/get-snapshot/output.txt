@@ -1,0 +1,31 @@
+
+>>> [CLI] postgres get-snapshot projects/proj-1/snapshots/backup
+{
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-1/snapshots/backup",
+  "snapshot_id": "backup",
+  "spec": {
+    "no_expiry": true,
+    "source_branch": "projects/proj-1/branches/production"
+  },
+  "status": {
+    "no_expiry": true,
+    "source_branch": "projects/proj-1/branches/production"
+  },
+  "uid": "[UUID][0]"
+}
+
+>>> musterr [CLI] postgres get-snapshot projects/proj-1/snapshots/missing
+Error: snapshot id not found [TraceId: [UUID][1]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/snapshots/backup"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/snapshots/missing"
+}

@@ -1,0 +1,76 @@
+
+>>> [CLI] model-registry create-model-version forecast dbfs:/runs/first \
+    --description "Initial version" --run-id run1 --run-link https://runs.example.test/1
+{
+  "model_version": {
+    "current_stage": "None",
+    "description": "Initial version",
+    "name": "forecast",
+    "run_id": "run1",
+    "run_link": "https://runs.example.test/1",
+    "source": "dbfs:/runs/first",
+    "status": "READY",
+    "version": "1"
+  }
+}
+
+>>> [CLI] model-registry create-model-version --json '{
+    "name": "forecast",
+    "source": "dbfs:/runs/second",
+    "tags": [{"key": "dataset", "value": "sales"}]
+}'
+{
+  "model_version": {
+    "current_stage": "None",
+    "name": "forecast",
+    "source": "dbfs:/runs/second",
+    "status": "READY",
+    "tags": [
+      {
+        "key": "dataset",
+        "value": "sales"
+      }
+    ],
+    "version": "2"
+  }
+}
+
+>>> musterr [CLI] model-registry create-model-version missing dbfs:/runs/first
+Error: Model not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/model-versions/create",
+  "body": {
+    "description": "Initial version",
+    "name": "forecast",
+    "run_id": "run1",
+    "run_link": "https://runs.example.test/1",
+    "source": "dbfs:/runs/first"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/model-versions/create",
+  "body": {
+    "name": "forecast",
+    "source": "dbfs:/runs/second",
+    "tags": [
+      {
+        "key": "dataset",
+        "value": "sales"
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/model-versions/create",
+  "body": {
+    "name": "missing",
+    "source": "dbfs:/runs/first"
+  }
+}

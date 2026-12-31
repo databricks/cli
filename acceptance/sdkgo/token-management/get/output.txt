@@ -1,0 +1,30 @@
+
+>>> [CLI] token-management get "[UUID]"
+{
+  "token_info": {
+    "autoscope_state": "AUTOSCOPE_STATE_DISABLED",
+    "comment": "test token",
+    "created_by_id": [USERID],
+    "created_by_username": "[USERNAME]",
+    "creation_time": [UNIX_TIME_MILLIS][0],
+    "expiry_time": [UNIX_TIME_MILLIS][1],
+    "owner_id": [OWNER_ID],
+    "token_id": "[UUID]",
+    "workspace_id": [WORKSPACE_ID]
+  }
+}
+
+>>> musterr [CLI] token-management get "[MISSING_ID]"
+Error: Token not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //token-management/
+{
+  "method": "GET",
+  "path": "/api/2.0/token-management/tokens/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/token-management/tokens/[MISSING_ID]"
+}

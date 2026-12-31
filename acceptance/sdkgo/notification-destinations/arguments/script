@@ -1,0 +1,13 @@
+# None of these commands offers a picker for a missing ID.
+title "Missing ID"
+trace musterr $CLI notification-destinations get
+trace musterr $CLI notification-destinations update --display-name Alerts
+trace musterr $CLI notification-destinations delete
+
+title "Commands without a request body reject --json"
+body='{"unknown":null}'
+trace musterr $CLI notification-destinations get "$MISSING_ID" --json "$body"
+trace musterr $CLI notification-destinations delete "$MISSING_ID" --json "$body"
+trace musterr $CLI notification-destinations list --json "$body"
+
+trace test ! -e "$OUT_REQUESTS"

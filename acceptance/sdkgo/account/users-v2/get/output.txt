@@ -24,7 +24,7 @@
   "userName": "alice@example.test"
 }
 
->>> [CLI] account users-v2 get 1234 --attributes userName,displayName --excluded-attributes roles --filter userName eq "alice@example.test" --sort-by userName --sort-order ascending --start-index 1 --count 10
+>>> [CLI] account users-v2 get 1234 --attributes userName,displayName --excluded-attributes roles --filter 'userName eq "alice@example.test"' --sort-by userName --sort-order ascending --start-index 1 --count 10
 {
   "account_id": "abc-123",
   "active": true,

@@ -1,0 +1,22 @@
+
+>>> [CLI] database get-database-table main.public.orders
+{
+  "database_instance_name": "orders",
+  "logical_database_name": "sales",
+  "name": "main.public.orders"
+}
+
+>>> musterr [CLI] database get-database-table main.public.missing
+Error: Resource database.DatabaseTable not found: main.public.missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/tables/main.public.orders"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/tables/main.public.missing"
+}

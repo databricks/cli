@@ -1,0 +1,14 @@
+setup_provider_share
+$CLI shares create inventory > LOG.inventory
+$CLI shares update-permissions inventory \
+  --json '{"changes":[{"principal":"buyer","add":["SELECT"]}]}' > LOG.inventory.grant
+rm -f "$OUT_REQUESTS"
+
+trace $CLI providers list-shares supplier --max-results 1 -o json
+$CLI shares update-permissions sales \
+  --json '{"changes":[{"principal":"buyer","remove":["SELECT"]}]}' > LOG.revoke
+trace $CLI providers list-shares supplier
+trace musterr $CLI providers list-shares missing
+
+title "Recorded requests"
+trace print_requests.py --get //providers

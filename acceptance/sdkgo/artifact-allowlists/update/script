@@ -1,8 +1,7 @@
 trace $CLI artifact-allowlists update LIBRARY_JAR --json '{"artifact_matchers": [{"artifact": "/Volumes/main/default/libs", "match_type": "PREFIX_MATCH"}]}'
 
-# KD-21: --json that sets the field that the path holds.
 title "update with another artifact type in --json"
-trace $CLI artifact-allowlists update LIBRARY_JAR --json '{"artifact_type": "INIT_SCRIPT", "artifact_matchers": [{"artifact": "/Volumes/main/default/libs", "match_type": "PREFIX_MATCH"}]}' &> out.update.$DATABRICKS_CLI_GO_SDK.txt
+trace $CLI artifact-allowlists update LIBRARY_JAR --json '{"artifact_type": "INIT_SCRIPT", "artifact_matchers": [{"artifact": "/Volumes/main/default/libs", "match_type": "PREFIX_MATCH"}]}'
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/artifact-allowlists

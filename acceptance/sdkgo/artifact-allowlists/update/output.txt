@@ -1,5 +1,5 @@
 
->>> [CLI] artifact-allowlists update LIBRARY_JAR --json {"artifact_matchers": [{"artifact": "/Volumes/main/default/libs", "match_type": "PREFIX_MATCH"}]}
+>>> [CLI] artifact-allowlists update LIBRARY_JAR --json '{"artifact_matchers": [{"artifact": "/Volumes/main/default/libs", "match_type": "PREFIX_MATCH"}]}'
 {
   "artifact_matchers": [
     {
@@ -12,6 +12,21 @@
 }
 
 === update with another artifact type in --json
+
+>>> [CLI] artifact-allowlists update LIBRARY_JAR --json '{"artifact_type": "INIT_SCRIPT", "artifact_matchers": [{"artifact": "/Volumes/main/default/libs", "match_type": "PREFIX_MATCH"}]}'
+Warning: unknown field: artifact_type
+  in (inline):1:3
+
+{
+  "artifact_matchers": [
+    {
+      "artifact": "/Volumes/main/default/libs",
+      "match_type": "PREFIX_MATCH"
+    }
+  ],
+  "created_by": "someone@example.com",
+  "metastore_id": "[UUID]"
+}
 
 === Recorded requests
 

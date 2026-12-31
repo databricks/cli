@@ -6,8 +6,9 @@ package service_principals_v2
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"scim/v1.ComplexValue": {Fields: map[string]*sdkgo.Field{
@@ -35,7 +36,6 @@ var climodMapping = sdkgo.Mapping{
 		}},
 		"scim/v1.PatchServicePrincipalRequest": {Fields: map[string]*sdkgo.Field{
 			"Operations": {Go: "Operations", Type: "array", Items: "object", Ref: "scim/v1.Patch"},
-			"id":         {Go: "Id", Pointer: true, Type: "string"},
 			"schemas":    {Go: "Schemas", Type: "array", Items: "string", Enum: "scim/v1.PatchSchema"},
 		}},
 		"scim/v1.UpdateServicePrincipalRequest": {Fields: map[string]*sdkgo.Field{
@@ -45,7 +45,6 @@ var climodMapping = sdkgo.Mapping{
 			"entitlements":  {Go: "Entitlements", Type: "array", Items: "object", Ref: "scim/v1.ComplexValue"},
 			"externalId":    {Go: "ExternalId", Pointer: true, Type: "string"},
 			"groups":        {Go: "Groups", Type: "array", Items: "object", Ref: "scim/v1.ComplexValue"},
-			"id":            {Go: "Id", Pointer: true, Type: "string"},
 			"roles":         {Go: "Roles", Type: "array", Items: "object", Ref: "scim/v1.ComplexValue"},
 			"schemas":       {Go: "Schemas", Type: "array", Items: "string", Enum: "scim/v1.ServicePrincipalSchema"},
 		}},

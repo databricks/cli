@@ -1,0 +1,17 @@
+
+>>> [CLI] vector-search-indexes sync-index main.default.synced
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/indexes
+{
+  "method": "POST",
+  "path": "/api/2.0/vector-search/indexes/main.default.synced/sync",
+  "body": {}
+}
+
+=== The sync finished
+{
+  "detailed_state": "ONLINE_NO_PENDING_UPDATE",
+  "ready": true
+}

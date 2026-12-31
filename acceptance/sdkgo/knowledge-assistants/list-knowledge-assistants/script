@@ -1,0 +1,9 @@
+setup_assistant
+$CLI knowledge-assistants create-knowledge-assistant IT 'Troubleshoot laptops.' > LOG.it
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge-assistants list-knowledge-assistants --page-size 1
+trace $CLI knowledge-assistants list-knowledge-assistants --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge-assistants

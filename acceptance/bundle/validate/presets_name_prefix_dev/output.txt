@@ -10,7 +10,7 @@ presets: # PRESETS
   name_prefix: prefix # PRESETS
 
 
->>> musterr [CLI] bundle validate -o json
+>>> musterr [CLI] bundle validate -o json > out.with_static_prefix.json
 Error: prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'
   in databricks.yml:25:16
 
@@ -22,7 +22,7 @@ presets: # PRESETS
   name_prefix: "" # PRESETS
 
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json > out.with_empty_prefix.json
 
 === Set name_prefix= - out.with_nil_prefix.json
 
@@ -31,7 +31,7 @@ presets: # PRESETS
   name_prefix:  # PRESETS
 
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json > out.with_nil_prefix.json
 Warning: expected a string value, found null
   at presets.name_prefix
   in databricks.yml:25:15

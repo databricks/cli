@@ -25,7 +25,9 @@ import (
 // that resets only some of them is caught. On Linux the helper is also started
 // with them blocked, since a blocked signal survives exec too; its Go runtime
 // unblocks all but SIGPIPE at startup, so SIGPIPE is the case that checks the
-// mask.
+// mask. The SIGPIPE disposition is checked only where cat leaves SIGPIPE alone,
+// as GNU cat and the macOS cat do: a Rust-built cat sets SIGPIPE itself at
+// startup, whatever it inherited (see startCat).
 var inheritedIgnored = []os.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGPIPE}
 
 // signalHelperEnv selects the scenario that TestSignalHelper runs in the child
@@ -124,11 +126,20 @@ func sigintChildDies(t *testing.T) {
 	}
 }
 
+// startCat starts a cat and returns once it echoes a line back. A cat can still
+// be setting up its signals right after exec: a Rust-built cat starts with
+// SIGPIPE ignored and resets it in main, so a SIGPIPE sent in that window is
+// dropped. The terminal echoes the line itself; the second copy is cat's own
+// output, so cat is in its read loop by then.
 func startCat(t *testing.T) *ptyterm.Session {
 	t.Helper()
 	s, err := ptyterm.Start(t.Context(), []string{"/bin/cat"}, ptyterm.Options{})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
+	const line = "ready"
+	_, err = s.Write([]byte(line + "\n"))
+	require.NoError(t, err)
+	waitForText(t, s, line+"\n"+line)
 	return s
 }
 

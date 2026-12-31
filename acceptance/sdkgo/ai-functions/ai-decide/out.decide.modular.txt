@@ -1,5 +1,5 @@
 
->>> [CLI] ai-functions ai-decide --json {"state": [{"type": "text", "text": "The mug arrived damaged."}], "questions": {"refund": {"type": "noul", "instructions": "Should we issue a refund?"}}}
+>>> "[CLI] ai-functions ai-decide --json {"state": [{"type": "text", "text": "The mug arrived damaged."}], "questions": {"refund": {"type": "noul", "instructions": "Should we issue a refund?"}}}" 9>&2
 {
   "metadata": {
     "version": "1.0"
