@@ -1,0 +1,15 @@
+SECRETS=('!escaped-')
+title "a secret derived from the id of an unchanged job through an unchanged app: deploy --plan is refused before any upload or create"
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+update_file.py databricks.yml '#ADD_SECRET#' ''
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-job.json
+trace jq '[.plan["resources.jobs.id_job"].action, .plan["resources.apps.id_app"].action, .plan["resources.secrets.sec_job"].action]' .databricks/plan-app-job.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-app-job.json | contains.py "${SECRETS[@]}"
+print_requests.py ^//telemetry-ext --dms --summary
+
+title "a plain deploy sends the job id"
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS 'select(.body.name == "sec_job") | .body' | sort > .databricks/jobid-plain.json
+jq -e --arg id "$(read_id.py id_job)" '.value == $id' .databricks/jobid-plain.json > .databricks/LOG.plain-id
+jq -c '{name, value}' .databricks/jobid-plain.json

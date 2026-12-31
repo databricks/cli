@@ -39,7 +39,7 @@ Validation OK!
 >>> musterr [CLI] bundle deploy -t set_map
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/set_map
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/set_map/files...
-Error: cannot plan resources.jobs.my_job: cannot update description with value of "${resources.jobs.other.tags}": cannot set description to map[string]string (map[string]string{"team":"data"}): unsupported type for string conversion: map[string]string
+Error: cannot plan resources.jobs.my_job: cannot update description with value of "${resources.jobs.other.tags}": cannot set description to map[string]string: unsupported type for string conversion: map[string]string
 
 Error: planning failed
 

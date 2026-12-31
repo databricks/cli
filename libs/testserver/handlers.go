@@ -1444,7 +1444,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.FeaturesUpdate(req, req.Vars["full_name"])
 	})
 	server.Handle("DELETE", "/api/2.0/feature-engineering/features/{full_name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.Features, req.Vars["full_name"])
+		return req.Workspace.FeaturesDelete(req.Vars["full_name"])
 	})
 
 	// Feature Engineering materialization sets:
@@ -1495,7 +1495,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
+		return deleteUCService(req, req.Workspace.ModelProviderServices, "model_provider_service")
 	})
 
 	const skills = "/api/2.1/unity-catalog/skills"

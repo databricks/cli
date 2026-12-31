@@ -1,8 +1,8 @@
 trace cat space.geniespace.json
 
 title "deploy initial genie space"
-trace $CLI bundle deploy
-genie_space_id=$($CLI bundle summary --output json | jq -r '.resources.genie_spaces.test_genie_space.id')
+trace $CLI bundle deploy --var=warehouse=my-warehouse-1234
+genie_space_id=$($CLI bundle summary --output json --var=warehouse=my-warehouse-1234 | jq -r '.resources.genie_spaces.test_genie_space.id')
 
 title "update the genie space"
 trace $CLI genie update-space $genie_space_id --serialized-space '{"a":"b"}'
@@ -11,8 +11,19 @@ trace $CLI genie update-space $genie_space_id --serialized-space '{"a":"b"}'
 rm -f "$OUT_REQUESTS"
 trace fault.py "GET /api/2.0/bundle/deployments/*" 403 0 1 PERMISSION_DENIED
 
+# Generate does not fingerprint on_file_change triggers, which only deploy and plan use: no
+# warning that the pattern matches no synced file, and no read of the files it watches.
+cat >> databricks.yml <<EOF
+  job_runs:
+    my_run:
+      job_id: 1
+      lifecycle:
+        triggers:
+          - on_file_change: "src/*.sql"
+EOF
+
 title "update the genie space file using bundle generate"
-trace $CLI bundle generate genie-space --resource test_genie_space --force
+trace $CLI bundle generate genie-space --resource test_genie_space --force --var=warehouse=my-warehouse-1234
 
 trace cat space.geniespace.json
 

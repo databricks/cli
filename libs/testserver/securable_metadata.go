@@ -100,5 +100,7 @@ func deleteUCService[T any](req Request, services map[string]T, kind string) Res
 	}
 	delete(services, name)
 	s.changeMetadata(kind, name, "", false)
+	// UC drops a securable's grants with it, so a recreated service starts without them.
+	delete(s.Grants, grantsKey(kind, name))
 	return Response{}
 }

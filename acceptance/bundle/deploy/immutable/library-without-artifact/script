@@ -1,0 +1,15 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+replace_ids.py
+
+title "The job depends on a wheel in the snapshot's artifacts folder"
+trace $CLI jobs get "$(read_id.py my_job)" | jq '.settings.environments[0].spec.dependencies'
+
+title "The uploaded snapshot has no artifacts folder"
+trace ziplist.py .databricks/bundle/default/snapshots/*.zip

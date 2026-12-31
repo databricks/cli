@@ -93,3 +93,25 @@ func (s *FakeWorkspace) FeaturesList(req Request) Response {
 		NextPageToken: token,
 	}}
 }
+
+// FeaturesDelete fakes DELETE /api/2.0/feature-engineering/features/{full_name}. The cloud refuses
+// to delete a feature that is still materialized (AWS, 2026-12).
+func (s *FakeWorkspace) FeaturesDelete(fullName string) Response {
+	defer s.LockUnlock()()
+
+	if _, ok := s.Features[fullName]; !ok {
+		return Response{StatusCode: http.StatusNotFound}
+	}
+	n := 0
+	for _, member := range s.materializedFeatures() {
+		if strings.EqualFold(member.FeatureName, fullName) {
+			n++
+		}
+	}
+	if n > 0 {
+		return apiError(http.StatusBadRequest, "BAD_REQUEST", fmt.Sprintf(
+			"Cannot delete feature '%s' because it has %d materialized feature(s). Delete all materialized features first before deleting the feature.", fullName, n))
+	}
+	delete(s.Features, fullName)
+	return Response{}
+}

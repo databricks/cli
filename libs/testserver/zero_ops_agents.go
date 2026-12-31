@@ -140,6 +140,7 @@ func (s *FakeWorkspace) ZeroOpsAgentDelete(req Request) Response {
 	}
 	delete(s.ZeroOpsAgents, agentID)
 	delete(s.Permissions, "/zero-ops-agents/"+agentID)
+	delete(s.ZeroOpsNotifications, agentID)
 	return Response{}
 }
 
