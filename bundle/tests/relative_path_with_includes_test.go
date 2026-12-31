@@ -21,19 +21,20 @@ func TestRelativePathsWithIncludes(t *testing.T) {
 	assert.Equal(t, b.SyncRootPath+"/artifact_a", b.Config.Artifacts["test_a"].Path)
 	assert.Equal(t, b.SyncRootPath+"/subfolder/artifact_b", b.Config.Artifacts["test_b"].Path)
 
+	// The fixtures write these patterns with a leading "./", which keeps them anchored.
 	assert.ElementsMatch(
 		t,
 		[]string{
-			path.Join("folder_a", "*.*"),
-			path.Join("subfolder", "folder_c", "*.*"),
+			path.Join("/folder_a", "*.*"),
+			path.Join("/subfolder", "folder_c", "*.*"),
 		},
 		b.Config.Sync.Include,
 	)
 	assert.ElementsMatch(
 		t,
 		[]string{
-			path.Join("folder_b", "*.*"),
-			path.Join("subfolder", "folder_d", "*.*"),
+			path.Join("/folder_b", "*.*"),
+			path.Join("/subfolder", "folder_d", "*.*"),
 		},
 		b.Config.Sync.Exclude,
 	)
