@@ -1,5 +1,5 @@
 
-=== a reference to the value of an unchanged secret: the saved plan sends the value a plain deploy sends
+=== a reference to the value of an unchanged secret: deploy --plan is refused before any upload or create
 
 >>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy | contains.py '!escaped-' '!u-value'
 Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
@@ -29,20 +29,19 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 ]
 
->>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy --plan .databricks/plan-sec-value.json | contains.py '!escaped-' '!u-value'
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
-Created secrets.d
-Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+>>> musterr env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy --plan .databricks/plan-sec-value.json | contains.py '!escaped-' '!u-value'
+Error: resource resources.secrets.d: sensitive field value references ${resources.secrets.u.value}, which deploy --plan cannot resolve; run 'bundle deploy' without --plan
+
+
+=== a plain deploy sends the value of the unchanged secret
 
 >>> env BUNDLE_VAR_u_value=u-value [CLI] bundle destroy --auto-approve | contains.py '!escaped-' '!u-value'
 The following resources will be deleted:
-  delete resources.secrets.d
   delete resources.secrets.u
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 
-Destroy: 2 deleted
+Destroy: 1 deleted
 
 >>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy | contains.py '!escaped-' '!u-value'
 Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default

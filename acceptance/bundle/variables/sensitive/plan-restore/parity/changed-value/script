@@ -9,14 +9,13 @@ trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan.json
 trace jq -S '.plan | map_values(.new_state)' .databricks/plan.json
 
-title "deploy from the saved plan"
+title "a sensitive field that references a resource: deploy --plan is refused before any upload or create"
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-trace $CLI bundle deploy --plan .databricks/plan.json | contains.py "${SECRETS[@]}"
-print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/saved.json
+trace musterr $CLI bundle deploy --plan .databricks/plan.json | contains.py "${SECRETS[@]}"
+print_requests.py ^//telemetry-ext --dms --summary
 
-title "create requests of the plain deploy and the saved plan match"
+title "the values a plain deploy sends"
 jq -c '{name, value}' .databricks/plain.json
-diff .databricks/plain.json .databricks/saved.json
 
 title "a reference that becomes a literal after planning: the literal is sent"
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"

@@ -1,8 +1,14 @@
 SECRETS=('!escaped-')
-title "a reference to an input-only field of an app the plan creates: the saved plan sends the planned value"
+title "a secret derived from a resource the plan creates: deploy --plan is refused before any upload or create"
 mkdir -p .databricks
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-create.json
 trace jq '[.plan["resources.apps.created_app"].action, .plan["resources.secrets.sec_created"].action]' .databricks/plan-app-create.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-app-create.json | contains.py "${SECRETS[@]}"
+print_requests.py ^//telemetry-ext --dms --summary
+
+title "a plain deploy sends the value"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
 print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
-trace $CLI bundle deploy --plan .databricks/plan-app-create.json | contains.py "${SECRETS[@]}"
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort

@@ -1,5 +1,5 @@
 
-=== a secret that refers to the name of an unchanged job whose name holds a build output
+=== a secret that refers to the name of an unchanged job: deploy --plan is refused before any upload or create
 
 >>> [CLI] bundle deploy
 Building test_artifact...
@@ -21,22 +21,20 @@ Building test_artifact...
   "resources.secrets.sec_name": "create"
 }
 
->>> [CLI] bundle deploy --plan .databricks/plan-name.json
-Uploading databricks.yml...
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables-artifacts/default/files...
-Created secrets.sec_name
-Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+>>> musterr [CLI] bundle deploy --plan .databricks/plan-name.json
+Error: resource resources.secrets.sec_name: sensitive field value references ${resources.jobs.test-job-x.name}, which deploy --plan cannot resolve; run 'bundle deploy' without --plan
+
+
+=== a plain deploy sends the name
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.test-job
   delete resources.jobs.test-job-x
-  delete resources.secrets.sec_name
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables-artifacts/default
 
-Destroy: 3 deleted
+Destroy: 2 deleted
 
 >>> [CLI] bundle deploy
 Building test_artifact...

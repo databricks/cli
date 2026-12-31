@@ -13,5 +13,5 @@
 ]
 
 >>> musterr env BUNDLE_VAR_c_value=c-value [CLI] bundle deploy --plan .databricks/plan-depd.json | contains.py '!escaped-' '!c-value'
-Error: resource resources.secrets.d: sensitive field value now references resources.secrets.c, which the saved plan does not depend on; run 'bundle plan' again
+Error: resource resources.secrets.d: sensitive field value references ${resources.secrets.c.effective_value}, which deploy --plan cannot resolve; run 'bundle deploy' without --plan
 

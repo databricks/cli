@@ -1,25 +1,14 @@
-title "an unchanged schema: a reference to its name sends the name a plain deploy sends"
+title "a reference to the name of an unchanged schema: deploy --plan is refused before any upload or create"
 trace $CLI bundle deploy --select schemas.s | contains.py '!escaped-'
 $CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-schema.json
-print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
-trace $CLI bundle deploy --plan .databricks/plan-schema.json | contains.py '!escaped-'
-print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/schema-plan.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-schema.json | contains.py '!escaped-'
+print_requests.py ^//telemetry-ext --dms --summary
+
+title "a plain deploy sends the name"
 trace $CLI bundle destroy --auto-approve | contains.py '!escaped-'
 trace $CLI bundle deploy --select schemas.s | contains.py '!escaped-'
 print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
 trace $CLI bundle deploy | contains.py '!escaped-'
-print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/schema-plain.json
-diff .databricks/schema-plain.json .databricks/schema-plan.json
-jq -c '{name, value}' .databricks/schema-plan.json
-
-title "a state-only schema update: a saved plan resolves the secret from its new comment"
-update_file.py databricks.yml '${resources.schemas.s.name}' '${resources.schemas.s.comment}'
-update_file.py databricks.yml 'original-comment' 'new-comment'
-$CLI schemas update main.myschema --comment new-comment > .databricks/LOG.schema-update
-$CLI bundle plan -o json > .databricks/plan-state-only.json
-jq -e '.plan["resources.schemas.s"] | .action == "update" and .state_only == true and .changes.comment.state_only == true' .databricks/plan-state-only.json > .databricks/LOG.state-only
-jq -c '.plan["resources.secrets.sec"]' .databricks/plan-state-only.json | contains.py '!new-comment' > .databricks/LOG.secret-plan
-print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
-trace $CLI bundle deploy --plan .databricks/plan-state-only.json | contains.py '!new-comment'
-trace print_requests.py //unity-catalog/secrets --method PATCH --oneline | jq -c '.body | {value}'
-trace read_state.py secrets sec value effective_value
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS 'select(.body.name == "sec") | .body' | sort > .databricks/schema-plain.json
+jq -c '{name, value}' .databricks/schema-plain.json

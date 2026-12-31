@@ -2,18 +2,12 @@ bundle:
   name: sensitive-variables
 
 resources:
-  #ADD_SECRET#secrets: # REMOVE_SECRET
-  #ADD_SECRET#  sec_job: # REMOVE_SECRET
-  #ADD_SECRET#    name: sec_job # REMOVE_SECRET
-  #ADD_SECRET#    catalog_name: main # REMOVE_SECRET
-  #ADD_SECRET#    schema_name: default # REMOVE_SECRET
-  #ADD_SECRET#    value: ${resources.apps.id_app.config.env[0].value} # REMOVE_SECRET
-  #ADD_SECRET_AGAIN#secrets:
-  #ADD_SECRET_AGAIN#  sec_job:
-  #ADD_SECRET_AGAIN#    name: sec_job
-  #ADD_SECRET_AGAIN#    catalog_name: main
-  #ADD_SECRET_AGAIN#    schema_name: default
-  #ADD_SECRET_AGAIN#    value: ${resources.apps.id_app.config.env[0].value}
+  #ADD_SECRET#secrets:
+  #ADD_SECRET#  sec_job:
+  #ADD_SECRET#    name: sec_job
+  #ADD_SECRET#    catalog_name: main
+  #ADD_SECRET#    schema_name: default
+  #ADD_SECRET#    value: ${resources.apps.id_app.config.env[0].value}
   jobs:
     id_job:
       name: id-job

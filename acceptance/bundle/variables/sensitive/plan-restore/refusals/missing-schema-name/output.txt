@@ -1,5 +1,5 @@
 
-=== a schema that an unchanged secret references is removed after planning: refused before any upload or create
+=== a schema that an unchanged secret references is removed after planning: a new plan is refused, the saved plan leaves the secret alone
 
 >>> [CLI] bundle deploy | contains.py '!escaped-'
 Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
@@ -15,6 +15,7 @@ Error: cannot plan resources.secrets.sec_e: ${resources.schemas.s.name} refers t
   in databricks.yml:10:14
 
 
->>> musterr [CLI] bundle deploy --plan .databricks/plan-ref-schema.json
-Error: resource resources.secrets.sec_e: cannot resolve "${resources.schemas.s.name}": resources.schemas.s is not in the config; run 'bundle plan' again
-
+>>> [CLI] bundle deploy --plan .databricks/plan-ref-schema.json | contains.py '!escaped-'
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged

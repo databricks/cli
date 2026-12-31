@@ -1,4 +1,4 @@
-title "a dependent of a secret whose restore fails: only the failure of the secret is reported"
+title "a secret with no value and a secret that references it: both problems are reported before any upload or create"
 mkdir -p .databricks
 trace env BUNDLE_VAR_a=val-a $CLI bundle plan -o json | contains.py '!escaped-' '!val-a' > .databricks/plan-restore-fail.json
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
