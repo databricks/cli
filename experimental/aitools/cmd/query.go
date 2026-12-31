@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/experimental/aitools/lib/middlewares"
@@ -382,22 +383,110 @@ func presentQueryError(err error) error {
 	}
 }
 
-// cleanSQL removes surrounding quotes, empty lines, and SQL comments.
+// cleanSQL removes surrounding quotes, empty lines, and full-line "--"
+// comments, and trims each line. Text inside a quoted literal, a quoted
+// identifier or a $$ body is kept as written, even where it spans lines that
+// look empty, indented or commented (https://github.com/databricks/cli/issues/9318).
+// CRLF line endings become LF, inside literals too.
 func cleanSQL(s string) string {
 	s = strings.TrimSpace(s)
-	if (strings.HasPrefix(s, `"`) && strings.HasSuffix(s, `"`)) ||
-		(strings.HasPrefix(s, `'`) && strings.HasSuffix(s, `'`)) {
+	if len(s) >= 2 && ((strings.HasPrefix(s, `"`) && strings.HasSuffix(s, `"`)) ||
+		(strings.HasPrefix(s, `'`) && strings.HasSuffix(s, `'`))) {
 		s = s[1 : len(s)-1]
 	}
 
+	var scanner sqlQuoteScanner
 	var lines []string
 	for line := range strings.SplitSeq(s, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "--") {
+		// A CRLF line ending is not part of a literal that spans it.
+		line = strings.TrimSuffix(line, "\r")
+		startsQuoted := scanner.quote != 0
+		startsInComment := scanner.commentDepth > 0
+		scanner.scanLine(line)
+		endsQuoted := scanner.quote != 0
+		if !startsQuoted {
+			line = strings.TrimLeftFunc(line, unicode.IsSpace)
+		}
+		if !endsQuoted {
+			line = strings.TrimRightFunc(line, unicode.IsSpace)
+		}
+		// Inside a block comment, a "--" line can hold the closing */.
+		if !startsQuoted && (line == "" || (!startsInComment && strings.HasPrefix(line, "--"))) {
 			continue
 		}
 		lines = append(lines, line)
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+// sqlQuoteScanner tracks, line by line, whether Databricks SQL text is inside a
+// quoted string, a quoted identifier, a $$ body or a block comment, so cleanSQL
+// knows which lines it may trim or drop. Comments are tracked only so that
+// quotes in them don't count. Double-quoted text is scanned as a string with
+// backslash escapes, also where ANSI mode makes it an identifier.
+type sqlQuoteScanner struct {
+	// quote is the open quote character (', ", ` or $ for $$), or 0 outside quotes.
+	quote byte
+	// raw is set inside a raw string literal (r'...'), where a backslash
+	// doesn't escape the quote.
+	raw bool
+	// commentDepth counts open /* */ comments; Databricks SQL nests them.
+	commentDepth int
+}
+
+func (sc *sqlQuoteScanner) scanLine(line string) {
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		var next byte
+		if i+1 < len(line) {
+			next = line[i+1]
+		}
+		switch {
+		case sc.quote == '$':
+			if c == '$' && next == '$' {
+				sc.quote = 0
+				i++
+			}
+		case sc.quote != 0:
+			if c == '\\' && sc.quote != '`' && !sc.raw {
+				i++
+			} else if c == sc.quote {
+				sc.quote = 0
+			}
+		case sc.commentDepth > 0:
+			if c == '*' && next == '/' {
+				sc.commentDepth--
+				i++
+			} else if c == '/' && next == '*' {
+				sc.commentDepth++
+				i++
+			}
+		case c == '-' && next == '-':
+			return
+		case c == '/' && next == '*':
+			sc.commentDepth++
+			i++
+		case c == '$' && next == '$':
+			sc.quote = '$'
+			i++
+		case c == '\'' || c == '"' || c == '`':
+			sc.quote = c
+			sc.raw = c != '`' && isRawStringPrefix(line[:i])
+		}
+	}
+}
+
+// isRawStringPrefix reports whether the text before a quote ends with the r or
+// R of a raw string literal, and not with a word such as OR.
+func isRawStringPrefix(before string) bool {
+	n := len(before)
+	if n == 0 || (before[n-1] != 'r' && before[n-1] != 'R') {
+		return false
+	}
+	if n == 1 {
+		return true
+	}
+	p := before[n-2]
+	return p != '_' && !unicode.IsLetter(rune(p)) && !unicode.IsDigit(rune(p))
 }

@@ -40,6 +40,21 @@ func TestCleanSQL(t *testing.T) {
 		{"multiline", "SELECT\n  1\nFROM\n  dual", "SELECT\n1\nFROM\ndual"},
 		{"empty", "", ""},
 		{"only comments", "-- comment\n-- another", ""},
+		{"multiline literal kept", "SELECT 'first\n-- second\n\n    third ' AS v", "SELECT 'first\n-- second\n\n    third ' AS v"},
+		{"double quoted literal kept", "SELECT \"a\n  -- b\" AS v\n  -- c", "SELECT \"a\n  -- b\" AS v"},
+		{"escaped quote", "SELECT 'it\\'s\n  -- x' AS v", "SELECT 'it\\'s\n  -- x' AS v"},
+		{"doubled quote", "SELECT 'a''\n  -- b' AS v", "SELECT 'a''\n  -- b' AS v"},
+		{"escaped backslash ends literal", "SELECT 'a\\\\'\n  -- c\nFROM t", "SELECT 'a\\\\'\nFROM t"},
+		{"raw string", "SELECT r'C:\\'\n  -- c\nFROM t", "SELECT r'C:\\'\nFROM t"},
+		{"backtick identifier", "SELECT 1 AS `it's`\n  -- c\nFROM t", "SELECT 1 AS `it's`\nFROM t"},
+		{"quote in line comment", "SELECT 1 -- it's\n  -- c\nFROM t", "SELECT 1 -- it's\nFROM t"},
+		{"lone quote", `'`, `'`},
+		{"blank line in block comment", "/* a\n\n*/\nSELECT 1", "/* a\n*/\nSELECT 1"},
+		{"crlf literal", "SELECT 'a\r\n  -- b\r\n' AS v\r\n  -- c\r\nFROM t\r\n", "SELECT 'a\n  -- b\n' AS v\nFROM t"},
+		{"dash line closes block comment", "/* header\n-- ---- */\nSELECT 1", "/* header\n-- ---- */\nSELECT 1"},
+		{"dollar body", "CREATE FUNCTION f() RETURNS INT LANGUAGE PYTHON AS $$\ndef g():\n    # it's\n    return 1\n\nreturn g()\n$$\n  -- c", "CREATE FUNCTION f() RETURNS INT LANGUAGE PYTHON AS $$\ndef g():\n    # it's\n    return 1\n\nreturn g()\n$$"},
+		{"keyword before quote is not raw", "SELECT 1 WHERE a OR'it\\'s' = b\n  -- c\nFROM t", "SELECT 1 WHERE a OR'it\\'s' = b\nFROM t"},
+		{"quote in nested block comment", "SELECT /* a /* b */ it's\n */ 1\n  -- c\nFROM t", "SELECT /* a /* b */ it's\n*/ 1\nFROM t"},
 	}
 
 	for _, tc := range tests {
