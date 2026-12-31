@@ -31,6 +31,6 @@ cd 'bundles/${bundle.target}'
 cp ../../databricks.yml .
 trace $CLI bundle validate -o json | jq .bundle.git.bundle_root_path
 trace $CLI bundle deploy
-trace $CLI workspace export "/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default/state/metadata.json" | jq .config.bundle.git.bundle_root_path
+trace MSYS_NO_PATHCONV=1 $CLI workspace export "/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default/state/metadata.json" | jq .config.bundle.git.bundle_root_path
 cd ../../..
 rm -fr withref
