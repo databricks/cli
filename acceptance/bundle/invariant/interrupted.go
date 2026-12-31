@@ -509,9 +509,9 @@ func settled(target string, remote json.RawMessage) bool {
 // (remoteSettled), as a serving endpoint without a config is at once. A failed write may have left
 // work the state can't show. For an update, see InterruptedUpdate. stateRecorded: the state already
 // holds the target as the reference's end does. waitFailed: the deploy failed in the wait after the
-// update. remoteSettled: the plan's remote_state shows the target settled (settled).
-func (f *resourceFault) want(stateRecorded, waitFailed, remoteSettled bool) []string {
-	settledRead := f.step.read && stateRecorded && remoteSettled
+// update. readSettled: the plan's remote_state shows the target settled (settled).
+func (f *resourceFault) want(stateRecorded, waitFailed, readSettled bool) []string {
+	settledRead := f.step.read && stateRecorded && readSettled
 	switch {
 	case f.action == "create" && !f.appliedNothing() && settledRead:
 		return []string{"update", "skip"}

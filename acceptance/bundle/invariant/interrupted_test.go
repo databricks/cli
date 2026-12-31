@@ -123,7 +123,7 @@ func TestWant(t *testing.T) {
 		fault         *resourceFault
 		stateRecorded bool
 		waitFailed    bool
-		remoteSettled bool
+		readSettled   bool
 		want          []string
 	}{
 		{
@@ -140,7 +140,7 @@ func TestWant(t *testing.T) {
 			name:          "create recorded, a later read failed, the remote settled",
 			fault:         &resourceFault{action: "create", step: laterRead, kind: before},
 			stateRecorded: true,
-			remoteSettled: true,
+			readSettled:   true,
 			want:          []string{"update", "skip"},
 		},
 		{
@@ -150,16 +150,16 @@ func TestWant(t *testing.T) {
 			want:          []string{"update"},
 		},
 		{
-			name:          "create not recorded, a later read failed",
-			fault:         &resourceFault{action: "create", step: laterRead, kind: before},
-			remoteSettled: true,
-			want:          []string{"update"},
+			name:        "create not recorded, a later read failed",
+			fault:       &resourceFault{action: "create", step: laterRead, kind: before},
+			readSettled: true,
+			want:        []string{"update"},
 		},
 		{
 			name:          "create recorded, a later write failed",
 			fault:         &resourceFault{action: "create", step: later, kind: before},
 			stateRecorded: true,
-			remoteSettled: true,
+			readSettled:   true,
 			want:          []string{"update"},
 		},
 		{
@@ -188,7 +188,7 @@ func TestWant(t *testing.T) {
 			fault:         &resourceFault{action: "update", step: laterRead, kind: before},
 			stateRecorded: true,
 			waitFailed:    true,
-			remoteSettled: true,
+			readSettled:   true,
 			want:          []string{"update", "skip"},
 		},
 		{
@@ -199,24 +199,24 @@ func TestWant(t *testing.T) {
 			want:          []string{"update"},
 		},
 		{
-			name:          "update not recorded, a read in the wait after it failed",
-			fault:         &resourceFault{action: "update", step: laterRead, kind: before},
-			waitFailed:    true,
-			remoteSettled: true,
-			want:          []string{"update"},
+			name:        "update not recorded, a read in the wait after it failed",
+			fault:       &resourceFault{action: "update", step: laterRead, kind: before},
+			waitFailed:  true,
+			readSettled: true,
+			want:        []string{"update"},
 		},
 		{
 			name:          "update recorded, a write in the wait after it failed",
 			fault:         &resourceFault{action: "update", step: later, kind: before},
 			stateRecorded: true,
 			waitFailed:    true,
-			remoteSettled: true,
+			readSettled:   true,
 			want:          []string{"update"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.fault.want(tt.stateRecorded, tt.waitFailed, tt.remoteSettled))
+			assert.Equal(t, tt.want, tt.fault.want(tt.stateRecorded, tt.waitFailed, tt.readSettled))
 		})
 	}
 }
