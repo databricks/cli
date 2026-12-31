@@ -142,7 +142,7 @@ func (r *resolver) resolveVariableReferences() (err error) {
 	// we could enter the cycle at any point in the cycle and return varying errors.
 	keys := slices.Sorted(maps.Keys(r.refs))
 	for _, key := range keys {
-		v, err := r.resolveRef(r.refs[key], []string{key})
+		v, err := r.resolveRef(r.refs[key], []string{key}, append(slices.Clone(r.base), r.paths[key]...))
 		if err != nil {
 			return err
 		}
@@ -152,7 +152,8 @@ func (r *resolver) resolveVariableReferences() (err error) {
 	return nil
 }
 
-func (r *resolver) resolveRef(ref Ref, seen []string) (dyn.Value, error) {
+// at is where ref.Str is, for the Escaper (see [Escaper]).
+func (r *resolver) resolveRef(ref Ref, seen []string, at dyn.Path) (dyn.Value, error) {
 	// This is an unresolved variable reference.
 	deps := ref.References()
 
@@ -227,7 +228,7 @@ func (r *resolver) resolveRef(ref Ref, seen []string) (dyn.Value, error) {
 
 		start, end := ref.Spans[j][0], ref.Spans[j][1]
 		if r.escape != nil {
-			s = r.escape(r.location(seen), deps[j], ref.Str[:start], s)
+			s = r.escape(at, deps[j], ref.Str[:start], s)
 		}
 		sb.WriteString(ref.Str[consumed:start])
 		sb.WriteString(s)
@@ -266,7 +267,7 @@ func (r *resolver) resolveKey(key string, seen []string) (dyn.Value, error) {
 	// If the returned value is a valid variable reference, resolve it.
 	ref, ok := NewRef(v)
 	if ok {
-		v, err = r.resolveRef(ref, seen)
+		v, err = r.resolveRef(ref, seen, p)
 	}
 
 	// Cache the return value and return to the caller.
@@ -290,17 +291,4 @@ func (r *resolver) replaceVariableReferences() (dyn.Value, error) {
 		// We have a variable reference; return the resolved value.
 		return nv, nil
 	})
-}
-
-// location returns where the string being interpolated is, for the Escaper: seen
-// starts with the key of a string of the input, and each later entry is the path of
-// a referenced value that was itself a string with references.
-func (r *resolver) location(seen []string) dyn.Path {
-	if len(seen) > 1 {
-		p, err := dyn.NewPathFromString(seen[len(seen)-1])
-		if err == nil {
-			return p
-		}
-	}
-	return append(slices.Clone(r.base), r.paths[seen[0]]...)
 }
