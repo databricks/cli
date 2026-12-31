@@ -20,7 +20,7 @@ add_repl "$deployment_id" DEPLOYMENT_ID
 trace MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/bundle/deployments/${deployment_id}" | jq '{target_name, deployment_mode, git_info, workspace_info}'
 
 title "The version returns the git_info it was created with"
-trace MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/bundle/deployments/${deployment_id}/versions/1" | jq '.git_info | {origin_url, branch, commit, bundle_root_path}'
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/bundle/deployments/${deployment_id}/versions/1" | git_info_fields
 
 title "The service lists the deployed job"
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'

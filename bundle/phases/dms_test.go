@@ -152,7 +152,7 @@ func TestVersionGitInfo(t *testing.T) {
 				Config:    config.Root{Bundle: config.Bundle{Git: c.git}},
 				InGitRepo: c.inGitRepo,
 			}
-			assert.Equal(t, c.want, versionGitInfo(b))
+			assert.Equal(t, c.want, versionGitInfo(t.Context(), b))
 		})
 	}
 }

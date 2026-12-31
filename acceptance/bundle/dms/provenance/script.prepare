@@ -1,0 +1,4 @@
+# git_info_fields projects a version to the git_info fields this test asserts; unset ones are left out.
+git_info_fields() {
+    jq '.git_info | {origin_url, branch, commit, bundle_root_path} | with_entries(select(.value != null))'
+}

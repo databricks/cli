@@ -301,7 +301,7 @@ func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metada
 const maxGitBundleRootPathBytes = 1024
 
 // versionGitInfo is the Git provenance a version records, or nil when the bundle has none.
-func versionGitInfo(b *bundle.Bundle) *bundledeployments.GitInfo {
+func versionGitInfo(ctx context.Context, b *bundle.Bundle) *bundledeployments.GitInfo {
 	git := b.Config.Bundle.Git
 	if git.Branch == "" && git.Commit == "" && git.OriginURL == "" {
 		return nil
@@ -312,10 +312,15 @@ func versionGitInfo(b *bundle.Bundle) *bundledeployments.GitInfo {
 		OriginUrl: git.OriginURL,
 	}
 	// Outside a Git repository BundleRootPath is relative to the sync root, not to a repository.
-	// A longer path is left out rather than failing the request.
-	if b.InGitRepo != nil && *b.InGitRepo && len(git.BundleRootPath) <= maxGitBundleRootPathBytes {
-		gitInfo.BundleRootPath = git.BundleRootPath
+	if b.InGitRepo == nil || !*b.InGitRepo {
+		return gitInfo
 	}
+	// A longer path is left out rather than failing the request.
+	if len(git.BundleRootPath) > maxGitBundleRootPathBytes {
+		log.Debugf(ctx, "Not recording the bundle root path: it is %d bytes, over the limit of %d", len(git.BundleRootPath), maxGitBundleRootPathBytes)
+		return gitInfo
+	}
+	gitInfo.BundleRootPath = git.BundleRootPath
 	return gitInfo
 }
 
@@ -332,7 +337,7 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			CliVersion:        build.GetInfo().Version,
 			VersionType:       versionType,
 			PreviousVersionId: previousVersionID,
-			GitInfo:           versionGitInfo(b),
+			GitInfo:           versionGitInfo(ctx, b),
 			Operations:        staged,
 			Source:            autoDeploySource(attempt),
 		},
