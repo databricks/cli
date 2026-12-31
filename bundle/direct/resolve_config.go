@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/walk"
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
@@ -48,15 +48,12 @@ func (b *DeploymentBundle) ResolveConfigAgainstState(cfg *config.Root, target *s
 		if v, ok := b.lookupStateField(path); ok {
 			return v, nil
 		}
-		// Fall back to the config, including fields that are implied (not explicitly set).
-		if v := view.Lookup(path); v.IsValid() {
+		// Fall back to the config. A field that is declared but not set resolves to its
+		// zero value, like ${...} references in the configuration do.
+		if v, err := view.LookupWithDefaults(path); err == nil && v.IsValid() {
 			return v, nil
 		}
-		got, err := structaccess.Get(cfg, path)
-		if err != nil {
-			return structvar.View{}, structvar.ErrSkipResolution
-		}
-		return structvar.NewView(&got, nil, nil), nil
+		return structvar.View{}, structvar.ErrSkipResolution
 	}
 
 	if isResource {
@@ -89,8 +86,13 @@ func (b *DeploymentBundle) ResolveConfigAgainstState(cfg *config.Root, target *s
 		if err != nil {
 			return err
 		}
-		if diags.HasError() {
-			return diags.Error()
+		// A value that doesn't fit its field is dropped with a warning; running with the
+		// field missing would deploy something else than configured, so fail as main did.
+		// Unknown fields in a value taken from the state stay warnings.
+		for _, d := range diags {
+			if !strings.HasPrefix(d.Summary, "unknown field: ") {
+				return fmt.Errorf("%s: %s", paths[key], d.Summary)
+			}
 		}
 	}
 	return nil
