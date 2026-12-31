@@ -101,11 +101,14 @@ func (m *resolveResourceReferencesForDisplay) Apply(ctx context.Context, b *bund
 		return true
 	})
 
-	for _, u := range updates {
-		if _, err := b.Config.Decode(u.path, structvar.NewView(&u.value, nil, nil)); err != nil {
-			log.Debugf(ctx, "Not resolving %s for display: %s", u.path, err)
+	// In one batch, so that the locations of all jobs are copied once, not once per value.
+	b.Config.Update(func(sv *structvar.StructVar) {
+		for _, u := range updates {
+			if _, err := sv.Assign(u.path, structvar.NewView(&u.value, nil, nil)); err != nil {
+				log.Debugf(ctx, "Not resolving %s for display: %s", u.path, err)
+			}
 		}
-	}
+	})
 	return nil
 }
 

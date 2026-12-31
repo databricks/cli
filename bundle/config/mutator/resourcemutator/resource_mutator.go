@@ -246,14 +246,16 @@ func selectResources(b *bundle.Bundle, resourceKeys ResourceKeySet) func() {
 		updated := b.Config
 		b.Config = snapshot
 
+		var paths []*structpath.PathNode
 		for resourceType, names := range resourceKeys {
 			for name := range names {
 				// Keep the resource that was updated, it may have more than the configuration describes.
 				if !b.Config.Resources.CopyResource(&updated.Resources, resourceType, name) {
 					continue
 				}
-				b.Config.CopyMetadata(&updated, structpath.NewPath(nil, "resources", resourceType, name))
+				paths = append(paths, structpath.NewPath(nil, "resources", resourceType, name))
 			}
 		}
+		b.Config.CopyMetadata(&updated, paths...)
 	}
 }

@@ -410,7 +410,7 @@ func (x View) eachField(v reflect.Value, fn func(string, bool, View) bool) bool 
 			continue
 		}
 		isForced := forced[i] || !fv.IsZero() || x.writtenZero(f.Key, f.ForceEmpty, fv)
-		if !isForced && x.isAbsentZeroField(fv, f.Key) {
+		if !isForced && x.isAbsentZeroField(fv, f.Key, f.Dot) {
 			continue
 		}
 		child, ok := x.field(info, v, f.Key, fv, isForced)
@@ -425,13 +425,26 @@ func (x View) eachField(v reflect.Value, fn func(string, bool, View) bool) bool 
 // without building its view: [View.field] would find it absent, because it is neither
 // a struct nor an interface (whose presence depends on their contents) and holds no
 // reference.
-func (x View) isAbsentZeroField(fv reflect.Value, k string) bool {
+func (x View) isAbsentZeroField(fv reflect.Value, k string, dot bool) bool {
 	switch fv.Kind() {
 	case reflect.Struct, reflect.Interface:
 		return false
 	default:
 	}
-	return len(x.refs) == 0 || holdsText(fv.Type()) || x.refs[structpath.AppendKeyString(x.path, k)] == ""
+	if len(x.refs) == 0 || holdsText(fv.Type()) {
+		return true
+	}
+	if !dot {
+		return x.refs[structpath.AppendKeyString(x.path, k)] == ""
+	}
+	// Look the key up without allocating its string.
+	var buf [128]byte
+	key := append(buf[:0], x.path...)
+	if len(key) > 0 {
+		key = append(key, '.')
+	}
+	key = append(key, k...)
+	return x.refs[string(key)] == ""
 }
 
 // eachMapItem calls fn for the entries of a map value (struct fields in declaration

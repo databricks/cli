@@ -851,8 +851,8 @@ func expectContainer(node *yaml.Node) error {
 	return fmt.Errorf("expected a map or sequence, found %s", kind)
 }
 
-// isShorthandScalar reports whether the scalar is a string, bool, int or float, the kinds a
-// variable can be set to directly. A null or a timestamp is not a shorthand.
+// isShorthandScalar reports whether the scalar is a string, bool, int, float or timestamp,
+// the kinds a variable can be set to directly. A null is not a shorthand.
 func isShorthandScalar(n *yaml.Node) bool {
 	switch n.ShortTag() {
 	case "!!str", "!!bool", "!!int", "!!float", "!!timestamp":
@@ -945,9 +945,14 @@ func (r *Root) SetLocations(path *structpath.PathNode, locs []diag.Location) {
 
 // CopyMetadata replaces the locations and references of the value at path with those in
 // src (see [structvar.StructVar.CopyMetadata]).
-func (r *Root) CopyMetadata(src *Root, path *structpath.PathNode) {
+func (r *Root) CopyMetadata(src *Root, paths ...*structpath.PathNode) {
 	sv := r.vars()
-	sv.CopyMetadata(src.vars(), path)
+	srcVars := src.vars()
+	sv.Batch(func() {
+		for _, path := range paths {
+			sv.CopyMetadata(srcVars, path)
+		}
+	})
 	r.store(sv)
 }
 
@@ -975,7 +980,7 @@ func (r *Root) UpdateSequence(path *structpath.PathNode, sources [][]int) {
 	r.store(sv)
 }
 
-// GetLocation is [Root.GetLocationOf] for a path string, like main's.
+// GetLocation is [Root.GetLocationOf] for a path string.
 func (r Root) GetLocation(path string) diag.Location {
 	p, err := structpath.ParseKey(path)
 	if err != nil {
@@ -984,7 +989,7 @@ func (r Root) GetLocation(path string) diag.Location {
 	return r.GetLocationOf(p)
 }
 
-// GetLocations is [Root.GetLocationsOf] for a path string, like main's.
+// GetLocations is [Root.GetLocationsOf] for a path string.
 func (r Root) GetLocations(path string) []diag.Location {
 	p, err := structpath.ParseKey(path)
 	if err != nil {

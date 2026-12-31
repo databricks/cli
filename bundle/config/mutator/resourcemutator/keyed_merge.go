@@ -27,20 +27,23 @@ func mergeByKey[R, E any](
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	for _, name := range names {
-		r := resources[name]
-		if r == nil {
-			continue
+	var err error
+	b.Config.Update(func(sv *structvar.StructVar) {
+		for _, name := range names {
+			r := resources[name]
+			if r == nil {
+				continue
+			}
+			path := structpath.NewPath(nil, "resources", resourceType, name, field)
+			if _, isRef := sv.Refs[path.String()]; !isRef && keyedMergeIsNoop(elems(r), noopKey, sortKeys) {
+				continue
+			}
+			if err = sv.MergeElementsByKey(path, keyField, keyFn, sortKeys); err != nil {
+				return
+			}
 		}
-		path := structpath.NewPath(nil, "resources", resourceType, name, field)
-		if keyedMergeIsNoop(b, path, elems(r), noopKey, sortKeys) {
-			continue
-		}
-		if err := b.Config.MergeElementsByKey(path, keyField, keyFn, sortKeys); err != nil {
-			return err
-		}
-	}
-	return nil
+	})
+	return err
 }
 
 // stringKey returns a key function for sequence elements whose key is a string
@@ -59,15 +62,11 @@ func stringKey(what string) func(structvar.View) string {
 	}
 }
 
-// keyedMergeIsNoop reports whether merging the elements of the sequence at path by key
-// leaves it unchanged: the sequence is not a reference, and every key is non-empty and
-// unique (and sorted, if the merge sorts by key). The merge operates on the dynamic
-// configuration, which is built from the whole typed configuration, so mutators skip
-// it when it would have no effect.
-func keyedMergeIsNoop[T any](b *bundle.Bundle, path *structpath.PathNode, elems []T, key func(T) string, sorted bool) bool {
-	if b.Config.IsReferenceAt(path) {
-		return false
-	}
+// keyedMergeIsNoop reports whether merging elems by key leaves them unchanged: every key
+// is non-empty and unique (and sorted, if the merge sorts by key). Callers check that the
+// sequence is not a reference. Mutators skip such a merge, which would rewrite the
+// locations of the sequence for nothing.
+func keyedMergeIsNoop[T any](elems []T, key func(T) string, sorted bool) bool {
 	keys := make([]string, 0, len(elems))
 	for _, e := range elems {
 		k := key(e)

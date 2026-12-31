@@ -258,16 +258,13 @@ func (sv *StructVar) CopyMetadata(src *StructVar, path *structpath.PathNode) {
 	if err != nil {
 		return
 	}
-	sv.Locations = sv.Locations.With(path, src.Locations.Sub(path))
+	sv.setLocations(path, src.Locations.Sub(path))
 	if len(sv.Refs) == 0 && len(src.Refs) == 0 {
 		return
 	}
-	prefix := path.String()
 	sv.dropRefs(path, false)
-	for k, v := range src.Refs {
-		if isUnder(k, prefix) {
-			sv.addRef(k, v)
-		}
+	for _, k := range src.refKeysUnder(path.String()) {
+		sv.addRef(k, src.Refs[k])
 	}
 }
 

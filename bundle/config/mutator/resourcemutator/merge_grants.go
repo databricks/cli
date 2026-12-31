@@ -35,20 +35,32 @@ func (m *mergeGrants) Name() string {
 }
 
 func (m *mergeGrants) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var err error
+	type resourceGrants struct {
+		typ, name string
+		grants    *[]catalog.PrivilegeAssignment
+	}
+	var all []resourceGrants
 	b.Config.Resources.IterateAllGrants(func(typ, name string, grants *[]catalog.PrivilegeAssignment) bool {
-		if !slices.Contains(grantResourceTypes, typ) {
-			return true
+		if slices.Contains(grantResourceTypes, typ) {
+			all = append(all, resourceGrants{typ, name, grants})
 		}
-		err = mergeGrantsOf(b, typ, name, grants)
-		return err == nil
+		return true
+	})
+	// In one batch, so that the locations of all resources are copied once, not once per resource.
+	var err error
+	b.Config.Update(func(sv *structvar.StructVar) {
+		for _, g := range all {
+			if err = mergeGrantsOf(sv, g.typ, g.name, g.grants); err != nil {
+				return
+			}
+		}
 	})
 	return diag.FromErr(err)
 }
 
 // mergeGrantsOf merges the grants of the resource name of type typ by principal, and
 // deduplicates the privileges of each grant.
-func mergeGrantsOf(b *bundle.Bundle, typ, name string, grants *[]catalog.PrivilegeAssignment) error {
+func mergeGrantsOf(sv *structvar.StructVar, typ, name string, grants *[]catalog.PrivilegeAssignment) error {
 	if len(*grants) == 0 {
 		return nil
 	}
@@ -56,7 +68,7 @@ func mergeGrantsOf(b *bundle.Bundle, typ, name string, grants *[]catalog.Privile
 	// Merge grant entries by principal. This concatenates privileges
 	// for entries with the same principal via the standard merge semantics.
 	path := structpath.NewPath(nil, "resources", typ, name, "grants")
-	err := b.Config.MergeElementsByKey(path, "principal", func(v structvar.View) string {
+	err := sv.MergeElementsByKey(path, "principal", func(v structvar.View) string {
 		s, _ := v.AsString()
 		return s
 	}, false)
@@ -72,7 +84,7 @@ func mergeGrantsOf(b *bundle.Bundle, typ, name string, grants *[]catalog.Privile
 			continue
 		}
 		gs[i].Privileges = privileges
-		b.Config.UpdateSequence(structpath.NewPath(path, i, "privileges"), sources)
+		sv.UpdateSequence(structpath.NewPath(path, i, "privileges"), sources)
 	}
 	return nil
 }
