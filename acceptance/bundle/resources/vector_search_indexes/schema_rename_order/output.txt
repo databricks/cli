@@ -131,6 +131,17 @@ open(p, 'w').write(s)
 Error: resources.vector_search_indexes.idx: its new name main.s2.idx is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name
 
 
+=== So is one whose name another rename takes over: the waiting rename still moves the new index
+
+>>> update_file.py databricks.yml "name: s3" 'name: s2
+      comment: ${resources.schemas.s1.name}'
+
+>>> update_file.py databricks.yml "main.s2.idx" "main.S2.idx"
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.idx: its new name main.S2.idx is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name
+
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.schemas.s1

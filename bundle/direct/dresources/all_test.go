@@ -1545,6 +1545,9 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	for _, p := range cfg.ParentIDFields {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "ParentIDFields: %s", p.Field)
 	}
+	for _, p := range cfg.FullNameIDFields {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "FullNameIDFields: %s", p.Field)
+	}
 	for _, p := range cfg.IgnoreRemoteChanges {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "IgnoreRemoteChanges: %s", p.Field)
 	}

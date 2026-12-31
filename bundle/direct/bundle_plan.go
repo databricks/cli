@@ -1490,12 +1490,24 @@ func (b *DeploymentBundle) checkFullNamesFollowRenames(plan *deployplan.Plan, re
 		if !ok {
 			continue
 		}
-		// A rename that waits for a recreated resource applies after it deleted the old one.
-		moving := renames
+		// A rename that waits for a recreated resource applies after it deleted the old one, and
+		// after it created the new one: it moves the new one too, even to an ID another rename
+		// takes over.
+		moving, blocked := renames, vacated
 		if entry.Action == deployplan.Recreate {
-			moving = slices.DeleteFunc(slices.Clone(renames), func(r idRename) bool { return waitsFor(plan, r.key, key) })
+			moving = nil
+			var waiting []idRename
+			for _, r := range renames {
+				switch {
+				case !waitsFor(plan, r.key, key):
+					moving = append(moving, r)
+				case !strings.EqualFold(r.old, r.new):
+					waiting = append(waiting, r)
+				}
+			}
+			blocked = slices.Concat(vacated, waiting)
 		}
-		if msg := checkFullNameFollowsRenames(adapter, entry, dbentry.ID, moving, renames, vacated); msg != "" {
+		if msg := checkFullNameFollowsRenames(adapter, entry, dbentry.ID, moving, renames, blocked); msg != "" {
 			errs = append(errs, key+": "+msg)
 		}
 	}
@@ -1506,8 +1518,9 @@ func (b *DeploymentBundle) checkFullNamesFollowRenames(plan *deployplan.Plan, re
 }
 
 // checkFullNameFollowsRenames returns why checkFullNamesFollowRenames refuses entry, whose state
-// records id and which the moving renames move, or "".
-func checkFullNameFollowsRenames(adapter *dresources.Adapter, entry *deployplan.PlanEntry, id string, moving, renames, vacated []idRename) string {
+// records id, which the moving renames move, and which a recreate may not create under the old ID
+// of one of blocked, or "".
+func checkFullNameFollowsRenames(adapter *dresources.Adapter, entry *deployplan.PlanEntry, id string, moving, renames, blocked []idRename) string {
 	if rename, moved, ok := innermostMove(moving, id); ok {
 		planned := id
 		switch {
@@ -1536,7 +1549,7 @@ func checkFullNameFollowsRenames(adapter *dresources.Adapter, entry *deployplan.
 	if !ok {
 		name = id
 	}
-	return checkNotVacated(name, vacated)
+	return checkNotVacated(name, blocked)
 }
 
 // checkNotVacated returns why a resource created at name, under an ID a rename vacates (see
