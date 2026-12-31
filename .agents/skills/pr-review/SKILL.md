@@ -676,7 +676,8 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - A test whose PR description or script comment calls its output a bug or
      known gap needs a `Badness` note, as `.agents/rules/testing.md` says,
      so the known bug is recorded; ask for it as a nit. `out.test.toml` does
-     not list `Badness`, so look in the parents' `test.toml` and the script.
+     not list `Badness`, so look in the test's and its parents' `test.toml`
+     and the script.
    - When a PR adds a `Badness`, grep other tests of the same field or rule
      for goldens that pin the same wrong value with no note. A scratch fix to
      the rule, reverted afterwards, shows which goldens it would change. List
