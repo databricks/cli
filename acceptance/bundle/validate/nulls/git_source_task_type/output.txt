@@ -1,11 +1,5 @@
 
->>> musterr [CLI] bundle validate
-Error: expected a map to index "notebook_task.source", found nil
-
-Name: test-bundle
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-
-Found 1 error
+>>> [CLI] bundle validate -o json | gron.py | grep -E '^json\.resources\.jobs\.foo\.tasks\[0\]\.(notebook_task|spark_python_task)'
+json.resources.jobs.foo.tasks[0].notebook_task = null;
+json.resources.jobs.foo.tasks[0].spark_python_task.python_file = "./main.py";
+json.resources.jobs.foo.tasks[0].spark_python_task.source = "GIT";
