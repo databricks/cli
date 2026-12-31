@@ -302,6 +302,8 @@ func retryList[T any](ctx context.Context, t string, logf func(string, ...any), 
 		logf("sweep: list %s, attempt %d: %s", t, i, err)
 		select {
 		case <-ctx.Done():
+			// The list's own error, not the canceled context's of one more try.
+			return v, fmt.Errorf("list %s, after %d attempts: %w", t, i, err)
 		case <-time.After(poll):
 		}
 	}

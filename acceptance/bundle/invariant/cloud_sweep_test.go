@@ -188,6 +188,22 @@ func TestSweepStopsRetryingOnADoneContext(t *testing.T) {
 	assert.Equal(t, 1, *calls)
 }
 
+func TestSweepStopsRetryingWhenCanceledDuringThePause(t *testing.T) {
+	var deleted []string
+	withSweepers(t, map[string][]SweptObject{"registered_models": nil}, nil, &deleted)
+	ctx, cancel := context.WithCancel(t.Context())
+	calls := 0
+	cloudSweepers["registered_models"] = sweeper{list: func(context.Context, SweepAPI, string) ([]SweptObject, error) {
+		calls++
+		// Canceled in the pause after this failure.
+		time.AfterFunc(10*time.Millisecond, cancel)
+		return nil, assert.AnError
+	}}
+	_, err := Sweep(ctx, nil, SweepOptions{Types: []string{"registered_models"}, Substr: "inv1x", Wait: time.Minute, Poll: time.Hour, Logf: t.Logf})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, 1, calls)
+}
+
 func TestCountLimitedRetriesAFailedList(t *testing.T) {
 	calls := failingList(t, "apps")
 	_, err := CountLimited(t.Context(), nil, "apps", t.Logf, time.Millisecond)
