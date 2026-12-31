@@ -1,7 +1,7 @@
 
 >>> [CLI] bundle deploy
-Bundle "dms-delete-wait-fails" path: /Workspace/Users/[USERNAME]/.bundle/dms-delete-wait-fails/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-delete-wait-fails/default/files...
+Bundle "dms-delete-wait-fails-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-delete-wait-fails-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-delete-wait-fails-[UNIQUE_NAME]/default/files...
 Created postgres_catalogs.my_catalog
 Created postgres_projects.my_project
 Created postgres_synced_tables.my_table
