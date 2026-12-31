@@ -422,9 +422,10 @@ func cleanSQL(s string) string {
 
 // sqlQuoteScanner tracks, line by line, whether Databricks SQL text is inside a
 // quoted string, a quoted identifier, a $$ body or a block comment, so cleanSQL
-// knows which lines it may trim or drop. Comments are tracked only so that
-// quotes in them don't count. Double-quoted text is scanned as a string with
-// backslash escapes, also where ANSI mode makes it an identifier.
+// knows which lines it may trim or drop. Block comments are tracked so that
+// quotes in them don't count and "--" lines in them are kept. Double-quoted
+// text is scanned as a string with backslash escapes, also where ANSI mode
+// makes it an identifier.
 type sqlQuoteScanner struct {
 	// quote is the open quote character (', ", ` or $ for $$), or 0 outside quotes.
 	quote byte
@@ -472,7 +473,7 @@ func (sc *sqlQuoteScanner) scanLine(line string) {
 			i++
 		case c == '\'' || c == '"' || c == '`':
 			sc.quote = c
-			sc.raw = c != '`' && isRawStringPrefix(line[:i])
+			sc.raw = isRawStringPrefix(line[:i])
 		}
 	}
 }

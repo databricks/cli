@@ -40,21 +40,91 @@ func TestCleanSQL(t *testing.T) {
 		{"multiline", "SELECT\n  1\nFROM\n  dual", "SELECT\n1\nFROM\ndual"},
 		{"empty", "", ""},
 		{"only comments", "-- comment\n-- another", ""},
-		{"multiline literal kept", "SELECT 'first\n-- second\n\n    third ' AS v", "SELECT 'first\n-- second\n\n    third ' AS v"},
-		{"double quoted literal kept", "SELECT \"a\n  -- b\" AS v\n  -- c", "SELECT \"a\n  -- b\" AS v"},
-		{"escaped quote", "SELECT 'it\\'s\n  -- x' AS v", "SELECT 'it\\'s\n  -- x' AS v"},
-		{"doubled quote", "SELECT 'a''\n  -- b' AS v", "SELECT 'a''\n  -- b' AS v"},
-		{"escaped backslash ends literal", "SELECT 'a\\\\'\n  -- c\nFROM t", "SELECT 'a\\\\'\nFROM t"},
-		{"raw string", "SELECT r'C:\\'\n  -- c\nFROM t", "SELECT r'C:\\'\nFROM t"},
-		{"backtick identifier", "SELECT 1 AS `it's`\n  -- c\nFROM t", "SELECT 1 AS `it's`\nFROM t"},
-		{"quote in line comment", "SELECT 1 -- it's\n  -- c\nFROM t", "SELECT 1 -- it's\nFROM t"},
-		{"lone quote", `'`, `'`},
-		{"blank line in block comment", "/* a\n\n*/\nSELECT 1", "/* a\n*/\nSELECT 1"},
-		{"crlf literal", "SELECT 'a\r\n  -- b\r\n' AS v\r\n  -- c\r\nFROM t\r\n", "SELECT 'a\n  -- b\n' AS v\nFROM t"},
-		{"dash line closes block comment", "/* header\n-- ---- */\nSELECT 1", "/* header\n-- ---- */\nSELECT 1"},
-		{"dollar body", "CREATE FUNCTION f() RETURNS INT LANGUAGE PYTHON AS $$\ndef g():\n    # it's\n    return 1\n\nreturn g()\n$$\n  -- c", "CREATE FUNCTION f() RETURNS INT LANGUAGE PYTHON AS $$\ndef g():\n    # it's\n    return 1\n\nreturn g()\n$$"},
-		{"keyword before quote is not raw", "SELECT 1 WHERE a OR'it\\'s' = b\n  -- c\nFROM t", "SELECT 1 WHERE a OR'it\\'s' = b\nFROM t"},
-		{"quote in nested block comment", "SELECT /* a /* b */ it's\n */ 1\n  -- c\nFROM t", "SELECT /* a /* b */ it's\n*/ 1\nFROM t"},
+		{
+			name: "multiline literal kept",
+			in:   "SELECT 'first\n-- second\n\n    third ' AS v",
+			out:  "SELECT 'first\n-- second\n\n    third ' AS v",
+		},
+		{
+			name: "double quoted literal kept",
+			in:   "SELECT \"a\n  -- b\" AS v\n  -- c",
+			out:  "SELECT \"a\n  -- b\" AS v",
+		},
+		{
+			name: "escaped quote",
+			in:   "SELECT 'it\\'s\n  -- x' AS v",
+			out:  "SELECT 'it\\'s\n  -- x' AS v",
+		},
+		{
+			name: "doubled quote",
+			in:   "SELECT 'a''\n  -- b' AS v",
+			out:  "SELECT 'a''\n  -- b' AS v",
+		},
+		{
+			name: "escaped backslash ends literal",
+			in:   "SELECT 'a\\\\'\n  -- c\nFROM t",
+			out:  "SELECT 'a\\\\'\nFROM t",
+		},
+		{
+			name: "raw string",
+			in:   "SELECT r'C:\\'\n  -- c\nFROM t",
+			out:  "SELECT r'C:\\'\nFROM t",
+		},
+		{
+			name: "backtick identifier",
+			in:   "SELECT 1 AS `it's`\n  -- c\nFROM t",
+			out:  "SELECT 1 AS `it's`\nFROM t",
+		},
+		{
+			name: "quote in line comment",
+			in:   "SELECT 1 -- it's\n  -- c\nFROM t",
+			out:  "SELECT 1 -- it's\nFROM t",
+		},
+		{
+			name: "lone quote",
+			in:   `'`,
+			out:  `'`,
+		},
+		{
+			name: "blank line in block comment",
+			in:   "/* a\n\n*/\nSELECT 1",
+			out:  "/* a\n*/\nSELECT 1",
+		},
+		{
+			name: "crlf literal",
+			in:   "SELECT 'a\r\n  -- b\r\n' AS v\r\n  -- c\r\nFROM t\r\n",
+			out:  "SELECT 'a\n  -- b\n' AS v\nFROM t",
+		},
+		{
+			name: "dash line closes block comment",
+			in:   "/* header\n-- ---- */\nSELECT 1",
+			out:  "/* header\n-- ---- */\nSELECT 1",
+		},
+		{
+			name: "dollar body",
+			in:   "CREATE FUNCTION f() RETURNS INT LANGUAGE PYTHON AS $$\ndef g():\n    # it's $1\n    return 1\n\nreturn g()\n$$\n  -- c",
+			out:  "CREATE FUNCTION f() RETURNS INT LANGUAGE PYTHON AS $$\ndef g():\n    # it's $1\n    return 1\n\nreturn g()\n$$",
+		},
+		{
+			name: "keyword before quote is not raw",
+			in:   "SELECT 1 WHERE a OR'it\\'s' = b\n  -- c\nFROM t",
+			out:  "SELECT 1 WHERE a OR'it\\'s' = b\nFROM t",
+		},
+		{
+			name: "quote in nested block comment",
+			in:   "SELECT /* a /* b */ it's\n */ 1\n  -- c\nFROM t",
+			out:  "SELECT /* a /* b */ it's\n*/ 1\nFROM t",
+		},
+		{
+			name: "trailing space in literal kept",
+			in:   "SELECT 'a   \nb' AS v",
+			out:  "SELECT 'a   \nb' AS v",
+		},
+		{
+			name: "backslash in backtick identifier",
+			in:   "SELECT 1 AS `a\\`\n  -- c\nFROM t",
+			out:  "SELECT 1 AS `a\\`\nFROM t",
+		},
 	}
 
 	for _, tc := range tests {
