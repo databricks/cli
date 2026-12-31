@@ -5,7 +5,8 @@
 # run sh -c programs with fixed output. Together they run every tape command and every ptytest flag, and the OSC 11 reply
 # that --background sets.
 # No run depends on another, so they run in five groups at once, each writing its own log. The logs are printed in
-# order at the end, so output.txt is the same as when the runs go one after another.
+# order at the end, so output.txt is the same as when the runs go one after another. Only output.txt keeps that order:
+# -tail shows nothing until every group has exited, and -replay numbers the replays in the order the runs finish.
 repl='stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done'
 pids=()
 (
@@ -325,7 +326,7 @@ pids+=($!)
 
 status=0
 for pid in "${pids[@]}"; do
-    wait "$pid" || status=$?
+    wait "$pid" || { s=$?; [ "$status" -ne 0 ] || status=$s; }
 done
 cat LOG.group{1..5}
 exit "$status"
