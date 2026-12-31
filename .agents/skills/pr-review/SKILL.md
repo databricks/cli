@@ -418,6 +418,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - When an entry keys on less than what decides the failure (a request
      path when the variant or config decides), run each item once per
      variant and config. An item that passes in one hides coverage there.
+   - An `EnvMatrixExclude` added to save time, not to hide a failure,
+     passes when lifted by design, so the lift proves nothing. Check
+     instead that each value it drops still runs in some CI cell: each
+     cell in `.github/workflows/push.yml` sets `ENVFILTER` to one `DMS`
+     value, and a variant with no `DMS` key matches every cell. Name in
+     Evidence the cell that runs each value of each narrowed variable. A
+     value no cell runs any more is dropped coverage; unless the PR says
+     why that variant adds nothing for the test, ask.
    - A harness `t.Skip` that fires when setup fails (no fault placed, no
      trigger found) hides a broken test. Ask for a failure there, with an
      explicit exclusion for the known cases.
