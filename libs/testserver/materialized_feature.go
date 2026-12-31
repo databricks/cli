@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/ml"
 )
@@ -97,9 +98,10 @@ func (s *FakeWorkspace) MaterializedFeaturesList(req Request) Response {
 	defer s.LockUnlock()()
 
 	features := s.materializedFeatures()
+	// UC names are case-insensitive, as the feature GET and the refused feature delete treat them.
 	if name := req.URL.Query().Get("feature_name"); name != "" {
 		features = slices.DeleteFunc(features, func(f ml.MaterializedFeature) bool {
-			return f.FeatureName != name
+			return !strings.EqualFold(f.FeatureName, name)
 		})
 	}
 	page, token, invalid := pageByOffset(req, features, "page_size")
