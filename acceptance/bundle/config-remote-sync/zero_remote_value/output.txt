@@ -1,15 +1,19 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.default_job
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Set max_concurrent_runs to 0 remotely
+=== Set max_concurrent_runs to 0 remotely, also where the config leaves it to the CLI default
 
 === Sync
 
 >>> [CLI] bundle config-remote-sync --save
-Detected changes in 1 resource(s):
+Detected changes in 2 resource(s):
+
+Resource: resources.jobs.default_job
+  max_concurrent_runs: add
 
 Resource: resources.jobs.my_job
   max_concurrent_runs: replace
@@ -26,24 +30,32 @@ Resource: resources.jobs.my_job
 +      max_concurrent_runs: 0
        tasks:
          - task_key: main
+@@ -27,2 +27,3 @@
+             node_type_id: [NODE_TYPE_ID]
+             num_workers: 1
++      max_concurrent_runs: 0
 
 === Redeploy and read back
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] jobs get [MY_JOB_ID] | gron.py | grep max_concurrent_runs
 json.settings.max_concurrent_runs = 0;
 
+>>> [CLI] jobs get [DEFAULT_JOB_ID] | gron.py | grep max_concurrent_runs
+json.settings.max_concurrent_runs = 0;
+
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.jobs.default_job
   delete resources.jobs.my_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 1 deleted
+Destroy: 2 deleted

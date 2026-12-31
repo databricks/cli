@@ -9,9 +9,13 @@ trap cleanup EXIT
 
 $CLI bundle deploy
 job_id="$(read_id.py my_job)"
+default_job_id="$(read_id.py default_job)"
 
-title "Set max_concurrent_runs to 0 remotely"
+title "Set max_concurrent_runs to 0 remotely, also where the config leaves it to the CLI default"
 edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 0
+EOF2
+edit_resource.py jobs $default_job_id <<EOF2
 r["max_concurrent_runs"] = 0
 EOF2
 
@@ -24,4 +28,5 @@ rm databricks.yml.backup
 title "Redeploy and read back"
 trace $CLI bundle deploy
 trace $CLI jobs get $job_id | gron.py | grep max_concurrent_runs
+trace $CLI jobs get $default_job_id | gron.py | grep max_concurrent_runs
 trace $CLI bundle plan

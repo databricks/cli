@@ -57,10 +57,8 @@ type ConfigChangeDesc struct {
 	// would put that path in place of the local one, so ResolveChanges leaves it unapplied.
 	holdsRebuiltLibrary bool
 
-	// keptZero marks a removal keepRemoteZero turned into the remote's false or 0. Where the
-	// config does not declare the field, ResolveChanges skips it as it does the removal: there
-	// the config's value comes from a preset, such as max_concurrent_runs in development mode,
-	// which overrides a written 0 on the next deploy.
+	// keptZero marks a removal keepRemoteZero turned into the remote's false or 0. ResolveChanges
+	// leaves it unapplied where a target preset would override the written zero on deploy.
 	keptZero bool
 
 	// elements writes a list replace as changes to its elements, which ResolveChanges applies
