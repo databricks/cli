@@ -100,15 +100,22 @@ their IDs.`,
 				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
 					fmt.Errorf("failed to resolve current user: %w", err))
 			}
+			userName := strings.TrimSpace(me.UserName)
+			if userName == "" {
+				// --all matches runs by their creator, so an empty user name would
+				// turn the filter off and cancel every active run the caller can see.
+				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
+					errors.New("the credentials resolve to a principal without a user name, so --all cannot tell which runs are yours; authenticate as a user or service principal with a user name"))
+			}
 			host := strings.TrimRight(w.Config.Host, "/")
 
 			if !jsonOut {
-				cmdio.LogString(ctx, fmt.Sprintf("Searching active runs for %s in %s...", me.UserName, host))
+				cmdio.LogString(ctx, fmt.Sprintf("Searching active runs for %s in %s...", userName, host))
 			}
 
 			// Fetch every active run (up to the scan bound) so --all cancels all
 			// of them, not just the first page.
-			fetcher := newRunFetcher(ctx, w, listQuery{activeOnly: true, userFilter: me.UserName})
+			fetcher := newRunFetcher(ctx, w, listQuery{activeOnly: true, userFilter: userName})
 			runs, err := fetcher.nextRuns(maxListScan)
 			if err != nil {
 				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,

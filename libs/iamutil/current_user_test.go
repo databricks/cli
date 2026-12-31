@@ -96,6 +96,21 @@ func TestMeToUser(t *testing.T) {
 			},
 		},
 		{
+			name:    "user without username",
+			me:      identityMe{User: &iamv2.User{UserId: "1000012345", AccountUserStatus: iamv2.StateActive}},
+			wantErr: true,
+		},
+		{
+			name:    "user with blank username",
+			me:      identityMe{User: &iamv2.User{UserId: "1000012345", Username: "   ", AccountUserStatus: iamv2.StateActive}},
+			wantErr: true,
+		},
+		{
+			name:    "service principal without application id",
+			me:      identityMe{ServicePrincipal: &iamv2.ServicePrincipal{ServicePrincipalId: "2000022222", DisplayName: "deploy-sp"}},
+			wantErr: true,
+		},
+		{
 			name:    "no principal",
 			me:      identityMe{},
 			wantErr: true,
@@ -1035,6 +1050,43 @@ func TestGetCurrentUserFallsBackToSCIMOnAnyIdentityMeFailure(t *testing.T) {
 			}
 			assert.Equal(t, int32(2), scimCalls.Load())
 			assert.Contains(t, scimUA, "current-user-fallback-reason/memo")
+		})
+	}
+}
+
+// A 200 naming a user without a username, or a service principal without an application ID,
+// is no principal: the read falls back to SCIM /Me like any other identity/me failure.
+func TestGetCurrentUserFallsBackToSCIMOnBlankPrincipalName(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{
+			name: "blank username",
+			body: `{"user": {"user_id": "1", "username": "   ", "account_user_status": "ACTIVE"}}`,
+		},
+		{
+			name: "blank application id",
+			body: `{"service_principal": {"service_principal_id": "2", "application_id": " ", "display_name": "deploy-sp"}}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var scimCalls atomic.Int32
+			var scimUA string
+			w := newWorkspaceWithSCIM(t,
+				func(testserver.Request) any { return testserver.Response{Body: tc.body} },
+				identityMeNotFound,
+				func(req testserver.Request) any {
+					scimCalls.Add(1)
+					scimUA = req.Headers.Get("User-Agent")
+					return scimUserBody
+				})
+
+			user, err := GetCurrentUser(t.Context(), w)
+			require.NoError(t, err)
+			assert.Equal(t, "scim-user@databricks.com", user.UserName)
+			assert.Equal(t, int32(1), scimCalls.Load())
+			assert.Contains(t, scimUA, "current-user-fallback-reason/decode")
 		})
 	}
 }

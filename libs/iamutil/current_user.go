@@ -301,11 +301,16 @@ func (c *identityClient) get(ctx context.Context, path string, query map[string]
 // Name, DisplayName, Active, ExternalId and Emails. identity/me returns the given and
 // family names separately, so Name is taken as is (nil when both are empty) and
 // DisplayName joins them. A service principal's UserName is its application ID, not its
-// name.
+// name. A 200 naming a user without a username, or a service principal without an
+// application ID, is reported as no principal: callers pass the name on to filters and
+// paths, and an empty name there changes what they match.
 func meToUser(me *identityMe) (*iam.User, error) {
 	switch {
 	case me.User != nil:
 		u := me.User
+		if strings.TrimSpace(u.Username) == "" {
+			return nil, errNoPrincipal
+		}
 		var name *iam.Name
 		if u.FullName.GivenName != "" || u.FullName.FamilyName != "" {
 			name = &iam.Name{GivenName: u.FullName.GivenName, FamilyName: u.FullName.FamilyName}
@@ -321,6 +326,9 @@ func meToUser(me *identityMe) (*iam.User, error) {
 		}, nil
 	case me.ServicePrincipal != nil:
 		sp := me.ServicePrincipal
+		if strings.TrimSpace(sp.ApplicationId) == "" {
+			return nil, errNoPrincipal
+		}
 		return &iam.User{
 			Id:          sp.ServicePrincipalId,
 			UserName:    sp.ApplicationId,

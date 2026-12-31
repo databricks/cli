@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 
@@ -224,6 +225,38 @@ func TestCancelByIDRejectsNonAirRunJSON(t *testing.T) {
 	require.Len(t, got.Data.Failed, 1)
 	assert.Equal(t, "9", got.Data.Failed[0].RunID)
 	assert.Contains(t, got.Data.Failed[0].Error, "not an AI Runtime run")
+}
+
+// --all matches runs by their creator, so it refuses to run when the credentials resolve
+// to a principal without a user name, whichever API answered: an empty filter would match
+// every active run the caller can see.
+func TestCancelAllRefusesEmptyUserName(t *testing.T) {
+	var cancelCalls, listCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/2.0/identity/me":
+			// identity/me answers a user without a username, so the read falls back to SCIM.
+			_, _ = w.Write([]byte(`{"user": {"user_id": "1", "username": "  ", "account_user_status": "ACTIVE"}}`))
+		case "/api/2.0/preview/scim/v2/Me":
+			_, _ = w.Write([]byte(`{"userName": ""}`))
+		case "/api/2.2/jobs/runs/cancel":
+			cancelCalls.Add(1)
+			_, _ = w.Write([]byte(`{}`))
+		case "/api/2.2/jobs/runs/list":
+			listCalls.Add(1)
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	err := runCancelAll(t, newTestWorkspaceClient(t, srv.URL), flags.OutputText, nil, &buf)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "without a user name")
+	assert.Zero(t, cancelCalls.Load(), "nothing is canceled")
+	assert.Zero(t, listCalls.Load(), "no runs are listed")
 }
 
 func TestCancelAllNoActiveRuns(t *testing.T) {
