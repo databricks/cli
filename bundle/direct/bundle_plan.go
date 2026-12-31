@@ -2018,6 +2018,83 @@ func checkReferenceFieldExists(adapter *dresources.Adapter, fieldPath, path *str
 	return fmt.Errorf("resource type %q has no field %q", resourceType, path.SkipPrefix(3).String())
 }
 
+// blockWithRefs is the value of a referenced block that still has unresolved references inside it,
+// as LookupReferencePreDeploy returns it. resolveReferences copies the block into the referring field
+// and carries the references over, so that they resolve in the referring resource as in the target.
+// Delaying the whole block instead would plan it as removed, which recreates resources that recreate
+// when such a block is removed.
+type blockWithRefs struct {
+	value any
+	// refs maps a path relative to the block to its unresolved reference string.
+	refs map[*structpath.PathNode]string
+}
+
+// unresolvedRefsAt reports how the field at fieldPath relates to the unresolved references in refs.
+// delayed is true when the field holds a reference or sits inside a field that holds one; it is
+// resolved after apply. Otherwise nested holds the references inside the field, keyed by their path
+// relative to it.
+func unresolvedRefsAt(refs map[string]string, fieldPath *structpath.PathNode) (delayed bool, nested map[*structpath.PathNode]string, err error) {
+	for key, refString := range refs {
+		refPath, err := structpath.ParsePath(key)
+		if err != nil {
+			return false, nil, err
+		}
+		if fieldPath.HasPrefix(refPath) {
+			return true, nil, nil
+		}
+		if refPath.HasPrefix(fieldPath) {
+			if nested == nil {
+				nested = make(map[*structpath.PathNode]string)
+			}
+			nested[refPath.SkipPrefix(fieldPath.Len())] = refString
+		}
+	}
+	return false, nested, nil
+}
+
+// setBlockRef sets every field of sv that is exactly ref to its own copy of block, and adds the
+// block's references to carried under each such field. It reports whether other fields still
+// contain ref (inside a string), for ResolveRef to substitute.
+func setBlockRef(sv *structvar.StructVar, ref string, block *blockWithRefs, carried map[string]string) (bool, error) {
+	pending := false
+	for key, refString := range sv.Refs {
+		if refString != ref {
+			pending = pending || strings.Contains(refString, ref)
+			continue
+		}
+		fieldPath, err := structpath.ParsePath(key)
+		if err != nil {
+			return false, err
+		}
+		value, err := deepCopy(block.value)
+		if err != nil {
+			return false, err
+		}
+		if err := structaccess.Set(sv.Value, fieldPath, value); err != nil {
+			return false, err
+		}
+		delete(sv.Refs, key)
+		for relPath, nestedRef := range block.refs {
+			carried[appendPath(fieldPath, relPath).String()] = nestedRef
+		}
+	}
+	return pending, nil
+}
+
+// deepCopy returns a copy of value that shares no maps, slices or pointers with it, so that the
+// referring resource can resolve its references without changing the target's config.
+func deepCopy(value any) (any, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	ptr := reflect.New(reflect.TypeOf(value))
+	if err := json.Unmarshal(data, ptr.Interface()); err != nil {
+		return nil, err
+	}
+	return ptr.Elem().Interface(), nil
+}
+
 func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
 	targetResourceKey, _, fieldPath, err := referenceTarget(path)
 	if err != nil {
@@ -2065,13 +2142,25 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		return nil, fmt.Errorf("internal error: %s: missing state cache entry", targetResourceKey)
 	}
 
-	_, isUnresolved := sv.Refs[fieldPathS]
-	if isUnresolved {
+	delayed, nestedRefs, err := unresolvedRefsAt(sv.Refs, fieldPath)
+	if err != nil {
+		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
+	}
+	if delayed {
 		// The value that is requested is itself a reference; this means it will be resolved after apply
 		return nil, errDelayed
 	}
 
 	localConfig := sv.Value
+
+	if len(nestedRefs) > 0 {
+		// The references inside the block come from the target's config, so the block is set there.
+		value, err := structaccess.Get(localConfig, fieldPath)
+		if err != nil {
+			return nil, fmt.Errorf("field not set: %w", err)
+		}
+		return &blockWithRefs{value: value, refs: nestedRefs}, nil
+	}
 
 	adapter, err := b.getAdapterForKey(targetResourceKey)
 	if err != nil {
@@ -2152,6 +2241,8 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	}
 
 	var resolved bool
+	// References carried over from referenced blocks; added after the loop, which ranges over sv.Refs.
+	carriedRefs := make(map[string]string)
 	for fieldPathStr, refString := range sv.Refs {
 		refs, ok := dynvar.NewRef(dyn.V(refString))
 		if !ok {
@@ -2187,6 +2278,18 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 					logdiag.LogError(ctx, fmt.Errorf("%s: cannot resolve %q: %w", errorPrefix, ref, err))
 					return false
 				}
+				if block, ok := value.(*blockWithRefs); ok {
+					value = block.value
+					pending, err := setBlockRef(sv, ref, block, carriedRefs)
+					if err != nil {
+						logdiag.LogError(ctx, fmt.Errorf("%s: cannot update %s with value of %q: %w", errorPrefix, fieldPathStr, ref, err))
+						return false
+					}
+					resolved = true
+					if !pending {
+						continue
+					}
+				}
 			} else {
 				value, err = b.LookupReferencePostDeploy(ctx, targetPath)
 				if err != nil {
@@ -2203,6 +2306,7 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 			resolved = true
 		}
 	}
+	maps.Copy(sv.Refs, carriedRefs)
 
 	// Sync resolved values back to StructVarJSON for serialization
 	if resolved {

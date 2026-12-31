@@ -1,0 +1,44 @@
+
+>>> [CLI] bundle deploy
+Bundle "block-ref-update" path: /Workspace/Users/[USERNAME]/.bundle/block-ref-update/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/block-ref-update/default/files...
+Created pipelines.a
+Created pipelines.b
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== a's block now refers to a job that is created in the same deploy
+
+=== b is updated in place, not recreated, and gets the ID of upstream from a saved plan too
+
+>>> [CLI] bundle plan
+create jobs.upstream
+
+update pipelines.a
+  ~ ingestion_definition.objects[0].table.destination_schema:
+      - "placeholder"
+      + "${resources.jobs.upstream.id}"
+
+update pipelines.b
+  ~ ingestion_definition.objects[0].table.destination_schema:
+      - "placeholder"
+      + "${resources.jobs.upstream.id}"
+
+Plan: 1 to add, 2 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -o json > plan.json
+
+>>> [CLI] bundle deploy --plan plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/block-ref-update/default/files...
+Created jobs.upstream
+Updated pipelines.a
+Updated pipelines.b
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //api/2.0/pipelines | jq -c 'select(.method == "PUT") | {name: .body.name, destination_schema: .body.ingestion_definition.objects[0].table.destination_schema}' | sort
+{"name":"a","destination_schema":"[UPSTREAM_ID]"}
+{"name":"b","destination_schema":"[UPSTREAM_ID]"}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

@@ -13,22 +13,25 @@ Bundle "block-ref-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/block
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/block-ref-[UNIQUE_NAME]/default/files...
 Created jobs.a
 Created jobs.b
+Created jobs.c
 Created jobs.upstream
 Files: 2 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
-=== a gets the ID of upstream, b gets the text of the reference in condition_task
+=== a, b and c all get the ID of upstream
 
 >>> [CLI] jobs get $(read_id.py a) | job_fields
 {
   "tags": {
     "upstream": "[UPSTREAM_ID]"
   },
-  "condition_task": {
-    "left": "[UPSTREAM_ID]",
-    "op": "NOT_EQUAL",
-    "right": "0"
-  }
+  "condition_task": [
+    {
+      "left": "[UPSTREAM_ID]",
+      "op": "NOT_EQUAL",
+      "right": "0"
+    }
+  ]
 }
 
 >>> [CLI] jobs get $(read_id.py b) | job_fields
@@ -36,27 +39,39 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   "tags": {
     "upstream": "[UPSTREAM_ID]"
   },
-  "condition_task": {
-    "left": "${resources.jobs.upstream.id}",
-    "op": "NOT_EQUAL",
-    "right": "0"
-  }
+  "condition_task": [
+    {
+      "left": "[UPSTREAM_ID]",
+      "op": "NOT_EQUAL",
+      "right": "0"
+    }
+  ]
 }
 
-=== The next plan of the unchanged bundle updates b
+>>> [CLI] jobs get $(read_id.py c) | job_fields
+{
+  "tags": {
+    "upstream": "[UPSTREAM_ID]"
+  },
+  "condition_task": [
+    {
+      "left": "[UPSTREAM_ID]",
+      "op": "NOT_EQUAL",
+      "right": "0"
+    }
+  ]
+}
+
+=== The next plan of the unchanged bundle has no changes
 
 >>> [CLI] bundle plan
-update jobs.b
-  ~ tasks[task_key='check'].condition_task.left:
-      - "${resources.jobs.upstream.id}"
-      + "[UPSTREAM_ID]"
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
-Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
-
-=== Deploy from a saved plan into a fresh deployment: the CLI sends a the ID of upstream and b the text of the reference
+=== Deploy from a saved plan into a fresh deployment: the CLI sends a, b and c the ID of upstream
 
 >>> [CLI] bundle destroy --auto-approve > LOG.destroy 2>&1
 
->>> print_requests.py //api/2.2/jobs/create | jq -c 'select(.body.name | test("^[ab]-")) | {name: .body.name[0:1], tags: .body.tags, condition_task: .body.tasks[0].condition_task}' | sort
-{"name":"a","tags":{"upstream":"[UPSTREAM_ID_2]"},"condition_task":{"left":"[UPSTREAM_ID_2]","op":"NOT_EQUAL","right":"0"}}
-{"name":"b","tags":{"upstream":"${resources.jobs.upstream.id}"},"condition_task":{"left":"${resources.jobs.upstream.id}","op":"NOT_EQUAL","right":"0"}}
+>>> print_requests.py //api/2.2/jobs/create | jq -c 'select(.body.name | test("^[abc]-")) | {name: .body.name[0:1], tags: .body.tags, condition_task: [.body.tasks[].condition_task] | unique}' | sort
+{"name":"a","tags":{"upstream":"[UPSTREAM_ID_2]"},"condition_task":[{"left":"[UPSTREAM_ID_2]","op":"NOT_EQUAL","right":"0"}]}
+{"name":"b","tags":{"upstream":"[UPSTREAM_ID_2]"},"condition_task":[{"left":"[UPSTREAM_ID_2]","op":"NOT_EQUAL","right":"0"}]}
+{"name":"c","tags":{"upstream":"[UPSTREAM_ID_2]"},"condition_task":[{"left":"[UPSTREAM_ID_2]","op":"NOT_EQUAL","right":"0"}]}

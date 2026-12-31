@@ -1,0 +1,34 @@
+trace $CLI bundle deploy
+
+title "a's block now refers to a job that is created in the same deploy"
+cat > databricks.yml <<'EOT'
+bundle:
+  name: block-ref-update
+
+resources:
+  jobs:
+    upstream:
+      name: upstream
+  pipelines:
+    a:
+      name: a
+      ingestion_definition:
+        connection_name: my_connection
+        objects:
+          - table:
+              source_table: t
+              destination_catalog: main
+              destination_schema: ${resources.jobs.upstream.id}
+    b:
+      name: b
+      ingestion_definition: ${resources.pipelines.a.ingestion_definition}
+EOT
+
+title "b is updated in place, not recreated, and gets the ID of upstream from a saved plan too"
+trace $CLI bundle plan
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy --plan plan.json
+replace_ids.py
+trace print_requests.py //api/2.0/pipelines | jq -c 'select(.method == "PUT") | {name: .body.name, destination_schema: .body.ingestion_definition.objects[0].table.destination_schema}' | sort
+trace $CLI bundle plan
