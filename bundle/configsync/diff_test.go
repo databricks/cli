@@ -209,7 +209,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				"for_each_task": map[string]any{"inputs": "[1]", "task": map[string]any{
 					"task_key":      "inner",
 					"notebook_task": map[string]any{"notebook_path": "nb", "source": "GIT"},
-					"new_cluster":   map[string]any{"spark_version": "16.4.x-scala2.12"},
+					"new_cluster":   map[string]any{"spark_version": "16.4.x-scala2.12", "enable_elastic_disk": false},
 				}},
 			}},
 		},

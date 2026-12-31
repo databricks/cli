@@ -29,8 +29,6 @@ resources:
         reason: managed
       - field: job_clusters[*].new_cluster.enable_elastic_disk
         reason: managed
-      - field: tasks[*].for_each_task.task.new_cluster.enable_elastic_disk
-        reason: managed
 
     backend_defaults:
       # Jobs API defaults. The deploy planner does not treat all of them as empty, so a rule in
@@ -82,6 +80,10 @@ resources:
         values: [SINGLE_USER]
       - field: tasks[*].for_each_task.task.new_cluster.data_security_mode
         values: [SINGLE_USER]
+
+      # The backend computes it, but an explicit false set in the UI is the user's and is kept.
+      - field: tasks[*].for_each_task.task.new_cluster.enable_elastic_disk
+        values: [true]
 
   # Immutable storage paths: a change recreates the resource, so the UI cannot change them, and a
   # remote value that differs is the backend's own or predates an undeployed local edit. Deploy
