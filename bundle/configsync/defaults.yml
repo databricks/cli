@@ -21,11 +21,15 @@ resources:
         reason: managed
       - field: job_clusters[*].new_cluster.single_user_name
         reason: managed
+      - field: tasks[*].for_each_task.task.new_cluster.single_user_name
+        reason: managed
 
       # Deprecated field the backend computes.
       - field: tasks[*].new_cluster.enable_elastic_disk
         reason: managed
       - field: job_clusters[*].new_cluster.enable_elastic_disk
+        reason: managed
+      - field: tasks[*].for_each_task.task.new_cluster.enable_elastic_disk
         reason: managed
 
     backend_defaults:
@@ -75,6 +79,8 @@ resources:
       - field: tasks[*].new_cluster.data_security_mode
         values: [SINGLE_USER]
       - field: job_clusters[*].new_cluster.data_security_mode
+        values: [SINGLE_USER]
+      - field: tasks[*].for_each_task.task.new_cluster.data_security_mode
         values: [SINGLE_USER]
 
   # Immutable storage paths: a change recreates the resource, so the UI cannot change them, and a

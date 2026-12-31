@@ -34,7 +34,7 @@ Resource: resources.jobs.my_job
 +          max_retries: 2
          # Sorts first while its key is a reference and last once it is resolved, so the
          # positions of the tasks differ between the file and the deployed config.
-@@ -38,2 +39,19 @@
+@@ -38,2 +39,18 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/z
 +        - notebook_task:
@@ -45,7 +45,6 @@ Resource: resources.jobs.my_job
 +            inputs: '[1, 2]'
 +            task:
 +              new_cluster:
-+                enable_elastic_disk: false
 +                node_type_id: [NODE_TYPE_ID]
 +                num_workers: 1
 +                spark_version: 13.3.x-snapshot-scala2.12
@@ -67,7 +66,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"task_key":"a","disabled":false,"max_retries":2,"source":"WORKSPACE","cluster":{"data_security_mode":"SINGLE_USER","enable_elastic_disk":false},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 {"task_key":"from_git","disabled":null,"max_retries":null,"source":"GIT","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 {"task_key":"from_workspace","disabled":null,"max_retries":null,"source":"WORKSPACE","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
-{"task_key":"loop","disabled":null,"max_retries":null,"source":null,"cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":"WORKSPACE","loop_cluster":{"enable_elastic_disk":false}}
+{"task_key":"loop","disabled":null,"max_retries":null,"source":null,"cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":"WORKSPACE","loop_cluster":{"enable_elastic_disk":null}}
 {"task_key":"z","disabled":true,"max_retries":null,"source":"GIT","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 
 >>> [CLI] bundle plan
