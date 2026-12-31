@@ -91,6 +91,21 @@ func TestFetchDescribeResultReadsLaterPages(t *testing.T) {
 	assert.Equal(t, []string{"u1", "u2", "u3", "u4", "u5"}, ids)
 }
 
+func TestFetchDescribeResultStopsAtLastPage(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockPipelinesAPI()
+	api.EXPECT().Get(mock.Anything, pipelines.GetPipelineRequest{PipelineId: "p"}).Return(&pipelines.GetPipelineResponse{PipelineId: "p"}, nil)
+	dryRun := pipelines.UpdateInfo{UpdateId: "dry", ValidateOnly: true}
+	api.EXPECT().ListUpdates(mock.Anything, pipelines.ListUpdatesRequest{PipelineId: "p"}).Return(&pipelines.ListUpdatesResponse{
+		Updates: []pipelines.UpdateInfo{dryRun, {UpdateId: "u1"}, dryRun},
+	}, nil).Once()
+
+	result, err := fetchDescribeResult(t.Context(), pipelineTarget{ID: "p", URL: "https://host/pipelines/p", Client: m.WorkspaceClient})
+	require.NoError(t, err)
+	require.Len(t, result.RecentUpdates, 1)
+	assert.Equal(t, "u1", result.RecentUpdates[0].UpdateId)
+}
+
 func TestFetchDescribeResultFailsOnLaterPageError(t *testing.T) {
 	m := mocks.NewMockWorkspaceClient(t)
 	api := m.GetMockPipelinesAPI()
