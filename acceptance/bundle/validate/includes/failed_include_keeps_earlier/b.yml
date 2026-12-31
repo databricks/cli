@@ -1,0 +1,4 @@
+resources:
+  jobs:
+    from_b:
+      name: [unclosed
