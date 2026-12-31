@@ -2,6 +2,8 @@ package deployplan_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -434,6 +436,55 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 	assert.Len(t, plan.Plan, len(originalEntries))
 	for key, original := range originalEntries {
 		assert.Equal(t, original, *plan.Plan[key], key)
+	}
+}
+
+func TestLoadPlanFromFilePlanVersions(testingT *testing.T) {
+	for _, test := range []struct {
+		name    string
+		version int
+		wantErr string
+	}{
+		{
+			name:    "version 4 plan loads",
+			version: 4,
+		},
+		{
+			name:    "version 3 plan of an older CLI loads",
+			version: 3,
+		},
+		{
+			name:    "version 2 plan is refused",
+			version: 2,
+			wantErr: "plan version mismatch: plan has version 2 (generated with CLI \"\"), but current version is 4",
+		},
+		{
+			name:    "version 5 plan is refused",
+			version: 5,
+			wantErr: "plan version mismatch: plan has version 5 (generated with CLI \"\"), but current version is 4",
+		},
+	} {
+		testingT.Run(test.name, func(testingT *testing.T) {
+			data, err := json.Marshal(map[string]any{
+				"plan_version": test.version,
+				"plan": map[string]any{
+					"resources.jobs.j": map[string]any{"action": "create"},
+				},
+			})
+			require.NoError(testingT, err)
+			path := filepath.Join(testingT.TempDir(), "plan.json")
+			require.NoError(testingT, os.WriteFile(path, data, 0o600))
+
+			plan, err := deployplan.LoadPlanFromFile(path)
+			if test.wantErr == "" {
+				require.NoError(testingT, err)
+				assert.Equal(testingT, test.version, plan.PlanVersion)
+				assert.Equal(testingT, deployplan.Create, plan.Plan["resources.jobs.j"].Action)
+				return
+			}
+			require.Error(testingT, err)
+			assert.EqualError(testingT, err, test.wantErr)
+		})
 	}
 }
 

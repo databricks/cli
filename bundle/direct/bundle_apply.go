@@ -298,7 +298,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 // lifecycle.depends_on or a cluster spec naming a bundle policy by its literal ID.
 func hasReferringDependents(g *dagrun.Graph, key string) bool {
 	for _, edge := range g.Adj[key] {
-		if edge.Label != lifecycleDependsOnLabel && edge.Label != clusterPolicyGate {
+		if isReferenceEdge(edge.Label) {
 			return true
 		}
 	}
@@ -384,7 +384,7 @@ func (b *DeploymentBundle) ignoresLocalChanges(resourceKey string, path *structp
 			continue
 		}
 		for _, rule := range cfg.IgnoreLocalChanges {
-			if matchesFieldRuleBidirectional(path, rule.Field) {
+			if dresources.MatchesFieldRuleBidirectional(path, rule.Field) {
 				return true
 			}
 		}

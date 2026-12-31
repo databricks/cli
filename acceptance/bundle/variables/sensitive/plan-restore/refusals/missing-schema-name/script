@@ -1,0 +1,8 @@
+title "a schema that an unchanged secret references is removed after planning: a new plan is refused, the saved plan leaves the secret alone"
+trace $CLI bundle deploy | contains.py '!escaped-'
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-ref-schema.json
+grep -v REMOVE_SCHEMA databricks.yml > .databricks/tmp.yml && mv .databricks/tmp.yml databricks.yml
+trace musterr $CLI bundle plan
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan-ref-schema.json | contains.py '!escaped-'
+print_requests.py //unity-catalog --summary

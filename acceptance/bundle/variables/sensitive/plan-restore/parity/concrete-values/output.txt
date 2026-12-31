@@ -1,0 +1,53 @@
+
+=== plain deploy
+
+>>> [CLI] bundle deploy --var api_token=cli-credential | contains.py "!escaped- !cli-credential"
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_a
+Created secrets.sec_b
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== a saved plan restores the values a plain deploy sends
+
+>>> [CLI] bundle destroy --auto-approve --var api_token=cli-credential | contains.py "!escaped- !cli-credential"
+The following resources will be deleted:
+  delete resources.secrets.sec_a
+  delete resources.secrets.sec_b
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> jq -S '.plan | map_values(.new_state)' .databricks/plan.json
+{
+  "resources.secrets.sec_a": {
+    "value": {
+      "catalog_name": "main",
+      "name": "sec_a",
+      "schema_name": "default",
+      "value": "[redacted]"
+    }
+  },
+  "resources.secrets.sec_b": {
+    "value": {
+      "catalog_name": "main",
+      "name": "sec_b",
+      "schema_name": "default",
+      "value": "[redacted]"
+    }
+  }
+}
+
+>>> [CLI] bundle deploy --plan .databricks/plan.json --var api_token=cli-credential | contains.py "!escaped- !cli-credential"
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_a
+Created secrets.sec_b
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== create requests of the plain deploy and the saved plan match
+{"name":"sec_a","value":"escaped-${x}"}
+{"name":"sec_b","value":"cli-credential"}

@@ -33,6 +33,7 @@ import (
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
@@ -134,7 +135,7 @@ func getOpts(b *bundle.Bundle, phase phase) (opts, error) {
 	pythonEnabled := !reflect.DeepEqual(b.Config.Python, config.Python{})
 
 	if pydabsEnabled {
-		return opts{}, errors.New("experimental/pydabs is deprecated, use python instead (https://docs.databricks.com/dev-tools/bundles/python)")
+		return opts{}, errors.New("experimental/pydabs is deprecated, use python instead, see https://docs.databricks.com/dev-tools/bundles/python")
 	}
 
 	if experimentalPythonEnabled && pythonEnabled {
@@ -291,6 +292,12 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 		mutateDiags = diags
 		b.Telemetry.MarkYAMLDuplicateKeys(diags)
 		if diags.HasError() {
+			return dyn.InvalidValue, mutateDiagsHasError
+		}
+
+		emptyKeyDiags := checkEmptyResourceKeys(rightRoot)
+		if emptyKeyDiags.HasError() {
+			mutateDiags = mutateDiags.Extend(emptyKeyDiags)
 			return dyn.InvalidValue, mutateDiagsHasError
 		}
 
@@ -481,6 +488,46 @@ func (m *pythonMutator) runPythonMutator(ctx context.Context, root dyn.Value, op
 
 	// we pass through pythonDiagnostic because it contains warnings
 	return output, pythonDiagnostics
+}
+
+// checkEmptyResourceKeys rejects resources that Python code added under an empty
+// key. YAML keys are rejected for it in ProcessStaticResources, which runs before
+// Python. The location parser accepts an empty key, so without this check it either
+// fails the merge with an internal error or passes validate and fails in plan. Unlike "." or "[", it is an error
+// even with b.AllowStarInResourceKey: plan never accepted such a key, so no deployed
+// resource has one. Only resource keys are checked: an empty key deeper down, such
+// as a tag name, is valid configuration.
+func checkEmptyResourceKeys(root dyn.Value) diag.Diagnostics {
+	var diags diag.Diagnostics
+
+	resources, ok := root.Get("resources").AsMap()
+	if !ok {
+		return nil
+	}
+
+	for _, resourceType := range resources.Pairs() {
+		byKey, ok := resourceType.Value.AsMap()
+		if !ok {
+			continue
+		}
+
+		for _, resource := range byKey.Pairs() {
+			if resource.Key.MustString() != "" {
+				continue
+			}
+
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   "resource key must not be empty",
+				Detail:    validate.RenameResourceKeyDetail,
+				Locations: resource.Value.Locations(),
+				// dyn.Key("") is index 0, so name the key explicitly
+				Paths: structpath.NewPathSlice("resources", resourceType.Key.MustString(), ""),
+			})
+		}
+	}
+
+	return diags
 }
 
 const pythonInstallExplanation = `Ensure that 'databricks-bundles' is installed in Python environment:

@@ -1,6 +1,6 @@
 
 >>> musterr [CLI] bundle plan
-Error: cannot plan resources.jobs.b: cannot update description with value of "${resources.jobs.a.tasks[0].condition_task}": cannot set description to jobs.ConditionTask (jobs.ConditionTask{Left:"${resources.jobs.upstream.id}", Op:"NOT_EQUAL", Right:"0"}): unsupported type for string conversion: jobs.ConditionTask
+Error: cannot plan resources.jobs.b: cannot update description with value of "${resources.jobs.a.tasks[0].condition_task}": cannot set description to jobs.ConditionTask: unsupported type for string conversion: jobs.ConditionTask
 
 Error: planning failed
 

@@ -507,6 +507,9 @@ def _write_diagnostics(f: TextIO, diagnostics: Diagnostics) -> None:
         obj = diagnostic.as_dict()
 
         if obj.get("path"):
+            # "path" joins keys without escaping, so a key containing "." or "["
+            # can't be split back; "path_keys" keeps the keys as they are
+            obj["path_keys"] = list(obj["path"])
             obj["path"] = ".".join(obj["path"])
 
         json.dump(obj, f, ensure_ascii=False)
@@ -556,7 +559,8 @@ def _relativize_path(path: str) -> str:
 
 def _write_locations(f: TextIO, locations: dict[tuple[str, ...], Location]) -> None:
     for path, location in locations.items():
-        obj = {"path": ".".join(path), **location.as_dict()}
+        # see _write_diagnostics for why both "path" and "path_keys" are written
+        obj = {"path": ".".join(path), "path_keys": list(path), **location.as_dict()}
 
         json.dump(obj, f, ensure_ascii=False)
         f.write("\n")

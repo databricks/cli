@@ -41,7 +41,7 @@ func (m *noPathSyntaxInResourceKey) Apply(_ context.Context, b *bundle.Bundle) d
 				diags = append(diags, diag.Diagnostic{
 					Severity:  severity,
 					Summary:   fmt.Sprintf("resource key %q must not contain \".\" or \"[\"", key),
-					Detail:    renameResourceKeyDetail,
+					Detail:    RenameResourceKeyDetail,
 					Locations: v.Locations(),
 					Paths:     dyn.ToStructPaths(p),
 				})
