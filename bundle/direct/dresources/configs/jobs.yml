@@ -83,31 +83,37 @@ ignore_remote_additions:
   # https://github.com/databricks/cli/issues/9573
   - field: tasks[*].new_cluster
     when_set: policy_id
-    backend_defaults_when_set: is_single_node
     backend_defaults:
       - field: spark_conf['spark.databricks.cluster.profile']
         values: ["singleNode"]
+        when_set: is_single_node
       - field: spark_conf['spark.master']
+        when_set: is_single_node
       - field: custom_tags['ResourceClass']
         values: ["SingleNode"]
+        when_set: is_single_node
   - field: tasks[*].for_each_task.task.new_cluster
     when_set: policy_id
-    backend_defaults_when_set: is_single_node
     backend_defaults:
       - field: spark_conf['spark.databricks.cluster.profile']
         values: ["singleNode"]
+        when_set: is_single_node
       - field: spark_conf['spark.master']
+        when_set: is_single_node
       - field: custom_tags['ResourceClass']
         values: ["SingleNode"]
+        when_set: is_single_node
   - field: job_clusters[*].new_cluster
     when_set: policy_id
-    backend_defaults_when_set: is_single_node
     backend_defaults:
       - field: spark_conf['spark.databricks.cluster.profile']
         values: ["singleNode"]
+        when_set: is_single_node
       - field: spark_conf['spark.master']
+        when_set: is_single_node
       - field: custom_tags['ResourceClass']
         values: ["SingleNode"]
+        when_set: is_single_node
 
 backend_defaults:
   # Same as clusters.enable_elastic_disk — see clusters/resource_cluster.go#L331
