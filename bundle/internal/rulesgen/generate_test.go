@@ -51,7 +51,7 @@ func defaultFilePath(
 	return tags["x"]
 }
 `)
-	assert.ErrorContains(t, err, "defaultFilePath: runs AsWritten, but defaultFilePath reads presets.tags, which rewriteTags writes later, Resolved")
+	assert.ErrorContains(t, err, "defaultFilePath: runs RawInput, but defaultFilePath reads presets.tags, which rewriteTags writes later, ResolvedInput")
 }
 
 // stageOf returns the generated function each rule's comment is in.
@@ -103,10 +103,10 @@ func TestStageOfARule(t *testing.T) {
 	src, err := generate(dir)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
-		"defaultFilePath":    "AsWritten",
-		"rewriteTags":        "Resolved",
-		"rewriteStatePath":   "AsWritten",
-		"checkWritten":       "AsWritten",
+		"defaultFilePath":    "RawInput",
+		"rewriteTags":        "ResolvedInput",
+		"rewriteStatePath":   "RawInput",
+		"checkWritten":       "RawInput",
 		"checkResolved":      "Final",
 		"rewriteDescription": "NormalizeResources",
 		"rewriteJobName":     "InitializeResources",
@@ -297,10 +297,10 @@ func TestInitializeCallsTheStagesInOrder(t *testing.T) {
 	require.NoError(t, err)
 	var positions []int
 	for _, step := range []string{
-		`RulesStep("rules.AsWritten"`,
+		`RulesStep("rules.RawInput"`,
 		"mutator.SetVariables()",
 		"mutator.ResolveVariableReferencesWithoutResources()",
-		`RulesStep("rules.Resolved"`,
+		`RulesStep("rules.ResolvedInput"`,
 		"resourcemutator.ProcessStaticResources()",
 		"pythonmutator.PythonMutatorPhaseApplyMutators",
 		`RulesStep("rules.Final"`,

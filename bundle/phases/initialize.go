@@ -30,7 +30,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// are resolved: the checks of what the user wrote, the sync paths and root, the current user,
 		// the Git details, the sync mode, the workspace paths and the defaults of development mode.
 		// The generator puts each rule in its stage; see bundle/config/rules/README.md.
-		bundle.RulesStep("rules.AsWritten", rules.AsWritten),
+		bundle.RulesStep("rules.RawInput", rules.RawInput),
 
 		// Reads (dynamic): * (strings) (searches for strings with workspace path variables prefixed with "/Workspace")
 		// Updates (dynamic): * (strings) (removes "/Workspace" prefix from workspace path variables)
@@ -71,7 +71,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 		// The rules of bundle/config/rules that read the resolved values of the fields outside
 		// resources.
-		bundle.RulesStep("rules.Resolved", rules.Resolved),
+		bundle.RulesStep("rules.ResolvedInput", rules.ResolvedInput),
 
 		// Static resources (e.g. YAML) are already loaded, we initialize and normalize them before Python
 		resourcemutator.ProcessStaticResources(),

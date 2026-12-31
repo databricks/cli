@@ -26,15 +26,15 @@ the five functions around the steps that are not rules:
 
 | stage | runs | its rules |
 |---|---|---|
-| `AsWritten` | before the variables are resolved | the defaults outside resources; the rules that write `bundle.*` and `workspace.*`, which `${...}` references can point to; the rules that read `@raw`, and the checks and outputs that read only effects and lets |
-| `Resolved` | after the variables outside resources are resolved | the other rules on fields outside resources |
+| `RawInput` | before the variables are resolved | the defaults outside resources; the rules that write `bundle.*` and `workspace.*`, which `${...}` references can point to; the rules that read `@raw`, and the checks and outputs that read only effects and lets |
+| `ResolvedInput` | after the variables outside resources are resolved | the other rules on fields outside resources |
 | `NormalizeResources` | on resources each time some are added or changed, from YAML or Python | the rules on resources that read nothing outside the resource they write, other than defaults |
 | `InitializeResources` | on resources once, when they are added | the other rules on resources: those that apply settings of the bundle, such as the presets, and the defaults of resources, after the rewrites and sets of the same field, which run on each normalization |
 | `Final` | after all resources are loaded, those of Python included | the checks of resolved values (nothing reads a check, so its error ends the run after everything it does not depend on), the outputs that read resources, and the rules marked `//spec:final` |
 
 A rule runs in the earliest stage its kind allows that comes after the stages of the rules that
 write what it reads. A rule that would have to run after the latest stage allowed for it (a
-default that reads what a rewrite of `Resolved` writes) is an error. A check that reads a field
+default that reads what a rewrite of `ResolvedInput` writes) is an error. A check that reads a field
 `@defaulted` runs in the stage of the field's rewrite, before it. An effect runs in one stage
 only: two stages that used it would do its I/O twice. Within a stage, rules keep the order of the
 files (by name) and of the rules in them where dependencies allow, and its effects are declared
@@ -161,7 +161,7 @@ asks for another stage:
 
 - `<path>@defaulted`: after the default, before the rewrite.
 - `<path>@raw`: as the user wrote it, before any rule wrote it and before the variables are
-  resolved; the rule runs in `AsWritten`. Read into a `string`, a field of another type gives the
+  resolved; the rule runs in `RawInput`. Read into a `string`, a field of another type gives the
   reference written there (`${var.x}`). Below a map or a list, `@raw` is only for a field no rule
   writes, which is read where the rule runs.
 

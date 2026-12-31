@@ -26,10 +26,10 @@ var (
 	keyTaskKey       = stringKey("task_key")
 )
 
-// AsWritten runs before variables are resolved: the defaults, the rules that write bundle.* and
+// RawInput runs before variables are resolved: the defaults, the rules that write bundle.* and
 // workspace.*, which references can point to, and the rules that read a field as written (@raw).
 // Each rule runs after the values it reads; its diagnostics come in the order of their paths.
-func AsWritten(ctx context.Context, b *bundle.Bundle) (diags diag.Diagnostics) {
+func RawInput(ctx context.Context, b *bundle.Bundle) (diags diag.Diagnostics) {
 	defer func() { sortDiagnostics(diags) }()
 	r := &b.Config
 	var effs effects
@@ -973,10 +973,10 @@ func AsWritten(ctx context.Context, b *bundle.Bundle) (diags diag.Diagnostics) {
 	return diags
 }
 
-// Resolved runs after the variables outside resources are resolved: the other rules on fields
+// ResolvedInput runs after the variables outside resources are resolved: the other rules on fields
 // outside resources. Each rule runs after the values it reads; its diagnostics come in the order of
 // their paths.
-func Resolved(ctx context.Context, b *bundle.Bundle) (diags diag.Diagnostics) {
+func ResolvedInput(ctx context.Context, b *bundle.Bundle) (diags diag.Diagnostics) {
 	defer func() { sortDiagnostics(diags) }()
 	r := &b.Config
 

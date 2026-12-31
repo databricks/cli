@@ -10,12 +10,12 @@ import (
 // The stages of initialize, in the order it runs them. Each is one generated function, and the
 // generator puts every rule in one: no rule names where it runs.
 const (
-	// runAsWritten runs before variables are resolved: the defaults, the fields that a ${...}
+	// runRawInput runs before variables are resolved: the defaults, the fields that a ${...}
 	// reference can point to (bundle.* and workspace.*), and the rules that read @raw.
-	runAsWritten = iota
-	// runResolved runs after the variables outside resources are resolved: the other rewrites,
+	runRawInput = iota
+	// runResolvedInput runs after the variables outside resources are resolved: the other rewrites,
 	// sets and checks of fields outside resources.
-	runResolved
+	runResolvedInput
 	// runNormalize runs on resources each time a resource is added or changed, from YAML or
 	// Python: the rules that read nothing outside the resource they write.
 	runNormalize
@@ -30,8 +30,8 @@ const (
 var stages = []struct {
 	name, doc string
 }{
-	{"AsWritten", "runs before variables are resolved: the defaults, the rules that write bundle.* and workspace.*, which references can point to, and the rules that read a field as written (@raw)."},
-	{"Resolved", "runs after the variables outside resources are resolved: the other rules on fields outside resources."},
+	{"RawInput", "runs before variables are resolved: the defaults, the rules that write bundle.* and workspace.*, which references can point to, and the rules that read a field as written (@raw)."},
+	{"ResolvedInput", "runs after the variables outside resources are resolved: the other rules on fields outside resources."},
 	{"NormalizeResources", "runs on the resources each time some are added or changed: the rules that read nothing outside the resource they write, other than defaults."},
 	{"InitializeResources", "runs on resources once, when they are added: the rules that apply settings of the bundle, such as the presets, to them, and the defaults of resources."},
 	{"Final", "runs after all resources are loaded, those of Python included: the checks and outputs that read resources, and the rules marked //spec:final."},
@@ -139,12 +139,12 @@ func (g *generator) bounds(n *node, in []input) (floor, ceil int, err error) {
 			return runInitialize, runInitialize, nil
 		}
 		if r.kind == kindDefault || raw || referenceable(n.target.path) {
-			return runAsWritten, runAsWritten, nil
+			return runRawInput, runRawInput, nil
 		}
-		return runResolved, runResolved, nil
+		return runResolvedInput, runResolvedInput, nil
 	case kindCheck:
 		if raw {
-			return runAsWritten, runAsWritten, nil
+			return runRawInput, runRawInput, nil
 		}
 		if readsResources {
 			return runFinal, runFinal, nil
@@ -155,15 +155,15 @@ func (g *generator) bounds(n *node, in []input) (floor, ceil int, err error) {
 		if slices.ContainsFunc(in, func(i input) bool { return i.field != nil && i.stage == stageFinal }) {
 			return runFinal, runFinal, nil
 		}
-		return runAsWritten, runFinal, nil
+		return runRawInput, runFinal, nil
 	case kindOutput:
 		if raw {
-			return runAsWritten, runAsWritten, nil
+			return runRawInput, runRawInput, nil
 		}
 		if readsResources {
 			return runFinal, runFinal, nil
 		}
-		return runAsWritten, runFinal, nil
+		return runRawInput, runFinal, nil
 	}
 	return 0, 0, r.errorf("no stage for a %s", r.kind)
 }

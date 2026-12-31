@@ -402,13 +402,13 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 			// Before the variables are resolved, a field that only the rules of later stages write is
 			// still as written.
 			if b.refText || slices.ContainsFunc(slices.Collect(maps.Values(g.all.nodes)), func(w *node) bool {
-				return writes(w) && overlaps(w.target.path, b.field.path) && g.stageOf[w.id] == runAsWritten
+				return writes(w) && overlaps(w.target.path, b.field.path) && g.stageOf[w.id] == runRawInput
 			}) {
 				return nil, r.errorf("@raw of %s: not supported below a map or a list for a field a rule writes", b.field.path)
 			}
 			n.args[len(n.args)-1].live = true
 		} else if b.stage == stageRaw && !b.refText && !slices.ContainsFunc(slices.Collect(maps.Values(g.all.nodes)), func(w *node) bool {
-			return writes(w) && overlaps(w.target.path, b.field.path) && g.stageOf[w.id] == runAsWritten
+			return writes(w) && overlaps(w.target.path, b.field.path) && g.stageOf[w.id] == runRawInput
 		}) {
 			// A field no rule of this stage writes is as written where the rule reads it: no snapshot.
 			n.args[len(n.args)-1].live = true

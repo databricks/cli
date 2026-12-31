@@ -83,8 +83,8 @@ it does not depend on, where the validation mutators ran.
 
 | stage | runs |
 |---|---|
-| `AsWritten` | before variables are resolved |
-| `Resolved` | after the variables outside resources are resolved |
+| `RawInput` | before variables are resolved |
+| `ResolvedInput` | after the variables outside resources are resolved |
 | `NormalizeResources` | on resources each time some are added, after their references are resolved; not the defaults |
 | `InitializeResources` | on resources once, when added: the presets, then the defaults of resources; a rewrite or set of a field with such a default runs before it |
 | `Final` | after the Python code, once all resources exist; also the rules marked `//spec:final`, which set what the Python models do not declare |
@@ -141,7 +141,7 @@ not rules, and change with the SDK.
 
 - A stage after path translation, or path translation as rules, for the app thumbnail, `Annotate*`
   and `artifacts.Prepare`.
-- A check of resources as written after Python: `@raw` on a check of resources runs in `AsWritten`,
+- A check of resources as written after Python: `@raw` on a check of resources runs in `RawInput`,
   before Python's resources exist, so the single node cluster warning cannot be a rule yet.
 
 ## Not done, on purpose
