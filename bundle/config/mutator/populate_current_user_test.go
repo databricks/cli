@@ -265,6 +265,26 @@ func TestPopulateCurrentUserCachesPerWorkspaceID(t *testing.T) {
 	assert.Equal(t, int32(2), meCalls.Load())
 }
 
+// When identity/me and the SCIM fallback both fail, the command fails, but the deploy
+// event is still logged from its defer and must still count the identity/me failure.
+func TestPopulateCurrentUserRecordsIdentityMeFailureWhenBothReadsFail(t *testing.T) {
+	server := testserver.New(t)
+	serverError := func(testserver.Request) any {
+		return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "INTERNAL_ERROR", "message": "down"}}
+	}
+	server.Handle("GET", "/api/2.0/identity/me", serverError)
+	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", serverError)
+	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
+		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "scim denied"}}
+	})
+	b := newPopulateBundle(t, server)
+
+	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
+	require.Error(t, diags.Error())
+	assert.Nil(t, b.Config.Workspace.CurrentUser)
+	assert.True(t, b.Telemetry.CurrentUserIdentityMeFailed)
+}
+
 func TestPopulateCurrentUserCanceledGroupsAreNotCached(t *testing.T) {
 	server := testserver.New(t)
 	ctx, cancel := context.WithCancel(t.Context())

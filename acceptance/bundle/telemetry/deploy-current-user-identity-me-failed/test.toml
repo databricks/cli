@@ -1,0 +1,20 @@
+Cloud = false
+EnvMatrix.DMS = [""]
+
+# The deploy fails before reading the state, so a fault-mode rerun's only change would be
+# which request the deploy fails on; that changes the error output but not what this test
+# asserts, and the rerun would not match the recorded output. Fault mode is off.
+FaultInjection = false
+
+# The workspace fails the identity/me read and the SCIM fallback alike, so the deploy
+# fails. The deploy event is still logged from its defer, and it records the identity/me
+# failure that both reads saw.
+[[Server]]
+Pattern = "GET /api/2.0/identity/me"
+Response.Body = '{"error_code": "INTERNAL_ERROR", "message": "identity/me is down"}'
+Response.StatusCode = 500
+
+[[Server]]
+Pattern = "GET /api/2.0/preview/scim/v2/Me"
+Response.Body = '{"error_code": "PERMISSION_DENIED", "message": "scim denied"}'
+Response.StatusCode = 403

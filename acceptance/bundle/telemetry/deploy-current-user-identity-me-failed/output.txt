@@ -1,0 +1,10 @@
+
+>>> musterr [CLI] bundle deploy
+Error: scim denied (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/preview/scim/v2/Me
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: scim denied
+
+P   telemetry.current_user_identity_me_failed

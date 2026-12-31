@@ -84,6 +84,10 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 		}, nil
 	})
 	if err != nil {
+		// The deploy event is logged even when the deploy fails, so record the
+		// failure here too: this is the path where identity/me and the SCIM
+		// fallback both failed.
+		b.Telemetry.CurrentUserIdentityMeFailed = iamutil.IdentityMeFailedInProcess()
 		return diag.FromErr(err)
 	}
 
