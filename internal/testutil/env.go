@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"testing"
 
 	"github.com/databricks/cli/libs/env"
 )
@@ -11,7 +12,7 @@ import (
 // CleanupEnvironment sets up a pristine environment containing only $PATH and $HOME.
 // The original environment is restored upon test completion.
 // Note: use of this function is incompatible with parallel execution.
-func CleanupEnvironment(t TestingT) {
+func CleanupEnvironment(t testing.TB) {
 	path := env.Get(t.Context(), "PATH")
 	pwd := env.Get(t.Context(), "PWD")
 
@@ -35,14 +36,14 @@ func CleanupEnvironment(t TestingT) {
 // NullEnvironment sets up an empty environment with absolutely no environment variables set.
 // The original environment is restored upon test completion.
 // Note: use of this function is incompatible with parallel execution
-func NullEnvironment(t TestingT) {
+func NullEnvironment(t testing.TB) {
 	// Restore environment when test finishes.
 	environ := os.Environ()
 	t.Cleanup(func() {
 		// Restore original environment.
 		for _, kv := range environ {
 			kvs := strings.SplitN(kv, "=", 2)
-			os.Setenv(kvs[0], kvs[1])
+			os.Setenv(kvs[0], kvs[1]) //nolint:usetesting // restores the environment os.Clearenv wiped; t.Setenv would undo it again at cleanup
 		}
 	})
 

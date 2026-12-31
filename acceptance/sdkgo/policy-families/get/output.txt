@@ -1,0 +1,19 @@
+
+>>> [CLI] policy-families get personal-vm --version 2
+{
+  "definition": "{\"node_type_id\": {\"type\": \"allowlist\", \"values\": [\"r5d.large\"]}}",
+  "description": "Use with small-to-medium data or libraries like pandas and scikit-learn.",
+  "name": "Personal Compute",
+  "policy_family_id": "personal-vm"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //policy-families
+{
+  "method": "GET",
+  "path": "/api/2.0/policy-families/personal-vm",
+  "q": {
+    "version": "2"
+  }
+}

@@ -1,0 +1,13 @@
+Cloud = false
+
+# Record requests so the telemetry the commands send can be read back.
+RecordRequests = true
+
+Ignore = [
+  "home",
+]
+
+# The rest of acceptance/ssh only runs on Linux; nothing here needs another OS.
+GOOS.linux = true
+GOOS.darwin = false
+GOOS.windows = false

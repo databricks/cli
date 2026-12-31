@@ -1,0 +1,4 @@
+size 10x3 cursor 3,2 visible=true alt=false
+row 00 |0123456789|
+row 01 |abcdef    |
+row 02 |end       |

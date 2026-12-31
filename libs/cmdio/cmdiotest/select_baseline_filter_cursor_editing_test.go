@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,41 +14,41 @@ import (
 // which keys actually edit the filter buffer in the current model.
 func TestSelectBaseline_FilterCursorEditing(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewSelectOrdered(t, []cmdio.Tuple{
+	tm := newSelectOrdered(t, []cmdio.Tuple{
 		{Name: "alpha", Id: "a"},
 		{Name: "beta", Id: "b"},
 		{Name: "gamma", Id: "g"},
 		{Name: "delta", Id: "d"},
 		{Name: "epsilon", Id: "e"},
 	}, "Pick one")
-	tm.WaitFor("Pick one")
-	tm.WaitFor("alpha")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("alpha")
 	tm.Golden("01-initial")
 
 	tm.Type("alp")
 	tm.Golden("02-after-typing-alp")
 
-	tm.Type(termtest.KeyLeft)
-	tm.Type(termtest.KeyLeft)
+	tm.Type(termemu.KeyLeft)
+	tm.Type(termemu.KeyLeft)
 	tm.Type("X")
 	tm.Golden("03-after-insert-mid")
 
-	tm.Type(termtest.KeyHome)
+	tm.Type(termemu.KeyHome)
 	tm.Type("Y")
 	tm.Golden("04-after-insert-at-start")
 
-	tm.Type(termtest.KeyEnd)
+	tm.Type(termemu.KeyEnd)
 	tm.Type("Z")
 	tm.Golden("05-after-insert-at-end")
 
-	tm.Type(termtest.KeyCtrlU)
+	tm.Type(termemu.KeyCtrlU)
 	tm.Golden("06-after-ctrl-u")
 
 	tm.Type("alpha")
-	tm.Type(termtest.KeyCtrlW)
+	tm.Type(termemu.KeyCtrlW)
 	tm.Golden("07-after-ctrl-w")
 
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 
 	id, err := tm.Result()
 	require.Error(t, err)

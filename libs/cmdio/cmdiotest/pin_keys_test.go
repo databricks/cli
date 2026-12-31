@@ -6,20 +6,21 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/termemu"
 )
 
 // pinPromptResult pins a prompt's outcome: the value, or the error.
-func pinPromptResult(t *testing.T, tm *termtest.Term[string], step string) {
+func pinPromptResult(t *testing.T, tm *cmdiotest.Program[string], step string) {
 	t.Helper()
 	v, err := tm.Result()
-	termtest.GoldenText(t, step, fmt.Sprintf("value: %q\nerr: %v", v, err))
+	goldenText(t, step, fmt.Sprintf("value: %q\nerr: %v", v, err))
 }
 
-func newPinPrompt(t *testing.T) *termtest.Term[string] {
+func newPinPrompt(t *testing.T) *cmdiotest.Program[string] {
 	t.Helper()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{Label: "Value"})
-	tm.WaitFor("Value")
+	tm := newPrompt(t, cmdio.PromptOptions{Label: "Value"})
+	tm.WaitForScreen("Value")
 	return tm
 }
 
@@ -30,11 +31,11 @@ func TestKeysPin_PromptBurstKeyName(t *testing.T) {
 	t.Parallel()
 	tm := newPinPrompt(t)
 	typeKeys(tm, "a")
-	tm.TypeBurst("enter")
+	typeBurst(tm, "enter")
 	tm.Settle()
 	typeKeys(tm, "b")
 	tm.Golden("01-after-burst")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	pinPromptResult(t, tm, "02-result")
 }
 
@@ -42,19 +43,19 @@ func TestKeysPin_PromptBurstKeyName(t *testing.T) {
 // burst of "down", a key name, typed as text.
 func TestKeysPin_SelectFilterBurstKeyName(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewSelectOrdered(t, []cmdio.Tuple{
+	tm := newSelectOrdered(t, []cmdio.Tuple{
 		{Name: "edown", Id: "id-01"},
 		{Name: "elephant", Id: "id-02"},
 		{Name: "eagle", Id: "id-03"},
 	}, "Pick one")
-	tm.WaitFor("eagle")
+	tm.WaitForScreen("eagle")
 	typeKeys(tm, "e")
-	tm.TypeBurst("down")
+	typeBurst(tm, "down")
 	tm.Settle()
 	tm.Golden("01-after-burst")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	id, err := tm.Result()
-	termtest.GoldenText(t, "02-result", fmt.Sprintf("id: %q\nerr: %v", id, err))
+	goldenText(t, "02-result", fmt.Sprintf("id: %q\nerr: %v", id, err))
 }
 
 // keyExitGrace is how long a test waits for a key that may quit the prompt,
@@ -74,33 +75,33 @@ const ignoredKeyExitGrace = time.Second
 func TestKeysPin_PromptAltEnter(t *testing.T) {
 	t.Parallel()
 	tm := newPinPrompt(t)
-	typeKeys(tm, "ab", termtest.KeyAltEnter)
+	typeKeys(tm, "ab", termemu.KeyAltEnter)
 	tm.WaitForExit(keyExitGrace)
 	typeKeys(tm, "c")
 	tm.Golden("01-after-alt-enter")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	pinPromptResult(t, tm, "02-result")
 }
 
 // TestKeysPin_SelectAltEnter pins Alt+Enter in a select.
 func TestKeysPin_SelectAltEnter(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewSelectOrdered(t, pinItems(), "Pick one")
-	tm.WaitFor("gamma")
-	typeKeys(tm, termtest.KeyDown, termtest.KeyAltEnter)
+	tm := newSelectOrdered(t, pinItems(), "Pick one")
+	tm.WaitForScreen("gamma")
+	typeKeys(tm, termemu.KeyDown, termemu.KeyAltEnter)
 	tm.Golden("01-after-alt-enter")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	id, err := tm.Result()
-	termtest.GoldenText(t, "02-result", fmt.Sprintf("id: %q\nerr: %v", id, err))
+	goldenText(t, "02-result", fmt.Sprintf("id: %q\nerr: %v", id, err))
 }
 
 // TestKeysPin_PromptAltLeft pins Alt+Left (CSI 1;3D) in the middle of a word.
 func TestKeysPin_PromptAltLeft(t *testing.T) {
 	t.Parallel()
 	tm := newPinPrompt(t)
-	typeKeys(tm, "abc", termtest.KeyAltLeft, "X")
+	typeKeys(tm, "abc", termemu.KeyAltLeft, "X")
 	tm.Golden("01-after-alt-left")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	pinPromptResult(t, tm, "02-result")
 }
 
@@ -109,8 +110,8 @@ func TestKeysPin_PromptAltLeft(t *testing.T) {
 func TestKeysPin_PromptShiftEnter(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, key string }{
-		{"kitty", termtest.KeyShiftEnterKitty},
-		{"modifyOtherKeys", termtest.KeyShiftEnterModifyOtherKey},
+		{"kitty", termemu.KeyShiftEnterKitty},
+		{"modifyOtherKeys", termemu.KeyShiftEnterModifyOtherKey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -119,7 +120,7 @@ func TestKeysPin_PromptShiftEnter(t *testing.T) {
 			tm.WaitForExit(ignoredKeyExitGrace)
 			typeKeys(tm, "z")
 			tm.Golden("01-after-shift-enter")
-			tm.Type(termtest.KeyEnter)
+			tm.Type(termemu.KeyEnter)
 			pinPromptResult(t, tm, "02-result")
 		})
 	}
@@ -129,18 +130,18 @@ func TestKeysPin_PromptShiftEnter(t *testing.T) {
 func TestKeysPin_SelectShiftEnter(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, key string }{
-		{"kitty", termtest.KeyShiftEnterKitty},
-		{"modifyOtherKeys", termtest.KeyShiftEnterModifyOtherKey},
+		{"kitty", termemu.KeyShiftEnterKitty},
+		{"modifyOtherKeys", termemu.KeyShiftEnterModifyOtherKey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tm := termtest.NewSelectOrdered(t, pinItems(), "Pick one")
-			tm.WaitFor("gamma")
-			typeKeys(tm, termtest.KeyDown, tc.key)
+			tm := newSelectOrdered(t, pinItems(), "Pick one")
+			tm.WaitForScreen("gamma")
+			typeKeys(tm, termemu.KeyDown, tc.key)
 			tm.Golden("01-after-shift-enter")
-			tm.Type(termtest.KeyEnter)
+			tm.Type(termemu.KeyEnter)
 			id, err := tm.Result()
-			termtest.GoldenText(t, "02-result", fmt.Sprintf("id: %q\nerr: %v", id, err))
+			goldenText(t, "02-result", fmt.Sprintf("id: %q\nerr: %v", id, err))
 		})
 	}
 }
@@ -149,9 +150,9 @@ func TestKeysPin_SelectShiftEnter(t *testing.T) {
 func TestKeysPin_PromptKittyEsc(t *testing.T) {
 	t.Parallel()
 	tm := newPinPrompt(t)
-	typeKeys(tm, "ab", termtest.KeyEscKitty)
+	typeKeys(tm, "ab", termemu.KeyEscKitty)
 	tm.Golden("01-after-kitty-esc")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	pinPromptResult(t, tm, "02-result")
 }
 
@@ -160,8 +161,8 @@ func TestKeysPin_PromptKittyEsc(t *testing.T) {
 func TestKeysPin_PromptBracketedPasteWithNewline(t *testing.T) {
 	t.Parallel()
 	tm := newPinPrompt(t)
-	typeKeys(tm, termtest.Paste("a\r\nb"))
+	typeKeys(tm, paste("a\r\nb"))
 	tm.Golden("01-after-paste")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	pinPromptResult(t, tm, "02-result")
 }

@@ -1,0 +1,29 @@
+
+>>> [CLI] instance-profiles list
+arn:aws:iam::123456789012:instance-profile/first
+
+
+>>> [CLI] instance-profiles list -o json
+[
+  {
+    "iam_role_arn": "arn:aws:iam::123456789012:role/first",
+    "instance_profile_arn": "arn:aws:iam::123456789012:instance-profile/first",
+    "is_meta_instance_profile": false
+  },
+  {
+    "instance_profile_arn": "",
+    "is_meta_instance_profile": true
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //instance-profiles
+{
+  "method": "GET",
+  "path": "/api/2.0/instance-profiles/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/instance-profiles/list"
+}

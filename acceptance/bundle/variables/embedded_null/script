@@ -1,0 +1,6 @@
+# A reference to a null value embedded in a string writes the text "<nil>"; a whole-value reference to it is dropped with a warning.
+trace $CLI bundle validate -o json | jq '.resources.jobs.my_job | {description, tags}'
+
+title "The text reaches the API"
+trace $CLI bundle deploy
+trace print_requests.py //jobs/create | jq '.body | {description, tags}'

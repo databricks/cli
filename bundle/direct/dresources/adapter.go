@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
+	"sync"
+	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/calladapt"
@@ -12,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 )
 
 type (
@@ -37,7 +41,9 @@ type IResource interface {
 	Configure(resourceType string) error
 
 	// [Optional] PrepareInputConfig converts the bundle config for a node into the value passed to PrepareState,
-	// plus references that complete it but have no source in the config. resourceKey is the full node,
+	// plus references that complete it but have no source in the config. References the config does have are
+	// found by their config path, which must also be valid in the state type; an adapter that moves a config
+	// field to another state path must return the references in it too. resourceKey is the full node,
 	// e.g. "resources.jobs.foo.permissions". Sub-resources use it to reference their parent's id.
 	// Resources that don't implement it receive their config unchanged and contribute no references.
 	// Like the other resource methods, inputConfig is never nil, so it may be declared as a concrete
@@ -58,6 +64,10 @@ type IResource interface {
 	// DoRead reads and returns remote state from the backend. The return type defines schema for remote field resolution.
 	// Example: func (r *ResourceJob) DoRead(ctx context.Context, id string) (*jobs.Job, error)
 	DoRead(ctx context.Context, id string) (remoteState any, e error)
+
+	// [Required for require_etag] DoReadEtag reads the current nonempty etag without
+	// fetching unrelated state needed only by planning, such as published content.
+	DoReadEtag(ctx context.Context, id string) (string, error)
 
 	// [Optional] DoDelete deletes the resource. The state argument is the last-persisted
 	// state for the resource; resources that don't need it should accept it as
@@ -94,22 +104,12 @@ type IResource interface {
 	// Example: func (r *ResourceCatalog) DoUpdateWithID(ctx context.Context, id string, newState *catalog.CreateCatalog, entry *PlanEntry) (string, *catalog.CatalogInfo, error)
 	DoUpdateWithID(ctx context.Context, id string, newState any, entry *PlanEntry) (newID string, remoteState any, e error)
 
-	// [Optional] DoResize resizes the resource. Only supported by clusters
-	DoResize(ctx context.Context, id string, newState any, entry *PlanEntry) error
-
-	// [Optional] WaitAfterCreate waits for the resource to become ready after creation. Returns optionally updated remote state.
-	// TODO: wait status should be persisted in the state.
-	WaitAfterCreate(ctx context.Context, id string, newState any) (remoteState any, e error)
-
-	// [Optional] StateBeforeWait returns the state to record right after DoCreate, before WaitAfterCreate runs:
-	// newState without the fields that describe work only WaitAfterCreate does. Create records newState once
-	// WaitAfterCreate succeeds, so a wait that fails, is interrupted or is cut short by the max wait leaves those
-	// fields unrecorded, and the next plan applies them again. Return newState itself to record it only once.
-	// Example: func (*ResourceApp) StateBeforeWait(state *AppState) *AppState
-	StateBeforeWait(newState any) any
-
-	// [Optional] WaitAfterUpdate waits for the resource to become ready after update. Returns optionally updated remote state.
-	WaitAfterUpdate(ctx context.Context, id string, newState any) (remoteState any, e error)
+	// [Optional] StateWithoutApply returns the state to record for a resource that is recorded without being
+	// deployed: bind takes over an existing resource, and migrate takes over a terraform deployment. That state
+	// comes from the config, so it claims the config is applied. Leave out the fields the plan cannot check
+	// against the remote (absent from RemoteType) when the CLI may not have applied them, so the next plan applies them.
+	// Example: func (*ResourceApp) StateWithoutApply(state *AppState) *AppState
+	StateWithoutApply(newState any) any
 
 	// [Optional] WaitAfterDelete waits for the resource to be fully removed after DoDelete returns.
 	// Useful for backends with asynchronous deletion: a follow-up create on the same name (recreate path)
@@ -121,22 +121,22 @@ type IResource interface {
 	// Example: func (*ResourcePermissions) KeyedSlices(state *PermissionsState) map[string]any
 	KeyedSlices() map[string]any
 
-	// [Optional] IsGone reports whether a remote resource should be treated as
-	// already-deleted when planning a delete. Use for backends whose DELETE is
-	// asynchronous and leaves the resource in a transient terminal-teardown state
-	// (returned by GET, not 404) that rejects a second DELETE.
-	// Example: func (*ResourceApp) IsGone(remote *AppRemote) bool
-	IsGone(remoteState any) bool
+	// [Optional] Status classifies the remote state DoRead returned (see ResourceStatus). The plan
+	// calls it, so it must not write. The error is non-nil exactly for StatusFailed and says why.
+	// After a create or update, the framework reads the resource until it is no longer
+	// StatusPending.
+	// Example: func (r *ResourceJobRun) Status(ctx context.Context, remote *JobRunRemote) (ResourceStatus, error)
+	Status(ctx context.Context, remoteState any) (ResourceStatus, error)
 
 	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
-	// is built from their own fields (a UC full name). With it, an update_id that only follows a
-	// parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
+	// is built from their own fields (a UC full name). With it, an update that changes the ID only to
+	// follow a parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
 	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
 	IDFromState(state any) string
 }
 
 // Adapter wraps resource implementation, validates signatures and type consistency across methods
-// and provides a unified interface.
+// and provides a unified interface. Every BoundCaller field must be listed in callers.
 type Adapter struct {
 	// Required:
 	prepareState *calladapt.BoundCaller
@@ -145,19 +145,18 @@ type Adapter struct {
 	doCreate     *calladapt.BoundCaller
 
 	// Optional:
+	doReadEtag         *calladapt.BoundCaller
 	doDelete           *calladapt.BoundCaller
 	prepareInputConfig *calladapt.BoundCaller
 	isEmptyState       *calladapt.BoundCaller
 	doUpdate           *calladapt.BoundCaller
 	doUpdateWithID     *calladapt.BoundCaller
-	waitAfterCreate    *calladapt.BoundCaller
-	stateBeforeWait    *calladapt.BoundCaller
-	waitAfterUpdate    *calladapt.BoundCaller
+	stateWithoutApply  *calladapt.BoundCaller
 	waitAfterDelete    *calladapt.BoundCaller
 	overrideChangeDesc *calladapt.BoundCaller
-	doResize           *calladapt.BoundCaller
-	isGone             *calladapt.BoundCaller
+	status             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
+	keyedSlicesCall    *calladapt.BoundCaller
 
 	resourceConfig          *ResourceLifecycleConfig
 	generatedResourceConfig *ResourceLifecycleConfig
@@ -165,14 +164,26 @@ type Adapter struct {
 
 	// internalIDPath is InternalIDField, parsed; nil for a resource type without one.
 	internalIDPath *structpath.PathNode
+
+	// namePath is NameField, parsed; nil for a resource type without one.
+	namePath *structpath.PathNode
+
+	// createTimePath is CreateTimeField, parsed; nil for a resource type without one.
+	createTimePath *structpath.PathNode
+	// creatorPath is CreatorField, parsed; nil for a resource type without one.
+	creatorPath *structpath.PathNode
 }
 
+// NewAdapter returns an adapter for resourceType backed by an implementation created with client.
+// Everything derived from the implementation's type is computed once per process and shared; only
+// New, Configure, KeyedSlices and the receiver binding run per call.
 func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceClient) (*Adapter, error) {
-	newCall, err := prepareCallRequired(typedNil, "New")
+	newCall, err := getNewCall(typedNil)
 	if err != nil {
 		return nil, err
 	}
-	outs, err := newCall.Call(client)
+	// Callers may pass a configured instance rather than a typed nil, and New may return it.
+	outs, err := rebind(newCall, reflect.ValueOf(typedNil)).Call(client)
 	if err != nil {
 		return nil, err
 	}
@@ -180,60 +191,174 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		return nil, fmt.Errorf("internal error: New returned %d values, expected 1", len(outs))
 	}
 	impl := outs[0]
+	receiver := reflect.ValueOf(impl)
 
-	err = configureImpl(impl, resourceType)
+	t := getAdapterTemplate(reflect.TypeOf(impl), resourceType)
+	if t.configureErr != nil {
+		return nil, t.configureErr
+	}
+	if t.configure != nil {
+		_, err = rebind(t.configure, receiver).Call(resourceType)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.err != nil {
+		return nil, t.err
+	}
+	adapter := t.adapter.bind(receiver)
+	if adapter.keyedSlicesCall != nil {
+		adapter.keyedSlices, err = loadKeyedSlices(adapter.keyedSlicesCall)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return adapter, nil
+}
+
+type newCallResult struct {
+	call *calladapt.BoundCaller
+	err  error
+}
+
+// newCalls maps the type of NewAdapter's typedNil to its *newCallResult. The cached caller has a
+// typed nil receiver and must be rebound before use.
+var newCalls sync.Map
+
+func getNewCall(typedNil any) (*calladapt.BoundCaller, error) {
+	key := reflect.TypeOf(typedNil)
+	r, ok := newCalls.Load(key)
+	if !ok {
+		// Prepared on a typed nil so the cache doesn't keep the caller's instance alive.
+		var receiver any
+		if key != nil {
+			receiver = reflect.Zero(key).Interface()
+		}
+		call, err := prepareCallRequired(receiver, "New")
+		r, _ = newCalls.LoadOrStore(key, &newCallResult{call: call, err: err})
+	}
+	result := r.(*newCallResult)
+	return result.call, result.err
+}
+
+type adapterTemplateKey struct {
+	implType     reflect.Type
+	resourceType string
+}
+
+// adapterTemplate holds what NewAdapter derives from the implementation type and resourceType.
+// Its callers have a typed nil receiver and must be rebound before use. Errors are kept per
+// stage so NewAdapter reports Configure errors before method and type errors, as when it computed
+// everything per call. KeyedSlices errors now come after those.
+type adapterTemplate struct {
+	configure    *calladapt.BoundCaller
+	configureErr error
+	adapter      *Adapter
+	err          error
+}
+
+// adapterTemplates maps adapterTemplateKey to *adapterTemplate. Building a template is
+// deterministic, so when two goroutines build the same one at once, keeping either is fine.
+var adapterTemplates sync.Map
+
+func getAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemplate {
+	key := adapterTemplateKey{implType: implType, resourceType: resourceType}
+	t, ok := adapterTemplates.Load(key)
+	if !ok {
+		t, _ = adapterTemplates.LoadOrStore(key, buildAdapterTemplate(implType, resourceType))
+	}
+	return t.(*adapterTemplate)
+}
+
+func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemplate {
+	// Method lookup and validation only need the implementation's type, so a typed nil stands in
+	// for it. This keeps the template from holding on to a client. A New that returns an
+	// untyped nil leaves implNil nil, and PrepareCall reports it.
+	var implNil any
+	if implType != nil {
+		implNil = reflect.Zero(implType).Interface()
+	}
+
+	configure, err := calladapt.PrepareCall(implNil, reflect.TypeFor[IResource](), "Configure")
 	if err != nil {
-		return nil, err
+		return &adapterTemplate{configure: nil, configureErr: err, adapter: nil, err: nil}
 	}
 
 	adapter := &Adapter{
 		prepareState:            nil,
 		remapState:              nil,
 		doRefresh:               nil,
+		doReadEtag:              nil,
 		doDelete:                nil,
 		doCreate:                nil,
 		prepareInputConfig:      nil,
 		isEmptyState:            nil,
 		doUpdate:                nil,
 		doUpdateWithID:          nil,
-		doResize:                nil,
-		waitAfterCreate:         nil,
-		stateBeforeWait:         nil,
-		waitAfterUpdate:         nil,
+		stateWithoutApply:       nil,
 		waitAfterDelete:         nil,
 		overrideChangeDesc:      nil,
-		isGone:                  nil,
+		status:                  nil,
 		idFromState:             nil,
+		keyedSlicesCall:         nil,
 		internalIDPath:          nil,
+		namePath:                nil,
+		createTimePath:          nil,
+		creatorPath:             nil,
 		resourceConfig:          GetResourceConfig(resourceType),
 		generatedResourceConfig: GetGeneratedResourceConfig(resourceType),
 		keyedSlices:             nil,
 	}
-
-	err = adapter.initMethods(impl)
-	if err != nil {
-		return nil, err
+	err = adapter.initMethods(implNil)
+	if err == nil {
+		err = adapter.validate()
 	}
-
-	err = adapter.validate()
 	if err != nil {
-		return nil, err
+		adapter = nil
 	}
-
-	return adapter, nil
+	return &adapterTemplate{configure: configure, configureErr: nil, adapter: adapter, err: err}
 }
 
-// configureImpl calls the resource's Configure method, if it has one.
-func configureImpl(impl any, resourceType string) error {
-	call, err := calladapt.PrepareCall(impl, reflect.TypeFor[IResource](), "Configure")
-	if err != nil {
-		return err
+// bind returns a copy of the template adapter whose callers use receiver. The rest (types,
+// parsed paths, lifecycle configs) is read-only and shared between copies.
+func (a *Adapter) bind(receiver reflect.Value) *Adapter {
+	bound := *a
+	for _, c := range bound.callers() {
+		if *c != nil {
+			*c = rebind(*c, receiver)
+		}
 	}
-	if call == nil {
-		return nil
+	return &bound
+}
+
+func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCaller {
+	bound := *c
+	bound.Receiver = receiver
+	return &bound
+}
+
+// callers lists every BoundCaller field so bind can rebind them all;
+// TestAdapterBindsAllCallers fails if one is missing.
+func (a *Adapter) callers() [16]**calladapt.BoundCaller {
+	return [...]**calladapt.BoundCaller{
+		&a.prepareState,
+		&a.remapState,
+		&a.doRefresh,
+		&a.doCreate,
+		&a.doReadEtag,
+		&a.doDelete,
+		&a.prepareInputConfig,
+		&a.isEmptyState,
+		&a.doUpdate,
+		&a.doUpdateWithID,
+		&a.stateWithoutApply,
+		&a.waitAfterDelete,
+		&a.overrideChangeDesc,
+		&a.status,
+		&a.idFromState,
+		&a.keyedSlicesCall,
 	}
-	_, err = call.Call(resourceType)
-	return err
 }
 
 // loadKeyedSlices validates and calls KeyedSlices method, returning the resulting map.
@@ -265,6 +390,12 @@ func (a *Adapter) initMethods(resource any) error {
 	a.doRefresh, err = prepareCallRequired(resource, "DoRead")
 	if err != nil {
 		return err
+	}
+	if a.resourceConfig.RequireEtag {
+		a.doReadEtag, err = prepareCallRequired(resource, "DoReadEtag")
+		if err != nil {
+			return fmt.Errorf("require_etag: %w", err)
+		}
 	}
 
 	a.doCreate, err = prepareCallRequired(resource, "DoCreate")
@@ -301,17 +432,7 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	a.waitAfterCreate, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "WaitAfterCreate")
-	if err != nil {
-		return err
-	}
-
-	a.stateBeforeWait, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "StateBeforeWait")
-	if err != nil {
-		return err
-	}
-
-	a.waitAfterUpdate, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "WaitAfterUpdate")
+	a.stateWithoutApply, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "StateWithoutApply")
 	if err != nil {
 		return err
 	}
@@ -326,12 +447,7 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	a.doResize, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "DoResize")
-	if err != nil {
-		return err
-	}
-
-	a.isGone, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "IsGone")
+	a.status, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "Status")
 	if err != nil {
 		return err
 	}
@@ -341,15 +457,10 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	keyedSlicesCall, err := calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "KeyedSlices")
+	// Called per instance in NewAdapter, after Configure.
+	a.keyedSlicesCall, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "KeyedSlices")
 	if err != nil {
 		return err
-	}
-	if keyedSlicesCall != nil {
-		a.keyedSlices, err = loadKeyedSlices(keyedSlicesCall)
-		if err != nil {
-			return err
-		}
 	}
 
 	return nil
@@ -427,22 +538,32 @@ func (a *Adapter) validate() error {
 		validations = append(validations, "DoUpdate remoteState return", a.doUpdate.OutTypes[0], remoteType)
 	}
 
-	if a.doResize != nil {
-		validations = append(validations, "DoResize newState", a.doResize.InTypes[2], stateType)
-	}
-
-	if a.isGone != nil {
-		validations = append(validations, "IsGone remoteState", a.isGone.InTypes[0], remoteType)
+	if a.status != nil {
+		validations = append(validations, "Status remoteState", a.status.InTypes[1], remoteType)
+		if len(a.status.OutTypes) != 2 || a.status.OutTypes[0] != reflect.TypeFor[ResourceStatus]() {
+			return errors.New("Status must return (ResourceStatus, error)")
+		}
 	}
 
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
 	}
+	if a.resourceConfig.SettleTimeout > 0 && a.status == nil {
+		return errors.New("settle_timeout requires Status")
+	}
+	if a.resourceConfig.ImportOnPlan {
+		if a.idFromState == nil {
+			return errors.New("import_on_plan requires IDFromState")
+		}
+		if a.doUpdate == nil {
+			return errors.New("import_on_plan requires DoUpdate")
+		}
+		if a.doDelete != nil || a.resourceConfig.InternalIDField != "" {
+			return errors.New("import_on_plan is only supported without DoDelete or internal_id_field")
+		}
+	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
-		if a.idFromState == nil || a.doUpdateWithID == nil {
-			return errors.New("internal_id_field requires IDFromState and DoUpdateWithID")
-		}
 		path, err := structpath.ParsePath(a.resourceConfig.InternalIDField)
 		if err != nil {
 			return fmt.Errorf("internal_id_field: %w", err)
@@ -451,6 +572,60 @@ func (a *Adapter) validate() error {
 			return fmt.Errorf("internal_id_field: %w", err)
 		}
 		a.internalIDPath = path
+	}
+
+	if a.resourceConfig != nil && a.resourceConfig.NameField != "" {
+		path, err := structpath.ParsePath(a.resourceConfig.NameField)
+		if err != nil {
+			return fmt.Errorf("name_field: %w", err)
+		}
+		if err := structaccess.ValidatePath(stateType, path); err != nil {
+			return fmt.Errorf("name_field: %w", err)
+		}
+		// The name is the ID, or composes it with the parent's: it must be the field that makes it.
+		cfg := a.resourceConfig
+		idFields := append(slices.Clone(cfg.ProvidedIDFields), cfg.UpdatableIDFields...)
+		if len(idFields) != 1 || idFields[0].Field.String() != cfg.NameField {
+			return fmt.Errorf("name_field %s must be the one field in provided_id_fields or updatable_id_fields", cfg.NameField)
+		}
+		a.namePath = path
+	}
+
+	if a.resourceConfig != nil && a.resourceConfig.CreateTimeField != "" {
+		if a.namePath == nil {
+			return errors.New("create_time_field requires name_field")
+		}
+		path, err := structpath.ParsePath(a.resourceConfig.CreateTimeField)
+		if err != nil {
+			return fmt.Errorf("create_time_field: %w", err)
+		}
+		t, err := structaccess.TypeAt(remoteType, path)
+		if err != nil {
+			return fmt.Errorf("create_time_field: %w", err)
+		}
+		// TypeAt dereferences pointers, so an *sdktime.Time is its struct type here.
+		if t != reflect.TypeFor[int64]() && t != reflect.TypeFor[sdktime.Time]() && t != reflect.TypeFor[string]() {
+			return fmt.Errorf("create_time_field must be an int64, *sdktime.Time or string in the remote type, not %s", t)
+		}
+		a.createTimePath = path
+	}
+
+	if a.resourceConfig != nil && a.resourceConfig.CreatorField != "" {
+		if a.createTimePath == nil {
+			return errors.New("creator_field requires create_time_field")
+		}
+		path, err := structpath.ParsePath(a.resourceConfig.CreatorField)
+		if err != nil {
+			return fmt.Errorf("creator_field: %w", err)
+		}
+		t, err := structaccess.TypeAt(remoteType, path)
+		if err != nil {
+			return fmt.Errorf("creator_field: %w", err)
+		}
+		if t != reflect.TypeFor[string]() {
+			return fmt.Errorf("creator_field must be a string in the remote type, not %s", t)
+		}
+		a.creatorPath = path
 	}
 
 	if a.resourceConfig != nil && len(a.resourceConfig.ParentIDFields) > 0 && a.idFromState == nil {
@@ -466,30 +641,12 @@ func (a *Adapter) validate() error {
 		validations = append(validations, "DoUpdateWithID remoteState return", a.doUpdateWithID.OutTypes[1], remoteType)
 	}
 
-	if a.waitAfterCreate != nil {
-		validations = append(validations, "WaitAfterCreate newState", a.waitAfterCreate.InTypes[2], stateType)
-		// WaitAfterCreate must return (remoteType, error)
-		if len(a.waitAfterCreate.OutTypes) != 2 {
-			return fmt.Errorf("WaitAfterCreate must return (remoteType, error), got %d return values", len(a.waitAfterCreate.OutTypes))
-		}
-		validations = append(validations, "WaitAfterCreate remoteState return", a.waitAfterCreate.OutTypes[0], remoteType)
-	}
-
-	if a.stateBeforeWait != nil {
+	if a.stateWithoutApply != nil {
 		validations = append(
 			validations,
-			"StateBeforeWait newState", a.stateBeforeWait.InTypes[0], stateType,
-			"StateBeforeWait return", a.stateBeforeWait.OutTypes[0], stateType,
+			"StateWithoutApply newState", a.stateWithoutApply.InTypes[0], stateType,
+			"StateWithoutApply return", a.stateWithoutApply.OutTypes[0], stateType,
 		)
-	}
-
-	if a.waitAfterUpdate != nil {
-		validations = append(validations, "WaitAfterUpdate newState", a.waitAfterUpdate.InTypes[2], stateType)
-		// WaitAfterUpdate must return (remoteType, error)
-		if len(a.waitAfterUpdate.OutTypes) != 2 {
-			return fmt.Errorf("WaitAfterUpdate must return (remoteType, error), got %d return values", len(a.waitAfterUpdate.OutTypes))
-		}
-		validations = append(validations, "WaitAfterUpdate remoteState return", a.waitAfterUpdate.OutTypes[0], remoteType)
 	}
 
 	err = validateTypes(validations...)
@@ -523,12 +680,40 @@ func (a *Adapter) RemoteType() reflect.Type {
 	return a.doRefresh.OutTypes[0]
 }
 
+// ResourceConfig returns the hand-written lifecycle config of the adapter's resource type. It is
+// shared by every adapter of the type and must not be modified; see WithResourceConfig.
 func (a *Adapter) ResourceConfig() *ResourceLifecycleConfig {
 	return a.resourceConfig
 }
 
+// GeneratedResourceConfig returns the generated lifecycle config of the adapter's resource type.
+// Like ResourceConfig, it is shared and must not be modified.
 func (a *Adapter) GeneratedResourceConfig() *ResourceLifecycleConfig {
 	return a.generatedResourceConfig
+}
+
+// WithResourceConfig returns a copy of the adapter that uses cfg as its hand-written lifecycle
+// config. Its methods are prepared and validated again for cfg, since the config decides some of
+// them (require_etag requires DoReadEtag). It is for tests that try a policy without changing the
+// config other adapters of the type share; production code uses the type's config.
+func (a *Adapter) WithResourceConfig(cfg *ResourceLifecycleConfig) (*Adapter, error) {
+	adapter := *a
+	adapter.resourceConfig = cfg
+	adapter.internalIDPath = nil
+	adapter.namePath = nil
+	adapter.createTimePath = nil
+	adapter.creatorPath = nil
+	for _, c := range adapter.callers() {
+		*c = nil
+	}
+	err := adapter.initMethods(a.prepareState.Receiver.Interface())
+	if err == nil {
+		err = adapter.validate()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &adapter, nil
 }
 
 // GetSensitiveFields returns the list of sensitive fields for the resource.
@@ -561,8 +746,12 @@ func (a *Adapter) FieldTriggersRecreate(path *structpath.PathNode) bool {
 // backend fixes at creation and never changes on update (declared under
 // stable_output_fields). Like FieldTriggersRecreate, a caller that knows the ID
 // is preserved can conclude the field is unchanged, so its remote value is safe
-// to read.
+// to read. The internal ID field (InternalIDField) is one too: the backend
+// assigns it and keeps it across updates.
 func (a *Adapter) FieldIsStableOutput(path *structpath.PathNode) bool {
+	if a.IsInternalIDField(path) {
+		return true
+	}
 	for _, p := range a.resourceConfig.StableOutputFields {
 		if path.HasPatternPrefix(p.Field) {
 			return true
@@ -611,6 +800,14 @@ func (a *Adapter) DoRead(ctx context.Context, id string) (any, error) {
 		return nil, err
 	}
 	return outs[0], nil
+}
+
+func (a *Adapter) DoReadEtag(ctx context.Context, id string) (string, error) {
+	outs, err := a.doReadEtag.Call(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return outs[0].(string), nil
 }
 
 // HasDoDelete reports whether the resource implements DoDelete. When false, the
@@ -707,61 +904,40 @@ func (a *Adapter) DoUpdateWithID(ctx context.Context, oldID string, newState any
 	return id, remoteState, nil
 }
 
-func (a *Adapter) DoResize(ctx context.Context, id string, newState any, entry *PlanEntry) error {
-	if a.doResize == nil {
-		return errors.New("internal error: DoResize not found")
-	}
-
-	_, err := a.doResize.Call(ctx, id, newState, entry)
-	return err
+// HasStatus reports whether the resource implements Status.
+func (a *Adapter) HasStatus() bool {
+	return a.status != nil
 }
 
-// WaitAfterCreate waits for the resource to become ready after creation.
-// If the resource doesn't implement this method, this is a no-op.
-// Returns the updated remoteState if available, otherwise returns nil
-func (a *Adapter) WaitAfterCreate(ctx context.Context, id string, newState any) (any, error) {
-	if a.waitAfterCreate == nil {
-		return nil, nil // no-op if not implemented
+// Status calls the resource's Status; StatusReady if it doesn't implement it. A status method
+// that breaks the error contract is reported as failed with an internal error.
+func (a *Adapter) Status(ctx context.Context, remoteState any) (ResourceStatus, error) {
+	if a.status == nil {
+		return StatusReady, nil
 	}
-
-	outs, err := a.waitAfterCreate.Call(ctx, id, newState)
-	if err != nil {
-		return nil, err
+	outs, err := a.status.Call(ctx, remoteState)
+	if outs == nil {
+		return StatusFailed, err
 	}
-
-	remoteState := normalizeNilPointer(outs[0])
-	return remoteState, nil
+	status := outs[0].(ResourceStatus)
+	if (status == StatusFailed) != (err != nil) {
+		return StatusFailed, fmt.Errorf("internal error: Status returned %s with error %w", status, err)
+	}
+	return status, err
 }
 
-// StateBeforeWait returns the state Create records before WaitAfterCreate; newState itself if
-// the resource doesn't implement this method.
-func (a *Adapter) StateBeforeWait(newState any) (any, error) {
-	if a.stateBeforeWait == nil {
+// StateWithoutApply returns the state bind and migrate record; newState itself if the resource
+// doesn't implement this method.
+func (a *Adapter) StateWithoutApply(newState any) (any, error) {
+	if a.stateWithoutApply == nil {
 		return newState, nil
 	}
 
-	outs, err := a.stateBeforeWait.Call(newState)
+	outs, err := a.stateWithoutApply.Call(newState)
 	if err != nil {
 		return nil, err
 	}
 	return outs[0], nil
-}
-
-// WaitAfterUpdate waits for the resource to become ready after update.
-// If the resource doesn't implement this method, this is a no-op.
-// Returns the updated remoteState if available, otherwise returns nil.
-func (a *Adapter) WaitAfterUpdate(ctx context.Context, id string, newState any) (any, error) {
-	if a.waitAfterUpdate == nil {
-		return nil, nil // no-op if not implemented
-	}
-
-	outs, err := a.waitAfterUpdate.Call(ctx, id, newState)
-	if err != nil {
-		return nil, err
-	}
-
-	remoteState := normalizeNilPointer(outs[0])
-	return remoteState, nil
 }
 
 // WaitAfterDelete waits for the resource to be fully removed after DoDelete.
@@ -789,19 +965,6 @@ func (a *Adapter) OverrideChangeDesc(ctx context.Context, path *structpath.PathN
 // If the resource doesn't implement KeyedSlices, returns nil.
 func (a *Adapter) KeyedSlices() map[string]any {
 	return a.keyedSlices
-}
-
-// IsGone reports whether the remote state represents an already-deleted resource
-// for planning purposes. Resources that don't implement IsGone are never gone.
-func (a *Adapter) IsGone(remoteState any) bool {
-	if a.isGone == nil {
-		return false
-	}
-	outs, err := a.isGone.Call(remoteState)
-	if err != nil {
-		return false
-	}
-	return outs[0].(bool)
 }
 
 // HasIDFromState reports whether the resource implements IDFromState.
@@ -837,6 +1000,57 @@ func (a *Adapter) InternalID(state any) (string, error) {
 	}
 	id, _ := value.(string)
 	return id, nil
+}
+
+// Name returns the ID that state names the resource by: NameField, composed with the parent's ID
+// by IDFromState when the resource has one (a schema's is catalog.schema), or "" for a resource
+// type without NameField.
+func (a *Adapter) Name(state any) string {
+	if a.namePath == nil {
+		return ""
+	}
+	if a.idFromState != nil {
+		id, err := a.IDFromState(state)
+		if err != nil {
+			return ""
+		}
+		return id
+	}
+	value, err := structaccess.Get(state, a.namePath)
+	if err != nil {
+		return ""
+	}
+	name, _ := value.(string)
+	return name
+}
+
+// createTime returns when the remote resource was created (CreateTimeField), or false if the
+// response omits it.
+func (a *Adapter) createTime(remote any) (time.Time, bool) {
+	value, err := structaccess.Get(remote, a.createTimePath)
+	if err != nil {
+		return time.Time{}, false
+	}
+	switch v := value.(type) {
+	case int64:
+		return unixMilliTime(v)
+	case sdktime.Time:
+		// structaccess.Get dereferences the *sdktime.Time field.
+		return sdkTime(&v)
+	case string:
+		return rfc3339Time(v)
+	}
+	return time.Time{}, false
+}
+
+// creator returns the user name or application id that created the remote resource (CreatorField).
+func (a *Adapter) creator(remote any) string {
+	value, err := structaccess.Get(remote, a.creatorPath)
+	if err != nil {
+		return ""
+	}
+	creator, _ := value.(string)
+	return creator
 }
 
 // RecordInternalID copies the internal ID from remoteState into state, which is about to be saved.

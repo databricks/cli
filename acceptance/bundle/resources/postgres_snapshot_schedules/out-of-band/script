@@ -14,7 +14,7 @@ title "Change the schedule out of band via a direct API call"
 trace $CLI postgres update-snapshot-schedule "${schedule_name}" schedule --json '{"schedule":[{"daily_schedule":{"hour":9},"retention":"604800s"}]}' | snapshot_schedule_fields
 
 title "Plan detects the drift"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Deploy reconciles the schedule back to the configured cadence"
 trace $CLI bundle deploy --auto-approve

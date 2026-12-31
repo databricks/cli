@@ -41,3 +41,4 @@
 4633 resources.postgres_projects.*.permissions[*].user_name
 4634 resources.postgres_projects.*.permissions[*].service_principal_name
 4635 resources.postgres_projects.*.permissions[*].group_name
+5480 resources.postgres_projects.*.uid

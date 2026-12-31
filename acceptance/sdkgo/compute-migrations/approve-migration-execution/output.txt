@@ -1,0 +1,47 @@
+
+>>> [CLI] compute-migrations approve-migration-execution [UUID] --additional-feedback 'Go ahead.'
+{
+  "asset_type": "JOB",
+  "asset_uri": "jobs/123",
+  "create_time": "[TIMESTAMP]",
+  "etag": "4",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID]",
+  "state": "MIGRATION_PENDING",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "TRANSLATION_READY",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "MIGRATION_REVIEW",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "MIGRATION_PENDING",
+      "transition_time": "[TIMESTAMP]",
+      "user_comment": "Go ahead."
+    }
+  ]
+}
+
+=== The agent runs the migration before the next get
+json.state = "MIGRATION_COMPLETE";
+
+=== Recorded requests
+
+>>> print_requests.py //compute-migrations
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]/approveExecution",
+  "body": {
+    "additional_feedback": "Go ahead."
+  }
+}

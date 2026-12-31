@@ -3,7 +3,10 @@ package client
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -16,10 +19,12 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/workspace"
 	"github.com/databricks/cli/libs/ssh/releases"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -36,10 +41,14 @@ var githubReleaseProvider releaseProvider = getGithubRelease
 // then stalls must count as a GitHub failure, so the PyPI fallback still runs.
 const githubDownloadTimeout = 10 * time.Minute
 
-func UploadTunnelReleases(ctx context.Context, client *databricks.WorkspaceClient, version, releasesDir string) error {
+// UploadTunnelReleases uploads the server binaries for version to the workspace. onUpload is
+// called before each architecture's archive is uploaded, and not for one the workspace already
+// has: a release version's binary is present, or a development build's binary is present and its
+// recorded archive hash matches.
+func UploadTunnelReleases(ctx context.Context, client *databricks.WorkspaceClient, version, releasesDir string, onUpload func()) error {
 	versionedDir, err := workspace.GetWorkspaceVersionedDir(ctx, client, version)
 	if err != nil {
-		return fmt.Errorf("failed to get versioned directory: %w", err)
+		return &binaryUploadError{protos.SshTunnelBinaryUploadStepWorkspaceDir, fmt.Errorf("failed to get versioned directory: %w", err)}
 	}
 
 	// Upload the CLI bundle over HTTP/1.1. It is a single ~14 MB POST, so HTTP/2
@@ -48,23 +57,23 @@ func UploadTunnelReleases(ctx context.Context, client *databricks.WorkspaceClien
 	// this client keeps the rest of the connect flow on HTTP/2.
 	uploadClient, err := newHTTP11WorkspaceClient(client.Config)
 	if err != nil {
-		return fmt.Errorf("failed to create upload client: %w", err)
+		return &binaryUploadError{protos.SshTunnelBinaryUploadStepClientSetup, fmt.Errorf("failed to create upload client: %w", err)}
 	}
 	workspaceFiler, err := filer.NewWorkspaceFilesClient(uploadClient, versionedDir)
 	if err != nil {
-		return fmt.Errorf("failed to create workspace files client: %w", err)
+		return &binaryUploadError{protos.SshTunnelBinaryUploadStepClientSetup, fmt.Errorf("failed to create workspace files client: %w", err)}
 	}
 
 	getRelease := withPyPIFallback(githubReleaseProvider, getPyPIRelease)
 	if releasesDir != "" {
 		getRelease = getLocalRelease
 	}
-	return uploadReleases(ctx, workspaceFiler, getRelease, version, releasesDir)
+	return uploadReleases(ctx, workspaceFiler, getRelease, version, releasesDir, onUpload)
 }
 
 // withPyPIFallback returns a provider that downloads the release from GitHub and, when that
-// fails, from the CLI's wheel on PyPI: networks that block GitHub often allow PyPI or point pip
-// at a mirror of it. Once GitHub fails, the provider goes straight to PyPI for the remaining
+// fails, from the CLI's wheel on PyPI, or on the mirror the user named: networks that block
+// GitHub often allow PyPI. Once GitHub fails, the provider goes straight to PyPI for the remaining
 // architectures. Development versions are not published to PyPI, so their GitHub error is
 // returned as it is, as is the error of a canceled command.
 func withPyPIFallback(github, pypi releaseProvider) releaseProvider {
@@ -76,9 +85,12 @@ func withPyPIFallback(github, pypi releaseProvider) releaseProvider {
 				return release, err
 			}
 			githubErr = err
-			// Expected on networks that block GitHub, so not a warning. If PyPI fails too, the
-			// error below carries the GitHub failure.
-			log.Infof(ctx, "Failed to download the CLI release from GitHub, trying PyPI: %v", githubErr)
+			// A warning, so that it shows at the default log level: the user should know which
+			// index the binary that will run on their compute comes from. It leaves out the
+			// GitHub error, which can quote the signed URL of a redirect; that goes to the info
+			// log and, if the index fails too, into the error below.
+			log.Infof(ctx, "Failed to download the CLI release from GitHub: %v", githubErr)
+			log.Warnf(ctx, "Failed to download the CLI release from GitHub. Trying the Python package index %s for the SSH server binary", pypiIndexName(ctx))
 		}
 		release, pypiErr := pypi(ctx, architecture, version, releasesDir)
 		if pypiErr != nil {
@@ -95,11 +107,10 @@ func withPyPIFallback(github, pypi releaseProvider) releaseProvider {
 func fallbackHint(ctx context.Context) string {
 	const github = "Allow access to GitHub (github.com, release-assets.githubusercontent.com)"
 	if pypiIndexURL(ctx) != defaultPyPIIndexURL {
-		return github + ", or check that the HTTPS package index set by PIP_INDEX_URL, or index-url in " +
-			"your per-user pip config, serves the databricks package"
+		return github + ", or check that the HTTPS package index set by " + envSSHIndexURL + " serves the databricks package"
 	}
-	return github + " or PyPI (pypi.org, files.pythonhosted.org), or set PIP_INDEX_URL, or index-url in " +
-		"your per-user pip config, to an HTTPS PyPI mirror that serves the databricks package"
+	return github + " or PyPI (pypi.org, files.pythonhosted.org), or set " + envSSHIndexURL +
+		" to an HTTPS PyPI mirror that you trust to serve the databricks package"
 }
 
 // newHTTP11WorkspaceClient returns a workspace client that is identical to one
@@ -146,60 +157,198 @@ func newHTTP11Transport(src *config.Config) *http.Transport {
 	if src.InsecureSkipVerify {
 		t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
+	// The upload runs under RetryWhileOffline, which needs the proxy's CONNECT status to tell an
+	// outage from a refusal.
+	reportProxyConnectStatus(t)
 	return t
 }
 
-func uploadReleases(ctx context.Context, workspaceFiler filer.Filer, getRelease releaseProvider, version, releasesDir string) error {
+// binaryHashFileName is written beside each development build's databricks binary. It holds the
+// sha256 of the archive the binary was unpacked from, so a later launch can tell whether the
+// workspace already has these bytes.
+const binaryHashFileName = "databricks.sha256"
+
+func uploadReleases(ctx context.Context, workspaceFiler filer.Filer, getRelease releaseProvider, version, releasesDir string, onUpload func()) error {
 	architectures := []string{"amd64", "arm64"}
 
 	for _, arch := range architectures {
-		fileName := getReleaseName(arch, version)
-		remoteSubFolder := strings.TrimSuffix(fileName, ".zip")
-		remoteBinaryPath := filepath.ToSlash(filepath.Join(remoteSubFolder, "databricks"))
-		remoteArchivePath := filepath.ToSlash(filepath.Join(remoteSubFolder, "databricks.zip"))
-
 		if build.IsDevelopmentVersion(version) {
-			log.Infof(ctx, "Development version %s, overwriting %s in the workspace", version, remoteBinaryPath)
-		} else {
-			_, err := workspaceFiler.Stat(ctx, remoteBinaryPath)
-			if err == nil {
-				log.Infof(ctx, "File %s already exists in the workspace, skipping upload", remoteBinaryPath)
-				continue
-			} else if !errors.Is(err, fs.ErrNotExist) {
-				return fmt.Errorf("failed to check if file %s exists in workspace: %w", remoteBinaryPath, err)
+			if err := uploadDevelopmentArchive(ctx, workspaceFiler, getRelease, arch, version, releasesDir, onUpload); err != nil {
+				return err
 			}
+			continue
 		}
 
-		err := workspaceFiler.Mkdir(ctx, remoteSubFolder)
-		if err != nil {
-			return fmt.Errorf("failed to create directory %s in workspace: %w", remoteSubFolder, err)
+		fileName := getReleaseName(arch, version)
+		remoteBinaryPath := filepath.ToSlash(filepath.Join(strings.TrimSuffix(fileName, ".zip"), "databricks"))
+		_, err := workspaceFiler.Stat(ctx, remoteBinaryPath)
+		if err == nil {
+			log.Infof(ctx, "File %s already exists in the workspace, skipping upload", remoteBinaryPath)
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return &binaryUploadError{protos.SshTunnelBinaryUploadStepStat, fmt.Errorf("failed to check if file %s exists in workspace: %w", remoteBinaryPath, err)}
 		}
 
+		onUpload()
+		// The folder first, as before: a workspace that can't take it fails before a download.
+		if err := makeReleaseFolder(ctx, workspaceFiler, fileName); err != nil {
+			return err
+		}
 		releaseReader, err := getRelease(ctx, arch, version, releasesDir)
 		if err != nil {
-			return fmt.Errorf("failed to get archive for architecture %s: %w", arch, err)
+			return &binaryUploadError{protos.SshTunnelBinaryUploadStepDownload, fmt.Errorf("failed to get archive for architecture %s: %w", arch, err)}
 		}
 		defer releaseReader.Close()
-
-		log.Infof(ctx, "Uploading %s to the workspace", fileName)
-		// workspace-files/import-file API will automatically unzip the payload,
-		// producing the filerRoot/remoteSubFolder/*archive-contents* structure, with 'databricks' binary inside.
-		err = workspaceFiler.Write(ctx, remoteArchivePath, releaseReader, filer.OverwriteIfExists, filer.CreateParentDirectories)
-		if err != nil {
-			if isProxyUploadError(err) {
-				return fmt.Errorf("failed to upload file %s to workspace: %w\n\n"+
-					"The upload was rejected before it finished. The CLI already sends this upload over HTTP/1.1, "+
-					"so this is most likely a network intermediary (corporate egress proxy, VPN, or firewall/WAF) "+
-					"enforcing a request-body size limit on POSTs to *.cloud.databricks.com. "+
-					"Ask your network administrator to allow large uploads to that path, "+
-					"or run this command from a network without such restrictions",
-					remoteArchivePath, err)
-			}
-			return fmt.Errorf("failed to upload file %s to workspace: %w", remoteArchivePath, err)
+		if err := writeArchive(ctx, workspaceFiler, fileName, releaseReader); err != nil {
+			return err
 		}
-		log.Infof(ctx, "Successfully uploaded %s to workspace", remoteBinaryPath)
 	}
 
+	return nil
+}
+
+// uploadDevelopmentArchive uploads a development build's archive for arch, unless the binary is
+// already in the workspace and the sha256 recorded beside it matches the archive's. Builds with the
+// same version string share one folder, so the hash, not the folder, tells them apart. A failed
+// upload leaves no matching hash.
+//
+// Known limit: overlapping launches of two builds with the same version string can leave one
+// build's hash beside the other's binary. Every later launch of the build whose hash it is then
+// skips the upload and runs the other build's binary, until a launch of the other build uploads
+// again or the hash file is deleted.
+func uploadDevelopmentArchive(ctx context.Context, workspaceFiler filer.Filer, getRelease releaseProvider, arch, version, releasesDir string, onUpload func()) error {
+	fileName := getReleaseName(arch, version)
+	remoteFolder := strings.TrimSuffix(fileName, ".zip")
+	remoteBinaryPath := filepath.ToSlash(filepath.Join(remoteFolder, "databricks"))
+	remoteHashPath := filepath.ToSlash(filepath.Join(remoteFolder, binaryHashFileName))
+
+	hash, err := hashArchive(ctx, getRelease, arch, version, releasesDir)
+	if err != nil {
+		return err
+	}
+	recorded, readErr := readRecordedHash(ctx, workspaceFiler, remoteHashPath)
+	if readErr == nil && recorded == hash {
+		_, err := workspaceFiler.Stat(ctx, remoteBinaryPath)
+		if err == nil {
+			log.Infof(ctx, "Server binaries for %s already uploaded; skipping %s", version, remoteFolder)
+			return nil
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return &binaryUploadError{protos.SshTunnelBinaryUploadStepStat, fmt.Errorf("failed to check if file %s exists in workspace: %w", remoteBinaryPath, err)}
+		}
+	}
+
+	onUpload()
+	// A missing hash has nothing to delete, so a first launch of a commit makes no delete request.
+	if !errors.Is(readErr, fs.ErrNotExist) {
+		if err := deleteRecordedHash(ctx, workspaceFiler, remoteHashPath); err != nil {
+			return err
+		}
+	}
+	uploadedHash, err := uploadArchive(ctx, workspaceFiler, getRelease, arch, version, releasesDir, fileName)
+	if err != nil {
+		return err
+	}
+	if err := workspaceFiler.Write(ctx, remoteHashPath, strings.NewReader(uploadedHash+"\n"), filer.OverwriteIfExists); err != nil {
+		// Without the hash the next launch uploads the binary again, which is what happened before.
+		log.Warnf(ctx, "Failed to record the uploaded binary's hash in %s: %v", remoteHashPath, err)
+	}
+	return nil
+}
+
+// hashArchive returns the hex sha256 of the release archive for arch. Development archives come
+// from --releases-dir, which it streams without a copy, so reading the file here and again in
+// uploadArchive costs a second local file read. A download provider may buffer the archive itself.
+func hashArchive(ctx context.Context, getRelease releaseProvider, arch, version, releasesDir string) (string, error) {
+	archive, err := getRelease(ctx, arch, version, releasesDir)
+	if err != nil {
+		return "", &binaryUploadError{protos.SshTunnelBinaryUploadStepDownload, fmt.Errorf("failed to get archive for architecture %s: %w", arch, err)}
+	}
+	defer archive.Close()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, archive); err != nil {
+		return "", &binaryUploadError{protos.SshTunnelBinaryUploadStepDownload, fmt.Errorf("failed to read archive for architecture %s: %w", arch, err)}
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// uploadArchive gets the release archive for arch again and uploads it, returning the hex sha256
+// of the bytes it sent.
+func uploadArchive(ctx context.Context, workspaceFiler filer.Filer, getRelease releaseProvider, arch, version, releasesDir, fileName string) (string, error) {
+	log.Infof(ctx, "Development version %s, uploading %s to the workspace", version, fileName)
+	if err := makeReleaseFolder(ctx, workspaceFiler, fileName); err != nil {
+		return "", err
+	}
+	archive, err := getRelease(ctx, arch, version, releasesDir)
+	if err != nil {
+		return "", &binaryUploadError{protos.SshTunnelBinaryUploadStepDownload, fmt.Errorf("failed to get archive for architecture %s: %w", arch, err)}
+	}
+	defer archive.Close()
+	sum := sha256.New()
+	if err := writeArchive(ctx, workspaceFiler, fileName, io.TeeReader(archive, sum)); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// makeReleaseFolder creates the folder a release archive is unpacked into.
+func makeReleaseFolder(ctx context.Context, workspaceFiler filer.Filer, fileName string) error {
+	remoteSubFolder := strings.TrimSuffix(fileName, ".zip")
+	if err := workspaceFiler.Mkdir(ctx, remoteSubFolder); err != nil {
+		return &binaryUploadError{protos.SshTunnelBinaryUploadStepMkdir, fmt.Errorf("failed to create directory %s in workspace: %w", remoteSubFolder, err)}
+	}
+	return nil
+}
+
+// writeArchive uploads one release archive into its folder, which makeReleaseFolder created. The
+// import unpacks it, which leaves the databricks binary in that folder.
+func writeArchive(ctx context.Context, workspaceFiler filer.Filer, fileName string, archive io.Reader) error {
+	remoteSubFolder := strings.TrimSuffix(fileName, ".zip")
+	remoteArchivePath := filepath.ToSlash(filepath.Join(remoteSubFolder, "databricks.zip"))
+	remoteBinaryPath := filepath.ToSlash(filepath.Join(remoteSubFolder, "databricks"))
+
+	log.Infof(ctx, "Uploading %s to the workspace", fileName)
+	// workspace-files/import-file API will automatically unzip the payload,
+	// producing the filerRoot/remoteSubFolder/*archive-contents* structure, with 'databricks' binary inside.
+	err := workspaceFiler.Write(ctx, remoteArchivePath, archive, filer.OverwriteIfExists, filer.CreateParentDirectories)
+	if err != nil {
+		if isProxyUploadError(err) {
+			return &binaryUploadError{protos.SshTunnelBinaryUploadStepUpload, fmt.Errorf("failed to upload file %s to workspace: %w\n\n"+
+				"The upload was rejected before it finished. The CLI already sends this upload over HTTP/1.1, "+
+				"so this is most likely a network intermediary (corporate egress proxy, VPN, or firewall/WAF) "+
+				"enforcing a request-body size limit on POSTs to *.cloud.databricks.com. "+
+				"Ask your network administrator to allow large uploads to that path, "+
+				"or run this command from a network without such restrictions",
+				remoteArchivePath, err)}
+		}
+		return &binaryUploadError{protos.SshTunnelBinaryUploadStepUpload, fmt.Errorf("failed to upload file %s to workspace: %w", remoteArchivePath, err)}
+	}
+	log.Infof(ctx, "Successfully uploaded %s to workspace", remoteBinaryPath)
+	return nil
+}
+
+// readRecordedHash returns the hash stored at path. A missing hash is fs.ErrNotExist; the caller
+// tells it apart from other read errors.
+func readRecordedHash(ctx context.Context, workspaceFiler filer.Filer, path string) (string, error) {
+	r, err := workspaceFiler.Read(ctx, path)
+	if err != nil {
+		log.Debugf(ctx, "No recorded binary hash at %s: %v", path, err)
+		return "", err
+	}
+	defer r.Close()
+	b, err := io.ReadAll(io.LimitReader(r, 256))
+	if err != nil {
+		log.Debugf(ctx, "Failed to read the recorded binary hash at %s: %v", path, err)
+		return "", err
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
+// deleteRecordedHash removes the hash at path, if there is one.
+func deleteRecordedHash(ctx context.Context, workspaceFiler filer.Filer, path string) error {
+	err := workspaceFiler.Delete(ctx, path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return &binaryUploadError{protos.SshTunnelBinaryUploadStepUpload, fmt.Errorf("failed to clear %s before the upload: %w", path, err)}
+	}
 	return nil
 }
 
@@ -246,4 +395,117 @@ func getGithubRelease(ctx context.Context, architecture, version, releasesDir st
 		return nil, fmt.Errorf("failed to download %s from GitHub: %w", getReleaseName(architecture, version), err)
 	}
 	return io.NopCloser(bytes.NewReader(archive)), nil
+}
+
+// UploadTunnelReleasesWithProgress uploads the binaries as UploadTunnelReleases does, retrying
+// while the network is unreachable until deadline (a zero deadline means one attempt). The spinner
+// runs only while an upload is actually going on, so a skipped upload prints just its log line.
+func UploadTunnelReleasesWithProgress(ctx context.Context, client *databricks.WorkspaceClient, version, releasesDir string, deadline time.Time) error {
+	startUpload, stopSpinner := uploadProgress(ctx)
+	err := RetryWhileOffline(ctx, deadline, func(ctx context.Context) error {
+		return UploadTunnelReleases(ctx, client, version, releasesDir, startUpload)
+	})
+	stopSpinner()
+	if err != nil {
+		return fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
+	}
+	return nil
+}
+
+// uploadProgress returns the onUpload callback for UploadTunnelReleases and a stop function. The
+// first call to onUpload prints "Uploading binaries..." and starts a spinner; later calls do
+// nothing. A run where nothing is uploaded prints nothing, and stop is then a no-op.
+func uploadProgress(ctx context.Context) (startUpload, stop func()) {
+	var stopSpinner func()
+	startUpload = func() {
+		if stopSpinner != nil {
+			return
+		}
+		cmdio.LogString(ctx, "Uploading binaries...")
+		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
+		sp.Update("Uploading binaries...")
+		stopSpinner = sp.Close
+	}
+	stop = func() {
+		if stopSpinner != nil {
+			stopSpinner()
+		}
+	}
+	return startUpload, stop
+}
+
+// binaryUploadError records which step of UploadTunnelReleases failed, for telemetry. Its text
+// is the wrapped error's, so what the user sees does not change.
+type binaryUploadError struct {
+	step protos.SshTunnelBinaryUploadStep
+	err  error
+}
+
+func (e *binaryUploadError) Error() string { return e.err.Error() }
+func (e *binaryUploadError) Unwrap() error { return e.err }
+
+// maxChildNodeSizeExceeded is the error code the workspace API returns, with a 403, when a
+// folder is at its child-node limit. The SDK has no sentinel for it, so it is matched directly.
+const maxChildNodeSizeExceeded = "MAX_CHILD_NODE_SIZE_EXCEEDED"
+
+// binaryUploadFailure returns which step of UploadTunnelReleases failed with err, and a coarse
+// class of the error, for telemetry. The checks run in order and the first match wins:
+// MAX_CHILD_NODE_SIZE_EXCEEDED comes as a 403, so it is checked before permissions, and a
+// proxy's CONNECT status before the offline check that counts some of them as an outage.
+//
+// A failed download from both GitHub and PyPI joins the two errors, GitHub's first, so the
+// class describes the GitHub error unless only the PyPI one matches.
+func binaryUploadFailure(err error) (protos.SshTunnelBinaryUploadStep, protos.SshTunnelBinaryUploadError) {
+	var step protos.SshTunnelBinaryUploadStep
+	if uploadErr, ok := errors.AsType[*binaryUploadError](err); ok {
+		step = uploadErr.step
+	}
+	return step, binaryUploadErrorClass(err)
+}
+
+func binaryUploadErrorClass(err error) protos.SshTunnelBinaryUploadError {
+	aerr, isAPIErr := errors.AsType[*apierr.APIError](err)
+	_, isProxyErr := errors.AsType[*ProxyConnectError](err)
+	netErr, isNetErr := errors.AsType[net.Error](err)
+	_, isStreamErr := errors.AsType[http2.StreamError](err)
+	switch {
+	case isAPIErr && aerr.ErrorCode == maxChildNodeSizeExceeded:
+		return protos.SshTunnelBinaryUploadErrorChildNodeLimit
+	case errors.Is(err, fs.ErrPermission),
+		isAPIErr && (aerr.StatusCode == http.StatusUnauthorized || aerr.StatusCode == http.StatusForbidden):
+		return protos.SshTunnelBinaryUploadErrorPermissionDenied
+	case isAPIErr && aerr.StatusCode == http.StatusRequestEntityTooLarge:
+		return protos.SshTunnelBinaryUploadErrorRequestTooLarge
+	case isAPIErr && aerr.StatusCode >= http.StatusInternalServerError:
+		return protos.SshTunnelBinaryUploadErrorServerError
+	case isAPIErr:
+		return protos.SshTunnelBinaryUploadErrorHTTPError
+	case isTLSVerificationError(err):
+		return protos.SshTunnelBinaryUploadErrorTLS
+	case isProxyErr && !isOffline(err):
+		return protos.SshTunnelBinaryUploadErrorProxyRefused
+	case isOffline(err):
+		return protos.SshTunnelBinaryUploadErrorNetwork
+	case errors.Is(err, syscall.ECONNRESET), isStreamErr:
+		return protos.SshTunnelBinaryUploadErrorConnectionReset
+	case errors.Is(err, context.DeadlineExceeded), isNetErr && netErr.Timeout():
+		return protos.SshTunnelBinaryUploadErrorTimeout
+	default:
+		return protos.SshTunnelBinaryUploadErrorOther
+	}
+}
+
+// isTLSVerificationError reports whether err is a failed TLS certificate verification.
+func isTLSVerificationError(err error) bool {
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[x509.CertificateInvalidError](err); ok {
+		return true
+	}
+	_, ok := errors.AsType[x509.HostnameError](err)
+	return ok
 }

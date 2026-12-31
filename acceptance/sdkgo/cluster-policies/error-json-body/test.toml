@@ -1,0 +1,31 @@
+# Errors whose JSON body has no "message", and a SCIM error. The test server answers with a
+# message, so these are stubs, one on each command that runs on the modular SDK.
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/get"
+Response.StatusCode = 400
+Response.Body = '{}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/list"
+Response.StatusCode = 400
+Response.Body = '{"error_code": "X"}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/create"
+Response.StatusCode = 400
+Response.Body = 'null'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/delete"
+Response.StatusCode = 400
+Response.Body = '["an", "array"]'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/edit"
+Response.StatusCode = 400
+Response.Body = '{"detail": "Bad filter.", "scimType": "invalidFilter", "status": "400"}'
+Response.Headers = { "Content-Type" = ["application/json"] }

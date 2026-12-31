@@ -13,12 +13,13 @@ import (
 // when no override is configured via WithDiscoveryHost.
 const defaultLoginDatabricksHost = "https://login.databricks.com"
 
-// DeriveHostFromIssuer extracts the workspace host (scheme + host) from an
-// issuer URL returned in the OAuth callback iss parameter.
+// DeriveHostFromIssuer extracts the host (scheme + host) from an issuer URL
+// returned in the OAuth callback iss parameter.
 //
 // Examples:
 //
 //	"https://adb-xxx.azuredatabricks.net/oidc"           -> "https://adb-xxx.azuredatabricks.net"
+//	"https://accounts.cloud.databricks.com/oidc"         -> "https://accounts.cloud.databricks.com"
 //	"https://nike.databricks.com/oidc/accounts/xxx"      -> "https://nike.databricks.com"
 func DeriveHostFromIssuer(issuer string) (string, error) {
 	if issuer == "" {
@@ -59,34 +60,51 @@ const discoveryTargetAccount = "ACCOUNT"
 // the discovery OAuth flow. The OIDC authorize path with all OAuth query params
 // is URL-encoded as the destination_url parameter.
 func BuildDiscoveryAuthorizeURL(redirectAddr, state string, pkce PKCEParams, scopes []string) string {
-	return buildDiscoveryAuthorizeURL(defaultLoginDatabricksHost, redirectAddr, state, pkce, scopes, appClientID, "")
+	d := &discoveryTokenSource{pa: &PersistentAuth{redirectAddr: redirectAddr, clientID: appClientID}}
+	return d.buildDiscoveryAuthorizeURL(state, pkce, scopes, false)
 }
 
-// buildDiscoveryAuthorizeURL builds the discovery authorize URL against the
-// given host. Trailing slashes on host are trimmed so the result is
-// well-formed regardless of how an override is written. When target is
-// non-empty it is set as the top-level `target` query parameter, which
-// login.databricks.com uses to route the user to a specific selector page
-// (e.g. "ACCOUNT" for the account selector).
-func buildDiscoveryAuthorizeURL(host, redirectAddr, state string, pkce PKCEParams, scopes []string, clientID, target string) string {
+// buildDiscoveryAuthorizeURL builds the discovery URL on d.host, using
+// defaultLoginDatabricksHost if d.host is empty and trimming trailing slashes
+// to avoid a double slash before the query. Discovery reads a nonempty d.target
+// as the top-level target parameter to select a page (e.g. "ACCOUNT" for the
+// account selector), while the nested OIDC authorization request in
+// destination_url carries assume_group when d.pa.groupID is set.
+func (d *discoveryTokenSource) buildDiscoveryAuthorizeURL(state string, pkce PKCEParams, scopes []string, acceptAccountToken bool) string {
 	// Build the nested OIDC authorize path with query parameters.
 	authParams := url.Values{}
-	authParams.Set("client_id", clientID)
-	authParams.Set("redirect_uri", "http://"+redirectAddr)
+	authParams.Set("client_id", d.pa.clientID)
+	authParams.Set("redirect_uri", "http://"+d.pa.redirectAddr)
 	authParams.Set("response_type", "code")
 	authParams.Set("scope", strings.Join(scopes, " "))
 	authParams.Set("state", state)
 	authParams.Set("code_challenge", pkce.Challenge)
 	authParams.Set("code_challenge_method", pkce.ChallengeMethod)
+	if d.pa.groupID != "" {
+		authParams.Set("assume_group", d.pa.groupID)
+	}
+	if acceptAccountToken {
+		// Lets a SPOG host return an account-level code with the workspace the
+		// user picked (target_workspace_id), since SPOG profiles use
+		// account-level tokens. Only challenge asks for one: it reads
+		// target_workspace_id from the callback to save a SPOG profile, while
+		// BuildDiscoveryAuthorizeURL's callers would treat the token as a
+		// workspace token.
+		authParams.Set("accept_account_token", "true")
+	}
 	destinationURL := "/oidc/v1/authorize?" + authParams.Encode()
 
 	// Wrap the authorize path as the destination_url query parameter on the
 	// discovery host.
 	topParams := url.Values{}
-	if target != "" {
-		topParams.Set("target", target)
+	if d.target != "" {
+		topParams.Set("target", d.target)
 	}
 	topParams.Set("destination_url", destinationURL)
+	host := d.host
+	if host == "" {
+		host = defaultLoginDatabricksHost
+	}
 	return strings.TrimRight(host, "/") + "/?" + topParams.Encode()
 }
 
@@ -136,16 +154,13 @@ func (d *discoveryTokenSource) challenge() (*oauth2.Token, error) {
 		ChallengeMethod: authPKCE.ChallengeMethod,
 		Verifier:        authPKCE.Verifier,
 	}
-	host := d.host
-	if host == "" {
-		host = defaultLoginDatabricksHost
-	}
-	authorizeURL := buildDiscoveryAuthorizeURL(host, d.pa.redirectAddr, state, pkce, scopes, d.pa.clientID, d.target)
+	authorizeURL := d.buildDiscoveryAuthorizeURL(state, pkce, scopes, true)
 
-	code, returnedState, issuer, err := cb.handlerWithIssuer(authorizeURL)
+	res, err := cb.awaitResult(authorizeURL)
 	if err != nil {
 		return nil, fmt.Errorf("authorize: %w", err)
 	}
+	code, returnedState, issuer := res.Code, res.State, res.Issuer
 
 	// Validate state matches what we generated before consuming callback data.
 	if returnedState != state {
@@ -184,5 +199,6 @@ func (d *discoveryTokenSource) challenge() (*oauth2.Token, error) {
 		return nil, fmt.Errorf("discovery login requires DiscoveryOAuthArgument, got %T", d.pa.oAuthArgument)
 	}
 	discoveryArg.SetDiscoveredHost(discoveredHost)
+	discoveryArg.SetTargetWorkspace(res.TargetWorkspaceID, res.PerAccountURL)
 	return token, nil
 }

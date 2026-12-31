@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-exchange/filters",
+  "body": {
+    "filter": {
+      "exchange_id": "",
+      "filter_type": "",
+      "filter_value": ""
+    }
+  }
+}

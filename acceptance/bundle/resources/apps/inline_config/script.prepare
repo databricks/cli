@@ -1,0 +1,5 @@
+# deployment_fields is the allow-list of app deployment fields this test asserts
+# on, so a new field in the get-deployment response does not break the golden.
+deployment_fields() {
+    jq '{command, env_vars: [.env_vars[] | {name}]}'
+}

@@ -1,0 +1,7 @@
+bundle:
+  name: auto-deploy
+
+targets:
+  dev:
+    default: true
+  prod: {}

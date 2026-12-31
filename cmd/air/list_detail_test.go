@@ -281,6 +281,7 @@ func TestRunDetailTextShowsTheSelectedAirTask(t *testing.T) {
 		aiRuntimeTask("train", 72, "/Users/me@example.com/exp-train", "GPU_1xA10", 1),
 		aiRuntimeTask("eval", 73, "/Users/me@example.com/exp-eval", "GPU_8xH100", 8),
 	}}
+	run.Tasks[2].AiRuntimeTask.UnityCatalogImagePath = "main.training.eval:v1"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/2.2/jobs/runs/get" {
 			_ = json.NewEncoder(w).Encode(run)
@@ -296,12 +297,14 @@ func TestRunDetailTextShowsTheSelectedAirTask(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, info, "Experiment    exp-train", "the default is the first AIR task, not the notebook")
 	assert.Contains(t, info, "Task          train")
+	assert.NotContains(t, info, "Custom Image")
 
 	info, err = runDetailText(ctx, w, 7, "eval")
 	require.NoError(t, err)
 	assert.Contains(t, info, "Experiment    exp-eval")
 	assert.Contains(t, info, "Accelerators  8x H100")
 	assert.Contains(t, info, "Task          eval")
+	assert.Contains(t, info, "Custom Image  main.training.eval:v1")
 }
 
 func TestLogTaskNote(t *testing.T) {

@@ -1,0 +1,9 @@
+[[Server]]
+Pattern = "GET /api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1/operations/op-1"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1/operations/op-1",
+  "done": true,
+  "response": {"name": "accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1"}
+}
+'''

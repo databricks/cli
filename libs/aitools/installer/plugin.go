@@ -33,9 +33,11 @@ const (
 
 // BlockedError reports that a plugin operation could not be performed for an
 // agent. The command layer maps Reason to a user-facing message and decides
-// whether to skip-with-warning or hard-fail (per the non-TTY policy). It never
-// causes a fall back to skills: install gives skill files to an agent whose
-// CLI is not on PATH when it plans the run, before any plugin install.
+// whether to skip-with-warning or hard-fail (per the non-TTY policy). A failed
+// plugin install never causes a fall back to skills: install gives skill files
+// to an agent whose CLI is not on PATH, or whose CLI cannot run its plugin
+// command (see ProbePluginCLI), when it plans the run, before any plugin
+// install.
 type BlockedError struct {
 	Agent  string
 	Reason string
@@ -136,7 +138,7 @@ func recordedInstallTarget(agent *agents.Agent, rec PluginRecord) string {
 	if plugin == "" {
 		plugin = agent.Plugin.ID
 	}
-	return plugin + "@" + recordedMarketplace(agent, rec)
+	return plugin + "@" + RecordedMarketplace(agent, rec)
 }
 
 // marketplaceAddArgs builds the `plugin marketplace add <source>` argv (sans binary).
@@ -164,12 +166,12 @@ func marketplaceRemoveArgs(spec *agents.PluginSpec) []string {
 }
 
 func marketplaceRemoveArgsForRecord(agent *agents.Agent, rec PluginRecord) []string {
-	return []string{"plugin", "marketplace", "remove", recordedMarketplace(agent, rec)}
+	return []string{"plugin", "marketplace", "remove", RecordedMarketplace(agent, rec)}
 }
 
-// recordedMarketplace is the marketplace a recorded install came from, or the
+// RecordedMarketplace is the marketplace a recorded install came from, or the
 // agent's current one for records written before it was stored.
-func recordedMarketplace(agent *agents.Agent, rec PluginRecord) string {
+func RecordedMarketplace(agent *agents.Agent, rec PluginRecord) string {
 	if rec.Marketplace != "" {
 		return rec.Marketplace
 	}
@@ -213,9 +215,9 @@ func pluginInstallArgs(agent *agents.Agent, scope string) []string {
 // does not fail the update.
 func pluginRefreshArgs(agent *agents.Agent, rec PluginRecord) []string {
 	if agent.Name == agents.NameCodex {
-		return []string{"plugin", "marketplace", "upgrade", recordedMarketplace(agent, rec)}
+		return []string{"plugin", "marketplace", "upgrade", RecordedMarketplace(agent, rec)}
 	}
-	return marketplaceUpdateArgs(agent, recordedMarketplace(agent, rec))
+	return marketplaceUpdateArgs(agent, RecordedMarketplace(agent, rec))
 }
 
 // pluginUpdateArgs builds the per-agent update argv (sans binary). Codex
@@ -298,9 +300,49 @@ func appendScopeArg(args []string, scope string) []string {
 	return append(args, "--scope", scope)
 }
 
-// probePluginCLI resolves the agent's binary and confirms its CLI exposes the
+// pluginProbeCacheKey is the context key of the probe results of a run.
+type pluginProbeCacheKey struct{}
+
+// pluginProbeResult is one agent's ProbePluginCLI result.
+type pluginProbeResult struct {
+	bin string
+	err error
+}
+
+// pluginProbeCache holds the ProbePluginCLI results of a run, by agent name.
+type pluginProbeCache struct {
+	mu      sync.Mutex
+	results map[string]pluginProbeResult
+}
+
+// WithPluginProbeCache returns a context in which ProbePluginCLI runs each
+// agent's CLI at most once, so the install picker, its plan and the plugin
+// install share one `<agent> plugin --help`, which can take up to
+// pluginProbeTimeout.
+func WithPluginProbeCache(ctx context.Context) context.Context {
+	return context.WithValue(ctx, pluginProbeCacheKey{}, &pluginProbeCache{results: map[string]pluginProbeResult{}})
+}
+
+// ProbePluginCLI resolves the agent's binary and confirms its CLI exposes the
 // plugin subcommand, so we don't register a marketplace on a CLI that can't
-// install plugins. Returns the resolved absolute path.
+// install plugins. Returns the resolved absolute path. In a context from
+// WithPluginProbeCache, an agent's result is reused for the rest of the run.
+func ProbePluginCLI(ctx context.Context, agent *agents.Agent) (string, error) {
+	cache, ok := ctx.Value(pluginProbeCacheKey{}).(*pluginProbeCache)
+	if !ok {
+		return probePluginCLI(ctx, agent)
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if r, ok := cache.results[agent.Name]; ok {
+		return r.bin, r.err
+	}
+	bin, err := probePluginCLI(ctx, agent)
+	cache.results[agent.Name] = pluginProbeResult{bin: bin, err: err}
+	return bin, err
+}
+
+// probePluginCLI is ProbePluginCLI without the cache.
 func probePluginCLI(ctx context.Context, agent *agents.Agent) (string, error) {
 	bin, err := agents.ResolveBinary(agent)
 	if err != nil {
@@ -377,7 +419,7 @@ func InstallPluginForAgent(ctx context.Context, agent *agents.Agent, nativeScope
 		return PluginRecord{}, &BlockedError{Agent: agent.Name, Reason: ReasonNoPlugin}
 	}
 
-	bin, err := probePluginCLI(ctx, agent)
+	bin, err := ProbePluginCLI(ctx, agent)
 	if err != nil {
 		return PluginRecord{}, err
 	}
@@ -552,7 +594,7 @@ func RecordedPlugin(ctx context.Context, cliScope, agentName string) (rec Plugin
 	rec, ok = state.Plugins[agentName]
 	if ok {
 		if agent := agents.ByName(agentName); agent != nil && agent.Plugin != nil {
-			rec.Marketplace = recordedMarketplace(agent, rec)
+			rec.Marketplace = RecordedMarketplace(agent, rec)
 		}
 	}
 	return rec, ok

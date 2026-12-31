@@ -1,0 +1,6 @@
+sethome "./home"
+export BROWSER="browser.py"
+
+authorization_requests() {
+    print_requests.py --get //v1/authorize | jq -c '{path, q: (.q | {assume_group, scope, resource, client_id})}'
+}

@@ -1,11 +1,19 @@
 package resourcemutator
 
 import (
+	"context"
+	"errors"
 	"testing"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynassert"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type mergeResourcesTestCase struct {
@@ -113,4 +121,45 @@ func mapOf2(k0 string, v0 dyn.Value, k1 string, v1 dyn.Value) dyn.Value {
 
 func emptyMap() dyn.Value {
 	return dyn.V(map[string]dyn.Value{})
+}
+
+func TestApplyToSelectedResourcesKeepsResourcesOnError(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{
+					"selected":   {JobSettings: jobs.JobSettings{Name: "selected"}},
+					"unselected": {JobSettings: jobs.JobSettings{Name: "unselected"}},
+				},
+			},
+		},
+	}
+
+	keys := NewResourceKeySet()
+	keys.AddResourceKey(ResourceKey{Type: "jobs", Name: "selected"})
+
+	ctx := logdiag.InitContext(t.Context())
+	logdiag.SetCollect(ctx, true)
+
+	// PythonMutator calls NormalizeResources from inside a mutator.
+	bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
+		applyToSelectedResources(ctx, b, keys, func() {
+			// Like ModelServingEndpointFixups: a mutator that changes typed config
+			// and logs an error for another resource.
+			bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
+				b.Config.Resources.Jobs["selected"].Name = "changed"
+				logdiag.LogError(ctx, errors.New("failed"))
+			})
+		})
+	})
+
+	diags := logdiag.FlushCollected(ctx)
+	require.Len(t, diags, 1)
+	assert.Equal(t, "failed", diags[0].Summary)
+
+	require.Contains(t, b.Config.Resources.Jobs, "unselected")
+	assert.Equal(t, "changed", b.Config.Resources.Jobs["selected"].Name)
+	name, err := dyn.Get(b.Config.Value(), "resources.jobs.selected.name")
+	require.NoError(t, err)
+	assert.Equal(t, "changed", name.MustString())
 }

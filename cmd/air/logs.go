@@ -32,7 +32,7 @@ func newLogsCommand() *cobra.Command {
 		Use:   "logs JOB_RUN_ID",
 		Args:  root.ExactArgs(1),
 		Short: "Print or follow a run's logs",
-		Long: `Print a run's logs and exit, or follow an active run with --follow.
+		Long: `Print a run's logs and exit, or follow an active run with --follow. Shows logs from node 0 by default.
 
 JOB_RUN_ID is the job run ID returned by "databricks air run". By default this
 prints the logs available now: the last 10000 lines, or --tail N lines. With
@@ -49,16 +49,16 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 	cmd.Flags().IntVar(&minutes, "minutes", 0, "Fetch only logs from the last N minutes")
 	cmd.Flags().IntVar(&retry, "retry", -1, "View logs from a specific attempt; numbers include preemptions, -1 means latest")
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "Stream new lines until the run completes")
-	cmd.Flags().StringVar(&downloadTo, "download-to", "", "Download all logs to `DIR`/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow")
+	cmd.Flags().StringVar(&downloadTo, "download-to", "", "Download all node logs to `DIR`/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow")
 	cmd.Flags().BoolVar(&review, "review", false, "Download logs from all nodes and filter for error signatures")
 	cmd.Flags().MarkHidden("review")
 
 	// In -o json mode an auth failure should be a JSON error envelope, not a bare
-	// error. ErrAlreadyPrinted passes through.
+	// error; already-printed bundle diagnostics get one of their own.
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		err := root.MustWorkspaceClient(cmd, args)
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
-			return err
+			return renderBundleDiagnosticsError(cmd, err)
 		}
 		return authError(cmd.Context(), cmd, err)
 	}
@@ -138,6 +138,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 			windowMinutes:    minutes,
 			tailLines:        tailLines,
 			boundInitialLogs: minutes == 0,
+			printNodeScope:   true,
 			downloadTo:       downloadTo,
 			jsonOutput:       root.OutputType(cmd) == flags.OutputJSON,
 			printOnce:        !follow,
@@ -171,11 +172,10 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	}
 	status := projectRunStatus(run)
 
-	if req.nodeSet {
-		if numNodes, err := nodeCountForRetry(run, req.attempt); err == nil {
-			if err := validateNodeIndex(req.node, numNodes); err != nil {
-				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
-			}
+	numNodes, nodeCountErr := nodeCountForRetry(run, req.attempt)
+	if req.nodeSet && nodeCountErr == nil {
+		if err := validateNodeIndex(req.node, numNodes); err != nil {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 	}
 
@@ -211,8 +211,16 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 		req.staticView = true
 	}
 
+	streaming := !req.staticView && !status.terminal()
 	out := cmd.OutOrStdout()
-	if !req.jsonOutput && !req.staticView && !status.terminal() {
+	if req.printNodeScope && !req.jsonOutput && nodeCountErr == nil && numNodes > 1 {
+		action := "Showing"
+		if streaming {
+			action = "Streaming"
+		}
+		fmt.Fprintf(out, "%s logs from node %d of %d...\n", action, req.node, numNodes)
+	}
+	if !req.jsonOutput && streaming {
 		runURL := req.runURL
 		if runURL == "" {
 			workspaceID, _ := strconv.ParseInt(w.Config.WorkspaceID, 10, 64)
@@ -278,5 +286,5 @@ func fetchLogs(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer
 func printJobRunLink(ctx context.Context, out io.Writer, runURL string) {
 	p, out, colorOn := newPalette(ctx, out)
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, runURL, runURL))
+	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.Blue, runURL, runURL))
 }

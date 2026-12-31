@@ -78,6 +78,10 @@ type PersistentAuth struct {
 	// client is the HTTP client to use for OAuth2 requests.
 	client *http.Client
 
+	// transport is the HTTP transport of the default client and endpoint
+	// supplier. Nil means the SDK's default transport.
+	transport http.RoundTripper
+
 	// endpointSupplier is the HTTP endpointSupplier to use for OAuth2 requests.
 	endpointSupplier OAuthEndpointSupplier
 
@@ -112,6 +116,9 @@ type PersistentAuth struct {
 
 	// scopes is the list of OAuth scopes to request.
 	scopes []string
+
+	// groupID is the optional group to assume during browser authorization.
+	groupID string
 
 	// resources is the list of RFC 8707 resource indicators to send on the
 	// authorization request. The Databricks /oidc authorize endpoint reads
@@ -161,6 +168,16 @@ func WithHttpClient(c *http.Client) PersistentAuthOption {
 	}
 }
 
+// WithHTTPTransport sets the HTTP transport that the PersistentAuth's default
+// HTTP client and OAuth endpoint supplier send their requests with. It has no
+// effect on a client set with [WithHttpClient] or a supplier set with
+// [WithOAuthEndpointSupplier].
+func WithHTTPTransport(t http.RoundTripper) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.transport = t
+	}
+}
+
 // WithOAuthEndpointSupplier sets the OAuth endpoint supplier for the
 // PersistentAuth.
 func WithOAuthEndpointSupplier(c OAuthEndpointSupplier) PersistentAuthOption {
@@ -206,6 +223,16 @@ func WithScopes(scopes []string) PersistentAuthOption {
 	}
 }
 
+// WithGroupID requests group assumption only for new browser authorization,
+// without changing token cache keys or validating cached tokens against the group.
+// An empty ID clears any previously configured group ID.
+// Device code login rejects nonempty IDs.
+func WithGroupID(groupID string) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.groupID = groupID
+	}
+}
+
 // WithResources sets the RFC 8707 resource indicators for the PersistentAuth.
 // Each value is added as a `resource` query parameter on the authorization
 // request.
@@ -238,9 +265,9 @@ func WithoutRefresh() PersistentAuthOption {
 // of directly to a workspace OIDC endpoint.
 //
 // This option is only valid with [DiscoveryOAuthArgument], which is a
-// bootstrap-only argument type for discovery login. Once the workspace host
-// has been discovered, callers should construct the usual host-based
-// OAuthArgument for future PersistentAuth instances.
+// bootstrap-only argument type for discovery login. Once the host has been
+// discovered, callers should construct the usual host-based OAuthArgument for
+// future PersistentAuth instances (see [DiscoveryOAuthArgument]).
 func WithDiscoveryLogin() PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.discoveryMode = true
@@ -286,7 +313,7 @@ func NewPersistentAuth(ctx context.Context, opts ...PersistentAuthOption) (*Pers
 	// this same client to fetch the OAuth endpoints. If the HTTP client is
 	// provided but the endpointSupplier is not, we construct a default
 	// ApiClient for use with BasicOAuthClient.
-	apiClient := httpclient.NewApiClient(httpclient.ClientConfig{})
+	apiClient := httpclient.NewApiClient(httpclient.ClientConfig{Transport: p.transport})
 	if p.client == nil {
 		p.client = &http.Client{
 			Transport: apiClient,
@@ -354,10 +381,10 @@ func (a *PersistentAuth) Token() (*oauth2.Token, error) {
 }
 
 // ForceRefreshToken loads the OAuth2 token from the cache by GetCacheKey(),
-// refreshes it unconditionally, and stores the refreshed token back under the
-// same key. Unlike Token(), if the refresh fails the error is always returned
-// -- the caller explicitly asked for a fresh token, so silently falling back
-// to a stale one would be incorrect.
+// refreshes it unconditionally, and stores the refreshed token like refresh
+// does. Unlike Token(), if the refresh fails the error is always returned --
+// the caller explicitly asked for a fresh token, so silently falling back to a
+// stale one would be incorrect.
 func (a *PersistentAuth) ForceRefreshToken() (*oauth2.Token, error) {
 	t, err := a.loadToken()
 	if err != nil {
@@ -420,8 +447,33 @@ func (a *PersistentAuth) recoverStoreUpdate(old, candidate *oauth2.Token) *oauth
 	return nil
 }
 
-// refresh refreshes the token for the given OAuthArgument, storing the new
-// token in the cache.
+// updateHostKey gives t to the host key of a profile's login if that entry
+// still holds the refresh token t replaced. Login also stores a profile's
+// token under its host key for older Go SDKs. A device code refresh token is
+// single-use, so a command reading the host key would otherwise send the
+// replaced token and the server would revoke the login. The host key only
+// mirrors the profile, so a refresh through the host key leaves profiles
+// alone.
+func (a *PersistentAuth) updateHostKey(old, t *oauth2.Token) {
+	h, ok := a.oAuthArgument.(interface{ GetHostCacheKey() string })
+	if !ok {
+		return
+	}
+	hostKey := h.GetHostCacheKey()
+	if hostKey == a.oAuthArgument.GetCacheKey() {
+		return
+	}
+	e, err := a.store.Lookup(hostKey)
+	if err != nil || e.Token == nil || e.Token.RefreshToken != old.RefreshToken {
+		return
+	}
+	if err := a.store.Put(hostKey, storage.Entry{Token: t}); err != nil {
+		log.Debugf(a.ctx, "token refresh: updating host key %s: %v", hostKey, err)
+	}
+}
+
+// refresh refreshes the token for the given OAuthArgument and stores the new
+// token under GetCacheKey(). See updateHostKey for the profile's host key.
 //
 // This read-refresh-write sequence is not coordinated across processes.
 // Because the CLI is stateless, two separate CLI invocations can load the same
@@ -469,6 +521,7 @@ func (a *PersistentAuth) refresh(oldToken *oauth2.Token) (*oauth2.Token, error) 
 		}
 		return nil, fmt.Errorf("cache update: %w", err)
 	}
+	a.updateHostKey(oldToken, t)
 	return t, nil
 }
 
@@ -598,7 +651,7 @@ func (a *PersistentAuth) validateArg() error {
 		return fmt.Errorf("unsupported OAuthArgument type: %T, must implement WorkspaceOAuthArgument, AccountOAuthArgument, UnifiedOAuthArgument, or DiscoveryOAuthArgument", a.oAuthArgument)
 	}
 	if isDiscoveryArg && !a.discoveryMode {
-		return fmt.Errorf("discovery OAuthArgument %T requires WithDiscoveryLogin; after discovery, construct a WorkspaceOAuthArgument with the discovered host", a.oAuthArgument)
+		return fmt.Errorf("discovery OAuthArgument %T requires WithDiscoveryLogin; after discovery, construct a WorkspaceOAuthArgument for the discovered host, or a UnifiedOAuthArgument for the per-account URL when the login returned a target workspace", a.oAuthArgument)
 	}
 	if a.discoveryMode && !isDiscoveryArg {
 		return fmt.Errorf("discovery login requires DiscoveryOAuthArgument, got %T", a.oAuthArgument)
@@ -636,14 +689,14 @@ func (a *PersistentAuth) oauth2Config(ctx context.Context) (*oauth2.Config, erro
 	case UnifiedOAuthArgument:
 		endpoints, err = a.endpointSupplier.GetUnifiedOAuthEndpoints(ctx, argg.GetHost(), argg.GetAccountId())
 	case DiscoveryOAuthArgument:
-		return nil, fmt.Errorf("discovery OAuthArgument %T is only supported with WithDiscoveryLogin during Challenge; after discovery, construct a WorkspaceOAuthArgument with the discovered host", a.oAuthArgument)
+		return nil, fmt.Errorf("discovery OAuthArgument %T is only supported with WithDiscoveryLogin during Challenge; after discovery, construct a WorkspaceOAuthArgument for the discovered host, or a UnifiedOAuthArgument for the per-account URL when the login returned a target workspace", a.oAuthArgument)
 	default:
 		return nil, fmt.Errorf("unsupported OAuthArgument type: %T, must implement either WorkspaceOAuthArgument, AccountOAuthArgument or UnifiedOAuthArgument interface", a.oAuthArgument)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("fetching OAuth endpoints: %w", err)
 	}
-	authURL, err := appendResources(endpoints.AuthorizationEndpoint, a.resources)
+	authURL, err := a.appendAuthorizationParams(endpoints.AuthorizationEndpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -660,12 +713,13 @@ func (a *PersistentAuth) oauth2Config(ctx context.Context) (*oauth2.Config, erro
 	}, nil
 }
 
-// appendResources adds RFC 8707 `resource` indicators to an authorization
-// endpoint URL, preserving any query parameters the endpoint already carries.
+// appendAuthorizationParams adds group assumption and RFC 8707 `resource`
+// indicators to an authorization endpoint URL, preserving unrelated query
+// parameters. A supplied group replaces any existing assume_group values.
 // The oauth2 library appends its own parameters (client_id, PKCE, etc.) after
 // these when it builds the final authorization URL.
-func appendResources(authURL string, resources []string) (string, error) {
-	if len(resources) == 0 {
+func (a *PersistentAuth) appendAuthorizationParams(authURL string) (string, error) {
+	if a.groupID == "" && len(a.resources) == 0 {
 		return authURL, nil
 	}
 	u, err := url.Parse(authURL)
@@ -673,7 +727,10 @@ func appendResources(authURL string, resources []string) (string, error) {
 		return "", fmt.Errorf("parsing authorization endpoint: %w", err)
 	}
 	q := u.Query()
-	for _, r := range resources {
+	if a.groupID != "" {
+		q.Set("assume_group", a.groupID)
+	}
+	for _, r := range a.resources {
 		q.Add("resource", r)
 	}
 	u.RawQuery = q.Encode()

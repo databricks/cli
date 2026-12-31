@@ -42,3 +42,18 @@ resources:
                 compute:
                   accelerator_type: GPU_1xA10
                   accelerator_count: 1
+        # The same task nested in a for_each_task: its paths are rewritten the same way.
+        - task_key: train_each
+          for_each_task:
+            inputs: "[1, 2]"
+            task:
+              task_key: train_each_iteration
+              environment_key: default
+              ai_runtime_task:
+                experiment: my-experiment
+                code_source_path: code.tgz
+                deployments:
+                  - command_path: command.sh
+                    compute:
+                      accelerator_type: GPU_1xA10
+                      accelerator_count: 1

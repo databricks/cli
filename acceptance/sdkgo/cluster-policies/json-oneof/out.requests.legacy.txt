@@ -11,3 +11,16 @@
     "name": "oneof"
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "libraries": [
+      {
+        "jar": "x",
+        "whl": ""
+      }
+    ],
+    "name": "empty-member"
+  }
+}

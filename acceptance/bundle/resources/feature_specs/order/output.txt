@@ -1,10 +1,10 @@
 
->>> [CLI] schemas create fspec_[UNIQUE_NAME] main -o json
+>>> [CLI] schemas create "fspec_[UNIQUE_NAME]" main -o json | jq '{full_name}'
 {
   "full_name": "main.fspec_[UNIQUE_NAME]"
 }
 
->>> create_feature_spec_fixtures.py main.fspec_[UNIQUE_NAME]
+>>> create_feature_spec_fixtures.py "main.fspec_[UNIQUE_NAME]"
 
 >>> [CLI] bundle deploy
 Bundle "test-feature-specs-order-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-feature-specs-order-[UNIQUE_NAME]/default
@@ -22,6 +22,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 recreate feature_specs.spec1
+  ~ features[0].feature_lookup:
+    ~ lookup_keys[0]: "tenant_id" → "user_id" (forces recreate)
+    ~ lookup_keys[1]: "user_id" → "tenant_id" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

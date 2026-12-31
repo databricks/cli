@@ -1,0 +1,16 @@
+bundle:
+  name: config-remote-sync-no-such-target
+
+resources:
+  jobs:
+    foo:
+      name: test job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/Users/tester@databricks.com/notebook
+
+targets:
+  dev:
+    default: true
+  prod: {}

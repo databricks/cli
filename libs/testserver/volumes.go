@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"path"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -27,16 +26,12 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	volume.FullName = volume.CatalogName + "." + volume.SchemaName + "." + volume.Name
 
 	if volume.StorageLocation != "" && volume.VolumeType != catalog.VolumeTypeExternal {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "CreateVolume storage_location can not be provided.",
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"CreateVolume storage_location can not be provided.")
 	}
 
-	volume.VolumeId = nextUUID()
+	volume.VolumeId = s.nextUUID()
+	volume.MetastoreId = TestMetastore.MetastoreId
 
 	if volume.StorageLocation != "" {
 		// Strip trailing slash to mimic UC API normalization behavior.
@@ -45,12 +40,18 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 		volume.StorageLocation = fmt.Sprintf("s3://%s/metastore/%s/volumes/%s", testMetastoreName, TestMetastore.MetastoreId, volume.VolumeId)
 	}
 
-	volume.CreatedAt = nowMilli()
+	volume.CreatedAt = s.nowMilli()
 	volume.UpdatedAt = volume.CreatedAt
 	volume.CreatedBy = s.CurrentUser().UserName
 	volume.Owner = s.CurrentUser().UserName
 
 	defer s.LockUnlock()()
+
+	// UC rejects a second volume with the same name, in any case (observed on AWS, 2026-12).
+	if _, exists := s.Volumes[volumeKey(volume.FullName)]; exists {
+		return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Volume '%s' already exists", volume.FullName))
+	}
 
 	s.Volumes[volumeKey(volume.FullName)] = volume
 
@@ -67,6 +68,19 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	}
 }
 
+func (s *FakeWorkspace) VolumesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	page, nextPageToken, invalid := pageUC(req, s.Volumes, func(volume catalog.VolumeInfo) bool {
+		return inUCSchema(volume.CatalogName, volume.SchemaName, query.Get("catalog_name"), query.Get("schema_name"))
+	})
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListVolumesResponseContent{Volumes: page, NextPageToken: nextPageToken}}
+}
+
 // VolumesDelete removes the volume and what is stored under its path: the Files API no
 // longer finds the volume, whatever directories were created in it.
 func (s *FakeWorkspace) VolumesDelete(key string) Response {
@@ -79,11 +93,13 @@ func (s *FakeWorkspace) VolumesDelete(key string) Response {
 	return Response{}
 }
 
-// removeVolume deletes the volume stored under key and the paths below its root. Dropping an
-// external volume keeps its data in cloud storage, which the fake doesn't model: registering the
-// location again starts empty here. The caller must hold the lock.
+// removeVolume deletes the volume stored under key, its grants and the paths below its root.
+// Dropping an external volume keeps its data in cloud storage, which the fake doesn't model:
+// registering the location again starts empty here. The caller must hold the lock.
 func (s *FakeWorkspace) removeVolume(key string) {
 	s.removePathsUnder(volumeRootPath(s.Volumes[key]))
+	delete(s.Grants, grantsKey("volume", s.Volumes[key].FullName))
+	s.changeMetadata("volume", s.Volumes[key].FullName, "", false)
 	delete(s.Volumes, key)
 }
 
@@ -106,42 +122,8 @@ func (s *FakeWorkspace) moveVolumePaths(oldRoot, newRoot string) {
 	}
 }
 
-// isVolumeRoot reports whether p, clean and absolute, is /Volumes/<catalog>/<schema>/<volume>.
-func isVolumeRoot(p string) bool {
-	parts := strings.Split(strings.TrimPrefix(p, "/"), "/")
-	return len(parts) == 4 && parts[0] == "Volumes"
-}
-
-// volumeRootOf returns the volume root of a path split into its parts, at least
-// ["Volumes", catalog, schema, volume].
-func volumeRootOf(parts []string) string {
-	return "/" + path.Join(parts[:4]...)
-}
-
 func volumeRootPath(volume catalog.VolumeInfo) string {
 	return fmt.Sprintf("/Volumes/%s/%s/%s", volume.CatalogName, volume.SchemaName, volume.Name)
-}
-
-// missingVolume returns the Files API's answer for a path at or inside /Volumes/<catalog>/<schema>/<volume>
-// when that volume's root doesn't exist (never created, or deleted). The caller must hold the lock.
-//
-// Tests also make a volume root without UC, with a Files API mkdir of the root itself, which is
-// why the root's directory decides and that mkdir doesn't call this.
-func (s *FakeWorkspace) missingVolume(filePath string) (Response, bool) {
-	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
-	if len(parts) < 4 || parts[0] != "Volumes" {
-		return Response{}, false
-	}
-	if _, ok := s.directories[volumeRootOf(parts)]; ok {
-		return Response{}, false
-	}
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "NOT_FOUND",
-			"message":    fmt.Sprintf("Volume '%s' does not exist.", strings.Join(parts[1:4], ".")),
-		},
-	}, true
 }
 
 // volumeKey is the key a volume is stored under. UC looks a full name up case-insensitively
@@ -179,13 +161,16 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 	if request.NewName != "" {
 		delete(s.Volumes, fullname)
 		oldRoot := volumeRootPath(existing)
+		oldFullName := existing.FullName
 		// UC lowercases the new name, as on create.
 		existing.Name = strings.ToLower(request.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + existing.Name
 		s.moveVolumePaths(oldRoot, volumeRootPath(existing))
+		s.moveGrants("volume", oldFullName, existing.FullName)
+		s.changeMetadata("volume", oldFullName, existing.FullName, false)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 
 	s.Volumes[volumeKey(existing.FullName)] = existing

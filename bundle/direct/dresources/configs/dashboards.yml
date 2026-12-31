@@ -1,3 +1,5 @@
+require_etag: true
+
 ignore_remote_changes:
   # "serialized_dashboard" locally and remotely will have different contents
   # We only need to rely on etag here, and can skip this field for diff computation.
@@ -15,3 +17,6 @@ ignore_remote_changes:
 # from state, so we persist only its content hash.
 hashed_fields:
   - serialized_dashboard
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: create_time

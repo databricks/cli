@@ -1,7 +1,7 @@
 name: python build
 
 on:
-  # Keep workflow triggers unrestricted so skipped jobs satisfy required checks.
+  # Keep PR and merge queue triggers unrestricted so skipped jobs satisfy required checks.
   # The change filter includes the shared fixture consumed by Python tests.
   pull_request:
     types: [opened, synchronize]
@@ -10,8 +10,21 @@ on:
   push:
     # Run relevant Python jobs on main to seed build caches that can be reused
     # by pull request and merge queue runs.
+    # Keep main history free of successful no-op runs so alerts can prove recovery.
+    # Match the in-job selector below.
     branches:
       - main
+    paths:
+      - '.github/workflows/python_push.yml'
+      - '.readthedocs.yaml'
+      - 'Taskfile.yml'
+      - 'acceptance/bundle/python/**'
+      - 'acceptance/bundle/templates/pydabs/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'libs/dyn/dynvar/testdata/reference_vectors.json'
+      - 'python/**'
+      - 'tools/task/**'
 
 jobs:
   changes:
@@ -26,7 +39,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Detect Python changes
+      - name: Select Python checks
         id: changes
         shell: bash
         env:
@@ -35,15 +48,18 @@ jobs:
         run: |
           changed_files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- \
             .github/workflows/python_push.yml \
+            .readthedocs.yaml \
             Taskfile.yml \
             acceptance/bundle/python/ \
+            acceptance/bundle/templates/pydabs/ \
             go.mod \
             go.sum \
             libs/dyn/dynvar/testdata/reference_vectors.json \
             python/ \
             tools/task/ \
           )
-          if [[ -n "$changed_files" ]]; then
+          # https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables
+          if [[ "$GITHUB_EVENT_NAME" == "push" || -n "$changed_files" ]]; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
@@ -76,7 +92,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.pyVersion }}
           version: "0.6.5"
@@ -106,7 +122,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.6.5"
 
@@ -135,9 +151,19 @@ jobs:
           go-version-file: go.mod
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.6.5"
 
       - name: Run docs
         run: go tool -modfile=tools/task/go.mod task pydabs-docs
+
+      - name: Upload documentation preview
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pydabs-docs-preview
+          path: python/docs/_output/
+          if-no-files-found: error
+          retention-days: 14

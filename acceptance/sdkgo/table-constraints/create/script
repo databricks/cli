@@ -1,0 +1,4 @@
+trace $CLI table-constraints create --json '{"full_name_arg": "main.default.trips", "constraint": {"primary_key_constraint": {"name": "trips_pk", "child_columns": ["id"]}}}'
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/constraints

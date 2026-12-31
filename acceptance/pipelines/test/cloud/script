@@ -1,0 +1,37 @@
+export BUNDLE_VAR_unique_name="$UNIQUE_NAME"
+cleanup() {
+    $CLI bundle destroy --auto-approve &> LOG.cleanup
+    contains.py "Destroy: 2 deleted" < LOG.cleanup > LOG.cleanup.checked
+}
+trap cleanup EXIT
+
+# Keep every table in the bundle-managed schema, which bundle destroy removes.
+for file in src/orders.py tests/test_orders.py; do
+    envsubst.py < "$file" > "$file.tmp"
+    mv "$file.tmp" "$file"
+done
+
+# Deployment output varies across cloud environments (e.g. deployment history URLs).
+$CLI pipelines deploy &> LOG.deploy
+contains.py "Created pipelines.my_pipeline" "Created schemas.test_schema" < LOG.deploy > LOG.deploy.checked
+rm "$OUT_REQUESTS"
+
+title "Run pipeline tests and write JUnit XML"
+test_log="$PWD/LOG.test"
+# Compute wait times and per-test durations vary on cloud; --timeout leaves time for cleanup.
+if ! $CLI pipelines test my_pipeline --junit-xml report.xml --timeout 10m &> "$test_log"; then
+    if grep -q "test_only updates are not supported" "$test_log"; then
+        echo "This workspace does not support test-only updates, which this test needs." >&2
+    fi
+    exit 1
+fi
+contains.py \
+    "1 of 1 PASSED tests/test_orders.py::test_daily_totals" \
+    "JUnit report: report.xml" \
+    "Done. PASSED=1 FAILED=0 SKIPPED=0 ERROR=0 TOTAL=1" \
+    < "$test_log" > "$test_log.checked"
+
+trace print_requests.py //updates
+
+title "JUnit XML report (without volatile durations)"
+sed 's/ time="[0-9.]*"/ time="[DURATION]"/g' report.xml

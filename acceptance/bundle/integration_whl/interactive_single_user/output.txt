@@ -41,7 +41,7 @@ Created jobs.some_other_job
 Files: 13 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle run some_other_job
+>>> [CLI] bundle run some_other_job > out.txt
 Run URL: [DATABRICKS_URL]/jobs/[SOME_OTHER_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 
 [TIMESTAMP] "[default] Test Wheel Job [UNIQUE_NAME]" RUNNING
@@ -51,13 +51,13 @@ Run URL: [DATABRICKS_URL]/jobs/[SOME_OTHER_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] bundle run some_other_job
+>>> [CLI] bundle run some_other_job >> out.txt
 Run URL: [DATABRICKS_URL]/jobs/[SOME_OTHER_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 
 [TIMESTAMP] "[default] Test Wheel Job [UNIQUE_NAME]" RUNNING
 [TIMESTAMP] "[default] Test Wheel Job [UNIQUE_NAME]" TERMINATED SUCCESS
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.clusters.test_cluster
   delete resources.jobs.some_other_job

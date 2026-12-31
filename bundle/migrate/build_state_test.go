@@ -48,7 +48,7 @@ func runBuildStateFromTF(
 
 	var db dstate.DeploymentState
 	db.OpenWithData(statePath, dstate.NewDatabase("lineage", 1))
-	require.NoError(t, db.UpgradeToWrite())
+	require.NoError(t, db.UpgradeToWrite(t.Context()))
 
 	_, err = migrate.BuildStateFromTF(t.Context(), &root, adapters, &db, tfAttrs, tfIDs, "")
 	require.NoError(t, err)
@@ -331,6 +331,131 @@ resources:
 	assert.NotContains(t, state, "resources.alerts.new_alert")
 }
 
+// A permission whose principal references an undeployed resource was never deployed either: it is
+// left out of the migrated state, so the first direct plan adds it.
+func TestBuildStateFromTFPermissionForUndeployedPrincipalIsDropped(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    new_app:
+      name: "new-app"
+  experiments:
+    foo:
+      name: "/Users/someone@example.com/foo"
+      permissions:
+        - level: CAN_MANAGE
+          service_principal_name: "${resources.apps.new_app.service_principal_client_id}"
+        - level: CAN_READ
+          group_name: users
+`,
+		migrate.TFStateAttrs{
+			"databricks_mlflow_experiment": {"foo": json.RawMessage(`{"id": "1", "name": "/Users/someone@example.com/foo"}`)},
+		},
+		map[string]string{
+			"resources.experiments.foo":             "1",
+			"resources.experiments.foo.permissions": "/experiments/1",
+		},
+	)
+
+	entry, ok := state["resources.experiments.foo.permissions"]
+	require.True(t, ok)
+	assert.JSONEq(t, `{"object_id": "/experiments/1", "__embed__": [{"level": "CAN_READ", "group_name": "users"}]}`, string(entry.State))
+}
+
+func TestBuildStateFromTFGrantForUndeployedPrincipalIsDropped(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    new_app:
+      name: "new-app"
+  schemas:
+    foo:
+      catalog_name: main
+      name: foo
+      grants:
+        - principal: "${resources.apps.new_app.service_principal_client_id}"
+          privileges: [USE_SCHEMA]
+        - principal: users
+          privileges: [SELECT]
+`,
+		migrate.TFStateAttrs{
+			"databricks_schema": {"foo": json.RawMessage(`{"id": "main.foo", "catalog_name": "main", "name": "foo"}`)},
+		},
+		map[string]string{
+			"resources.schemas.foo":        "main.foo",
+			"resources.schemas.foo.grants": "schema/main.foo",
+		},
+	)
+
+	entry, ok := state["resources.schemas.foo.grants"]
+	require.True(t, ok)
+	assert.NotContains(t, string(entry.State), "USE_SCHEMA")
+	assert.Contains(t, string(entry.State), `"principal": "users"`)
+}
+
+// A new task refers to another job's new task: neither is in the terraform state, so the field
+// is recorded as unset and the first direct plan applies it.
+func TestBuildStateFromTFRefBetweenNewTasksIsUnset(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    job_a:
+      name: "a"
+      tasks:
+        - task_key: a
+          description: "${resources.jobs.job_b.tasks[0].task_key}"
+    job_b:
+      name: "b"
+      tasks:
+        - task_key: b
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {
+				"job_a": json.RawMessage(`{"id": "1", "name": "a", "task": []}`),
+				"job_b": json.RawMessage(`{"id": "2", "name": "b", "task": []}`),
+			},
+		},
+		map[string]string{"resources.jobs.job_a": "1", "resources.jobs.job_b": "2"},
+	)
+
+	entry, ok := state["resources.jobs.job_a"]
+	require.True(t, ok)
+	assert.Contains(t, string(entry.State), `"description": ""`)
+	assert.NotContains(t, string(entry.State), "${")
+}
+
+// The referenced field is in a block added since the last deploy, so terraform has no value for it
+// (an empty block): a number field in a new task is recorded as unset, not set to "<nil>".
+func TestBuildStateFromTFRefToNewBlockInNumberFieldOfNewTask(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    job_a:
+      name: "a"
+      tasks:
+        - task_key: a
+          timeout_seconds: "${resources.jobs.job_b.trigger.periodic.interval}"
+    job_b:
+      name: "b"
+      trigger:
+        periodic:
+          interval: 1
+          unit: HOURS
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {
+				"job_a": json.RawMessage(`{"id": "1", "name": "a", "task": []}`),
+				"job_b": json.RawMessage(`{"id": "2", "name": "b", "task": [], "trigger": []}`),
+			},
+		},
+		map[string]string{"resources.jobs.job_a": "1", "resources.jobs.job_b": "2"},
+	)
+
+	entry, ok := state["resources.jobs.job_a"]
+	require.True(t, ok)
+	assert.NotContains(t, string(entry.State), "timeout_seconds")
+}
+
 func TestBuildStateFromTFRefToUndeployedResourceInNumberField(t *testing.T) {
 	state := runBuildStateFromTF(t, `
 resources:
@@ -360,10 +485,10 @@ resources:
 	assert.Contains(t, string(state["resources.jobs.my_job"].State), `"name": "hello"`)
 }
 
-// A reference in a secret scope name is not resolved into the state (the state field is
-// "scope", not "name"), so there is nothing to compare: keep the config value instead of
-// recording a recreate of an unchanged scope.
-func TestBuildStateFromTFSecretScopeNameWithReferenceIsKept(t *testing.T) {
+// A reference in a secret scope name is resolved from the terraform state into the state field
+// "scope" (the config field is "name"), so the state matches the deployed scope and the scope is
+// not recreated.
+func TestBuildStateFromTFSecretScopeNameWithReferenceIsResolved(t *testing.T) {
 	state := runBuildStateFromTF(t, `
 resources:
   jobs:
@@ -379,5 +504,70 @@ resources:
 		},
 		map[string]string{"resources.jobs.j": "42", "resources.secret_scopes.s": "scope-42"},
 	)
-	assert.Contains(t, string(state["resources.secret_scopes.s"].State), `"scope": "scope-${resources.jobs.j.id}"`)
+	assert.Contains(t, string(state["resources.secret_scopes.s"].State), `"scope": "scope-42"`)
+}
+
+// A secret scope ACL whose principal references a resource terraform deployed gets the
+// referenced value from the terraform state.
+func TestBuildStateFromTFSecretScopeAclPrincipalResolvesFromDeployedApp(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    app:
+      name: my-app
+  secret_scopes:
+    s:
+      name: my-scope
+      permissions:
+        - level: READ
+          service_principal_name: ${resources.apps.app.service_principal_client_id}
+`,
+		migrate.TFStateAttrs{
+			"databricks_app":          {"app": json.RawMessage(`{"id": "my-app", "name": "my-app", "service_principal_client_id": "11111111-2222-3333-4444-555555555555"}`)},
+			"databricks_secret_scope": {"s": json.RawMessage(`{"id": "my-scope", "name": "my-scope", "backend_type": "DATABRICKS"}`)},
+		},
+		map[string]string{
+			"resources.apps.app":                    "my-app",
+			"resources.secret_scopes.s":             "my-scope",
+			"resources.secret_scopes.s.permissions": "my-scope",
+		},
+	)
+
+	entry, ok := state["resources.secret_scopes.s.permissions"]
+	require.True(t, ok)
+	assert.JSONEq(t, `{"scope_name": "my-scope", "acls": [{"permission": "READ", "principal": "11111111-2222-3333-4444-555555555555"}]}`, string(entry.State))
+}
+
+// The config's own $${...} escapes are unescaped, as a deploy does; a value copied from terraform's
+// state through a reference is kept as terraform recorded it.
+func TestBuildStateFromTFUnescapesOnlyTheConfigText(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    src:
+      name: src
+    dst:
+      name: dst-$${p}-${resources.jobs.src.name}
+      description: ${resources.jobs.src.name}
+    both:
+      name: both
+      description: $${resources.jobs.src.name}-${resources.jobs.src.name}-$${resources.jobs.src.name}
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {
+				"src": json.RawMessage(`{"id": "1", "name": "a$${b}"}`),
+				"dst": json.RawMessage(`{"id": "2", "name": "dst-${p}-a$${b}"}`),
+				// No description, so the template alone gives the value.
+				"both": json.RawMessage(`{"id": "3", "name": "both"}`),
+			},
+		},
+		map[string]string{"resources.jobs.src": "1", "resources.jobs.dst": "2", "resources.jobs.both": "3"},
+	)
+	dst := string(state["resources.jobs.dst"].State)
+	// The template text around a reference is unescaped too, and the value put in is kept.
+	assert.Contains(t, dst, `"name": "dst-${p}-a$${b}"`)
+	assert.Contains(t, dst, `"description": "a$${b}"`)
+	// An escaped copy of a reference, before or after it, stays literal text: only the unescaped one
+	// gets the value.
+	assert.Contains(t, string(state["resources.jobs.both"].State), `"description": "${resources.jobs.src.name}-a$${b}-${resources.jobs.src.name}"`)
 }

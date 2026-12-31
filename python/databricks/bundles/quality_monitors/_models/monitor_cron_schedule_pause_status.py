@@ -6,7 +6,6 @@ from typing import Literal
 
 class MonitorCronSchedulePauseStatus(Enum):
     """
-    Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto
     Monitoring workflow schedule pause status.
     """
 

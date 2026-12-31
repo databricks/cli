@@ -6,26 +6,6 @@
   "plan": {
     "resources.jobs.interim_gold_layer_job": {
       "action": "skip",
-      "remote_state": {
-        "created_time": [UNIX_TIME_MILLIS],
-        "creator_user_name": "[USERNAME]",
-        "deployment": {
-          "kind": "BUNDLE",
-          "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/green/state/metadata.json"
-        },
-        "edit_mode": "UI_LOCKED",
-        "email_notifications": {},
-        "format": "MULTI_TASK",
-        "job_id": [INTERIM_GOLD_LAYER_JOB_ID],
-        "max_concurrent_runs": 1,
-        "name": "Untitled",
-        "queue": {
-          "enabled": true
-        },
-        "run_as_user_name": "[USERNAME]",
-        "timeout_seconds": 0,
-        "webhook_notifications": {}
-      },
       "changes": {
         "email_notifications": {
           "action": "skip",
@@ -51,16 +31,7 @@
           "label": "${resources.jobs.interim_gold_layer_job.id}"
         }
       ],
-      "action": "skip",
-      "remote_state": {
-        "object_id": "/jobs/[INTERIM_GOLD_LAYER_JOB_ID]",
-        "__embed__": [
-          {
-            "level": "IS_OWNER",
-            "service_principal_name": "[USERNAME]"
-          }
-        ]
-      }
+      "action": "skip"
     }
   }
 }

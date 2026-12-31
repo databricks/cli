@@ -1,0 +1,13 @@
+
+=== Malformed login.json
+
+>>> musterr [CLI] labs foo workspace-cmd
+Error: entrypoint: login: login config: try load: parse [TEST_TMP_DIR]/home/.databricks/labs/foo/config/login.json: invalid character 'n' looking for beginning of object key string
+
+>>> musterr [CLI] labs foo bundle-cmd
+Error: entrypoint: login: login config: try load: parse [TEST_TMP_DIR]/home/.databricks/labs/foo/config/login.json: invalid character 'n' looking for beginning of object key string
+
+=== Bundle-aware command outside a bundle, no login.json, no auth in the environment
+
+>>> musterr [CLI] labs foo bundle-cmd
+Error: entrypoint: login: login config: no login configuration found

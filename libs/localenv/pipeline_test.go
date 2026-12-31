@@ -1178,6 +1178,34 @@ dev = ["databricks-connect~=16.0.0"]
 	assert.Equal(t, string(original), string(after), "the user's pyproject.toml must not be overwritten")
 }
 
+func TestPipelineRefusesMergeThatDoesNotParseBeforeWriting(t *testing.T) {
+	dir := t.TempDir()
+	pyproject := filepath.Join(dir, "pyproject.toml")
+	// The merge adds a plain requires-python beside the quoted one.
+	original := []byte("[project]\nname = \"demo\"\n\"requires-python\" = \">=3.10\"\n")
+	require.NoError(t, os.WriteFile(pyproject, original, 0o644))
+
+	srv := newTestServer(t)
+	defer srv.Close()
+
+	p := &Pipeline{
+		Mode: ModeDefault, ProjectDir: dir,
+		ConstraintBaseURL: srv.URL, CacheDir: t.TempDir(),
+		Flags:   ComputeFlags{Serverless: "v4"},
+		Compute: stubCompute{}, PM: fakePM{py: "3.12", dbc: "17.2.0"},
+	}
+	_, err := p.Run(t.Context())
+	var pe *PipelineError
+	require.ErrorAs(t, err, &pe)
+	assert.Equal(t, ErrMerge, pe.Code)
+	assert.Equal(t, PhaseMerge, pe.FailurePhase)
+
+	after, readErr := os.ReadFile(pyproject)
+	require.NoError(t, readErr)
+	assert.Equal(t, string(original), string(after))
+	assert.NoFileExists(t, pyproject+".bak")
+}
+
 func TestPipelineResultPopulatesResolved(t *testing.T) {
 	dir := writeProject(t)
 	srv := newTestServer(t)

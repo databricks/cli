@@ -1,0 +1,28 @@
+create_git_jobs
+THIRD_JOB_ID=$(create_git_job third gitHub)
+add_repl "$THIRD_JOB_ID" THIRD_JOB_ID
+rm -f "$OUT_REQUESTS"
+
+title "without the argument, the name prompt lists the jobs but can't ask outside a terminal"
+trace musterr $CLI jobs delete
+
+title "delete a job, with its ID as the argument"
+trace $CLI jobs delete $JOB_ID
+
+title "the job is gone"
+trace musterr $CLI jobs get $JOB_ID
+
+title "--json with a quoted integer"
+trace $CLI jobs delete --json '{"job_id": "'$OTHER_JOB_ID'"}'
+
+title "an unknown field in --json warns"
+trace $CLI jobs delete --json '{"job_id": '$THIRD_JOB_ID', "not_a_field": true}'
+
+title "a job that doesn't exist"
+trace musterr $CLI jobs delete 1
+
+title "a job ID that isn't an integer"
+trace musterr $CLI jobs delete abc
+
+title "Recorded requests"
+trace print_requests.py --get //jobs/list //jobs/delete

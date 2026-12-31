@@ -48,8 +48,10 @@ func NewDefault(insecureSkipVerify bool) *http.Transport {
 	return t
 }
 
-// newHealthCheckedTransport returns the SDK's default transport with the HTTP/2 health check.
-func newHealthCheckedTransport(insecureSkipVerify bool) *http.Transport {
+// NewHealthChecked returns a new transport: the SDK's default transport with the HTTP/2 health
+// check. Use it instead of [HealthChecked] for a client that changes its transport, so that the
+// change does not reach the shared one.
+func NewHealthChecked(insecureSkipVerify bool) *http.Transport {
 	t := NewDefault(insecureSkipVerify)
 	t.HTTP2 = &http.HTTP2Config{
 		SendPingTimeout: http2SendPingTimeout,
@@ -60,8 +62,8 @@ func newHealthCheckedTransport(insecureSkipVerify bool) *http.Transport {
 
 // The transports are shared, like the SDK's default one, so clients reuse pooled connections.
 var (
-	healthCheckedTransport         = sync.OnceValue(func() *http.Transport { return newHealthCheckedTransport(false) })
-	insecureHealthCheckedTransport = sync.OnceValue(func() *http.Transport { return newHealthCheckedTransport(true) })
+	healthCheckedTransport         = sync.OnceValue(func() *http.Transport { return NewHealthChecked(false) })
+	insecureHealthCheckedTransport = sync.OnceValue(func() *http.Transport { return NewHealthChecked(true) })
 )
 
 // HealthChecked returns the shared health-checked transport. Use it for clients that live long

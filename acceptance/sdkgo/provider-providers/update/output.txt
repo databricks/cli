@@ -1,0 +1,46 @@
+
+>>> [CLI] provider-providers update [UUID] --json '{"provider": {"name": "acme-renamed", "business_contact_email": "business@acme.test", "support_contact_email": "support@acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}'
+{
+  "provider": {
+    "business_contact_email": "business@acme.test",
+    "id": "[UUID]",
+    "name": "acme-renamed",
+    "privacy_policy_link": "https://acme.test/privacy",
+    "support_contact_email": "support@acme.test",
+    "term_of_service_link": "https://acme.test/terms"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/providers/[UUID]",
+  "body": {
+    "provider": {
+      "business_contact_email": "business@acme.test",
+      "name": "acme-renamed",
+      "privacy_policy_link": "https://acme.test/privacy",
+      "support_contact_email": "support@acme.test",
+      "term_of_service_link": "https://acme.test/terms"
+    }
+  }
+}
+
+=== An update whose --json leaves out the required provider
+
+>>> [CLI] provider-providers update [UUID] --json '{}'
+{
+  "provider": {
+    "business_contact_email": "",
+    "id": "[UUID]",
+    "name": "",
+    "privacy_policy_link": "",
+    "term_of_service_link": ""
+  }
+}
+
+=== Its request
+
+>>> print_requests.py --get //marketplace-provider &> out.requests.[SDK].txt

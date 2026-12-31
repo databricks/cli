@@ -1,0 +1,15 @@
+
+=== a workspace without interactive sessions fails before any upload or secret scope
+
+>>> musterr [CLI] air ssh -f valid.yaml
+Warning: air ssh is experimental and may change or be removed without notice.
+Error: air ssh is not enabled for this workspace. It is an experimental feature; ask your Databricks account team about access
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air ssh …
+
+=== only the config check reached the workspace
+
+>>> print_requests.py --get --summary //api
+GET /api/2.0/preview/scim/v2/Me attributes=userName
+POST /api/2.0/ai-training/config:validate

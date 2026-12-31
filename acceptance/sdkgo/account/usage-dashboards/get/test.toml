@@ -1,0 +1,8 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/dashboard"
+Response.Body = '''
+{
+  "dashboard_id": "dashboard-1",
+  "dashboard_url": "https://workspace.example.test/dashboards/dashboard-1"
+}
+'''

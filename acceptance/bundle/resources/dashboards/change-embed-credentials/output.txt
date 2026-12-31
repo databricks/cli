@@ -19,7 +19,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> [CLI] lakeview get-published [DASHBOARD_ID]
+>>> [CLI] lakeview get-published [DASHBOARD_ID] | jq "{warehouse_id, embed_credentials}"
 {
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
   "embed_credentials": false
@@ -27,6 +27,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update dashboards.my_dashboard
+  ~ embed_credentials: false → true
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -44,7 +45,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> [CLI] lakeview get-published [DASHBOARD_ID]
+>>> [CLI] lakeview get-published [DASHBOARD_ID] | jq "{warehouse_id, embed_credentials}"
 {
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
   "embed_credentials": true

@@ -26,8 +26,8 @@ hello world!
 
 === cat a directory, then a missing path
 
->>> [CLI] sandbox fs cat [TEST_SANDBOX_ID]:/tmp/sandbox-fs-[UNIQUE_NAME]
+>>> musterr [CLI] sandbox fs cat [TEST_SANDBOX_ID]:/tmp/sandbox-fs-[UNIQUE_NAME]
 Error: not a file: /tmp/sandbox-fs-[UNIQUE_NAME]
 
->>> [CLI] sandbox fs cat [TEST_SANDBOX_ID]:/tmp/sandbox-fs-[UNIQUE_NAME]/missing
+>>> musterr [CLI] sandbox fs cat [TEST_SANDBOX_ID]:/tmp/sandbox-fs-[UNIQUE_NAME]/missing
 Error: file does not exist: /tmp/sandbox-fs-[UNIQUE_NAME]/missing

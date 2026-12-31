@@ -1,0 +1,33 @@
+# The job runs the wrapper notebook at the task's notebook_path, so the deploy must upload it there.
+# The path is shown relative to the bundle's remote files directory, which is the same on every OS;
+# workspace get-status output goes to LOG.get_status.
+check_wrapper() {
+    job_id=$($CLI bundle summary -o json | jq -r .resources.jobs.whl.id)
+    file_path=$($CLI bundle summary -o json | jq -r .workspace.file_path)
+    notebook_path=$($CLI jobs get "$job_id" | jq -r '.settings.tasks[0].notebook_task.notebook_path')
+    if [ "$notebook_path" = null ]; then
+        echo "Error: the task has no notebook_path"
+        exit 1
+    fi
+    case "$notebook_path" in
+        "$file_path"/*) echo "notebook_path: [FILE_PATH]/${notebook_path#"$file_path"/}" ;;
+        *) echo "notebook_path: outside [FILE_PATH]" ;;
+    esac
+    if MSYS_NO_PATHCONV=1 $CLI workspace get-status "$notebook_path" >> LOG.get_status 2>&1; then
+        echo "wrapper notebook at notebook_path: uploaded"
+    else
+        echo "wrapper notebook at notebook_path: missing"
+    fi
+}
+
+title "Bundle in a subdirectory that syncs its parent (sync.paths: [..])"
+cd monorepo/bundle
+trace $CLI bundle deploy
+check_wrapper
+cd ../..
+
+title "Cache directory (DATABRICKS_BUNDLE_TMP) outside the sync root"
+cd cache_outside
+export DATABRICKS_BUNDLE_TMP="$PWD/../cache"
+trace musterr $CLI bundle deploy
+unset DATABRICKS_BUNDLE_TMP

@@ -229,7 +229,46 @@ func TestDatabricksPluginInstallsInNamesTheMarketplace(t *testing.T) {
 
 	installs, err = a.DatabricksProjectPluginInstallsIn(t.Context(), sub)
 	require.NoError(t, err)
-	assert.Equal(t, []PluginInstall{{Marketplace: "databricks-agent-skills", Scope: "project"}}, installs)
+	assert.Equal(t, []PluginInstall{{Marketplace: "databricks-agent-skills", Scope: "project", ProjectPath: project}}, installs)
+}
+
+// Each record reports the version the manifest records for that install, so a
+// scope's install is not shown with another scope's version.
+func TestDatabricksPluginInstallsInReportsVersion(t *testing.T) {
+	project, sub := projectFixture(t)
+	configDir := t.TempDir()
+	writeManifest(t, configDir, `{"plugins":{
+		"databricks@claude-plugins-official":[{"scope":"user","version":"0.2.28"},{"scope":"project","projectPath":`+strconv.Quote(project)+`,"version":"0.2.62"}]}}`)
+	a := agentWithConfigDir(configDir)
+
+	installs, err := a.DatabricksPluginInstallsIn(t.Context(), "")
+	require.NoError(t, err)
+	assert.Equal(t, []PluginInstall{{Marketplace: "claude-plugins-official", Scope: "user", Version: "0.2.28"}}, installs)
+
+	installs, err = a.DatabricksProjectPluginInstallsIn(t.Context(), sub)
+	require.NoError(t, err)
+	assert.Equal(t, []PluginInstall{{Marketplace: "claude-plugins-official", Scope: "project", Version: "0.2.62", ProjectPath: project}}, installs)
+}
+
+// IsForProject matches the recorded project itself, not a project nested in
+// it, and not a machine-wide install.
+func TestPluginInstallIsForProject(t *testing.T) {
+	project, sub := projectFixture(t)
+	assert.True(t, PluginInstall{Scope: "project", ProjectPath: project}.IsForProject(project))
+	assert.False(t, PluginInstall{Scope: "project", ProjectPath: project}.IsForProject(sub))
+	assert.False(t, PluginInstall{Scope: "project", ProjectPath: sub}.IsForProject(project))
+	assert.False(t, PluginInstall{Scope: "user"}.IsForProject(project))
+}
+
+func TestPluginInstallIsForSymlinkedProject(t *testing.T) {
+	project, sub := projectFixture(t)
+	alias := filepath.Join(filepath.Dir(project), "alias")
+	if err := os.Symlink(project, alias); err != nil {
+		t.Skipf("cannot create a symlink: %v", err)
+	}
+	assert.True(t, PluginInstall{Scope: "project", ProjectPath: alias}.IsForProject(project))
+	assert.True(t, PluginInstall{Scope: "project", ProjectPath: project}.IsForProject(alias))
+	assert.False(t, PluginInstall{Scope: "project", ProjectPath: alias}.IsForProject(sub))
 }
 
 func TestDatabricksPluginConfigured(t *testing.T) {

@@ -14,7 +14,7 @@ Ignore = [
 Old = "aws|azure|gcp"
 New = "[CLOUD_ENV_BASE]"
 
-# $TESTDIR uses backslashes on Windows, hence the either-separator match.
+# Local runs init from the vendored template, cloud runs by name; both print the same header.
 [[Repls]]
-Old = 'bundle init .*[\\/]mlops-stacks/template'
+Old = 'bundle init "[^"]*/mlops-stacks/template"'
 New = "bundle init mlops-stacks"

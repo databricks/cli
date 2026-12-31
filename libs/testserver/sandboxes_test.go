@@ -92,6 +92,14 @@ func TestSandboxInvalidRequests(t *testing.T) {
 	assert.ErrorIs(t, api.DeleteSandbox(t.Context(), sandbox.DeleteSandboxRequest{Name: "sandboxes/missing"}), apierr.ErrNotFound)
 }
 
+func TestSandboxCreateAcceptsUnhyphenatedHexID(t *testing.T) {
+	api := newSandboxAPI(t)
+	// Only the hyphenated UUID form is rejected; 32 hex digits fit the ID format.
+	sb, err := api.CreateSandbox(t.Context(), sandbox.CreateSandboxRequest{SandboxId: "abcdef1234567890abcdef1234567890"})
+	require.NoError(t, err)
+	assert.Equal(t, "sandboxes/abcdef1234567890abcdef1234567890", sb.Name)
+}
+
 func TestDeletedSandboxFilesCannotReappear(t *testing.T) {
 	api := newSandboxAPI(t)
 	ctx := t.Context()

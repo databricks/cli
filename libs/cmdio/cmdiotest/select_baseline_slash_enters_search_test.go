@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,7 +29,7 @@ func TestSelectBaseline_SlashEntersSearch(t *testing.T) {
 		{Name: "gamma", Id: "c"},
 	}
 
-	tm := termtest.NewSelect(t, cmdio.SelectOptions{
+	tm := newSelect(t, cmdio.SelectOptions{
 		Label: "Pick one",
 		Items: items,
 		Searcher: func(input string, idx int) bool {
@@ -38,8 +38,8 @@ func TestSelectBaseline_SlashEntersSearch(t *testing.T) {
 		Active:   `> {{ .Name }} ({{ .Id }})`,
 		Inactive: `  {{ .Name }} ({{ .Id }})`,
 	})
-	tm.WaitFor("Pick one")
-	tm.WaitFor("alpha")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("alpha")
 	tm.Golden("01-initial-no-search")
 
 	// Slash toggles into search mode: a "Search:" line appears and
@@ -50,9 +50,9 @@ func TestSelectBaseline_SlashEntersSearch(t *testing.T) {
 	tm.Type("b")
 	tm.Golden("03-filtering-b")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	idx, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, 1, idx, "expected to land on beta; snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, 1, idx, "expected to land on beta; snapshot:\n%s", tm.Snapshot().Text())
 }

@@ -1,0 +1,22 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Disable k in the UI"
+edit_resource.py jobs $job_id <<EOF2
+for task in r["tasks"]:
+    if task["task_key"] == "k":
+        task["disabled"] = True
+EOF2
+
+title "Sync writes k's own value, not the reference of the task at its position in the file"
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

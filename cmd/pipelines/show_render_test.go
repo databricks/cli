@@ -2,6 +2,7 @@ package pipelines
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -40,6 +41,18 @@ func TestRenderJSONPreservesColumnOrder(t *testing.T) {
 	err := renderJSON(&buf, []string{"name", "id"}, [][]string{{"alice", "1"}})
 	require.NoError(t, err)
 	assert.Equal(t, "[\n  {\n    \"name\": \"alice\",\n    \"id\": \"1\"\n  }\n]\n", buf.String())
+}
+
+// failingWriter fails every write, like stdout redirected to a full disk.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) {
+	return 0, errors.New("no space left on device")
+}
+
+func TestRenderJSONReturnsTheWriteError(t *testing.T) {
+	err := renderJSON(failingWriter{}, []string{"id"}, [][]string{{"1"}})
+	assert.EqualError(t, err, "no space left on device")
 }
 
 func TestRenderJSONEscapesValues(t *testing.T) {
@@ -156,4 +169,18 @@ func TestTruncateToWidth(t *testing.T) {
 
 func TestDetectWidthNonFile(t *testing.T) {
 	assert.Equal(t, 0, detectWidth(&bytes.Buffer{}))
+}
+
+func TestDuplicateColumn(t *testing.T) {
+	name, ok := duplicateColumn([]string{"id", "name", "id"})
+	assert.True(t, ok)
+	assert.Equal(t, "id", name)
+
+	_, ok = duplicateColumn([]string{"id", "name"})
+	assert.False(t, ok)
+}
+
+func TestEscapeControls(t *testing.T) {
+	got := escapeControls([]string{"plain", "a\nb", "a\tb\r", "\x1b[31mred"})
+	assert.Equal(t, []string{"plain", `a\nb`, `a\tb\r`, `\u001b[31mred`}, got)
 }

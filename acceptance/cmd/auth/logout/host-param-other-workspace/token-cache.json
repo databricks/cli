@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "tokens": {
+    "slash": {
+      "access_token": "slash-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "word": {
+      "access_token": "word-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "two-a": {
+      "access_token": "two-a-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "two-b": {
+      "access_token": "two-b-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "plain": {
+      "access_token": "plain-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}

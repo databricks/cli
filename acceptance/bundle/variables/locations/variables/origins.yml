@@ -1,0 +1,41 @@
+variables:
+  flag_and_env:
+    description: Required, assigned with both --var and BUNDLE_VAR_flag_and_env
+  target_only:
+    description: No bundle default, assigned by the dev target
+  overridden_twice:
+    default: base
+  api_token:
+    description: Required, assigned with BUNDLE_VAR_api_token
+    sensitive: true
+  cluster_id:
+    lookup:
+      cluster: some-test-cluster
+  complex_twice:
+    type: complex
+    default:
+      key: base
+  lookup_by_target:
+    default: base
+
+targets:
+  dev:
+    variables:
+      target_only: dev-target-only
+      overridden_twice: first-file
+      complex_twice:
+        key: first-file
+      lookup_by_target:
+        lookup:
+          cluster: some-test-cluster
+      complex_later_empty:
+        default:
+          key: first-file
+      complex_later_null:
+        default:
+          key: first-file
+      complex_empty_leaf:
+        default:
+          tags: []
+      sequence_later_null:
+        default: []

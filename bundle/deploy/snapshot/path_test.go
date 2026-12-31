@@ -30,6 +30,7 @@ func makeBundleWithFiles(t *testing.T, files map[string]string) *bundle.Bundle {
 	root := vfs.MustNew(dir)
 	b := &bundle.Bundle{
 		BundleRootPath: dir,
+		SyncRootPath:   dir,
 		SyncRoot:       root,
 		// WorktreeRoot = SyncRoot is the fallback used by LoadGitDetails when
 		// there is no git repository.

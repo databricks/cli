@@ -1,0 +1,7 @@
+trace $CLI bundle deploy
+title "The first deploy uploads every file"
+trace print_file_writes
+
+trace $CLI bundle deploy
+title "A redeploy with no local change writes nothing under files/"
+trace print_file_writes

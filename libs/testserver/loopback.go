@@ -4,8 +4,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"testing"
 
-	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/env"
 )
 
@@ -14,7 +14,7 @@ import (
 const LoopbackHostEnvVar = "DATABRICKS_TEST_LOOPBACK_HOST"
 
 // ListenLoopback listens on a kernel-assigned port of the loopback address.
-func ListenLoopback(t testutil.TestingT) net.Listener {
+func ListenLoopback(t testing.TB) net.Listener {
 	host := env.Get(t.Context(), LoopbackHostEnvVar)
 	if host == "" {
 		host = "127.0.0.1"
@@ -27,7 +27,7 @@ func ListenLoopback(t testutil.TestingT) net.Listener {
 }
 
 // NewLoopbackServer is httptest.NewServer, listening on [ListenLoopback].
-func NewLoopbackServer(t testutil.TestingT, handler http.Handler) *httptest.Server {
+func NewLoopbackServer(t testing.TB, handler http.Handler) *httptest.Server {
 	server := &httptest.Server{
 		Listener: ListenLoopback(t),
 		Config:   &http.Server{Handler: handler},

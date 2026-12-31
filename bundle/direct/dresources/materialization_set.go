@@ -41,6 +41,10 @@ var (
 
 	materializedFeatureMemberFeatureName = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
 
+	materializedFeatureMemberCronSchedule = structpath.NewPatternDotString(materializedFeatureMember, "cron_schedule_trigger")
+	materializedFeatureMemberTimezoneID   = structpath.NewPatternDotString(materializedFeatureMemberCronSchedule, "timezone_id")
+	materializedFeatureMemberMode         = structpath.NewPatternDotString(materializedFeatureMemberCronSchedule, "mode")
+
 	// The destination fields the server accepts on write and never returns on read. The whole
 	// offline block is input-only; online_store_name is returned, so it is deliberately absent.
 	redactedDestinationPatterns = []*structpath.PatternNode{
@@ -82,9 +86,75 @@ const reasonMemberAdded = "member_added"
 // one only in case.
 const reasonFeatureNameCaseOnly = "feature_name_case_only"
 
+// reasonTimezoneDefaultsToUTC marks a skip of a member's trigger timezone that changes only between
+// unset and UTC.
+const reasonTimezoneDefaultsToUTC = "timezone_defaults_to_utc"
+
+// reasonModeDefaultsToManual marks a skip of a member's trigger mode that changes only between unset
+// and MANUAL.
+const reasonModeDefaultsToManual = "mode_defaults_to_manual"
+
+// serviceDefaultedCronScheduleFields are the cron schedule fields the service fills in when a member
+// leaves them unset.
+var serviceDefaultedCronScheduleFields = []struct {
+	pattern        *structpath.PatternNode
+	serviceDefault string
+	reason         string
+	deployedValue  func(*ml.CronSchedule) string
+}{
+	{
+		pattern:        materializedFeatureMemberTimezoneID,
+		serviceDefault: "UTC",
+		reason:         reasonTimezoneDefaultsToUTC,
+		deployedValue:  func(schedule *ml.CronSchedule) string { return schedule.TimezoneId },
+	},
+	{
+		pattern:        materializedFeatureMemberMode,
+		serviceDefault: string(ml.CronScheduleModeManual),
+		reason:         reasonModeDefaultsToManual,
+		deployedValue:  func(schedule *ml.CronSchedule) string { return string(schedule.Mode) },
+	},
+}
+
+// isUnsetOrServiceDefault reports whether a cron schedule field's value is unset or the value the
+// service uses for an unset one.
+func isUnsetOrServiceDefault(value any, serviceDefault string) bool {
+	var text string
+	switch v := value.(type) {
+	case nil:
+	case string:
+		text = v
+	case ml.CronScheduleMode:
+		text = string(v)
+	default:
+		return false
+	}
+	return text == "" || text == serviceDefault
+}
+
+// remoteMemberCronSchedule returns the cron schedule trigger of the deployed member that path names,
+// and false when the deployed set has no such member with a cron schedule trigger.
+func remoteMemberCronSchedule(path *structpath.PathNode, remote *ml.MaterializationSet) (*ml.CronSchedule, bool) {
+	if remote == nil {
+		return nil, false
+	}
+	_, memberKey, ok := path.Prefix(2).KeyValue()
+	if !ok {
+		return nil, false
+	}
+	for _, member := range remote.MaterializedFeatures {
+		if _, key := resources.MaterializedFeatureMemberKey(member); key == memberKey && member.CronScheduleTrigger != nil {
+			return member.CronScheduleTrigger, true
+		}
+	}
+	return nil, false
+}
+
 // OverrideChangeDesc plans a member removed from the set as an update and a member the deployed
-// set lacks as a recreate, skips a member's feature name that differs only in case, and suppresses
-// the drift left behind by an ignore_remote_changes rule that cannot fire.
+// set lacks as a recreate, skips a member's feature name that differs only in case and a trigger
+// timezone or mode that changes only between unset and the service's default on a member deployed
+// with that default, and suppresses the drift left behind by an ignore_remote_changes rule that
+// cannot fire.
 func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
 	// The immutable field rules also match a whole member, materialized_features[member=...], and
 	// the whole list, materialized_features, because the matcher truncates a longer pattern. The
@@ -112,6 +182,20 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 		change.Action = deployplan.Skip
 		change.Reason = reasonFeatureNameCaseOnly
 		return nil
+	}
+
+	// The planner's remote lookup resolves no member key, so remote_already_set never fires here.
+	for _, field := range serviceDefaultedCronScheduleFields {
+		if path.HasPatternPrefix(field.pattern) && change.Old != change.New &&
+			isUnsetOrServiceDefault(change.Old, field.serviceDefault) &&
+			isUnsetOrServiceDefault(change.New, field.serviceDefault) {
+			if schedule, found := remoteMemberCronSchedule(path, remote); found &&
+				isUnsetOrServiceDefault(field.deployedValue(schedule), field.serviceDefault) {
+				change.Action = deployplan.Skip
+				change.Reason = field.reason
+			}
+			return nil
+		}
 	}
 
 	// The ignore_remote_changes suppression on a destination field cannot fire for this resource,
@@ -161,6 +245,7 @@ func membersAbsentRemotely(configured any, remote *ml.MaterializationSet) []ml.M
 func (r *ResourceMaterializationSet) DoRead(ctx context.Context, id string) (*ml.MaterializationSet, error) {
 	return r.client.FeatureEngineering.GetMaterializationSet(ctx, ml.GetMaterializationSetRequest{
 		MaterializationSetId: id,
+		View:                 "",
 	})
 }
 
@@ -179,11 +264,15 @@ func withLowercaseFeatureNames(set ml.MaterializationSet) ml.MaterializationSet 
 func (r *ResourceMaterializationSet) DoCreate(ctx context.Context, config *ml.MaterializationSet) (string, *ml.MaterializationSet, error) {
 	// The endpoint takes an idempotency token, and a repeated request carrying one already used
 	// returns the operation the first request with the same idempotency token created. Minted here
-	// so the token the server sees is the one this call chose.
-	operation, err := r.client.FeatureEngineering.CreateMaterializationSet(ctx, ml.CreateMaterializationSetRequest{
+	// so the token the server sees is the one this call chose, and once, so that a repeat after a
+	// lost response gets the set the first request created.
+	req := ml.CreateMaterializationSetRequest{
 		MaterializationSet: withLowercaseFeatureNames(*config),
 		RequestId:          uuid.New().String(),
 		ForceSendFields:    nil,
+	}
+	operation, err := repeatTokenCreate(ctx, func(ctx context.Context) (ml.CreateMaterializationSetOperationInterface, error) {
+		return r.client.FeatureEngineering.CreateMaterializationSet(ctx, req)
 	})
 	if err != nil {
 		return "", nil, err

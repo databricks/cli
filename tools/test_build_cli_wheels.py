@@ -41,6 +41,15 @@ class TestBuildCliWheels(unittest.TestCase):
             wheels = sorted(p.name for p in out.glob("*.whl"))
             self.assertEqual(len(wheels), len(b.PLATFORMS))
             self.assertIn("databricks-1.23.0-py3-none-win_amd64.whl", wheels)
+            # The names `databricks ssh connect` looks for (linuxWheelName in
+            # libs/ssh/internal/client/pypi.go).
+            self.assertIn(
+                "databricks-1.23.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64.whl", wheels
+            )
+            self.assertIn(
+                "databricks-1.23.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl",
+                wheels,
+            )
             with zipfile.ZipFile(out / "databricks-1.23.0-py3-none-macosx_13_0_arm64.whl") as z:
                 script = z.getinfo("databricks-1.23.0.data/scripts/databricks")
                 self.assertEqual(script.external_attr >> 16, 0o100755)

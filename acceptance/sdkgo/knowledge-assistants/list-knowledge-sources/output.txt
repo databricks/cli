@@ -1,0 +1,57 @@
+
+>>> [CLI] knowledge-assistants list-knowledge-sources "knowledge-assistants/[UUID][0]" --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Employee policies",
+    "display_name": "Handbook",
+    "files": {
+      "path": "/Volumes/main/hr/handbook"
+    },
+    "id": "[UUID][1]",
+    "name": "knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]",
+    "source_type": "files",
+    "state": "UPDATED"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Benefits index",
+    "display_name": "Benefits",
+    "id": "[UUID][2]",
+    "index": {
+      "doc_uri_col": "uri",
+      "index_name": "main.hr.benefits",
+      "text_col": "text"
+    },
+    "name": "knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][2]",
+    "source_type": "index",
+    "state": "UPDATED"
+  }
+]
+
+>>> musterr [CLI] knowledge-assistants list-knowledge-sources \
+    "knowledge-assistants/[MISSING_ID]"
+Error: knowledge-assistants/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/knowledge-sources",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/knowledge-sources",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[MISSING_ID]/knowledge-sources"
+}

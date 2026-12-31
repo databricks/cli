@@ -1,5 +1,6 @@
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json | \
+  jq ".resources.pipelines.my_pipeline.permissions | map(.level)"
 [
   "CAN_RUN",
   "IS_OWNER"

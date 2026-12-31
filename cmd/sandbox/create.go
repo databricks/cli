@@ -29,6 +29,12 @@ func newCreateCommand() *cobra.Command {
 Creates a new personal development environment backed by a microVM.
 Blocks until the sandbox is running and prints the sandbox ID.
 
+Use --cpu and --memory-mib to request a custom size.
+
+Use --persistence-enabled to keep files in the sandbox home directory across
+stop and start, or --persistence-enabled=false to disable persistence. If you
+omit the flag, the service defaults to no persistence.
+
 Examples:
   databricks sandbox create
   databricks sandbox create --name my-project
@@ -51,10 +57,7 @@ Examples:
 
 			ctx := cmd.Context()
 			w := cmdctx.WorkspaceClient(ctx)
-			api, err := newSandboxAPI(w)
-			if err != nil {
-				return err
-			}
+			api := newSandboxAPI(w)
 
 			wantJSON := jsonOutput(cmd, outputJSON)
 			var persistence *bool
@@ -66,6 +69,7 @@ Examples:
 			// on stdout/stderr that a scripted caller has to parse is the
 			// JSON body itself.
 			var result *sdk.Sandbox
+			var err error
 			if wantJSON {
 				result, err = createAndWait(ctx, api, name, compute, persistence, nil)
 				if err != nil {

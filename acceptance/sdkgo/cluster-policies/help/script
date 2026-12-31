@@ -1,0 +1,10 @@
+commands=(
+    create delete edit get get-permission-levels get-permissions list set-permissions
+    update-permissions
+)
+
+trace $CLI cluster-policies --help
+
+for command in "${commands[@]}"; do
+    trace $CLI cluster-policies $command --help
+done

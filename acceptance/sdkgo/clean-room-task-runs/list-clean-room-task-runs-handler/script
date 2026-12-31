@@ -1,0 +1,15 @@
+# Two notebook runs, so a page size of 1 lists them over two pages.
+run_notebook revenue
+run_notebook churn
+rm -f "$OUT_REQUESTS"
+
+trace $CLI clean-room-task-runs list-clean-room-task-runs-handler cr
+trace $CLI clean-room-task-runs list-clean-room-task-runs-handler cr --name churn
+trace $CLI clean-room-task-runs list-clean-room-task-runs-handler cr --page-size 1
+trace $CLI clean-room-task-runs list-clean-room-task-runs-handler cr --task-type NOTEBOOK
+
+title "The test server runs no JAR analysis"
+trace $CLI clean-room-task-runs list-clean-room-task-runs-handler cr --task-type JAR
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

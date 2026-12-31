@@ -1,0 +1,16 @@
+{
+  "year": 2026,
+  "user_display_name": "Grace Hopper",
+  "total_runs": 87,
+  "total_gpu_hours": 624,
+  "distinct_gpu_types": 2,
+  "favorite_gpu": {"gpu_type": "H100", "gpu_hours_share": 0.58},
+  "longest_run": {
+    "name": "pretrain-7b-from-scratch",
+    "duration_seconds": 72000,
+    "gpu_type": "H100",
+    "gpu_count": 16
+  },
+  "peak_concurrent_gpus": 32,
+  "busiest_month": {"month": 9, "runs": 14}
+}

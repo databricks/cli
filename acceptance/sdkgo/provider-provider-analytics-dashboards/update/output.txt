@@ -1,0 +1,14 @@
+
+>>> musterr [CLI] provider-provider-analytics-dashboards update [UUID] --version 5
+Error: Provider analytics dashboard is already up to date
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/analytics_dashboard/[UUID]",
+  "body": {
+    "version": 5
+  }
+}

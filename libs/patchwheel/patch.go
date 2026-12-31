@@ -136,6 +136,10 @@ func PatchWheel(path, outputDir string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
+	// Opening a named pipe or a device would block or never end.
+	if !fileInfo.Mode().IsRegular() {
+		return "", false, fmt.Errorf("%s is not a regular file", path)
+	}
 	wheelMtime := fileInfo.ModTime().UTC()
 
 	filename := filepath.Base(path)

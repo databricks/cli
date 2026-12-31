@@ -14,14 +14,15 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml test_catalog_ test_catalog_renamed_
 
->>> update_file.py databricks.yml name: myschema name: myschema2
+>>> update_file.py databricks.yml "name: myschema" "name: myschema2"
 
 === Both of the model's parents are renamed, so both its catalog_name and schema_name follow them
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | tee .databricks/plan.json | jq .plan | normalize_uc_payload.py created_at updated_at updated_by metastore_id browse_only effective_predictive_optimization_flag enable_predictive_optimization isolation_mode securable_type storage_location
 {
   "resources.catalogs.catalog1": {
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "name": "test_catalog_renamed_[UNIQUE_NAME]"
@@ -36,7 +37,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -55,7 +57,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -74,7 +77,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "catalog_name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "parent_renamed",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -96,7 +100,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "remote": "[USERNAME]"
       },
       "schema_name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "parent_renamed",
         "old": "myschema",
         "new": "myschema2",
@@ -111,7 +116,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.catalogs.catalog1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "catalog_name": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -129,14 +135,16 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "catalog_name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "parent_renamed",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
         "remote": "test_catalog_[UNIQUE_NAME]"
       },
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "myschema",
         "new": "myschema2",
@@ -154,7 +162,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Deploy renames the catalog, then the schema under it. UC moves the model both times, so it gets no request
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg .databricks/plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated catalogs.catalog1
 Updated schemas.schema1
@@ -167,7 +175,6 @@ Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
   "path": "/api/2.1/unity-catalog/catalogs/test_catalog_[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "test_catalog_renamed_[UNIQUE_NAME]"
   }
 }
@@ -176,20 +183,19 @@ Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
   "path": "/api/2.1/unity-catalog/schemas/test_catalog_renamed_[UNIQUE_NAME].myschema",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "myschema2"
   }
 }
 
 === The model is under the new names and was not recreated
 
->>> [CLI] registered-models get test_catalog_renamed_[UNIQUE_NAME].myschema2.mymodel
+>>> [CLI] registered-models get "test_catalog_renamed_[UNIQUE_NAME].myschema2.mymodel" | jq '{full_name, created_at}'
 {
   "full_name": "test_catalog_renamed_[UNIQUE_NAME].myschema2.mymodel",
   "created_at": [MODEL_CREATED_AT]
 }
 
->>> [CLI] bundle summary --output json
+>>> [CLI] bundle summary --output json | jq '.resources | map_values(map_values(.id))'
 {
   "catalogs": {
     "catalog1": "test_catalog_renamed_[UNIQUE_NAME]"

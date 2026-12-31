@@ -1,0 +1,6 @@
+
+>>> "[CLI] cluster-policies get a-policy -o json" 9>&2
+{
+  "name": "a number",
+  "policy_id": "5"
+}

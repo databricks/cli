@@ -1,0 +1,51 @@
+
+>>> [CLI] statement-execution-v2 get-statement-result [TEST_DEFAULT_WAREHOUSE_ID] statement-1
+{
+  "manifest": {
+    "schema": {
+      "columns": [
+        {
+          "name": "1"
+        }
+      ]
+    },
+    "total_chunk_count": 1
+  },
+  "result": {
+    "data_array": [
+      [
+        "1"
+      ]
+    ]
+  },
+  "statement_id": "statement-1",
+  "status": {
+    "state": "SUCCEEDED"
+  }
+}
+
+=== a statement that doesn't exist
+
+>>> musterr [CLI] statement-execution-v2 get-statement-result [TEST_DEFAULT_WAREHOUSE_ID] missing-statement
+Error: Not Found
+
+=== a statement that another warehouse ran
+
+>>> musterr [CLI] statement-execution-v2 get-statement-result [OTHER_WAREHOUSE_ID] statement-1
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/warehouses
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements/statement-1"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements/missing-statement"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses/[OTHER_WAREHOUSE_ID]/statements/statement-1"
+}

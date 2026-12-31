@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"os"
+	"testing"
 
 	"github.com/databricks/databricks-sdk-go/useragent"
 )
@@ -10,7 +11,7 @@ import (
 // is empty. It clears the environment and the SDK's cached agent, so the agent
 // running the tests does not leak into them.
 // Note: use of this function is incompatible with parallel execution.
-func SetAgent(t TestingT, agent string) {
+func SetAgent(t testing.TB, agent string) {
 	SetAgentEnv(t, "AGENT", agent)
 }
 
@@ -20,7 +21,7 @@ func SetAgent(t TestingT, agent string) {
 // so t.TempDir keeps working. The SDK's cached agent is reset before and after
 // the test.
 // Note: use of this function is incompatible with parallel execution.
-func SetAgentEnv(t TestingT, kv ...string) {
+func SetAgentEnv(t testing.TB, kv ...string) {
 	t.Helper()
 	if len(kv)%2 != 0 {
 		t.Fatalf("SetAgentEnv needs key/value pairs, got %d values", len(kv))

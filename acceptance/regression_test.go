@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,15 +15,18 @@ import (
 	"strings"
 	"testing"
 
+	_ "github.com/databricks/cli/acceptance/fixtures"
+	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 )
 
-// Regression mode runs the acceptance tests this branch changed against other CLI
-// builds, to tell tests that pin new behavior (fail on main) from tests that cover
+// Regression mode runs the acceptance tests this branch changed, in TestAccept and
+// TestInvariant, against other CLI builds, to tell tests that pin new behavior (fail on main) from tests that cover
 // existing behavior (pass everywhere). The tests and the test harness always come from
-// this branch; only the CLI binary under test is swapped (see -clipath, -useversion).
+// this branch; only the CLI binary and the databricks-bundles wheel under test are swapped
+// (see -clipath, -useversion, -wheelpath).
 var (
 	RegrMain    bool
 	RegrRelease bool
@@ -30,8 +34,8 @@ var (
 )
 
 func init() {
-	flag.BoolVar(&RegrMain, "regr-main", false, "Run the tests changed on this branch against a CLI built from the merge base with origin/main and report the difference. Use with -v to see the summary")
-	flag.BoolVar(&RegrRelease, "regr-release", false, "Run the tests changed on this branch against the latest released CLI and report the difference. Use with -v to see the summary")
+	flag.BoolVar(&RegrMain, "regr-main", false, "Run the tests changed on this branch against a CLI and a databricks-bundles wheel built from the merge base with origin/main and report the difference. Use with -v to see the summary")
+	flag.BoolVar(&RegrRelease, "regr-release", false, "Run the tests changed on this branch against the latest released CLI and the databricks-bundles wheel built from its tag and report the difference. Use with -v to see the summary")
 	flag.StringVar(&RegrOutput, "regr-output", "../regression_report.md", "Where -regr-main and -regr-release write the full markdown report")
 }
 
@@ -63,12 +67,15 @@ const (
 	// catCoverage passes everywhere.
 	catCoverage = "coverage"
 
+	// catSkipped skips on this branch, so the other columns say nothing about it either.
+	catSkipped = "skipped"
+
 	// catFailing fails on this branch.
 	catFailing = "failing"
 )
 
 // regrCategories lists the categories in the order reports show them.
-var regrCategories = []string{catRegression, catUnreleased, catCoverage, catFailing}
+var regrCategories = []string{catRegression, catUnreleased, catCoverage, catSkipped, catFailing}
 
 // testResult is the outcome of one test in a child run, with the log lines it produced.
 type testResult struct {
@@ -76,7 +83,8 @@ type testResult struct {
 	Output []string
 }
 
-// regrColumn holds the results of running the selected tests with one CLI.
+// regrColumn holds the results of running the selected tests with one CLI and the
+// databricks-bundles wheel of the same commit.
 type regrColumn struct {
 	// Title is the column header in the report.
 	Title string
@@ -102,7 +110,7 @@ var (
 	resultLineRE = regexp.MustCompile(`^\s*--- (PASS|FAIL|SKIP): (\S+) `)
 
 	// The temp dir of a test, e.g. "/tmp/TestAcceptfoo123456"; the random suffix differs on every run.
-	tmpDirRE = regexp.MustCompile(`/TestAccept[^/\s]*`)
+	tmpDirRE = regexp.MustCompile(`/Test(?:Accept|Invariant)[^/\s]*`)
 )
 
 // parseTestOutput parses the output of a test binary run with -test.v into results by test name.
@@ -150,7 +158,7 @@ func leafTests(results map[string]*testResult) []string {
 
 	var leaves []string
 	for name, r := range results {
-		if parents[name] || name == "TestAccept" || name == prerequisitesTest || r.Status == "" {
+		if parents[name] || name == "TestAccept" || name == "TestInvariant" || name == prerequisitesTest || r.Status == "" {
 			continue
 		}
 		leaves = append(leaves, name)
@@ -168,6 +176,9 @@ func isOK(status string) bool {
 func classifyRegression(branch string, refs, refCategories []string) string {
 	if !isOK(branch) {
 		return catFailing
+	}
+	if branch == statusSkip {
+		return catSkipped
 	}
 	for i, status := range refs {
 		if !isOK(status) {
@@ -286,7 +297,7 @@ func renderDetails(b *strings.Builder, test string, columns []regrColumn) {
 	firstWith := map[string]string{}
 	for _, c := range failed {
 		output := strings.TrimSpace(strings.Join(c.Results[test].Output, "\n"))
-		key := tmpDirRE.ReplaceAllString(output, "/TestAccept")
+		key := tmpDirRE.ReplaceAllString(output, "/TestTmpDir")
 		if first, ok := firstWith[key]; ok {
 			fmt.Fprintf(b, "**%s:** same output as %s\n\n", c.Title, first)
 			continue
@@ -305,7 +316,7 @@ func printRegressionSummary(columns []regrColumn, reportPath string) {
 	tests := leafTests(branch.Results)
 
 	fmt.Printf("\nRegression summary (%d tests): %s\n", len(tests), formatCounts(countByCategory(tests, branch, refs)))
-	for _, cat := range []string{catRegression, catFailing} {
+	for _, cat := range []string{catRegression, catSkipped, catFailing} {
 		for _, test := range tests {
 			if categorize(test, branch, refs) == cat {
 				fmt.Printf("  %s: %s\n", cat, test)
@@ -315,30 +326,32 @@ func printRegressionSummary(columns []regrColumn, reportPath string) {
 	fmt.Printf("Full report: %s\n", reportPath)
 }
 
-// runRegression runs the tests this branch changed with the branch CLI and with each CLI
-// requested by -regr-main and -regr-release, then reports the difference.
+// runRegression runs the tests this branch changed with the CLI and the databricks-bundles
+// wheel of the branch, and with those of each commit requested by -regr-main and
+// -regr-release, then reports the difference.
 //
 // Each run is a child process of this test binary, because the harness builds the CLI and
 // starts the servers once per process. The children select the changed tests themselves
-// (selection.EnvVar), so all of them run the same tests.
+// (selection.EnvVar), so all of them run the same tests. They select as TestAccept and
+// TestInvariant do: up to the limit of TestAccept's dirs, and every changed invariant suite.
 func runRegression(t *testing.T) {
-	testDirs, err := selection.FindTestDirs(".")
-	require.NoError(t, err)
-	testDirsSet := make(map[string]bool, len(testDirs))
-	for _, dir := range testDirs {
-		testDirsSet[dir] = true
-	}
-
 	limit, err := selection.ParseLimit(os.Getenv(selection.EnvVar))
 	require.NoError(t, err)
 	if limit == 0 {
 		limit = regrDefaultLimit
 	}
 
-	result, err := selection.FromGit(".", testDirsSet, limit)
+	acceptDirs, err := selection.FindTestDirs(".")
 	require.NoError(t, err)
-	fmt.Println(result.Counts())
-	if len(result.Selected) == 0 {
+	invariantDirs, err := selection.FindInvariantDirs(".")
+	require.NoError(t, err)
+	accept, err := selection.FromGit(".", dirSet(acceptDirs), internal.RegisteredFixtures(), limit)
+	require.NoError(t, err)
+	suites, err := selection.FromGit(".", dirSet(invariantDirs), internal.RegisteredFixtures(), math.MaxInt)
+	require.NoError(t, err)
+	selected := fmt.Sprintf("TestAccept: %s. TestInvariant: %d changed suites.", accept.Counts(), len(suites.Selected))
+	fmt.Println(selected)
+	if len(accept.Selected) == 0 && len(suites.Selected) == 0 {
 		fmt.Println("No acceptance tests were changed on this branch, nothing to compare")
 		return
 	}
@@ -346,53 +359,92 @@ func runRegression(t *testing.T) {
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
 
-	// The CLI of main does not depend on the branch run, so it is built while that runs.
-	var mainCLI, mainShort string
-	var mainBuild errgroup.Group
+	// The released CLI is downloaded, and the wheel released with it is built from its tag.
+	var releaseVersion, releaseTag string
+	if RegrRelease {
+		releaseVersion = resolveLatestVersion(t, getBuildDir(t, cwd, runtime.GOOS, runtime.GOARCH))
+		releaseTag = "refs/tags/v" + releaseVersion
+		fetchTagIfMissing(t, releaseTag)
+	}
+
+	// What is built from other commits does not depend on the branch run, so it is built
+	// while that runs.
+	var mainCLI, mainWheel, mainShort, releaseWheel string
+	var builds errgroup.Group
+	// A failed require below ends the test while a build may still be writing to its
+	// temporary directory, which breaks the cleanup of that directory. Deferred calls run
+	// before the cleanup, so this waits for the builds on every way out. The error is
+	// checked where the builds are needed.
+	defer builds.Wait() //nolint:errcheck
 	if RegrMain {
 		mergeBase := gitOutput(t, "merge-base", "HEAD", "origin/main")
 		mainShort = gitOutput(t, "rev-parse", "--short", mergeBase)
 		src, fips := t.TempDir(), readGOFIPS140(t, cwd)
-		fmt.Printf("Building the CLI of main (%s)\n", mainShort)
-		mainBuild.Go(func() (err error) {
-			mainCLI, err = buildCLIAtRef(src, mergeBase, fips)
+		fmt.Printf("Building the CLI and the databricks-bundles wheel of main (%s)\n", mainShort)
+		builds.Go(func() (err error) {
+			if err = exportTree(src, mergeBase); err != nil {
+				return err
+			}
+			if mainCLI, err = buildCLIAtRef(src, mergeBase, fips); err != nil {
+				return err
+			}
+			mainWheel, err = buildWheelAtRef(src, mergeBase)
+			return err
+		})
+	}
+	if RegrRelease {
+		src := t.TempDir()
+		fmt.Printf("Building the databricks-bundles wheel of the latest release (v%s)\n", releaseVersion)
+		builds.Go(func() (err error) {
+			if err = exportTree(src, releaseTag, "python", vendoredPyPackagesDir); err != nil {
+				return err
+			}
+			releaseWheel, err = buildWheelAtRef(src, releaseTag)
 			return err
 		})
 	}
 
-	fmt.Println("Running the selected tests with the CLI of this branch")
+	fmt.Println("Running the selected tests with the CLI and the wheel of this branch")
 	columns := []regrColumn{{Title: "branch", Results: runAcceptanceChild(t, limit)}}
+	require.NoError(t, builds.Wait())
 
 	if RegrMain {
-		require.NoError(t, mainBuild.Wait())
-		fmt.Printf("Running the selected tests with the CLI of main (%s)\n", mainShort)
+		fmt.Printf("Running the selected tests with the CLI and the wheel of main (%s)\n", mainShort)
 		columns = append(columns, regrColumn{
 			Title:    "main (" + mainShort + ")",
 			Category: catRegression,
-			Results:  runAcceptanceChild(t, limit, "-clipath="+mainCLI),
+			Results:  runAcceptanceChild(t, limit, "-clipath="+mainCLI, "-wheelpath="+mainWheel),
 		})
 	}
 
 	if RegrRelease {
-		version := resolveLatestVersion(t, getBuildDir(t, cwd, runtime.GOOS, runtime.GOARCH))
-		fmt.Printf("Running the selected tests with the latest release (v%s)\n", version)
+		fmt.Printf("Running the selected tests with the CLI and the wheel of the latest release (v%s)\n", releaseVersion)
 		columns = append(columns, regrColumn{
-			Title:    "latest (v" + version + ")",
+			Title:    "latest (v" + releaseVersion + ")",
 			Category: catUnreleased,
-			Results:  runAcceptanceChild(t, limit, "-useversion="+version),
+			Results:  runAcceptanceChild(t, limit, "-useversion="+releaseVersion, "-wheelpath="+releaseWheel),
 		})
 	}
 
-	report := renderRegressionReport(result.Counts(), columns)
+	report := renderRegressionReport(selected, columns)
 	require.NoError(t, os.WriteFile(RegrOutput, []byte(report), 0o644))
 	printRegressionSummary(columns, filepath.ToSlash(RegrOutput))
 }
 
-// runAcceptanceChild runs TestAccept in a child process of this test binary and returns what it
-// reports. Failing tests are expected and are not an error, a run without results is.
+func dirSet(dirs []string) map[string]bool {
+	set := make(map[string]bool, len(dirs))
+	for _, dir := range dirs {
+		set[dir] = true
+	}
+	return set
+}
+
+// runAcceptanceChild runs TestAccept and TestInvariant in a child process of this test binary
+// and returns what they report. Failing tests are expected and are not an error, a run without
+// results is.
 func runAcceptanceChild(t *testing.T, limit int, args ...string) map[string]*testResult {
 	args = append([]string{
-		"-test.run=^TestAccept$",
+		"-test.run=^(TestAccept|TestInvariant)$",
 		"-test.v",
 		"-test.count=1",
 		"-test.timeout=" + flag.Lookup("test.timeout").Value.String(),
@@ -413,31 +465,41 @@ func runAcceptanceChild(t *testing.T, limit int, args ...string) map[string]*tes
 	return results
 }
 
-// buildCLIAtRef builds the CLI from the source tree at ref in the empty directory src, and
-// returns the path of the binary. The tree is exported with git archive so the working tree is
-// not touched. It runs next to a test, so it reports errors instead of failing t.
-func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
-	archive := exec.Command("git", "archive", "--format=tar", ref)
+// vendoredPyPackagesDir holds the packages uv installs offline, relative to the repository
+// root. The build backend of the databricks-bundles wheel is among them.
+const vendoredPyPackagesDir = "libs/vendored_py_packages"
+
+// exportTree extracts the source tree at ref into the empty directory src: the given paths,
+// relative to the repository root, or the whole tree without any. The tree is exported with
+// git archive so the working tree is not touched. Like the builds below, it runs next to a
+// test, so it reports errors instead of failing t.
+func exportTree(src, ref string, paths ...string) error {
+	archive := exec.Command("git", append([]string{"archive", "--format=tar", ref}, paths...)...)
 	// git archive exports the subtree of its working directory, and the CLI is the whole repo.
 	archive.Dir = ".."
 	extract := exec.Command("tar", "-x", "-C", src)
 	pipe, err := archive.StdoutPipe()
 	if err != nil {
-		return "", err
+		return err
 	}
 	extract.Stdin = pipe
 	if err := archive.Start(); err != nil {
-		return "", fmt.Errorf("git archive %s: %w", ref, err)
+		return fmt.Errorf("git archive %s: %w", ref, err)
 	}
 	// Waiting for the extraction first lets tar drain the pipe before archive.Wait closes it.
 	if err := extract.Run(); err != nil {
-		return "", fmt.Errorf("extracting %s: %w", ref, err)
+		return fmt.Errorf("extracting %s: %w", ref, err)
 	}
 	if err := archive.Wait(); err != nil {
-		return "", fmt.Errorf("git archive %s: %w", ref, err)
+		return fmt.Errorf("git archive %s: %w", ref, err)
 	}
+	return nil
+}
 
-	cli := filepath.Join(src, "databricks"+exeSuffix)
+// buildCLIAtRef builds the CLI from the source tree of ref that exportTree put in src, and
+// returns the path of the binary.
+func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
+	cli := filepath.Join(src, "databricks"+internal.ExeSuffix)
 	// The exported tree has no .git, so VCS stamping would fail.
 	build := exec.Command("go", "build", "-buildvcs=false", "-o", cli, ".")
 	build.Dir = src
@@ -446,6 +508,41 @@ func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
 		return "", fmt.Errorf("building the CLI at %s: %w\n%s", ref, err, strings.TrimSpace(string(out)))
 	}
 	return cli, nil
+}
+
+// buildWheelAtRef builds the databricks-bundles wheel from the source tree of ref that
+// exportTree put in src, and returns the path of the wheel. src must hold python/ and
+// vendoredPyPackagesDir: the wheel is built with the build backend vendored at ref, which is
+// the one its pyproject.toml pins, as the wheel fixture does for this branch.
+func buildWheelAtRef(src, ref string) (string, error) {
+	// Not next to the sources, and not in the cache directory of the wheel fixture.
+	outDir := filepath.Join(src, "wheel")
+	build := exec.Command("uv", "build", "-q", "--wheel", "--no-index", "--out-dir", outDir)
+	build.Dir = filepath.Join(src, "python")
+	build.Env = append(os.Environ(), "UV_FIND_LINKS="+filepath.Join(src, filepath.FromSlash(vendoredPyPackagesDir)), "UV_OFFLINE=true")
+	if out, err := build.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("building the databricks-bundles wheel at %s: %w\n%s", ref, err, strings.TrimSpace(string(out)))
+	}
+
+	wheels, err := filepath.Glob(filepath.Join(outDir, "databricks_bundles-*.whl"))
+	if err != nil {
+		return "", err
+	}
+	if len(wheels) != 1 {
+		return "", fmt.Errorf("building the databricks-bundles wheel at %s: expected one wheel in %s, found %d", ref, outDir, len(wheels))
+	}
+	return wheels[0], nil
+}
+
+// fetchTagIfMissing fetches the release tag (refs/tags/v1.2.3) from origin unless the
+// repository has it: the workflow that posts the report fetches no tags, and a clone only
+// gets the tag of a new release with its next fetch.
+func fetchTagIfMissing(t *testing.T, tag string) {
+	if exec.Command("git", "rev-parse", "--verify", "--quiet", tag+"^{commit}").Run() == nil {
+		return
+	}
+	out, err := exec.Command("git", "fetch", "--no-tags", "origin", tag+":"+tag).CombinedOutput()
+	require.NoError(t, err, "git fetch origin %s: %s", tag, strings.TrimSpace(string(out)))
 }
 
 func gitOutput(t *testing.T, args ...string) string {

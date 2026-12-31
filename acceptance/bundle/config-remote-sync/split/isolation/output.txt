@@ -45,10 +45,10 @@ Resource: resources.jobs.job_b
 +            - task_key: shared_renamed
                timeout_seconds: 45
 
->>> grep -c max_concurrent_runs: 6 databricks.yml
+>>> grep -c "max_concurrent_runs: 6" databricks.yml
 1
 
->>> grep -c task_key: shared_renamed databricks.yml
+>>> grep -c "task_key: shared_renamed" databricks.yml
 2
 
 >>> [CLI] bundle destroy --auto-approve -t dev

@@ -18,7 +18,7 @@ trace update_file.py databricks.yml "catalog: main" "storage: dbfs:/my-storage"
 # Remove target reference since storage-based pipelines can't use it
 trace update_file.py databricks.yml "target: \${resources.schemas.bar.name}" "#target: \${resources.schemas.bar.name}"
 
-trace $CLI bundle plan 2>&1
+trace $CLI bundle plan -q 2>&1
 
 title "Redeploy the bundle (should recreate the pipeline)"
 trace musterr $CLI bundle deploy --force-lock

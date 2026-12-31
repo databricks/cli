@@ -1,0 +1,22 @@
+{
+  "libraries": [
+    {
+      "maven": {
+        "coordinates": "",
+        "repo": "r"
+      }
+    },
+    {
+      "pypi": {
+        "package": ""
+      }
+    },
+    {
+      "cran": {
+        "package": ""
+      }
+    }
+  ],
+  "name": "libraries",
+  "policy_id": "a-policy"
+}

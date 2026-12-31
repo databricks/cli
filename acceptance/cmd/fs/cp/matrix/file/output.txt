@@ -39,3 +39,18 @@ hello, world
 
 >>> [CLI] fs cat [DST]/overwrite/a/b/c/overwritten.txt
 hello, world
+=== -o json reports a copied file, then the same copy as skipped
+
+>>> [CLI] fs cp -o json [SRC]/foo.txt [DST]/json.txt
+{
+  "source_path": "[SRC]/foo.txt",
+  "target_path": "[DST]/json.txt",
+  "type": "FILE_COPIED"
+}
+
+>>> [CLI] fs cp -o json [SRC]/foo.txt [DST]/json.txt
+{
+  "source_path": "[SRC]/foo.txt",
+  "target_path": "[DST]/json.txt",
+  "type": "FILE_SKIPPED"
+}

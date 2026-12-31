@@ -1,0 +1,29 @@
+# The test server models no Genie migration project. The operation of proj-nowait is still
+# running when --no-wait gets it, and the one of proj-wait is done.
+[[Server]]
+Pattern = "POST /api/2.0/migrations/projects/proj-nowait/files:convert"
+Response.Body = '{"name": "projects/proj-nowait/operations/op-1", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/migrations/projects/proj-nowait/operations/op-1"
+Response.Body = '''
+{
+  "name": "projects/proj-nowait/operations/op-1",
+  "metadata": {"@type": "type.googleapis.com/databricks.geniemigrate.v1.ConvertProjectFilesMetadata"},
+  "done": false
+}
+'''
+
+[[Server]]
+Pattern = "POST /api/2.0/migrations/projects/proj-wait/files:convert"
+Response.Body = '{"name": "projects/proj-wait/operations/op-2", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/migrations/projects/proj-wait/operations/op-2"
+Response.Body = '''
+{
+  "name": "projects/proj-wait/operations/op-2",
+  "done": true,
+  "response": {"run": {"project": "projects/proj-wait", "state": "CONVERSION_RUN_STATE_COMPLETED"}}
+}
+'''

@@ -1,0 +1,31 @@
+bundle:
+  name: test-pipeline-test-cloud
+
+variables:
+  unique_name:
+    description: Unique name for test resources
+
+workspace:
+  root_path: ~/.bundle/${bundle.name}/${var.unique_name}
+
+presets:
+  pipelines_development: true
+
+resources:
+  schemas:
+    test_schema:
+      name: pipeline_test_${var.unique_name}
+      catalog_name: main
+  pipelines:
+    my_pipeline:
+      name: test-pipeline-test-${var.unique_name}
+      catalog: main
+      schema: ${resources.schemas.test_schema.name}
+      serverless: true
+      libraries:
+        - glob:
+            include: ./src/**
+      testing:
+        sources:
+          - glob:
+              include: ./tests/**

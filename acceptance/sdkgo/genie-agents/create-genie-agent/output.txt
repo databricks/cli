@@ -1,0 +1,83 @@
+
+>>> [CLI] genie-agents create-genie-agent --genie-agent-id "01f0a1b2c3d4e5f60718293a4b5c6d7e" --json "{
+  "display_name": "Sales",
+  "description": "Order history",
+  "definition": {"resources": {"tables": [{"identifier": "main.sales.orders"}]}},
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}"
+{
+  "create_time": "[TIMESTAMP]",
+  "definition": {
+    "resources": {
+      "tables": [
+        {
+          "identifier": "main.sales.orders"
+        }
+      ]
+    }
+  },
+  "description": "Order history",
+  "display_name": "Sales",
+  "effective_parent_path": "/Users/[USERNAME]",
+  "etag": "1",
+  "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+=== An agent with this ID already exists
+
+>>> musterr [CLI] genie-agents create-genie-agent --genie-agent-id "01f0a1b2c3d4e5f60718293a4b5c6d7e" \
+    --json "{
+  "display_name": "Sales",
+  "description": "Order history",
+  "definition": {"resources": {"tables": [{"identifier": "main.sales.orders"}]}},
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}"
+Error: Genie Agent 01f0a1b2c3d4e5f60718293a4b5c6d7e already exists
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie/agents
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/agents",
+  "q": {
+    "genie_agent_id": "01f0a1b2c3d4e5f60718293a4b5c6d7e"
+  },
+  "body": {
+    "definition": {
+      "resources": {
+        "tables": [
+          {
+            "identifier": "main.sales.orders"
+          }
+        ]
+      }
+    },
+    "description": "Order history",
+    "display_name": "Sales",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/agents",
+  "q": {
+    "genie_agent_id": "01f0a1b2c3d4e5f60718293a4b5c6d7e"
+  },
+  "body": {
+    "definition": {
+      "resources": {
+        "tables": [
+          {
+            "identifier": "main.sales.orders"
+          }
+        ]
+      }
+    },
+    "description": "Order history",
+    "display_name": "Sales",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}

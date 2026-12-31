@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the catalog is created
 
->>> [CLI] catalogs get test_catalog_[UNIQUE_NAME]
+>>> [CLI] catalogs get "test_catalog_[UNIQUE_NAME]" | jq "{name, comment, properties}" | normalize_uc_payload.py
 {
   "name": "test_catalog_[UNIQUE_NAME]",
   "comment": "Catalog created from DABs",
@@ -22,7 +22,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert schema is created in the custom catalog
 
->>> [CLI] schemas get test_catalog_[UNIQUE_NAME].schema1
+>>> [CLI] schemas get "test_catalog_[UNIQUE_NAME].schema1" | jq "{full_name, catalog_name, comment}"
 {
   "full_name": "test_catalog_[UNIQUE_NAME].schema1",
   "catalog_name": "test_catalog_[UNIQUE_NAME]",
@@ -43,7 +43,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === Assert catalog comment is updated
 
->>> [CLI] catalogs get test_catalog_[UNIQUE_NAME]
+>>> [CLI] catalogs get "test_catalog_[UNIQUE_NAME]" | jq "{name, comment}"
 {
   "name": "test_catalog_[UNIQUE_NAME]",
   "comment": "Updated catalog comment"
@@ -51,7 +51,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === Assert schema still exists after catalog update
 
->>> [CLI] schemas get test_catalog_[UNIQUE_NAME].schema1
+>>> [CLI] schemas get "test_catalog_[UNIQUE_NAME].schema1" | jq "{full_name}"
 {
   "full_name": "test_catalog_[UNIQUE_NAME].schema1"
 }
@@ -72,4 +72,8 @@ Destroy: 2 deleted
 
 === Assert schema is deleted
 
+>>> musterr [CLI] schemas get "test_catalog_[UNIQUE_NAME].schema1" 2>/dev/null
+
 === Assert the catalog is deleted
+
+>>> musterr [CLI] catalogs get "test_catalog_[UNIQUE_NAME]" 2>/dev/null

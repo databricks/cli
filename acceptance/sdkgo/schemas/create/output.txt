@@ -1,0 +1,198 @@
+
+=== create a schema, with flags, that inherits predictive optimization from the metastore
+
+>>> [CLI] schemas create myschema mycatalog --comment "from flags" --custom-max-retention-hours 240 --storage-root s3://bucket/root
+{
+  "browse_only": false,
+  "catalog_name": "mycatalog",
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "from flags",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "custom_max_retention_hours": 240,
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "enable_predictive_optimization": "INHERIT",
+  "full_name": "mycatalog.myschema",
+  "metastore_id": "[UUID][0]",
+  "name": "myschema",
+  "owner": "[USERNAME]",
+  "schema_id": "[UUID][1]",
+  "storage_root": "s3://bucket/root",
+  "updated_at": [UNIX_TIME_MILLIS][0],
+  "updated_by": "[USERNAME]"
+}
+
+=== a schema that inherits predictive optimization from its catalog
+
+>>> [CLI] schemas create inherits optimized
+{
+  "browse_only": false,
+  "catalog_name": "optimized",
+  "catalog_type": "MANAGED_CATALOG",
+  "created_at": [UNIX_TIME_MILLIS][1],
+  "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "optimized",
+    "inherited_from_type": "CATALOG",
+    "value": "DISABLE"
+  },
+  "enable_predictive_optimization": "INHERIT",
+  "full_name": "optimized.inherits",
+  "metastore_id": "[UUID][0]",
+  "name": "inherits",
+  "owner": "[USERNAME]",
+  "schema_id": "[UUID][2]",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+=== --json
+
+>>> [CLI] schemas create --json '{"name": "fromjson", "catalog_name": "mycatalog", "comment": "from json", "properties": {"k": "v"}}'
+{
+  "browse_only": false,
+  "catalog_name": "mycatalog",
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "from json",
+  "created_at": [UNIX_TIME_MILLIS][2],
+  "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "enable_predictive_optimization": "INHERIT",
+  "full_name": "mycatalog.fromjson",
+  "metastore_id": "[UUID][0]",
+  "name": "fromjson",
+  "owner": "[USERNAME]",
+  "properties": {
+    "k": "v"
+  },
+  "schema_id": "[UUID][3]",
+  "updated_at": [UNIX_TIME_MILLIS][2],
+  "updated_by": "[USERNAME]"
+}
+
+=== --json sets its keys over the flags
+
+>>> [CLI] schemas create --comment "from flags" --custom-max-retention-hours 240 --json '{"name": "both", "catalog_name": "mycatalog", "comment": "from json"}'
+{
+  "browse_only": false,
+  "catalog_name": "mycatalog",
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "from json",
+  "created_at": [UNIX_TIME_MILLIS][3],
+  "created_by": "[USERNAME]",
+  "custom_max_retention_hours": 240,
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "enable_predictive_optimization": "INHERIT",
+  "full_name": "mycatalog.both",
+  "metastore_id": "[UUID][0]",
+  "name": "both",
+  "owner": "[USERNAME]",
+  "schema_id": "[UUID][4]",
+  "updated_at": [UNIX_TIME_MILLIS][3],
+  "updated_by": "[USERNAME]"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] schemas create --json '{"name": "unknown", "catalog_name": "mycatalog", "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:51
+
+{
+  "browse_only": false,
+  "catalog_name": "mycatalog",
+  "catalog_type": "MANAGED_CATALOG",
+  "created_at": [UNIX_TIME_MILLIS][4],
+  "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "enable_predictive_optimization": "INHERIT",
+  "full_name": "mycatalog.unknown",
+  "metastore_id": "[UUID][0]",
+  "name": "unknown",
+  "owner": "[USERNAME]",
+  "schema_id": "[UUID][5]",
+  "updated_at": [UNIX_TIME_MILLIS][4],
+  "updated_by": "[USERNAME]"
+}
+
+=== a schema that already exists
+
+>>> musterr [CLI] schemas create myschema mycatalog
+Error: Schema 'myschema' already exists
+
+=== Recorded requests
+
+>>> print_requests.py //unity-catalog/schemas
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "mycatalog",
+    "comment": "from flags",
+    "custom_max_retention_hours": 240,
+    "name": "myschema",
+    "storage_root": "s3://bucket/root"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "optimized",
+    "name": "inherits"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "mycatalog",
+    "comment": "from json",
+    "name": "fromjson",
+    "properties": {
+      "k": "v"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "mycatalog",
+    "comment": "from json",
+    "custom_max_retention_hours": 240,
+    "name": "both"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "mycatalog",
+    "name": "unknown"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "mycatalog",
+    "name": "myschema"
+  }
+}

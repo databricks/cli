@@ -1,1 +1,0 @@
-* `databricks environments setup-local` no longer deletes the `constraint-dependencies` you wrote in a uv workspace member's `pyproject.toml`; it keeps them and warns that uv reads them only from the workspace root. ([#8420](https://github.com/databricks/cli/pull/8420))

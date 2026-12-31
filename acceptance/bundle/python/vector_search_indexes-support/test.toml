@@ -1,5 +1,8 @@
 Cloud = false # tests don't interact with APIs
 
+# validate does not deploy.
+EnvMatrix.DMS = [""]
+
 # vector_search_indexes are only supported in the current version of the wheel
 EnvMatrix.PYDAB_VERSION = ["current"]
 

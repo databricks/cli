@@ -94,6 +94,7 @@ func (s *fsSource) Catalog(ctx context.Context) (*Catalog, error) {
 			MinCLIVer:    meta.MinCLIVer,
 			Files:        meta.Files,
 			Commands:     meta.Commands,
+			ProjectFiles: meta.ProjectFiles,
 			Experimental: meta.IsExperimental(),
 		})
 	}

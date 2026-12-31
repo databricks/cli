@@ -1,0 +1,14 @@
+bundle:
+  name: 2024.10
+
+workspace:
+  state_path: ${workspace.root_path}/control
+
+resources:
+  jobs:
+    my_job:
+      name: my-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test

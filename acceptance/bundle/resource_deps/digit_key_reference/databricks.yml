@@ -1,0 +1,29 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    # Permissions are linked to their job through ${resources.jobs.00_clear.id},
+    # so the key must be one the reference grammar accepts.
+    00_clear:
+      name: leading digit
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    # Segments after the first may be all digits.
+    "123":
+      name: all digits
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    ref:
+      name: "id=${resources.jobs.00_clear.id}"
+    # Only segments after the first may start with a digit, so these stay literal.
+    literal:
+      name: literal
+      description: "x ${2fa.token} ${1h} y"
+
+scripts:
+  # Shell syntax that starts with a digit is not a bundle reference.
+  shell_default:
+    content: echo "${1-default}"

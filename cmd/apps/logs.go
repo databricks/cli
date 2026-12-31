@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/libs/cmdgroup"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/apps"
@@ -293,12 +294,15 @@ func newLogStreamDialer(cfg *config.Config) *websocket.Dialer {
 		return dialer
 	}
 
-	if transport, ok := cfg.HTTPTransport.(*http.Transport); ok && transport != nil {
+	// Look past the CLI's wrappers (httptransport.RetriedDelete and RetryReads) to the *http.Transport.
+	if transport, ok := httptransport.ConfiguredTransport(httptransport.Unwrap(cfg.HTTPTransport)).(*http.Transport); ok && transport != nil {
 		clone := transport.Clone()
 		dialer.Proxy = clone.Proxy
 		dialer.NetDialContext = clone.DialContext
 		if clone.TLSClientConfig != nil {
 			dialer.TLSClientConfig = clone.TLSClientConfig.Clone()
+			// Clone fills in the transport's HTTP/2 protocols; the websocket dial is HTTP/1.1 only.
+			dialer.TLSClientConfig.NextProtos = []string{"http/1.1"}
 		}
 		return dialer
 	}

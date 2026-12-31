@@ -1,0 +1,13 @@
+create_experiment
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments detect-issues "experiments/$EXP" --idempotency-token batch1 \
+    --filter-string "trace.status = 'ERROR'" --sql-warehouse-id abc123
+trace $CLI experiments detect-issues "experiments/$EXP" --idempotency-token batch1 \
+    --filter-string "trace.status = 'ERROR'" --sql-warehouse-id abc123
+
+trace $CLI experiments delete-experiment "$EXP"
+trace musterr $CLI experiments detect-issues "experiments/$EXP"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

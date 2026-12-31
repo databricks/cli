@@ -1,0 +1,19 @@
+# Each key prints one line as bubbletea decoded it. The first Ctrl+C is printed like any key, and the second ends the
+# program. The program draws nothing before its first key, so no text shows that it has turned off the terminal's echo.
+# The shell turns echo off first and then prints "ready", so a key typed after that is never echoed beside the decoded
+# lines; the program reads it once it starts. -icanon makes a typed key readable at once: in canonical mode the tty
+# holds a partial line until Enter, and the key can arrive before the program puts the terminal in raw mode.
+trace ptytest --svg -- sh -c 'stty -echo -icanon; echo ready; exec "$0" selftest tui keys' $CLI <<'TAPE'
+wait "ready"
+type "a"
+wait 'key="a"'
+key Up
+wait 'key="up"'
+key Enter
+wait 'key="enter"'
+snapshot keys
+key Ctrl-C
+wait 'key="ctrl+c"'
+key Ctrl-C
+expect-exit 0
+TAPE

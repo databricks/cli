@@ -1,6 +1,7 @@
 package workspaceurls
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"slices"
@@ -76,9 +77,12 @@ var dotSeparatedResources = map[string]bool{
 
 // ResourceTypes returns a sorted list of all supported resource type names.
 func ResourceTypes() []string {
-	names := make([]string, 0, len(resourceURLPatterns))
+	names := make([]string, 0, len(resourceURLPatterns)+len(postgresURLResources))
 	for k := range resourceURLPatterns {
 		names = append(names, k)
+	}
+	for resourceType := range postgresURLResources {
+		names = append(names, resourceType)
 	}
 	slices.Sort(names)
 	return names
@@ -161,7 +165,8 @@ func parseLegacyRunFragment(fragment string) (jobID, runID string, ok bool) {
 	return parts[1], parts[3], true
 }
 
-// ResourceURL constructs a workspace URL for a named resource type and ID.
+// ResourceURL formats a workspace URL without API calls. UID-backed Postgres
+// resource types require Resolver.ResourceURL instead.
 func ResourceURL(baseURL url.URL, resourceType, id string) string {
 	resourceType = resolveAlias(resourceType)
 	pattern, ok := resourceURLPatterns[resourceType]
@@ -174,20 +179,25 @@ func ResourceURL(baseURL url.URL, resourceType, id string) string {
 
 // BuildResourceURL constructs a full workspace URL from a host string, resource
 // type name, ID, and workspace ID. It parses the host, appends ?w=<workspace-id>
-// when needed, and formats the resource path. An empty workspaceID skips the
-// query parameter (use when the workspace ID is unknown or already encoded in
-// the hostname).
-func BuildResourceURL(host, resourceType, id, workspaceID string) (string, error) {
+// when needed, and resolves the resource path, including Postgres metadata reads
+// through this command-scoped resolver. An empty workspaceID skips the query
+// parameter (use when the workspace ID is unknown or already in the hostname).
+func (resolver *Resolver) BuildResourceURL(ctx context.Context, host, resourceType, id, workspaceID string) (string, error) {
 	baseURL, err := workspaceBaseURL(host, workspaceID)
 	if err != nil {
 		return "", err
 	}
 
-	result := ResourceURL(*baseURL, resourceType, id)
-	if result == "" {
-		return "", fmt.Errorf("unknown resource type %q, must be one of: %s", resourceType, strings.Join(ResourceTypes(), ", "))
-	}
-	return result, nil
+	return resolver.ResourceURL(ctx, *baseURL, resourceType, id)
+}
+
+// SupportsResourceType reports whether the formatter or resolver supports a
+// resource type, including aliases; required metadata may still be unavailable.
+func SupportsResourceType(resourceType string) bool {
+	resourceType = resolveAlias(resourceType)
+	_, static := resourceURLPatterns[resourceType]
+	_, resolved := postgresURLResources[resourceType]
+	return static || resolved
 }
 
 func resolveAlias(resourceType string) string {

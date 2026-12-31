@@ -13,6 +13,7 @@ const (
 	BundleConfigRemoteSyncErrorCategoryOutputFailed        BundleConfigRemoteSyncErrorCategory = "OUTPUT_FAILED"
 	BundleConfigRemoteSyncErrorCategoryResourceNotInConfig BundleConfigRemoteSyncErrorCategory = "RESOURCE_NOT_IN_CONFIG"
 	BundleConfigRemoteSyncErrorCategoryNoMatchingSelector  BundleConfigRemoteSyncErrorCategory = "NO_MATCHING_SELECTOR"
+	BundleConfigRemoteSyncErrorCategoryTargetNotInConfig   BundleConfigRemoteSyncErrorCategory = "TARGET_NOT_IN_CONFIG"
 )
 
 // BundleConfigRemoteSyncEvent is emitted on every execution of the
@@ -78,6 +79,15 @@ type BundleConfigRemoteSyncEvent struct {
 	RefsRetargeted   int64 `json:"refs_retargeted,omitempty"`
 	RefsFromSiblings int64 `json:"refs_from_siblings,omitempty"`
 
+	// Number of fields that held a pure ${var.X} and take the new value as a
+	// literal: a string, bool or integer that matches neither that variable nor
+	// exactly one other, or any float, map or list, which are never restored.
+	// Elements of a replaced list are matched to the config's elements by index,
+	// so an element inserted remotely can shift which references are counted.
+	// Counted without --save too. Not omitempty, so a zero is sent; a run that
+	// fails before restoration also sends 0, with error_category set.
+	RefsReplacedWithLiteral int64 `json:"refs_replaced_with_literal"`
+
 	// Identity of the resource state this run read, so a selector that matched
 	// nothing can be attributed: a stale local cache, a different target's or
 	// bundle's state, and no state at all are otherwise indistinguishable.
@@ -123,9 +133,11 @@ type BundleConfigRemoteSyncEvent struct {
 	// stays in-region and is stripped from centralized logfood. Unset on success.
 	ErrorMessage string `json:"error_message,omitempty"`
 
-	// Category of the failure when the command exits with an error, or
-	// NO_MATCHING_SELECTOR when no selector matched (reported as skipped in JSON
-	// output).
+	// Category of the failure when the command exits with an error, or the
+	// reason it skipped resources: NO_MATCHING_SELECTOR when no selector matched
+	// and TARGET_NOT_IN_CONFIG when the target was renamed or removed (both
+	// reported as skipped in JSON output), RESOURCE_NOT_IN_CONFIG when a selected
+	// resource was renamed or removed (reported as partial).
 	// Unset on success.
 	ErrorCategory BundleConfigRemoteSyncErrorCategory `json:"error_category,omitempty"`
 }

@@ -1,0 +1,14 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  root_path: /Workspace/Users/$TEST_SP_APPLICATION_ID/.bundle/test-bundle-$UNIQUE_NAME
+
+resources:
+  experiments:
+    my_experiment:
+      name: /Users/$TEST_SP_APPLICATION_ID/test-experiment-$UNIQUE_NAME
+      permissions:
+        # The service principal's user name is its application ID.
+        - user_name: ${workspace.current_user.userName}
+          level: CAN_MANAGE

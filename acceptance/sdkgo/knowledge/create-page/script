@@ -1,0 +1,21 @@
+REQUEST_ID=9a123920-8d0a-408c-9898-0c8677c11c27
+trace $CLI knowledge create-page --domain "$DOMAIN" --display-name Revenue \
+    --state PUBLISHED --description 'Total sales' --body '# Revenue' \
+    --request-id "$REQUEST_ID"
+
+title "Retry with the same request ID"
+trace $CLI knowledge create-page --domain "$DOMAIN" --display-name Sales \
+    --request-id "$REQUEST_ID"
+
+title "A published title must be unique in its domain"
+trace musterr $CLI knowledge create-page --domain "$DOMAIN" --display-name Revenue \
+    --state PUBLISHED
+
+title "Synonyms are trimmed, deduplicated and sorted"
+trace $CLI knowledge create-page --json '{
+    "domain": "domains/finance", "display_name": "Profit",
+    "synonyms": ["Net income", " Earnings ", "Earnings"]
+}'
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge

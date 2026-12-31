@@ -3,6 +3,7 @@
 package execv
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,7 +17,7 @@ import (
 // file descriptors, wait for it to complete, and exit with its exit code.
 //
 // ref: https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/execv-wexecv?view=msvc-170
-func execv(opts Options) error {
+func execv(ctx context.Context, opts Options) error {
 	if opts.cleanup != nil {
 		defer opts.cleanup()
 	}
@@ -42,6 +43,7 @@ func execv(opts Options) error {
 	cmd.Dir = opts.Dir
 	cmd.Env = opts.Env
 
+	runBeforeHandOff(ctx)
 	err = cmd.Start()
 	if err != nil {
 		return fmt.Errorf("%s failed: %w", strings.Join(opts.Args, " "), err)

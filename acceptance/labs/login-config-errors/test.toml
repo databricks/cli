@@ -1,0 +1,4 @@
+# Windows prints the login.json path with backslashes.
+[[Repls]]
+Old = '(\[TEST_TMP_DIR\])\\home\\.databricks\\labs\\foo\\config\\login.json'
+New = '${1}/home/.databricks/labs/foo/config/login.json'

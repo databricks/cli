@@ -1,0 +1,23 @@
+
+>>> [CLI] lakewatch get-datasource-config catalogs/main/datasourceConfig
+{
+  "default_compute_mode": "DS_COMPUTE_PERFORMANCE_OPTIMIZED",
+  "etag": "[UNIX_TIME_MILLIS]",
+  "name": "catalogs/main/datasourceConfig",
+  "version": 1
+}
+
+>>> musterr [CLI] lakewatch get-datasource-config catalogs/missing/datasourceConfig
+Error: Catalog 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/catalogs/main/datasourceConfig"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/catalogs/missing/datasourceConfig"
+}

@@ -8,11 +8,16 @@ tests inflates individual runs but slow inits are slow on every run. Taking the 
 package rather than of the per-run totals matters on CI: every run has some package hit by
 noise, so the minimum total stays well above the sum of the minimums. While the total is over
 the threshold, more runs are added (up to --max-runs) to ride out bursts of load.
+
+A -cover build (CI on main) writes its coverage metadata to GOCOVERDIR from the init of package
+main, which has no init work otherwise: about 1 ms locally and 3 ms on CI runners, growing with
+the code. Release builds are not instrumented, so main is left out of the total for coverage builds.
 """
 
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -30,8 +35,24 @@ def measure(command):
     return clocks
 
 
-def min_clocks(runs):
-    return {pkg: min(r[pkg] for r in runs) for pkg in runs[0]}
+def is_coverage_build(command):
+    # Resolve the binary as subprocess.run does; go version -m doesn't search PATH.
+    path = shutil.which(command)
+    if path is None:
+        sys.exit(f"command not found: {command}")
+    try:
+        cp = subprocess.run(["go", "version", "-m", path], capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        # A wrapper script or a missing go toolchain: measure as a normal build, but say why
+        # main is counted in case the check then fails.
+        detail = getattr(e, "stderr", None) or e
+        print(f"Cannot tell whether {path} is a coverage build, counting package main: {detail}", file=sys.stderr)
+        return False
+    return any(line.split() == ["build", "-cover=true"] for line in cp.stdout.splitlines())
+
+
+def min_clocks(runs, ignored):
+    return {pkg: min(r[pkg] for r in runs) for pkg in runs[0] if pkg not in ignored}
 
 
 def main():
@@ -42,12 +63,16 @@ def main():
     parser.add_argument("command", nargs="+")
     args = parser.parse_args()
 
+    # The limit is only enforced on Linux (see below), so only look for a coverage build there.
+    ignored = {"main"} if sys.platform == "linux" and is_coverage_build(args.command[0]) else set()
     runs = [measure(args.command) for _ in range(args.runs)]
-    while len(runs) < args.max_runs and sum(min_clocks(runs).values()) > args.max_ms:
+    while len(runs) < args.max_runs and sum(min_clocks(runs, ignored).values()) > args.max_ms:
         runs.append(measure(args.command))
 
-    clocks = min_clocks(runs)
+    clocks = min_clocks(runs, ignored)
     total = sum(clocks.values())
+    if ignored:
+        print("Coverage build: package main (coverage registration) is not counted", file=sys.stderr)
     print(f"Minimum init() clock time in ms over {len(runs)} runs:", file=sys.stderr)
     print(f"{total:5.2f} total", file=sys.stderr)
     for pkg, ms in sorted(clocks.items(), key=lambda kv: (-kv[1], kv[0])):

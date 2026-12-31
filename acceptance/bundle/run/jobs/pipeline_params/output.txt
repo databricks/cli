@@ -1,0 +1,43 @@
+
+>>> [CLI] bundle deploy
+Bundle "run-pipeline-params" path: /Workspace/Users/[USERNAME]/.bundle/run-pipeline-params/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/run-pipeline-params/default/files...
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== full_refresh is sent to the job
+
+>>> [CLI] bundle run my_job --no-wait --pipeline-params full_refresh=true
+Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+
+>>> print_requests.py //jobs/run-now
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/run-now",
+  "body": {
+    "idempotency_token": "[UUID]",
+    "job_id": [MY_JOB_ID],
+    "pipeline_params": {
+      "full_refresh": true
+    }
+  }
+}
+
+=== a value that is not a bool is rejected
+
+>>> musterr [CLI] bundle run my_job --no-wait --pipeline-params full_refresh=yes
+Error: job run argument --pipeline-params only supports `full_refresh=<bool>`
+
+=== keys other than full_refresh alone are rejected
+
+>>> musterr [CLI] bundle run my_job --no-wait --pipeline-params refresh_selection=t1,full_refresh_selection=t2
+Error: job run argument --pipeline-params only supports `full_refresh=<bool>`, got: full_refresh_selection, refresh_selection
+
+=== a key other than full_refresh next to it is rejected, and no run starts
+
+>>> musterr [CLI] bundle run my_job --no-wait --pipeline-params full_refresh=false,refresh_selection=t1
+Error: job run argument --pipeline-params only supports `full_refresh=<bool>`, got: refresh_selection
+
+>>> print_requests.py //jobs/run-now

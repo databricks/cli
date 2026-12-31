@@ -1,0 +1,7 @@
+# The registry's handling of an empty description is what this pins, so run on cloud too.
+Cloud = true
+
+Ignore = [
+    ".databricks",
+    "databricks.yml",
+]

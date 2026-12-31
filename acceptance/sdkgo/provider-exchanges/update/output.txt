@@ -1,0 +1,45 @@
+
+>>> [CLI] provider-exchanges update [UUID] --json '{"exchange": {"name": "partners-renamed", "comment": "Listings for our partners and resellers"}}'
+{
+  "exchange": {
+    "comment": "Listings for our partners and resellers",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "id": "[UUID]",
+    "name": "partners-renamed",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-exchange/exchanges/[UUID]",
+  "body": {
+    "exchange": {
+      "comment": "Listings for our partners and resellers",
+      "name": "partners-renamed"
+    }
+  }
+}
+
+=== An update whose --json leaves out the required exchange
+
+>>> [CLI] provider-exchanges update [UUID] --json '{}'
+{
+  "exchange": {
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "id": "[UUID]",
+    "name": "",
+    "updated_at": [UNIX_TIME_MILLIS][2],
+    "updated_by": "[USERNAME]"
+  }
+}
+
+=== Its request
+
+>>> print_requests.py --get //marketplace-exchange &> out.requests.[SDK].txt

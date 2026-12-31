@@ -1,0 +1,25 @@
+bundle:
+  name: schema-id-ref-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+# A reference to an output field of a resource being recreated is unknown at plan time (a
+# recreate does not preserve the id), so the dependent diffs its saved value against the
+# "${...}" placeholder and plans a change. The deploy keeps that action even when the
+# reference resolves to the same value: the recreated resource is a new object.
+#
+# The same on UC schemas through the output-only .id (full_name). Name references
+# (catalog_name, schema_name) are config inputs and resolve at plan time, so they don't hit
+# this. storage_root is immutable, so changing it recreates referent with the same full_name;
+# consumer's comment references ${referent.id} and is updated.
+resources:
+  schemas:
+    referent:
+      catalog_name: main
+      name: referent
+      storage_root: s3://my-bucket/v1
+    consumer:
+      catalog_name: main
+      name: consumer
+      comment: refers to ${resources.schemas.referent.id}

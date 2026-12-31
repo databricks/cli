@@ -21,12 +21,12 @@ print_state.py | gron.py | grep serialized_space > out.state.txt
 # No-op re-plan: the stored hash compares equal to the config, so it does not produce a
 # phantom serialized_space update.
 title "Re-plan should be a no-op"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 # Change the serialized_space content - this triggers an update (not a recreate).
 update_file.py space.geniespace.json "Analyze sales orders by date" "Summarize sales revenue by month"
 title "Plan after changing serialized_space should show update"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 
 # The edit changes the content, so state holds the new hash.

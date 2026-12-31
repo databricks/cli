@@ -1,0 +1,50 @@
+
+=== the jobs that use the policy, a page at a time
+
+>>> [CLI] policy-compliance-for-jobs list-compliance [UUID] --page-size 1
+[
+  {
+    "is_compliant": false,
+    "job_id": [JOB_A_ID],
+    "violations": {
+      "job_clusters[main].new_cluster.spark_version": "Validation failed for spark_version must be 16.4.x-scala2.12 (is \"15.4.x-scala2.12\")"
+    }
+  },
+  {
+    "is_compliant": true,
+    "job_id": [JOB_B_ID]
+  }
+]
+
+=== a policy that doesn't exist
+
+>>> musterr [CLI] policy-compliance-for-jobs list-compliance missing-policy
+Error: Can't find a cluster policy with id: missing-policy.
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/jobs
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/jobs/list-compliance",
+  "q": {
+    "page_size": "1",
+    "policy_id": "[UUID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/jobs/list-compliance",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "policy_id": "[UUID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/jobs/list-compliance",
+  "q": {
+    "policy_id": "missing-policy"
+  }
+}

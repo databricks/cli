@@ -1,0 +1,13 @@
+create_mcp_service
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-gateway create-mcp-service-user-mapped-credential \
+    mcp-services/main.default.support \
+    --json '{"options": {
+        "authorization_code": "example",
+        "oauth_redirect_uri": "https://client.test/callback",
+        "pkce_verifier": "verifier"
+    }}'
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/mcp-services

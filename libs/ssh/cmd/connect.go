@@ -1,12 +1,15 @@
 package ssh
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/ssh/internal/client"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -26,6 +29,9 @@ func resolveServerTimeout(flags *pflag.FlagSet, serverTimeout, shutdownDelay tim
 	}
 	return max(serverTimeout, shutdownDelay)
 }
+
+// A var so tests can shorten it.
+var proxyStartupRetryBudget = client.ProxyStartupRetryBudget
 
 func newConnectCommand() *cobra.Command {
 	cmd := &cobra.Command{
@@ -49,6 +55,7 @@ Open a specific folder in the IDE and the shell:
 	var clusterID string
 	var connectionName string
 	var accelerator string
+	var acceleratorPoolID string
 	var proxyMode bool
 	var ide string
 	var folder string
@@ -61,12 +68,15 @@ Open a specific folder in the IDE and the shell:
 	var autoStartCluster bool
 	var knownHostsDir string
 	var liteswap string
+	var node int
 	var skipSettingsCheck bool
 	var environmentVersion int
 	var baseEnvironment string
 	var autoApprove bool
 	var usagePolicyID string
 	var keepDetachedProcesses bool
+	// Zero outside proxy mode, where startup steps are not retried.
+	var startupDeadline time.Time
 
 	cmd.Flags().StringVar(&clusterID, "cluster", "", "Databricks dedicated cluster ID")
 	cmd.Flags().DurationVar(&shutdownDelay, "shutdown-delay", defaultShutdownDelay, "Delay before shutting down the server after the last client disconnects")
@@ -77,6 +87,9 @@ Open a specific folder in the IDE and the shell:
 
 	cmd.Flags().StringVar(&connectionName, "name", "", "Connection name to reuse across sessions (serverless only)")
 	cmd.Flags().StringVar(&accelerator, "accelerator", "", "Serverless GPU accelerator type, for example GPU_1xA10 or GPU_8xH100; the workspace decides which types and environment versions are available (list them with 'databricks air run -h config.compute.accelerator_type')")
+	// Private preview: not listed in help.
+	cmd.Flags().StringVar(&acceleratorPoolID, "accelerator-pool-id", "", "GPU pool for serverless GPU compute, or ON_DEMAND")
+	cmd.Flags().MarkHidden("accelerator-pool-id")
 	cmd.Flags().StringVar(&ide, "ide", "", "Open remote IDE window (vscode or cursor)")
 	cmd.Flags().StringVar(&folder, "folder", "", "Absolute path of the remote folder to open in the IDE and start the interactive shell in (default: your workspace home folder, /Workspace/Users/<user>/)")
 	cmd.Flags().StringVar(&usagePolicyID, "usage-policy-id", "", "Usage policy ID for the serverless SSH server job (serverless only)")
@@ -96,6 +109,10 @@ Open a specific folder in the IDE and the shell:
 
 	cmd.Flags().StringVar(&liteswap, "liteswap", "", "Liteswap header value for traffic routing (dev/test only)")
 	cmd.Flags().MarkHidden("liteswap")
+
+	// Set by `air ssh --node` in the ProxyCommand of a multi-node AI Runtime session.
+	cmd.Flags().IntVar(&node, "node", 0, "Node of a multi-node AI Runtime session to connect to")
+	cmd.Flags().MarkHidden("node")
 
 	cmd.Flags().BoolVar(&skipSettingsCheck, "skip-settings-check", false, "Skip checking and updating IDE settings")
 	cmd.Flags().MarkHidden("skip-settings-check")
@@ -119,14 +136,45 @@ Open a specific folder in the IDE and the shell:
 		// We want to avoid the situation where the connect command works because it pulls the auth config from a bundle,
 		// but fails if it's executed outside of it (which will happen when using remote development IDE features).
 		cmd.SetContext(root.SkipLoadBundle(cmd.Context()))
-		return root.MustWorkspaceClient(cmd, args)
+		if !proxyMode {
+			return root.MustWorkspaceClient(cmd, args)
+		}
+		// The IDE starts a new ProxyCommand when it reconnects, possibly while the network is still
+		// down. Wait for it, starting with the token refresh in MustWorkspaceClient, instead of
+		// exiting on the first request that cannot leave the machine.
+		startupDeadline = time.Now().Add(proxyStartupRetryBudget)
+		base := cmd.Context()
+		return client.RetryWhileOffline(base, startupDeadline, func(ctx context.Context) error {
+			// The attempt's requests, those of U2M auth included, end when ctx does, which for a
+			// retry is at the deadline. They are bound through the transport because U2M auth
+			// sends them on a context of its own. A token refresh that has been sent is not
+			// ended: the server may already have rotated the refresh token, and the refresh must
+			// get to store the new one.
+			var transport *client.StartupTransport
+			// MustWorkspaceClient runs on base and not on ctx: the token cache would stop waiting
+			// for a refresh when ctx ends, while the refresh may still store the token the server
+			// rotated. On base, it returns once the refresh has ended. Every attempt starts from
+			// base because MustWorkspaceClient initializes the diagnostics state of the command's
+			// context and must not see one it initialized on an earlier attempt.
+			cmd.SetContext(root.WithHTTPTransport(base, func(cfg *config.Config) http.RoundTripper {
+				transport = client.NewStartupTransport(ctx, client.NewProxyModeTransport(cfg))
+				return transport
+			}))
+			if err := root.MustWorkspaceClient(cmd, args); err != nil {
+				// The token cache also stops waiting for a refresh after a timeout of its own.
+				transport.Abort()
+				return err
+			}
+			transport.Release()
+			return nil
+		})
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		wsClient := cmdctx.WorkspaceClient(ctx)
 		if connectionName == "" && clusterID == "" && !proxyMode {
-			connectionName = client.GenerateDefaultConnectionName(wsClient.Config.Host, accelerator, baseEnvironment, environmentVersion)
+			connectionName = client.GenerateDefaultConnectionName(wsClient.Config.Host, accelerator, baseEnvironment, environmentVersion, acceleratorPoolID)
 		}
 		// Serverless GPU compute can take much longer to provision than CPU compute,
 		// so allow extra time for the SSH server job to start.
@@ -139,6 +187,7 @@ Open a specific folder in the IDE and the shell:
 			ClusterID:             clusterID,
 			ConnectionName:        connectionName,
 			Accelerator:           accelerator,
+			AcceleratorPoolID:     acceleratorPoolID,
 			ProxyMode:             proxyMode,
 			IDE:                   ide,
 			Folder:                folder,
@@ -156,6 +205,7 @@ Open a specific folder in the IDE and the shell:
 			ServerPublicKeyName:   serverPublicKeyName,
 			KnownHostsDir:         knownHostsDir,
 			Liteswap:              liteswap,
+			Node:                  node,
 			SkipSettingsCheck:     skipSettingsCheck,
 			EnvironmentVersion:    environmentVersion,
 			BaseEnvironment:       baseEnvironment,
@@ -163,6 +213,10 @@ Open a specific folder in the IDE and the shell:
 			AutoApprove:           autoApprove,
 			UsagePolicyID:         usagePolicyID,
 			KeepDetachedProcesses: keepDetachedProcesses,
+			StartupDeadline:       startupDeadline,
+			MaxClientsSet:         cmd.Flags().Changed("max-clients"),
+			ShutdownDelaySet:      cmd.Flags().Changed("shutdown-delay"),
+			ServerTimeoutSet:      cmd.Flags().Changed("server-timeout"),
 		}
 		if err := opts.Validate(); err != nil {
 			return err

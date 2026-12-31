@@ -1,0 +1,34 @@
+
+>>> [CLI] experiments restore-experiment "[ID]"
+
+>>> [CLI] experiments get-experiment "[ID]" |
+    gron.py | grep -F 'json.experiment.lifecycle_stage ='
+json.experiment.lifecycle_stage = "active";
+
+>>> [CLI] experiments get-run "[HEX_ID]" | run_stage
+json.run.info.lifecycle_stage = "active";
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/restore",
+  "body": {
+    "experiment_id": "[ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/get",
+  "q": {
+    "experiment_id": "[ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}

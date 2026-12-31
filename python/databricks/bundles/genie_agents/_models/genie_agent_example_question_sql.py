@@ -22,44 +22,32 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentExampleQuestionSql:
     """
-    :meta private: [EXPERIMENTAL]
-
     An example question paired with the SQL that answers it.
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the example: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the example: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     question: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The question.
+    The question.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The SQL that answers the question.
+    The SQL that answers the question.
     """
 
     parameters: VariableOrList[GenieAgentSqlParameter] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Parameters used in the SQL, in the order given.
+    Parameters used in the SQL, in the order given.
     """
 
     usage_guidance: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use this example.
+    Guidance on when to use this example.
     """
 
     @classmethod
@@ -75,37 +63,27 @@ class GenieAgentExampleQuestionSqlDict(TypedDict, total=False):
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the example: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the example: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     question: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The question.
+    The question.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The SQL that answers the question.
+    The SQL that answers the question.
     """
 
     parameters: VariableOrList[GenieAgentSqlParameterParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Parameters used in the SQL, in the order given.
+    Parameters used in the SQL, in the order given.
     """
 
     usage_guidance: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use this example.
+    Guidance on when to use this example.
     """
 
 

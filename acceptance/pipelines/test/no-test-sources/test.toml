@@ -5,6 +5,13 @@ Response.StatusCode = 400
 Response.Body = '''
 {
     "error_code": "INVALID_PARAMETER_VALUE",
-    "message": "[PIPELINE_TEST_NO_TEST_SOURCES] The pipeline has no test sources. Set `testing.sources` to the test files or folders to run."
+    "message": "The pipeline has no test sources. Set `testing.sources` to the test files or folders to run.",
+    "details": [
+        {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "PIPELINE_TEST_NO_TEST_SOURCES",
+            "domain": "data-pipelines"
+        }
+    ]
 }
 '''

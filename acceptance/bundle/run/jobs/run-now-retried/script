@@ -1,0 +1,17 @@
+trace $CLI bundle deploy
+replace_ids.py
+rm -f "$OUT_REQUESTS"
+
+# Keep the run the handler started, replace only the response with RUN_NOW_STATUS. The SDK
+# retries a 503 itself; bundle run repeats run-now after a 500. Either way run-now is sent again,
+# with the same token, while the first run already exists.
+fault.py --after-handler "POST /api/2.2/jobs/run-now" $RUN_NOW_STATUS 0 1
+
+title "bundle run succeeds, though its run-now was answered with a 5xx"
+trace $CLI bundle run foo
+
+title "run-now was sent twice, both times with the same token"
+trace print_requests.py //jobs/run-now
+
+title "the second request was answered with the run the first one started"
+trace $CLI jobs list-runs -o json | jq length

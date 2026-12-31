@@ -18,16 +18,12 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentBenchmarks:
     """
-    :meta private: [EXPERIMENTAL]
-
     Benchmarks for evaluating a Genie Agent.
     """
 
     questions: VariableOrList[GenieAgentBenchmarkQuestion] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The benchmark questions, sorted by `id` in descending order.
+    The benchmark questions, sorted by `id` in descending order.
     """
 
     @classmethod
@@ -43,9 +39,7 @@ class GenieAgentBenchmarksDict(TypedDict, total=False):
 
     questions: VariableOrList[GenieAgentBenchmarkQuestionParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The benchmark questions, sorted by `id` in descending order.
+    The benchmark questions, sorted by `id` in descending order.
     """
 
 

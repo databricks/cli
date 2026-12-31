@@ -11,33 +11,31 @@ import (
 )
 
 const (
-	// previewEnv turns the skills feature on. Off, the skills command group is
-	// not registered and nothing else in the feature runs.
-	previewEnv = "DATABRICKS_SKILLS_PREVIEW"
-
 	// hintsEnv forces skill hints on or off. It only has an effect while
-	// previewEnv is set. Unset, the compatibility manifest decides.
+	// skills are enabled. Unset, the compatibility manifest decides.
 	hintsEnv = "DATABRICKS_SKILLS_HINTS"
 
-	// contextualHintEnv makes the first-use hint name the exact skill to read
-	// for an unambiguously mapped command, instead of the generic skills list
-	// line. It only has an effect while skill hints are on. It is a separate
-	// switch so evals can run the generic and contextual hints as two arms.
+	// contextualHintEnv turns contextual agent help off when set to false.
+	// It only has an effect while skill hints are on.
 	contextualHintEnv = "DATABRICKS_SKILLS_HINTS_CONTEXTUAL"
 
 	// AgentFeaturesDisabledEnv turns the agent features off: the skills feature
-	// and the aitools hints and auto-install. It wins over previewEnv and hintsEnv.
+	// and the aitools hints and auto-install. It wins over hintsEnv.
 	AgentFeaturesDisabledEnv = "DATABRICKS_CLI_DISABLE_AGENT_FEATURES"
 )
 
 // hintsMemoKey is the context key of the *hintsMemo that WithHintsMemo sets.
 type hintsMemoKey struct{}
 
-// hintsMemo holds the hints value resolved for one command run.
+// hintsMemo holds the hints value resolved for one command run, and the local
+// catalog that the hints of the run read (see hintCatalog).
 type hintsMemo struct {
 	mu       sync.Mutex
 	resolved bool
 	on       bool
+
+	catalogRead bool
+	catalog     *Catalog
 }
 
 // AgentFeaturesDisabled reports whether DATABRICKS_CLI_DISABLE_AGENT_FEATURES is
@@ -47,19 +45,15 @@ func AgentFeaturesDisabled(ctx context.Context) bool {
 	return envTrue(ctx, AgentFeaturesDisabledEnv)
 }
 
-// Enabled reports whether the skills feature is on. It is the gate for the
-// whole feature: unless DATABRICKS_SKILLS_PREVIEW is set to a true value, the
-// skills command group is not registered.
+// Enabled reports whether skills are on. Only the global agent switch can turn them off.
 func Enabled(ctx context.Context) bool {
-	return !AgentFeaturesDisabled(ctx) && envTrue(ctx, previewEnv)
+	return !AgentFeaturesDisabled(ctx)
 }
 
 // WithHintsMemo returns ctx with the hints value resolved once for the run.
 // Every HintsEnabled call on the returned context, and on contexts derived from
-// it, gives the answer of the first call. A cache refresh later in the run,
-// such as the auto-install before the deferred hint prints, cannot then change
-// that hint's text, its throttle or the skills command exemption. The memo is
-// safe for concurrent use.
+// it, gives the answer of the first call. A cache refresh later in the run
+// cannot change the help hint. The memo is safe for concurrent use.
 func WithHintsMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, hintsMemoKey{}, &hintsMemo{})
 }
@@ -70,9 +64,6 @@ func WithHintsMemo(ctx context.Context) context.Context {
 // see internal/build/README.md. On a context from WithHintsMemo it answers once
 // per run; otherwise it reads the manifest cache on every call.
 func HintsEnabled(ctx context.Context) bool {
-	if AgentFeaturesDisabled(ctx) {
-		return false
-	}
 	if !Enabled(ctx) {
 		return false
 	}
@@ -89,11 +80,15 @@ func HintsEnabled(ctx context.Context) bool {
 	return memo.on
 }
 
-// ContextualHintEnabled reports whether the first-use hint may name a concrete
-// skill to read. It needs skill hints on and DATABRICKS_SKILLS_HINTS_CONTEXTUAL
-// set to a true value; unset, the hint stays the generic skills list line.
+// ContextualHintEnabled reports whether contextual agent help is enabled. It
+// requires skill hints and defaults to on; DATABRICKS_SKILLS_HINTS_CONTEXTUAL
+// set to a false value turns it off.
 func ContextualHintEnabled(ctx context.Context) bool {
-	return HintsEnabled(ctx) && envTrue(ctx, contextualHintEnv)
+	if !HintsEnabled(ctx) {
+		return false
+	}
+	on, set := env.GetBool(ctx, contextualHintEnv)
+	return on || !set
 }
 
 // resolveHints reads the hints value with the feature on: the environment

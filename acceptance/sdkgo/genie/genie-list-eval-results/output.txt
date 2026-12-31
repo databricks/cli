@@ -1,0 +1,58 @@
+
+=== The run keeps the benchmark questions after the space changes
+
+>>> [CLI] genie genie-list-eval-results "[SPACE_ID]" "[EVAL_RUN_ID]" --page-size 1
+{
+  "eval_results": [
+    {
+      "benchmark_answer": "SELECT 7",
+      "benchmark_question_id": "[GENIE_ID][0]",
+      "created_by_user": [USERID],
+      "question": "How many orders?",
+      "result_id": "[GENIE_ID][1]",
+      "space_id": "[SPACE_ID]",
+      "status": "DONE"
+    }
+  ],
+  "next_page_token": "1"
+}
+
+>>> [CLI] genie genie-list-eval-results "[SPACE_ID]" "[EVAL_RUN_ID]" --page-token 1
+{
+  "eval_results": [
+    {
+      "benchmark_answer": "SELECT 1",
+      "benchmark_question_id": "[GENIE_ID][2]",
+      "created_by_user": [USERID],
+      "question": "How many returns?",
+      "result_id": "[GENIE_ID][3]",
+      "space_id": "[SPACE_ID]",
+      "status": "DONE"
+    }
+  ]
+}
+
+>>> musterr [CLI] genie genie-list-eval-results "[SPACE_ID]" missing
+Error: Genie evaluation run not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/eval-runs/[EVAL_RUN_ID]/results",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/eval-runs/[EVAL_RUN_ID]/results",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/eval-runs/missing/results"
+}

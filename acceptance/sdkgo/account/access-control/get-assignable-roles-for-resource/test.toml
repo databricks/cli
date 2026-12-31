@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.0/preview/accounts/abc-123/access-control/assignable-roles"
+Response.Body = '''
+{
+  "roles": [
+    {"name": "roles/servicePrincipal.manager"},
+    {"name": "roles/servicePrincipal.user"}
+  ]
+}
+'''

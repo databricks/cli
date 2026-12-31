@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename the instance: name is immutable, so the plan recreates it
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 recreate database_instances.my_database
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged

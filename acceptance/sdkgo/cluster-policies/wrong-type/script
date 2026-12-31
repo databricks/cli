@@ -1,0 +1,6 @@
+# KD-10: a number or an object in a string field of a response.
+title "a number in policy_id"
+trace_fails_on_modular $CLI cluster-policies get a-policy -o json &> out.number.$DATABRICKS_CLI_GO_SDK.txt
+
+title "an object in name"
+trace_fails_on_modular $CLI cluster-policies list -o json &> out.object.$DATABRICKS_CLI_GO_SDK.txt

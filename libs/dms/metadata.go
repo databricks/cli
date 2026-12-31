@@ -2,6 +2,7 @@ package dms
 
 import (
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 
@@ -34,13 +35,35 @@ type Metadata struct {
 // among them: the service derives the deployment's from the version that carried it.
 var deploymentFields = []string{"display_name", "target_name", "deployment_mode", "workspace_info"}
 
+// CleanPath normalizes a workspace path the way the CLI's own file operations do, and leaves an
+// empty path empty.
+func CleanPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	return path.Clean(p)
+}
+
+// cleanWorkspaceInfo returns a copy of ws with its absolute paths normalized, so the service
+// records the folders the CLI actually writes to. bundle_root_path is relative and left as is.
+func cleanWorkspaceInfo(ws *bundledeployments.WorkspaceInfo) *bundledeployments.WorkspaceInfo {
+	if ws == nil {
+		return nil
+	}
+	out := *ws
+	out.RootPath = CleanPath(ws.RootPath)
+	out.FilePath = CleanPath(ws.FilePath)
+	out.GitFolderPath = CleanPath(ws.GitFolderPath)
+	return &out
+}
+
 // Deployment renders the metadata the deployment owns.
 func (m Metadata) Deployment() bundledeployments.Deployment {
 	return bundledeployments.Deployment{
 		DisplayName:    m.DisplayName,
 		TargetName:     m.TargetName,
 		DeploymentMode: m.Mode,
-		WorkspaceInfo:  m.Workspace,
+		WorkspaceInfo:  cleanWorkspaceInfo(m.Workspace),
 	}
 }
 

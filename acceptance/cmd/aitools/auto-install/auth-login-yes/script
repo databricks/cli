@@ -1,9 +1,11 @@
 # What `auth login` shows after a "yes" to the question whether to install
 # Databricks AI tools: a progress line while the install runs, cleared when it
 # ends, then one line per agent on what it got. The question needs a terminal
-# on stdin, stdout and stderr, which pty_run.py gives the CLI; term_screen.py
-# prints what that terminal shows at the end. Claude Code gets the plugin
-# through the stand-in of its CLI in fakebin, Cursor gets skill files.
+# on stdin, stdout and stderr, which ptytest gives the CLI. Claude Code gets the
+# plugin through the stand-in of its CLI in fakebin, Cursor gets skill files.
+# The tape waits for the question, then settles before it answers: a reply read
+# within 300 ms of the question is treated as typed ahead and asked again
+# (typedAheadWindow in cmd/aitools/autoinstall_ask.go).
 use_home home
 "$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude"
 export PATH="$TESTDIR/fakebin:$PATH"
@@ -14,8 +16,20 @@ gate true
 export BROWSER="browser.py"
 
 title "yes: what each agent got, and how to remove it"
-trace pty_run.py --answer "profile name=" --answer "Install? [y/n]=y" --answer-delay 1 --timeout 60 -- $CLI auth login --host $DATABRICKS_HOST
-term_screen.py pty.log
+# --raw keeps the bytes the terminal received, since the progress line is cleared before the snapshot.
+trace ptytest --raw pty.log -- $CLI auth login --host $DATABRICKS_HOST <<'TAPE'
+wait "profile name"
+key Enter
+wait "Install? [y/n]"
+# The settle is 1 s, not the default 300 ms. The default is the typed-ahead window itself, and its quiet period starts
+# once the question is drawn, so it can end inside the window. One second clears the window with margin.
+settle 1s
+type "y"
+key Enter
+wait "Remove anytime: databricks aitools uninstall"
+snapshot installed
+expect-exit 0
+TAPE
 # The progress line showed before it was cleared.
 contains.py "Installing Databricks AI tools for Claude Code and Cursor..." < pty.log > /dev/null
 trace cat claude-calls.log
@@ -29,6 +43,16 @@ gate true
 export FAKE_CLAUDE_FAIL=1
 
 title "yes, and the plugin install fails: Cursor still gets its skills, and the next step finishes the install"
-trace pty_run.py --answer "profile name=" --answer "Install? [y/n]=y" --answer-delay 1 --timeout 60 -- $CLI auth login --host $DATABRICKS_HOST
-term_screen.py pty.log
-rm pty.log claude-calls.log
+trace ptytest -- $CLI auth login --host $DATABRICKS_HOST <<'TAPE'
+wait "profile name"
+key Enter
+wait "Install? [y/n]"
+# The same 1 s settle as above, for the typed-ahead window.
+settle 1s
+type "y"
+key Enter
+wait "To finish the install, run: databricks aitools install"
+snapshot installed
+expect-exit 0
+TAPE
+rm claude-calls.log

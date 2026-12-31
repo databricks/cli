@@ -1,0 +1,33 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+variables:
+  greeting:
+    default: hello
+
+resources:
+  apps:
+    my_app:
+      name: $UNIQUE_NAME
+      source_code_path: ./app
+      resources:
+        - name: my-secret
+          secret:
+            scope: my-scope
+            key: my-key
+            permission: READ
+      # The Apps API returns env vars with their name only, so replacing the list would drop
+      # every value and value_from: config-remote-sync edits the env vars one by one instead.
+      config:
+        command:
+          - python
+          - app.py
+        env:
+          - name: GREETING
+            value: ${var.greeting}
+          - name: OLD_FLAG
+            value: "on"
+          - name: API_TOKEN
+            value_from: my-secret
+      lifecycle:
+        started: true

@@ -1,0 +1,14 @@
+size 10x3 cursor 3,1 visible=true alt=false
+row 00 |abcdefghij|
+row 01 |xyz       |
+row 02 |          |
+---
+size 5x2 cursor 3,1 visible=true alt=false
+row 00 |abcde|
+row 01 |xyz  |
+---
+size 12x4 cursor 3,1 visible=true alt=false
+row 00 |abcde       |
+row 01 |xyz         |
+row 02 |            |
+row 03 |            |

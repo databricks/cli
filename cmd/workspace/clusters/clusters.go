@@ -770,7 +770,8 @@ func newGet() *cobra.Command {
 	cmd.Long = `Get cluster info.
 
   Retrieves the information for a cluster given its identifier. Clusters can be
-  described while they are running, or up to 60 days after they are terminated.
+  described while they are running, or up to 30 days after they are terminated.
+  Pinned clusters can be described indefinitely.
 
   Arguments:
     CLUSTER_ID: The cluster about which to retrieve information.`

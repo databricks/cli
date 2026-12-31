@@ -21,7 +21,7 @@ class SparkSubmitTask:
     """
     Command-line parameters passed to spark submit.
     
-    Use [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.
+    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
     """
 
     @classmethod
@@ -39,7 +39,7 @@ class SparkSubmitTaskDict(TypedDict, total=False):
     """
     Command-line parameters passed to spark submit.
     
-    Use [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.
+    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
     """
 
 

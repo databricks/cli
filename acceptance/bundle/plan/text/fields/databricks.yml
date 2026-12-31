@@ -1,0 +1,59 @@
+bundle:
+  name: plan-text-fields
+
+resources:
+  jobs:
+    etl:
+      name: etl
+      description: Loads raw order events from the landing volume, deduplicates them by order_id, joins them with the customer dimension and writes the result to the sales.orders table every night at 02:00 UTC. Owned by the data platform team.
+      max_concurrent_runs: 1
+      tags:
+        env: dev
+        owner: alice # REMOVE
+        #ADD#team: data
+      trigger:
+        periodic:
+          interval: 6
+          unit: HOURS
+      permissions:
+        #ADD#- level: CAN_MANAGE_RUN
+        #ADD#  group_name: data-team
+        - level: CAN_VIEW
+          group_name: analysts
+      job_clusters:
+        - job_cluster_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 2
+            spark_conf:
+              spark.executor.memory: 4g
+              spark.sql.shuffle.partitions: "200" # REMOVE
+      tasks:
+        - task_key: ingest
+          job_cluster_key: main
+          timeout_seconds: 600
+          notebook_task:
+            notebook_path: /Workspace/Shared/etl/ingest
+            base_parameters:
+              env: staging
+              source: s3://landing/orders
+          libraries:
+            - pypi:
+                package: pandas==2.1.0
+        #ADD#- task_key: report
+        #ADD#  job_cluster_key: main
+        #ADD#  notebook_task:
+        #ADD#    notebook_path: /Workspace/Shared/etl/report
+        - task_key: transform
+          job_cluster_key: main
+          depends_on:
+            - task_key: ingest
+          notebook_task:
+            notebook_path: /Workspace/Shared/etl/transform
+    #ADD#nightly:
+    #ADD#  name: nightly
+    retired: # REMOVE
+      name: retired # REMOVE
+    unchanged:
+      name: unchanged

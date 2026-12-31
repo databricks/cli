@@ -1,0 +1,35 @@
+
+=== The create request times out but the pipeline was created: deploy uses the pipeline
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created pipelines.ingest
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get --summary //api/2.0/pipelines
+POST /api/2.0/pipelines
+GET /api/2.0/pipelines filter=name LIKE 'ingest_raw'
+GET /api/2.0/pipelines/[UUID]
+
+>>> pipelines_named_ingest_raw
+1
+
+=== The create request times out and the pipeline was not created: deploy repeats the create
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.pipelines.ingest: retrying after 504 Gateway Timeout from POST /api/2.0/pipelines
+Created pipelines.ingest
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get --summary //api/2.0/pipelines
+POST /api/2.0/pipelines
+GET /api/2.0/pipelines filter=name LIKE 'ingest_raw'
+POST /api/2.0/pipelines
+
+>>> pipelines_named_ingest_raw
+1

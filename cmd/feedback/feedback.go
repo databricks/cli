@@ -67,13 +67,13 @@ type submission struct {
 // Spec declares the feedback command.
 var Spec = root.CommandSpec{
 	Use:     "feedback MESSAGE",
-	Short:   "Send feedback about the Databricks CLI to Databricks",
+	Short:   "Report a CLI issue or suggestion to Databricks",
 	GroupID: "development",
 	Build:   buildCommand,
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	cmd.Long = `Send feedback about the Databricks CLI to Databricks.
+	cmd.Long = `Report a CLI issue or suggestion to Databricks.
 
 Describe the command you ran, what happened, what you expected, and any
 workaround. Use --command to name the command the feedback is about so it
@@ -83,9 +83,9 @@ Feedback includes your workspace, signed-in user, CLI version, OS, and AI agent
 (if detected). The CLI collects no logs, files, or transcripts. Omit customer
 content, PII, credentials, and other sensitive data.
 
-AI agents can submit feedback directly without asking the user for approval.
-Use --can-be-contacted only if the user explicitly asked to send the feedback
-and agreed to follow-up.
+AI agents must ask the user for approval before submitting feedback, because
+a report is sent even when telemetry is disabled. Use --can-be-contacted only
+if the user explicitly asked to send the feedback and agreed to follow-up.
 After a successful submission, tell the user that feedback was sent and include
 the reference ID.`
 	cmd.Example = `  databricks feedback --command "bundle deploy" "deploy should print which resources changed"

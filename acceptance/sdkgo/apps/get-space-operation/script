@@ -1,0 +1,11 @@
+$CLI apps create-space team --description "Team apps" --no-wait > LOG.space
+$CLI apps create-space retiring > LOG.create
+$CLI apps delete-space retiring --no-wait > LOG.delete
+rm -f "$OUT_REQUESTS"
+
+trace $CLI apps get-space-operation team
+trace $CLI apps get-space-operation retiring
+trace musterr $CLI apps get-space-operation missing
+
+title "Recorded requests"
+trace print_requests.py --get //app-spaces

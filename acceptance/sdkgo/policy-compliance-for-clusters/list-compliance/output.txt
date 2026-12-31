@@ -1,0 +1,70 @@
+
+>>> [CLI] policy-compliance-for-clusters list-compliance [POLICY_ID]
+[
+  {
+    "cluster_id": "[NONCOMPLIANT_CLUSTER_ID]",
+    "is_compliant": false,
+    "violations": {
+      "spark_version": "must be 15.4.x-scala2.12 (is \"13.3.x-scala2.12\")"
+    }
+  },
+  {
+    "cluster_id": "[COMPLIANT_CLUSTER_ID]",
+    "is_compliant": true
+  }
+]
+
+>>> [CLI] policy-compliance-for-clusters list-compliance [POLICY_ID] --page-size 1 -o json
+[
+  {
+    "cluster_id": "[NONCOMPLIANT_CLUSTER_ID]",
+    "is_compliant": false,
+    "violations": {
+      "spark_version": "must be 15.4.x-scala2.12 (is \"13.3.x-scala2.12\")"
+    }
+  },
+  {
+    "cluster_id": "[COMPLIANT_CLUSTER_ID]",
+    "is_compliant": true
+  }
+]
+
+=== a policy that doesn't exist
+
+>>> musterr [CLI] policy-compliance-for-clusters list-compliance 0000000000000000
+Error: Can't find a cluster policy with id: 0000000000000000.
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/clusters
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list-compliance",
+  "q": {
+    "policy_id": "[POLICY_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list-compliance",
+  "q": {
+    "page_size": "1",
+    "policy_id": "[POLICY_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list-compliance",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "policy_id": "[POLICY_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list-compliance",
+  "q": {
+    "policy_id": "0000000000000000"
+  }
+}

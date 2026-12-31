@@ -6,15 +6,17 @@ from typing import Literal
 
 class PipelinePermissionLevel(Enum):
     """
-    Permission level
+    Permission level. `CAN_EDIT` is supported only for pipelines stored in folders.
     """
 
     CAN_MANAGE = "CAN_MANAGE"
     IS_OWNER = "IS_OWNER"
     CAN_RUN = "CAN_RUN"
     CAN_VIEW = "CAN_VIEW"
+    CAN_EDIT = "CAN_EDIT"
 
 
 PipelinePermissionLevelParam = (
-    Literal["CAN_MANAGE", "IS_OWNER", "CAN_RUN", "CAN_VIEW"] | PipelinePermissionLevel
+    Literal["CAN_MANAGE", "IS_OWNER", "CAN_RUN", "CAN_VIEW", "CAN_EDIT"]
+    | PipelinePermissionLevel
 )

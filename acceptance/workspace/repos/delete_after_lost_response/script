@@ -1,0 +1,15 @@
+url=https://github.com/databricks/databricks-empty-ide-project.git
+path=/Repos/me@databricks.com/test-repo
+
+MSYS_NO_PATHCONV=1 $CLI repos create $url gitHub --path $path | jq .id -r > repo_id.tmp
+repo_id=$(cat repo_id.tmp)
+rm repo_id.tmp
+add_repl "$repo_id" REPO_ID
+
+title "The server deletes the repo but answers 503; the SDK retries and gets 404"
+fault.py --after-handler "DELETE /api/2.0/repos/*" 503 0 1
+trace $CLI repos delete $repo_id
+trace print_requests.py //repos
+
+title "A delete of a repo that is already gone still fails"
+trace musterr $CLI repos delete $repo_id

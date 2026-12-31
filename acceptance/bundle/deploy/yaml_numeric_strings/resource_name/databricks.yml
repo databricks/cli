@@ -1,0 +1,7 @@
+bundle:
+  name: resource-name
+
+resources:
+  secret_scopes:
+    my_scope:
+      name: 007

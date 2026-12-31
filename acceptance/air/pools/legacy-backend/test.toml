@@ -1,0 +1,51 @@
+# A backend released before the accelerator-pools calls: it serves the pools
+# only at provisioned-capacities and has no workloads route. Every
+# accelerator-pools route answers ENDPOINT_NOT_FOUND.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools"
+Response.StatusCode = 404
+Response.Body = '''{"error_code": "ENDPOINT_NOT_FOUND", "message": "No API found for 'GET /ai-training/accelerator-pools'"}'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}"
+Response.StatusCode = 404
+Response.Body = '''{"error_code": "ENDPOINT_NOT_FOUND", "message": "No API found for 'GET /ai-training/accelerator-pools/{id}'"}'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}/workloads"
+Response.StatusCode = 404
+Response.Body = '''{"error_code": "ENDPOINT_NOT_FOUND", "message": "No API found for 'GET /ai-training/accelerator-pools/{id}/workloads'"}'''
+
+# List returns the workspace's GPU pools. usage is intentionally absent here:
+# the real endpoint populates it only on Get. name is the AIP resource name.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/provisioned-capacities"
+Response.Body = '''
+{
+  "provisioned_capacities": [
+    {"name": "provisioned-capacities/pool-8xh100-alpha", "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 64}},
+    {"name": "provisioned-capacities/pool-1xh100-beta", "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 8}}
+  ]
+}
+'''
+
+# Get returns one pool with its usage summary populated.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"
+Response.Body = '''
+{
+  "name": "provisioned-capacities/pool-8xh100-alpha",
+  "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 64},
+  "status": {"usage": {"used_accelerator_count": 40, "idle_accelerator_count": 24}}
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/provisioned-capacities/pool-1xh100-beta"
+Response.Body = '''
+{
+  "name": "provisioned-capacities/pool-1xh100-beta",
+  "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 8},
+  "status": {"usage": {"used_accelerator_count": 2, "idle_accelerator_count": 6}}
+}
+'''

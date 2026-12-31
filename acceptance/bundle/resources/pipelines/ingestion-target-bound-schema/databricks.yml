@@ -1,0 +1,26 @@
+bundle:
+  name: ingestion-target-bound-schema
+
+resources:
+  #ADD_SCHEMA#schemas:
+  #ADD_SCHEMA#  raw:
+  #ADD_SCHEMA#    catalog_name: main
+  #ADD_SCHEMA#    name: workday_raw
+  #ADD_SCHEMA#    comment: managed by the bundle
+  pipelines:
+    report_ingestion:
+      name: report-ingestion
+      catalog: main
+      target: workday_raw
+      ingestion_definition:
+        connection_name: my_workday_connection
+        objects:
+          - report:
+              source_url: https://example.test/report
+              destination_catalog: main
+              destination_schema: workday_raw
+              destination_table: workers
+
+targets:
+  dev:
+    mode: development

@@ -1,0 +1,6 @@
+# A permission entry with several principals keeps one of them, with a warning.
+title "resource entry"
+trace $CLI bundle validate -o json -t resource | gron.py | grep permissions
+
+title "top-level entry"
+trace $CLI bundle validate -o json -t top_level | gron.py | grep permissions

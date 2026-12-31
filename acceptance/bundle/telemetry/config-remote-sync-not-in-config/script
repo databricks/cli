@@ -1,10 +1,18 @@
 trace $CLI bundle deploy
-job_id="$(read_id.py foo)"
+foo_id="$(read_id.py foo)"
+bar_id="$(read_id.py bar)"
 
-# The deployed job's key is renamed locally, so the config no longer has it.
-update_file.py databricks.yml "    foo:" "    bar:"
+edit_resource.py jobs $bar_id <<EOT
+r["max_concurrent_runs"] = 5
+EOT
 
-trace $CLI bundle config-remote-sync --select-ids "jobs:$job_id" -o json
+# The deployed job's key is renamed locally, so the config no longer has it. It is
+# skipped and the other selected job still syncs.
+update_file.py databricks.yml "    foo:" "    renamed:"
+
+trace $CLI bundle config-remote-sync --select-ids "jobs:$foo_id,jobs:$bar_id" -o json
+
+trace $CLI bundle config-remote-sync --select-ids "jobs:$foo_id"
 
 trace cat "$OUT_REQUESTS" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | {error_message, error_category}'
 

@@ -1,0 +1,11 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+title "Deploy with repeated and trailing slashes in the workspace paths: the deployment is created with clean paths"
+trace $CLI bundle deploy
+trace print_requests.py --dms //api/2.0/bundle --get
+
+title "Deploy again: the stored paths match, so no deployment update is sent"
+trace $CLI bundle deploy
+trace print_requests.py --dms //api/2.0/bundle
+
+rm -f "$OUT_REQUESTS"

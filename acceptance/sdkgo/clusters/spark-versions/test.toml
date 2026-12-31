@@ -1,0 +1,11 @@
+# The second version leaves its name out.
+[[Server]]
+Pattern = "GET /api/2.1/clusters/spark-versions"
+Response.Body = '''
+{
+  "versions": [
+    {"key": "15.4.x-scala2.12", "name": "15.4 LTS (includes Apache Spark 3.5.0, Scala 2.12)"},
+    {"key": "16.0.x-scala2.12"}
+  ]
+}
+'''

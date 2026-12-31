@@ -1,0 +1,1 @@
+Badness = "A non-integer variable in an integer field only warns: the value is dropped and the default applies, so the deploy uses a different number than the config names. A reference to a non-integer value fails planning instead (resource_deps/bad_ref_float_to_int)"

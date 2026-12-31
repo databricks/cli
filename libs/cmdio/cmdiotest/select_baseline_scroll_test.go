@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,24 +24,24 @@ func TestSelectBaseline_Scroll(t *testing.T) {
 		})
 	}
 
-	tm := termtest.NewSelectOrdered(t, items, "Pick one")
-	tm.WaitFor("Pick one")
-	tm.WaitFor("item-01")
+	tm := newSelectOrdered(t, items, "Pick one")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("item-01")
 	tm.Golden("01-initial")
 
 	for range 11 {
-		tm.Type(termtest.KeyDown)
+		tm.Type(termemu.KeyDown)
 	}
 	tm.Golden("02-bottom")
 
 	for range 5 {
-		tm.Type(termtest.KeyDown)
+		tm.Type(termemu.KeyDown)
 	}
 	tm.Golden("03-past-bottom")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	id, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, "id12", id, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "id12", id, "snapshot:\n%s", tm.Snapshot().Text())
 }

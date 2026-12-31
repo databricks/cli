@@ -1,0 +1,3 @@
+# The planner behavior is shown against the testserver. On a real workspace the recreate also
+# needs purge_on_delete, since a soft-deleted project keeps its name.
+Cloud = false

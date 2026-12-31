@@ -53,10 +53,11 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === UC moves the schema, the volume and the model with the catalog, so the plan re-keys them instead of recreating them
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | tee .databricks/plan.json | jq .plan | normalize_uc_payload.py created_at updated_at updated_by metastore_id browse_only effective_predictive_optimization_flag enable_predictive_optimization isolation_mode securable_type storage_location
 {
   "resources.catalogs.catalog1": {
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "name": "test_catalog_renamed_[UNIQUE_NAME]"
@@ -71,7 +72,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -90,7 +92,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -109,7 +112,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "catalog_name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "parent_renamed",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -139,7 +143,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.catalogs.catalog1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -158,7 +163,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "catalog_name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "parent_renamed",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -183,7 +189,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -205,7 +212,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "catalog_name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "parent_renamed",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -223,7 +231,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Deploy renames the catalog. UC moves the schema, the volume and the model with it, so they get no request
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg .databricks/plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated catalogs.catalog1
 Files: 1 uploaded, 0 deleted
@@ -235,7 +243,6 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
   "path": "/api/2.1/unity-catalog/catalogs/test_catalog_[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "test_catalog_renamed_[UNIQUE_NAME]"
   }
 }
@@ -243,21 +250,21 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 === The old catalog is gone and the schema, the volume and the model are under the new one, not recreated
 old catalog is gone
 
->>> [CLI] schemas get test_catalog_renamed_[UNIQUE_NAME].myschema
+>>> [CLI] schemas get "test_catalog_renamed_[UNIQUE_NAME].myschema" | jq '{full_name, catalog_name, schema_id}'
 {
   "full_name": "test_catalog_renamed_[UNIQUE_NAME].myschema",
   "catalog_name": "test_catalog_renamed_[UNIQUE_NAME]",
   "schema_id": "[SCHEMA_ID]"
 }
 
->>> [CLI] volumes read test_catalog_renamed_[UNIQUE_NAME].myschema.myvolume
+>>> [CLI] volumes read "test_catalog_renamed_[UNIQUE_NAME].myschema.myvolume" | jq '{full_name, catalog_name, volume_id}'
 {
   "full_name": "test_catalog_renamed_[UNIQUE_NAME].myschema.myvolume",
   "catalog_name": "test_catalog_renamed_[UNIQUE_NAME]",
   "volume_id": "[VOLUME_ID]"
 }
 
->>> [CLI] registered-models get test_catalog_renamed_[UNIQUE_NAME].myschema.mymodel
+>>> [CLI] registered-models get "test_catalog_renamed_[UNIQUE_NAME].myschema.mymodel" | jq '{full_name, catalog_name, created_at}'
 {
   "full_name": "test_catalog_renamed_[UNIQUE_NAME].myschema.mymodel",
   "catalog_name": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -266,7 +273,7 @@ old catalog is gone
 
 === The state tracks the new paths
 
->>> [CLI] bundle summary --output json
+>>> [CLI] bundle summary --output json | jq '.resources | map_values(map_values(.id))'
 {
   "catalogs": {
     "catalog1": "test_catalog_renamed_[UNIQUE_NAME]"

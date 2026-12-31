@@ -1,0 +1,32 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+   trace $CLI bundle destroy --auto-approve
+   rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+project_name="projects/test-pg-proj-${UNIQUE_NAME}"
+
+title "Deploy a project"
+trace $CLI bundle deploy
+add_repl "$($CLI postgres get-project "${project_name}" | jq -r .uid)" OLD_UID
+
+title "Out of band, delete the project and create another one with the same project_id"
+# Right after a deploy the backend may still run an operation on the new project and reject the
+# delete with "Another operation on this project is pending. Please try again later."
+# Only cloud gets the minute of retries: the fake server never rejects the delete, and the
+# default retries keep a delete that fails locally well inside the local timeout.
+if [ -n "${CLOUD_ENV:-}" ]; then
+    export RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000
+fi
+trace retry $CLI postgres delete-project --purge "${project_name}"
+unset RETRY_MAX_ATTEMPTS RETRY_INTERVAL_MS
+add_repl "$($CLI postgres create-project "test-pg-proj-${UNIQUE_NAME}" --json '{"spec": {"display_name": "Test Postgres Project", "pg_version": 16}}' | jq -r .uid)" NEW_UID
+
+title "The plan records the new project's uid without an API call, so the summary links to the new project"
+trace $CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.json
+trace $CLI bundle deploy
+trace print_state.py | jq -r '.state["resources.postgres_projects.my_project"].state.uid'
+trace $CLI bundle summary
+rm -f "$OUT_REQUESTS"

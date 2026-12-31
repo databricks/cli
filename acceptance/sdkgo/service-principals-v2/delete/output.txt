@@ -1,0 +1,19 @@
+
+>>> [CLI] service-principals-v2 delete [SP_ID]
+
+=== a service principal that doesn't exist
+
+>>> musterr [CLI] service-principals-v2 delete [SP_ID]
+Error: ServicePrincipal with id [SP_ID] not found.
+
+=== Recorded requests
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+{
+  "method": "DELETE",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP_ID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP_ID]"
+}

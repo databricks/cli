@@ -1,0 +1,17 @@
+{
+  "libraries": [
+    {
+      "maven": {
+        "repo": "r"
+      }
+    },
+    {
+      "pypi": {}
+    },
+    {
+      "cran": {}
+    }
+  ],
+  "name": "libraries",
+  "policy_id": "a-policy"
+}

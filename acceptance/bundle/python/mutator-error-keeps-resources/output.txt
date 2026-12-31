@@ -1,0 +1,23 @@
+
+=== Python updates job_a with an unknown variable reference
+
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate --output json | jq '.resources.jobs | keys'
+Error: reference does not exist: ${var.missing}
+
+[
+  "job_a",
+  "job_b"
+]
+
+=== Python adds job_c with an unknown variable reference
+
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate --output json | jq '.resources.jobs | keys'
+Error: reference does not exist: ${var.missing}
+
+[
+  "job_a",
+  "job_b",
+  "job_c"
+]

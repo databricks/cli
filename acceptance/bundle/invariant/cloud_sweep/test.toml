@@ -1,0 +1,5 @@
+# The sweepers run against the fake server here; on cloud they run as each subtest's and each
+# batch's cleanup (acceptance/invariant_cloud_test.go).
+Cloud = false
+# Deployment history (DMS) keeps a record of the deployment, which is no workspace object.
+EnvMatrix.DMS = [""]

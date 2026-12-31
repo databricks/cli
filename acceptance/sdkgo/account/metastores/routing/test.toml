@@ -1,0 +1,33 @@
+# An account command sends its requests to the host it is configured with, with the
+# account ID in the path. A metastores command sends no workspace routing header, even
+# with DATABRICKS_WORKSPACE_ID set. The first command also fetches the host's metadata,
+# which the cache then serves to the other two. The cache stays on even when the
+# environment turns it off, so that count is fixed. The case runs metastores commands, so
+# it takes the matrix of the metastores group and follows that group onto the modular SDK.
+Env.DATABRICKS_CACHE_ENABLED = "true"
+IncludeRequestHeaders = ["Accept", "Authorization", "Content-Type", "User-Agent", "X-Databricks-Org-Id", "X-Databricks-Workspace-Id"]
+
+[[Repls]]
+Old = "(linux|darwin|windows)"
+New = "[OS]"
+
+[[Repls]]
+Old = " upstream/[A-Za-z0-9.-]+"
+New = ""
+
+[[Repls]]
+Old = " upstream-version/[A-Za-z0-9.-]+"
+New = ""
+
+# The versions of sdk-go's modules change with each bump of go.mod.
+[[Repls]]
+Old = '(sdk-go-[a-z0-9-]+)/[0-9]+\.[0-9]+\.[0-9]+'
+New = '${1}/[SDK_GO_VERSION]'
+
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/metastores/metastore-1"
+Response.Body = '{"metastore_info": {"metastore_id": "metastore-1", "name": "metastore"}}'
+
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/metastores"
+Response.Body = '{"metastore_info": {"metastore_id": "metastore-1", "name": "metastore"}}'

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Warning: duplicate key "name" (first defined at line 2, column 3); the last value is used
   at bundle.name
   in databricks.yml:3:3

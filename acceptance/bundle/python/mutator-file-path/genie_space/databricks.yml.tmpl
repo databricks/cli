@@ -1,0 +1,14 @@
+bundle:
+  name: mutator-file-path-genie-$UNIQUE_NAME
+
+python:
+  mutators:
+    - "mutators:update_genie_space"
+
+resources:
+  genie_spaces:
+    my_genie_space:
+      title: genie-$UNIQUE_NAME
+      description: genie space
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      file_path: ./space.geniespace.json

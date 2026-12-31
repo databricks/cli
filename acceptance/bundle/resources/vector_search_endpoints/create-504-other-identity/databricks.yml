@@ -1,0 +1,11 @@
+bundle:
+  name: vs-endpoint-504-other-identity
+
+sync:
+  paths: []
+
+resources:
+  vector_search_endpoints:
+    my_endpoint:
+      name: vs-endpoint-other-identity
+      endpoint_type: STANDARD

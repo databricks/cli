@@ -1,0 +1,3 @@
+RecordRequests = true
+
+Badness = "After one remote bundle file is deleted out-of-band, a redeploy with no local change does not upload it again."

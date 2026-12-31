@@ -69,9 +69,41 @@ Skipped Cursor: does not support project-scoped skills.
 Already up to date.
 The project has Claude Code skill files
 
+=== running from HOME treats the global install as global-only
+
+>>> [CLI] aitools update --force
+  updated test-stable v1.0.0 -> v1.0.0
+Updated 1 skill.
+
+>>> musterr [CLI] aitools update --scope=project
+Error: no project-scoped skills found in the current directory.
+
+Project-scoped skills are detected based on your working directory.
+Make sure you are in the project root where you originally ran
+'databricks aitools install --scope=project'.
+
+Expected location: [TEST_TMP_DIR]/home/.databricks/aitools/skills/
+
+Global skills are installed. Run with --scope=global to update those.
+
+>>> musterr [CLI] aitools install --scope=project
+Error: cannot use --scope=project in the home directory because it shares the global skills directory; use --scope=global or run from a project directory
+
 === nothing can be set up: the run fails instead of exiting 0
 
 >>> musterr [CLI] aitools install --scope=project
 Skipped Cursor: does not support project-scoped skills
   To set up Cursor in the global scope, run: databricks aitools install --scope=global --agents=cursor
 Error: nothing was installed; follow the steps above
+
+=== an agent CLI on PATH that cannot run its plugin command gets skill files
+
+>>> [CLI] aitools install
+Skipped the plugin for Claude Code: 'claude plugin' is not available (fakeagent: claude does not take ["plugin" "--help"]). Installing skill files instead; to switch to the plugin, install or update the Claude Code CLI so 'claude plugin' works and run 'databricks aitools install --scope=global --agents=claude-code'.
+Skipped the plugin for Codex CLI: 'codex plugin' is not available (fakeagent: codex does not take ["plugin" "--help"]). Installing skill files instead; to switch to the plugin, install or update the Codex CLI CLI so 'codex plugin' works and run 'databricks aitools install --scope=global --agents=codex'.
+Skipped the plugin for GitHub Copilot: 'copilot plugin' is not available (fakeagent: copilot does not take ["plugin" "--help"]). Installing skill files instead; to switch to the plugin, install or update the GitHub Copilot CLI so 'copilot plugin' works and run 'databricks aitools install --scope=global --agents=copilot'.
+Installing Databricks skills for Claude Code, Cursor, Codex CLI, GitHub Copilot, Gemini CLI...
+Using skills version test-ref
+Fetching skills manifest...
+Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+Claude Code has skill files

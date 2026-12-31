@@ -39,9 +39,10 @@ By default this installs the databricks plugin through each agent's own CLI
 (Claude Code, Codex, GitHub Copilot). Agents without a headless plugin install
 (Cursor, OpenCode, Antigravity, Pi, Gemini CLI, Goose, Kiro) get raw skill files, and so does a
 detected plugin agent whose CLI is not on PATH (for example a desktop or IDE
-install) and is not named with --agents, unless it already has the plugin,
-which is read from the agent's own plugin list or config. A named agent
-whose CLI is not on PATH fails; add --skills-only to give it skill files.
+install) or cannot run its plugin command, and is not named with --agents,
+unless it already has the plugin, which is read from the agent's own plugin
+list or config. A named agent whose CLI is not on PATH or cannot run its
+plugin command fails; add --skills-only to give it skill files.
 
 Escape hatches:
   --skills-only          Install raw skill files instead of the plugin (cannot be used with --path).
@@ -182,10 +183,10 @@ Global Flags:
 >>> [CLI] aitools auto-install --help
 Turn the automatic installation of Databricks AI tools on or off.
 
-On the first run of a new CLI version, the CLI can install the Databricks
-skills for the coding agents already on this machine, as 'databricks aitools
-install --scope=global --skills-only' does, or update the skills of an
-existing installation, as 'databricks aitools update' does. It runs no coding
+At most once a day, or on the first run of a new CLI version, the CLI can
+install the Databricks skills for the coding agents already on this machine, as
+'databricks aitools install --scope=global --skills-only' does, or update the
+skills of an existing installation, as 'databricks aitools update' does. It runs no coding
 agent's CLI: an agent that has the Databricks plugin keeps it as it is, and
 'databricks aitools update' updates it. It never runs in CI or on Databricks
 Runtime, only touches the global scope, and asks nothing while it runs.
@@ -287,9 +288,10 @@ By default this installs the databricks plugin through each agent's own CLI
 (Claude Code, Codex, GitHub Copilot). Agents without a headless plugin install
 (Cursor, OpenCode, Antigravity, Pi, Gemini CLI, Goose, Kiro) get raw skill files, and so does a
 detected plugin agent whose CLI is not on PATH (for example a desktop or IDE
-install) and is not named with --agents, unless it already has the plugin,
-which is read from the agent's own plugin list or config. A named agent
-whose CLI is not on PATH fails; add --skills-only to give it skill files.
+install) or cannot run its plugin command, and is not named with --agents,
+unless it already has the plugin, which is read from the agent's own plugin
+list or config. A named agent whose CLI is not on PATH or cannot run its
+plugin command fails; add --skills-only to give it skill files.
 
 Escape hatches:
   --skills-only          Install raw skill files instead of the plugin (cannot be used with --path).

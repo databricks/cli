@@ -221,6 +221,21 @@ func TestRunDryRunValidatesBackendWithoutMutation(t *testing.T) {
 	assert.Equal(t, "flag-token", runOptions["idempotency_token"])
 }
 
+func TestRunDryRunLocalErrorsSkipWorkspaceValidation(t *testing.T) {
+	var requests []dryRunRequest
+	srv := dryRunServer(t, validateConfigResponse{}, &requests)
+	config := minimalConfig + "max_retries: -1\ntimeout_minutes: 0\n"
+
+	result := runDryRunCmd(t, dryRunValidationTimeout, flags.OutputText, srv.URL, config, "--dry-run")
+	require.Error(t, result.err)
+	assert.Contains(t, result.err.Error(), "max_retries must be >= 0")
+	assert.Contains(t, result.err.Error(), "timeout_minutes must be >= 1")
+	for _, request := range requests {
+		// Creating the test client can trigger SDK discovery.
+		assert.Equal(t, "/.well-known/databricks-config", request.path)
+	}
+}
+
 func TestRunDryRunConfigValidationHasDeadline(t *testing.T) {
 	requestCanceled := make(chan struct{}, 1)
 	srv := testserver.New(t)
@@ -370,4 +385,156 @@ func TestRunDryRunRejectsEmptySnapshot(t *testing.T) {
 	require.Error(t, result.err)
 	assert.Contains(t, result.err.Error(), "ignored by git")
 	assert.NotContains(t, result.stderr, "Dry run: configuration")
+}
+
+const expectedRecapHint = "Thank you for building AI with Databricks! See your 2026 recap: `databricks air recap2026`"
+
+func pinRunClock(t *testing.T, now time.Time) {
+	t.Helper()
+	orig := runClock
+	runClock = func() time.Time { return now }
+	t.Cleanup(func() { runClock = orig })
+}
+
+// runSubmitSplitStreams runs a non-watch `air run` and returns stdout and stderr
+// separately, so tests can tell which stream the hint went to.
+func runSubmitSplitStreams(t *testing.T, out flags.Output) (stdout, stderr string) {
+	t.Helper()
+	srv, _ := submitServer(t)
+	cmd := withOutput(newRunCommand(true), out)
+	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "run.yaml", minimalConfig)))
+
+	var outBuf, errBuf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &outBuf, &errBuf, cmdio.TestOptions{}))
+	ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+	cmd.SetContext(ctx)
+	cmd.SetOut(&outBuf)
+	require.NoError(t, cmd.RunE(cmd, nil))
+	return outBuf.String(), errBuf.String()
+}
+
+func TestRunPrintsRecapHint(t *testing.T) {
+	inWindow := time.Date(2026, 12, 15, 9, 0, 0, 0, time.Local)
+	afterWindow := time.Date(2027, 2, 1, 9, 0, 0, 0, time.Local)
+
+	tests := []struct {
+		name     string
+		output   flags.Output
+		now      time.Time
+		wantHint bool
+	}{
+		{
+			name:     "text in window",
+			output:   flags.OutputText,
+			now:      inWindow,
+			wantHint: true,
+		},
+		{
+			name:   "text after window",
+			output: flags.OutputText,
+			now:    afterWindow,
+		},
+		{
+			name:   "json in window",
+			output: flags.OutputJSON,
+			now:    inWindow,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pinRunClock(t, tc.now)
+			stdout, stderr := runSubmitSplitStreams(t, tc.output)
+
+			assert.NotContains(t, stdout, expectedRecapHint, "the hint must never reach stdout")
+			if tc.wantHint {
+				assert.Contains(t, stderr, expectedRecapHint)
+			} else {
+				assert.NotContains(t, stderr, expectedRecapHint)
+			}
+		})
+	}
+}
+
+func TestRunDryRunWithFilePassesPreRun(t *testing.T) {
+	cmd := newRunCommand(true)
+	require.NoError(t, cmd.Flags().Set("file", "run.yaml"))
+	require.NoError(t, cmd.Flags().Set("dry-run", "true"))
+	assert.NoError(t, cmd.PreRunE(cmd, nil))
+}
+
+func TestWorkloadFlagsExistOnRun(t *testing.T) {
+	cmd := newRunCommand(true)
+	for _, name := range []string{"file", "watch", "override", "dry-run", "idempotency-key"} {
+		assert.NotNil(t, cmd.Flags().Lookup(name), name)
+	}
+}
+
+func TestRecapAndRunFlagSeparation(t *testing.T) {
+	tests := []struct {
+		name   string
+		cmd    *cobra.Command
+		args   []string
+		errMsg string
+	}{
+		{
+			name:   "recap with file",
+			cmd:    newRecap2026Command(),
+			args:   []string{"-f", "run.yaml"},
+			errMsg: "unknown shorthand flag: 'f'",
+		},
+		{
+			name:   "recap with watch and dry-run",
+			cmd:    newRecap2026Command(),
+			args:   []string{"--watch", "--dry-run"},
+			errMsg: "unknown flag: --watch",
+		},
+		{
+			name:   "recap with override",
+			cmd:    newRecap2026Command(),
+			args:   []string{"--override", "compute.num_accelerators=8"},
+			errMsg: "unknown flag: --override",
+		},
+		{
+			name:   "recap with idempotency key",
+			cmd:    newRecap2026Command(),
+			args:   []string{"--idempotency-key", "k"},
+			errMsg: "unknown flag: --idempotency-key",
+		},
+		{
+			name:   "stats file on run",
+			cmd:    newRunCommand(true),
+			args:   []string{"--recap-stats-file", "stats.json"},
+			errMsg: "unknown flag: --recap-stats-file",
+		},
+		{
+			name:   "open on run",
+			cmd:    newRunCommand(true),
+			args:   []string{"--open"},
+			errMsg: "unknown flag: --open",
+		},
+		{
+			name:   "explicit false open on run",
+			cmd:    newRunCommand(true),
+			args:   []string{"--open=false"},
+			errMsg: "unknown flag: --open",
+		},
+		{
+			name:   "recap command as flag on run",
+			cmd:    newRunCommand(true),
+			args:   []string{"--recap2026"},
+			errMsg: "unknown flag: --recap2026",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.ErrorContains(t, tc.cmd.Flags().Parse(tc.args), tc.errMsg)
+		})
+	}
+}
+
+func TestRunDryRunRequiresFile(t *testing.T) {
+	cmd := newRunCommand(true)
+	cmd.SetContext(cmdio.MockDiscard(t.Context()))
+	cmd.SetArgs([]string{"--dry-run"})
+	assert.ErrorContains(t, cmd.Execute(), `required flag(s) "file" not set`)
 }

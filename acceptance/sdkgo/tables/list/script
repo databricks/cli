@@ -1,0 +1,10 @@
+$CLI tables create trips main default EXTERNAL DELTA s3://bucket/trips > LOG.trips
+$CLI tables create zones main default EXTERNAL DELTA s3://bucket/zones > LOG.zones
+rm -f "$OUT_REQUESTS"
+
+trace $CLI tables list main default --omit-columns --include-browse
+trace $CLI tables list main default --max-results 1
+trace $CLI tables list main default -o json
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/tables

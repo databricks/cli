@@ -234,7 +234,7 @@ func affectedBy(m module, advisories []repoAdvisory) ([]hit, error) {
 			}
 			h := hit{advisory: adv}
 			if v.PatchedVersions != "" {
-				h.fixed, err = parseSemver(v.PatchedVersions)
+				h.fixed, err = fixedVersion(m.Version, v.PatchedVersions)
 				if err != nil {
 					return nil, fmt.Errorf("advisory %s: %w", adv.GHSAID, err)
 				}
@@ -277,6 +277,28 @@ func inRange(version, spec string) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// fixedVersion returns the lowest version in patched, a GitHub patched_versions
+// value, that is above version. The field is free text: maintainers who patch
+// several release lines list one version per line, separated by commas or
+// spaces, such as "1.84.1, 1.85.1, 1.86.0". The lowest one above version is
+// the patch on the release line that version is on.
+func fixedVersion(version, patched string) (string, error) {
+	var fixed string
+	for field := range strings.FieldsSeq(strings.ReplaceAll(patched, ",", " ")) {
+		v, err := parseSemver(field)
+		if err != nil {
+			return "", fmt.Errorf("parse patched versions %q: %w", patched, err)
+		}
+		if semver.Compare(v, version) > 0 && (fixed == "" || semver.Compare(v, fixed) < 0) {
+			fixed = v
+		}
+	}
+	if fixed == "" {
+		return "", fmt.Errorf("no patched version in %q is above %s", patched, version)
+	}
+	return fixed, nil
 }
 
 // parseSemver returns v with a "v" prefix, as golang.org/x/mod/semver requires,

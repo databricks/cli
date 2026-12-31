@@ -1,0 +1,1 @@
+$FOO ${BAR} $UNSET $$FOO ${resources.jobs.x.id}

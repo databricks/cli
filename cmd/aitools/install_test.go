@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -154,19 +155,52 @@ func setupTestAgents(t *testing.T) string {
 }
 
 // fakeBinsOnPath replaces PATH with a temp dir holding stub executables for the
-// named agent binaries, so HasBinary detects exactly those agents.
+// named agent binaries, so HasBinary detects exactly those agents. Their plugin
+// probe succeeds: on Windows the stubs cannot run, and planning would otherwise
+// give those agents skill files instead of the plugin.
 func fakeBinsOnPath(t *testing.T, binaries ...string) {
 	t.Helper()
 	dir := t.TempDir()
+	stubs := map[string]string{}
 	for _, name := range binaries {
 		p := filepath.Join(dir, name)
 		if runtime.GOOS == "windows" {
 			p += ".exe"
 		}
 		require.NoError(t, os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755))
+		stubs[name] = p
 	}
 	t.Setenv("PATH", dir)
+	orig := probePluginCLIFn
+	t.Cleanup(func() { probePluginCLIFn = orig })
+	probePluginCLIFn = func(ctx context.Context, a *agents.Agent) (string, error) {
+		if p, ok := stubs[a.Binary]; ok {
+			return p, nil
+		}
+		return orig(ctx, a)
+	}
 }
+
+// stubPluginProbe makes the plugin probe of every agent return err, and
+// returns the number of probes run.
+func stubPluginProbe(t *testing.T, err error) *int {
+	t.Helper()
+	orig := probePluginCLIFn
+	t.Cleanup(func() { probePluginCLIFn = orig })
+	calls := 0
+	probePluginCLIFn = func(_ context.Context, a *agents.Agent) (string, error) {
+		calls++
+		if err != nil {
+			return "", err
+		}
+		return a.Binary, nil
+	}
+	return &calls
+}
+
+// errCopilotLauncher is the probe failure of the `copilot` launcher that VS
+// Code's terminal puts on PATH when GitHub Copilot CLI is not installed.
+var errCopilotLauncher = &installer.BlockedError{Agent: agents.NameCopilot, Reason: installer.ReasonCLINotOnPath, Detail: "GitHub Copilot CLI is not installed"}
 
 // writeClaudeManifest writes Claude Code's installed_plugins.json under home
 // with one databricks plugin record of the given scope.
@@ -1337,6 +1371,39 @@ func TestExecutePlanWhenTheCLIIsMissing(t *testing.T) {
 	}
 }
 
+// A detected agent whose CLI is on PATH but cannot run its plugin command (VS
+// Code's `copilot` launcher without GitHub Copilot CLI) gets skill files, as
+// when its CLI is missing. This used to fail the run with CLI_NOT_ON_PATH.
+func TestExecutePlanWhenThePluginCommandIsUnavailable(t *testing.T) {
+	isolateAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+	fakeBinsOnPath(t, "copilot")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Chdir(t.TempDir())
+	stubPluginProbe(t, errCopilotLauncher)
+	stubPluginAlreadyInstalled(t, false)
+	skills := setupInstallMock(t)
+	plugins := setupPluginMock(t)
+
+	copilot := agents.ByName(agents.NameCopilot)
+	ctx, stderr := cmdio.NewTestContextWithStderr(withPluginProbes(t.Context()))
+	plan := buildPlan(ctx, []*agents.Agent{copilot}, installer.ScopeGlobal, false, false)
+	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
+
+	require.NoError(t, err)
+	assert.Empty(t, *plugins, "no plugin install without a working plugin command")
+	require.Len(t, *skills, 1)
+	assert.Equal(t, []string{agents.NameCopilot}, (*skills)[0].agents)
+	var got []string
+	for _, o := range outcomes {
+		got = append(got, fmt.Sprintf("%s %s %s %s", o.agent.Name, o.delivery, o.status, o.errorCategory))
+	}
+	assert.Equal(t, []string{"copilot plugin failed CLI_NOT_ON_PATH", "copilot skills installed "}, got)
+	assert.Contains(t, stderr.String(), "Skipped the plugin for GitHub Copilot: 'copilot plugin' is not available (GitHub Copilot CLI is not installed). Installing skill files instead; to switch to the plugin, install or update the GitHub Copilot CLI so 'copilot plugin' works and run 'databricks aitools install --scope=global --agents=copilot'.")
+}
+
 // After a picker selection the recovery re-run names the agents, and a named
 // agent never falls back, so a failed skills batch that included an agent
 // whose CLI is missing is re-run with --skills-only.
@@ -1418,20 +1485,38 @@ func TestExecutePlanNoSkillsWithAFallbackAgentSuggestsSkillsOnly(t *testing.T) {
 
 // The plan decides the fallback, so the picker label, the plan summary and the
 // outcomes agree on it. It applies only to a detected agent whose CLI is not on
-// PATH: a named agent keeps failing with the commands to run.
+// PATH or cannot run its plugin command: a named agent keeps failing with the
+// commands to run, and its CLI is not run while planning.
 func TestPlanItemForAgentWithoutCLI(t *testing.T) {
 	cases := []struct {
 		name            string
 		agent           string
 		scope           string
 		onPath          bool
+		probeErr        error
 		explicit        bool
+		skillsOnly      bool
+		autoInstall     bool // planned without withPluginProbes, as auto-install plans
 		pluginInstalled bool
 		wantDelivery    delivery
 		wantCLIMissing  bool
+		wantCLIDetail   string
 		wantLabel       string
+		wantProbes      int
 	}{
-		{name: "CLI on PATH", agent: agents.NameClaudeCode, scope: installer.ScopeGlobal, onPath: true, wantDelivery: deliveryPlugin, wantLabel: "plugin"},
+		{name: "CLI on PATH", agent: agents.NameClaudeCode, scope: installer.ScopeGlobal, onPath: true, wantDelivery: deliveryPlugin, wantLabel: "plugin", wantProbes: 1},
+		// VS Code's terminal puts a `copilot` launcher on PATH that only says
+		// GitHub Copilot CLI is not installed.
+		{name: "plugin command unavailable", agent: agents.NameCopilot, scope: installer.ScopeGlobal, onPath: true, probeErr: errCopilotLauncher, wantDelivery: deliverySkills, wantCLIMissing: true, wantCLIDetail: "GitHub Copilot CLI is not installed", wantLabel: "skills · 'copilot plugin' not available", wantProbes: 1},
+		{name: "plugin command unavailable, plugin installed", agent: agents.NameCopilot, scope: installer.ScopeGlobal, onPath: true, probeErr: errCopilotLauncher, pluginInstalled: true, wantDelivery: deliveryPlugin, wantCLIMissing: true, wantCLIDetail: "GitHub Copilot CLI is not installed", wantLabel: "plugin installed · 'copilot plugin' not available", wantProbes: 1},
+		{name: "plugin command unavailable, named via --agents", agent: agents.NameCopilot, scope: installer.ScopeGlobal, onPath: true, probeErr: errCopilotLauncher, explicit: true, wantDelivery: deliveryPlugin, wantLabel: "plugin"},
+		// Auto-install plans from local state: the plugin install reports the
+		// failure.
+		{name: "plugin command unavailable, auto-install", agent: agents.NameCopilot, scope: installer.ScopeGlobal, onPath: true, probeErr: errCopilotLauncher, autoInstall: true, wantDelivery: deliveryPlugin, wantLabel: "plugin"},
+		{name: "plugin command unavailable, --skills-only", agent: agents.NameCopilot, scope: installer.ScopeGlobal, onPath: true, probeErr: errCopilotLauncher, skillsOnly: true, wantDelivery: deliverySkills, wantLabel: "skills"},
+		// A slow first start is no proof that the plugin command is missing.
+		{name: "plugin probe timed out", agent: agents.NameCopilot, scope: installer.ScopeGlobal, onPath: true, probeErr: &installer.BlockedError{Agent: agents.NameCopilot, Reason: installer.ReasonCLINotOnPath, Detail: "timed out after 20s", TimedOut: true}, wantDelivery: deliveryPlugin, wantLabel: "plugin", wantProbes: 1},
+		{name: "Windows shim printed the plugin help", agent: agents.NameCopilot, scope: installer.ScopeGlobal, onPath: true, probeErr: &installer.BlockedError{Agent: agents.NameCopilot, Reason: installer.ReasonShimExitedWithError, Detail: "printed its plugin help but exited with an error"}, wantDelivery: deliveryPlugin, wantLabel: "plugin", wantProbes: 1},
 		{name: "CLI missing", agent: agents.NameClaudeCode, scope: installer.ScopeGlobal, wantDelivery: deliverySkills, wantCLIMissing: true, wantLabel: "skills · CLI not found"},
 		{name: "CLI missing, plugin installed", agent: agents.NameClaudeCode, scope: installer.ScopeGlobal, pluginInstalled: true, wantDelivery: deliveryPlugin, wantCLIMissing: true, wantLabel: "plugin installed · CLI not found"},
 		{name: "CLI missing, named via --agents", agent: agents.NameClaudeCode, scope: installer.ScopeGlobal, explicit: true, wantDelivery: deliveryPlugin, wantLabel: "plugin · CLI not found"},
@@ -1446,17 +1531,24 @@ func TestPlanItemForAgentWithoutCLI(t *testing.T) {
 			home := setupTestAgents(t)
 			require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
 			if tc.onPath {
-				fakeBinsOnPath(t, "claude", "codex")
+				fakeBinsOnPath(t, "claude", "codex", "copilot")
 			} else {
 				fakeBinsOnPath(t)
 			}
+			probes := stubPluginProbe(t, tc.probeErr)
 			stubPluginAlreadyInstalled(t, tc.pluginInstalled)
 			a := agents.ByName(tc.agent)
+			ctx := t.Context()
+			if !tc.autoInstall {
+				ctx = withPluginProbes(ctx)
+			}
 
-			item := planItemFor(t.Context(), a, tc.scope, false, tc.explicit)
+			item := planItemFor(ctx, a, tc.scope, tc.skillsOnly, tc.explicit)
 			assert.Equal(t, tc.wantDelivery, item.delivery)
 			assert.Equal(t, tc.wantCLIMissing, item.cliMissing)
-			assert.Equal(t, tc.wantLabel, agentChoiceLabel(t.Context(), a, item, false))
+			assert.Equal(t, tc.wantCLIDetail, item.cliDetail)
+			assert.Equal(t, tc.wantLabel, agentChoiceLabel(ctx, a, item, tc.skillsOnly))
+			assert.Equal(t, tc.wantProbes, *probes)
 		})
 	}
 }
@@ -2527,6 +2619,36 @@ func TestNoAgentsMessageKeepsTheRunsScopeAndMode(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Install one, then re-run 'databricks aitools install --scope=project --skills-only'. To set up an agent that was not detected, name it: databricks aitools install --scope=project --skills-only --agents=<name>")
 }
 
+// An agent found but not usable in this scope is better served by another
+// scope than by --path, so the message does not suggest --path.
+func TestNoAgentsMessageSkipsPathWhenAnAgentIsFound(t *testing.T) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	fakeBinsOnPath(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeProject})
+	assert.Contains(t, stderr.String(), "Install one, then re-run")
+	assert.NotContains(t, stderr.String(), "--path")
+}
+
+// A --skills value that cannot be printed literally becomes a placeholder in
+// the --path command, which still leaves out --skills-only.
+func TestNoAgentsMessagePathCommandWithUnprintableSkills(t *testing.T) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	fakeBinsOnPath(t)
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeGlobal, skillsOnly: true, skills: "a\x01b", experimental: true})
+	assert.Contains(t, stderr.String(), "To write the skill files to a directory instead, run: databricks aitools install --experimental --skills=<names> --path=<dir>\n")
+}
+
 // --skills-only detects agents by their config dir, so the message must not
 // blame PATH.
 func TestNoAgentsMessageMatchesTheDetection(t *testing.T) {
@@ -2687,6 +2809,33 @@ func TestInstallStoresTheConsent(t *testing.T) {
 				want = append(want, consentEvent(protos.AitoolsConsentOccasionInstall, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentUnknown))
 			}
 			assert.Equal(t, want, consentEvents(ctx))
+		})
+	}
+}
+
+func TestInstallRejectsProjectScopeInHomeDir(t *testing.T) {
+	home := setupTestAgents(t)
+	t.Chdir(home)
+
+	for _, args := range [][]string{{"--scope=project"}, {"--project"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			_, err := runInstall(t, ctx, args...)
+			require.ErrorContains(t, err, "cannot use --scope=project in the home directory")
+		})
+	}
+}
+
+func TestInstallRejectsGlobalOverProjectStateInHomeDir(t *testing.T) {
+	home := setupTestAgents(t)
+	t.Chdir(home)
+	installProjectState(t, filepath.Join(home, ".databricks", "aitools", "skills"))
+
+	for _, args := range [][]string{nil, {"--scope=global"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			_, err := runInstall(t, ctx, args...)
+			require.ErrorContains(t, err, "project-scoped skills are already installed in the home directory")
 		})
 	}
 }

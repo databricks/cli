@@ -32,8 +32,11 @@ type LogDiagData struct {
 	Collect   bool
 	Collected []diag.Diagnostic
 
-	// Summary of the first error diagnostic logged, if any.
-	FirstErrorSummary string
+	// Summary, ID and first location (relative to Root) of the first error
+	// diagnostic logged, if any.
+	FirstErrorSummary  string
+	FirstErrorID       diag.ID
+	FirstErrorLocation diag.Location
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -137,26 +140,20 @@ func GetFirstErrorSummary(ctx context.Context) string {
 	return val.FirstErrorSummary
 }
 
-func LogDiag(ctx context.Context, d diag.Diagnostic) {
+// GetFirstErrorID returns the ID of the first error diagnostic logged, or an
+// empty ID if no errors have been logged or the first one has no ID.
+func GetFirstErrorID(ctx context.Context) diag.ID {
 	val := read(ctx)
 	val.mu.Lock()
 	defer val.mu.Unlock()
 
-	switch d.Severity {
-	case diag.Error:
-		val.Errors += 1
-		if val.FirstErrorSummary == "" {
-			val.FirstErrorSummary = d.Summary
-		}
-	case diag.Warning:
-		val.Warnings += 1
-	case diag.Recommendation:
-		val.Recommendations += 1
-	}
+	return val.FirstErrorID
+}
 
-	if d.Severity > val.TargetSeverity {
-		return
-	}
+func LogDiag(ctx context.Context, d diag.Diagnostic) {
+	val := read(ctx)
+	val.mu.Lock()
+	defer val.mu.Unlock()
 
 	// Locations may share a backing array with the config tree; copy so the rewrite below doesn't leak into it.
 	d.Locations = slices.Clone(d.Locations)
@@ -173,6 +170,26 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 			// - It avoids output different between OSes which makes it easier to write cross-platform tests.
 			d.Locations[i].File = filepath.ToSlash(d.Locations[i].File)
 		}
+	}
+
+	switch d.Severity {
+	case diag.Error:
+		val.Errors += 1
+		if val.FirstErrorSummary == "" {
+			val.FirstErrorSummary = d.Summary
+			val.FirstErrorID = d.ID
+			if len(d.Locations) > 0 {
+				val.FirstErrorLocation = d.Locations[0]
+			}
+		}
+	case diag.Warning:
+		val.Warnings += 1
+	case diag.Recommendation:
+		val.Recommendations += 1
+	}
+
+	if d.Severity > val.TargetSeverity {
+		return
 	}
 
 	if val.Collect {

@@ -1,0 +1,5 @@
+title "a failed update names the logs commands"
+trace musterr $CLI air serve -f serve.yaml --watch
+
+title "a failed update names the logs commands (json)"
+trace musterr $CLI air serve -f serve.yaml --watch -o json

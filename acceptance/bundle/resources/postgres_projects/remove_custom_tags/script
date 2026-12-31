@@ -1,0 +1,33 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+   trace $CLI bundle destroy --auto-approve
+   rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# custom_tags is a repeated field: shrink it, then remove it entirely. The API returns the tags in no fixed
+# order, so the read-backs sort them by key.
+# Each step records whether the change reaches the backend: the planned changes, the
+# deploy outcome, the PATCH it sent, the resource read back, and the plan that follows.
+step() {
+    local name=$1
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.$name.json
+    $CLI bundle deploy &> out.deploy.$name.txt
+    print_requests.py --del-body project_id,branch_id,endpoint_id,role_id //postgres --method PATCH > out.requests.$name.json
+    $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" | jq '.status | {custom_tags: (.custom_tags | if . == null then . else sort_by(.key) end)}' > out.get.$name.json
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.after_$name.json
+}
+
+title "Initial deployment"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+trace $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" | jq '.status | {custom_tags: (.custom_tags | if . == null then . else sort_by(.key) end)}'
+
+title "Remove one of two custom_tags"
+grep -v REMOVE_ONE_TAG databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+step shrink
+
+title "Remove the last custom_tag, leaving no custom_tags in the config"
+grep -v REMOVE_ALL_TAGS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+step remove

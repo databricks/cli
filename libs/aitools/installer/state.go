@@ -293,5 +293,11 @@ func ProjectSkillsDir(_ context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to determine working directory: %w", err)
 	}
-	return filepath.Join(cwd, ".databricks", "aitools", "skills"), nil
+	return projectSkillsDirAt(cwd), nil
+}
+
+// projectSkillsDirAt returns the project-scoped skills directory of the
+// project rooted at root.
+func projectSkillsDirAt(root string) string {
+	return filepath.Join(root, ".databricks", "aitools", "skills")
 }

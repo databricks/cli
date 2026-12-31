@@ -25,3 +25,29 @@ resources:
             sliding:
               window_duration: 604800s
               slide_duration: 86400s
+
+    yaml_lifetime_rolling:
+      full_name: main.default.yaml_lifetime_rolling
+      description: "Lifetime rolling"
+      source:
+        delta_table_source:
+          full_name: main.default.my_source_1
+      function:
+        aggregation_function:
+          last:
+            input: value
+          time_window:
+            rolling: {}
+
+    yaml_lifetime_sawtooth:
+      full_name: main.default.yaml_lifetime_sawtooth
+      description: "Lifetime sawtooth"
+      source:
+        stream_source:
+          full_name: main.default.my_stream
+      function:
+        aggregation_function:
+          sum:
+            input: value
+          time_window:
+            sawtooth: {}

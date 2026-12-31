@@ -337,9 +337,10 @@ Refreshes all tables in the pipeline unless otherwise specified.
 		if err != nil {
 			return err
 		}
-		// Only displays the following pipeline run summary if the pipeline completes successfully,
-		// as runner.Run() returns an error if the pipeline doesn't complete successfully.
-		if ref.Description.SingularName == "pipeline" && runOutput != nil {
+		// The summary describes a completed update: runner.Run() returns an error unless the update
+		// completes, but with --no-wait it returns as soon as the update starts. The summary is text only, so that
+		// -o json prints a single document.
+		if ref.Description.SingularName == "pipeline" && runOutput != nil && !noWait && root.OutputType(cmd) == flags.OutputText {
 			if pipelineOutput, ok := runOutput.(*bundlerunoutput.PipelineOutput); ok && pipelineOutput.UpdateId != "" {
 				w := b.WorkspaceClient(ctx)
 				err = fetchAndDisplayPipelineUpdate(ctx, w, ref.Resource.(*resources.Pipeline).ID, pipelineOutput.UpdateId)

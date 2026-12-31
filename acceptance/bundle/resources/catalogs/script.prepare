@@ -1,0 +1,5 @@
+# catalog_fields is the allow-list of catalog fields the acceptance tests assert on, so a new
+# field in the API response does not break the golden.
+catalog_fields() {
+    jq '{name, isolation_mode} | with_entries(select(.value != null))'
+}

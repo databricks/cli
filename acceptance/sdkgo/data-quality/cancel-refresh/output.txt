@@ -1,0 +1,44 @@
+
+=== A missing monitor
+
+>>> musterr [CLI] data-quality cancel-refresh table "[UUID][0]" "1"
+Error: Resource dataquality.Monitor not found: table/[UUID][0]
+
+=== Cancel the refresh on its own monitor
+
+>>> [CLI] data-quality cancel-refresh table "[UUID][1]" "1"
+{
+  "refresh": {
+    "end_time_ms": [UNIX_TIME_MILLIS][0],
+    "object_id": "[UUID][1]",
+    "object_type": "table",
+    "refresh_id": 1,
+    "start_time_ms": [UNIX_TIME_MILLIS][1],
+    "state": "MONITOR_REFRESH_STATE_CANCELED",
+    "trigger": "MONITOR_REFRESH_TRIGGER_MANUAL"
+  }
+}
+
+=== Cancel the same refresh again
+
+>>> musterr [CLI] data-quality cancel-refresh table "[UUID][1]" "1"
+Error: Refresh is not running.
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-quality
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][0]/refreshes/1/cancel",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][1]/refreshes/1/cancel",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][1]/refreshes/1/cancel",
+  "body": {}
+}

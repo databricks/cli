@@ -1,0 +1,24 @@
+bundle:
+  name: test-bundle
+
+run_as:
+  user_name: ${workspace.current_user.userName}
+
+resources:
+  zero_ops_agents:
+    paused:
+      zero_ops_agent_id: paused-agent
+      display_name: paused-in-dev
+      automatic_maintenance:
+        mode: NO_AUTOMATIC_MAINTENANCE
+    unpaused:
+      zero_ops_agent_id: unpaused-agent
+      display_name: explicitly-unpaused
+      automatic_maintenance:
+        mode: BASIC_RETRY_ONLY
+      pause_status: UNPAUSED
+
+targets:
+  dev:
+    mode: development
+    default: true

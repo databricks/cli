@@ -8,16 +8,16 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan is a no-op immediately after deploy
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Edit the policy definition out of band
 
->>> [CLI] cluster-policies edit --json {"policy_id":"[TEST_CLUSTER_POLICY_ID]","name":"my_cluster_policy_oob-[UNIQUE_NAME]","definition":"{\"spark_version\":{\"type\":\"fixed\",\"value\":\"14.3.x-scala2.12\"}}"}
+>>> [CLI] cluster-policies edit --json '{"policy_id":"'"[TEST_CLUSTER_POLICY_ID]"'","name":"my_cluster_policy_oob-'"[UNIQUE_NAME]"'","definition":"{\"spark_version\":{\"type\":\"fixed\",\"value\":\"14.3.x-scala2.12\"}}"}'
 
 === Plan detects the drift
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update cluster_policies.test_cluster_policy
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
@@ -45,7 +45,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Plan is a no-op again
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

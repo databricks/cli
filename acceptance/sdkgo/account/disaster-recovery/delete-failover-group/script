@@ -1,0 +1,4 @@
+trace $CLI account disaster-recovery delete-failover-group accounts/abc-123/failover-groups/fg-1 --etag 'RENUAAABs+M/2w=='
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

@@ -1,0 +1,7 @@
+{
+  "definition": "",
+  "description": "",
+  "max_clusters_per_user": 0,
+  "name": "",
+  "policy_id": "a-policy"
+}

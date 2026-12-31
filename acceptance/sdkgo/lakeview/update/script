@@ -1,0 +1,19 @@
+$CLI lakeview create --display-name a > LOG.a
+A=$(gron.py LOG.a | grep '^json.dashboard_id = ' | cut -d'"' -f2)
+add_repl "$A" DASHBOARD_A_ID
+$CLI lakeview create --display-name b > LOG.b
+B=$(gron.py LOG.b | grep '^json.dashboard_id = ' | cut -d'"' -f2)
+add_repl "$B" DASHBOARD_B_ID
+rm -f "$OUT_REQUESTS"
+
+# KD-35: --json sets the body's dashboard_id to another dashboard's ID.
+trace $CLI lakeview update $A --json "{\"dashboard_id\": \"$B\", \"display_name\": \"renamed\"}"
+
+# KD-35: an update without --json, so only the argument can set the body's dashboard_id.
+title "An update without --json"
+trace $CLI lakeview update $A --display-name flags-only
+
+# KD-35: the legacy command sends the argument in the path and only the dashboard_id that
+# --json sets in the body, and the modular command sends the argument in both.
+title "Recorded requests"
+trace print_requests.py //lakeview &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

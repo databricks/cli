@@ -1,0 +1,3 @@
+# A Windows command line is UTF-16, so the CLI there can't receive the invalid UTF-8 byte
+# that the case passes as an argument.
+GOOS.windows = false

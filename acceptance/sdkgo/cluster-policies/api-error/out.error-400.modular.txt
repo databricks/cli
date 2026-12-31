@@ -1,3 +1,0 @@
-
->>> musterr [CLI] cluster-policies edit a-policy --name x --definition {}
-Error: databricks-api error: Invalid policy definition.

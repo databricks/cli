@@ -14,6 +14,8 @@ func TestNamesTests(t *testing.T) {
 		"  azure: TestAccept/a   \n",
 		"aws: TestAccept",
 		"aws: TestFoo TestAccept/a",
+		"aws: TestInvariant/no_drift",
+		"cloud: TestInvariant",
 	} {
 		assert.True(t, NamesTests(msg), msg)
 	}
@@ -25,6 +27,7 @@ func TestNamesTests(t *testing.T) {
 		"AWS: TestAccept/a",
 		"see aws: TestAccept/a",
 		"aws: TestAcceptance/a",
+		"aws: TestInvariantVariants",
 		"aws: TestFoo",
 		"aws: fix flaky TestAccept retries",
 		"aws:",

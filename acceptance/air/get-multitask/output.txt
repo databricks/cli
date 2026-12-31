@@ -41,6 +41,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
 │  User          user@example.com                                │
 │  Accelerators  8x H100                                         │
 │  Environment   6                                               │
+│  Custom Image  main.training.eval:v1                           │
 │                                                                │
 ╰────────────────────────────────────────────────────────────────╯
 
@@ -57,6 +58,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "",
     "task_key": "train",
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",
@@ -91,6 +93,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "",
     "task_key": "eval",
     "status": "FAILED",
     "started_at": "[TIMESTAMP]",
@@ -107,6 +110,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
     "user": "user@example.com",
     "accelerator_type": "GPU_8xH100",
     "num_accelerators": 8,
+    "unity_catalog_image": "main.training.eval:v1",
     "environment_version": "6",
     "base_environment": null,
     "max_retries": {
@@ -120,12 +124,12 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
 
 === get --task-key prep: not an AI Runtime task
 
->>> [CLI] air get 123 --task-key prep
+>>> musterr [CLI] air get 123 --task-key prep
 Error: run 123 has no AI Runtime task "prep"; its AI Runtime tasks are: train, eval
 
 === get --task-key prep (json)
 
->>> [CLI] air get 123 --task-key prep -o json
+>>> musterr [CLI] air get 123 --task-key prep -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

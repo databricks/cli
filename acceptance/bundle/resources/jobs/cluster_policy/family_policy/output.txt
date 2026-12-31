@@ -1,0 +1,80 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created cluster_policies.family_policy
+Created jobs.my_job
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The job is checked against the definition the backend computes from the family and the overrides
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("custom_tags")))'
+{
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.custom_tags": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=family_policy id=[FAMILY_POLICY_ID]",
+    "remote": {
+      "Team": "from-override"
+    }
+  }
+}
+
+=== Renaming the policy keeps its definition, so the job is not updated
+
+>>> [CLI] bundle plan
+update cluster_policies.family_policy
+  ~ name:
+      - "test-policy-[UNIQUE_NAME]"
+      + "test-policy-renamed-[UNIQUE_NAME]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated cluster_policies.family_policy
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+=== Changing the overrides: the job's old tag is reported, and one deploy replaces it
+
+>>> [CLI] bundle plan
+update cluster_policies.family_policy
+  ~ policy_family_definition_overrides:
+      - "…\":\"fixed\",\"value\":\"from-override\"}}"
+      + "…\":\"fixed\",\"value\":\"from-new-override\"}}"
+
+update jobs.my_job
+  - job_clusters[job_cluster_key='job_cluster'].new_cluster.custom_tags:
+      @ {Team: "from-override"}
+
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated cluster_policies.family_policy
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster.custom_tags'
+{
+  "Team": "from-new-override"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.family_policy
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 2 deleted

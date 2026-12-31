@@ -2,8 +2,11 @@ package dresources
 
 import (
 	"context"
+	"maps"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -47,6 +50,24 @@ func (*ResourceSecretScope) New(client *databricks.WorkspaceClient) *ResourceSec
 	return &ResourceSecretScope{
 		client: client,
 	}
+}
+
+// PrepareInputConfig returns the references in name, backend_type and keyvault_metadata under the
+// state fields PrepareState copies them to. The planner finds references in the config only under
+// the same path in the state, so without them a reference would be deployed as text.
+func (*ResourceSecretScope) PrepareInputConfig(input *resources.SecretScope, _ string) (*structvar.StructVar, error) {
+	refs := map[string]string{
+		"scope":              input.Name,
+		"scope_backend_type": string(input.BackendType),
+	}
+	if input.KeyvaultMetadata != nil {
+		refs["backend_azure_keyvault.dns_name"] = input.KeyvaultMetadata.DnsName
+		refs["backend_azure_keyvault.resource_id"] = input.KeyvaultMetadata.ResourceId
+	}
+	maps.DeleteFunc(refs, func(_, value string) bool {
+		return !dynvar.ContainsVariableReference(value)
+	})
+	return &structvar.StructVar{Value: input, Refs: refs}, nil
 }
 
 func (*ResourceSecretScope) PrepareState(input *resources.SecretScope) *SecretScopeConfig {

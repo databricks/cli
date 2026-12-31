@@ -8,7 +8,15 @@ title "explicit limit does not show a hint"
 trace $CLI pipelines show main.default.people --limit 9
 
 title "invalid table name"
-musterr trace $CLI pipelines show people
+trace musterr $CLI pipelines show people
+trace musterr $CLI pipelines show ""
+
+title "query --dataset is the same preview as show"
+trace $CLI pipelines query --dataset main.default.people
+trace $CLI pipelines query --dataset main.default.people -n 9
+
+title "query runs SQL as given, with a row limit"
+trace $CLI pipelines query "SELECT id, name FROM main.default.people" --output json
 
 title "wire SQL pins quoting and limits"
 trace print_requests.py //api/2.0/sql/statements

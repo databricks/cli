@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -30,21 +30,21 @@ func TestSelectBaseline_DefaultTemplates(t *testing.T) {
 		{Name: "mlflow", Id: "id-05"},
 	}
 
-	tm := termtest.NewSelect(t, cmdio.SelectOptions{
+	tm := newSelect(t, cmdio.SelectOptions{
 		Label: "Pick an item",
 		Items: items,
 	})
-	tm.WaitFor("Pick an item")
+	tm.WaitForScreen("Pick an item")
 	tm.Golden("01-initial")
 
-	tm.Type(termtest.KeyDown)
+	tm.Type(termemu.KeyDown)
 	tm.Golden("02-after-down")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	idx, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, 1, idx, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, 1, idx, "snapshot:\n%s", tm.Snapshot().Text())
 
 	tm.Golden("03-after-enter")
 }

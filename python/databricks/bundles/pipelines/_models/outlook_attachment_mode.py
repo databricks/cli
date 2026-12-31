@@ -6,8 +6,6 @@ from typing import Literal
 
 class OutlookAttachmentMode(Enum):
     """
-    :meta private: [EXPERIMENTAL]
-
     Attachment behavior mode for Outlook ingestion
     """
 

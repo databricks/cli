@@ -1,0 +1,49 @@
+
+=== a dedicated update that fails lists its events
+
+>>> musterr [CLI] air serve -f serve.yaml --watch
+Serving version 3 of main.models.gemma4 on endpoint gemma4
+Warning: updating endpoint gemma4 replaces its configuration instead of merging into it. It will serve only version 3 of main.models.gemma4, with no environment variables.
+Error: serving version 3 of main.models.gemma4 on endpoint gemma4 failed: the endpoint's update ended in UPDATE_FAILED
+
+Latest events on the endpoint, newest first:
+  [TIMESTAMP]  config version 3  Configuration deployment failed.
+  [TIMESTAMP]  config version 3  Model preparation attempt failed during scan (EXAMPLE_CODE).
+  [TIMESTAMP]  config version 2  Model preparation attempt failed during download (EXAMPLE_OTHER_CODE).
+To list its events again, run:
+  databricks api get /api/2.0/serving-endpoints/gemma4/events
+
+=== a dedicated update that fails lists its events (json)
+
+>>> musterr [CLI] air serve -f serve.yaml --watch -o json
+Warning: updating endpoint gemma4 replaces its configuration instead of merging into it. It will serve only version 3 of main.models.gemma4, with no environment variables.
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "ENDPOINT_UPDATE_FAILED",
+    "kind": "PERMANENT",
+    "message": "serving version 3 of main.models.gemma4 on endpoint gemma4 failed: the endpoint's update ended in UPDATE_FAILED\n\nLatest events on the endpoint, newest first:\n  [TIMESTAMP]  config version 3  Configuration deployment failed.\n  [TIMESTAMP]  config version 3  Model preparation attempt failed during scan (EXAMPLE_CODE).\n  [TIMESTAMP]  config version 2  Model preparation attempt failed during download (EXAMPLE_OTHER_CODE).\nTo list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/gemma4/events",
+    "retryable": false,
+    "events": [
+      {
+        "time": "[TIMESTAMP]",
+        "config_version": 3,
+        "type": "ENDPOINT_UPDATE_EVENT",
+        "message": "Configuration deployment failed."
+      },
+      {
+        "time": "[TIMESTAMP]",
+        "config_version": 3,
+        "type": "ENDPOINT_MODEL_SCAN_EVENT",
+        "message": "Model preparation attempt failed during scan (EXAMPLE_CODE)."
+      },
+      {
+        "time": "[TIMESTAMP]",
+        "config_version": 2,
+        "type": "ENDPOINT_MODEL_SCAN_EVENT",
+        "message": "Model preparation attempt failed during download (EXAMPLE_OTHER_CODE)."
+      }
+    ]
+  }
+}

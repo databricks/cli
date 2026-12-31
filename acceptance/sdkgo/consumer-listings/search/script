@@ -1,0 +1,27 @@
+# A listing of the catalog, in any case.
+trace $CLI consumer-listings search WEATHER
+# "es" matches one listing of the catalog and the listings that the test created, of which
+# search leaves out the draft.
+trace $CLI consumer-listings search es --is-free
+trace $CLI consumer-listings search es --is-private-exchange
+# One listing per page, so the second request carries the page token. --limit caps what
+# is printed at two listings, while the iterator still fetches the next page.
+trace $CLI consumer-listings search es --page-size 1 --limit 2
+
+title "a page token that the API didn't issue"
+trace musterr $CLI consumer-listings search es --page-token not-a-token
+
+title "without a query, the command loads the names for a prompt, which needs a terminal"
+trace musterr $CLI consumer-listings search
+
+title "a negative --limit fails before sending a request"
+trace musterr $CLI consumer-listings search es --limit -1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer
+
+# Both SDKs leave a bool flag set to false out of the query, so the command prints each
+# match, paid or free.
+title "--is-free=false"
+trace $CLI consumer-listings search es --is-free=false
+trace print_requests.py --get //marketplace-consumer

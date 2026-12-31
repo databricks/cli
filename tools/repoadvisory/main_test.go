@@ -16,6 +16,8 @@ import (
 
 // Fixtures are the published repository advisories of jackc/pgx and
 // open-telemetry/opentelemetry-go, as returned by the GitHub REST API.
+// grpc.json holds two grpc/grpc-go advisories that list several patched
+// versions, trimmed to the fields repoadvisory reads.
 const (
 	pgxRepo  = "jackc/pgx"
 	otelRepo = "open-telemetry/opentelemetry-go"
@@ -167,6 +169,84 @@ func TestAffectedByFixedAdvisory(t *testing.T) {
 	hits, err = affectedBy(module{Path: "go.opentelemetry.io/otel", Version: "v1.44.0"}, advisories)
 	require.NoError(t, err)
 	assert.Empty(t, hits)
+}
+
+func TestAffectedByPatchedVersionList(t *testing.T) {
+	advisories := loadAdvisories(t, "grpc.json")
+
+	tests := []struct {
+		version string
+		want    map[string]string
+	}{
+		{
+			// GHSA-c8wq-grc8-qgrw lists "1.84.1, 1.85.1, 1.86.0".
+			version: "v1.83.2",
+			want:    map[string]string{"GHSA-c8wq-grc8-qgrw": "v1.84.1"},
+		},
+		{
+			// GHSA-2v4p-qf9q-27wj lists "1.84.0 1.83.2 1.82.2"; the lowest
+			// patched version above v1.82.0 is the one on its release line.
+			version: "v1.82.0",
+			want: map[string]string{
+				"GHSA-c8wq-grc8-qgrw": "v1.84.1",
+				"GHSA-2v4p-qf9q-27wj": "v1.82.2",
+			},
+		},
+		{
+			version: "v1.84.1",
+			want:    map[string]string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.version, func(t *testing.T) {
+			hits, err := affectedBy(module{Path: "google.golang.org/grpc", Version: tt.version}, advisories)
+			require.NoError(t, err)
+			got := map[string]string{}
+			for _, h := range hits {
+				got[h.advisory.GHSAID] = h.fixed
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestFixedVersion(t *testing.T) {
+	tests := []struct {
+		version string
+		patched string
+		want    string
+	}{
+		{version: "v1.44.0", patched: "1.47.0", want: "v1.47.0"},
+		{version: "v1.83.2", patched: "1.84.1, 1.85.1, 1.86.0", want: "v1.84.1"},
+		{version: "v1.85.0", patched: "1.84.1, 1.85.1, 1.86.0", want: "v1.85.1"},
+		{version: "v1.82.0", patched: "1.84.0 1.83.2 1.82.2", want: "v1.82.2"},
+		{version: "v1.0.0", patched: "v1.0.1,v1.1.1", want: "v1.0.1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.version+" with "+tt.patched, func(t *testing.T) {
+			got, err := fixedVersion(tt.version, tt.patched)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestFixedVersionInvalid(t *testing.T) {
+	tests := []struct {
+		version string
+		patched string
+		want    string
+	}{
+		{version: "v1.0.0", patched: ">1.64.0", want: `parse patched versions ">1.64.0": invalid version "v>1.64.0"`},
+		{version: "v1.0.0", patched: "1.1.0, banana", want: `parse patched versions "1.1.0, banana": invalid version "vbanana"`},
+		{version: "v2.0.0", patched: "1.1.0, 1.2.0", want: `no patched version in "1.1.0, 1.2.0" is above v2.0.0`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.patched, func(t *testing.T) {
+			_, err := fixedVersion(tt.version, tt.patched)
+			assert.EqualError(t, err, tt.want)
+		})
+	}
 }
 
 func TestAffectedBySkipsWithdrawn(t *testing.T) {

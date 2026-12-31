@@ -12,6 +12,9 @@
 === Bind schema: 
 Successfully bound schema with an id 'main.test-schema-[UUID]'
 Run 'bundle deploy' to deploy changes to your workspace
+{
+  "schema_id_recorded": true
+}
 
 === Deploy bundle: 
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default

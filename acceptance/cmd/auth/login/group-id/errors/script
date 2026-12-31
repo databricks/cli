@@ -1,0 +1,25 @@
+envsubst < home/.databrickscfg.tmpl > home/.databrickscfg
+
+trace $CLI auth login --help | contains.py "!--group-id" "!--clear-group-id" > LOG.help
+
+# Explicit invalid inputs must fail before resolving storage.
+export DATABRICKS_AUTH_STORAGE=invalid-storage-mode
+title "Empty and conflicting group flags fail before login"
+trace musterr $CLI auth login --group-id=
+trace musterr $CLI auth login --group-id ' ' --profile unused
+trace musterr $CLI auth login --group-id 42 --clear-group-id
+
+title "Device code cannot honor an explicit or saved group"
+trace musterr $CLI auth login --host "$DATABRICKS_HOST" --profile new-group --use-device-code --group-id 42
+export DATABRICKS_AUTH_STORAGE=plaintext
+trace musterr $CLI auth login --profile saved-group --use-device-code
+trace musterr $CLI auth login saved-group --use-device-code
+trace test ! -s "$OUT_REQUESTS"
+
+title "Clearing a group permits device code login as a user"
+trace $CLI auth login --profile saved-group --clear-group-id --use-device-code
+trace $CLI auth login --profile saved-group --clear-group-id --use-device-code --user-code WDJB-0001 --confirmation-code FTFA-QQKY
+trace $CLI auth token --profile saved-group -o text
+trace print_requests.py --oneline //device/auth
+
+mv home/.databrickscfg out.databrickscfg

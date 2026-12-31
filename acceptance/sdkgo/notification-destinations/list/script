@@ -1,0 +1,23 @@
+title "No destinations"
+trace $CLI notification-destinations list
+trace $CLI notification-destinations list -o json
+
+title "Recorded requests"
+trace print_requests.py --get //notification-destinations
+
+$CLI notification-destinations create --display-name On-call \
+    --json '{"config":{"email":{"addresses":["oncall@example.test"]}}}' > LOG.email
+$CLI notification-destinations create --display-name Alerts \
+    --json '{"config":{"slack":{"url":"https://slack.test/alerts"}}}' > LOG.slack
+$CLI notification-destinations create --display-name Escalation \
+    --json '{"config":{"pagerduty":{"integration_key":"key"}}}' > LOG.pagerduty
+rm -f "$OUT_REQUESTS"
+
+title "All destinations"
+trace $CLI notification-destinations list
+
+title "Three pages"
+trace $CLI notification-destinations list --page-size 1 -o json
+
+title "Recorded requests"
+trace print_requests.py --get //notification-destinations

@@ -1,0 +1,7 @@
+# On a terminal, air get colors the config keys, the status and the links, which the piped golden in the parent test
+# does not show.
+trace ptytest --svg --size 100x36 -- $CLI air get 123 <<'TAPE'
+wait "MLflow URL"
+snapshot run
+expect-exit 0
+TAPE

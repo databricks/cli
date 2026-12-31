@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/config/credentials"
 	"github.com/databricks/databricks-sdk-go/config/experimental/auth"
@@ -150,6 +151,15 @@ func (c CLICredentials) Configure(ctx context.Context, cfg *config.Config) (cred
 	opts := []u2m.PersistentAuthOption{
 		u2m.WithOAuthArgument(oauthArg),
 		u2m.WithTokenStore(storage.OAuthTokenStore(ctx, tokenStore, mode)),
+	}
+	// The endpoint discovery and the token refresh use HTTP clients of their
+	// own. Send them with the transport the config's owner set, as the
+	// workspace's requests are, so that a transport that reports more about a
+	// failure (e.g. a proxy's CONNECT status) does so for these too. Without
+	// one, they keep the SDK's default transport. They skip the CLI's read
+	// retries and DELETE rewrite, which are for the workspace's API requests.
+	if t := httptransport.Unwrap(httptransport.ConfiguredTransport(cfg.HTTPTransport)); t != nil {
+		opts = append(opts, u2m.WithHTTPTransport(t))
 	}
 	if cfg.AuthType == c.Name() && cfg.ClientID != "" {
 		opts = append(opts, u2m.WithClientID(cfg.ClientID))

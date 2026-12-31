@@ -1,0 +1,38 @@
+
+>>> [CLI] ai-search remove-data "workspaces/1234/endpoints/search/indexes/main.default.docs" --json '{"primary_keys":["10"]}'
+{
+  "result": {
+    "success_row_count": 1
+  },
+  "status": "SUCCESS"
+}
+
+>>> [CLI] ai-search get-index "workspaces/1234/endpoints/search/indexes/main.default.docs" | gron.py | grep -F 'status.indexed_row_count'
+json.status.indexed_row_count = 1;
+
+>>> musterr [CLI] ai-search remove-data "workspaces/1234/endpoints/search/indexes/main.default.docs" --json '{"primary_keys":[]}'
+Error: primary_keys must not be empty
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-search
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:removeData",
+  "body": {
+    "primary_keys": [
+      "10"
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:removeData",
+  "body": {
+    "primary_keys": []
+  }
+}

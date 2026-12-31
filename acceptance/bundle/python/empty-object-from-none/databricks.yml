@@ -1,0 +1,23 @@
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+run_as:
+  service_principal_name: sp-123
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:not_continuous_in_dev"
+
+resources:
+  jobs:
+    yaml_job:
+      name: YAML job
+
+targets:
+  prod:
+    default: true
+  dev: {}

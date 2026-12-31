@@ -1,0 +1,17 @@
+
+=== a plain 404 with a pool id is not read as "view off"
+
+>>> musterr [CLI] air pools get pool-8xh100-alpha -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "NOT_FOUND",
+    "kind": "NOT_FOUND",
+    "message": "GPU Pool \"pool-8xh100-alpha\" not found: check the id with `air pools list`",
+    "retryable": false
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}

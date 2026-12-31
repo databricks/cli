@@ -1,0 +1,2 @@
+# ptytest gives the CLI a terminal, which it does not support on Windows yet (no ConPTY).
+GOOS.windows = false

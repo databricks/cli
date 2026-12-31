@@ -1,0 +1,31 @@
+Cloud = false
+
+# Record requests so we can assert that the CLI cancels the run it submitted.
+RecordRequests = true
+
+# Stand-in release archives staged by the script; not golden output.
+Ignore = [
+  "releases",
+  "known-hosts",
+]
+
+# Linux-only: the local run drives a real sshd, reliable only there (and where
+# task test-exp-ssh provisions it).
+GOOS.linux = true
+GOOS.darwin = false
+GOOS.windows = false
+
+# Serverless GPU is not available in GCP yet
+CloudEnvs.gcp = false
+
+# A backend that drops compute.accelerator_pool_id from the run it reads back. The fake workspace
+# echoes the pool it was submitted with, so this stub stands in for the backend that does not keep it.
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/get"
+Response.Body = '''
+{
+  "tasks": [
+    {"task_key": "start_ssh_server", "compute": {"hardware_accelerator": "GPU_1xA10"}}
+  ]
+}
+'''

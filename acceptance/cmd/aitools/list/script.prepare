@@ -18,3 +18,9 @@ add_plugin_record() {
     jq --arg v "$2" '.plugins["codex"] = {marketplace: "databricks", plugin: "databricks", version: $v}' "$state" > "$state.new"
     mv "$state.new" "$state"
 }
+
+# claude_plugin_installed keeps the Claude Code installs from
+# `aitools list --output json`.
+claude_plugin_installed() {
+    jq '.agents[] | select(.name == "claude-code") | .installed'
+}

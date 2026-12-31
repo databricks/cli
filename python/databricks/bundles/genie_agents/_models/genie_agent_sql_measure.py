@@ -18,51 +18,37 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentSqlMeasure:
     """
-    :meta private: [EXPERIMENTAL]
-
     A reusable aggregated SQL measure.
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the measure: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the measure: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The SQL of the measure.
+    The SQL of the measure.
     """
 
     alias: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The alias the Genie Agent uses for the measure in generated SQL.
+    The alias the Genie Agent uses for the measure in generated SQL.
     """
 
     display_name: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the measure.
+    Display name of the measure.
     """
 
     instruction: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use the measure.
+    Guidance on when to use the measure.
     """
 
     synonyms: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Synonyms for the measure.
+    Synonyms for the measure.
     """
 
     @classmethod
@@ -78,44 +64,32 @@ class GenieAgentSqlMeasureDict(TypedDict, total=False):
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the measure: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the measure: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The SQL of the measure.
+    The SQL of the measure.
     """
 
     alias: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The alias the Genie Agent uses for the measure in generated SQL.
+    The alias the Genie Agent uses for the measure in generated SQL.
     """
 
     display_name: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the measure.
+    Display name of the measure.
     """
 
     instruction: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use the measure.
+    Guidance on when to use the measure.
     """
 
     synonyms: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Synonyms for the measure.
+    Synonyms for the measure.
     """
 
 

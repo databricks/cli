@@ -1,0 +1,11 @@
+{
+  "year": 2026,
+  "total_runs": 1,
+  "longest_run": {
+    "duration_seconds": 3600
+  },
+  "favorite_gpu": {
+    "gpu_type": "",
+    "gpu_hours_share": 1
+  }
+}

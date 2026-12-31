@@ -1,0 +1,4 @@
+Cloud = true
+CloudSlow = true
+CloudEnvs.aws = false
+CloudEnvs.azure = false

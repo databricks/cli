@@ -6,8 +6,6 @@ from typing import Literal
 
 class OutlookBodyFormat(Enum):
     """
-    :meta private: [EXPERIMENTAL]
-
     Body format for Outlook email content
     """
 

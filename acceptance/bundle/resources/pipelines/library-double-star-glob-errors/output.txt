@@ -1,0 +1,19 @@
+
+=== A ** pattern that matches nothing: the warning comes with the error for the missing file
+
+>>> musterr [CLI] bundle validate
+Warning: ** in a library path matches exactly one directory level, like *; files at other depths are not included
+  at resources.pipelines.my_pipeline.libraries[0].file.path
+  in databricks.yml:12:19
+
+To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
+
+Error: file src/**/missing.py not found
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error and 1 warning

@@ -1,0 +1,105 @@
+
+=== DATABASE_MAPPINGS, a list, can't be given as an argument
+
+>>> musterr [CLI] postgres create-migration mig-1 conn-1 \
+    '[{"source_database": "src"}]' MIGRATION_TYPE_ONE_TIME_COPY
+Error: invalid DATABASE_MAPPINGS: [{"source_database": "src"}]
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] postgres create-migration mig-nowait --no-wait --json "{
+    "source_connection": "conn-1",
+    "database_mappings": [{"source_database": "src", "target_database": "dst"}],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY"
+}"
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.MigrationOperationMetadata"
+  },
+  "name": "migrations/mig-nowait/operations/[UUID][0]",
+  "response": {
+    "create_time": "[TIMESTAMP]",
+    "database_mappings": [
+      {
+        "effective_target_database": "dst",
+        "source_database": "src",
+        "target_database": "dst"
+      }
+    ],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
+    "name": "migrations/mig-nowait",
+    "source_connection": "conn-1",
+    "state": "MIGRATION_STATE_DRAFT",
+    "update_time": "[TIMESTAMP]"
+  }
+}
+
+=== without --no-wait, the command waits for the operation and prints the migration
+
+>>> [CLI] postgres create-migration mig-wait --json "{
+    "source_connection": "conn-1",
+    "database_mappings": [{"source_database": "src", "target_database": "dst"}],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY"
+}"
+{
+  "create_time": "[TIMESTAMP]",
+  "database_mappings": [
+    {
+      "effective_target_database": "dst",
+      "source_database": "src",
+      "target_database": "dst"
+    }
+  ],
+  "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
+  "name": "migrations/mig-wait",
+  "source_connection": "conn-1",
+  "state": "MIGRATION_STATE_DRAFT",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/migrations",
+  "q": {
+    "migration_id": "mig-nowait"
+  },
+  "body": {
+    "database_mappings": [
+      {
+        "source_database": "src",
+        "target_database": "dst"
+      }
+    ],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
+    "source_connection": "conn-1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations/mig-nowait/operations/[UUID][0]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/migrations",
+  "q": {
+    "migration_id": "mig-wait"
+  },
+  "body": {
+    "database_mappings": [
+      {
+        "source_database": "src",
+        "target_database": "dst"
+      }
+    ],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
+    "source_connection": "conn-1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations/mig-wait/operations/[UUID][1]"
+}

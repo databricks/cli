@@ -1,0 +1,81 @@
+
+>>> [CLI] apps list-spaces
+[
+  {
+    "creator": "[USERNAME]",
+    "description": "Team A",
+    "id": "[UUID][0]",
+    "name": "team-a",
+    "space_type": "SPACE_TYPE_STANDARD",
+    "status": {
+      "state": "SPACE_ACTIVE"
+    }
+  },
+  {
+    "creator": "[USERNAME]",
+    "description": "Team B",
+    "id": "[UUID][1]",
+    "name": "team-b",
+    "space_type": "SPACE_TYPE_STANDARD",
+    "status": {
+      "state": "SPACE_ACTIVE"
+    }
+  }
+]
+
+>>> [CLI] apps list-spaces --page-size 1 -o json
+[
+  {
+    "creator": "[USERNAME]",
+    "description": "Team A",
+    "id": "[UUID][0]",
+    "name": "team-a",
+    "space_type": "SPACE_TYPE_STANDARD",
+    "status": {
+      "state": "SPACE_ACTIVE"
+    }
+  },
+  {
+    "creator": "[USERNAME]",
+    "description": "Team B",
+    "id": "[UUID][1]",
+    "name": "team-b",
+    "space_type": "SPACE_TYPE_STANDARD",
+    "status": {
+      "state": "SPACE_ACTIVE"
+    }
+  }
+]
+
+>>> musterr [CLI] apps list-spaces --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //app-spaces
+{
+  "method": "GET",
+  "path": "/api/2.0/app-spaces"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/app-spaces",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/app-spaces",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/app-spaces",
+  "q": {
+    "page_token": "bad"
+  }
+}

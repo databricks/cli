@@ -1,0 +1,35 @@
+
+>>> [CLI] libraries all-cluster-statuses
+[
+  {
+    "cluster_id": "0123-456789-abcdef01",
+    "library_statuses": [
+      {
+        "is_library_for_all_clusters": false,
+        "library": {
+          "pypi": {
+            "package": "requests"
+          }
+        },
+        "status": "INSTALLED"
+      },
+      {
+        "library": {
+          "jar": "dbfs:/a.jar"
+        },
+        "messages": [
+          "download failed"
+        ],
+        "status": "FAILED"
+      }
+    ]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //libraries
+{
+  "method": "GET",
+  "path": "/api/2.0/libraries/all-cluster-statuses"
+}

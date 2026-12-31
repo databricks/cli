@@ -1,0 +1,16 @@
+$CLI service-principals-v2 create --json '{"displayName": "setup", "active": true, "entitlements": [{"value": "allow-cluster-create"}]}' > LOG.sp
+ID=$(jq -r .id LOG.sp)
+add_repl "$ID" SP_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI service-principals-v2 patch $ID --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}, {"op": "add", "path": "entitlements", "value": [{"value": "workspace-access"}]}, {"op": "remove", "path": "entitlements[value eq \"allow-cluster-create\"]"}]}'
+trace $CLI service-principals-v2 patch $ID
+
+title "a service principal that doesn't exist"
+trace musterr $CLI service-principals-v2 patch 1234 --json '{"Operations": []}'
+
+title "the service principal after the patches"
+$CLI service-principals-v2 get $ID | service_principal_fields
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/ServicePrincipals

@@ -1,0 +1,13 @@
+
+>>> [CLI] instance-profiles remove arn:aws:iam::123456789012:instance-profile/first
+
+=== Recorded requests
+
+>>> print_requests.py --get //instance-profiles
+{
+  "method": "POST",
+  "path": "/api/2.0/instance-profiles/remove",
+  "body": {
+    "instance_profile_arn": "arn:aws:iam::123456789012:instance-profile/first"
+  }
+}
