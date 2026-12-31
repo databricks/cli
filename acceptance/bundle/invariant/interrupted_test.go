@@ -1,6 +1,7 @@
 package invariant
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
@@ -122,6 +123,7 @@ func TestWant(t *testing.T) {
 		fault         *resourceFault
 		stateRecorded bool
 		waitFailed    bool
+		remoteSettled bool
 		want          []string
 	}{
 		{
@@ -135,21 +137,29 @@ func TestWant(t *testing.T) {
 			want:  []string{"update"},
 		},
 		{
-			name:          "create recorded, a later read failed",
-			fault:         &resourceFault{target: "resources.model_serving_endpoints.foo", action: "create", step: laterRead, kind: before},
+			name:          "create recorded, a later read failed, the remote settled",
+			fault:         &resourceFault{action: "create", step: laterRead, kind: before},
 			stateRecorded: true,
+			remoteSettled: true,
 			want:          []string{"update", "skip"},
 		},
 		{
-			name:          "create recorded, a later read failed, its status can't show settling",
-			fault:         &resourceFault{target: "resources.apps.foo", action: "create", step: laterRead, kind: before},
+			name:          "create recorded, a later read failed, the remote still settling",
+			fault:         &resourceFault{action: "create", step: laterRead, kind: before},
 			stateRecorded: true,
+			want:          []string{"update"},
+		},
+		{
+			name:          "create not recorded, a later read failed",
+			fault:         &resourceFault{action: "create", step: laterRead, kind: before},
+			remoteSettled: true,
 			want:          []string{"update"},
 		},
 		{
 			name:          "create recorded, a later write failed",
 			fault:         &resourceFault{action: "create", step: later, kind: before},
 			stateRecorded: true,
+			remoteSettled: true,
 			want:          []string{"update"},
 		},
 		{
@@ -174,25 +184,52 @@ func TestWant(t *testing.T) {
 			want:          []string{"skip"},
 		},
 		{
-			name:          "update recorded, a read in the wait after it failed",
-			fault:         &resourceFault{target: "resources.model_serving_endpoints.foo", action: "update", step: laterRead, kind: before},
+			name:          "update recorded, a read in the wait after it failed, the remote settled",
+			fault:         &resourceFault{action: "update", step: laterRead, kind: before},
 			stateRecorded: true,
 			waitFailed:    true,
+			remoteSettled: true,
 			want:          []string{"update", "skip"},
 		},
 		{
-			name:          "update recorded, the wait after it failed",
+			name:          "update recorded, a read in the wait after it failed, the remote still settling",
+			fault:         &resourceFault{action: "update", step: laterRead, kind: before},
+			stateRecorded: true,
+			waitFailed:    true,
+			want:          []string{"update"},
+		},
+		{
+			name:          "update not recorded, a read in the wait after it failed",
+			fault:         &resourceFault{action: "update", step: laterRead, kind: before},
+			waitFailed:    true,
+			remoteSettled: true,
+			want:          []string{"update"},
+		},
+		{
+			name:          "update recorded, a write in the wait after it failed",
 			fault:         &resourceFault{action: "update", step: later, kind: before},
 			stateRecorded: true,
 			waitFailed:    true,
+			remoteSettled: true,
 			want:          []string{"update"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.fault.want(tt.stateRecorded, tt.waitFailed))
+			assert.Equal(t, tt.want, tt.fault.want(tt.stateRecorded, tt.waitFailed, tt.remoteSettled))
 		})
 	}
+}
+
+func TestSettled(t *testing.T) {
+	endpoint := func(configUpdate string) json.RawMessage {
+		return json.RawMessage(`{"endpoint_details": {"state": {"config_update": "` + configUpdate + `", "ready": "NOT_READY"}}}`)
+	}
+	assert.True(t, settled("resources.model_serving_endpoints.foo", endpoint("NOT_UPDATING")))
+	assert.False(t, settled("resources.model_serving_endpoints.foo", endpoint("IN_PROGRESS")))
+	assert.False(t, settled("resources.model_serving_endpoints.foo", nil))
+	// An app's remote can't show that its start or update is done.
+	assert.False(t, settled("resources.apps.foo", json.RawMessage(`{"compute_status": {"state": "ACTIVE"}}`)))
 }
 
 func TestDependents(t *testing.T) {
