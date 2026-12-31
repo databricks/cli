@@ -44,7 +44,7 @@ Tests live in `acceptance/`, one directory per test, with sources (`script`, `te
 - Useful flags: `-v`, `-tail` (follow output, needs `-v`), `-logrequests` (log HTTP traffic, needs `-v`).
 - Run on cloud: `deco env run -i -n aws-prod-ucws -- <go test command>`.
 
-**RULE: `Cloud = true` adds a cloud run; it never removes the local run.** Every test under `acceptance/` runs locally against the fake server in `libs/testserver`. The `Cloud*` settings (`CloudSlow`, `CloudEnvs`) only narrow the cloud run. What skips a test *locally* is `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found) and `DATABRICKS_TEST_SELECT_CHANGED`. Since `Cloud` is inherited, read `out.test.toml`, not the leaf `test.toml`, for a test's effective settings.
+**RULE: `Cloud = true` adds a cloud run; it never removes the local run.** Every test under `acceptance/` runs locally against the fake server in `libs/testserver`. The `Cloud*` settings (`CloudSlow`, `CloudEnvs`) only narrow the cloud run. What skips a test *locally* is `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found) and `DATABRICKS_TEST_SELECT_CHANGED`. Since `Cloud` is inherited, read `out.test.toml`, not the leaf `test.toml`, for a test's effective `Cloud` settings.
 
 **RULE: Mark output a test knows is wrong with `Badness`.** When the PR description or a script comment calls a golden's output a bug or a known gap, record it in a `Badness` note, so the bug stays visible until it is fixed. Put the note in the test's or a parent directory's `test.toml` (`Badness` is inherited), or in the script as `# Badness: ...` or `title "Badness: ..."`. Together the notes name every wrong line in the golden, not only the first, and say what the right output would be.
 
