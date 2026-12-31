@@ -68,6 +68,8 @@ func keepAnchor(raw, rewritten string) string {
 
 // makePatternRelativeTo returns a dyn.MapFunc that rewrites an include or exclude
 // pattern like makeRelativeTo does and converts it to use Unix-style slashes.
+// A leading "!" stays in front of the rewritten pattern, and keepAnchor keeps
+// anchored patterns, such as "/a.txt" and "./a.txt", rooted.
 func (m *rewriteSyncPaths) makePatternRelativeTo(root string) dyn.MapFunc {
 	makeRelativeFn := m.makeRelativeTo(root)
 	return func(p dyn.Path, val dyn.Value) (dyn.Value, error) {
