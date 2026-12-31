@@ -1,1 +1,2 @@
+Badness = '''Experiment tag changes are ignored (configs/experiments.yml, as in ../basic; #8353 and #8354 propose applying them): after the configured tag becomes changed, the plans do not update experiments.e's tag, which stays initial, so models.m keeps the name model-initial. Those plans should update the tag and recreate models.m as model-changed.'''
 Cloud = false

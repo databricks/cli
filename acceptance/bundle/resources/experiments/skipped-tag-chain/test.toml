@@ -1,1 +1,2 @@
+Badness = '''Experiment tag changes are ignored (configs/experiments.yml, as in ../basic; #8353 and #8354 propose applying them): after e1's tag is pointed at new_job and e2's at e1's tag, the plan skips both, which keep owner=one and owner=two, and the reader keeps "tag is two". The plan should update e1's and e2's tags to new_job's ID, and the reader should then get "tag is <new_job's ID>".'''
 Cloud = false

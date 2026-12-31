@@ -1,1 +1,2 @@
+Badness = '''Experiment tag changes are ignored (configs/experiments.yml, as in ../basic; #8353 and #8354 propose applying them): no plan adds the team tag to experiments.e, which keeps only owner=initial, so the reader gets each configured team value (data, new_job's ID, empty), a tag the experiment never holds. Each plan and deploy should also update the experiment with the team tag; the reader's values are then right.'''
 Cloud = false
