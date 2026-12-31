@@ -2,9 +2,9 @@
 # Local only: the out-of-band library is injected via the Libraries API, deterministic locally but racy on cloud (the job-installed variant runs on cloud in interactive_cluster_declared_libs).
 RecordRequests = true
 
-# READPLAN=1 feeds the serialized plan to `bundle deploy --plan`. Every deploy uses the saved plan
-# only with history recording on (DMS=true) and re-plans only with it off (DMS=). CI runs each DMS
-# value in its own cell, so no cell runs this test twice.
+# READPLAN=1 feeds the serialized plan to `bundle deploy --plan`. CI runs each DMS value in its own cell:
+# DMS= runs without a saved plan and DMS=true with one, which together reach every CLI block the four
+# combinations do.
 EnvMatrix.READPLAN = ["", "1"]
 EnvMatrixExclude.plain_with_plan = ["DMS=", "READPLAN=1"]
 EnvMatrixExclude.dms_without_plan = ["DMS=true", "READPLAN="]
