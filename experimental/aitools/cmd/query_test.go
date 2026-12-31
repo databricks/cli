@@ -175,6 +175,26 @@ func TestCleanSQL(t *testing.T) {
 			in:   "CREATE FUNCTION f() RETURNS STRING LANGUAGE PYTHON AS $py$\n    # it's $$\n    return 'x'\n$py$\n  -- c",
 			out:  "CREATE FUNCTION f() RETURNS STRING LANGUAGE PYTHON AS $py$\n    # it's $$\n    return 'x'\n$py$",
 		},
+		{
+			name: "continued inline comment keeps blank line",
+			in:   "SELECT 1 AS a -- note \\\n\n, 2 AS b",
+			out:  "SELECT 1 AS a -- note \\\n\n, 2 AS b",
+		},
+		{
+			name: "continued inline comment keeps dash line",
+			in:   "SELECT 1 AS a -- note \\\n-- more\n, 2 AS b",
+			out:  "SELECT 1 AS a -- note \\\n-- more\n, 2 AS b",
+		},
+		{
+			name: "backslash outside comment trimmed",
+			in:   "SELECT 1 \\  \nFROM t",
+			out:  "SELECT 1 \\\nFROM t",
+		},
+		{
+			name: "dollar without tag",
+			in:   "SELECT ${x} AS v\n  -- it's\nFROM t",
+			out:  "SELECT ${x} AS v\nFROM t",
+		},
 	}
 
 	for _, tc := range tests {
