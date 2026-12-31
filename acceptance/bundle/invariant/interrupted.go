@@ -112,6 +112,18 @@ func InterruptedRecreate(v Variant) {
 	runInterruptedSuite(v, configChange{deployFirst: true, v2: func(v Variant) { ApplyRecreateMarkers(v) }, actions: []string{"recreate"}})
 }
 
+// InterruptedDrift is InterruptedUpdate for a deploy that restores a remote changed outside the
+// bundle (DriftRemote) by the config's first field-op step without a recreate. The config doesn't
+// change, so the interrupted deploy and the next one must undo the drift. Configs without such a
+// step skip.
+func InterruptedDrift(v Variant) {
+	step := driftStep(v)
+	if step == nil {
+		v.T().Skip("the config has no enabled field-op marker outside a recreate")
+	}
+	runInterruptedSuite(v, configChange{deployFirst: true, v2: func(v Variant) { DriftRemote(v, step) }, actions: []string{"update", "create"}})
+}
+
 // configChange is the change the interrupted deploy makes: from v1, the config as RenderConfig
 // wrote it, to v2.
 type configChange struct {

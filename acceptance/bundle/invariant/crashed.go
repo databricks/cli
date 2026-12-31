@@ -84,6 +84,16 @@ func CrashedRecreate(v Variant) {
 	})
 }
 
+// CrashedDrift is CrashedUpdate for a deploy that restores a remote changed outside the bundle
+// (DriftRemote), as InterruptedDrift. Configs without a field-op step outside a recreate skip.
+func CrashedDrift(v Variant) {
+	step := driftStep(v)
+	if step == nil {
+		v.T().Skip("the config has no enabled field-op marker outside a recreate")
+	}
+	runCrashed(v, func(v Variant) { DriftRemote(v, step) })
+}
+
 // runCrashed crashes the first deploy, or with second set, deploys the config, calls second to change
 // it and crashes the deploy of the changed config, whose cuts all replay the whole first deploy.
 func runCrashed(v Variant, second func(v Variant)) {
