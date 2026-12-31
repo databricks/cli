@@ -5,10 +5,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The artifacts are built with setuptools, as in dynamic_version_wheel_path.
+# The artifacts are built with setuptools, as in dynamic_version_wheel_path. Every deploy and sync
+# builds both wheels, so compile setuptools once: PYTHONDONTWRITEBYTECODE keeps builds from caching it.
 uv venv -q .venv
 venv_activate
-uv pip install -q --no-index setuptools
+uv pip install -q --no-index --compile-bytecode setuptools
 
 $CLI bundle deploy &> LOG.deploy
 cluster_id="$(read_id.py my_cluster)"
