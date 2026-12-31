@@ -304,10 +304,10 @@ func TestResolveRefValueHoldsPendingReference(t *testing.T) {
 }
 
 func TestResolveRefJSONField(t *testing.T) {
-	// A quote, a backslash, a line break and a character json.Marshal escapes for HTML.
+	// A quote, a backslash, a line break, and a character that stays as is.
 	value := "say \"hi\"\\\n<"
 	raw := value
-	escaped := `say \"hi\"\\\n\u003c`
+	escaped := `say \"hi\"\\\n<`
 
 	tests := []struct {
 		name string
