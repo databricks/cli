@@ -539,11 +539,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      says. Otherwise, find the golden line that shows the behavior the note
      calls wrong, and check that the note or a script comment says what the
      right output would be. Either way, check that the test's `Badness` notes
-     together name every wrong line in the golden, not only the first, so a
-     second cause does not stay unexplained. For a test that asserts an
-     invariant over existing types or files, run a scratch positive control
-     to see the check fire, and compare the check with the walker or helper
-     the repo already uses for that traversal.
+     together account for every wrong line in the golden and name each cause
+     behind them, so a second cause does not stay unexplained. For a test
+     that asserts an invariant over existing types or files, run a scratch
+     positive control to see the check fire, and compare the check with the
+     walker or helper the repo already uses for that traversal.
    - When the change adds or enables a lint rule, edits a linter config, or
      adds, narrows or removes an allowlist entry, prove the rule still fires.
      Put one violation in a scratch copy, in the module the rule covers,
