@@ -249,11 +249,13 @@ func TestMakeArgsOptionalWithBundle(t *testing.T) {
 		assert.NoError(t, cmd.Args(cmd, nil))
 	})
 
-	t.Run("requires a name for a selected file in another directory", func(t *testing.T) {
+	t.Run("requires a name for a selected file in another directory, even next to a databricks.yml", func(t *testing.T) {
 		other := t.TempDir()
 		assert.NoError(t, os.WriteFile(filepath.Join(other, "app.json"), []byte(`{"bundle": {"name": "app"}}`), 0o644))
 		t.Setenv("DATABRICKS_BUNDLE_ROOT", filepath.Join(other, "app.json"))
-		t.Chdir(t.TempDir())
+		cwd := t.TempDir()
+		assert.NoError(t, os.WriteFile(filepath.Join(cwd, "databricks.yml"), []byte("bundle:\n  name: here\n"), 0o644))
+		t.Chdir(cwd)
 
 		cmd := &cobra.Command{}
 		makeArgsOptionalWithBundle(cmd, "test [NAME]")

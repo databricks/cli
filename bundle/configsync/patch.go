@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/yamlutil"
@@ -29,6 +30,7 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 	originalFiles := make(map[string][]byte)
 	docs := make(map[string]*yaml.Node)
 	fileFieldChanges := make(map[string][]FieldChange)
+	jsonFiles := make(map[string]bool)
 
 	for _, fieldChange := range fieldChanges {
 		filePath := fieldChange.FilePath
@@ -39,8 +41,19 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 				return nil, fmt.Errorf("failed to read file %s: %w", filePath, err)
 			}
 			originalFiles[filePath] = content
+			// The file written is the one whose format counts, a link's target.
+			writePath, err := savePath(b, filePath)
+			if err != nil {
+				return nil, fmt.Errorf("failed to resolve file %s: %w", filePath, err)
+			}
+			// Only the opt-in writes JSON: other bundles keep the output they always had.
+			jsonFiles[filePath] = b != nil && b.SelectedConfigFile != "" && filepath.Ext(writePath) == ".json"
+			parsed := content
+			if jsonFiles[filePath] {
+				parsed = config.ReadableJSON(content)
+			}
 			doc := &yaml.Node{}
-			if err := yaml.Unmarshal(preserveBlankLines(content), doc); err != nil {
+			if err := yaml.Unmarshal(preserveBlankLines(parsed), doc); err != nil {
 				return nil, fmt.Errorf("failed to parse file %s: %w", filePath, err)
 			}
 			docs[filePath] = doc
@@ -57,8 +70,7 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 	for filePath, doc := range docs {
 		var modified []byte
 		var err error
-		// Only the opt-in writes JSON: other bundles keep the output they always had.
-		if b != nil && b.SelectedConfigFile != "" && filepath.Ext(filePath) == ".json" {
+		if jsonFiles[filePath] {
 			modified, err = encodeJSON(originalFiles[filePath], doc)
 		} else {
 			// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,

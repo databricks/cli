@@ -25,10 +25,44 @@ func encodeJSON(original []byte, doc *yaml.Node) ([]byte, error) {
 		// YAML comments. Rewriting those whole would drop their comments and layout.
 		return nil, fmt.Errorf("the file is not JSON, so it cannot be updated in place: %w", err)
 	}
+	// Both members of a name take the one value YAML keeps, so saving would change one.
+	if name, ok := duplicateMember(value); ok {
+		return nil, fmt.Errorf("the file has the key %q twice in one object, so it cannot be updated in place", name)
+	}
 	if err := mergeJSON(&value, updated, ""); err != nil {
 		return nil, err
 	}
-	return value.Pack(), nil
+	out := value.Pack()
+	// Values written anew break lines with \n, so a file that uses only \r\n would mix them.
+	crlf := []byte("\r\n")
+	if n := bytes.Count(original, crlf); n > 0 && n == bytes.Count(original, []byte("\n")) {
+		out = bytes.ReplaceAll(bytes.ReplaceAll(out, crlf, []byte("\n")), []byte("\n"), crlf)
+	}
+	return out, nil
+}
+
+func duplicateMember(v hujson.Value) (string, bool) {
+	switch v := v.Value.(type) {
+	case *hujson.Object:
+		seen := map[string]bool{}
+		for _, member := range v.Members {
+			name := memberName(member)
+			if seen[name] {
+				return name, true
+			}
+			seen[name] = true
+			if name, ok := duplicateMember(member.Value); ok {
+				return name, true
+			}
+		}
+	case *hujson.Array:
+		for _, element := range v.Elements {
+			if name, ok := duplicateMember(element); ok {
+				return name, true
+			}
+		}
+	}
+	return "", false
 }
 
 // mergeJSON replaces what differs in dst with src. indent is the indentation of the
@@ -126,9 +160,12 @@ func memberName(member hujson.ObjectMember) string {
 }
 
 // sameJSONLiteral compares two literals by value, so that a string written with other
-// escapes in the original is left as it is.
+// escapes in the original is left as it is, and so is a number YAML cannot read as
+// one, such as 1e400, which it reads as a string of the same text.
 func sameJSONLiteral(a, b hujson.Literal) bool {
-	return bytes.Equal(a, b) || (a.Kind() == '"' && b.Kind() == '"' && a.String() == b.String())
+	return bytes.Equal(a, b) ||
+		(a.Kind() == '"' && b.Kind() == '"' && a.String() == b.String()) ||
+		(a.Kind() == '0' && b.Kind() == '"' && string(a) == b.String())
 }
 
 // lineIndent returns the indentation that extra leaves on its last line, or fallback

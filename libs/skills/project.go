@@ -235,7 +235,7 @@ func bundleRoot(ctx context.Context, dir string) (string, bool) {
 		var found bool
 		if stat, err := os.Stat(root); err == nil && stat.Mode().IsRegular() {
 			found = config.IsConfigFile(root)
-			root = filepath.Dir(root)
+			root = config.FileDir(root)
 		} else {
 			_, err := config.FileNames.FindInPath(root)
 			found = err == nil

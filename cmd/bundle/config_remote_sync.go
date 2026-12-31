@@ -217,7 +217,7 @@ Examples:
 		// The diagnostics are already on stderr; record the first one instead of the sentinel.
 		if errors.Is(err, root.ErrAlreadyPrinted) {
 			summary := logdiag.GetFirstErrorSummary(cmd.Context())
-			stats.ErrorMessage = telemetry.ScrubErrorMessage(summary)
+			stats.ErrorMessage = telemetry.ScrubErrorMessage(summary, bundle.SelectedFileName(cmd.Context(), b))
 			// The caller selected resources deployed to a target the config no longer has:
 			// it was renamed or removed since the last deploy, so like a removed resource
 			// there is nothing to sync into until the next deploy. The state is read only
@@ -229,6 +229,10 @@ Examples:
 			}
 		}
 
+		if err != nil && stats.ErrorMessage == "" {
+			// WriteResult records it too, but without the bundle to redact the selected file's name.
+			stats.ErrorMessage = telemetry.ScrubErrorMessage(err.Error(), bundle.SelectedFileName(cmd.Context(), b))
+		}
 		return configsync.WriteResult(cmd.OutOrStdout(), root.OutputType(cmd) == flags.OutputJSON, &stats, files, changes, skippedChanges, err)
 	}
 

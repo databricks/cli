@@ -159,20 +159,24 @@ func WriteResult(out io.Writer, jsonOutput bool, stats *Stats, files []FileChang
 // SaveFiles writes all file changes to disk.
 func SaveFiles(ctx context.Context, b *bundle.Bundle, files []FileChange) error {
 	for _, file := range files {
-		path := file.Path
-		// The write renames a new file over the path, which would replace a
-		// symlinked selected file with a regular one: write to its target.
-		if b != nil && b.SelectedConfigFile != "" && path == b.SelectedConfigFile {
-			target, err := filepath.EvalSymlinks(path)
-			if err != nil {
-				return err
-			}
-			path = target
+		path, err := savePath(b, file.Path)
+		if err != nil {
+			return err
 		}
-		err := atomicfile.Write(path, []byte(file.ModifiedContent), 0o644, atomicfile.MkDir(0o755))
+		err = atomicfile.Write(path, []byte(file.ModifiedContent), 0o644, atomicfile.MkDir(0o755))
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// savePath returns the file that saving path writes. The write renames a new file
+// over the path, which would replace a symlinked selected file with a regular one,
+// so that one is written at its target.
+func savePath(b *bundle.Bundle, path string) (string, error) {
+	if b != nil && b.SelectedConfigFile != "" && path == b.SelectedConfigFile {
+		return filepath.EvalSymlinks(path)
+	}
+	return path, nil
 }

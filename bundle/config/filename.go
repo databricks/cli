@@ -25,6 +25,28 @@ func IsConfigFile(path string) bool {
 	return false
 }
 
+// FileDir returns the directory that holds the file at path. filepath.Dir cleans the
+// path as text, which takes "link/.." to the directory holding link while the file
+// system resolves it from link's target, so links are then resolved first.
+func FileDir(path string) string {
+	dir := filepath.Dir(path)
+	parent, _ := filepath.Split(path)
+	if parent == "" {
+		return dir
+	}
+	want, err := os.Stat(parent)
+	if err != nil {
+		return dir
+	}
+	if got, err := os.Stat(dir); err == nil && os.SameFile(got, want) {
+		return dir
+	}
+	if resolved, err := filepath.EvalSymlinks(parent); err == nil {
+		return resolved
+	}
+	return dir
+}
+
 func (c ConfigFileNames) FindInPath(path string) (string, error) {
 	result := ""
 

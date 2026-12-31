@@ -8,9 +8,12 @@ package bundle
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 	"uuid"
@@ -309,8 +312,8 @@ func Load(ctx context.Context, path string) (*Bundle, error) {
 	root, selected := path, ""
 	selectedStat, err := os.Stat(path)
 	if err == nil && !selectedStat.IsDir() {
-		root = filepath.Dir(path)
-		selected = filepath.Clean(path)
+		root = config.FileDir(path)
+		selected = filepath.Join(root, filepath.Base(path))
 	}
 	b := &Bundle{
 		BundleRootPath: filepath.Clean(root),
@@ -350,6 +353,23 @@ func (b *Bundle) RootConfigFileName() string {
 		return filepath.Base(b.SelectedConfigFile)
 	}
 	return config.FileNames[0]
+}
+
+// SelectedFileName returns the name of the root configuration file that
+// DATABRICKS_BUNDLE_ROOT selects, when it is not one of [config.FileNames], for
+// telemetry to redact: unlike databricks.yml, the user chose it. Without a loaded
+// bundle, it reads the variable.
+func SelectedFileName(ctx context.Context, b *Bundle) string {
+	path := ""
+	if b != nil {
+		path = b.SelectedConfigFile
+	} else if root, ok := env.Root(ctx); ok && config.IsConfigFile(root) {
+		path = root
+	}
+	if path == "" || slices.Contains(config.FileNames, filepath.Base(path)) {
+		return ""
+	}
+	return filepath.Base(path)
 }
 
 // MustLoad returns a bundle configuration.
@@ -449,6 +469,20 @@ func (b *Bundle) CacheDirName() string {
 	return "bundle"
 }
 
+// selectedFileKey identifies a selected file by its absolute path, with the links of
+// its directory resolved, so that every spelling of the path gives the same key.
+func selectedFileKey(path string) string {
+	dir := filepath.Dir(path)
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	sum := sha256.Sum256([]byte(filepath.Join(dir, filepath.Base(path))))
+	return hex.EncodeToString(sum[:4])
+}
+
 // LocalStateDir returns directory to use for temporary files for this bundle without creating
 // Scoped to the bundle's target.
 func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
@@ -466,8 +500,9 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 			b.CacheDirName(),
 		)
 	} else if b.SelectedConfigFile != "" {
-		// The same DATABRICKS_BUNDLE_TMP can be set for each entry file of a directory.
-		cacheDirName = filepath.Join(cacheDirName, b.CacheDirName())
+		// The same DATABRICKS_BUNDLE_TMP can be set for each entry file of a directory,
+		// or for files of one name in several directories: the file's path keeps them apart.
+		cacheDirName = filepath.Join(cacheDirName, b.CacheDirName()+"-"+selectedFileKey(b.SelectedConfigFile))
 	}
 
 	// Fixed components of the result path.

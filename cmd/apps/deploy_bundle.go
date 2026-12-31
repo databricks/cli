@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -34,25 +33,20 @@ func hasBundleConfig(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	if _, err := config.FileNames.FindInPath(wd); err == nil {
-		return true
+	// The bundle commands load the file the variable selects, so it counts only in
+	// this directory, whatever this directory holds itself.
+	if path, ok := bundleenv.Root(ctx); ok && config.IsConfigFile(path) {
+		if selected, err := os.Stat(path); err == nil && selected.Mode().IsRegular() {
+			dir, err := os.Stat(config.FileDir(path))
+			if err != nil {
+				return false
+			}
+			cwd, err := os.Stat(wd)
+			return err == nil && os.SameFile(dir, cwd)
+		}
 	}
-	// Only the variable can select a file that the directory alone does not load,
-	// such as a .json one. It must be in this directory, which the deploy validates.
-	path, ok := bundleenv.Root(ctx)
-	if !ok || !config.IsConfigFile(path) {
-		return false
-	}
-	selected, err := os.Stat(path)
-	if err != nil || !selected.Mode().IsRegular() {
-		return false
-	}
-	dir, err := os.Stat(filepath.Dir(path))
-	if err != nil {
-		return false
-	}
-	cwd, err := os.Stat(wd)
-	return err == nil && os.SameFile(dir, cwd)
+	_, err = config.FileNames.FindInPath(wd)
+	return err == nil
 }
 
 // bundleDeployOptions holds flags for the bundle-aware deploy path.
