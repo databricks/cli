@@ -2,20 +2,20 @@
 === An account ID is required to grant roles
 
 >>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle plan
-Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
+Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile if workspace host metadata does not provide it
 
 
 >>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle deploy
 Bundle "test-service-principal-roles" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
-Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
+Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile if workspace host metadata does not provide it
 
 Files: 1 uploaded, 0 deleted
 
 >>> [CLI] bundle plan -o json > .databricks/saved.plan.json
 
 >>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle deploy --plan .databricks/saved.plan.json
-Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
+Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile if workspace host metadata does not provide it
 
 
 === Select an unrelated job without an account ID
@@ -51,17 +51,52 @@ POST /api/2.2/jobs/create
 >>> env DATABRICKS_ACCOUNT_ID= [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
+=== Sync leaves an external role-set change unapplied
+
+>>> [CLI] api put /api/2.0/preview/accounts/access-control/rule-sets --json "{\"name\":\"accounts/[ACCOUNT_ID]/servicePrincipals/[APP_ID]/ruleSets/default\",\"rule_set\":{\"name\":\"accounts/[ACCOUNT_ID]/servicePrincipals/[APP_ID]/ruleSets/default\",\"etag\":\"2\",\"grant_rules\":[{\"role\":\"roles/servicePrincipal.manager\",\"principals\":[\"users/[USERNAME]\"]},{\"role\":\"roles/servicePrincipal.user\",\"principals\":[\"users/[USERNAME]\",\"groups/team\"]}]}}" | jq -c '{name, grant_rules}'
+{"name":"accounts/[ACCOUNT_ID]/servicePrincipals/[APP_ID]/ruleSets/default","grant_rules":[{"principals":["users/[USERNAME]"],"role":"roles/servicePrincipal.manager"},{"principals":["users/[USERNAME]","groups/team"],"role":"roles/servicePrincipal.user"}]}
+
+>>> [CLI] bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+{
+  "status": "partial",
+  "changes": {},
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.service_principals.sp1",
+      "reason": "permissions_service_principal_not_mapped"
+    }
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+>>> [CLI] bundle plan
+update service_principals.sp1.permissions
+  - [principal='groups/team']:
+      @ {can_manage: false, can_use: true, principal: "groups/team"}
+
+Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
+Updated service_principals.sp1.permissions
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
+
+>>> print_requests.py //rule-sets --method PUT --oneline | jq -c '{rules: .body.rule_set.grant_rules}'
+{"rules":[{"principals":["users/[USERNAME]"],"role":"roles/servicePrincipal.manager"},{"principals":["users/[USERNAME]"],"role":"roles/servicePrincipal.user"}]}
+
 === Add an account group grant
 
 >>> update_file.py databricks.yml '#ADD_GROUP_GRANT#' ''
 
 >>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle plan
-Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
+Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile if workspace host metadata does not provide it
 
 
 >>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
-Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
+Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile if workspace host metadata does not provide it
 
 Files: 1 uploaded, 0 deleted
 

@@ -1293,6 +1293,28 @@ resources:
 	}}, skipped)
 }
 
+func TestExtractChangesServicePrincipalPermissionsAreSkipped(t *testing.T) {
+	changes := Changes{}
+	skipped, err := addDeclaredPermissionsChanges(t.Context(), changes, nil, "resources.service_principals.sp1.permissions", &deployplan.PlanEntry{
+		Action:      deployplan.Update,
+		RemoteState: &dresources.ServicePrincipalPermissionsState{},
+		Changes: deployplan.Changes{
+			"[principal='groups/team'].can_use": {
+				Action: deployplan.Update,
+				Old:    false,
+				New:    false,
+				Remote: true,
+			},
+		},
+	}, true)
+	require.NoError(t, err)
+	assert.Empty(t, changes)
+	assert.Equal(t, []SkippedChange{{
+		ResourceKey: "resources.service_principals.sp1",
+		Reason:      SkipReasonServicePrincipalPermissionsNotMapped,
+	}}, skipped)
+}
+
 func TestExtractChangesServicePrincipalUserName(t *testing.T) {
 	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
 	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`

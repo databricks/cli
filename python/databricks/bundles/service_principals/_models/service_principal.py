@@ -64,7 +64,7 @@ class ServicePrincipal(Resource):
         default_factory=list
     )
     """
-    The account-level roles to grant on this service principal. Writing a rule set needs the account ID (`workspace.account_id`, `DATABRICKS_ACCOUNT_ID` or the profile). The deploying identity must already have the Manager role on a bound or existing principal. Grant it before binding a principal or switching deployers to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
+    The account-level roles to grant on this service principal. Writing a rule set needs a resolved account ID. Workspace host metadata provides it when available; otherwise set `workspace.account_id`, `DATABRICKS_ACCOUNT_ID`, or `account_id` in the profile. The deploying identity must already have the Manager role on a bound or existing principal. Grant it before binding a principal or switching deployers to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
     """
 
     @classmethod
@@ -105,7 +105,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     permissions: VariableOrList[ServicePrincipalPermissionParam]
     """
-    The account-level roles to grant on this service principal. Writing a rule set needs the account ID (`workspace.account_id`, `DATABRICKS_ACCOUNT_ID` or the profile). The deploying identity must already have the Manager role on a bound or existing principal. Grant it before binding a principal or switching deployers to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
+    The account-level roles to grant on this service principal. Writing a rule set needs a resolved account ID. Workspace host metadata provides it when available; otherwise set `workspace.account_id`, `DATABRICKS_ACCOUNT_ID`, or `account_id` in the profile. The deploying identity must already have the Manager role on a bound or existing principal. Grant it before binding a principal or switching deployers to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
     """
 
 

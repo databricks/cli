@@ -35,6 +35,18 @@ title "A no-op plan does not need an account ID"
 trace env DATABRICKS_ACCOUNT_ID= $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 
+title "Sync leaves an external role-set change unapplied"
+RULE_SET="accounts/$DATABRICKS_ACCOUNT_ID/servicePrincipals/$APP_ID/ruleSets/default"
+trace $CLI api put /api/2.0/preview/accounts/access-control/rule-sets --json "{\"name\":\"$RULE_SET\",\"rule_set\":{\"name\":\"$RULE_SET\",\"etag\":\"2\",\"grant_rules\":[{\"role\":\"roles/servicePrincipal.manager\",\"principals\":[\"users/$CURRENT_USER_NAME\"]},{\"role\":\"roles/servicePrincipal.user\",\"principals\":[\"users/$CURRENT_USER_NAME\",\"groups/team\"]}]}}" | jq -c '{name, grant_rules}'
+rm -f "$OUT_REQUESTS"
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+trace $CLI bundle plan
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //rule-sets --method PUT --oneline | jq -c '{rules: .body.rule_set.grant_rules}'
+
 title "Add an account group grant"
 trace update_file.py databricks.yml '#ADD_GROUP_GRANT#' ''
 trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle plan

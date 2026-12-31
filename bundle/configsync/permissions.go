@@ -78,6 +78,16 @@ func addPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundl
 // the ones FixPermissions or bundle-level permissions add have no YAML node to write to.
 // deployed reports whether the plan's Old is the deployed state; permissions never deployed have none.
 func addDeclaredPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, resourceKey string, entry *deployplan.PlanEntry, deployed bool) ([]SkippedChange, error) {
+	if _, ok := entry.RemoteState.(*dresources.ServicePrincipalPermissionsState); ok {
+		for _, change := range entry.Changes {
+			if !change.CallsBackend() || structdiff.IsEqual(change.Old, change.Remote) {
+				continue
+			}
+			parentKey := strings.TrimSuffix(resourceKey, ".permissions")
+			return []SkippedChange{{ResourceKey: parentKey, Reason: SkipReasonServicePrincipalPermissionsNotMapped}}, nil
+		}
+		return nil, nil
+	}
 	if _, ok := entry.RemoteState.(*dresources.PermissionsState); !ok {
 		return nil, nil
 	}

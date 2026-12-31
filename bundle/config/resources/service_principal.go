@@ -59,7 +59,8 @@ type ServicePrincipal struct {
 
 	// Permissions grant account principals use or management access to this service principal.
 	// CAN_MANAGE includes CAN_USE, and the deploying identity keeps CAN_MANAGE. Writing a rule set
-	// needs the account ID (workspace.account_id, DATABRICKS_ACCOUNT_ID or the profile).
+	// needs a resolved account ID. Workspace host metadata provides it when available; otherwise
+	// set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile.
 	// The deploying identity must already have the Manager role to update permissions. Grant it
 	// before binding a principal or switching deployers to avoid 403 errors. Only account groups
 	// are supported, and the User role may take a moment to propagate.

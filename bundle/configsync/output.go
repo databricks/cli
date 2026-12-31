@@ -37,15 +37,16 @@ const (
 )
 
 const (
-	SkipReasonClusterPolicyNotFound         = "cluster_policy_not_found"
-	SkipReasonClusterPolicyPermissionDenied = "cluster_policy_permission_denied"
-	SkipReasonClusterPolicyReadFailed       = "cluster_policy_read_failed"
-	SkipReasonPermissionsPermissionDenied   = "permissions_permission_denied"
-	SkipReasonPermissionsReadFailed         = "permissions_read_failed"
-	SkipReasonAmbiguousPermissions          = "permissions_ambiguous"
-	SkipReasonConfigOnlyFields              = "config_only_fields"
-	SkipReasonUnappliedChanges              = "unapplied_changes"
-	SkipReasonResourceNotInConfig           = "resource_not_in_config"
+	SkipReasonClusterPolicyNotFound                = "cluster_policy_not_found"
+	SkipReasonClusterPolicyPermissionDenied        = "cluster_policy_permission_denied"
+	SkipReasonClusterPolicyReadFailed              = "cluster_policy_read_failed"
+	SkipReasonPermissionsPermissionDenied          = "permissions_permission_denied"
+	SkipReasonPermissionsReadFailed                = "permissions_read_failed"
+	SkipReasonServicePrincipalPermissionsNotMapped = "permissions_service_principal_not_mapped"
+	SkipReasonAmbiguousPermissions                 = "permissions_ambiguous"
+	SkipReasonConfigOnlyFields                     = "config_only_fields"
+	SkipReasonUnappliedChanges                     = "unapplied_changes"
+	SkipReasonResourceNotInConfig                  = "resource_not_in_config"
 )
 
 // SkippedChange identifies a resource left unchanged because its remote changes
@@ -69,6 +70,8 @@ func (s SkippedChange) describe() string {
 		return fmt.Sprintf("Left the permissions of %s unchanged: no permission to read them.", s.ResourceKey)
 	case SkipReasonPermissionsReadFailed:
 		return fmt.Sprintf("Left the permissions of %s unchanged: they could not be read: %s", s.ResourceKey, s.Error)
+	case SkipReasonServicePrincipalPermissionsNotMapped:
+		return fmt.Sprintf("Left the permissions of %s unchanged: service principal role changes cannot be mapped to config entries.", s.ResourceKey)
 	case SkipReasonAmbiguousPermissions:
 		return fmt.Sprintf("Left entries of %s unchanged: %s: %s. Edit these entries by hand.", s.ResourceKey, ambiguousPermissionsReason, strings.Join(s.Entries, ", "))
 	case SkipReasonConfigOnlyFields:
