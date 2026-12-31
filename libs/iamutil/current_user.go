@@ -59,6 +59,21 @@ const (
 // service principal.
 var errNoPrincipal = errors.New("identity/me returned no principal")
 
+// identityMeDeadlineDivisor: identity/me gets 1/identityMeDeadlineDivisor of the
+// caller's remaining deadline. Callers such as profile validation run under a short
+// deadline, and a persistently failing identity/me would otherwise spend all of it
+// retrying, so the SCIM fallback - which can still answer - would never run.
+const identityMeDeadlineDivisor = 2
+
+// identityMeReadContext bounds the identity/me read to its share of the caller's
+// remaining deadline. Without a deadline the read is unbounded, as before.
+func identityMeReadContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if deadline, ok := ctx.Deadline(); ok {
+		return context.WithTimeout(ctx, time.Until(deadline)/identityMeDeadlineDivisor)
+	}
+	return ctx, func() {}
+}
+
 var errIdentityMeDecode = errors.New("cannot decode identity/me response")
 
 // ErrGroupPrincipal is returned when the request is authorized by an assumed group, which has
@@ -140,10 +155,14 @@ func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRet
 	}
 	tagReason := fallbackReasonMemo
 	if !isSCIMFallbackRemembered(w, apiIdentityMe) {
-		p, err := readIdentityMe(ctx, w)
+		readCtx, cancel := identityMeReadContext(ctx)
+		p, err := readIdentityMe(readCtx, w)
+		cancel()
 		if err == nil {
 			return p, nil
 		}
+		// The caller's context decides: a Ctrl-C or an expired overall deadline must not
+		// start the SCIM read. An expired read window alone falls through to it.
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

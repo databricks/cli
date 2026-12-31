@@ -335,6 +335,37 @@ func TestProfileLoadTimesOutOnUnresponsiveHost(t *testing.T) {
 	assert.Less(t, elapsed, 60*time.Second, "Load must be bounded by profileValidationTimeout, not the SDK default")
 }
 
+// A profile whose workspace fails identity/me persistently still validates through the
+// SCIM fallback within the probe's deadline, instead of the deadline being spent on
+// identity/me retries and the profile reported as invalid.
+func TestProfileLoadValidatesThroughSCIMWhenIdentityMeFails(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	// The handlers registered first win, so the overrides go in before the defaults.
+	notAvailable := func(testserver.Request) any {
+		return testserver.Response{StatusCode: http.StatusServiceUnavailable, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "down"}}
+	}
+	server.Handle("GET", "/api/2.0/identity/me", notAvailable)
+	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", notAvailable)
+	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
+		return map[string]any{"id": "77", "userName": "tester@databricks.com"}
+	})
+	testserver.AddDefaultHandlers(server)
+
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", dir)
+	}
+	configFile := filepath.Join(dir, ".databrickscfg")
+	require.NoError(t, os.WriteFile(configFile, []byte("[scim]\nhost = "+server.URL+"\ntoken = test-token\n"), 0o600))
+
+	p := &profileMetadata{Name: "scim"}
+	p.Load(t.Context(), configFile, false, profileValidationTimeout)
+	assert.True(t, p.Valid)
+}
+
 func TestProfileLoadAssumedGroupFallback(t *testing.T) {
 	iamutiltest.IsolateSCIMFallbackMemo(t)
 	server := testserver.New(t)

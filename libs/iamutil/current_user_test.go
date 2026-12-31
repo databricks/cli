@@ -1092,6 +1092,33 @@ func TestGetCurrentUserFallsBackToSCIMOnBlankPrincipalName(t *testing.T) {
 	}
 }
 
+// A caller with a deadline, such as the profile probe, still reaches the SCIM fallback
+// when identity/me fails persistently: the identity/me read gets half the remaining
+// deadline, and the fallback runs with what is left of it.
+func TestReadPrincipalReachesSCIMFallbackBeforeDeadline(t *testing.T) {
+	var identityCalls, scimCalls atomic.Int32
+	w := newWorkspaceWithSCIM(t,
+		func(testserver.Request) any {
+			identityCalls.Add(1)
+			return errorResponse(http.StatusServiceUnavailable, "TEMPORARILY_UNAVAILABLE")
+		},
+		identityMeNotFound,
+		func(req testserver.Request) any {
+			scimCalls.Add(1)
+			return scimUserBody
+		})
+	w.Config.RetryTimeoutSeconds = 5
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	user, err := GetCurrentUserOnce(ctx, w)
+	require.NoError(t, err)
+	assert.Equal(t, "scim-user@databricks.com", user.UserName)
+	assert.GreaterOrEqual(t, identityCalls.Load(), int32(1))
+	assert.Equal(t, int32(1), scimCalls.Load())
+}
+
 // A canceled caller context is returned as-is: a Ctrl-C must not start the SCIM request, and
 // the read it cut short is not remembered as a failure.
 func TestGetCurrentUserDoesNotFallBackOnACanceledContext(t *testing.T) {
