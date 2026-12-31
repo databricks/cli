@@ -119,8 +119,9 @@ resources:
 
   clusters:
     ignore_remote_changes:
-      # As for job clusters: computed by the backend, and clusters.yml only skips them when the
-      # config does not set them.
+      # Computed by the backend, and clusters.yml only skips them when the config does not set
+      # them. Unlike the Jobs API, the Clusters API fills in single_user_name for a single-user
+      # cluster.
       - field: enable_elastic_disk
         reason: managed
       - field: single_user_name
