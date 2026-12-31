@@ -99,7 +99,9 @@ func assertUCServices(t *testing.T, w *FakeWorkspace, prefix string, there bool)
 	check(t, w.McpServices, name)
 	check(t, w.ModelProviderServices, name)
 	check(t, w.VectorSearchIndexes, name)
-	check(t, w.Grants, grantsKey("model_provider_service", name))
+	for _, kind := range []string{"function", "model_service", "mcp_service", "model_provider_service", "table"} {
+		check(t, w.Grants, grantsKey(kind, name))
+	}
 }
 
 func TestSchemaForceDeleteDropsItsServicesAndIndexes(t *testing.T) {
