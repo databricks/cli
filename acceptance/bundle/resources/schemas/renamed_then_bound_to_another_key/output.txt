@@ -17,9 +17,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Manage the renamed schema under another key: add it to the config, bind it, and remove the old key
 
 >>> [CLI] bundle deployment bind bronze "main.test-schema-bronze-[UNIQUE_NAME]" --auto-approve
-Warning: resources.schemas.raw: found at id="main.test-schema-bronze-[UNIQUE_NAME]" after a rename outside the bundle, but schemas.bronze manages it or something in it, so no delete is sent for it, and its entry is dropped from the deployment state.
+Warning: resources.schemas.raw: found at id="main.test-schema-bronze-[UNIQUE_NAME]" after a rename outside the bundle, but schemas.bronze manages it or may be in it, so no delete is sent for it, and its entry is dropped from the deployment state.
 
-Warning: resources.schemas.raw: found at id="main.test-schema-bronze-[UNIQUE_NAME]" after a rename outside the bundle, but schemas.bronze manages it or something in it, so no delete is sent for it, and its entry is dropped from the deployment state.
+Warning: resources.schemas.raw: found at id="main.test-schema-bronze-[UNIQUE_NAME]" after a rename outside the bundle, but schemas.bronze manages it or may be in it, so no delete is sent for it, and its entry is dropped from the deployment state.
 
 Successfully bound schema with an id 'main.test-schema-bronze-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
@@ -28,7 +28,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Warning: resources.schemas.raw: found at id="main.test-schema-bronze-[UNIQUE_NAME]" after a rename outside the bundle, but schemas.bronze manages it or something in it, so no delete is sent for it, and its entry is dropped from the deployment state.
+Warning: resources.schemas.raw: found at id="main.test-schema-bronze-[UNIQUE_NAME]" after a rename outside the bundle, but schemas.bronze manages it or may be in it, so no delete is sent for it, and its entry is dropped from the deployment state.
 
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged

@@ -1,0 +1,7 @@
+# Local only: a scope named like a UC full name stands in for any resource that is not in a schema.
+Cloud = false
+
+Ignore = [
+    ".databricks",
+    ".gitignore",
+]

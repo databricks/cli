@@ -1678,50 +1678,73 @@ func (b *DeploymentBundle) noteOtherObject(resourceKey string, adapter *dresourc
 }
 
 // keepManagedFoundTargets sends no delete to an ID the plan found a resource at after a rename out
-// of band (see findByInternalID and findInMovedParents) when another entry the plan keeps manages
-// that ID, or one inside it that the delete would take along: bound to another key after the
-// rename, or the key renamed. Such a delete only drops its state entry, as before the resource was
-// looked for, and so do the resources listed as going with it (WithParent).
+// of band (see findByInternalID and findInMovedParents) when an entry the plan keeps manages that
+// ID, or something inside it that the delete would take along: a resource bound to another key
+// after the rename, a key renamed, or a resource in the parent that stays in the config. A resource
+// in a parent whose ID the config does not tell (a new one without IDFromState) may be inside it, so
+// it counts too. Such a delete only drops its state entry, as before the resource was looked for,
+// and so do the resources listed as going with it (WithParent).
 func (b *DeploymentBundle) keepManagedFoundTargets(ctx context.Context, plan *deployplan.Plan) error {
-	type liveID struct {
+	type liveEntry struct {
 		key string
-		id  string
+		// ids are the IDs it may have: in the plan, recorded, and from the config.
+		ids []string
+		// inParent: its type lives in a UC parent (ParentIDFields, MovesWithParent), so a parent's
+		// delete takes it along.
+		inParent bool
+		// unknownID: none of its IDs is known.
+		unknownID bool
 	}
-	var live []liveID
+	var live []liveEntry
 	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
 		entry := plan.Plan[key]
 		if entry.Action == deployplan.Delete {
 			continue
 		}
-		for _, id := range []string{entry.ID, b.StateDB.GetResourceID(key)} {
-			if id != "" {
-				live = append(live, liveID{key, id})
-			}
-		}
 		adapter, err := b.getAdapterForKey(key)
 		if err != nil {
 			return err
 		}
-		if sv, ok := b.StateCache.Load(key); ok && adapter.HasIDFromState() && !hasUnresolvedIDField(adapter, sv) {
-			if id, err := adapter.IDFromState(sv.Value); err == nil && id != "" {
-				live = append(live, liveID{key, id})
+		l := liveEntry{key: key}
+		for _, id := range []string{entry.ID, b.StateDB.GetResourceID(key)} {
+			if id != "" {
+				l.ids = append(l.ids, id)
 			}
 		}
+		if sv, ok := b.StateCache.Load(key); ok && adapter.HasIDFromState() && !hasUnresolvedIDField(adapter, sv) {
+			if id, err := adapter.IDFromState(sv.Value); err == nil && id != "" {
+				l.ids = append(l.ids, id)
+			}
+		}
+		cfg := adapter.ResourceConfig()
+		l.inParent = len(cfg.ParentIDFields) > 0 || cfg.MovesWithParent
+		l.unknownID = len(l.ids) == 0
+		live = append(live, l)
 	}
 	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
 		entry := plan.Plan[key]
 		found := entry.ID
-		if entry.Action != deployplan.Delete || found == "" || strings.EqualFold(found, b.StateDB.GetResourceID(key)) {
+		recorded := b.StateDB.GetResourceID(key)
+		if entry.Action != deployplan.Delete || found == "" || strings.EqualFold(found, recorded) {
 			continue
 		}
-		idx := slices.IndexFunc(live, func(l liveID) bool {
-			sameType := config.GetResourceTypeFromKey(l.key) == config.GetResourceTypeFromKey(key)
-			return (sameType && strings.EqualFold(l.id, found)) || hasFoldPrefix(l.id, found+".")
+		resourceType := config.GetResourceTypeFromKey(key)
+		idx := slices.IndexFunc(live, func(l liveEntry) bool {
+			if l.inParent && l.unknownID {
+				return true
+			}
+			return slices.ContainsFunc(l.ids, func(id string) bool {
+				if config.GetResourceTypeFromKey(l.key) == resourceType && strings.EqualFold(id, found) {
+					return true
+				}
+				// Inside the found ID now, or inside the recorded one, which the rename moved there.
+				return l.inParent && (hasFoldPrefix(id, found+".") || (recorded != "" && hasFoldPrefix(id, recorded+".")))
+			})
 		})
 		if idx < 0 {
 			continue
 		}
-		logdiag.LogDiag(ctx, diag.Warningf("%s: found at id=%q after a rename outside the bundle, but %s manages it or something in it, so no delete is sent for it, and its entry is dropped from the deployment state.",
+		logdiag.LogDiag(ctx, diag.Warningf("%s: found at id=%q after a rename outside the bundle, but %s manages it or may be in it, so no delete is sent for it, and its entry is dropped from the deployment state.",
 			key, found, strings.TrimPrefix(live[idx].key, "resources."))[0])
 		entry.ID = ""
 		entry.RemoteState = nil
