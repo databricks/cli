@@ -30,7 +30,7 @@ var resourcesIterateTemplate = template.Must(template.New("resources_iterate").P
 // over all resources, their permissions and their grants, generated from the fields of
 // config.Resources so that new resource types are covered.
 func generateResourcesIterate(file string) error {
-	g := newGen("")
+	g := newTypeNames()
 	g.aliases["config"] = true
 	rt := reflect.TypeFor[config.Resources]()
 	info := structinfo.StructOf(rt)
@@ -136,8 +136,8 @@ func isPermissionsSlice(t reflect.Type) bool {
 	}
 	e := t.Elem()
 	var names []string
-	for i := range e.NumField() {
-		names = append(names, e.Field(i).Name)
+	for f := range e.Fields() {
+		names = append(names, f.Name)
 	}
 	return strings.Join(names, ",") == "Level,UserName,ServicePrincipalName,GroupName" && e.Field(0).Type.Kind() == reflect.String
 }

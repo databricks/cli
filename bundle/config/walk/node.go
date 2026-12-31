@@ -1,9 +1,8 @@
 // Package walk holds the walks over the typed bundle configuration (required and enum
-// fields, strings) and the node type they and the generated defaults walker share.
+// fields, strings) and the node type they share.
 package walk
 
 import (
-	"reflect"
 	"slices"
 
 	"github.com/databricks/cli/bundle/config"
@@ -164,10 +163,4 @@ func newRefTree(root *config.Root, under *structpath.PathNode) *refNode {
 // zero value is set.
 func Forced(fsf []string, name string) bool {
 	return slices.Contains(fsf, name)
-}
-
-// IsZeroStruct reports whether the struct *v is the zero value. The generated defaults
-// walker only needs it for the few struct fields that are not pointers.
-func IsZeroStruct[T any](v *T) bool {
-	return reflect.ValueOf(v).Elem().IsZero()
 }

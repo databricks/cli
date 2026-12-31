@@ -1,6 +1,5 @@
 // Package resourcedefaults lists the values set on resources where the configuration
-// does not set them. The walker that applies them is generated from the patterns
-// (bundle/config/mutator/resourcemutator/defaults_walk.go).
+// does not set them (applied by bundle/config/mutator/resourcemutator).
 package resourcedefaults
 
 import (
@@ -70,13 +69,4 @@ var Defaults = []Default{
 	{Pattern: "resources.clusters.*.autotermination_minutes", Value: constant(60)},
 	{Pattern: "resources.clusters.*.workload_type.clients.notebooks", Value: constant(true)},
 	{Pattern: "resources.clusters.*.workload_type.clients.jobs", Value: constant(true)},
-}
-
-// Patterns returns the patterns of Defaults, in order.
-func Patterns() []string {
-	out := make([]string, len(Defaults))
-	for i, d := range Defaults {
-		out[i] = d.Pattern
-	}
-	return out
 }
