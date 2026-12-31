@@ -36,8 +36,9 @@ func Sleep(ctx context.Context, d time.Duration) error {
 		}
 	}
 	// A real sleep ends at the first timeout that ends ctx, so it charges no budget past that.
-	// A StartDeadline budget has no cancel: its context doesn't end at the limit.
-	charge := d
+	// A StartDeadline budget has no cancel: its context doesn't end at the limit. A pause of zero
+	// or less takes no time.
+	charge := max(d, 0)
 	for b := budgetFrom(ctx); b != nil; b = b.parent {
 		if b.cancel != nil {
 			charge = min(charge, max(b.remaining(), 0))

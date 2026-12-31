@@ -3,6 +3,7 @@ package retry
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -126,10 +127,21 @@ func TestPollHalts(t *testing.T) {
 }
 
 func TestPollBackoffMatchesSDK(t *testing.T) {
-	for attempt, base := range map[int]time.Duration{1: time.Second, 3: 3 * time.Second, 10: 10 * time.Second, 25: 10 * time.Second} {
-		for _, d := range []time.Duration{pollBackoff(attempt), retries.RetryConfig{}.Backoff(attempt)} {
-			assert.GreaterOrEqual(t, d, base+50*time.Millisecond)
-			assert.LessOrEqual(t, d, base+750*time.Millisecond)
+	// A second per attempt, capped at 10s, plus 50ms to 750ms of jitter, for both.
+	backoffs := map[string]func(int) time.Duration{"cli": pollBackoff, "sdk": retries.RetryConfig{}.Backoff}
+	for attempt := 1; attempt <= 15; attempt++ {
+		base := min(time.Duration(attempt)*time.Second, 10*time.Second)
+		for name, backoff := range backoffs {
+			lowest, highest := time.Duration(math.MaxInt64), time.Duration(0)
+			for range 2000 {
+				d := backoff(attempt)
+				lowest, highest = min(lowest, d), max(highest, d)
+			}
+			assert.GreaterOrEqual(t, lowest, base+50*time.Millisecond, "%s attempt %d", name, attempt)
+			assert.LessOrEqual(t, highest, base+750*time.Millisecond, "%s attempt %d", name, attempt)
+			// The jitter spans the whole range.
+			assert.Less(t, lowest, base+100*time.Millisecond, "%s attempt %d", name, attempt)
+			assert.Greater(t, highest, base+700*time.Millisecond, "%s attempt %d", name, attempt)
 		}
 	}
 }
@@ -187,7 +199,9 @@ func TestFakeClockZeroLimitsStartExpired(t *testing.T) {
 func TestFakeClockDeadlineKeepsRealLimit(t *testing.T) {
 	ctx, deadline := StartDeadline(fakeClockContext(t), 50*time.Millisecond)
 	// Pauses of zero never spend the budget; the real limit still ends the loop.
+	start := time.Now()
 	for !deadline.Passed() {
+		require.Less(t, time.Since(start), 5*time.Second, "the real limit didn't end the deadline")
 		require.NoError(t, Sleep(ctx, 0))
 	}
 	assert.LessOrEqual(t, deadline.Remaining(), time.Duration(0))
@@ -231,4 +245,52 @@ func TestTimeLeftCountsOnlyTimeouts(t *testing.T) {
 	left, ok := TimeLeft(timeoutCtx)
 	require.True(t, ok)
 	assert.Equal(t, time.Minute-100*time.Millisecond, left)
+}
+
+func TestFakeClockZeroAndNegativeLimitsExpireAtOnce(t *testing.T) {
+	for _, limit := range []time.Duration{0, -time.Second} {
+		ctx := fakeClockContext(t)
+		expired := 0
+		limited := WithSleepLimit(ctx, limit, func() { expired++ })
+		assert.Equal(t, 1, expired, "WithSleepLimit(%s)", limit)
+		// The limit has run out already: a pause reports it without firing it again.
+		assert.ErrorIs(t, Sleep(limited, time.Second), context.DeadlineExceeded)
+		assert.Equal(t, 1, expired, "WithSleepLimit(%s)", limit)
+
+		_, deadline := StartDeadline(ctx, limit)
+		assert.True(t, deadline.Passed(), "StartDeadline(%s)", limit)
+	}
+}
+
+func TestFakeClockNonpositivePausesSpendNothing(t *testing.T) {
+	ctx, cancel := WithTimeout(fakeClockContext(t), 3*time.Second)
+	defer cancel()
+	require.NoError(t, Sleep(ctx, 0))
+	require.NoError(t, Sleep(ctx, -time.Second))
+	// The 3s are used exactly by the pauses that take time.
+	require.NoError(t, Sleep(ctx, 2*time.Second))
+	assert.ErrorIs(t, Sleep(ctx, time.Second), context.DeadlineExceeded)
+}
+
+func TestFakeClockSleepLimitCountsPausesUpToTheLimit(t *testing.T) {
+	for _, tc := range []struct {
+		limit  time.Duration
+		pauses int
+	}{
+		{limit: 3 * time.Second, pauses: 3},                  // the third 1s pause uses the limit exactly
+		{limit: 2500 * time.Millisecond, pauses: 3},          // the third crosses it
+		{limit: 3*time.Second + time.Millisecond, pauses: 4}, // three fit, the fourth crosses it
+	} {
+		expired := false
+		ctx := WithSleepLimit(fakeClockContext(t), tc.limit, func() { expired = true })
+		pauses := 0
+		var err error
+		for err == nil {
+			err = Sleep(ctx, time.Second)
+			pauses++
+		}
+		assert.ErrorIs(t, err, context.DeadlineExceeded, "limit %s", tc.limit)
+		assert.True(t, expired, "limit %s", tc.limit)
+		assert.Equal(t, tc.pauses, pauses, "limit %s", tc.limit)
+	}
 }

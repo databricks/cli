@@ -577,3 +577,27 @@ func TestRetryReadsStopsWhenTheContextIsCanceled(t *testing.T) {
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, 1, calls)
 }
+
+func TestRetryReadsStopsBeforeFakeDeadline(t *testing.T) {
+	// The pauses are 1s and 2s. A retry whose pause would reach the fake deadline returns the
+	// failed answer rather than a deadline error.
+	for _, tc := range []struct {
+		timeout time.Duration
+		reads   int
+	}{
+		{timeout: 2500 * time.Millisecond, reads: 2}, // 1.5s are left after the 1s pause
+		{timeout: 3 * time.Second, reads: 2},         // the 2s pause would use the rest exactly
+		{timeout: 3100 * time.Millisecond, reads: 3}, // both pauses fit
+	} {
+		ctx, cancel := retry.WithTimeout(env.Set(t.Context(), retry.FakeClockVariable, "1"), tc.timeout)
+		base, received := scriptedTransport(t, statuses(500, 500, 500)...)
+		cfg := &config.Config{HTTPTransport: base, HTTPTimeoutSeconds: 60}
+		RetryReads(cfg)
+
+		status, _, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+		cancel()
+		require.NoError(t, err, "timeout %s", tc.timeout)
+		assert.Equal(t, 500, status, "timeout %s", tc.timeout)
+		assert.Len(t, *received, tc.reads, "timeout %s", tc.timeout)
+	}
+}

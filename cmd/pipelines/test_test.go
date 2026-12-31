@@ -19,6 +19,8 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -564,4 +566,37 @@ func TestTestRunProblem(t *testing.T) {
 
 	assert.Equal(t, "RUN INCOMPLETE: the update was canceled.\nupdate u1 is CANCELED",
 		testRunProblem(newTestRun(), "the update was canceled", errors.New("update u1 is CANCELED")))
+}
+
+// On the fake clock the timeout counts the 1s pauses between polls.
+func TestWaitForTestUpdateTimeoutCountsFakePauses(t *testing.T) {
+	for _, tc := range []struct {
+		timeout time.Duration
+		polls   int
+	}{
+		{timeout: 3 * time.Second, polls: 3},         // the third pause uses the timeout exactly
+		{timeout: 2500 * time.Millisecond, polls: 3}, // the third pause crosses it
+		{timeout: 3500 * time.Millisecond, polls: 4}, // three pauses fit
+	} {
+		t.Run(tc.timeout.String(), func(t *testing.T) {
+			server := testserver.New(t)
+			polls := 0
+			server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}", func(req testserver.Request) any {
+				polls++
+				return map[string]any{"update": map[string]any{"update_id": "u1", "state": "RUNNING"}}
+			})
+			server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/events", func(req testserver.Request) any {
+				return map[string]any{"events": []any{}}
+			})
+
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+			require.NoError(t, err)
+			ctx, stop := WithWaitTimeout(env.Set(t.Context(), retry.FakeClockVariable, "1"), tc.timeout)
+			defer stop()
+			printer := &testProgressPrinter{out: &bytes.Buffer{}, shortID: func(id string) string { return id }}
+			_, err = waitForTestUpdate(ctx, w, "p1", "u1", newTestRun(), printer)
+			assert.ErrorIs(t, err, ErrWaitTimeout)
+			assert.Equal(t, tc.polls, polls)
+		})
+	}
 }
