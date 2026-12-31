@@ -1,0 +1,47 @@
+
+=== Bind a cluster that is autoscaling right now, with a library to remove and one still installing
+
+>>> [CLI] bundle deployment bind my_cluster 1126-000000-resizing --auto-approve
+Successfully bound cluster with an id '1126-000000-resizing'
+Run 'bundle deploy' to deploy changes to your workspace
+
+=== With a zero cap, deploy does not wait for the install
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.clusters.my_cluster: Not waiting for its libraries to install (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0)
+Warn: deploying resources.clusters.my_cluster: Not waiting for its update (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0)
+Updated clusters.my_cluster
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //libraries
+{
+  "method": "POST",
+  "path": "/api/2.0/libraries/uninstall",
+  "body": {
+    "cluster_id": "1126-000000-resizing",
+    "libraries": [
+      {
+        "pypi": {
+          "package": "removed==1.0"
+        }
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/libraries/install",
+  "body": {
+    "cluster_id": "1126-000000-resizing",
+    "libraries": [
+      {
+        "pypi": {
+          "package": "wanted==1.0"
+        }
+      }
+    ]
+  }
+}

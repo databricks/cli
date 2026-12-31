@@ -3,5 +3,8 @@ trace $CLI bundle deployment bind my_cluster 1126-000000-resizing --auto-approve
 trace $CLI bundle plan
 
 title "Deploy reinstalls the library and reports that it failed, as on a running cluster"
+# A timeout on the wait's first read of the library statuses is retried, not returned: the
+# install is sent once.
+fault.py "GET /api/2.0/libraries/cluster-status" 408 1 1
 trace musterr $CLI bundle deploy
 trace print_requests.py //libraries

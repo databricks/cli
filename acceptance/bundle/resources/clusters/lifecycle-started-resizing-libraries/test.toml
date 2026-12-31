@@ -1,6 +1,7 @@
 # Local only: a test cannot hold a real cluster in RESIZING.
 Cloud = false
 RecordRequests = true
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 
 Ignore = [".databricks"]
 

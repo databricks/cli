@@ -266,7 +266,7 @@ func (r *ResourceCluster) DoCreate(ctx context.Context, config *ClusterState) (s
 // startCreated waits for a new cluster to start and installs its libraries, reporting the install
 // so a failure names it.
 func (r *ResourceCluster) startCreated(ctx context.Context, id string, config *ClusterState) error {
-	if _, err := r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil); err != nil {
+	if err := r.waitStarted(ctx, id); err != nil {
 		return err
 	}
 	if len(config.Libraries) > 0 {
@@ -386,7 +386,10 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 		}
 		// Installs apply live on a running cluster. Uninstalls are marked UNINSTALL_ON_RESTART
 		// by the backend and take effect at the cluster's next restart; the bundle never restarts it.
-		if err := r.waitForInstall(ctx, id, config.Libraries); err != nil {
+		_, _, err := WaitCapped(ctx, "its libraries to install", func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, r.waitForInstall(ctx, id, config.Libraries)
+		})
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -416,10 +419,10 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 	// The update is applied: a failed wait must not send it again.
 	Progress(ctx, id, config, "waiting for it to reach its lifecycle state")
 	_, _, err = WaitCapped(ctx, "its update", func(ctx context.Context) (struct{}, error) {
+		if desiredStarted {
+			return struct{}{}, r.waitStarted(ctx, id)
+		}
 		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
-			if desiredStarted {
-				return r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
-			}
 			return r.client.Clusters.WaitGetClusterTerminated(ctx, id, clusterWaitTimeout, nil)
 		})
 		return struct{}{}, err
@@ -480,6 +483,29 @@ func remoteClusterIsRunning(entry *PlanEntry) bool {
 func remoteClusterIsStarted(entry *PlanEntry) bool {
 	remote, ok := entry.RemoteState.(*ClusterRemote)
 	return ok && clusterIsStarted(remote.State)
+}
+
+// waitStarted waits until the cluster is started (see clusterIsStarted). Unlike
+// WaitGetClusterRunning, it returns on RESIZING, which an autoscaling cluster can stay in for
+// minutes, and it retries a failed read rather than failing the wait.
+func (r *ResourceCluster) waitStarted(ctx context.Context, id string) error {
+	_, err := retries.Poll(ctx, clusterWaitTimeout, func() (*struct{}, *retries.Err) {
+		details, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
+			return r.client.Clusters.GetByClusterId(ctx, id)
+		})
+		if err != nil {
+			return nil, retries.Halt(err)
+		}
+		switch {
+		case clusterIsStarted(details.State):
+			return &struct{}{}, nil
+		case details.State == compute.StateError || details.State == compute.StateTerminated:
+			return nil, retries.Halt(fmt.Errorf("failed to reach %s, got %s: %s", compute.StateRunning, details.State, details.StateMessage))
+		default:
+			return nil, retries.Continues(details.StateMessage)
+		}
+	})
+	return err
 }
 
 // clusterIsStarted reports whether a cluster in state is started, as lifecycle.started means it.
@@ -641,7 +667,9 @@ func (r *ResourceCluster) waitForInstall(ctx context.Context, id string, desired
 	if len(desired) == 0 {
 		return nil
 	}
-	details, err := r.client.Clusters.GetByClusterId(ctx, id)
+	details, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
+		return r.client.Clusters.GetByClusterId(ctx, id)
+	})
 	if err != nil {
 		return err
 	}
@@ -661,7 +689,10 @@ func (r *ResourceCluster) waitForInstall(ctx context.Context, id string, desired
 	}
 
 	_, err = retries.Poll(ctx, librariesWaitTimeout, func() (*struct{}, *retries.Err) {
-		statuses, err := r.client.Libraries.ClusterStatusByClusterId(ctx, id)
+		// A failed read is retried here: returning it would repeat the installs and edits before it.
+		statuses, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterLibraryStatuses, error) {
+			return r.client.Libraries.ClusterStatusByClusterId(ctx, id)
+		})
 		if err != nil {
 			return nil, retries.Halt(err)
 		}

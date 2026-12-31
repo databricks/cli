@@ -24,9 +24,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> update_file.py databricks.yml "autotermination_minutes: 60" "autotermination_minutes: 90"
 
->>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] bundle deploy
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Warn: deploying resources.clusters.my_cluster: Not waiting for its update (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0)
 Updated clusters.my_cluster
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
