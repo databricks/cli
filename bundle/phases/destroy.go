@@ -187,7 +187,7 @@ func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 }
 
-func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, rootExists bool) {
+func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, stateDesc *statemgmt.StateDesc, rootExists bool) {
 	// Ensure the destroy summary is printed even on error, since partial deletions
 	// may have succeeded.
 	defer logDestroySummary(ctx, b, plan)
@@ -247,7 +247,7 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, r
 	// reports no deployment while state_path keeps the deleted IDs, which the next deploy from
 	// this checkout overwrites.
 	if stateOutsideRoot {
-		if err := statemgmt.DeleteRemoteState(ctx, b); err != nil {
+		if err := statemgmt.DeleteRemoteState(ctx, b, stateDesc); err != nil {
 			logdiag.LogError(ctx, err)
 			return
 		}
@@ -444,7 +444,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDe
 				log.Warnf(ctx, "Could not record deployment history for this destroy: %s", err)
 			}
 		}
-		destroyCore(ctx, b, plan, rootExists)
+		destroyCore(ctx, b, plan, stateDesc, rootExists)
 	} else {
 		// A prepared terraform→direct migration lives only in memory (nothing durable was
 		// written), so a declined destroy just drops it and leaves the terraform state on

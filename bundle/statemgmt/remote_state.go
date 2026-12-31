@@ -66,14 +66,18 @@ func CheckRemoteStateUnchanged(ctx context.Context, b *bundle.Bundle, pulled *St
 	return nil
 }
 
-// DeleteRemoteState deletes the state files at state_path, for a deployment whose state_path is
-// not removed along with its root_path.
-func DeleteRemoteState(ctx context.Context, b *bundle.Bundle) error {
+// DeleteRemoteState deletes the state files at state_path that the pull found, for a deployment
+// whose state_path is not removed along with its root_path. CheckRemoteStateUnchanged has
+// confirmed that set under the lock, and destroy writes no remote state after it.
+func DeleteRemoteState(ctx context.Context, b *bundle.Bundle, pulled *StateDesc) error {
 	f, err := deploy.StateFiler(ctx, b)
 	if err != nil {
 		return err
 	}
 	for _, path := range remoteStatePaths(ctx, b) {
+		if pulled.remoteState(path) == nil {
+			continue
+		}
 		err := f.Delete(ctx, path)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("deleting %s: %w", path, err)

@@ -30,3 +30,8 @@ Destroy: 1 deleted
 
 >>> musterr [CLI] jobs get "[FOO_ID]"
 Error: Job [FOO_ID] does not exist.
+
+=== It deletes only the state file the deployment wrote
+
+>>> print_requests.py //workspace/delete --del-field headers --oneline | jq -c '.body.path' | grep -E "resources.json|terraform.tfstate"
+"/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json"
