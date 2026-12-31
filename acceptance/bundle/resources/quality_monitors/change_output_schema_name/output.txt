@@ -27,9 +27,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan -o json | plan_monitor_fields | nostamp > out.plan_noop.json
 
->>> [CLI] bundle plan -q | contains.py "1 unchanged"
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
-
 >>> [CLI] bundle plan -q | contains.py "1 to change"
 update quality_monitors.monitor1
 
