@@ -102,9 +102,7 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 	}
 
 	if isAppStarting(existing) {
-		return apiError(http.StatusBadRequest, "BAD_REQUEST",
-			fmt.Sprintf("Cannot update app %s as its compute is in STARTING state. "+
-				"App compute needs to be ACTIVE or STOPPED to update.", name))
+		return appUpdateWhileStarting(name)
 	}
 
 	if updateReq.App != nil {
@@ -370,6 +368,13 @@ func appComputeStarting() *apps.ComputeStatus {
 	}
 }
 
+// appUpdateWhileStarting is the refusal of an update, synchronous or not, while the compute starts.
+func appUpdateWhileStarting(name string) Response {
+	return apiError(http.StatusBadRequest, "BAD_REQUEST",
+		fmt.Sprintf("Cannot update app %s as its compute is in STARTING state. "+
+			"App compute needs to be ACTIVE or STOPPED to update.", name))
+}
+
 func isAppStarting(app apps.App) bool {
 	return app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateStarting
 }
@@ -424,6 +429,9 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 			return Response{
 				StatusCode: 404,
 			}
+		}
+		if isAppStarting(existing) {
+			return appUpdateWhileStarting(name)
 		}
 		// An update keeps the app's service principal (read on dogfood 2026-12-18), so
 		// its grants on jobs keep their key.

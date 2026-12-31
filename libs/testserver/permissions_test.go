@@ -417,7 +417,8 @@ func TestPermissionsOfJobThatAnAppAndAPatchGrant(t *testing.T) {
 	jobId := strconv.FormatInt(createJob(t, workspace), 10)
 	body := []byte(`{"name": "my-app", "resources": [{"name": "job", "job": {"id": "` + jobId + `", "permission": "CAN_MANAGE_RUN"}}]}`)
 
-	app := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: body}, "")
+	// Without compute, so the update below is not refused while it starts.
+	app := workspace.AppsUpsert(Request{URL: &url.URL{RawQuery: "no_compute=true"}, Body: body}, "")
 	require.Equal(t, 0, app.StatusCode)
 	clientId := app.Body.(apps.App).ServicePrincipalClientId
 

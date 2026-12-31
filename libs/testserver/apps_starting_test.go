@@ -48,6 +48,12 @@ func TestAppsRefuseWhileComputeStarting(t *testing.T) {
 				message: "Cannot update app a as its compute is in STARTING state.",
 			},
 			{
+				method:  "PATCH",
+				path:    "/api/2.0/apps/a",
+				body:    `{"name": "a", "description": "x"}`,
+				message: "Cannot update app a as its compute is in STARTING state.",
+			},
+			{
 				method:  "POST",
 				path:    "/api/2.0/apps/a/deployments",
 				body:    `{}`,
