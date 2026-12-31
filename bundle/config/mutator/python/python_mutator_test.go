@@ -17,7 +17,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/env"
-	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/require"
 
 	"github.com/databricks/cli/bundle"
@@ -743,31 +742,25 @@ func interpreterPath(venvPath string) string {
 }
 
 func TestCheckEmptyResourceKeys(t *testing.T) {
-	location := diag.Location{File: "resources.py", Line: 3, Column: 1}
-	root := dyn.V(map[string]dyn.Value{
-		"resources": dyn.V(map[string]dyn.Value{
-			"jobs": dyn.V(map[string]dyn.Value{
-				"":   dyn.NewValue(map[string]dyn.Value{}, []diag.Location{location}),
-				"ok": dyn.V(map[string]dyn.Value{}),
-			}),
-		}),
-	})
+	root, diags := config.LoadFromBytes("resources.py", []byte("resources:\n  jobs:\n    \"\": {}\n    ok: {}\n"))
+	require.Empty(t, diags)
 
-	diags := checkEmptyResourceKeys(root)
+	diags = checkEmptyResourceKeys(root)
 
 	assert.Equal(t, diag.Diagnostics{
 		{
 			Severity:  diag.Error,
 			Summary:   "resource key must not be empty",
 			Detail:    validate.RenameResourceKeyDetail,
-			Locations: []diag.Location{location},
+			Locations: []diag.Location{{File: "resources.py", Line: 3, Column: 9}},
 			Paths:     structpath.NewPathSlice("resources", "jobs", ""),
 		},
 	}, diags)
 }
 
 func TestCheckEmptyResourceKeys_noResources(t *testing.T) {
-	root := dyn.V(map[string]dyn.Value{"resources": dyn.NilValue})
+	root, diags := config.LoadFromBytes("resources.py", []byte("resources: null\n"))
+	require.Empty(t, diags)
 
 	assert.Empty(t, checkEmptyResourceKeys(root))
 }

@@ -316,6 +316,10 @@ func (m *pythonMutator) run(ctx context.Context, b *bundle.Bundle, opts opts, au
 		return result, diags
 	}
 
+	if emptyKeyDiags := checkEmptyResourceKeys(rightRoot); emptyKeyDiags.HasError() {
+		return result, diags.Extend(emptyKeyDiags)
+	}
+
 	plan, result, err := applyPythonOutput(&b.Config, rightRoot)
 	if err != nil {
 		return result, diags.Extend(diag.FromErr(fmt.Errorf("internal error when merging output of Python mutator: %w", err)))
@@ -644,4 +648,28 @@ func detectExecutable(ctx context.Context, bundleRootPath, venvPath string) (str
 // of the current drive (\venv) keep their meaning.
 func isRelativeToBundleRoot(path string) bool {
 	return !filepath.IsAbs(path) && filepath.VolumeName(path) == "" && !strings.HasPrefix(filepath.ToSlash(path), "/")
+}
+
+// checkEmptyResourceKeys rejects resources that Python code added under an empty
+// key. YAML keys are rejected for it in ProcessStaticResources, which runs before
+// Python; without this check such a key passes validate and fails in plan. Unlike "."
+// or "[", it is an error even with b.AllowStarInResourceKey: plan never accepted such a
+// key, so no deployed resource has one. Only resource keys are checked: an empty key
+// deeper down, such as a tag name, is valid configuration.
+func checkEmptyResourceKeys(root *config.Root) diag.Diagnostics {
+	var diags diag.Diagnostics
+	for _, group := range root.Resources.AllResources() {
+		if _, ok := group.Resources[""]; !ok {
+			continue
+		}
+		p := structpath.NewPath(nil, "resources", group.Description.PluralName, "")
+		diags = diags.Append(diag.Diagnostic{
+			Severity:  diag.Error,
+			Summary:   "resource key must not be empty",
+			Detail:    validate.RenameResourceKeyDetail,
+			Locations: root.GetLocationsOfExact(p),
+			Paths:     []*structpath.PathNode{p},
+		})
+	}
+	return diags
 }

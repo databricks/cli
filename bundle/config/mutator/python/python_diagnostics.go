@@ -16,6 +16,7 @@ type pythonDiagnostic struct {
 	Detail   string                   `json:"detail,omitempty"`
 	Location pythonDiagnosticLocation `json:"location,omitempty"`
 	Path     string                   `json:"path,omitempty"`
+	PathKeys []string                 `json:"path_keys,omitempty"`
 }
 
 type pythonDiagnosticLocation struct {
@@ -51,10 +52,7 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 			return nil, fmt.Errorf("failed to parse severity: %w", err)
 		}
 
-		path, err := convertPythonPath(parsedLine.Path)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse path: %w", err)
-		}
+		path := convertPythonPath(parsedLine.Path, parsedLine.PathKeys)
 		var paths []*structpath.PathNode
 		if path != nil {
 			paths = []*structpath.PathNode{path}
@@ -80,13 +78,12 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 	return diags, nil
 }
 
-func convertPythonPath(path string) (*structpath.PathNode, error) {
+func convertPythonPath(path string, keys []string) *structpath.PathNode {
 	if path == "" {
-		return nil, nil
+		return nil
 	}
 
-	// Python writes paths unquoted, like resource keys ("resources.jobs.my job").
-	return structpath.ParseKey(path)
+	return parsePythonPath(path, keys)
 }
 
 func convertPythonSeverity(severity pythonSeverity) (diag.Severity, error) {

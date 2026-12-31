@@ -6,6 +6,7 @@ import (
 	"io"
 	pathlib "path"
 	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -52,10 +53,12 @@ type pythonLocations struct {
 
 // pythonLocationEntry is a single entry in locations.json
 type pythonLocationEntry struct {
-	Path   string `json:"path"`
-	File   string `json:"file"`
-	Line   int    `json:"line"`
-	Column int    `json:"column"`
+	Path string `json:"path"`
+	// PathKeys are the keys of Path; databricks-bundles versions before it was added write only Path
+	PathKeys []string `json:"path_keys,omitempty"`
+	File     string   `json:"file"`
+	Line     int      `json:"line"`
+	Column   int      `json:"column"`
 }
 
 // mergePythonLocations returns a location mapper that applies locations from the
@@ -110,11 +113,7 @@ func parsePythonLocations(bundleRoot string, input io.Reader) (*pythonLocations,
 			return nil, fmt.Errorf("failed to parse python location: %w", err)
 		}
 
-		// Python writes paths unquoted, like resource keys ("resources.jobs.my job").
-		path, err := structpath.ParseKey(entry.Path)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse python location: %w", err)
-		}
+		path := parsePythonPath(entry.Path, entry.PathKeys)
 
 		// Output can contain both relative paths and absolute paths outside of bundle root.
 		// Mutator pipeline expects all path to be absolute at this point, so make all paths absolute.
@@ -132,6 +131,80 @@ func parsePythonLocations(bundleRoot string, input io.Reader) (*pythonLocations,
 	}
 
 	return locations, nil
+}
+
+// parsePythonPath returns the path of a location or diagnostic written by Python.
+// Python writes it twice: as its keys, and joined with "." without escaping. Only
+// the keys say where a resource key containing "." or "[" begins and ends, so they
+// are used when present. The keys after the resource key are parsed as path syntax,
+// as before, because users write elements such as "tasks[0]" to address an index.
+// So the tuples ("resources", "jobs", "j", "a.tasks[0]") and ("resources", "jobs",
+// "j", "a", "tasks[0]") name the same path, and the resource type is never checked
+// for "." or "[" (Python only writes the fixed resource type names there). When the
+// keys after the resource key don't parse together, each of them is taken as one key.
+func parsePythonPath(path string, keys []string) *structpath.PathNode {
+	if len(keys) < 3 || keys[0] != "resources" {
+		return parseJoinedPythonPath(path)
+	}
+
+	result := structpath.NewPath(nil, keys[0], keys[1], keys[2])
+	if len(keys) == 3 {
+		return result
+	}
+
+	// Python writes paths unquoted, like resource keys ("resources.jobs.my job").
+	rest, err := structpath.ParseKey(strings.Join(keys[3:], "."))
+	if err != nil {
+		for _, key := range keys[3:] {
+			result = structpath.NewStringKey(result, key)
+		}
+		return result
+	}
+	return structpath.Join(result, rest.AsSlice()...)
+}
+
+// parseJoinedPythonPath parses a path that databricks-bundles versions without
+// "path_keys" write: keys joined with "." without escaping. Such a version writes
+// resources as resources.<type>.<key>, where only <key> can contain "." or "[".
+// When such a path doesn't parse, or parses into an index where the resource key or
+// its field is, the rest after resources.<type>. is taken as the key, so a key such
+// as "foo[bar]", "x[0]" or "a." is kept as it is (a deeper path such as
+// "resources.jobs.foo[bar].tasks" then ends up in the key too). A key such as "a.b"
+// parses as two keys; findPythonLocation looks it up by its parts. Different keys
+// can parse into the same path, for example "a.b[0]", "a.b[00]" and "a.b.[0]",
+// and then share one location; only "path_keys" tell them apart.
+func parseJoinedPythonPath(input string) *structpath.PathNode {
+	path, err := structpath.ParseKey(input)
+	parts := strings.SplitN(input, ".", 3)
+	isResource := len(parts) == 3 && parts[0] == "resources" && parts[1] != ""
+
+	if err == nil && (!isResource || !hasIndexBeforeField(path)) {
+		return path
+	}
+
+	if isResource {
+		return structpath.NewPath(nil, parts[0], parts[1], parts[2])
+	}
+
+	path = nil
+	for key := range strings.SplitSeq(input, ".") {
+		if key != "" {
+			path = structpath.NewStringKey(path, key)
+		}
+	}
+	return path
+}
+
+// hasIndexBeforeField reports whether path has an index in its first four
+// components (resources.<type>.<key>.<field>), where Python only writes keys.
+func hasIndexBeforeField(path *structpath.PathNode) bool {
+	nodes := path.AsSlice()
+	for _, node := range nodes[:min(len(nodes), 4)] {
+		if _, ok := node.Index(); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // putPythonLocation puts the location to the trie for the given path
@@ -176,11 +249,17 @@ func findPythonLocation(locations *pythonLocations, path *structpath.PathNode) (
 
 	for _, component := range path.AsSlice() {
 		if key, ok := component.StringKey(); ok {
-			if _, ok := currentNode.keys[key]; !ok {
+			next, ok := currentNode.keys[key]
+			if !ok {
+				// A key such as "a.b" from a databricks-bundles version that writes no
+				// "path_keys" was stored as several keys, see parseJoinedPythonPath
+				next, ok = findPythonLocationNode(currentNode, key)
+			}
+			if !ok {
 				break
 			}
 
-			currentNode = currentNode.keys[key]
+			currentNode = next
 		} else {
 			index, _ := component.Index()
 			if _, ok := currentNode.indexes[index]; !ok {
@@ -197,4 +276,30 @@ func findPythonLocation(locations *pythonLocations, path *structpath.PathNode) (
 	}
 
 	return lastLocation, exists
+}
+
+// findPythonLocationNode returns the node reached from node by key parsed as a path
+// of two or more components, if every component exists.
+func findPythonLocationNode(node *pythonLocations, key string) (*pythonLocations, bool) {
+	path, err := structpath.ParseKey(key)
+	if err != nil || path.Len() < 2 {
+		return nil, false
+	}
+
+	for _, component := range path.AsSlice() {
+		var next *pythonLocations
+		var ok bool
+		if key, isKey := component.StringKey(); isKey {
+			next, ok = node.keys[key]
+		} else {
+			index, _ := component.Index()
+			next, ok = node.indexes[index]
+		}
+		if !ok {
+			return nil, false
+		}
+		node = next
+	}
+
+	return node, true
 }
