@@ -23,11 +23,21 @@ class TestPrAttribution(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name)
-        # Keep the developer's git config (signing, hooks) away from the scratch repo,
-        # for these commits and for the validator's own git calls.
+        # Keep the developer's git config (signing, hooks) and the caller's repository
+        # (a git hook's GIT_DIR, GIT_INDEX_FILE, ...) away from the scratch repo, for
+        # these commits and for the validator's own git calls.
         env = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
         env.start()
         self.addCleanup(env.stop)
+        for name in (
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_COMMON_DIR",
+        ):
+            os.environ.pop(name, None)
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "test")
         self.git("config", "user.email", "test@example.com")
@@ -85,9 +95,6 @@ class TestPrAttribution(unittest.TestCase):
     def test_rename_to_a_name_git_quotes(self):
         self.assert_move_keeps_the_pr_that_added_the_entry("cli/café.md")
 
-    def test_case_only_rename(self):
-        self.assert_move_keeps_the_pr_that_added_the_entry("cli/Entry.md")
-
     def test_move_of_an_entry_added_without_a_pr(self):
         self.git("checkout", "-q", "main")
         self.write("cli/direct.md", entry("Add a direct thing", 4))
@@ -98,26 +105,16 @@ class TestPrAttribution(unittest.TestCase):
         self.assertEqual(self.problems_on_pr(), [])
         self.assertEqual(self.problems_after_squash(), [])
 
-    def test_move_into_two_copies_needs_the_moving_pr(self):
-        self.git("rm", "-q", f"{v.CHANGELOG_DIR}/cli/entry.md")
-        self.write("bundles/one.md", entry("Add a thing", 5))
-        self.write("bundles/two.md", entry("Add a thing", 5))
-        self.commit("Move the entry into two copies")
-        self.assertEqual(
-            self.problems_on_pr(), ["trailing PR link #5 must include the PR that added this fragment (#9)"] * 2
-        )
-
     def test_unstaged_move_keeps_the_pr_that_added_the_entry(self):
         (self.root / v.CHANGELOG_DIR / "bundles").mkdir()
         (self.root / v.CHANGELOG_DIR / "cli/entry.md").rename(self.root / v.CHANGELOG_DIR / "bundles/entry.md")
         self.assertEqual(self.problems("9", "main"), [])
 
-    def test_copy_needs_the_copying_pr(self):
+    def test_copy_keeps_the_pr_that_added_the_entry(self):
         self.write("bundles/entry.md", entry("Add a thing", 5))
         self.commit("Copy the entry")
-        self.assertEqual(
-            self.problems_on_pr(), ["trailing PR link #5 must include the PR that added this fragment (#9)"]
-        )
+        self.assertEqual(self.problems_on_pr(), [])
+        self.assertEqual(self.problems_after_squash(), [])
 
     def test_move_and_edit_needs_the_moving_pr(self):
         self.move("bundles/entry.md")
@@ -155,6 +152,18 @@ class TestPrAttribution(unittest.TestCase):
         self.git("mv", f"{v.CHANGELOG_DIR}/cli/later.md", f"{v.CHANGELOG_DIR}/cli/renamed.md")
         self.commit("Rename the later entry")
         self.assertEqual(self.problems("9", "main"), [])
+
+    def test_stale_origin_base_does_not_vouch_for_an_entry_dropped_since(self):
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.git("checkout", "-q", "main")
+        self.git("rm", "-q", f"{v.CHANGELOG_DIR}/cli/entry.md")
+        self.commit("Drop the released entry (#6)")
+        self.git("checkout", "-q", "-B", "pr")
+        self.write("bundles/entry.md", entry("Add a thing", 5))
+        self.commit("Add the entry again")
+        self.assertEqual(
+            self.problems("9", "main"), ["trailing PR link #5 must include the PR that added this fragment (#9)"]
+        )
 
 
 if __name__ == "__main__":

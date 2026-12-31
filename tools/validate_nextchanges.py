@@ -208,7 +208,7 @@ def infer_expected_pr(path, fallback_pr, base_ref, root):
     main (added on the current branch, or uncommitted) has no such commit, so
     ``fallback_pr`` — the current PR — is used, unless the fragment already exists
     on the PR's base branch: a gh-stacked PR carries the fragments of the PRs it is
-    stacked on, and a PR that only moves a fragment carries it unchanged, which
+    stacked on, and a PR that only moves or copies a fragment carries it unchanged, which
     keep their own link, so ``None`` is returned for those and no specific PR is
     imposed (see ``fragment_on_base``). Requires full git history (the workflow
     checks out with ``fetch-depth: 0``); best-effort, so any git failure falls back
@@ -258,45 +258,41 @@ def squash_pr(subject):
     return m.group(1) if m else None
 
 
-def exists_exactly(path):
-    """Whether ``path`` exists under this exact name; ``exists()`` also finds it after a
-    case-only rename on a case-insensitive filesystem (macOS, Windows)."""
-    try:
-        return path.name in os.listdir(path.parent)
-    except OSError:
-        return False
-
-
 def fragment_on_base(path, base_ref, root):
-    """Whether the fragment at ``path`` already exists on the PR's base branch.
+    """Whether the fragment at ``path`` already exists on the PR's base branch, at
+    its path or with its exact content at any path.
 
     A stacked PR inherits the fragments of the PRs below it, at the same path; a PR
-    that only moves a fragment carries its exact content from a base path the
-    working tree no longer has. Those already live on the base branch and carry
-    their own PR link, so they are not attributed to the current PR. Moves pair one
-    to one: a copy whose source is still there is a new fragment, and so is every
-    new path holding a content when they outnumber the base paths it left. The base
-    is looked up as the remote-tracking ``origin/<base_ref>`` (CI's checkout) and as
-    a local branch ``<base_ref>``. Best-effort: any git failure returns ``False``,
-    attributing the fragment to the current PR as before."""
+    that only moves or copies a fragment carries its exact content. Those already
+    live on the base branch and carry their own PR link, so they are not attributed
+    to the current PR, as on main, where ``--follow`` also credits an exact copy to
+    the PR that wrote it. The base is the newer of the remote-tracking
+    ``origin/<base_ref>`` (CI's checkout) and a local branch ``<base_ref>``, so a
+    stale one cannot vouch for content the base has since dropped. Best-effort: any
+    git failure returns ``False``, attributing the fragment to the current PR as
+    before."""
     rel = path.relative_to(root).as_posix()
+    ref = newest_ref(root, f"origin/{base_ref}", base_ref)
+    if ref is None:
+        return False
     blob = (git(root, "hash-object", "--", rel) or "").strip()
-    for ref in (f"origin/{base_ref}", base_ref):
-        base = {}
-        for item in (git(root, "ls-tree", "-r", "-z", ref, "--", CHANGELOG_DIR) or "").split("\0"):
-            meta, _, old = item.partition("\t")
-            if old:
-                base[old] = meta.rpartition(" ")[2]
-        if rel in base:
-            return True
-        left = sum(b == blob and not exists_exactly(root / old) for old, b in base.items())
-        if not (blob and left):
-            continue
-        new = [p.relative_to(root).as_posix() for p in fragment_paths(root / CHANGELOG_DIR)]
-        hashes = git(root, "hash-object", "--", *(p for p in new if p not in base))
-        if hashes is not None and hashes.split().count(blob) <= left:
+    for item in (git(root, "ls-tree", "-r", "-z", ref, "--", CHANGELOG_DIR) or "").split("\0"):
+        meta, _, old = item.partition("\t")
+        if old == rel or (blob and meta.endswith(f" {blob}")):
             return True
     return False
+
+
+def newest_ref(root, *refs):
+    """Return the newest of ``refs`` that resolve, or ``None``: one replaces another
+    it descends from, and of two that diverged the first wins."""
+    newest = None
+    for ref in refs:
+        if git(root, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}") is None:
+            continue
+        if newest is None or git(root, "merge-base", "--is-ancestor", newest, ref) is not None:
+            newest = ref
+    return newest
 
 
 def is_shallow(root):
