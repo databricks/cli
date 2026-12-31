@@ -20,18 +20,26 @@ writes() {
     print_requests.py --summary --sort //jobs/reset //jobs/create //jobs/delete //jobs/run-now //pipelines //unity-catalog/schemas
 }
 
+# The same without pipeline IDs: a recreated pipeline's [UUID] index would depend on how the
+# IDs sort.
+writes_without_ids() {
+    writes | sed -E 's#/pipelines/[0-9a-f-]{36}#/pipelines/[PIPELINE_ID]#'
+}
+
 title "Initial deployment"
 deploy
 rm -f "$OUT_REQUESTS"
 
-title "Updating other leaves creator_user_name the same; the pipeline's name changes for real"
+title "Updating other keeps creator_user_name and run_as_user_name; the pipelines' names change for real"
 update_file.py databricks.yml "description: first" "description: second"
+update_file.py databricks.yml "managed first" "managed second"
 update_file.py databricks.yml "name: pipeline-first" "name: pipeline-second"
+update_file.py databricks.yml "name: storage-kept-first" "name: storage-kept-second"
 update_file.py databricks.yml "name: in-place-first" "name: in-place-second"
 trace actions
 deploy
-# The requests an unchanged reference would send: none. The plan skips unchanged_ref and
-# params_ref; it recreates run_as_ref and chained, and the deploy lowers them, so no run-now.
+# The requests an unchanged reference would send: none. The plan skips unchanged_ref, params_ref
+# and run_as_ref; it recreates managed_ref and chained, and the deploy lowers them, so no run-now.
 trace print_requests.py --keep --sort //jobs/reset | jq -c '.body.new_settings | select(.name == "unchanged-ref") | {name, description}'
 trace print_requests.py --keep //jobs/run-now | jq -c '.body.job_parameters'
 trace writes
@@ -42,4 +50,19 @@ update_file.py databricks.yml "comment: first" "comment: second"
 trace actions
 deploy
 trace writes
+trace actions
+
+title "Running other as the deploying user keeps run_as_user_name"
+update_file.py databricks.yml "description: second" "description: third
+      run_as:
+        user_name: $CURRENT_USER_NAME"
+trace actions
+deploy
+trace writes
+
+title "Running other as another principal changes run_as_user_name: its dependents are recreated"
+update_file.py databricks.yml "user_name: $CURRENT_USER_NAME" "service_principal_name: 11111111-2222-3333-4444-555555555555"
+trace actions
+deploy
+trace writes_without_ids
 trace actions

@@ -2167,6 +2167,12 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 
 	if configValidErr != nil && remoteValidErr == nil {
 		// The field is only present in remote state schema.
+		if !canReadRemoteCache && targetAction == deployplan.Update && targetEntry.KeepsID() && !targetEntry.Settling {
+			canReadRemoteCache, err = b.updateKeepsRemoteField(targetResourceKey, adapter, fieldPath, localConfig)
+			if err != nil {
+				return nil, err
+			}
+		}
 		if canReadRemoteCache {
 			remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
 			if ok {
@@ -2213,6 +2219,22 @@ func lookupID(entry *deployplan.PlanEntry, stateDB *dstate.DeploymentState, targ
 		return nil, errors.New("internal error: no db entry")
 	}
 	return id, nil
+}
+
+// updateKeepsRemoteField reports whether the planned in-place update of targetResourceKey to
+// newState keeps the remote-only field at fieldPath, which the resource decides from its remote
+// state (see Adapter.KeepsRemoteFieldOnUpdate), so a reference to it can resolve at plan time.
+func (b *DeploymentBundle) updateKeepsRemoteField(targetResourceKey string, adapter *dresources.Adapter, fieldPath *structpath.PathNode, newState any) (bool, error) {
+	remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
+	if !ok || remoteState == nil {
+		return false, nil
+	}
+	managesPermissions := b.Plan.HasEntry(targetResourceKey + ".permissions")
+	keeps, err := adapter.KeepsRemoteFieldOnUpdate(fieldPath, newState, remoteState, managesPermissions)
+	if err != nil {
+		return false, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
+	}
+	return keeps, nil
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.

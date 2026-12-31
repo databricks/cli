@@ -75,6 +75,16 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 	return &response
 }
 
+// jobRunAsUserName returns the run_as_user_name the Jobs API reports for runAs: the user or
+// service principal it names, or fallback (the creator, or the job's earlier value) without one.
+// The value for a group was not measured on a workspace.
+func jobRunAsUserName(runAs *jobs.JobRunAs, fallback string) string {
+	if runAs == nil {
+		return fallback
+	}
+	return cmp.Or(runAs.UserName, runAs.ServicePrincipalName, fallback)
+}
+
 // validateJobRunAsAndTrigger mirrors the Jobs API rejecting, on create and reset, a run_as with no
 // identity and a trigger with no trigger type (pause_status alone is not one), e.g. run_as: {} or
 // trigger: {} in the bundle. Update runs it too, which wasn't measured on a workspace.
@@ -185,7 +195,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 		JobId:           jobId,
 		Settings:        &jobSettings,
 		CreatorUserName: creator,
-		RunAsUserName:   creator,
+		RunAsUserName:   jobRunAsUserName(jobSettings.RunAs, creator),
 		CreatedTime:     s.nowMilli(),
 	}
 	return Response{Body: jobs.CreateResponse{JobId: jobId}}
@@ -233,7 +243,7 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 	s.Jobs[jobId] = jobs.Job{
 		JobId:           jobId,
 		CreatorUserName: prevjob.CreatorUserName,
-		RunAsUserName:   prevjob.RunAsUserName,
+		RunAsUserName:   jobRunAsUserName(request.NewSettings.RunAs, prevjob.RunAsUserName),
 		CreatedTime:     prevjob.CreatedTime,
 		Settings:        &request.NewSettings,
 	}
@@ -298,6 +308,7 @@ func (s *FakeWorkspace) JobsUpdate(req Request) Response {
 	jobFixUps(&settings)
 
 	job.Settings = &settings
+	job.RunAsUserName = jobRunAsUserName(settings.RunAs, job.RunAsUserName)
 	s.Jobs[request.JobId] = job
 	return Response{}
 }

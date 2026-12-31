@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -313,4 +314,30 @@ func parseJobID(id string) (int64, error) {
 		return 0, fmt.Errorf("internal error: job id is not integer: %q: %w", id, err)
 	}
 	return result, nil
+}
+
+// KeepsRemoteFieldOnUpdate reports whether an update to newState keeps run_as_user_name. The
+// backend sets it to the run_as principal, or without run_as to the job's owner, so it is known
+// to stay when run_as names the principal it holds now, or when the job has no run_as before or
+// after, the deploy does not set permissions (which name the owner) and the job runs as its
+// creator, as a job does whose owner no one changed. A job without run_as reads back with no
+// run_as and its creator as run_as_user_name, also after a reset (measured on AWS).
+func (*ResourceJob) KeepsRemoteFieldOnUpdate(path *structpath.PathNode, newState *jobs.JobSettings, remote *JobRemote, managesPermissions bool) bool {
+	if path.String() != "run_as_user_name" || remote.RunAsUserName == "" {
+		return false
+	}
+	if newState.RunAs != nil {
+		// An unresolved reference in run_as is a "${...}" string, which names no principal.
+		return jobRunAsPrincipal(newState.RunAs) == remote.RunAsUserName
+	}
+	return remote.RunAs == nil && !managesPermissions && remote.RunAsUserName == remote.CreatorUserName
+}
+
+// jobRunAsPrincipal returns the user or service principal that runAs names, or "" when it names
+// a group or more than one principal: run_as_user_name is not known to follow those.
+func jobRunAsPrincipal(runAs *jobs.JobRunAs) string {
+	if runAs.GroupName != "" || (runAs.UserName != "") == (runAs.ServicePrincipalName != "") {
+		return ""
+	}
+	return runAs.UserName + runAs.ServicePrincipalName
 }

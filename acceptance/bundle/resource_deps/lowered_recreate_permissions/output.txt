@@ -3,12 +3,13 @@
 Bundle "lowered-recreate" path: /Workspace/Users/[USERNAME]/.bundle/lowered-recreate/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lowered-recreate/default/files...
 Created jobs.other
+Created jobs.other.permissions
 Created pipelines.parent
 Created pipelines.parent.permissions
 Created schemas.parent_schema
 Created schemas.parent_schema.grants
 Files: 2 uploaded, 0 deleted
-Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --keep --sort //permissions/pipelines //unity-catalog/permissions | jq -c '.body'
 {"changes":[{"add":["USE_SCHEMA"],"principal":"users","remove":["ALL_PRIVILEGES"]}]}
@@ -17,7 +18,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 === Updating other leaves run_as_user_name the same; the pipeline's name and the schema's comment change for real
 
 >>> actions
-{"resources.jobs.other":"update","resources.pipelines.parent":"recreate","resources.pipelines.parent.permissions":"update","resources.schemas.parent_schema":"recreate","resources.schemas.parent_schema.grants":"update"}
+{"resources.jobs.other":"update","resources.jobs.other.permissions":"skip","resources.pipelines.parent":"recreate","resources.pipelines.parent.permissions":"update","resources.schemas.parent_schema":"recreate","resources.schemas.parent_schema.grants":"update"}
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lowered-recreate/default/files...
 
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
@@ -36,7 +37,7 @@ Updated jobs.other
 Updated pipelines.parent
 Updated schemas.parent_schema
 Files: 2 uploaded, 0 deleted
-Resources: 0 created, 3 changed, 0 deleted, 2 unchanged
+Resources: 0 created, 3 changed, 0 deleted, 3 unchanged
 
 >>> print_requests.py --keep --sort //permissions/pipelines //unity-catalog/permissions | jq -c '.body'
 
@@ -46,7 +47,7 @@ POST /api/2.2/jobs/reset
 PUT /api/2.0/pipelines/[UUID]
 
 >>> actions
-{"resources.jobs.other":"skip","resources.pipelines.parent":"skip","resources.pipelines.parent.permissions":"skip","resources.schemas.parent_schema":"skip","resources.schemas.parent_schema.grants":"skip"}
+{"resources.jobs.other":"skip","resources.jobs.other.permissions":"skip","resources.pipelines.parent":"skip","resources.pipelines.parent.permissions":"skip","resources.schemas.parent_schema":"skip","resources.schemas.parent_schema.grants":"skip"}
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

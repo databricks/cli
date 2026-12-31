@@ -3,9 +3,14 @@ bundle:
 
 resources:
   jobs:
+    # The bundle sets its permissions, which name the owner it runs as, so its
+    # run_as_user_name stays unknown at plan time while it is updated.
     other:
       name: other-job
       description: first
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
 
     my_job:
       name: my-job
@@ -28,7 +33,7 @@ resources:
 
   job_runs:
     # job_parameters recreate the run. While other is updated its run_as_user_name is unknown
-    # at plan time, so the plan shows a recreate that the deploy lowers.
+    # at plan time, so the plan shows a recreate that the deploy lowers: the value is the same.
     my_run:
       job_id: ${resources.jobs.my_job.id}
       job_parameters:

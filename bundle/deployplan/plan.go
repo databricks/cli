@@ -528,6 +528,14 @@ func (p *Plan) GetActions() []Action {
 	return actions
 }
 
+// HasEntry reports whether the plan has a node for resourceKey, planned or not.
+func (p *Plan) HasEntry(resourceKey string) bool {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	_, ok := p.Plan[resourceKey]
+	return ok
+}
+
 func (p *Plan) WriteLockEntry(resourceKey string) (*PlanEntry, error) {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()

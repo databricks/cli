@@ -133,6 +133,15 @@ type IResource interface {
 	// follow a parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
 	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
 	IDFromState(state any) string
+
+	// [Optional] KeepsRemoteFieldOnUpdate reports whether an in-place update to newState leaves the
+	// remote-only field at path as remoteState has it, though the field is not a stable output: its
+	// value follows inputs the update may change. A reference to the field then resolves from
+	// remoteState at plan time instead of after the update. managesPermissions says the deploy also
+	// sets the resource's permissions, which may change its owner. Return false when unsure: a true
+	// that does not hold leaves dependents with a stale value.
+	// Example: func (*ResourceJob) KeepsRemoteFieldOnUpdate(path *structpath.PathNode, newState *jobs.JobSettings, remoteState *JobRemote, managesPermissions bool) bool
+	KeepsRemoteFieldOnUpdate(path *structpath.PathNode, newState, remoteState any, managesPermissions bool) bool
 }
 
 // Adapter wraps resource implementation, validates signatures and type consistency across methods
@@ -156,6 +165,7 @@ type Adapter struct {
 	overrideChangeDesc *calladapt.BoundCaller
 	status             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
+	keepsRemoteField   *calladapt.BoundCaller
 	keyedSlicesCall    *calladapt.BoundCaller
 
 	resourceConfig          *ResourceLifecycleConfig
@@ -301,6 +311,7 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 		overrideChangeDesc:      nil,
 		status:                  nil,
 		idFromState:             nil,
+		keepsRemoteField:        nil,
 		keyedSlicesCall:         nil,
 		internalIDPath:          nil,
 		namePath:                nil,
@@ -340,7 +351,7 @@ func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCa
 
 // callers lists every BoundCaller field so bind can rebind them all;
 // TestAdapterBindsAllCallers fails if one is missing.
-func (a *Adapter) callers() [16]**calladapt.BoundCaller {
+func (a *Adapter) callers() [17]**calladapt.BoundCaller {
 	return [...]**calladapt.BoundCaller{
 		&a.prepareState,
 		&a.remapState,
@@ -357,6 +368,7 @@ func (a *Adapter) callers() [16]**calladapt.BoundCaller {
 		&a.overrideChangeDesc,
 		&a.status,
 		&a.idFromState,
+		&a.keepsRemoteField,
 		&a.keyedSlicesCall,
 	}
 }
@@ -457,6 +469,11 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
+	a.keepsRemoteField, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "KeepsRemoteFieldOnUpdate")
+	if err != nil {
+		return err
+	}
+
 	// Called per instance in NewAdapter, after Configure.
 	a.keyedSlicesCall, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "KeyedSlices")
 	if err != nil {
@@ -547,6 +564,11 @@ func (a *Adapter) validate() error {
 
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
+	}
+
+	if a.keepsRemoteField != nil {
+		validations = append(validations, "KeepsRemoteFieldOnUpdate newState", a.keepsRemoteField.InTypes[1], stateType)
+		validations = append(validations, "KeepsRemoteFieldOnUpdate remoteState", a.keepsRemoteField.InTypes[2], remoteType)
 	}
 	if a.resourceConfig.SettleTimeout > 0 && a.status == nil {
 		return errors.New("settle_timeout requires Status")
@@ -740,6 +762,20 @@ func (a *Adapter) FieldTriggersRecreate(path *structpath.PathNode) bool {
 		}
 	}
 	return false
+}
+
+// KeepsRemoteFieldOnUpdate reports whether an in-place update to newState keeps the remote-only
+// field at path as remoteState has it; see IResource.KeepsRemoteFieldOnUpdate. It is false for a
+// resource without the method.
+func (a *Adapter) KeepsRemoteFieldOnUpdate(path *structpath.PathNode, newState, remoteState any, managesPermissions bool) (bool, error) {
+	if a.keepsRemoteField == nil {
+		return false, nil
+	}
+	outs, err := a.keepsRemoteField.Call(path, newState, remoteState, managesPermissions)
+	if err != nil {
+		return false, err
+	}
+	return outs[0].(bool), nil
 }
 
 // FieldIsStableOutput reports whether the field is an output-only value the
