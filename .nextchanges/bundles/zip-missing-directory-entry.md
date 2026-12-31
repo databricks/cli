@@ -1,0 +1,1 @@
+* Fix `bundle deploy` , `bundle sync` and `databricks sync` failing with "no such directory" on an existing bundle file path when a synced `.zip` holds a file in a folder that has no entry of its own in the archive, as archives written by Python's `zipfile` or `zip -D` do; the CLI now creates those folders and the archive is extracted.

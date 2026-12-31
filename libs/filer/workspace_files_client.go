@@ -1,6 +1,7 @@
 package filer
 
 import (
+	"archive/zip"
 	"bytes"
 	"cmp"
 	"context"
@@ -224,19 +225,17 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		}
 
 		// Create parent directory.
-		err = w.workspaceClient.Workspace.MkdirsByPath(ctx, path.Dir(absPath))
+		err = w.mkdirsForWrite(ctx, path.Dir(absPath), absPath)
 		if err != nil {
-			if mkdirErr, ok := errors.AsType[*apierr.APIError](err); ok && mkdirErr.StatusCode == http.StatusForbidden {
-				if mkdirErr.ErrorCode == maxChildNodeSizeExceeded {
-					return childNodeLimitError{absPath, mkdirErr}
-				}
-				return permissionError{absPath, mkdirErr}
-			}
-			return fmt.Errorf("unable to mkdir to write file %s: %w", absPath, err)
+			return err
 		}
 
 		// Retry without CreateParentDirectories mode flag.
-		return w.Write(ctx, name, bytes.NewReader(body), sliceWithout(mode, CreateParentDirectories)...)
+		err = w.Write(ctx, name, bytes.NewReader(body), sliceWithout(mode, CreateParentDirectories)...)
+		if _, ok := errors.AsType[noSuchDirectoryError](err); ok && !w.zipStoredAsFile && path.Ext(absPath) == ".zip" {
+			return w.retryZipWithEntryFolders(ctx, name, absPath, body, mode)
+		}
+		return err
 	}
 
 	// This API returns 409 if the file already exists, when the object type is file
@@ -270,6 +269,82 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 	}
 
 	return err
+}
+
+// retryZipWithEntryFolders handles a 404 for a .zip whose parent folder exists.
+// import-file extracts the archive into that folder entry by entry and answers 404
+// when an entry's folder has no entry of its own in the archive, so the CLI creates
+// those folders and uploads once more. Entries extracted before the 404 are already
+// written, so without overwrite the upload is not repeated.
+func (w *WorkspaceFilesClient) retryZipWithEntryFolders(ctx context.Context, name, absPath string, body []byte, mode []WriteMode) error {
+	parent := path.Dir(absPath)
+	folders := zipEntryFolders(body)
+	if len(folders) > 0 && slices.Contains(mode, OverwriteIfExists) {
+		for _, dir := range folders {
+			err := w.mkdirsForWrite(ctx, path.Join(parent, dir), absPath)
+			if err != nil {
+				return err
+			}
+		}
+		err := w.Write(ctx, name, bytes.NewReader(body), sliceWithout(mode, CreateParentDirectories)...)
+		if _, ok := errors.AsType[noSuchDirectoryError](err); !ok {
+			return err
+		}
+	}
+	return fmt.Errorf("unable to import %s: the workspace extracts a .zip into %s and could not find the folder of one of its entries; "+
+		"add a directory entry for each folder to the archive", absPath, parent)
+}
+
+// mkdirsForWrite creates dir for the upload of absPath.
+func (w *WorkspaceFilesClient) mkdirsForWrite(ctx context.Context, dir, absPath string) error {
+	err := w.workspaceClient.Workspace.MkdirsByPath(ctx, dir)
+	if err != nil {
+		if mkdirErr, ok := errors.AsType[*apierr.APIError](err); ok && mkdirErr.StatusCode == http.StatusForbidden {
+			if mkdirErr.ErrorCode == maxChildNodeSizeExceeded {
+				return childNodeLimitError{absPath, mkdirErr}
+			}
+			return permissionError{absPath, mkdirErr}
+		}
+		return fmt.Errorf("unable to mkdir to write file %s: %w", absPath, err)
+	}
+	return nil
+}
+
+// zipEntryFolders returns the folders, relative to the archive's own folder, that
+// hold the files of the archive in body, without the ones that only hold other
+// folders (mkdirs creates those). Entries the workspace skips (__MACOSX) and names
+// that would leave the archive's folder are left out. It returns nil for a body that
+// isn't a zip archive.
+func zipEntryFolders(body []byte) []string {
+	// With GODEBUG=zipinsecurepath=0 the reader is usable despite ErrInsecurePath;
+	// the names it means are skipped below.
+	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
+		return nil
+	}
+	folders := map[string]bool{}
+	ancestors := map[string]bool{}
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() || strings.HasPrefix(f.Name, "__MACOSX") || !fs.ValidPath(f.Name) {
+			continue
+		}
+		dir := path.Dir(f.Name)
+		if dir == "." {
+			continue
+		}
+		folders[dir] = true
+		for d := path.Dir(dir); d != "."; d = path.Dir(d) {
+			ancestors[d] = true
+		}
+	}
+	var leaves []string
+	for dir := range folders {
+		if !ancestors[dir] {
+			leaves = append(leaves, dir)
+		}
+	}
+	slices.Sort(leaves)
+	return leaves
 }
 
 // upload sends body to absPath once. import-file extracts any path ending in ".zip"

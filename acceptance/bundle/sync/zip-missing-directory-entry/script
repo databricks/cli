@@ -1,6 +1,7 @@
 # The import-file endpoint extracts a .zip into its parent folder (see ../zip-extract)
-# and creates a folder of the archive only from the folder's own entry. Archives written
-# by Python's zipfile, as below, or by "zip -D" have no such entry.
+# and creates a folder of the archive only from the folder's own entry, answering 404 for
+# a file in any other folder. Archives written by Python's zipfile, as below, or by
+# "zip -D" have no such entry, so the CLI creates those folders before it retries.
 envsubst < databricks.yml.tmpl > databricks.yml
 remote=$($CLI bundle summary -o json | jq -r .workspace.file_path)
 
@@ -21,10 +22,18 @@ with zipfile.ZipFile(sys.argv[1], 'w') as z:
 " fixtures.zip
 trace ziplist.py fixtures.zip
 
-title "Deploy fails and reports the bundle's file path as a missing directory"
-trace musterr $CLI bundle deploy
+# In a folder the workspace doesn't have yet, so the first upload also misses its parent.
+mkdir nested
+python3 -c "
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.writestr('a/b/c.txt', 'c')
+" nested/deep.zip
+trace ziplist.py nested/deep.zip
 
-title "That directory exists and holds nothing of the archive"
-trace MSYS_NO_PATHCONV=1 $CLI workspace get-status "$remote" | jq '{object_type}'
-# Empty: neither cases/ nor fixtures.zip was created.
+title "Deploy creates the folder of the entry and extracts the archive"
+trace $CLI bundle deploy
 trace list "$remote"
+trace list "$remote/cases"
+trace MSYS_NO_PATHCONV=1 $CLI workspace export "$remote/cases/one.json" --format AUTO
+trace list "$remote/nested/a/b"

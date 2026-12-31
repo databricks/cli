@@ -1,3 +1,2 @@
-Badness = "bundle deploy fails with 'no such directory: <bundle file path>' although that directory exists, when a synced .zip holds a file in a folder that has no directory entry of its own in the archive. The import-file endpoint answers 404 for such an entry; WorkspaceFilesClient.Write takes any 404 as a missing parent directory of the upload, creates it, retries and reports it as missing. Deploy should upload the archive (create the folders of its entries first, or store it as is), or at least name the entry the workspace could not import (https://github.com/databricks/cli/issues/9600)."
 Cloud = true
-Ignore = [".databricks", "fixtures.zip"]
+Ignore = [".databricks", "fixtures.zip", "nested"]

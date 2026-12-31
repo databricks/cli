@@ -2,19 +2,25 @@
 >>> ziplist.py fixtures.zip
 cases/one.json
 
-=== Deploy fails and reports the bundle's file path as a missing directory
+>>> ziplist.py nested/deep.zip
+a/b/c.txt
 
->>> musterr [CLI] bundle deploy
+=== Deploy creates the folder of the entry and extracts the archive
+
+>>> [CLI] bundle deploy
 Bundle "zip-missing-directory-entry-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files...
-Error: no such directory: /Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files
-
-
-=== That directory exists and holds nothing of the archive
-
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files" | jq '{object_type}'
-{
-  "object_type": "DIRECTORY"
-}
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> list "/Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files"
+DIRECTORY /cases
+DIRECTORY /nested
+
+>>> list "/Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files/cases"
+FILE /cases/one.json
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files/cases/one.json" --format AUTO
+{}
+>>> list "/Workspace/Users/[USERNAME]/.bundle/zip-missing-directory-entry-[UNIQUE_NAME]/default/files/nested/a/b"
+FILE /nested/a/b/c.txt
