@@ -13,7 +13,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Deploy starts it; the wait fails at once when the cluster is still TERMINATED
 
->>> musterr DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=60 [CLI] bundle deploy
+>>> musterr DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=5 [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: updated resources.clusters.my_cluster, but waiting for it to reach its lifecycle state failed: failed to reach RUNNING, got TERMINATED: Inactive cluster terminated
