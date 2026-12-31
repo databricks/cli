@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/libraries"
@@ -49,11 +50,19 @@ func (v *jobEnvironmentDependencySize) Apply(_ context.Context, b *bundle.Bundle
 					continue
 				}
 
+				detail := fmt.Sprintf("The entry is in environment %q of job %q.", env.EnvironmentKey, key)
+				// The hint is for a requirement line, such as one with --hash options, which
+				// pip also reads from a requirements file. An entry that starts with a pip
+				// option, such as "-r <path>", may already name one.
+				if !strings.HasPrefix(dep, "-") {
+					detail += ` To keep it, move it into a requirements file and list that file as "-r <path>".`
+				}
+
 				path := structpath.NewPath(nil, "resources", "jobs", key, "environments", i, "spec", "dependencies", j)
 				diags = append(diags, diag.Diagnostic{
 					Severity:  diag.Error,
 					Summary:   fmt.Sprintf("environment dependency is %d bytes; serverless accepts at most %d", len(dep), maxEnvironmentDependencyBytes),
-					Detail:    fmt.Sprintf("The entry is in environment %q of job %q. To keep it, move it into a requirements file and list that file as \"-r <path>\".", env.EnvironmentKey, key),
+					Detail:    detail,
 					Locations: b.Config.GetLocationsOf(path),
 					Paths:     []*structpath.PathNode{path},
 				})

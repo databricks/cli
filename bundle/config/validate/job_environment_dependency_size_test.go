@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestJobEnvironmentDependencySize(t *testing.T) {
@@ -20,12 +21,21 @@ func TestJobEnvironmentDependencySize(t *testing.T) {
 		name       string
 		dependency string
 		wantError  bool
+		wantDetail string
 	}{
 		{
-			// Translated before validation, so the value is final.
+			name:       "requirement with hashes",
+			dependency: "pkg==1 --hash=sha256:" + long,
+			wantError:  true,
+			wantDetail: `The entry is in environment "default" of job "job1". To keep it, move it into a requirements file and list that file as "-r <path>".`,
+		},
+		{
+			// Translated before validation, so the value is final. It already names a
+			// requirements file, so the detail gives no hint.
 			name:       "pip flag with a workspace path",
 			dependency: "-r /Workspace/Users/user@example.test/.bundle/" + long + "/requirements.txt",
 			wantError:  true,
+			wantDetail: `The entry is in environment "default" of job "job1".`,
 		},
 		{
 			// The upload replaces it with the workspace path of the uploaded file.
@@ -33,12 +43,14 @@ func TestJobEnvironmentDependencySize(t *testing.T) {
 			dependency: "./dist/" + long + ".whl",
 		},
 		{
+			// The --hash option makes these entries non-local, so only the reference
+			// skips them.
 			name:       "resource reference",
-			dependency: "${resources.volumes.wheels.volume_path}/" + long + ".whl",
+			dependency: "${resources.volumes.wheels.volume_path}/pkg.whl --hash=sha256:" + long,
 		},
 		{
 			name:       "artifact reference",
-			dependency: "${artifacts.my_wheel.files[0].remote_path}" + long,
+			dependency: "${artifacts.my_wheel.files[0].remote_path} --hash=sha256:" + long,
 		},
 	}
 
@@ -67,8 +79,9 @@ func TestJobEnvironmentDependencySize(t *testing.T) {
 
 			diags := JobEnvironmentDependencySize().Apply(t.Context(), b)
 			if tc.wantError {
-				assert.Len(t, diags, 1)
+				require.Len(t, diags, 1)
 				assert.Error(t, diags.Error())
+				assert.Equal(t, tc.wantDetail, diags[0].Detail)
 			} else {
 				assert.Empty(t, diags)
 			}
