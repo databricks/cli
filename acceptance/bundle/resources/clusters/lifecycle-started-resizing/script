@@ -12,6 +12,8 @@ title "A change to another field edits the resizing cluster and sends no cluster
 trace update_file.py databricks.yml "autotermination_minutes: 60" "autotermination_minutes: 90"
 rm -f "$OUT_REQUESTS"
 # The stub keeps the cluster in RESIZING: the wait for it to be started after the edit returns at once.
+# A timeout on that wait's read (the second GET; the first is the plan's) is retried, not returned.
+fault.py "GET /api/2.1/clusters/get" 408 1 1
 trace $CLI bundle deploy
 trace print_requests.py //clusters
 

@@ -6,6 +6,8 @@ title "Deploy reinstalls the library and reports that it failed, as on a running
 # A timeout on the wait's first read of the library statuses is retried, not returned: the
 # install is sent once.
 fault.py "GET /api/2.0/libraries/cluster-status" 408 1 1
+# The same for the wait's read of the cluster state (the second GET; the first is the plan's).
+fault.py "GET /api/2.1/clusters/get" 408 1 1
 trace musterr $CLI bundle deploy
 trace print_requests.py //libraries
 

@@ -1,0 +1,8 @@
+title "Bind a terminated cluster that the config wants started"
+trace $CLI bundle deployment bind my_cluster 1126-000000-stopped --auto-approve
+trace $CLI bundle plan
+
+title "Deploy starts it; the wait fails at once when the cluster is still TERMINATED"
+# The cap makes a wait that ignores TERMINATED end in a warning instead of hanging the test.
+trace musterr DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=60 $CLI bundle deploy
+trace print_requests.py //clusters
