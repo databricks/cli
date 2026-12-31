@@ -1,5 +1,5 @@
 title "Describe reports an assumed group in a workspace without identity/me"
 trace $CLI auth describe
 
-title "Describe omits the username for an assumed group in JSON"
-trace $CLI auth describe -o json | jq '{status, has_username: has("username")}'
+title "Describe marks an assumed group in JSON"
+trace $CLI auth describe -o json | jq '{status, assumed_group, has_username: has("username")}'

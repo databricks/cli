@@ -683,7 +683,10 @@ func TestGetAuthStatusAssumedGroupFallback(t *testing.T) {
 			assert.NoError(t, status.Error)
 			data, err := json.Marshal(status)
 			require.NoError(t, err)
-			assert.NotContains(t, string(data), `"assumed_group"`)
+			// The JSON marks the assumed group, so a script can tell it from a
+			// principal whose name could not be read.
+			assert.Contains(t, string(data), `"assumed_group":true`)
+			assert.NotContains(t, string(data), `"username"`)
 		})
 	}
 }

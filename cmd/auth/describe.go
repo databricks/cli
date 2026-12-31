@@ -257,10 +257,13 @@ func render(ctx context.Context, cmd *cobra.Command, status *authStatus, templat
 }
 
 type authStatus struct {
-	Status       string             `json:"status"`
-	Error        error              `json:"error,omitempty"`
+	Status string `json:"status"`
+	Error  error  `json:"error,omitempty"`
+	// Username is omitted for an assumed group, which has no user identity; the
+	// assumed_group field is how JSON output tells that principal from one whose
+	// name could not be read.
 	Username     string             `json:"username,omitempty"`
-	AssumedGroup bool               `json:"-"`
+	AssumedGroup bool               `json:"assumed_group,omitempty"`
 	AccountID    string             `json:"account_id,omitempty"`
 	Details      config.AuthDetails `json:"details"`
 	TokenStorage *tokenStorageInfo  `json:"token_storage,omitempty"`

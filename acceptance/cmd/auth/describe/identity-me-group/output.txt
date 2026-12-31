@@ -17,10 +17,11 @@ Current configuration:
   ✓ cloud: AWS
   ✓ discovery_url: [DATABRICKS_URL]/oidc/.well-known/oauth-authorization-server
 
-=== Describe omits the username for an assumed group in JSON
+=== Describe marks an assumed group in JSON
 
->>> [CLI] auth describe -o json | jq '{status, has_username: has("username")}'
+>>> [CLI] auth describe -o json | jq '{status, assumed_group, has_username: has("username")}'
 {
   "status": "success",
+  "assumed_group": true,
   "has_username": false
 }
