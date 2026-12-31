@@ -18,9 +18,8 @@ $CLI clusters get "$cluster_id" | jq '{cluster_id, cluster_name, spark_version, 
   custom_tags: {"ResourceClass": "SingleNode"}}' > edit.json
 trace $CLI clusters edit --json @edit.json &> LOG.edit
 trace $CLI bundle plan -q
-# Projected to the keys under test so the output is the same on every cloud, as in clusters/single_node.
-trace $CLI bundle plan -o json | jq -S '.plan["resources.clusters.multi_node"].changes
-  | with_entries(select(.key | test("spark_conf|custom_tags|num_workers")))'
+# Skipped fields differ per cloud (aws_attributes, backend-filled single_user_name).
+trace $CLI bundle plan -o json | plan_filter.py --no-skipped resources.clusters.multi_node
 
 title "config-remote-sync writes them back"
 cp databricks.yml databricks.yml.backup

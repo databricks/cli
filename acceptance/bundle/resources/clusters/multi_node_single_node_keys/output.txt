@@ -15,26 +15,38 @@ update clusters.multi_node
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json | jq -S '.plan["resources.clusters.multi_node"].changes
-  | with_entries(select(.key | test("spark_conf|custom_tags|num_workers")))'
+>>> [CLI] bundle plan -o json | plan_filter.py --no-skipped resources.clusters.multi_node
 {
-  "custom_tags": {
-    "action": "update",
-    "remote": {
-      "ResourceClass": "SingleNode"
+  "action": "update",
+  "new_state": {
+    "value": {
+      "autotermination_minutes": 10,
+      "cluster_name": "test-cluster-multi-node-[UNIQUE_NAME]",
+      "data_security_mode": "SINGLE_USER",
+      "instance_pool_id": "[TEST_INSTANCE_POOL_ID]",
+      "num_workers": 1,
+      "spark_version": "13.3.x-snapshot-scala2.12"
     }
   },
-  "num_workers": {
-    "action": "update",
-    "new": 1,
-    "old": 1,
-    "remote": 0
-  },
-  "spark_conf": {
-    "action": "update",
-    "remote": {
-      "spark.databricks.cluster.profile": "singleNode",
-      "spark.master": "local[*]"
+  "changes": {
+    "custom_tags": {
+      "action": "update",
+      "remote": {
+        "ResourceClass": "SingleNode"
+      }
+    },
+    "num_workers": {
+      "action": "update",
+      "old": 1,
+      "new": 1,
+      "remote": 0
+    },
+    "spark_conf": {
+      "action": "update",
+      "remote": {
+        "spark.databricks.cluster.profile": "singleNode",
+        "spark.master": "local[*]"
+      }
     }
   }
 }
