@@ -183,7 +183,7 @@ func TestApplyBindPlanRefusesAStateChangedSincePlanning(t *testing.T) {
 			}
 
 			b := &DeploymentBundle{}
-			err = b.applyBindPlan(t.Context(), nil, &config.Root{}, statePath, tc.plan, nil, "")
+			err = b.applyBindPlan(t.Context(), nil, statePath, tc.plan, nil, "")
 			require.ErrorContains(t, err, tc.wantErr)
 
 			if tc.vanish {
