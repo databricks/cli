@@ -137,3 +137,23 @@ func TestGrantsListEffectiveOfMissingCatalogOrSchema(t *testing.T) {
 		"message":    "Catalog 'missing' does not exist.",
 	}, response.Body)
 }
+
+func TestGrantsOfMcpServiceFollowSchemaRenameAndDelete(t *testing.T) {
+	workspace := grantsTestWorkspace(t)
+	created := workspace.McpServicesCreate(Request{
+		URL:  &url.URL{RawQuery: "parent=schemas/main.default&mcp_service_id=svc"},
+		Body: []byte(`{}`),
+	})
+	require.Zero(t, created.StatusCode)
+	granted := workspace.GrantsUpdate(Request{Body: []byte(`{"changes": [{"principal": "alice", "add": ["EXECUTE"]}]}`)}, "mcp_service", "main.default.svc")
+	require.Zero(t, granted.StatusCode)
+
+	renamed := workspace.SchemasUpdate(Request{Body: []byte(`{"new_name": "renamed"}`)}, "main.default")
+	require.Zero(t, renamed.StatusCode)
+	assert.NotContains(t, workspace.Grants, grantsKey("mcp_service", "main.default.svc"))
+	assert.Contains(t, workspace.Grants, grantsKey("mcp_service", "main.renamed.svc"))
+
+	deleted := workspace.SchemasDelete(Request{URL: &url.URL{RawQuery: "force=true"}}, "main.renamed")
+	require.Zero(t, deleted.StatusCode)
+	assert.NotContains(t, workspace.Grants, grantsKey("mcp_service", "main.renamed.svc"))
+}

@@ -39,12 +39,13 @@ func (s *FakeWorkspace) moveGrants(securableType, oldFullName, newFullName strin
 // schema's rename or forced delete moves or deletes. The other types, such as external
 // locations, have no parent, even when their name holds a period.
 var childSecurableTypes = map[string]bool{
-	"SCHEMA":     true,
-	"TABLE":      true,
-	"VOLUME":     true,
-	"FUNCTION":   true,
-	"CONNECTION": true,
-	"SECRET":     true,
+	"SCHEMA":      true,
+	"TABLE":       true,
+	"VOLUME":      true,
+	"FUNCTION":    true,
+	"CONNECTION":  true,
+	"SECRET":      true,
+	"MCP_SERVICE": true,
 }
 
 // childGrantUnder reports whether a grants key belongs to a child securable whose

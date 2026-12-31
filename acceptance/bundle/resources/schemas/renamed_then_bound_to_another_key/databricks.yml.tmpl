@@ -1,0 +1,11 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  schemas:
+    raw: # REMOVE_RAW
+      catalog_name: main # REMOVE_RAW
+      name: test-schema-raw-$UNIQUE_NAME # REMOVE_RAW
+    bronze: # ADD_BRONZE
+      catalog_name: main # ADD_BRONZE
+      name: test-schema-bronze-$UNIQUE_NAME # ADD_BRONZE

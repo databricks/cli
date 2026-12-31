@@ -1,0 +1,28 @@
+grep -v ADD_BRONZE databricks.yml.tmpl | envsubst > databricks.yml
+
+RAW="main.test-schema-raw-${UNIQUE_NAME}"
+BRONZE="main.test-schema-bronze-${UNIQUE_NAME}"
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    $CLI schemas delete "$BRONZE" --force >> LOG.cleanup 2>&1 || true
+    $CLI schemas delete "$RAW" --force >> LOG.cleanup 2>&1 || true
+    print_requests.py //unity-catalog &> LOG.cleanup_requests
+}
+trap cleanup EXIT
+
+title "Deploy a schema, and rename it out of band"
+trace $CLI bundle deploy
+trace $CLI schemas update "$RAW" --new-name "test-schema-bronze-${UNIQUE_NAME}" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Manage the renamed schema under another key: add it to the config, bind it, and remove the old key"
+envsubst < databricks.yml.tmpl | grep -v REMOVE_RAW > databricks.yml
+trace $CLI bundle deployment bind bronze "$BRONZE" --auto-approve
+print_requests.py //unity-catalog &> LOG.bind_requests
+
+title "Deploy finds the old key's schema at the new name, which the other key manages, so it sends no delete and only drops the old key"
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
+trace summary_ids
+trace $CLI schemas get "$BRONZE" | schema_fields

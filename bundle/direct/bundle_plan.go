@@ -755,6 +755,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	if err := b.findInMovedParents(ctx, plan); err != nil {
 		return nil, err
 	}
+	if err := b.keepManagedFoundTargets(ctx, plan); err != nil {
+		return nil, err
+	}
 	b.warnOtherObjects(ctx, plan)
 
 	// findInMovedParents can add dependencies on a moved parent.
@@ -830,7 +833,7 @@ func (b *DeploymentBundle) narrowBeforeReads(ctx context.Context, plan *deploypl
 		if err != nil {
 			return nil, err
 		}
-		if config := adapter.ResourceConfig(); adapter.HasIDFromState() || len(config.ParentIDFields) > 0 || config.MovesWithParent {
+		if config := adapter.ResourceConfig(); findsMoved(adapter) || len(config.ParentIDFields) > 0 || config.MovesWithParent {
 			// A deleted UC resource may have been renamed out of band, or be in a parent that was
 			// (see findInMovedParents): what goes with which delete is known only once every one of
 			// them is read, which may be outside the closure. One outside the closure is not planned.
@@ -1672,6 +1675,70 @@ func (b *DeploymentBundle) noteOtherObject(resourceKey string, adapter *dresourc
 	if state, err := parseState(adapter.StateType(), dbentry.State); err == nil {
 		b.otherObjects.Store(resourceKey, otherObjectMessage(adapter, id, state, otherID))
 	}
+}
+
+// keepManagedFoundTargets sends no delete to an ID the plan found a resource at after a rename out
+// of band (see findByInternalID and findInMovedParents) when another entry the plan keeps manages
+// that ID, or one inside it that the delete would take along: bound to another key after the
+// rename, or the key renamed. Such a delete only drops its state entry, as before the resource was
+// looked for, and so do the resources listed as going with it (WithParent).
+func (b *DeploymentBundle) keepManagedFoundTargets(ctx context.Context, plan *deployplan.Plan) error {
+	type liveID struct {
+		key string
+		id  string
+	}
+	var live []liveID
+	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
+		entry := plan.Plan[key]
+		if entry.Action == deployplan.Delete {
+			continue
+		}
+		for _, id := range []string{entry.ID, b.StateDB.GetResourceID(key)} {
+			if id != "" {
+				live = append(live, liveID{key, id})
+			}
+		}
+		adapter, err := b.getAdapterForKey(key)
+		if err != nil {
+			return err
+		}
+		if sv, ok := b.StateCache.Load(key); ok && adapter.HasIDFromState() && !hasUnresolvedIDField(adapter, sv) {
+			if id, err := adapter.IDFromState(sv.Value); err == nil && id != "" {
+				live = append(live, liveID{key, id})
+			}
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
+		entry := plan.Plan[key]
+		found := entry.ID
+		if entry.Action != deployplan.Delete || found == "" || strings.EqualFold(found, b.StateDB.GetResourceID(key)) {
+			continue
+		}
+		idx := slices.IndexFunc(live, func(l liveID) bool {
+			sameType := config.GetResourceTypeFromKey(l.key) == config.GetResourceTypeFromKey(key)
+			return (sameType && strings.EqualFold(l.id, found)) || hasFoldPrefix(l.id, found+".")
+		})
+		if idx < 0 {
+			continue
+		}
+		logdiag.LogDiag(ctx, diag.Warningf("%s: found at id=%q after a rename outside the bundle, but %s manages it or something in it, so no delete is sent for it, and its entry is dropped from the deployment state.",
+			key, found, strings.TrimPrefix(live[idx].key, "resources."))[0])
+		entry.ID = ""
+		entry.RemoteState = nil
+		entry.Gone = true
+		for _, child := range plan.Plan {
+			if child.WithParent == key {
+				child.WithParent = ""
+				child.Gone = true
+			}
+		}
+	}
+	return nil
+}
+
+// hasFoldPrefix reports whether name starts with prefix, ignoring case, as UC full names do.
+func hasFoldPrefix(name, prefix string) bool {
+	return len(name) >= len(prefix) && strings.EqualFold(name[:len(prefix)], prefix)
 }
 
 // movedParent is a UC resource this plan found at another ID than its recorded one.
