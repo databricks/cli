@@ -21,5 +21,5 @@ trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/catalogs
 
 title "The schema and the volume are gone"
-trace musterr $CLI schemas get mycatalog.data 2>/dev/null
-trace musterr $CLI volumes read mycatalog.data.files 2>/dev/null
+trace musterr $CLI schemas get mycatalog.data
+trace musterr $CLI volumes read mycatalog.data.files

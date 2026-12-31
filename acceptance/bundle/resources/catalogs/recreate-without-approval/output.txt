@@ -53,9 +53,11 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 === The schema and the volume are gone
 
->>> musterr [CLI] schemas get mycatalog.data 2>/dev/null
+>>> musterr [CLI] schemas get mycatalog.data
+Error: Schema 'mycatalog.data' does not exist.
 
->>> musterr [CLI] volumes read mycatalog.data.files 2>/dev/null
+>>> musterr [CLI] volumes read mycatalog.data.files
+Error: Volume 'mycatalog.data.files' does not exist.
 
 === Test cleanup
 
