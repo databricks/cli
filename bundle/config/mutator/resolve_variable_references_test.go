@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -221,7 +222,7 @@ func TestResolveVariableReferencesSkipsGitBundleRootPath(t *testing.T) {
 
 	diags := bundle.Apply(t.Context(), b, ResolveVariableReferencesWithoutResources())
 	require.NoError(t, diags.Error())
-	require.Equal(t, "bundles/${var.missing}", b.Config.Bundle.Git.BundleRootPath)
+	assert.Equal(t, "bundles/${var.missing}", b.Config.Bundle.Git.BundleRootPath)
 }
 
 func TestResolveVariableReferencesToGitBundleRootPath(t *testing.T) {
@@ -240,5 +241,5 @@ func TestResolveVariableReferencesToGitBundleRootPath(t *testing.T) {
 
 	diags := bundle.Apply(t.Context(), b, ResolveVariableReferencesWithoutResources())
 	require.NoError(t, diags.Error())
-	require.Equal(t, "/Workspace/bundles/dev", b.Config.Workspace.RootPath)
+	assert.Equal(t, "/Workspace/bundles/dev", b.Config.Workspace.RootPath)
 }

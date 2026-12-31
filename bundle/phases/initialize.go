@@ -133,7 +133,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		mutator.ResolveLookupVariables(),
 
 		// Reads (dynamic): * (strings) (searches for variable references in string values)
-		// Updates (dynamic): * (except 'resources') (strings) (resolves variable references to their actual values)
+		// Updates (dynamic): * (except 'resources' and bundle.git.bundle_root_path) (strings) (resolves variable references to their actual values)
 		// Resolves variable references in configuration (except resources) using bundle, workspace,
 		// and variables prefixes
 		mutator.ResolveVariableReferencesWithoutResources(),

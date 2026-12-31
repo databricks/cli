@@ -282,8 +282,9 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 		normalized, _ := convert.Normalize(b.Config, root, convert.IncludeMissingFields)
 		unresolved := root
 
-		// Resolve around the computed bundle_root_path and put it back afterwards. normalized
-		// keeps it, so ${bundle.git.bundle_root_path} still resolves to it.
+		// Resolve around the computed bundle_root_path and put it back afterwards. normalized keeps
+		// it for lookups, so ${bundle.git.bundle_root_path} still finds the path, though a reference
+		// inside the substituted text is then resolved like any other.
 		bundleRootPath, err := dyn.GetByPath(root, gitBundleRootPath)
 		if err == nil {
 			root, err = dyn.SetByPath(root, gitBundleRootPath, dyn.NilValue)
