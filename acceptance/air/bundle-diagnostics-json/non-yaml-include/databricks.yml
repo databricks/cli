@@ -1,0 +1,6 @@
+bundle:
+  name: non-yaml-include
+
+# Each matched .txt file is an error that carries a location and a detail.
+include:
+  - "*.txt"

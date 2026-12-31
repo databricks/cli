@@ -15,7 +15,7 @@ const (
 	testSPID      = "11111111-2222-3333-4444-555555555555"
 )
 
-func TestKeepSkippedRunAsChange(t *testing.T) {
+func TestKeepSkippedBackendDefault(t *testing.T) {
 	backendDefault := &deployplan.ChangeDesc{Action: deployplan.Skip, Reason: deployplan.ReasonBackendDefault}
 	tests := []struct {
 		name string
@@ -30,10 +30,13 @@ func TestKeepSkippedRunAsChange(t *testing.T) {
 		{"run_as key already matches the remote", testRunAsPath + ".user_name", &deployplan.ChangeDesc{Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAlreadySet}, false},
 		{"other job field", "resources.jobs.my_job.tasks[task_key='main'].new_cluster.enable_elastic_disk", backendDefault, false},
 		{"pipeline run_as key", "resources.pipelines.my_pipeline.run_as.user_name", backendDefault, false},
+		{"app compute_min_instances backend default", "resources.apps.my_app.compute_min_instances", backendDefault, true},
+		{"app compute_max_instances backend default", "resources.apps.my_app.compute_max_instances", backendDefault, true},
+		{"app compute_size backend default", "resources.apps.my_app.compute_size", backendDefault, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, keepSkippedRunAsChange(tt.path, tt.cd))
+			assert.Equal(t, tt.want, keepSkippedBackendDefault(tt.path, tt.cd))
 		})
 	}
 }

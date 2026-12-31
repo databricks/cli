@@ -1,0 +1,160 @@
+
+>>> [CLI] rfa batch-create-access-requests --json '{"requests": ['"{"securable_permissions": [
+  {"securable": {"type": "CATALOG", "full_name": "sales"},
+   "permissions": ["USE_CATALOG"]},
+  {"securable": {"type": "SCHEMA", "full_name": "sales.orders"},
+   "permissions": ["USE_SCHEMA"]}
+], "comment": "Monthly report"}"']}'
+{
+  "responses": [
+    {
+      "behalf_of": {
+        "id": "[USERID]",
+        "principal_type": "USER_PRINCIPAL"
+      },
+      "request_destinations": [
+        {
+          "destination_source_securable": {
+            "full_name": "sales",
+            "type": "CATALOG"
+          },
+          "destinations": [
+            {
+              "destination_id": "team@example.test",
+              "destination_type": "EMAIL"
+            }
+          ],
+          "full_name": "sales",
+          "securable": {
+            "full_name": "sales",
+            "type": "CATALOG"
+          },
+          "securable_type": "CATALOG"
+        },
+        {
+          "destination_source_securable": {
+            "full_name": "sales",
+            "type": "CATALOG"
+          },
+          "destinations": [
+            {
+              "destination_id": "team@example.test",
+              "destination_type": "EMAIL"
+            }
+          ],
+          "full_name": "sales.orders",
+          "securable": {
+            "full_name": "sales.orders",
+            "type": "SCHEMA"
+          },
+          "securable_type": "SCHEMA"
+        }
+      ]
+    }
+  ]
+}
+
+=== two requests for the same principal
+
+>>> musterr [CLI] rfa batch-create-access-requests \
+    --json '{"requests": ['"{"securable_permissions": [
+  {"securable": {"type": "CATALOG", "full_name": "sales"},
+   "permissions": ["USE_CATALOG"]},
+  {"securable": {"type": "SCHEMA", "full_name": "sales.orders"},
+   "permissions": ["USE_SCHEMA"]}
+], "comment": "Monthly report"},{"securable_permissions": [
+  {"securable": {"type": "CATALOG", "full_name": "sales"},
+   "permissions": ["USE_CATALOG"]},
+  {"securable": {"type": "SCHEMA", "full_name": "sales.orders"},
+   "permissions": ["USE_SCHEMA"]}
+], "comment": "Monthly report"}"']}'
+Error: Principals must be unique within a batch.
+
+=== Recorded requests
+
+>>> print_requests.py --get //rfa
+{
+  "method": "POST",
+  "path": "/api/3.0/rfa/requests",
+  "body": {
+    "requests": [
+      {
+        "comment": "Monthly report",
+        "securable_permissions": [
+          {
+            "permissions": [
+              "USE_CATALOG"
+            ],
+            "securable": {
+              "full_name": "sales",
+              "type": "CATALOG"
+            }
+          },
+          {
+            "permissions": [
+              "USE_SCHEMA"
+            ],
+            "securable": {
+              "full_name": "sales.orders",
+              "type": "SCHEMA"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/3.0/rfa/requests",
+  "body": {
+    "requests": [
+      {
+        "comment": "Monthly report",
+        "securable_permissions": [
+          {
+            "permissions": [
+              "USE_CATALOG"
+            ],
+            "securable": {
+              "full_name": "sales",
+              "type": "CATALOG"
+            }
+          },
+          {
+            "permissions": [
+              "USE_SCHEMA"
+            ],
+            "securable": {
+              "full_name": "sales.orders",
+              "type": "SCHEMA"
+            }
+          }
+        ]
+      },
+      {
+        "comment": "Monthly report",
+        "securable_permissions": [
+          {
+            "permissions": [
+              "USE_CATALOG"
+            ],
+            "securable": {
+              "full_name": "sales",
+              "type": "CATALOG"
+            }
+          },
+          {
+            "permissions": [
+              "USE_SCHEMA"
+            ],
+            "securable": {
+              "full_name": "sales.orders",
+              "type": "SCHEMA"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+# Each request's members, with the trigger it sends.
+request_triggers() {
+    print_requests.py //feature-engineering/materialization-sets | jq -s 'sort_by(.body.materialized_features[0].feature_name) | map({method, triggers: [.body.materialized_features[] | {feature_name, cron_schedule_trigger}]})'
+}
+
+trace $CLI bundle deploy
+replace_ids.py
+
+title "Each set is created with no timezone, and the manual set with no mode"
+trace request_triggers
+
+title "The service runs an unset timezone in UTC and an unset mode as MANUAL, so adding UTC and MANUAL is skipped, and removing a member updates each set"
+trace update_file.py databricks.yml '#ADD_UTC#' ''
+trace update_file.py databricks.yml '#ADD_MANUAL#' ''
+grep -v REMOVE_C databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.materialization_sets.derived < plan.json
+trace plan_filter.py resources.materialization_sets.manual < plan.json
+rm plan.json
+
+title "The update requests carry UTC and MANUAL, which the service accepts"
+trace $CLI bundle deploy
+trace request_triggers
+trace $CLI bundle plan
+
+title "Removing UTC and MANUAL again is skipped too, and the update requests carry neither"
+grep -v -e REMOVE_UTC -e REMOVE_MANUAL -e REMOVE_B databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.materialization_sets.derived < plan.json
+trace plan_filter.py resources.materialization_sets.manual < plan.json
+rm plan.json
+trace $CLI bundle deploy
+trace request_triggers
+trace $CLI bundle plan
+
+title "Any other timezone still recreates the set"
+trace update_file.py databricks.yml '#ADD_LA#' ''
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.manual
+
+trace $CLI bundle destroy --auto-approve
+
+rm -f out.requests.txt

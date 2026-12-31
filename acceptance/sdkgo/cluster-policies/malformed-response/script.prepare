@@ -1,0 +1,5 @@
+# A decoding failure has the same exit status on both SDKs.
+decode_error() {
+    trace musterr $CLI cluster-policies "$@"
+    printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+}

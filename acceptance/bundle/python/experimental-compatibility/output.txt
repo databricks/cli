@@ -1,5 +1,6 @@
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate --output json --include-locations
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json --include-locations | \
+  jq "pick(.experimental.python, .resources, .__locations.files, .__locations.locations)"
 {
   "experimental": {
     "python": {

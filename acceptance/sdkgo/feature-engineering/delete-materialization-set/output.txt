@@ -1,0 +1,46 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] feature-engineering delete-materialization-set [UUID][0] --no-wait
+{
+  "done": true,
+  "metadata": {
+    "feature_full_names": [
+      "main.myschema.feat_nowait"
+    ],
+    "materialization_set_id": "[UUID][0]",
+    "state": "SUCCEEDED"
+  },
+  "name": "operations/[UUID][1]",
+  "response": {}
+}
+
+=== without --no-wait, the command waits for the operation
+
+>>> [CLI] feature-engineering delete-materialization-set [UUID][2]
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[UUID][0]",
+  "q": {
+    "request_id": "[UUID][3]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/[UUID][1]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[UUID][2]",
+  "q": {
+    "request_id": "[UUID][4]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/[UUID][5]"
+}

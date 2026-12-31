@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 
@@ -37,10 +38,28 @@ func resolveStopArgument(ctx context.Context, b *bundle.Bundle, args []string) (
 	return "", errors.New("expected a KEY of the pipeline to stop")
 }
 
+// cancelWithTimeout cancels the runner's workload, waiting at most opts.Timeout for it to stop.
+func cancelWithTimeout(ctx context.Context, runner run.Runner, key string, opts StopCommandOpts) error {
+	ctx, stop := WithWaitTimeout(ctx, opts.Timeout)
+	err := runner.Cancel(ctx, run.CancelOptions{NoWait: opts.NoWait, Timeout: opts.Timeout})
+	// Stopping the timer here keeps it from relabeling a real error that it did not cause.
+	stop()
+	if err == nil || !errors.Is(context.Cause(ctx), ErrWaitTimeout) {
+		return err
+	}
+	return fmt.Errorf("%s did not stop within %s", key, opts.Timeout)
+}
+
 type StopCommandOpts struct {
 	// SkipInitContext skips logdiag.InitContext, and can be used if it's already initialized
 	// since stop command is reused
 	SkipInitContext bool
+
+	// NoWait returns once the stop request is accepted, without waiting for the resource to stop.
+	NoWait bool
+
+	// Timeout bounds the wait for the resource to stop. Zero keeps the runner's own limit.
+	Timeout time.Duration
 }
 
 func StopCommand(opts StopCommandOpts) *cobra.Command {
@@ -79,11 +98,15 @@ If there is only one pipeline in the project, KEY is optional and the pipeline w
 		}
 
 		cmdio.LogString(ctx, fmt.Sprintf("Stopping %s...", key))
-		err = runner.Cancel(ctx)
+		err = cancelWithTimeout(ctx, runner, key, opts)
 		if err != nil {
 			return err
 		}
 
+		if opts.NoWait {
+			cmdio.LogString(ctx, "Stop requested for "+key+".")
+			return nil
+		}
 		cmdio.LogString(ctx, key+" has been stopped.")
 		return nil
 	}

@@ -1,0 +1,17 @@
+# Skip where sshd is absent, as connect-serverless-gpu-pool does.
+if [ -z "$(command -v sshd || ls /usr/sbin/sshd /usr/local/sbin/sshd /sbin/sshd 2>>LOG.setup)" ]; then
+  echo "SKIP_TEST sshd (openssh-server) not installed"
+  exit 0
+fi
+
+# No release artifacts locally and they're never executed; stand in placeholder archives.
+mkdir -p releases
+fake_release releases/databricks_cli_linux_amd64.zip
+fake_release releases/databricks_cli_linux_arm64.zip
+CLI_RELEASES_DIR="$PWD/releases"
+
+title "The run does not keep the pool, so it is canceled and nothing connects"
+musterr $CLI ssh connect --name pool-dropped --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true >out.dropped.txt 2>&1
+add_repl "$(grep -o 'run ID: [0-9]*' out.dropped.txt | grep -o '[0-9]*$')" RUN_ID
+cat out.dropped.txt
+trace print_requests.py //api/2.2/jobs/runs/cancel

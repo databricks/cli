@@ -1,0 +1,11 @@
+trace $CLI pipelines deploy
+DASHBOARD_ID=$(read_id.py my_dashboard)
+
+title "Edit the dashboard outside the project"
+$CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{}' > LOG.remote-update
+
+title "The error tells the user to pass --force"
+trace musterr $CLI pipelines deploy
+
+title "pipelines deploy --force gets past the check"
+trace $CLI pipelines deploy --force

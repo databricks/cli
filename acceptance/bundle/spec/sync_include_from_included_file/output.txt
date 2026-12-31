@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.sync.include'
 Warning: Pattern resources/!skip.py does not match any files
   at sync.include[3]
   in resources/sync.yml:5:7

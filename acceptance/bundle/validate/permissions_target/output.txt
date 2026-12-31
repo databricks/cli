@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate --strict -t literal -o json
+>>> [CLI] bundle validate --strict -t "literal" -o json > config.literal.json
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
 
@@ -107,7 +107,7 @@ See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more
   }
 }
 
->>> [CLI] bundle validate --strict -t complex -o json
+>>> [CLI] bundle validate --strict -t "complex" -o json > config.complex.json
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
 

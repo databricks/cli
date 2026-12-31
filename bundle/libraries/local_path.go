@@ -81,15 +81,109 @@ func IsLibraryLocal(dep string) bool {
 
 // IsEnvironmentDependencyLocal returns true if an environment spec dependency
 // should be interpreted as a local file rather than a package requirement or remote URI.
-// It differs from IsLibraryLocal only for a package spec with surrounding whitespace
-// and a Maven coordinate, which are not local files.
+// It differs from IsLibraryLocal for values pip reads as a requirement, which are not
+// local files (see [isRequirement]), and for a Maven coordinate.
 func IsEnvironmentDependencyLocal(dep string) bool {
 	if !IsLibraryLocal(dep) {
 		return false
 	}
 
 	dep = strings.TrimSpace(dep)
-	return !isPackage(dep) && !isMavenCoordinate(dep)
+	return !isPackage(dep) && !isMavenCoordinate(dep) && !isRequirement(dep)
+}
+
+// requirementNamePattern is a PEP 508 distribution name, such as ruamel.yaml.
+const requirementNamePattern = `[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?`
+
+// requirementExtrasPattern is a PEP 508 extras list, such as [security, socks].
+const requirementExtrasPattern = `\[\s*(?:` + requirementNamePattern + `(?:\s*,\s*` + requirementNamePattern + `)*)?\s*\]`
+
+// requirementRegex matches a PEP 508 requirement without a marker or URL: a name, optional
+// extras and optional version specifiers separated by commas, such as
+// zope.interface[test] >= 6.0, < 7 or pkg===2.0. Other versions follow PEP 440, with ".*"
+// only after == or !=. A trailing comma is accepted, as packageRegex does.
+var requirementRegex = sync.OnceValue(func() *regexp.Regexp {
+	specifier := `(?:===\s*[^\s,;()]+|(?:==|!=)\s*` + pep440Regex + `(?:\.\*)?|(?:<=|>=|~=|<|>)\s*` + pep440Regex + `)`
+	specifiers := specifier + `(?:\s*,\s*` + specifier + `)*\s*,?`
+	return regexp.MustCompile(`^(` + requirementNamePattern + `)\s*(` + requirementExtrasPattern + `)?\s*(?:` + specifiers + `|\(\s*` + specifiers + `\s*\))?$`)
+})
+
+// directReferenceRegex matches a PEP 508 direct reference, name[extras] @ scheme:/...,
+// such as ruamel.yaml @ https://host/ruamel.yaml-0.18.tar.gz, pkg@file:///opt/pkg.whl or
+// pkg @ dbfs:/Volumes/pkg.whl.
+var directReferenceRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^` + requirementNamePattern + `\s*(?:` + requirementExtrasPattern + `)?\s*@\s*[A-Za-z][A-Za-z0-9+.-]*:/\S*$`)
+})
+
+// markerRegex matches the start of a PEP 508 environment marker: a parenthesis, a quoted
+// string, or a marker variable (legacy dotted names included) followed by an operator, such
+// as python_version >= '3.8', 'linux' == sys_platform or os.name == 'posix'.
+var markerRegex = sync.OnceValue(func() *regexp.Regexp {
+	variable := `(?:python_version|python_full_version|os_name|sys_platform|platform_release|platform_system|platform_version|platform_machine|platform_python_implementation|implementation_name|implementation_version|extra|os\.name|sys\.platform|platform\.version|platform\.machine|platform\.python_implementation|python_implementation)`
+	operator := `(?:===|==|!=|<=|>=|~=|<|>|not\s+in\b|in\b)`
+	return regexp.MustCompile(`^\s*(?:[('"]|` + variable + `\s*` + operator + `)`)
+})
+
+// quotedStringRegex matches a quoted string in a marker. Outside one, a marker never
+// contains "/", "\", "*", "?" or "[", so a value such as dir;(old)/pkg-* is a path or glob.
+var quotedStringRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`'[^']*'|"[^"]*"`)
+})
+
+// trailingBracketsRegex matches a bracket group at the end of a value, such as the extras
+// in pkg-1.0-py3-none-any.whl [train].
+var trailingBracketsRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`\s*\[[^\]]*\]$`)
+})
+
+// leadingNameRegex matches the distribution name at the start of a requirement.
+var leadingNameRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^` + requirementNamePattern)
+})
+
+// isRequirement reports whether pip reads dep as a requirement rather than a local file.
+// A ";" starts an environment marker only when a marker follows, with no "/", "\", "*", "?" or "["
+// outside its quoted strings and the whole value doesn't name a library or archive file;
+// otherwise it is part of a path or glob (dir;x/pkg-*, dist;'v2'.tar.gz), and a requirement
+// can't contain it. A value whose name is a library or archive file (pkg.whl [train],
+// lib.jar==1.0) is a file. A direct reference ("name @ URL") is a requirement wherever the
+// URL points. Anything else is a requirement if it parses as one; paths and globs with "/",
+// "*" or a leading "." don't.
+func isRequirement(dep string) bool {
+	spec := dep
+	if before, marker, ok := strings.Cut(dep, ";"); ok {
+		if !markerRegex().MatchString(marker) || strings.ContainsAny(quotedStringRegex().ReplaceAllString(marker, ""), `/\*?[`) ||
+			hasLibraryFileExtension(trailingBracketsRegex().ReplaceAllString(dep, "")) {
+			return false
+		}
+		spec = strings.TrimSpace(before)
+	}
+	if hasLibraryFileExtension(leadingNameRegex().FindString(spec)) {
+		return false
+	}
+	if directReferenceRegex().MatchString(spec) {
+		return true
+	}
+	m := requirementRegex().FindStringSubmatch(spec)
+	if m == nil {
+		return false
+	}
+	return m[2] == "" || !endsInPartialLibraryExtension(m[1])
+}
+
+// endsInPartialLibraryExtension reports whether name ends in the first three or more
+// characters of a library or archive extension, as a glob such as dist.tar.g[z] or
+// my_lib.wh[l] does; its brackets are a glob class, not extras.
+func endsInPartialLibraryExtension(name string) bool {
+	lower := strings.ToLower(name)
+	for _, ext := range libraryFileExtensions {
+		for i := 3; i < len(ext); i++ {
+			if strings.HasSuffix(lower, ext[:i]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mavenCoordinateRegex matches groupId:artifactId[:packaging[:classifier]]:version,
@@ -110,8 +204,12 @@ func isMavenCoordinate(dep string) bool {
 	}
 
 	name, _ := patchwheel.SplitWheelExtras(dep)
+	return !hasLibraryFileExtension(name)
+}
+
+func hasLibraryFileExtension(name string) bool {
 	lower := strings.ToLower(name)
-	return !slices.ContainsFunc(libraryFileExtensions, func(ext string) bool {
+	return slices.ContainsFunc(libraryFileExtensions, func(ext string) bool {
 		return strings.HasSuffix(lower, ext)
 	})
 }

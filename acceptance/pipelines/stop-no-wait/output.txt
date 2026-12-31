@@ -1,0 +1,22 @@
+
+=== PIPELINE_ID with --no-wait: only the stop request is sent
+
+>>> [CLI] pipelines stop [MY_PIPELINE_ID] --no-wait
+
+>>> print_requests.py --get --unique //api/2.0/pipelines
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[MY_PIPELINE_ID]/stop"
+}
+
+=== KEY with --no-wait: only the stop request is sent
+
+>>> [CLI] pipelines stop my_pipeline --no-wait
+Stopping my_pipeline...
+Stop requested for my_pipeline.
+
+>>> print_requests.py --get --unique //api/2.0/pipelines
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[MY_PIPELINE_ID]/stop"
+}

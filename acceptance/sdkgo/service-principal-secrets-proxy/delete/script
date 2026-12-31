@@ -1,0 +1,14 @@
+ID=$(jq -r .id LOG.secret)
+$CLI service-principals-v2 create --json '{"displayName": "other"}' > LOG.other
+OTHER=$(jq -r .id LOG.other)
+add_repl "$OTHER" OTHER_SP_ID
+rm -f "$OUT_REQUESTS"
+
+title "a secret belongs to one principal"
+trace musterr $CLI service-principal-secrets-proxy delete "$OTHER" "$ID"
+
+trace $CLI service-principal-secrets-proxy delete "$SP" "$ID"
+trace musterr $CLI service-principal-secrets-proxy delete "$SP" "$ID"
+
+title "Recorded requests"
+trace print_requests.py --get //credentials/secrets

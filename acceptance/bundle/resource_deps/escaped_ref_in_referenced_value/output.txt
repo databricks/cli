@@ -1,0 +1,77 @@
+
+=== The plan resolves the reference and keeps the literal, with no reference left to resolve (no vars)
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.jobs.b
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.a",
+      "label": "${resources.jobs.a.description}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-ref-in-referenced-value/default/state/metadata.json"
+      },
+      "description": "like a: run with ${resources.jobs.a.name}",
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "b",
+      "queue": {
+        "enabled": true
+      }
+    }
+  }
+}
+
+=== Deploy sends b the literal the plan shows, not a's name
+
+>>> [CLI] bundle deploy
+Bundle "escaped-ref-in-referenced-value" path: /Workspace/Users/[USERNAME]/.bundle/escaped-ref-in-referenced-value/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/escaped-ref-in-referenced-value/default/files...
+Created jobs.a
+Created jobs.b
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //jobs --sort --nostamp
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/create",
+  "body": {
+    "deployment": {
+      "kind": "BUNDLE",
+      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-ref-in-referenced-value/default/state/metadata.json"
+    },
+    "description": "like a: run with ${resources.jobs.a.name}",
+    "edit_mode": "UI_LOCKED",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "b",
+    "queue": {
+      "enabled": true
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/create",
+  "body": {
+    "deployment": {
+      "kind": "BUNDLE",
+      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-ref-in-referenced-value/default/state/metadata.json"
+    },
+    "description": "run with ${resources.jobs.a.name}",
+    "edit_mode": "UI_LOCKED",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "a",
+    "queue": {
+      "enabled": true
+    }
+  }
+}

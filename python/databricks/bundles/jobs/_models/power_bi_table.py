@@ -24,7 +24,7 @@ class PowerBiTable:
     detect_data_changes_column: VariableOrOptional[str] = None
     """
     [Public Preview] The column used for Power BI's "detect data changes" polling expression
-    on this table. When the task's IncrementalRefreshConfig.detect_data_changes
+    on this table. When the effective IncrementalRefreshConfig.detect_data_changes
     is true, Power BI evaluates MAX(this_column) per partition and skips
     partitions whose value hasn't changed since the previous refresh.
     Falls back to incremental_refresh_datetime_column when unset, which is
@@ -38,8 +38,7 @@ class PowerBiTable:
     """
     [Public Preview] The datetime column used for incremental refresh partitioning on this table.
     e.g., "order_date", "updated_at"
-    Only applicable when the task has incremental_refresh_config set and
-    this table uses IMPORT storage mode.
+    Only applicable when an incremental refresh policy is set and this table uses IMPORT mode.
     """
 
     name: VariableOrOptional[str] = None
@@ -76,7 +75,7 @@ class PowerBiTableDict(TypedDict, total=False):
     detect_data_changes_column: VariableOrOptional[str]
     """
     [Public Preview] The column used for Power BI's "detect data changes" polling expression
-    on this table. When the task's IncrementalRefreshConfig.detect_data_changes
+    on this table. When the effective IncrementalRefreshConfig.detect_data_changes
     is true, Power BI evaluates MAX(this_column) per partition and skips
     partitions whose value hasn't changed since the previous refresh.
     Falls back to incremental_refresh_datetime_column when unset, which is
@@ -90,8 +89,7 @@ class PowerBiTableDict(TypedDict, total=False):
     """
     [Public Preview] The datetime column used for incremental refresh partitioning on this table.
     e.g., "order_date", "updated_at"
-    Only applicable when the task has incremental_refresh_config set and
-    this table uses IMPORT storage mode.
+    Only applicable when an incremental refresh policy is set and this table uses IMPORT mode.
     """
 
     name: VariableOrOptional[str]

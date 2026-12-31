@@ -1,2 +1,2 @@
 # A scalar among the maps merged with '<<: [...]' is an error.
-musterr trace $CLI bundle validate -t dev
+trace musterr $CLI bundle validate -t dev

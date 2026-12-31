@@ -10,6 +10,9 @@ Examples:
   # Serve a version on the compute a file describes
   databricks air serve -f serve.yaml
 
+  # Start the version's model server with another command, without registering it again
+  databricks air serve -f serve.yaml --override engine.command="python -m vllm.entrypoints.openai.api_server --model base --max-model-len 16384 --host 0.0.0.0 --port 8080"
+
   # Validate the config without changing anything
   databricks air serve -f serve.yaml --dry-run
 

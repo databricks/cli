@@ -1,0 +1,57 @@
+
+>>> [CLI] tokens update "[UUID]" --json '{
+    "token":{"comment":"renamed","scopes":["jobs"]},
+    "update_mask":"comment,scopes"
+}'
+{}
+{
+  "comment": "renamed",
+  "scopes": [
+    "jobs"
+  ]
+}
+
+>>> musterr [CLI] tokens update "[MISSING_ID]" --json \
+    '{"token":{"comment":"missing"},"update_mask":"comment"}'
+Error: Token not found.
+
+>>> musterr [CLI] tokens update "[UUID]" --json \
+    '{"token":{"expiry_time":0},"update_mask":"expiry_time"}'
+Error: Cannot update token field: expiry_time
+
+=== Recorded requests
+
+>>> print_requests.py --get //token/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token/[UUID]",
+  "body": {
+    "token": {
+      "comment": "renamed",
+      "scopes": [
+        "jobs"
+      ]
+    },
+    "update_mask": "comment,scopes"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token/[MISSING_ID]",
+  "body": {
+    "token": {
+      "comment": "missing"
+    },
+    "update_mask": "comment"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token/[UUID]",
+  "body": {
+    "token": {
+      "expiry_time": 0
+    },
+    "update_mask": "expiry_time"
+  }
+}

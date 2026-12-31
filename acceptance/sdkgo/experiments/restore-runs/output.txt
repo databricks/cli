@@ -1,0 +1,41 @@
+
+>>> [CLI] experiments restore-runs "[ID]" 4102444800000
+{
+  "runs_restored": 0
+}
+
+>>> [CLI] experiments restore-runs "[ID]" 1600000000000 --max-runs 1
+{
+  "runs_restored": 1
+}
+
+>>> [CLI] experiments get-run "[HEX_ID]" | run_stage
+json.run.info.lifecycle_stage = "active";
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/databricks/runs/restore-runs",
+  "body": {
+    "experiment_id": "[ID]",
+    "min_timestamp_millis": 4102444800000
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/databricks/runs/restore-runs",
+  "body": {
+    "experiment_id": "[ID]",
+    "max_runs": 1,
+    "min_timestamp_millis": 1600000000000
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}

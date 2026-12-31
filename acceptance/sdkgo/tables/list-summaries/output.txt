@@ -1,5 +1,5 @@
 
->>> [CLI] tables list-summaries main --schema-name-pattern def% --table-name-pattern tr% --max-results 10
+>>> [CLI] tables list-summaries main --schema-name-pattern 'def%' --table-name-pattern 'tr%' --max-results 10
 [
   {
     "full_name": "main.default.trips",

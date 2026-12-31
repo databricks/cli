@@ -1,0 +1,19 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    $CLI pipelines destroy --auto-approve &> LOG.destroy
+}
+trap cleanup EXIT
+
+# The pipeline is deployed but never started: stopping it is a no-op, and it stays IDLE.
+$CLI pipelines deploy &> LOG.deploy
+PIPELINE_ID=$(read_id.py my_pipeline)
+rm "$OUT_REQUESTS"
+
+title "PIPELINE_ID with --no-wait: only the stop request is sent"
+trace $CLI pipelines stop $PIPELINE_ID --no-wait
+trace print_requests.py --get --unique //api/2.0/pipelines
+
+title "KEY with --no-wait: only the stop request is sent"
+trace $CLI pipelines stop my_pipeline --no-wait
+trace print_requests.py --get --unique //api/2.0/pipelines

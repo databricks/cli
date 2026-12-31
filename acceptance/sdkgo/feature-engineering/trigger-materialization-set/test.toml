@@ -1,0 +1,26 @@
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+
+# The test server models no trigger of a materialization set. The operation of ms-nowait is
+# still running when --no-wait gets it, and the one of ms-wait is done. Its result,
+# TriggerMaterializationSetResponse, has no fields, so the wait prints {}.
+[[Server]]
+Pattern = "POST /api/2.0/feature-engineering/materialization-sets/ms-nowait/trigger"
+Response.Body = '{"name": "operations/op-nowait", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/feature-engineering/operations/op-nowait"
+Response.Body = '''
+{
+  "name": "operations/op-nowait",
+  "metadata": {"@type": "type.googleapis.com/databricks.feature_engineering.v1.TriggerMaterializationSetMetadata"},
+  "done": false
+}
+'''
+
+[[Server]]
+Pattern = "POST /api/2.0/feature-engineering/materialization-sets/ms-wait/trigger"
+Response.Body = '{"name": "operations/op-wait", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/feature-engineering/operations/op-wait"
+Response.Body = '{"name": "operations/op-wait", "done": true, "response": {}}'

@@ -1,0 +1,14 @@
+trace $CLI bundle validate -o json | jq '.resources.secret_scopes'
+
+# The scopes depend on jobs.foo like jobs.bar does, and the plan resolves the references it can:
+# the job id is not known yet, so by_id keeps its reference until deploy.
+$CLI bundle plan -o json | plan_filter.py > out.plan.json
+trace plan_filter.py resources.secret_scopes.scope < out.plan.json
+trace plan_filter.py resources.secret_scopes.by_id < out.plan.json
+
+trace $CLI bundle deploy
+read_id.py foo > /dev/null
+trace print_requests.py --keep --sort //jobs/create | jq '{path, name: .body.name}'
+trace print_requests.py --sort //secrets
+
+trace $CLI bundle plan

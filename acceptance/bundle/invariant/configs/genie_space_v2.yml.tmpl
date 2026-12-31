@@ -1,0 +1,19 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  genie_spaces:
+    foo:
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      title: test-genie-space-$UNIQUE_NAME
+      description: This is a test genie space # CAN_REMOVE
+      # genie_space.yml.tmpl at the current export version (2), the only one the
+      # API compares an update's etag with, so updates here send the planned etag.
+      serialized_space:
+        version: 2
+        data_sources:
+          tables:
+            - identifier: samples.nyctaxi.trips
+      permissions:
+        - level: CAN_READ
+          group_name: users

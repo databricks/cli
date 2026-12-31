@@ -133,7 +133,7 @@ func (s *FakeWorkspace) CreateDeployment(req Request) Response {
 				"a deployment already exists under "+dep.InitialParentPath)
 		}
 	} else {
-		objectID = nextTreenodeID()
+		objectID = s.nextTreenodeID()
 		s.files[nodePath] = FileEntry{
 			Info: workspace.ObjectInfo{
 				// The service registers its own node type, which get-status reports back;
@@ -275,10 +275,17 @@ func (s *FakeWorkspace) UpdateDeployment(req Request, deploymentID string) Respo
 			return dmsInvalidArgument("update_mask path " + path + " is not updatable")
 		}
 		if _, sent := raw[path]; !sent {
-			// An empty value is how a field is cleared, so the field has to be there to say so.
-			return dmsInvalidArgument(path + " is required when '" + path + "' is in update_mask (an empty value clears it)")
+			// An empty value is how a field is cleared (except deployment_mode, below), so the field
+			// has to be there to say so.
+			return dmsInvalidArgument(path + " is required when '" + path + "' is in update_mask")
 		}
 		update[path] = true
+	}
+
+	// The service rejects an unset mode on update, though CreateDeployment accepts one, so a mode
+	// once stored can't be cleared.
+	if update["deployment_mode"] && dep.DeploymentMode == "" {
+		return dmsInvalidArgument("deployment_mode is not a recognized value")
 	}
 
 	if resp, ok := checkWorkspaceInfo(dep.WorkspaceInfo); !ok {
@@ -400,7 +407,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	version.Name = "deployments/" + deploymentID + "/versions/" + versionID
 	version.VersionId = versionID
 	version.Status = bundledeployments.VersionStatusVersionStatusInProgress
-	version.CreateTime = sdktime.New(time.Unix(0, nowNano()).UTC())
+	version.CreateTime = sdktime.New(time.Unix(0, s.nowNano()).UTC())
 	d.Versions[versionID] = &version
 
 	// The deployment's git provenance is derived from the version that carried it; the rest of

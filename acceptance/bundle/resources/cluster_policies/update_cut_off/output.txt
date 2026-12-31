@@ -1,0 +1,32 @@
+
+>>> deploy
+Bundle "policy-update-cut-off-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/policy-update-cut-off-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/policy-update-cut-off-[UNIQUE_NAME]/default/files...
+Created cluster_policies.my_policy
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A policy edit whose response is cut off is repeated
+
+>>> deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/policy-update-cut-off-[UNIQUE_NAME]/default/files...
+Updated cluster_policies.my_policy
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //policies/clusters/edit --del-field headers --del-field body --oneline
+{"method": "POST", "path": "/api/2.0/policies/clusters/edit"}
+{"method": "POST", "path": "/api/2.0/policies/clusters/edit"}
+
+=== The next deploy has nothing to change
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.my_policy
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/policy-update-cut-off-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

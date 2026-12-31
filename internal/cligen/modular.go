@@ -43,27 +43,38 @@ var modularGroups = map[string]bool{
 	"ai-functions":                                true,
 	"artifact-allowlists":                         true,
 	"assume-group":                                true,
+	"catalogs":                                    true,
 	"clean-room-asset-revisions":                  true,
 	"clean-room-task-runs":                        true,
 	"cluster-policies":                            true,
 	"compute-migrations":                          true,
+	"connections":                                 true,
 	"consumer-fulfillments":                       true,
 	"consumer-installations":                      true,
 	"consumer-listings":                           true,
 	"consumer-personalization-requests":           true,
 	"consumer-providers":                          true,
+	"credentials":                                 true,
 	"credentials-manager":                         true,
 	"current-user":                                true,
+	"experiments":                                 true,
+	"external-locations":                          true,
+	"functions":                                   true,
+	"grants":                                      true,
 	"groups-v2":                                   true,
 	"jobs":                                        true,
 	"lakeview-embedded":                           true,
+	"metastores":                                  true,
+	"model-versions":                              true,
 	"notification-destinations":                   true,
+	"online-tables":                               true,
 	"permission-migration":                        true,
 	"permissions":                                 true,
 	"pipelines":                                   true,
 	"policy-compliance-for-clusters":              true,
 	"policy-compliance-for-jobs":                  true,
 	"policy-families":                             true,
+	"postgres":                                    true,
 	"provider-exchange-filters":                   true,
 	"provider-exchanges":                          true,
 	"provider-files":                              true,
@@ -74,12 +85,19 @@ var modularGroups = map[string]bool{
 	"recipient-activation":                        true,
 	"recipient-federation-policies":               true,
 	"resource-quotas":                             true,
+	"schemas":                                     true,
 	"service-principals-v2":                       true,
 	"statement-execution-v2":                      true,
+	"storage-credentials":                         true,
+	"system-schemas":                              true,
+	"table-constraints":                           true,
+	"tables":                                      true,
 	"temporary-path-credentials":                  true,
 	"temporary-table-credentials":                 true,
 	"temporary-volume-credentials":                true,
 	"users-v2":                                    true,
+	"volumes":                                     true,
+	"workspace-bindings":                          true,
 	"workspace-settings-v2":                       true,
 }
 
@@ -114,6 +132,22 @@ type ModularJSON struct {
 
 	// Wait is how a command that waits for a state polls its object.
 	Wait *ModularWaitJSON
+
+	// Operation is how a command that starts a long-running operation gets it.
+	Operation *ModularOperationJSON
+}
+
+// ModularOperationJSON is how a modular constructor gets the long-running operation that
+// it starts.
+type ModularOperationJSON struct {
+	// Get is the method that gets the operation, Request its request type, and Name the
+	// field of the request that takes the operation's name.
+	Get     string
+	Request string
+	Name    string
+
+	// Result reports whether the operation returns a result once it completes.
+	Result bool
 }
 
 // ModularWaitJSON is how a modular constructor polls the object of its wait.
@@ -399,6 +433,14 @@ func newModularJSON(
 	}
 	if w := plan.Wait; w != nil {
 		mod.Wait = waitJSON(w, mod.Req, imports)
+	}
+	if op := plan.Operation; op != nil {
+		mod.Operation = &ModularOperationJSON{
+			Get:     op.Get.Method,
+			Request: imports.qualify(op.Get.Request),
+			Name:    op.Name.Go,
+			Result:  op.Result != "",
+		}
 	}
 	return mod
 }

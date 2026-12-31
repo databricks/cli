@@ -18,14 +18,14 @@ replace_ids.py
 # Selecting producer for deletion must error: it would leave consumer broken.
 grep -v REMOVE_PRODUCER databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 
-musterr trace $CLI bundle plan -q --select jobs.producer
+trace musterr $CLI bundle plan -q --select jobs.producer
 
 # bundle deploy --select also errors before sending any delete request.
-musterr trace $CLI bundle deploy --select jobs.producer
+trace musterr $CLI bundle deploy --select jobs.producer
 
 # A saved plan can't be made either, so deploy --plan never gets a plan that deletes
 # producer while consumer still references it.
-musterr trace $CLI bundle plan -o json
+trace musterr $CLI bundle plan -o json
 
 # A plan saved by an older CLI, which did not check references to deleted resources, is
 # checked at deploy, with and without --select. Make one by planning without the reference and adding it back to the
@@ -35,8 +35,8 @@ cp databricks.yml databricks.yml.with-ref
 grep -v 'job_id: ${resources.jobs.producer.id}' databricks.yml | grep -v 'run_job_task:' | grep -v 'task_key: run_producer' | grep -v 'tasks: # REMOVE_CONSUMER' > databricks.yml.tmp && mv databricks.yml.tmp databricks.yml
 $CLI bundle plan -o json | jq '.plan["resources.jobs.consumer"].depends_on = [{"node": "resources.jobs.producer", "label": "${resources.jobs.producer.id}"}]' > plan.json
 mv databricks.yml.with-ref databricks.yml
-musterr trace $CLI bundle deploy --plan plan.json
-musterr trace $CLI bundle deploy --plan plan.json --select jobs.producer
+trace musterr $CLI bundle deploy --plan plan.json
+trace musterr $CLI bundle deploy --plan plan.json --select jobs.producer
 # The check runs after --select, so deploying an unrelated resource from the same plan works.
 trace $CLI bundle deploy --plan plan.json --select jobs.keep
 rm plan.json
@@ -45,7 +45,7 @@ rm plan.json
 trace print_requests.py --sort //jobs/delete --keep
 
 # A full plan errors too: consumer would be updated with the ID of a deleted job.
-musterr trace $CLI bundle plan -q
+trace musterr $CLI bundle plan -q
 
 # --- success case: both producer and consumer are removed from config ---
 # Also remove consumer (producer is already gone); both are now planned for deletion.

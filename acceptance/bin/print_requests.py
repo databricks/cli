@@ -247,6 +247,25 @@ def drop_resumed_ranges(requests):
     return result
 
 
+def del_query(requests, keys):
+    """Delete the query parameters named in keys from each request, before any sorting.
+
+    A volatile parameter such as expire_time is masked in the output, but --sort compares raw
+    records, so two files' requests would sort by the second their URL was minted in.
+
+    acceptance/selftest/print_requests_del_query checks that main() deletes them before sorting.
+
+    >>> del_query([{"method": "POST", "q": {"expire_time": "T", "path": "/a"}}, {"method": "GET"}], ["expire_time"])
+    [{'method': 'POST', 'q': {'path': '/a'}}, {'method': 'GET'}]
+    """
+    for req in requests:
+        query = req.get("q")
+        if isinstance(query, dict):
+            for key in keys:
+                query.pop(key, None)
+    return requests
+
+
 def summary_line(req):
     """Format a request as "METHOD path key=value ...", query keys sorted.
 
@@ -409,6 +428,14 @@ def main():
         "drop operation sequence_ids, so a test reads the same whether or not the CLI merged them. "
         "See fold_pending_operation_writes.",
     )
+    parser.add_argument(
+        "--del-query",
+        action="append",
+        default=[],
+        metavar="KEYS",
+        help="Comma-separated query parameters to delete from each request (repeatable), before "
+        "--sort, so a volatile parameter such as expire_time doesn't decide the order.",
+    )
     parser.add_argument("--fname", default=os.environ["OUT_REQUESTS"])
     args = parser.parse_args()
 
@@ -434,6 +461,7 @@ def main():
         return
 
     requests = split_batch_operation_updates(read_json_many(data))
+    del_query(requests, [key for group in args.del_query for key in group.split(",")])
     filtered_requests = filter_requests(
         requests, args.path_filters, args.get, args.sort, args.unique, args.method, args.dms
     )

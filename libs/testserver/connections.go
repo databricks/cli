@@ -43,10 +43,10 @@ func (s *FakeWorkspace) ConnectionsCreate(req Request) Response {
 		Properties:     createRequest.Properties,
 		// UC makes every connection read-only and ignores the value of the request.
 		ReadOnly:     true,
-		ConnectionId: nextUUID(),
+		ConnectionId: s.nextUUID(),
 		MetastoreId:  TestMetastore.MetastoreId,
 		Owner:        s.CurrentUser().UserName,
-		CreatedAt:    nowMilli(),
+		CreatedAt:    s.nowMilli(),
 		CreatedBy:    s.CurrentUser().UserName,
 		UpdatedBy:    s.CurrentUser().UserName,
 	}
@@ -119,11 +119,12 @@ func (s *FakeWorkspace) ConnectionsUpdate(req Request, name string) Response {
 		}
 		delete(s.Connections, key)
 		s.moveGrants("connection", connection.FullName, fullName)
+		s.changeMetadata("connection", connection.FullName, fullName, false)
 		connection.Name = updateRequest.NewName
 		connection.FullName = fullName
 		key = strings.ToLower(fullName)
 	}
-	connection.UpdatedAt = nowMilli()
+	connection.UpdatedAt = s.nowMilli()
 	connection.UpdatedBy = s.CurrentUser().UserName
 
 	s.Connections[key] = connection
@@ -141,6 +142,7 @@ func (s *FakeWorkspace) ConnectionsDelete(name string) Response {
 	delete(s.Connections, key)
 	// UC drops a connection's grants with it, so a recreated connection starts with none.
 	delete(s.Grants, grantsKey("connection", connection.FullName))
+	s.changeMetadata("connection", connection.FullName, "", false)
 	return Response{}
 }
 

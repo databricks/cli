@@ -22,12 +22,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] warehouses get [WAREHOUSE_ID]
+>>> [CLI] warehouses get "[WAREHOUSE_ID]" | jq '.state'
 "RUNNING"
 
 === Stop warehouse externally while config says started=true: plan detects drift
 
->>> [CLI] warehouses stop [WAREHOUSE_ID]
+>>> [CLI] warehouses stop "[WAREHOUSE_ID]" | jq '.state'
 "STOPPED"
 
 >>> [CLI] bundle plan
@@ -56,15 +56,15 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "body": {}
 }
 
->>> [CLI] warehouses get [WAREHOUSE_ID]
+>>> [CLI] warehouses get "[WAREHOUSE_ID]" | jq '.state'
 "RUNNING"
 
 === Deploy with started=false while warehouse is stopped: warehouse stays stopped
 
->>> [CLI] warehouses stop [WAREHOUSE_ID]
+>>> [CLI] warehouses stop "[WAREHOUSE_ID]" | jq '.state'
 "STOPPED"
 
->>> update_file.py databricks.yml started: true started: false
+>>> update_file.py databricks.yml "started: true" "started: false"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -78,12 +78,12 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   "body": {}
 }
 
->>> [CLI] warehouses get [WAREHOUSE_ID]
+>>> [CLI] warehouses get "[WAREHOUSE_ID]" | jq '.state'
 "STOPPED"
 
 === Deploy with started=true: warehouse restarted
 
->>> update_file.py databricks.yml started: false started: true
+>>> update_file.py databricks.yml "started: false" "started: true"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -98,7 +98,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "body": {}
 }
 
->>> [CLI] warehouses get [WAREHOUSE_ID]
+>>> [CLI] warehouses get "[WAREHOUSE_ID]" | jq '.state'
 "RUNNING"
 
 >>> [CLI] bundle destroy --auto-approve

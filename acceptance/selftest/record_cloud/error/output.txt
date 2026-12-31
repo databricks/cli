@@ -1,5 +1,5 @@
 
->>> [CLI] jobs get 1234
+>>> musterr [CLI] jobs get 1234
 Error: Job 1234 does not exist.
 
 >>> print_requests.py --get //

@@ -1,5 +1,5 @@
 
->>> [CLI] account settings-v2 patch-public-account-user-preference user-1 pref-1 --json {"boolean_val": {"value": true}}
+>>> [CLI] account settings-v2 patch-public-account-user-preference user-1 pref-1 --json '{"boolean_val": {"value": true}}'
 {
   "boolean_val": {
     "value": true

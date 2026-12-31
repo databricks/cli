@@ -98,8 +98,77 @@ func TestJobRunnerCancel(t *testing.T) {
 		RunId: 2,
 	}).Return(mockWait, nil)
 
-	err := runner.Cancel(t.Context())
+	err := runner.Cancel(t.Context(), CancelOptions{})
 	require.NoError(t, err)
+}
+
+func TestJobRunnerCancelNoWait(t *testing.T) {
+	job := &resources.Job{
+		ID: "123",
+	}
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{
+					"test_job": job,
+				},
+			},
+		},
+	}
+
+	runner := jobRunner{key: "test", bundle: b, job: job}
+
+	m := mocks.NewMockWorkspaceClient(t)
+	b.SetWorkpaceClient(m.WorkspaceClient)
+
+	jobApi := m.GetMockJobsAPI()
+	jobApi.EXPECT().ListRunsAll(mock.Anything, jobs.ListRunsRequest{
+		ActiveOnly: true,
+		JobId:      123,
+	}).Return([]jobs.BaseRun{{RunId: 1}}, nil)
+
+	mockWait := &jobs.WaitGetRunJobTerminatedOrSkipped[struct{}]{
+		Poll: func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
+			t.Fatal("Cancel with NoWait must not wait for the run to end")
+			return nil, nil
+		},
+	}
+	jobApi.EXPECT().CancelRun(mock.Anything, jobs.CancelRun{
+		RunId: 1,
+	}).Return(mockWait, nil)
+
+	err := runner.Cancel(t.Context(), CancelOptions{NoWait: true})
+	require.NoError(t, err)
+}
+
+func TestJobRunnerCancelTimeout(t *testing.T) {
+	job := &resources.Job{ID: "123"}
+	b := &bundle.Bundle{}
+	runner := jobRunner{key: "test", bundle: b, job: job}
+
+	m := mocks.NewMockWorkspaceClient(t)
+	b.SetWorkpaceClient(m.WorkspaceClient)
+
+	jobApi := m.GetMockJobsAPI()
+	jobApi.EXPECT().ListRunsAll(mock.Anything, jobs.ListRunsRequest{
+		ActiveOnly: true,
+		JobId:      123,
+	}).Return([]jobs.BaseRun{{RunId: 1}}, nil)
+
+	var got time.Duration
+	mockWait := &jobs.WaitGetRunJobTerminatedOrSkipped[struct{}]{
+		Poll: func(timeout time.Duration, _ func(*jobs.Run)) (*jobs.Run, error) {
+			got = timeout
+			return nil, nil
+		},
+	}
+	jobApi.EXPECT().CancelRun(mock.Anything, jobs.CancelRun{RunId: 1}).Return(mockWait, nil)
+
+	err := runner.Cancel(t.Context(), CancelOptions{Timeout: 48 * time.Hour})
+	require.NoError(t, err)
+	// The wait gets what is left of the timeout, which is more than the 24-hour runner limit.
+	assert.Greater(t, got, 47*time.Hour)
+	assert.LessOrEqual(t, got, 48*time.Hour)
 }
 
 func TestJobRunnerCancelWithNoActiveRuns(t *testing.T) {
@@ -129,7 +198,7 @@ func TestJobRunnerCancelWithNoActiveRuns(t *testing.T) {
 
 	jobApi.AssertNotCalled(t, "CancelRun")
 
-	err := runner.Cancel(t.Context())
+	err := runner.Cancel(t.Context(), CancelOptions{})
 	require.NoError(t, err)
 }
 
@@ -195,9 +264,7 @@ func TestJobRunnerRestart(t *testing.T) {
 				}, nil
 			},
 		}
-		jobApi.EXPECT().RunNow(mock.Anything, jobs.RunNow{
-			JobId: 123,
-		}).Return(mockWaitForRun, nil)
+		jobApi.EXPECT().RunNow(mock.Anything, mock.MatchedBy(isRunNowOfJob(123))).Return(mockWaitForRun, nil)
 
 		// Mock the runner getting the job output
 		jobApi.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{}).Return(&jobs.Run{}, nil)
@@ -229,9 +296,7 @@ func TestJobRunnerRunNoWaitGetRunFails(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 
 	jobApi := m.GetMockJobsAPI()
-	jobApi.EXPECT().RunNow(mock.Anything, jobs.RunNow{
-		JobId: 123,
-	}).Return(&jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{RunId: 456}, nil)
+	jobApi.EXPECT().RunNow(mock.Anything, mock.MatchedBy(isRunNowOfJob(123))).Return(&jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{RunId: 456}, nil)
 
 	// Run must surface the error instead of dereferencing the nil run details.
 	jobApi.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{
@@ -282,9 +347,7 @@ func TestJobRunnerRestartForContinuousUnpausedJobs(t *testing.T) {
 			}, nil
 		},
 	}
-	jobApi.EXPECT().RunNow(mock.Anything, jobs.RunNow{
-		JobId: 123,
-	}).Return(mockWaitForRun, nil)
+	jobApi.EXPECT().RunNow(mock.Anything, mock.MatchedBy(isRunNowOfJob(123))).Return(mockWaitForRun, nil)
 
 	// Mock the runner getting the job output
 	jobApi.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{}).Return(&jobs.Run{}, nil)
@@ -361,7 +424,7 @@ func TestWaitForRunRetries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var timeouts []time.Duration
 			progress := 0
-			run, err := waitForRun(ctx, fakeWaiter(tc.errs, tc.progressBeforeFailure, &timeouts), func(*jobs.Run) { progress++ })
+			run, err := waitForRun(ctx, fakeWaiter(tc.errs, tc.progressBeforeFailure, &timeouts), func(*jobs.Run) { progress++ }, jobRunTimeout)
 			require.Len(t, timeouts, tc.wantPolls)
 			// Restarted waits get only what is left of the first one's timeout.
 			for i := 1; i < len(timeouts); i++ {
@@ -383,7 +446,7 @@ func TestWaitForRunWithoutProgressCallback(t *testing.T) {
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	var timeouts []time.Duration
 	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
-	_, err := waitForRun(ctx, fakeWaiter([]error{eof}, map[int]bool{0: true}, &timeouts), nil)
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof}, map[int]bool{0: true}, &timeouts), nil, jobRunTimeout)
 	require.NoError(t, err)
 	assert.Len(t, timeouts, 2)
 }
@@ -391,13 +454,18 @@ func TestWaitForRunWithoutProgressCallback(t *testing.T) {
 func TestWaitForRunStopsAtDeadline(t *testing.T) {
 	// The retry pause outlasts the whole timeout, so no time is left for a second wait.
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "20")
-	saved := jobRunTimeout
-	jobRunTimeout = 10 * time.Millisecond
-	t.Cleanup(func() { jobRunTimeout = saved })
 
 	var timeouts []time.Duration
 	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
-	_, err := waitForRun(ctx, fakeWaiter([]error{eof, eof}, nil, &timeouts), nil)
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof, eof}, nil, &timeouts), nil, 10*time.Millisecond)
 	assert.Len(t, timeouts, 1)
 	assert.EqualError(t, err, "timed out after 10ms waiting for run 1")
+}
+
+// isRunNowOfJob matches a run-now request for jobID that carries an idempotency token, which
+// bundle run mints for each run.
+func isRunNowOfJob(jobID int64) func(jobs.RunNow) bool {
+	return func(req jobs.RunNow) bool {
+		return req.JobId == jobID && req.IdempotencyToken != ""
+	}
 }

@@ -1,18 +1,18 @@
 # Without the fix, validate passes (cluster policies) or only warns (secret scopes); deploy then
 # fails at the permissions API after the policy is created (cluster policies) or later in
 # SecretScopeFixups (secret scopes).
-musterr trace $CLI bundle validate
+trace musterr $CLI bundle validate
 
 title "Entries that are not rejected: the whole-entry reference is kept, the job entry is dropped"
 musterr $CLI bundle validate -o json 2>LOG.validate | jq -c '.resources.cluster_policies.policy_ref.permissions, .resources.jobs.job.permissions'
 
 # Deploy must abort at validation: no scope is created, so no partial deploy.
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace print_requests.py //secrets //policies //permissions //jobs
 
 title "A top-level permission with no principal"
 cd top_level
-musterr trace $CLI bundle validate
+trace musterr $CLI bundle validate
 cd ..
 
 rm -f "$OUT_REQUESTS"

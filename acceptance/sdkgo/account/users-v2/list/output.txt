@@ -1,5 +1,5 @@
 
->>> [CLI] account users-v2 list --attributes id,userName --excluded-attributes roles --filter userName sw "a" --sort-by userName --sort-order ascending --limit 2
+>>> [CLI] account users-v2 list --attributes id,userName --excluded-attributes roles --filter 'userName sw "a"' --sort-by userName --sort-order ascending --limit 2
 [
   {
     "active": true,

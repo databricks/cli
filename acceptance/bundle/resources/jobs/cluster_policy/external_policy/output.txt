@@ -1,0 +1,81 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created jobs.my_job
+Files: 5 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Both values come from the workspace policy; the plan reads it once
+
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
+{
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed id=[POLICY_ID]",
+    "remote": {
+      "PIP_INDEX_URL": "https://pypi.example.test/simple"
+    }
+  },
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed id=[POLICY_ID]",
+    "remote": "13.3.x-snapshot-scala2.12"
+  }
+}
+
+>>> print_requests.py //policies/clusters/get --get --oneline
+{"method": "GET", "path": "/api/2.0/policies/clusters/get", "q": {"policy_id": "[POLICY_ID]"}}
+
+=== Removing the element outside the bundle leaves its value on the job, and the plan reports it
+
+>>> [CLI] bundle plan
+update jobs.my_job
+  - job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars:
+      @ {PIP_INDEX_URL: "https://pypi.example.test/simple"}
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
+{
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
+    "action": "update",
+    "remote": {
+      "PIP_INDEX_URL": "https://pypi.example.test/simple"
+    }
+  },
+  "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed id=[POLICY_ID]",
+    "remote": "13.3.x-snapshot-scala2.12"
+  }
+}
+
+=== Deploying removes the value
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
+false
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve || true
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 1 deleted
+
+>>> [CLI] cluster-policies delete "[POLICY_ID]" || true

@@ -6,7 +6,7 @@
       "description": "after",
       "name": "default-app"
     },
-    "update_mask": "description,budget_policy_id,usage_policy_id,resources,compute_min_instances,compute_max_instances,git_repository,telemetry_export_destinations"
+    "update_mask": "description,budget_policy_id,usage_policy_id,resources,git_repository,telemetry_export_destinations"
   }
 }
 {
@@ -17,6 +17,6 @@
       "description": "after",
       "name": "explicit-app"
     },
-    "update_mask": "description,budget_policy_id,usage_policy_id,resources,user_api_scopes,compute_min_instances,compute_max_instances,git_repository,telemetry_export_destinations"
+    "update_mask": "description,budget_policy_id,usage_policy_id,resources,user_api_scopes,git_repository,telemetry_export_destinations"
   }
 }

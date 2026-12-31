@@ -1,0 +1,38 @@
+
+>>> [CLI] feature-store list-online-stores --page-size 1
+[
+  {
+    "capacity": "CU_4",
+    "creation_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "name": "reports",
+    "state": "AVAILABLE"
+  },
+  {
+    "capacity": "CU_2",
+    "creation_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "name": "sales",
+    "read_replica_count": 1,
+    "state": "AVAILABLE"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-store
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-store/online-stores",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-store/online-stores",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

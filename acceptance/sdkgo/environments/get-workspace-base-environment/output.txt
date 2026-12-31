@@ -1,0 +1,25 @@
+
+>>> [CLI] environments get-workspace-base-environment workspace-base-environments/team
+{
+  "base_environment_type": "GPU",
+  "display_name": "team",
+  "filepath": "/Workspace/team.yml",
+  "name": "workspace-base-environments/team",
+  "status": "CREATED"
+}
+
+>>> musterr [CLI] environments get-workspace-base-environment \
+    workspace-base-environments/missing
+Error: Resource environments.WorkspaceBaseEnvironment not found: workspace-base-environments/missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //environments
+{
+  "method": "GET",
+  "path": "/api/environments/v1/workspace-base-environments/team"
+}
+{
+  "method": "GET",
+  "path": "/api/environments/v1/workspace-base-environments/missing"
+}

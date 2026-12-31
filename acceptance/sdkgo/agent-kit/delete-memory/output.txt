@@ -1,0 +1,17 @@
+
+>>> [CLI] agent-kit delete-memory "memory-stores/preferences/entries/tea"
+
+>>> musterr [CLI] agent-kit delete-memory "memory-stores/preferences/entries/tea"
+Error: memory-stores/preferences/entries/tea does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "DELETE",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries/tea"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries/tea"
+}

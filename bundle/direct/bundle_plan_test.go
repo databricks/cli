@@ -18,9 +18,11 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -343,11 +345,11 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 		},
 		{
 			// Control: a real remote value that matches config is correctly skipped.
-			name:           "genuine remote_already_set is skipped",
+			name:           "genuine remote_already_set is a state-only update",
 			resource:       "jobs",
 			field:          "max_concurrent_runs",
 			ch:             &deployplan.ChangeDesc{Old: 1, New: 2, Remote: 2},
-			expectedAction: deployplan.Skip,
+			expectedAction: deployplan.Update,
 			expectedReason: deployplan.ReasonRemoteAlreadySet,
 		},
 	}
@@ -360,6 +362,7 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 			err := addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
+			assert.Equal(t, tt.expectedReason == deployplan.ReasonRemoteAlreadySet, tt.ch.StateOnly)
 			if tt.expectedReason != "" {
 				assert.Equal(t, tt.expectedReason, tt.ch.Reason)
 			} else {
@@ -1322,7 +1325,7 @@ resources:
 			// Validation rejects these keys first; without it, makePlan must
 			// return an error rather than dereference a nil config.
 			b := &DeploymentBundle{Adapters: adapters}
-			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{})
+			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{}, false)
 			assert.ErrorContains(t, err, "cannot plan resources.jobs."+key+": resource configuration not found")
 		})
 	}
@@ -1402,6 +1405,303 @@ func TestOtherObjectAtRecordedID(t *testing.T) {
 			} else {
 				assert.Empty(t, message)
 			}
+		})
+	}
+}
+
+func TestShouldSkipNormalized(t *testing.T) {
+	slashPat, err := structpath.ParsePattern("storage_root")
+	require.NoError(t, err)
+	casePat, err := structpath.ParsePattern("channel")
+	require.NoError(t, err)
+	bothPat, err := structpath.ParsePattern("weird")
+	require.NoError(t, err)
+
+	cfg := &dresources.ResourceLifecycleConfig{
+		NormalizeSlash: []dresources.FieldRule{{Field: slashPat, Reason: "slash"}, {Field: bothPat, Reason: "slash"}},
+		NormalizeCase:  []dresources.FieldRule{{Field: casePat, Reason: "case"}, {Field: bothPat, Reason: "case"}},
+	}
+
+	tests := []struct {
+		name       string
+		path       string
+		newVal     any
+		remoteVal  any
+		wantReason string
+		wantSkip   bool
+	}{
+		{
+			name:       "slash rule, slash-only diff",
+			path:       "storage_root",
+			newVal:     "s3://b/x/",
+			remoteVal:  "s3://b/x",
+			wantReason: "slash",
+			wantSkip:   true,
+		},
+		{
+			name:       "slash rule stays case-sensitive",
+			path:       "storage_root",
+			newVal:     "s3://b/X",
+			remoteVal:  "s3://b/x",
+			wantReason: "",
+			wantSkip:   false,
+		},
+		{
+			name:       "case rule, case-only diff",
+			path:       "channel",
+			newVal:     "current",
+			remoteVal:  "CURRENT",
+			wantReason: "case",
+			wantSkip:   true,
+		},
+		{
+			name:       "case rule, genuine diff",
+			path:       "channel",
+			newVal:     "current",
+			remoteVal:  "preview",
+			wantReason: "",
+			wantSkip:   false,
+		},
+		{
+			name:       "both rules, slash-only diff",
+			path:       "weird",
+			newVal:     "Foo/",
+			remoteVal:  "Foo",
+			wantReason: "slash",
+			wantSkip:   true,
+		},
+		{
+			name:       "both rules, case-only diff",
+			path:       "weird",
+			newVal:     "PRO",
+			remoteVal:  "pro",
+			wantReason: "case",
+			wantSkip:   true,
+		},
+		{
+			name:       "both rules, slash and case diff",
+			path:       "weird",
+			newVal:     "Foo/",
+			remoteVal:  "foo",
+			wantReason: "case",
+			wantSkip:   true,
+		},
+		{
+			name:       "both rules, genuine diff",
+			path:       "weird",
+			newVal:     "foo",
+			remoteVal:  "bar",
+			wantReason: "",
+			wantSkip:   false,
+		},
+		{
+			name:       "non-string change",
+			path:       "channel",
+			newVal:     1,
+			remoteVal:  2,
+			wantReason: "",
+			wantSkip:   false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path, err := structpath.ParsePath(tt.path)
+			require.NoError(t, err)
+			reason, ok := shouldSkipNormalized(cfg, path, &deployplan.ChangeDesc{New: tt.newVal, Remote: tt.remoteVal})
+			assert.Equal(t, tt.wantSkip, ok)
+			assert.Equal(t, tt.wantReason, reason)
+		})
+	}
+}
+
+func TestDropsStarted(t *testing.T) {
+	started, stopped := true, false
+	for _, tt := range []struct {
+		name string
+		path string
+		ch   deployplan.ChangeDesc
+		want bool
+	}{
+		{"started omitted", "lifecycle.started", deployplan.ChangeDesc{Old: false}, true},
+		{"started set to false", "lifecycle.started", deployplan.ChangeDesc{Old: true, New: false}, false},
+		{"started newly set", "lifecycle.started", deployplan.ChangeDesc{New: true}, false},
+		{"lifecycle omitted", "lifecycle", deployplan.ChangeDesc{Old: dresources.StateLifecycle{Started: &stopped}}, true},
+		{"lifecycle emptied", "lifecycle", deployplan.ChangeDesc{Old: &dresources.StateLifecycle{Started: &started}, New: &dresources.StateLifecycle{}}, true},
+		{"lifecycle set to stopped", "lifecycle", deployplan.ChangeDesc{Old: dresources.StateLifecycle{Started: &started}, New: dresources.StateLifecycle{Started: &stopped}}, false},
+		{"another lifecycle type", "lifecycle", deployplan.ChangeDesc{Old: &dresources.JobRunLifecycleState{}}, false},
+		{"another field", "description", deployplan.ChangeDesc{Old: "x"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, dropsStarted(tt.path, &tt.ch))
+		})
+	}
+}
+
+// TestRecreateWholeBlockAdded pins when a block-level change matches a recreate rule on a
+// field inside the block: adding the block recreates only if it sets that field.
+//
+//nolint:staticcheck // SA1019: the immutable fields are on the deprecated AutoCaptureConfigInput
+func TestRecreateWholeBlockAdded(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+
+	servedEntities := []serving.ServedEntityInput{{EntityName: "system.ai.m", EntityVersion: "1"}}
+	withCapture := &serving.EndpointCoreConfigInput{
+		ServedEntities:    servedEntities,
+		AutoCaptureConfig: &serving.AutoCaptureConfigInput{CatalogName: "main"},
+	}
+	withoutCapture := &serving.EndpointCoreConfigInput{ServedEntities: servedEntities}
+
+	tests := []struct {
+		name           string
+		resource       string
+		field          string
+		ch             *deployplan.ChangeDesc
+		expectedAction deployplan.ActionType
+		stateOnly      bool
+	}{
+		{
+			name:           "adding a block without the immutable field updates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: *withoutCapture},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a block as a typed nil old value updates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{Old: (*serving.EndpointCoreConfigInput)(nil), New: withoutCapture},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a block with an empty remote one updates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withoutCapture, Remote: &serving.EndpointCoreConfigInput{AutoCaptureConfig: &serving.AutoCaptureConfigInput{}}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a block that sets the immutable field recreates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withCapture},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			// Like recreateOrBackendDefault for a saved block: a value only the remote has is left in place.
+			name:           "adding a block without the immutable field the remote has updates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withoutCapture, Remote: withCapture},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a block whose immutable field matches the remote updates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withCapture, Remote: &serving.EndpointCoreConfigInput{AutoCaptureConfig: &serving.AutoCaptureConfigInput{CatalogName: "main"}}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a block whose immutable field differs from the remote recreates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{New: withCapture, Remote: &serving.EndpointCoreConfigInput{AutoCaptureConfig: &serving.AutoCaptureConfigInput{CatalogName: "other"}}},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			name:           "adding a pipeline block whose immutable field matches the remote updates",
+			resource:       "pipelines",
+			field:          "ingestion_definition",
+			ch:             &deployplan.ChangeDesc{New: pipelines.IngestionPipelineDefinition{ConnectionName: "c"}, Remote: &pipelines.IngestionPipelineDefinition{ConnectionName: "c"}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "removing a block recreates",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{Old: withoutCapture, Remote: withoutCapture},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			// A saved empty block that was never applied: the remote has none, so this is a state-only update.
+			name:           "removing an empty block only the state has updates the state only",
+			resource:       "model_serving_endpoints",
+			field:          "config",
+			ch:             &deployplan.ChangeDesc{Old: serving.EndpointCoreConfigInput{}},
+			expectedAction: deployplan.Update,
+			stateOnly:      true,
+		},
+		{
+			// Filling a saved empty block is a change at a leaf, not at the block.
+			name:           "filling a saved empty block with a mutable field updates",
+			resource:       "model_serving_endpoints",
+			field:          "config.served_entities",
+			ch:             &deployplan.ChangeDesc{New: servedEntities},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "filling a saved empty block with the immutable field recreates",
+			resource:       "model_serving_endpoints",
+			field:          "config.auto_capture_config.catalog_name",
+			ch:             &deployplan.ChangeDesc{New: "main"},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			name:           "adding a nested block without the immutable field updates",
+			resource:       "model_serving_endpoints",
+			field:          "config.auto_capture_config",
+			ch:             &deployplan.ChangeDesc{New: serving.AutoCaptureConfigInput{Enabled: true, ForceSendFields: []string{"Enabled"}}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a pipeline block without its immutable fields updates",
+			resource:       "pipelines",
+			field:          "ingestion_definition",
+			ch:             &deployplan.ChangeDesc{New: pipelines.IngestionPipelineDefinition{SourceType: pipelines.IngestionSourceTypeMysql}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:     "adding a pipeline block with an explicit false immutable field recreates",
+			resource: "pipelines",
+			field:    "ingestion_definition",
+			ch: &deployplan.ChangeDesc{New: pipelines.IngestionPipelineDefinition{
+				IngestFromUcForeignCatalog: false,
+				ForceSendFields:            []string{"IngestFromUcForeignCatalog"},
+			}},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			name:           "adding a monitor's profiling block without assets_dir updates",
+			resource:       "data_quality_monitors",
+			field:          "data_profiling_config",
+			ch:             &deployplan.ChangeDesc{New: dataquality.DataProfilingConfig{BaselineTableName: "main.default.baseline"}},
+			expectedAction: deployplan.Update,
+		},
+		{
+			name:           "adding a monitor's profiling block with assets_dir recreates",
+			resource:       "data_quality_monitors",
+			field:          "data_profiling_config",
+			ch:             &deployplan.ChangeDesc{New: dataquality.DataProfilingConfig{AssetsDir: "/Workspace/x"}},
+			expectedAction: deployplan.Recreate,
+		},
+		{
+			name:           "adding a whole pipeline block with the immutable field recreates",
+			resource:       "pipelines",
+			field:          "ingestion_definition",
+			ch:             &deployplan.ChangeDesc{New: pipelines.IngestionPipelineDefinition{ConnectionName: "c"}},
+			expectedAction: deployplan.Recreate,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			adapter, ok := adapters[tt.resource]
+			require.True(t, ok)
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, deployplan.Changes{tt.field: tt.ch}, nil, nil, nil))
+			assert.Equal(t, tt.expectedAction, tt.ch.Action)
+			assert.Equal(t, tt.stateOnly, tt.ch.StateOnly)
 		})
 	}
 }

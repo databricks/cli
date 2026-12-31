@@ -1,0 +1,55 @@
+
+>>> [CLI] ai-search upsert-data "workspaces/1234/endpoints/search/indexes/main.default.docs" "[{"id":10,"vector":[0.1,0.2]},{"id":2,"vector":[0.3,0.4]}]"
+{
+  "result": {
+    "success_row_count": 2
+  },
+  "status": "SUCCESS"
+}
+
+>>> [CLI] ai-search upsert-data "workspaces/1234/endpoints/search/indexes/main.default.docs" \
+    --json '{"inputs_json":"[{\"id\":2,\"vector\":[1,0]}]"}'
+{
+  "result": {
+    "success_row_count": 1
+  },
+  "status": "SUCCESS"
+}
+
+>>> musterr [CLI] ai-search upsert-data "workspaces/1234/endpoints/search/indexes/main.default.docs" '[{"vector":[0,1]}]'
+Error: Missing primary key: id
+
+>>> musterr [CLI] ai-search upsert-data "workspaces/1234/endpoints/search/indexes/main.default.docs" '[]'
+Error: inputs_json must be a non-empty array of rows
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-search
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:upsertData",
+  "body": {
+    "inputs_json": "[{\"id\":10,\"vector\":[0.1,0.2]},{\"id\":2,\"vector\":[0.3,0.4]}]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:upsertData",
+  "body": {
+    "inputs_json": "[{\"id\":2,\"vector\":[1,0]}]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:upsertData",
+  "body": {
+    "inputs_json": "[{\"vector\":[0,1]}]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:upsertData",
+  "body": {
+    "inputs_json": "[]"
+  }
+}

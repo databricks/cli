@@ -54,13 +54,13 @@ Resource: resources.pipelines.split_pipeline
              - label: maintenance
 -              num_workers: 3
 
->>> grep -c label: default databricks.yml
+>>> grep -c "label: default" databricks.yml
 1
 
->>> grep -c label: maintenance databricks.yml
+>>> grep -c "label: maintenance" databricks.yml
 1
 
->>> grep -c num_workers databricks.yml
+>>> grep -c "num_workers" databricks.yml
 1
 
 >>> [CLI] bundle destroy --auto-approve -t dev

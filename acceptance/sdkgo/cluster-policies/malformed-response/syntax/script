@@ -1,0 +1,9 @@
+# The transport can restore the classic error for invalid JSON on both SDKs.
+title "trailing garbage"
+decode_error get a-policy
+
+title "two JSON documents"
+decode_error list
+
+title "a leading byte order mark"
+decode_error create --name a-policy

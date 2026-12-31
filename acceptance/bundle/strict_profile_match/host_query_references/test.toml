@@ -1,0 +1,1 @@
+Badness = '${workspace.workspace_id} is empty and ${workspace.host} keeps ?o=2222222222, while the workspace client takes workspace ID 2222222222 from the host and uses the host without the query: they should resolve to [CUSTOM_HOST] and 2222222222.'

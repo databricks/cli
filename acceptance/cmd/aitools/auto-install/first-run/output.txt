@@ -58,7 +58,7 @@ databricks-test
 NOTES.md
 SKILL.md
 
->>> cat [TEST_TMP_DIR]/hand-placed-home/.cursor/skills/databricks-test/SKILL.md
+>>> cat "[TEST_TMP_DIR]/hand-placed-home/.cursor/skills/databricks-test/SKILL.md"
 my own skill
 
 >>> settled_version
@@ -73,5 +73,5 @@ my own skill
 >>> cursor_skills
 databricks-team-conventions
 
->>> cat [TEST_TMP_DIR]/own-skill-home/.cursor/skills/databricks-team-conventions/SKILL.md
+>>> cat "[TEST_TMP_DIR]/own-skill-home/.cursor/skills/databricks-team-conventions/SKILL.md"
 my own skill

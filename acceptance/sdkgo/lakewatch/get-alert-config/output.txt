@@ -1,0 +1,30 @@
+
+>>> [CLI] lakewatch get-alert-config catalogs/main/alertConfig
+{
+  "effective_default_security_alert_collation_window": "1h",
+  "effective_default_system_alert_collation_window": "1d",
+  "etag": "[UNIX_TIME_MILLIS]",
+  "name": "catalogs/main/alertConfig",
+  "security_alert_export_config": {
+    "enabled": false
+  },
+  "system_alert_export_config": {
+    "enabled": false
+  },
+  "version": 1
+}
+
+>>> musterr [CLI] lakewatch get-alert-config catalogs/missing/alertConfig
+Error: Catalog 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/catalogs/main/alertConfig"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/catalogs/missing/alertConfig"
+}

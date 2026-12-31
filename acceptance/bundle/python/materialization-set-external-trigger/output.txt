@@ -1,7 +1,7 @@
 
 === Python typed and dict declarations preserve external triggers through validation and create
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate -o json
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json | jq '.resources.materialization_sets.set1'
 {
   "materialized_features": [
     {
@@ -74,7 +74,7 @@ Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
 >>> print_requests.py //feature-engineering/materialization-sets
 
->>> uv run [UV_ARGS] -q [CLI] bundle plan -o json
+>>> uv run [UV_ARGS] -q [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
 {
   "depends_on": [
     {
@@ -146,7 +146,7 @@ Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
 === Python member removal preserves the remaining dict-authored external trigger in Update
 
->>> uv run [UV_ARGS] -q [CLI] bundle plan -o json
+>>> uv run [UV_ARGS] -q [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
 {
   "depends_on": [
     {
@@ -253,7 +253,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
   }
 }
 
->>> uv run [UV_ARGS] -q [CLI] bundle plan -o json
+>>> uv run [UV_ARGS] -q [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
 {
   "depends_on": [
     {

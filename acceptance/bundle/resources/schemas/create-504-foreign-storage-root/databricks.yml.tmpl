@@ -1,0 +1,12 @@
+bundle:
+  name: schema-504-foreign-root-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+resources:
+  schemas:
+    schema1:
+      catalog_name: main
+      name: schema_$UNIQUE_NAME
+      storage_root: s3://bucket/bundle-root

@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/libs/dyn/merge"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -274,6 +275,7 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 		// has already been normalized when it was first loaded from the configuration file.
 		//
 		normalized, _ := convert.Normalize(b.Config, root, convert.IncludeMissingFields)
+		unresolved := root
 
 		// If the pattern is nil, we resolve references in the entire configuration.
 		root, err := dyn.MapByPattern(root, m.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
@@ -323,6 +325,13 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 		// For example, a variable reference may have been resolved to a integer.
 		root, normalizeDiags := convert.Normalize(b.Config, root)
 		diags = diags.Extend(normalizeDiags)
+		// A string such as "inf" resolved into a numeric field normalizes to +Inf. Keep this round's
+		// input so that no +Inf reaches the config, which -o json could not print; the caller stops
+		// resolving on the error.
+		if floatDiags := config.NonFiniteFloatErrors(root); floatDiags.HasError() {
+			diags = diags.Extend(floatDiags)
+			return unresolved, nil
+		}
 		return root, nil
 	})
 	if err != nil {

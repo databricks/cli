@@ -1,0 +1,44 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+envsubst < space.geniespace.json.tmpl > space.geniespace.json
+touch remote.json plan.json LOG.stale-plan
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+SPACE_ID=$(read_id.py my_space)
+
+# Rewrites serialized_space with no etag, as an edit in the Genie UI does.
+edit_remote() {
+    $CLI genie get-space "$SPACE_ID" --include-serialized-space \
+        | jq --arg old "$1" --arg new "$2" '{serialized_space: (.serialized_space | sub($old; $new))}' > remote.json
+    $CLI genie update-space "$SPACE_ID" --json @remote.json > /dev/null
+}
+
+# The backend migrates serialized_space on write, so check its text, not its layout.
+remote_has() {
+    $CLI genie get-space "$SPACE_ID" --include-serialized-space | jq -r .serialized_space | contains.py "$@" > /dev/null
+}
+
+title "An edit after saving a plan fails that plan's update and is kept"
+trace update_file.py databricks.yml "description: before" "description: after"
+trace $CLI bundle plan -o json > plan.json
+trace edit_remote "Analyze sales orders by date" "Edited in the UI"
+# The backend's error message is not stable across workspaces.
+musterr $CLI bundle deploy --plan plan.json > LOG.stale-plan 2>&1
+trace contains.py "run 'bundle plan' to create a fresh plan" < LOG.stale-plan > /dev/null
+# At version 2 the API rejects the planned etag. It cannot compare one sent with
+# version 1, so there a read just before the write finds the edit.
+if [ "$SPACE_VERSION" = 2 ]; then
+    contains.py "API error_code: ABORTED" < LOG.stale-plan > /dev/null
+fi
+trace remote_has "Edited in the UI" "!Analyze sales orders by date"
+
+title "A fresh plan reads the new etag and its deploy restores the bundle content"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace remote_has "Analyze sales orders by date" "!Edited in the UI"
+trace $CLI genie get-space "$SPACE_ID" | jq '{title, description}'
+trace $CLI bundle plan

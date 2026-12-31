@@ -1,16 +1,16 @@
 
->>> [CLI] account custom-app-integration list
+=== list reads each page
+
+>>> [CLI] account custom-app-integration list --page-size 2
 [
   {
-    "client_id": "client-1",
-    "confidential": true,
-    "create_time": "1999-01-02T03:04:05Z",
-    "created_by": 1234,
-    "creator_username": "user@example.test",
-    "integration_id": "integration-1",
-    "name": "app",
+    "client_id": "[UUID][0]",
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "integration_id": "[UUID][1]",
+    "name": "alpha",
     "redirect_urls": [
-      "https://example.test/callback"
+      "https://example.test/alpha"
     ],
     "scopes": [
       "all-apis"
@@ -20,23 +20,72 @@
     }
   },
   {
-    "integration_id": "integration-2",
-    "name": "other"
+    "client_id": "[UUID][2]",
+    "confidential": true,
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "integration_id": "[UUID][3]",
+    "name": "beta"
+  },
+  {
+    "client_id": "[UUID][4]",
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "integration_id": "[UUID][5]",
+    "name": "gamma"
   }
 ]
+
+=== list without --page-size
+
+>>> [CLI] account custom-app-integration list
+[
+  {
+    "client_id": "[UUID][0]",
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "integration_id": "[UUID][1]",
+    "name": "alpha",
+    "redirect_urls": [
+      "https://example.test/alpha"
+    ],
+    "scopes": [
+      "all-apis"
+    ],
+    "token_access_policy": {
+      "access_token_ttl_in_minutes": 60
+    }
+  },
+  {
+    "client_id": "[UUID][2]",
+    "confidential": true,
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "integration_id": "[UUID][3]",
+    "name": "beta"
+  },
+  {
+    "client_id": "[UUID][4]",
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "integration_id": "[UUID][5]",
+    "name": "gamma"
+  }
+]
+
+=== list --include-creator-username
 
 >>> [CLI] account custom-app-integration list --page-size 1 --include-creator-username
 [
   {
-    "client_id": "client-1",
-    "confidential": true,
-    "create_time": "1999-01-02T03:04:05Z",
-    "created_by": 1234,
-    "creator_username": "user@example.test",
-    "integration_id": "integration-1",
-    "name": "app",
+    "client_id": "[UUID][0]",
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "creator_username": "[USERNAME]",
+    "integration_id": "[UUID][1]",
+    "name": "alpha",
     "redirect_urls": [
-      "https://example.test/callback"
+      "https://example.test/alpha"
     ],
     "scopes": [
       "all-apis"
@@ -46,23 +95,36 @@
     }
   },
   {
-    "integration_id": "integration-2",
-    "name": "other"
+    "client_id": "[UUID][2]",
+    "confidential": true,
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "creator_username": "[USERNAME]",
+    "integration_id": "[UUID][3]",
+    "name": "beta"
+  },
+  {
+    "client_id": "[UUID][4]",
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "creator_username": "[USERNAME]",
+    "integration_id": "[UUID][5]",
+    "name": "gamma"
   }
 ]
+
+=== list --limit 1
 
 >>> [CLI] account custom-app-integration list --limit 1
 [
   {
-    "client_id": "client-1",
-    "confidential": true,
-    "create_time": "1999-01-02T03:04:05Z",
-    "created_by": 1234,
-    "creator_username": "user@example.test",
-    "integration_id": "integration-1",
-    "name": "app",
+    "client_id": "[UUID][0]",
+    "create_time": "[TIMESTAMP]",
+    "created_by": [USERID],
+    "integration_id": "[UUID][1]",
+    "name": "alpha",
     "redirect_urls": [
-      "https://example.test/callback"
+      "https://example.test/alpha"
     ],
     "scopes": [
       "all-apis"
@@ -78,6 +140,21 @@
 >>> print_requests.py --get //accounts/
 {
   "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations",
+  "q": {
+    "page_size": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations",
+  "q": {
+    "page_size": "2",
+    "page_token": "2"
+  }
+}
+{
+  "method": "GET",
   "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations"
 }
 {
@@ -86,6 +163,24 @@
   "q": {
     "include_creator_username": "true",
     "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations",
+  "q": {
+    "include_creator_username": "true",
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations",
+  "q": {
+    "include_creator_username": "true",
+    "page_size": "1",
+    "page_token": "2"
   }
 }
 {

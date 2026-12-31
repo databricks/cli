@@ -1,0 +1,1 @@
+* Fix `bundle deploy` failing with "file doesn't exist" on environment dependencies that are valid pip requirements, such as `ruamel.yaml`, `zope.interface[test]==6.0`, `requests>=2.0; python_version >= '3.8'`, `requests>=2.0, <3.0` or `pkg @ https://host/pkg.whl`; they are now sent unchanged. ([#9555](https://github.com/databricks/cli/pull/9555))

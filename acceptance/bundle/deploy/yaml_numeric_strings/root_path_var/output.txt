@@ -8,12 +8,12 @@ Created jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | gron.py | grep 'workspace.root_path'
 json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1";
 
 === the unquoted number deploys to the same root on a fresh checkout
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | gron.py | grep 'workspace.root_path'
 json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1";
 
 >>> [CLI] bundle plan
@@ -24,8 +24,8 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs list -o json
+>>> [CLI] jobs list -o json | jq -r '.[].settings.name'
 my-job
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/root-path-var -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/root-path-var" -o json | jq -c '.[] | .path'
 "/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1"

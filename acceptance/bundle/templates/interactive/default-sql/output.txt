@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] bundle init default-sql --output-dir project
+>>> ptytest --svg -- [CLI] bundle init default-sql --output-dir project <<'TAPE'
 --- snapshot: project-name (120x40) ---
 
 Welcome to the default SQL template for Declarative Automation Bundles!
@@ -24,8 +24,7 @@ project_name [sql_project]: my_default_sql
 
 Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 Search: █
-? warehouse
-:
+? warehouse:
   ● Shared Warehouse serverless [DEFAULT] (f00dcafe)
   ○ Starter Warehouse pro
 --- end snapshot ---
@@ -85,6 +84,7 @@ Please provide an initial catalog.
 default_catalog [hive_metastore]:
 Use a personal schema for each user working on this project
 (this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurati
+on later in databricks.yml
 
 Please provide an initial schema during development.
 default_schema [default]:
@@ -107,6 +107,7 @@ Please provide an initial catalog.
 default_catalog [hive_metastore]:
 Use a personal schema for each user working on this project
 (this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurati
+on later in databricks.yml
 
 Please provide an initial schema during development.
 default_schema [default]:

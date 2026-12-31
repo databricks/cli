@@ -1,0 +1,100 @@
+
+>>> [CLI] bundle validate
+Name: escaped-literal-in-referenced-value
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default
+
+Validation OK!
+
+=== The plan resolves the reference and keeps the literal, with no reference left to resolve (no vars)
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.jobs.b
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.a",
+      "label": "${resources.jobs.a.description}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default/state/metadata.json"
+      },
+      "description": "like a: run with ${param}",
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "b",
+      "queue": {
+        "enabled": true
+      }
+    }
+  }
+}
+
+=== Deploy creates b with the literal, as c, where the reference is the whole value
+Created jobs.a
+Created jobs.b
+Created jobs.c
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //jobs --sort --nostamp
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/create",
+  "body": {
+    "deployment": {
+      "kind": "BUNDLE",
+      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default/state/metadata.json"
+    },
+    "description": "like a: run with ${param}",
+    "edit_mode": "UI_LOCKED",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "b",
+    "queue": {
+      "enabled": true
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/create",
+  "body": {
+    "deployment": {
+      "kind": "BUNDLE",
+      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default/state/metadata.json"
+    },
+    "description": "run with ${param}",
+    "edit_mode": "UI_LOCKED",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "a",
+    "queue": {
+      "enabled": true
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/create",
+  "body": {
+    "deployment": {
+      "kind": "BUNDLE",
+      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default/state/metadata.json"
+    },
+    "description": "run with ${param}",
+    "edit_mode": "UI_LOCKED",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "c",
+    "queue": {
+      "enabled": true
+    }
+  }
+}

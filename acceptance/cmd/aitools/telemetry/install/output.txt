@@ -46,5 +46,5 @@ Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
 
 >>> print_requests.py //oidc/v1/token //telemetry-ext
 
->>> gron.py [TEST_TMP_DIR]/home/.databricks/token-cache.json
+>>> gron.py "[TEST_TMP_DIR]/home/.databricks/token-cache.json" | grep access_token
 json.tokens.test-profile.access_token = "expired-access-token";

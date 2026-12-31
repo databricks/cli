@@ -1,0 +1,12 @@
+$CLI feature-engineering create-stream \
+    --json "$(stream_json main.sales.orders)" > LOG.orders
+$CLI feature-engineering create-stream \
+    --json "$(stream_json main.sales.items)" > LOG.items
+$CLI feature-engineering create-stream \
+    --json "$(stream_json main.other.costs)" > LOG.other
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-engineering list-streams --parent main.sales --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

@@ -29,21 +29,12 @@ func (f *required) Name() string {
 func warnForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
-	// Generate prefix tree for all required fields.
-	trie := &dyn.TrieNode{}
-	for k := range generated.RequiredFields {
-		pattern, err := dyn.NewPatternFromString(k)
-		if err != nil {
-			return diag.FromErr(fmt.Errorf("invalid pattern %q for required field validation: %w", k, err))
-		}
-
-		err = trie.Insert(pattern)
-		if err != nil {
-			return diag.FromErr(fmt.Errorf("failed to insert pattern %q into trie: %w", k, err))
-		}
+	trie, err := requiredTrie()
+	if err != nil {
+		return diag.FromErr(err)
 	}
 
-	err := dyn.WalkReadOnly(b.Config.Value(), func(p dyn.Path, v dyn.Value) error {
+	err = dyn.WalkReadOnly(b.Config.Value(), func(p dyn.Path, v dyn.Value) error {
 		// If the path is not found in the prefix tree, we do not need to validate any required
 		// fields in it.
 		pattern, ok := trie.SearchPath(p)

@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/database"
 )
@@ -51,4 +52,34 @@ func (s *FakeWorkspace) SyncedDatabaseTableCreate(req Request) Response {
 func (s *FakeWorkspace) SyncedDatabaseTableUpdate(req Request, name string) Response {
 	return apiError(501, "NOT_IMPLEMENTED",
 		"Update Synced Database Table is not yet implemented.")
+}
+
+func (s *FakeWorkspace) syncedDatabaseTableList(req Request) Response {
+	defer s.LockUnlock()()
+
+	instance := req.Vars["instance_name"]
+	if _, ok := s.DatabaseInstances[instance]; !ok {
+		return resourceNotFound[database.DatabaseInstance](instance)
+	}
+	var tables []database.SyncedDatabaseTable
+	for _, table := range listChildren(s.SyncedDatabaseTables, "") {
+		name := table.DatabaseInstanceName
+		if name == "" {
+			// The API requires the instance except for a table in a registered database
+			// catalog, which belongs to that catalog's instance.
+			catalog, _, _ := strings.Cut(table.Name, ".")
+			name = s.DatabaseCatalogs[catalog].DatabaseInstanceName
+		}
+		if name == instance {
+			tables = append(tables, table)
+		}
+	}
+	page, next, invalid := pageByOffset(req, tables, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: database.ListSyncedDatabaseTablesResponse{
+		SyncedTables:  page,
+		NextPageToken: next,
+	}}
 }

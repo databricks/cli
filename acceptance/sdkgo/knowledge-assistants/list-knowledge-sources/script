@@ -1,0 +1,10 @@
+setup_source
+$CLI knowledge-assistants create-knowledge-source "$ASSISTANT" --json "$INDEX" > LOG.index
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge-assistants list-knowledge-sources "$ASSISTANT" --page-size 1
+trace musterr $CLI knowledge-assistants list-knowledge-sources \
+    "knowledge-assistants/$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge-assistants

@@ -1,7 +1,7 @@
 
 === default source, run from the bundle folder
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.artifacts.mine.files'
 [
   {
     "source": "[TEST_TMP_DIR]/pkg/dist/*.whl"
@@ -10,7 +10,7 @@
 
 === default source, relative bundle root run from the parent folder
 
->>> DATABRICKS_BUNDLE_ROOT=pkg [CLI] bundle validate -o json
+>>> DATABRICKS_BUNDLE_ROOT=pkg [CLI] bundle validate -o json | jq '.artifacts.mine.files'
 [
   {
     "source": "pkg/dist/*.whl"
@@ -19,7 +19,7 @@
 
 === deploy with a relative bundle root from the parent folder
 
->>> DATABRICKS_BUNDLE_ROOT=pkg musterr [CLI] bundle deploy
+>>> DATABRICKS_BUNDLE_ROOT=pkg musterr [CLI] bundle deploy 2>&1 | sed -E 's/(chdir [^:]*): .*//1/'
 Building mine...
 Error: build failed mine, error: chdir pkg/pkg
 

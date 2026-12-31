@@ -1,0 +1,24 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+# Masks the resource IDs; plan JSON prints the policy ID in reason_details.
+replace_ids.py
+job_id=$(read_id.py my_job)
+
+title "The single-node settings come from the policy"
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_conf|custom_tags")))'
+
+title "Removing them from the policy: the job's leftover values are drift, since the spec is not single node"
+grep -v REMOVE_ELEMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan
+
+title "One deploy removes them from the job"
+trace $CLI bundle deploy
+trace $CLI jobs get "$job_id" | jq '.settings.job_clusters[0].new_cluster | {spark_conf, custom_tags}'
+trace $CLI bundle plan

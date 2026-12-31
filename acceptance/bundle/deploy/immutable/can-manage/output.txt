@@ -23,7 +23,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Check can_manage_principals sent to the snapshot create API
 
->>> print_requests.py //api/2.0/snapshots
+>>> print_requests.py //api/2.0/snapshots | jq '.body.multipart_form.can_manage_principals | fromjson'
 [
   {
     "service_principal_name": "[USERNAME]"

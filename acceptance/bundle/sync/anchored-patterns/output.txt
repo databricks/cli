@@ -1,11 +1,11 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep '^json.sync'
 json.sync.exclude[0] = "data";
 json.sync.exclude[1] = "logs";
 json.sync.include[0] = "my_folder";
 json.sync.paths[0] = ".";
 
->>> [CLI] bundle sync --dry-run --output text
+>>> [CLI] bundle sync --dry-run --output text | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Action: PUT: .gitignore, databricks.yml, my_folder/a.txt, nested/my_folder/b.txt
 Initial Sync Complete

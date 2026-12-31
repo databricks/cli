@@ -1,0 +1,35 @@
+
+>>> [CLI] bundle validate -t dev
+Name: test-bundle
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+
+Validation OK!
+
+>>> [CLI] bundle validate -t dev -o json | jq '.resources | {dashboard: .dashboards.my_dashboard.display_name, schema: .schemas.my_schema.name, warehouse: .sql_warehouses.my_warehouse.name}'
+{
+  "dashboard": "[dev [USERNAME]] ",
+  "schema": "dev_[USERNAME]_",
+  "warehouse": "[dev [USERNAME]] "
+}
+
+=== Without a name prefix the missing dashboard and warehouse names are errors
+
+>>> musterr [CLI] bundle validate -t prod
+Error: dashboard display_name is required
+  at resources.dashboards.my_dashboard
+  in databricks.yml:8:7
+
+Error: sql_warehouse name is required
+  at resources.sql_warehouses.my_warehouse
+  in databricks.yml:17:7
+
+Name: test-bundle
+Target: prod
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/prod
+
+Found 2 errors

@@ -1,0 +1,14 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "summary bounds retryable metadata failures across branches"
+fault.py "GET /api/2.0/postgres/projects/**" 503 0 100000 TEMPORARILY_UNAVAILABLE
+trace $CLI bundle summary
+fault.py "GET /api/2.0/postgres/projects/**" 503 0 0 TEMPORARILY_UNAVAILABLE
+print_requests.py --unique --sort --get '//api/2.0/postgres' > out.requests.txt

@@ -17,7 +17,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+>>> retry [CLI] postgres get-endpoint "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary" | endpoint_fields
 {
   "endpoint_id": "primary",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary",
@@ -32,7 +32,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.deploy.json
 
 === Removing the primary endpoint from config keeps it while the branch is retained
 
@@ -42,7 +42,7 @@ Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNI
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
 
->>> retry [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+>>> retry [CLI] postgres get-endpoint "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary" | endpoint_fields
 {
   "endpoint_id": "primary",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary",
@@ -57,11 +57,11 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
   }
 }
 
->>> print_state.py
+>>> print_state.py | gron.py | grep __id__
 json.state.resources.postgres_branches.develop.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop";
 json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]";
 
->>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.ke[ENDPOINT_UID].txt
 
 === Manage the primary endpoint again
 
@@ -73,7 +73,7 @@ Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
 
 === Destroying the branch confirms the cascaded primary endpoint deletion
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.destroy.json
 
->>> musterr [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+>>> musterr [CLI] postgres get-endpoint "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary"
 Error: project not found

@@ -1,0 +1,8 @@
+
+=== default-python picks an Azure node type
+
+            node_type_id: Standard_D3_v2
+
+=== default-scala picks an Azure node type
+
+            node_type_id: Standard_D3_v2

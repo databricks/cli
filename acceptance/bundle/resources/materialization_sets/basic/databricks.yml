@@ -26,7 +26,9 @@ resources:
       materialized_features:
         # One feature with both destinations: the offline member a delete cascades from, and the
         # online member it cascades to.
-        - feature_name: main.myschema.batchfeat
+        # A reference, not the literal name: it makes the destroy delete the set before the
+        # feature, which the backend refuses to delete while it is materialized.
+        - feature_name: ${resources.features.batchfeat.full_name}
           offline_store_config:
             catalog_name: main
             schema_name: myschema
@@ -34,7 +36,7 @@ resources:
           cron_schedule_trigger:
             mode: MANUAL
             cron_expression: "0 0 * * * ?"
-        - feature_name: main.myschema.batchfeat
+        - feature_name: ${resources.features.batchfeat.full_name}
           online_store_config:
             online_store_name: my_online_store
             catalog_name: main

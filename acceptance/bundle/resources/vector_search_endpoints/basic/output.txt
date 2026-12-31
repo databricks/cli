@@ -27,7 +27,7 @@ Created vector_search_endpoints.my_endpoint
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]" | jq '{name, endpoint_type}'
 {
   "name": "vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STANDARD"
@@ -45,7 +45,7 @@ Resources:
       Name: vs-endpoint-[UNIQUE_NAME]
       URL:  [DATABRICKS_URL]/compute/vector-search/vs-endpoint-[UNIQUE_NAME]?w=[WORKSPACE_ID]
 
->>> print_requests.py //vector-search/endpoints
+>>> print_requests.py //vector-search/endpoints > out.requests.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

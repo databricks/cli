@@ -1,0 +1,44 @@
+# --accelerator-pool-id is sent on the bootstrap job and recorded in the server's metadata, so a
+# reconnect reuses a running server only when it is on the same pool. Skip when sshd is absent
+# (only task test-exp-ssh provisions it).
+if [ -z "$(command -v sshd || ls /usr/sbin/sshd /usr/local/sbin/sshd /sbin/sshd 2>>LOG.setup)" ]; then
+  echo "SKIP_TEST sshd (openssh-server) not installed"
+  exit 0
+fi
+
+# No release artifacts locally and they're never executed; stand in placeholder archives.
+mkdir -p releases
+fake_release releases/databricks_cli_linux_amd64.zip
+fake_release releases/databricks_cli_linux_arm64.zip
+CLI_RELEASES_DIR="$PWD/releases"
+
+# A server that predates the pool recording: its metadata names no pool and records none.
+VERSION=$($CLI version --output json | jq -r .Version)
+TUNNEL_DIR="/Workspace/Users/$CURRENT_USER_NAME/.databricks/ssh-tunnel/$VERSION"
+$CLI workspace mkdirs "$TUNNEL_DIR/pool-legacy" >>LOG.setup 2>&1
+$CLI workspace import "$TUNNEL_DIR/pool-legacy/metadata.json" --format AUTO --file metadata.json >>LOG.setup 2>&1
+# Drop the setup requests so the checks below only see what ssh connect sent.
+print_requests.py //api >>LOG.setup
+
+title "The server is submitted on the requested pool"
+$CLI ssh connect --name pool-test --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" >out.pool.txt 2>LOG.pool
+add_repl "$(grep -o 'run ID: [0-9]*' LOG.pool | grep -o '[0-9]*$')" RUN_ID
+trace print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
+trace print_requests.py --keep //api/2.2/jobs/runs/submit
+# The first GET reads the run back to confirm the Jobs API kept the pool; the second waits for the task to start.
+trace print_requests.py --get --summary //api/2.2/jobs/runs/get
+
+title "The same pool reuses the running server: no new job"
+$CLI ssh connect --name pool-test --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" >out.reuse.txt 2>LOG.reuse
+trace print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
+trace print_requests.py //api/2.2/jobs/runs/submit
+
+title "A different pool on the same name is refused"
+trace musterr $CLI ssh connect --name pool-test --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-2 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true
+
+title "A running server that did not record its pool is refused"
+trace musterr $CLI ssh connect --name pool-legacy --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true
+
+title "A pool needs serverless GPU compute"
+trace musterr $CLI ssh connect --name pool-cpu --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true
+trace musterr $CLI ssh connect --cluster=0123-456789-cluster0 --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true

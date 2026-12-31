@@ -1,7 +1,12 @@
 
 === push image
 
->>> databricks air images push -p docker-test -s nvidia/cuda:13.4.1 --catalog my-catalog --schema my-schema --artifact cuda:13.4.1-cudnn-devel-ubuntu26.04
+>>> databricks air images push \
+  -p docker-test \
+  -s nvidia/cuda:13.4.1 \
+  --catalog my-catalog \
+  --schema my-schema \
+  --artifact cuda:13.4.1-cudnn-devel-ubuntu26.04
 Pushing nvidia/cuda:13.4.1 as my-catalog.my-schema.cuda:13.4.1-cudnn-devel-ubuntu26.04 using profile docker-test
 Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
 Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
@@ -58,7 +63,7 @@ Now you can set `environment.unity_catalog_image = main.training.image:v1` in yo
 
 === forced pull and JSON output
 
->>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --pull -o json
+>>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --pull -o json > "[TEST_TMP_DIR]/home/result.json"
 Pushing example/image:v1 as main.training.image:v1 using profile docker-test
 Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
 Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
@@ -73,7 +78,7 @@ Pushed image.
 Compressed image size: 3.1 GB (layers: 2).
 For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 
->>> jq -e {v, data} [TEST_TMP_DIR]/home/result.json
+>>> jq -e '{v, data}' "[TEST_TMP_DIR]/home/result.json"
 {
   "v": 1,
   "data": {
@@ -140,7 +145,7 @@ Using local source image example/image:v1
 Docker inspect failed
 Error: inspect source image example/image:v1: exit status 1
 
-=== unreadable image sizes warn but the image is pushed
+=== missing local size still allows push and reports compressed size
 
 >>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training
 Pushing example/image:v1 as main.training.image:v1 using profile docker-test
@@ -153,7 +158,66 @@ Tagging image as [WORKSPACE_ID].container.us-west-2.localhost/main.training.imag
 Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
 Docker push progress
 Pushed image.
-Warning: could not read the compressed size of [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1: no such manifest: [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+Compressed image size: 3.1 GB (layers: 2).
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
+Now you can set `environment.unity_catalog_image = main.training.image:v1` in your YAML config and create a workload with `databricks air run -f config.yaml`.
+
+=== Docker inspection fails after push (JSON)
+
+>>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --log-level debug --log-file "[TEST_TMP_DIR]/home/manifest-inspect.log" -o json > "[TEST_TMP_DIR]/home/result.json"
+Pushing example/image:v1 as main.training.image:v1 using profile docker-test
+Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
+Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
+Installed Docker credential helper: [TEST_TMP_DIR]/home/bin/docker-credential-databricks
+Using local source image example/image:v1
+Source image example/image:v1 is 7.1 GB uncompressed.
+Tagging image as [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+Docker push progress
+Pushed image.
+Warning: could not read the compressed size of [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1 from the Docker manifest (unsupported manifest).
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
+
+>>> jq -e '{v, data}' "[TEST_TMP_DIR]/home/result.json"
+{
+  "v": 1,
+  "data": {
+    "unity_catalog_image": "main.training.image:v1",
+    "registry_image": "[WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1"
+  }
+}
+
+=== AIR cannot parse the manifest after push (text)
+
+>>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --log-level debug --log-file "[TEST_TMP_DIR]/home/manifest-parse.log"
+Pushing example/image:v1 as main.training.image:v1 using profile docker-test
+Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
+Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
+Installed Docker credential helper: [TEST_TMP_DIR]/home/bin/docker-credential-databricks
+Using local source image example/image:v1
+Source image example/image:v1 is 7.1 GB uncompressed.
+Tagging image as [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+Docker push progress
+Pushed image.
+Warning: could not read the compressed size of [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1 from the Docker manifest (no usable layer size data).
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
+Now you can set `environment.unity_catalog_image = main.training.image:v1` in your YAML config and create a workload with `databricks air run -f config.yaml`.
+
+=== Unrecognized inspection error keeps the warning generic
+
+>>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training
+Pushing example/image:v1 as main.training.image:v1 using profile docker-test
+Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
+Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
+Installed Docker credential helper: [TEST_TMP_DIR]/home/bin/docker-credential-databricks
+Using local source image example/image:v1
+Source image example/image:v1 is 7.1 GB uncompressed.
+Tagging image as [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+Docker push progress
+Pushed image.
+Warning: could not read the compressed size of [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1 from the Docker manifest.
 For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 Now you can set `environment.unity_catalog_image = main.training.image:v1` in your YAML config and create a workload with `databricks air run -f config.yaml`.
 
@@ -256,7 +320,7 @@ Global Flags:
 
 === reject oversized catalog.schema.artifact before Docker operations
 
->>> musterr databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --artifact aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+>>> musterr databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --artifact "$(cat oversized-artifact.txt)"
 Error: invalid image repository name: catalog.schema.artifact must be 255 characters or less
 
 === all docker commands
@@ -289,6 +353,21 @@ manifest inspect --verbose [WORKSPACE_ID].container.us-west-2.localhost/main.tra
 image ls --quiet example/image:v1
 image ls --quiet example/image:v1
 image inspect --format {{.Os}}/{{.Architecture}}|{{.Size}}|{{with .Config}}{{.WorkingDir}}{{end}} example/image:v1
+image ls --quiet example/image:v1
+image inspect --format {{.Os}}/{{.Architecture}}|{{.Size}}|{{with .Config}}{{.WorkingDir}}{{end}} example/image:v1
+tag example/image:v1 [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+push [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+manifest inspect --verbose [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+image ls --quiet example/image:v1
+image inspect --format {{.Os}}/{{.Architecture}}|{{.Size}}|{{with .Config}}{{.WorkingDir}}{{end}} example/image:v1
+tag example/image:v1 [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+push [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+manifest inspect --verbose [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+image ls --quiet example/image:v1
+image inspect --format {{.Os}}/{{.Architecture}}|{{.Size}}|{{with .Config}}{{.WorkingDir}}{{end}} example/image:v1
+tag example/image:v1 [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+push [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
+manifest inspect --verbose [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
 image ls --quiet example/image:v1
 image inspect --format {{.Os}}/{{.Architecture}}|{{.Size}}|{{with .Config}}{{.WorkingDir}}{{end}} example/image:v1
 tag example/image:v1 [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1

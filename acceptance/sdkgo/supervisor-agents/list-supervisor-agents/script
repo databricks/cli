@@ -1,0 +1,9 @@
+setup_agent
+$CLI supervisor-agents create-supervisor-agent Support > LOG.support
+rm -f "$OUT_REQUESTS"
+
+trace $CLI supervisor-agents list-supervisor-agents --page-size 1
+trace $CLI supervisor-agents list-supervisor-agents --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //supervisor-agents

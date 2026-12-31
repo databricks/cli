@@ -1,0 +1,43 @@
+
+>>> [CLI] genie get-message-query-result-by-attachment "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" "[ATTACHMENT_ID]"
+{
+  "statement_response": {
+    "manifest": {
+      "schema": {
+        "columns": [
+          {
+            "name": "7"
+          }
+        ]
+      },
+      "total_chunk_count": 1
+    },
+    "result": {
+      "data_array": [
+        [
+          "7"
+        ]
+      ]
+    },
+    "statement_id": "statement-2",
+    "status": {
+      "state": "SUCCEEDED"
+    }
+  }
+}
+
+>>> musterr [CLI] genie get-message-query-result-by-attachment \
+    "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" missing
+Error: Genie query attachment not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/query-result/[ATTACHMENT_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/query-result/missing"
+}

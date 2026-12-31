@@ -90,7 +90,8 @@ func TestEOFEndsTheSessionWhenThePeerStopsAcknowledging(t *testing.T) {
 	require.NoError(t, srcWriter.Close())
 
 	select {
-	case <-done:
+	case err := <-done:
+		assert.NoError(t, err)
 	case <-time.After(30 * time.Second):
 		t.Fatal("the client never exited after EOF: it is waiting for an acknowledgment that will never arrive")
 	}

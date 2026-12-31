@@ -1,0 +1,77 @@
+
+>>> [CLI] agent-kit fork-session "session-stores/support" chat bob --session-id copy \
+    --up-to-item-id "[UUID][0]"
+{
+  "session": {
+    "actor_id": "bob",
+    "create_time": "[TIMESTAMP]",
+    "last_activity_time": "[TIMESTAMP]",
+    "name": "session-stores/support/sessions/copy",
+    "root_session_id": "copy",
+    "session_id": "copy",
+    "update_time": "[TIMESTAMP]"
+  }
+}
+
+=== Only the first item was copied to the independent session
+[
+  {
+    "item_id": "[UUID][1]",
+    "data": {
+      "role": "user",
+      "content": "I prefer green tea."
+    }
+  }
+]
+[
+  {
+    "item_id": "[UUID][2]",
+    "data": {
+      "role": "assistant",
+      "content": "Got it."
+    }
+  },
+  {
+    "item_id": "[UUID][0]",
+    "data": {
+      "role": "user",
+      "content": "I prefer green tea."
+    }
+  }
+]
+
+=== Deleting the source keeps the fork
+{
+  "session_id": "copy",
+  "root_session_id": "copy"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions:fork",
+  "body": {
+    "actor_id": "bob",
+    "session_id": "copy",
+    "source_session_id": "chat",
+    "up_to_item_id": "[UUID][0]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/copy/items"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/copy"
+}
