@@ -18,10 +18,10 @@ Updated genie_spaces.my_space
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> python3 assert_recovery.py "504" "Analyze sales orders by week 504" "[MY_SPACE_ID]"
-504: the update went through, and the saved etag is the remote one.
-
 >>> [CLI] bundle plan -o json > "LOG.next-plan-504.json"
+
+>>> python3 assert_recovery.py "504" "Analyze sales orders by week 504"
+504: the update went through, and the saved etag is the remote one.
 
 >>> verify_no_drift.py "LOG.next-plan-504.json"
 
@@ -37,10 +37,10 @@ Updated genie_spaces.my_space
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> python3 assert_recovery.py "503" "Analyze sales orders by week 503" "[MY_SPACE_ID]"
-503: the update went through, and the saved etag is the remote one.
-
 >>> [CLI] bundle plan -o json > "LOG.next-plan-503.json"
+
+>>> python3 assert_recovery.py "503" "Analyze sales orders by week 503"
+503: the update went through, and the saved etag is the remote one.
 
 >>> verify_no_drift.py "LOG.next-plan-503.json"
 
