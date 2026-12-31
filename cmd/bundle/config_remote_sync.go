@@ -83,7 +83,7 @@ Examples:
 			skippedChanges []configsync.SkippedChange
 		)
 
-		var unresolvedLibraries []dyn.Path
+		var unresolvedLibraries, builtLibraries []dyn.Path
 		b, _, err := utils.ProcessBundleRet(cmd, utils.ProcessOptions{
 			ReadState:  true,
 			AlwaysPull: true,
@@ -93,7 +93,7 @@ Examples:
 			// The sync builds the bundle itself, so a build error does not fail it.
 			PostInitFunc: func(ctx context.Context, b *bundle.Bundle) error {
 				var err error
-				unresolvedLibraries, err = buildForSync(ctx, b)
+				unresolvedLibraries, builtLibraries, err = buildForSync(ctx, b)
 				return err
 			},
 			PostStateFunc: func(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) error {
@@ -121,6 +121,7 @@ Examples:
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)
 				}
+				configsync.DropRebuiltLibraries(b, plan, detected, builtLibraries)
 
 				// Record the ids present in state and the ids requested: on failure
 				// they are what classifies the miss.
@@ -247,12 +248,14 @@ func (e *printedError) Unwrap() error { return root.ErrAlreadyPrinted }
 // buildForSync runs the build, which points local libraries such as ./dist/*.whl at their
 // deployed paths, the ones the plan compares with the remote. A sync often runs where an
 // artifact's build tool or prebuilt files are missing, so a failed build is logged as
-// warnings and undone, and the library fields left with a local path are returned for
-// ResolveChanges to skip.
-func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
+// warnings and undone, and the library fields left with a local path are returned as
+// unresolved for ResolveChanges to skip. After a successful build they are returned as
+// built, for DropRebuiltLibraries.
+func buildForSync(ctx context.Context, b *bundle.Bundle) (unresolved, built []dyn.Path, err error) {
 	buildCtx := logdiag.IsolatedContext(ctx)
 	logdiag.SetCollect(buildCtx, true)
 	before := b.Config.Value()
+	local := configsync.LocalLibraryFields(b)
 	phases.Build(buildCtx, b)
 	diags := logdiag.FlushCollected(buildCtx)
 
@@ -270,19 +273,19 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
 		logdiag.LogDiag(ctx, d)
 	}
 	if !failed {
-		return nil, nil
+		return nil, local, nil
 	}
 	if fatal {
-		return nil, root.ErrAlreadyPrinted
+		return nil, nil, root.ErrAlreadyPrinted
 	}
 
-	err := b.Config.Mutate(func(dyn.Value) (dyn.Value, error) {
+	err = b.Config.Mutate(func(dyn.Value) (dyn.Value, error) {
 		return before, nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return configsync.LocalLibraryFields(b), nil
+	return local, nil, nil
 }
 
 func refersToArtifacts(v dyn.Value) bool {

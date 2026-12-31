@@ -44,10 +44,18 @@ const lastingFault = testserver.FaultBadGateway
 //
 // Every later request of the node fails without applying (lastingFault). Requests of other nodes
 // are not faulted. Each subtest uses a new workspace, so the subtests don't affect each other.
+//
+// The suite runs locally; on cloud only by hand (INVARIANT_CLOUD_SUITES in
+// acceptance/invariant_test.go), through a proxy that fails the requests. There a subtest gets a new
+// unique name instead of a new workspace, only the node's first step runs unless
+// INVARIANT_CLOUD_UNSAMPLED (CloudUnsampledEnv) asks for every step, the end is compared on
+// the engine state only, and what a subtest may leave behind is deleted by listing the workspace
+// for its unique name (cloudSweepers).
 // After the interrupted deploy, the subtest checks the plan:
 //   - If the interrupted request was the node's create and it failed before applying, nothing
 //     exists, so the plan must create the node. Otherwise the plan must update the node, not
-//     create a second one (resourceFault.want).
+//     create a second one, or skip it if a read after the create failed, the state recorded the
+//     create and the plan read the remote settled, for a type in remoteSettled (resourceFault.want).
 //   - The nodes that depend on the node were blocked, so the plan must not skip them. They
 //     include a resource's own permissions or grants.
 //   - A deploy that found out the work is done may succeed. Then nothing may be left to plan.
@@ -65,7 +73,7 @@ const lastingFault = testserver.FaultBadGateway
 // SUBTEST=jobs.*/*-create/after.
 //
 // A possible optimization: the reference is the same for a config in every suite, so no_drift's
-// first deploy could provide it. That needs the comparison to normalize each variant's unique name.
+// first deploy could provide it.
 func InterruptedCreate(v Variant) {
 	runInterruptedSuite(v, configChange{v2: keepConfig, actions: []string{"create"}})
 }
@@ -75,8 +83,9 @@ func InterruptedCreate(v Variant) {
 // After the interruption the plan must show (resourceFault.want):
 //   - update, if the update failed before it applied;
 //   - skip, if the state already holds v2: the failed request came after the engine saved it,
-//     such as the read after the update. A failed WaitAfterUpdate comes after too, but must still
-//     plan an update, so that the next deploy waits;
+//     such as the read after the update. A failed wait after the update comes after too, but must still
+//     plan an update, so that the next deploy waits, unless a read of the wait failed and the plan
+//     read the remote settled, for a type in remoteSettled;
 //   - otherwise update: the backend has v2 and the state doesn't. A state-only update and a resent
 //     update both converge; a skip leaves the state stale for good.
 //
@@ -116,12 +125,24 @@ func keepConfig(Variant) {}
 func runInterruptedSuite(v Variant, change configChange) {
 	t := v.T()
 	faults := v.RequestFaults()
-	require.NotNil(t, faults, "the interrupted suites need the fake server")
+	require.NotNil(t, faults, "the interrupted suites need the fake server, or a proxy on cloud")
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
 	// One resource at a time, so every run sends the reference deploy's requests in the same order.
 	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
 
-	reference := newEnd()
+	// Read before anything is deployed, so a bad value fails at once.
+	sampled := v.Cloud() && cloudSampled(v)
+	var refSweep *referenceSweep
+	if v.Cloud() {
+		// v1's plan names every node, and is known before anything is deployed.
+		v1Plan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
+		if reason := cloudUnsweepable(v, v1Plan); reason != "" {
+			t.Skipf("on cloud, a leftover couldn't be swept: %s", reason)
+		}
+		refSweep = newReferenceSweep(v, v1Plan)
+		defer refSweep.fallback()
+	}
+	reference := newEnd(v)
 	change.prepare(v, reference)
 	referencePlanJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	referencePlan := decodeInterruptedPlan(t, referencePlanJSON)
@@ -133,6 +154,7 @@ func runInterruptedSuite(v Variant, change configChange) {
 	VerifyNoDrift(v)
 	reference.capture(v)
 	destroy(v)
+	refSweep.sweep()
 
 	normalize := pathNormalizer(v.UniqueName())
 	for _, node := range nodes {
@@ -141,6 +163,11 @@ func runInterruptedSuite(v Variant, change configChange) {
 			steps := changeSteps(node, requests, normalize)
 			if len(steps) == 0 {
 				t.Skipf("the deploy sends no request that changes %s:\n%s", node, formatRequests(requests))
+			}
+			// A cloud deploy takes minutes and leaves what a bug created again behind, so the cloud
+			// run covers only the first change, such as the create, unless asked for all.
+			if sampled {
+				steps = steps[:1]
 			}
 			for _, step := range steps {
 				t.Run(step.name, func(t *testing.T) {
@@ -157,7 +184,7 @@ func runInterruptedSuite(v Variant, change configChange) {
 							if rule := v.ExcludedBy("SUBTEST=" + nodeName + "/" + step.name + "/" + when); rule != "" {
 								t.Skipf("excluded by EnvMatrixExclude.%s", rule)
 							}
-							fault := &resourceFault{target: node, action: referencePlan.Plan[node].Action, step: step, kind: kind, normalize: normalize}
+							fault := &resourceFault{target: node, action: referencePlan.Plan[node].Action, step: step, kind: kind}
 							runInterrupted(v.WithT(t), change, referencePlan, reference, fault)
 						})
 					}
@@ -175,7 +202,20 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 	t := v.T()
 	target := fault.target
 	useNewBundle(v)
-	got := newEnd()
+	got := newEnd(v)
+	if v.Cloud() {
+		t.Cleanup(func() {
+			// A failure skips the destroy below, which also removes the bundle's files and state.
+			if t.Failed() {
+				w := v.WithoutDeadline()
+				_, _, _ = w.RunCLI("bundle", "destroy", "--auto-approve")
+				w.Cleanup(false)
+			}
+			sweepSubtest(v, referencePlan)
+		})
+	}
+	// On cloud the new bundle has a new unique name, which the step's key names as [NAME].
+	fault.normalize = pathNormalizer(v.UniqueName())
 	change.prepare(v, got)
 	faults := v.RequestFaults()
 	faults.SetInterceptor(fault)
@@ -188,16 +228,17 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	if err == nil {
 		require.Falsef(t, fault.appliedNothing(), "the deploy succeeded although %s:\n%s%s", fault, stdout, stderr)
-		verifyNoDriftJSON(t, planJSON)
+		verifyNoDriftJSON(t, planJSON, "detected", capsWait(v))
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
-		// Only an update has a state to compare: v1's deploy wrote it.
-		stateRecorded := fault.action == "update" && sameNodeState(t, reference, readState(v), got.ids, target)
-		// The engine saves the state of an update before its wait (WaitAfterUpdate), so the state
+		// For an update v1's deploy wrote the state; a create interrupted before anything was
+		// created leaves none.
+		stateRecorded := stateWritten(v) && sameNodeState(t, reference, readState(v), got, target)
+		// The engine saves the state of an update before its wait, so the state
 		// doesn't tell a failed wait from a failed read after it; the error does.
 		waitFailed := strings.Contains(stdout+stderr, "waiting after updating")
-		want := fault.want(stateRecorded, waitFailed)
-		assert.Equalf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, want, target, planJSON)
+		want := fault.want(stateRecorded, waitFailed, settled(target, plan.Plan[target].RemoteState))
+		assert.Containsf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, strings.Join(want, " or "), target, planJSON)
 		for _, dependent := range dependents(plan, target) {
 			// A dependent that the change leaves alone is rightly skipped.
 			if referencePlan.Plan[dependent].Action == "skip" {
@@ -252,8 +293,9 @@ type interruptedPlan struct {
 }
 
 type planEntry struct {
-	Action    string      `json:"action"`
-	DependsOn []dependsOn `json:"depends_on"`
+	Action      string          `json:"action"`
+	DependsOn   []dependsOn     `json:"depends_on"`
+	RemoteState json.RawMessage `json:"remote_state"`
 }
 
 type dependsOn struct {
@@ -436,18 +478,52 @@ func (f *resourceFault) String() string {
 	return fmt.Sprintf("a backend error on %s (%s at %s, failed %v)", f.target, f.kind, f.step.name, f.failed)
 }
 
-// want returns the target's action the plan must show after the interrupted deploy: the
-// reference's, unless the deploy got further. A create that applied leaves an update; for an
-// update, see InterruptedUpdate. stateRecorded: the state already holds the target as the
-// reference's end does. waitFailed: the deploy failed in WaitAfterUpdate.
-func (f *resourceFault) want(stateRecorded, waitFailed bool) string {
+// remoteSettled holds, by resource type, the check that a plan's remote_state shows a resource
+// with nothing left to apply. For these types a skip after a failed read is right when the remote
+// it read had settled: the planner updates a resource that is still settling. The types are the
+// ones checked against a cloud run so far. An app's Status reports only DELETING, so a skip can't
+// tell it settled: the wait_plans_skip_* rules in interrupted_create/test.toml track what that
+// loses.
+var remoteSettled = map[string]func(remote json.RawMessage) bool{
+	"model_serving_endpoints": func(remote json.RawMessage) bool {
+		var r struct {
+			EndpointDetails struct {
+				State struct {
+					ConfigUpdate string `json:"config_update"`
+				} `json:"state"`
+			} `json:"endpoint_details"`
+		}
+		return json.Unmarshal(remote, &r) == nil && r.EndpointDetails.State.ConfigUpdate == "NOT_UPDATING"
+	},
+}
+
+// settled reports whether the plan's remote_state shows target settled, for a type in remoteSettled.
+func settled(target string, remote json.RawMessage) bool {
+	check := remoteSettled[resourceType(target)]
+	return check != nil && len(remote) > 0 && check(remote)
+}
+
+// want returns the target's actions the plan may show after the interrupted deploy: the
+// reference's, unless the deploy got further. A create that applied leaves an update; after a
+// failed read, a skip too if the state recorded the create and the remote the plan read had settled
+// (remoteSettled), as a serving endpoint without a config is at once. A failed write may have left
+// work the state can't show. For an update, see InterruptedUpdate. stateRecorded: the state already
+// holds the target as the reference's end does. waitFailed: the deploy failed in the wait after the
+// update. readSettled: the plan's remote_state shows the target settled (settled).
+func (f *resourceFault) want(stateRecorded, waitFailed, readSettled bool) []string {
+	settledRead := f.step.read && stateRecorded && readSettled
 	switch {
+	case f.action == "create" && !f.appliedNothing() && settledRead:
+		return []string{"update", "skip"}
 	case f.action == "create" && !f.appliedNothing():
-		return "update"
+		return []string{"update"}
 	case f.action == "update" && !f.appliedNothing() && stateRecorded && !waitFailed:
-		return "skip"
+		return []string{"skip"}
+	case f.action == "update" && !f.appliedNothing() && settledRead:
+		// The wait's poll failed: as for a create, the plan read the remote settled since.
+		return []string{"update", "skip"}
 	default:
-		return f.action
+		return []string{f.action}
 	}
 }
 

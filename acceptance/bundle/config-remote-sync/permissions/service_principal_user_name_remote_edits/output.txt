@@ -1,0 +1,209 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-sync-sp-user-name-remote" path: /Workspace/Users/[USERNAME]/.bundle/test-sync-sp-user-name-remote/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-sp-user-name-remote/default/files...
+Created jobs.ambiguous
+Created jobs.ambiguous.permissions
+Created jobs.editable
+Created jobs.editable.permissions
+Created jobs.same_key
+Created jobs.same_key.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Raise the permission remotely and sync it under user_name
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[EDITABLE_ID]" | jq '{status, changes, skippedChanges}'
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.editable": {
+      "permissions[user_name='[UUID]'].level": {
+        "operation": "replace",
+        "value": "CAN_MANAGE"
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -8,5 +8,5 @@
+       permissions:
+         - user_name: [UUID]
+-          level: CAN_VIEW
++          level: CAN_MANAGE
+       tasks:
+         - task_key: t1
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
+
+=== Remove the permission remotely and sync the removal
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[EDITABLE_ID]" | jq '{status, changes, skippedChanges}'
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.editable": {
+      "permissions[user_name='[UUID]']": {
+        "operation": "remove"
+      },
+      "permissions[user_name='[UUID]'].level": {
+        "operation": "remove"
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -6,7 +6,5 @@
+     editable:
+       name: test-sync-sp-user-name-editable
+-      permissions:
+-        - user_name: [UUID]
+-          level: CAN_MANAGE
++      permissions: []
+       tasks:
+         - task_key: t1
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
+
+=== Sync remote edits to duplicate same-key permissions
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[SAME_KEY_ID]" | jq '{status, changes, skippedChanges}'
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.same_key": {
+      "permissions[user_name='same@example.test'].level": {
+        "operation": "replace",
+        "value": "CAN_VIEW"
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -17,5 +17,5 @@
+           level: CAN_VIEW
+         - user_name: same@example.test
+-          level: CAN_MANAGE
++          level: CAN_VIEW
+       tasks:
+         - task_key: t1
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[SAME_KEY_ID]" | jq '{status, changes, skippedChanges}'
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.same_key": {
+      "permissions[user_name='same@example.test']": {
+        "operation": "remove"
+      },
+      "permissions[user_name='same@example.test'].level": {
+        "operation": "remove"
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -16,6 +16,4 @@
+         - user_name: same@example.test
+           level: CAN_VIEW
+-        - user_name: same@example.test
+-          level: CAN_VIEW
+       tasks:
+         - task_key: t1
+
+>>> [CLI] bundle plan
+update jobs.same_key.permissions
+  ~ [user_name='same@example.test']: (remote: not set)
+    ~ level: "CAN_MANAGE" → "CAN_VIEW"
+
+Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
+
+=== Sync remote edits to duplicate cross-key permissions
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[AMBIGUOUS_ID]" | jq '{status, changes, skippedChanges}'
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.ambiguous": {
+      "permissions[service_principal_name='[UUID]'].level": {
+        "operation": "replace",
+        "value": "CAN_VIEW"
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -26,5 +26,5 @@
+           level: CAN_VIEW
+         - service_principal_name: [UUID]
+-          level: CAN_MANAGE
++          level: CAN_VIEW
+       tasks:
+         - task_key: t1
+
+>>> [CLI] bundle plan
+update jobs.same_key.permissions
+  ~ [user_name='same@example.test']: (remote: not set)
+    ~ level: "CAN_MANAGE" → "CAN_VIEW"
+
+Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[AMBIGUOUS_ID]" | jq '{status, changes, skippedChanges}'
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.ambiguous": {
+      "permissions[user_name='[UUID]']": {
+        "operation": "remove"
+      },
+      "permissions[user_name='[UUID]'].level": {
+        "operation": "remove"
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -23,6 +23,4 @@
+       name: test-sync-sp-user-name-ambiguous
+       permissions:
+-        - user_name: [UUID]
+-          level: CAN_VIEW
+         - service_principal_name: [UUID]
+           level: CAN_VIEW
+
+>>> [CLI] bundle plan
+update jobs.ambiguous.permissions
+  ~ [service_principal_name='[UUID]']: (remote: not set)
+    ~ level: "CAN_MANAGE" → "CAN_VIEW"
+
+update jobs.same_key.permissions
+  ~ [user_name='same@example.test']: (remote: not set)
+    ~ level: "CAN_MANAGE" → "CAN_VIEW"
+
+Plan: 0 to add, 2 to change, 0 to delete, 3 unchanged

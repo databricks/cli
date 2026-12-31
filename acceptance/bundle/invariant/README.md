@@ -15,6 +15,27 @@ suite and holds its `test.toml` and its code, a Go package whose `init` register
     go test ./acceptance -run TestInvariant/no_drift             # one suite
     go test ./acceptance -run TestInvariant -clipath=<databricks> # a CLI binary instead
     go test ./acceptance -run TestInvariant -faultcount 1        # each variant again with one request failed
+    go test ./acceptance -run TestInvariant -invariantcoverage=<dir> # field ops the plans apply, see coverage.go
+
+`TestInvariantRealCrash` (`acceptance/invariant_realcrash_test.go`, `realcrash.go`) checks the crashed
+suites' invariant with real crashes, on their configs: it runs a CLI binary (-clipath, or built from
+this checkout) against the loopback testserver with the WAL on disk, and SIGKILLs its process group
+before or after the testserver handles a write of the reference deploy, or at a random time. Then it
+deploys with --force-lock, up to 3 times, and classifies the case as ok, diverged (deployed, but the
+plan isn't empty or the end differs), undeployable (every deploy failed) or harness, or not-killed when the deploy finished before the kill point. It is opt-in,
+as it spawns a process per command:
+
+    INVARIANT_REALCRASH=5 go test ./acceptance -timeout 0 -run TestInvariantRealCrash   # 5 cases per variant
+    INVARIANT_REALCRASH=1 INVARIANT_REALCRASH_CASE=<seed> go test ./acceptance -run 'TestInvariantRealCrash/<variant>$'
+
+Every case appends a line to `results.jsonl` in INVARIANT_REALCRASH_RECORDS, and one that is neither
+ok nor not-killed also gets a directory with the CLI output, `.databricks` and the testserver workspace at the crash,
+the recovery output, the plan and the end diff. A random-time seed picks a fraction of the reference
+deploy's duration, so its replay kills at about the same point, not the same instruction. A random-time case
+whose deploy finished first runs again at the same fraction of that run's duration, up to twice.
+Every killed case records the crashed suites' cut it is nearest to (`event`: the last write the
+backend applied, `<node>/wal` or `deploy/finalized` after a WAL line or Finalize, `deploy/start`, or
+nothing when a write was in flight) and the rule that excludes that cut as a known bug (`known`).
 
 To add a test, add a config to `configs/` and list it in `test.toml`. A config that needs setup
 before its deploy or cleanup after it (a table, an env var) gets a file in `configs/` named after
@@ -30,3 +51,11 @@ leaving a failing `# CAN_REMOVE`. The marker is matched with its `# ` prefix, so
 and prose that mentions the marker are neither stripped nor treated as a tag. `crashed_update` crashes
 the same update at every cut; a field whose update cuts fail there gets an `EnvMatrixExclude` in
 `crashed_update/test.toml`, not `# CANNOT_REMOVE`.
+
+`field_ops` applies the field-op markers after the first deploy, one step at a time: `# CHANGE_TO: <value>`
+replaces the line's value, `# ADD: <line>` inserts a line after it at its indent, and markers with one group
+id (`# CHANGE_TO[g]: ...`) apply together. Each step must plan a change and deploy without drift. A marker
+that fails stays in the config, disabled by a short reason in parentheses right before it:
+`foo: v1 # (stale state)CHANGE_TO: v2`. A marker that fails only on cloud stays enabled and gets an
+`EnvMatrixExclude` with `CONFIG_Cloud=true` in `field_ops/test.toml`. `-invariantcoverage` lists every
+marker and its reason in `markers.tsv` (see `markers.go`).

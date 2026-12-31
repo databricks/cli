@@ -1,0 +1,17 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy a volume whose name UC lowercases"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "Update the comment: the update goes to the recorded, lowercased name"
+trace update_file.py databricks.yml COMMENT1 COMMENT2
+trace $CLI bundle deploy
+trace print_requests.py //unity-catalog
+trace $CLI volumes read "main.myschema_${UNIQUE_NAME}.myvolume" | gron.py | grep comment

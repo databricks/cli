@@ -1,3 +1,5 @@
+Badness = "When the deployment version is rejected, a job create whose response is lost is not recovered: the deploy fails and the job it created is left untracked (jobs list finds baz). v1.34.0, which still stamped the planned version, recovered it ('Created jobs.baz'). Expected: the deploy recovers the job it created, or at least names it in the error so it can be bound or deleted."
+
 # Local only: the failure has to land on CreateVersion and not on the CreateDeployment
 # that precedes it, which fault.py's trailing-* pattern cannot express, so this case
 # keeps a [[Server]] stub - and the cloud harness ignores stubs.

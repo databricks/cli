@@ -18875,6 +18875,11 @@
           "type": "array",
           "items": "string"
         },
+        "range_mode": {
+          "go": "RangeMode",
+          "type": "string",
+          "enum": "features/v1.BackfillRangeMode"
+        },
         "request_id": {
           "go": "RequestId",
           "pointer": true,
@@ -18932,6 +18937,11 @@
           "go": "Phase",
           "type": "string",
           "enum": "features/v1.BackfillOperationMetadata_Phase"
+        },
+        "range_mode": {
+          "go": "RangeMode",
+          "type": "string",
+          "enum": "features/v1.BackfillRangeMode"
         },
         "state": {
           "go": "State",
@@ -19809,6 +19819,11 @@
           "go": "MaterializationSetId",
           "pointer": true,
           "type": "string"
+        },
+        "view": {
+          "go": "View",
+          "type": "string",
+          "enum": "features/v1.MaterializationView"
         }
       }
     },
@@ -19818,6 +19833,11 @@
           "go": "MaterializedFeatureId",
           "pointer": true,
           "type": "string"
+        },
+        "view": {
+          "go": "View",
+          "type": "string",
+          "enum": "features/v1.MaterializationView"
         }
       }
     },
@@ -20384,6 +20404,20 @@
         }
       }
     },
+    "features/v1.MaterializationReadiness": {
+      "fields": {
+        "message": {
+          "go": "Message",
+          "pointer": true,
+          "type": "string"
+        },
+        "state": {
+          "go": "State",
+          "type": "string",
+          "enum": "features/v1.MaterializationReadiness_State"
+        }
+      }
+    },
     "features/v1.MaterializationRunProgress": {
       "fields": {
         "error": {
@@ -20406,6 +20440,11 @@
     },
     "features/v1.MaterializationSet": {
       "fields": {
+        "active_operation": {
+          "go": "ActiveOperation",
+          "pointer": true,
+          "type": "string"
+        },
         "materialization_set_id": {
           "go": "MaterializationSetId",
           "pointer": true,
@@ -20416,6 +20455,12 @@
           "type": "array",
           "items": "object",
           "ref": "features/v1.MaterializedFeature"
+        },
+        "readiness": {
+          "go": "Readiness",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.MaterializationReadiness"
         }
       }
     },
@@ -20618,6 +20663,12 @@
           "go": "PipelineScheduleState",
           "type": "string",
           "enum": "features/v1.MaterializedFeature_PipelineScheduleState"
+        },
+        "readiness": {
+          "go": "Readiness",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.MaterializationReadiness"
         },
         "streaming_mode": {
           "go": "Trigger.StreamingMode",
@@ -22662,6 +22713,11 @@
           "type": "array",
           "items": "string"
         },
+        "execution_mode": {
+          "go": "ExecutionMode",
+          "type": "string",
+          "enum": "genie/v1.GenieEvalExecutionMode"
+        },
         "space_id": {
           "go": "SpaceId",
           "pointer": true,
@@ -22839,16 +22895,31 @@
           "pointer": true,
           "type": "string"
         },
+        "conversation_id": {
+          "go": "ConversationId",
+          "pointer": true,
+          "type": "string"
+        },
         "eval_run_status": {
           "go": "EvalRunStatus",
           "type": "string",
           "enum": "genie/v1.EvaluationStatusType"
+        },
+        "evaluation_note": {
+          "go": "EvaluationNote",
+          "pointer": true,
+          "type": "string"
         },
         "expected_response": {
           "go": "ExpectedResponse",
           "type": "array",
           "items": "object",
           "ref": "genie/v1.GenieEvalResponse"
+        },
+        "llm_judge_reasoning": {
+          "go": "LlmJudgeReasoning",
+          "pointer": true,
+          "type": "string"
         },
         "manual_assessment": {
           "go": "ManualAssessment",
@@ -22884,6 +22955,11 @@
           "go": "EvalRunStatus",
           "type": "string",
           "enum": "genie/v1.EvaluationStatusType"
+        },
+        "execution_mode": {
+          "go": "ExecutionMode",
+          "type": "string",
+          "enum": "genie/v1.GenieEvalExecutionMode"
         },
         "last_updated_timestamp": {
           "go": "LastUpdatedTimestamp",
@@ -27604,6 +27680,11 @@
     },
     "jobs/v2.Compute": {
       "fields": {
+        "accelerator_pool_id": {
+          "go": "AcceleratorPoolId",
+          "pointer": true,
+          "type": "string"
+        },
         "hardware_accelerator": {
           "go": "HardwareAccelerator",
           "type": "string",
@@ -83835,6 +83916,19 @@
         }
       ]
     },
+    "features/v1.BackfillRangeMode": {
+      "go": "BackfillRangeMode",
+      "values": [
+        {
+          "wire": "SOURCE_RANGE",
+          "go": "BackfillRangeMode_SourceRange"
+        },
+        {
+          "wire": "OUTPUT_RANGE",
+          "go": "BackfillRangeMode_OutputRange"
+        }
+      ]
+    },
     "features/v1.CronSchedule_Mode": {
       "go": "CronSchedule_Mode",
       "values": [
@@ -84230,6 +84324,23 @@
         }
       ]
     },
+    "features/v1.MaterializationReadiness_State": {
+      "go": "MaterializationReadiness_State",
+      "values": [
+        {
+          "wire": "PENDING",
+          "go": "MaterializationReadiness_State_Pending"
+        },
+        {
+          "wire": "READY",
+          "go": "MaterializationReadiness_State_Ready"
+        },
+        {
+          "wire": "FAILED",
+          "go": "MaterializationReadiness_State_Failed"
+        }
+      ]
+    },
     "features/v1.MaterializationRunProgress_State": {
       "go": "MaterializationRunProgress_State",
       "values": [
@@ -84277,6 +84388,19 @@
         {
           "wire": "CANCELLED",
           "go": "MaterializationSetOperationMetadata_State_Cancelled"
+        }
+      ]
+    },
+    "features/v1.MaterializationView": {
+      "go": "MaterializationView",
+      "values": [
+        {
+          "wire": "MATERIALIZATION_VIEW_BASIC",
+          "go": "MaterializationView_MaterializationViewBasic"
+        },
+        {
+          "wire": "MATERIALIZATION_VIEW_FULL",
+          "go": "MaterializationView_MaterializationViewFull"
         }
       ]
     },
@@ -85039,6 +85163,23 @@
         {
           "wire": "NEEDS_REVIEW",
           "go": "GenieEvalAssessment_NeedsReview"
+        }
+      ]
+    },
+    "genie/v1.GenieEvalExecutionMode": {
+      "go": "GenieEvalExecutionMode",
+      "values": [
+        {
+          "wire": "GENIE_EVAL_EXECUTION_MODE_CHAT",
+          "go": "GenieEvalExecutionMode_GenieEvalExecutionModeChat"
+        },
+        {
+          "wire": "GENIE_EVAL_EXECUTION_MODE_AGENT",
+          "go": "GenieEvalExecutionMode_GenieEvalExecutionModeAgent"
+        },
+        {
+          "wire": "GENIE_EVAL_EXECUTION_MODE_FLASH",
+          "go": "GenieEvalExecutionMode_GenieEvalExecutionModeFlash"
         }
       ]
     },
@@ -92167,6 +92308,10 @@
         {
           "wire": "USER_DEFINED_TYPE",
           "go": "ColumnTypeName_UserDefinedType"
+        },
+        {
+          "wire": "TIME",
+          "go": "ColumnTypeName_Time"
         }
       ]
     },
@@ -92381,6 +92526,10 @@
         {
           "wire": "USER_DEFINED_TYPE",
           "go": "ColumnTypeName_UserDefinedType"
+        },
+        {
+          "wire": "TIME",
+          "go": "ColumnTypeName_Time"
         }
       ]
     },
@@ -103556,6 +103705,9 @@
       "path_params": [
         "materialization_set_id"
       ],
+      "query_params": [
+        "view"
+      ],
       "module": "github.com/databricks/sdk-go/features",
       "package": "github.com/databricks/sdk-go/features/v1",
       "client": "Client",
@@ -103572,6 +103724,9 @@
       "join_key": "GET /api/2.0/feature-engineering/materialized-features/{}",
       "path_params": [
         "materialized_feature_id"
+      ],
+      "query_params": [
+        "view"
       ],
       "module": "github.com/databricks/sdk-go/features",
       "package": "github.com/databricks/sdk-go/features/v1",

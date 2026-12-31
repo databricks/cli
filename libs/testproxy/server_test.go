@@ -405,3 +405,99 @@ func TestProxyAfterHandlerFaultSDKRetryKeepsOriginalCAS(testingT *testing.T) {
 	assert.Equal(testingT, 1, mutations)
 	assert.Equal(testingT, "applied-etag", etag)
 }
+
+// resourceInterceptor fails every request of one bundle resource with kind.
+type resourceInterceptor struct {
+	resource  string
+	kind      string
+	responded []int
+}
+
+func (i *resourceInterceptor) FaultKind(r testserver.RecordedRequest) string {
+	if r.Resource == i.resource {
+		return i.kind
+	}
+	return ""
+}
+
+func (i *resourceInterceptor) Responded(r testserver.RecordedRequest) {
+	i.responded = append(i.responded, r.Status)
+}
+
+// The interrupted invariant suites pick the requests to fail by the resource header, through the
+// same interceptor as on the fake server. A "-after" fault reaches upstream; the other kinds don't.
+func TestProxyRequestFaultsInterceptByResource(t *testing.T) {
+	for _, tc := range []struct {
+		kind string
+		// status is what the client gets, 0 for a failed connection or body.
+		status int
+		// upstream reports whether the request reached upstream.
+		upstream bool
+	}{
+		{
+			kind:   testserver.FaultBadGateway,
+			status: http.StatusBadGateway,
+		},
+		{
+			kind:     testserver.FaultBadGatewayLate,
+			status:   http.StatusBadGateway,
+			upstream: true,
+		},
+		{
+			kind: testserver.FaultReset,
+		},
+		{
+			kind:     testserver.FaultTruncatedLate,
+			upstream: true,
+		},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			upstream, calls := newCountingUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"a": "long enough to cut in half"}`))
+			})
+			proxy := New(t, upstream)
+			interceptor := &resourceInterceptor{resource: "resources.jobs.foo", kind: tc.kind}
+			proxy.RequestFaults().SetInterceptor(interceptor)
+
+			// A new connection per request, so a reset fails only its own request.
+			client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+			post := func(resource string) (int, error) {
+				req, err := http.NewRequest(http.MethodPost, proxy.URL+"/api/2.0/x", strings.NewReader("{}"))
+				require.NoError(t, err)
+				req.Header.Set(httptransport.ResourceKeyHeader, resource)
+				resp, err := client.Do(req)
+				if err != nil {
+					return 0, err
+				}
+				defer resp.Body.Close()
+				_, err = io.ReadAll(resp.Body)
+				return resp.StatusCode, err
+			}
+			status, err := post("resources.jobs.bar")
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusOK, status)
+
+			status, err = post("resources.jobs.foo")
+			if tc.status == 0 {
+				assert.Error(t, err)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tc.status, status)
+			}
+
+			want := int32(1)
+			// Responded sees the upstream answer once per request that reached it.
+			responded := []int{200}
+			if tc.upstream {
+				want++
+				responded = append(responded, 200)
+			}
+			assert.Equal(t, want, calls.Load())
+			requests := proxy.RequestFaults().Requests()
+			require.Len(t, requests, 2)
+			assert.Equal(t, "resources.jobs.foo", requests[1].Resource)
+			assert.Equal(t, responded, interceptor.responded)
+		})
+	}
+}

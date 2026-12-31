@@ -71,8 +71,9 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "catalog_name": {
-        "action": "skip",
+        "action": "update",
         "reason": "remote_already_set",
+        "state_only": true,
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
         "remote": "test_catalog_renamed_[UNIQUE_NAME]"
@@ -121,8 +122,9 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "catalog_name": {
-        "action": "skip",
+        "action": "update",
         "reason": "remote_already_set",
+        "state_only": true,
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
         "remote": "test_catalog_renamed_[UNIQUE_NAME]"

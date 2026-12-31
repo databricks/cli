@@ -5,11 +5,11 @@ resources:
   sql_warehouses:
     foo:
       name: test-warehouse-$UNIQUE_NAME
-      cluster_size: 2X-Small
-      auto_stop_mins: 10 # CAN_REMOVE
-      max_num_clusters: 1 # CAN_REMOVE
+      cluster_size: 2X-Small # CHANGE_TO: X-Small
+      auto_stop_mins: 10 # CAN_REMOVE # CHANGE_TO: 20
+      max_num_clusters: 1 # CAN_REMOVE # CHANGE_TO: 2
       min_num_clusters: 1
       warehouse_type: CLASSIC
       permissions:
-        - level: CAN_VIEW
+        - level: CAN_VIEW # CHANGE_TO: CAN_USE
           group_name: users

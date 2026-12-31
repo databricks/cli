@@ -17,6 +17,14 @@ const testMetastoreName = "deco-uc-prod-isolated-aws-us-east-1"
 // report as drift on redeploy.
 const schemaNameManagedDefaults = "schema_managed_defaults"
 
+// schemaKey is the key a schema is stored under: the schema part of its full name lowercased, as
+// SchemasCreate stores it; the catalog part keeps its case, as the store does. UC resolves a name
+// case-insensitively (volumeKey was checked on AWS; this follows it, unchecked for schemas).
+func schemaKey(fullName string) string {
+	catalogName, name, _ := strings.Cut(fullName, ".")
+	return catalogName + "." + strings.ToLower(name)
+}
+
 func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	defer s.LockUnlock()()
 

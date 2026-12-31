@@ -21,7 +21,6 @@ import (
 	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
-	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
@@ -268,18 +267,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
 
 	server.Handle("GET", "/api/2.1/clusters/list", func(req Request) any {
-		return compute.ListClustersResponse{
-			Clusters: []compute.ClusterDetails{
-				{
-					ClusterName: "some-test-cluster",
-					ClusterId:   "4321",
-				},
-				{
-					ClusterName: "some-other-cluster",
-					ClusterId:   "9876",
-				},
-			},
-		}
+		return req.Workspace.ClustersList()
 	})
 
 	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req Request) any {
@@ -681,7 +669,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.2/jobs/runs/list", func(req Request) any {
-		return MapList(req.Workspace, req.Workspace.JobRuns, "runs")
+		return req.Workspace.JobsListRuns(req)
 	})
 
 	server.Handle("GET", "/oidc/.well-known/oauth-authorization-server", func(_ Request) any {
@@ -736,6 +724,9 @@ func AddDefaultHandlers(server *Server) {
 	// Dashboards:
 	server.Handle("GET", "/api/2.0/lakeview/dashboards/{dashboard_id}", func(req Request) any {
 		return req.Workspace.DashboardGet(req)
+	})
+	server.Handle("GET", "/api/2.0/lakeview/dashboards", func(req Request) any {
+		return req.Workspace.DashboardList(req)
 	})
 	server.Handle("POST", "/api/2.0/lakeview/dashboards", func(req Request) any {
 		return req.Workspace.DashboardCreate(req)
@@ -1034,6 +1025,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.AppsDeleteThumbnail(req.Vars["name"])
 	})
 
+	server.Handle("GET", "/api/2.0/apps", func(req Request) any {
+		return req.Workspace.AppsList(req)
+	})
+
 	server.Handle("GET", "/api/2.0/apps/{name}", func(req Request) any {
 		return req.Workspace.AppsGet(req.Vars["name"])
 	})
@@ -1050,10 +1045,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.AppsDelete(req.Vars["name"])
 	})
 
-	// Schemas:
+	// Schemas: looked up case-insensitively by name, see schemaKey.
 
 	server.Handle("GET", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return MapGetUC(req.Workspace, req.Workspace.Schemas, req.Vars["full_name"], "Schema", "SCHEMA_DOES_NOT_EXIST")
+		return MapGetUC(req.Workspace, req.Workspace.Schemas, schemaKey(req.Vars["full_name"]), "Schema", "SCHEMA_DOES_NOT_EXIST")
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/schemas", func(req Request) any {
@@ -1065,11 +1060,11 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return req.Workspace.SchemasUpdate(req, req.Vars["full_name"])
+		return req.Workspace.SchemasUpdate(req, schemaKey(req.Vars["full_name"]))
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return req.Workspace.SchemasDelete(req, req.Vars["full_name"])
+		return req.Workspace.SchemasDelete(req, schemaKey(req.Vars["full_name"]))
 	})
 
 	// Grants:
@@ -2712,7 +2707,12 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/endpoints/{endpoint_name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.VectorSearchEndpoints, req.Vars["endpoint_name"])
+		return MapGetSettled(req.Workspace, req.Workspace.VectorSearchEndpoints, req.Vars["endpoint_name"], func(e vectorsearch.EndpointInfo) vectorsearch.EndpointInfo {
+			if e.EndpointStatus != nil && e.EndpointStatus.State == vectorsearch.EndpointStatusStateProvisioning {
+				e.EndpointStatus = &vectorsearch.EndpointStatus{State: vectorsearch.EndpointStatusStateOnline}
+			}
+			return e
+		})
 	})
 
 	server.Handle("PATCH", "/api/2.0/vector-search/endpoints/{endpoint_name}", func(req Request) any {
@@ -2755,7 +2755,12 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.VectorSearchIndexes, req.Vars["index_name"])
+		return MapGetSettled(req.Workspace, req.Workspace.VectorSearchIndexes, req.Vars["index_name"], func(i fakeVectorSearchIndex) fakeVectorSearchIndex {
+			if i.Status != nil && !i.Status.Ready && i.Status.DetailedState == "" {
+				i.Status = &vectorsearch.VectorIndexStatus{Ready: true}
+			}
+			return i
+		})
 	})
 
 	server.Handle("DELETE", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
@@ -3129,4 +3134,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/postgres/{name}", func(req Request) any {
 		return apiError(404, "NOT_FOUND", "resource not found")
 	})
+
+	// The stubs a test registers come first, so a conflict with them panics here.
+	server.prepare()
 }

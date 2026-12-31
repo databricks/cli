@@ -160,29 +160,38 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		warned:         false,
 		notFoundReads:  0,
 	}
-	// An app can stay DELETING for up to ~20 minutes (see IsGone).
+	// An app can stay DELETING for up to ~20 minutes (see Status).
 	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
 	app, err := retrier.Run(ctx, c.attempt)
 	if err != nil {
 		return "", nil, err
 	}
 
+	// Recorded without source_code_digest until the app is deployed, and without the thumbnail
+	// until it is uploaded, so a deploy that fails or is killed before either leaves the next
+	// deploy to finish it.
+	partial := *config
+	partial.SourceCodeDigest = ""
 	if config.Thumbnail != "" {
-		// DoCreate is not retried on transient errors, so retry the upload here; it is idempotent.
+		partial.Thumbnail = ""
+		Progress(ctx, app.Name, &partial, "uploading its thumbnail")
+		// DoCreate is not retried after Progress, so retry the upload here; it is idempotent.
 		_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
 			return struct{}{}, r.updateThumbnail(ctx, app.Name, config.Thumbnail)
 		})
 		if err != nil {
-			// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
-			// make (the framework applies StateBeforeWait), so the next deploy uploads the thumbnail
-			// and deploys the app.
-			partial := *config
-			partial.Thumbnail = ""
-			return "", nil, createdPartially(app.Name, &partial, "uploading its thumbnail", err)
+			return "", nil, err
 		}
+		partial.Thumbnail = config.Thumbnail
 	}
 
-	return app.Name, nil, nil
+	Progress(ctx, app.Name, &partial, "deploying it")
+	remote, _, err := WaitCapped(ctx, "its creation", func(ctx context.Context) (*AppRemote, error) {
+		return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*AppRemote, error) {
+			return r.waitAfterCreate(ctx, config)
+		})
+	})
+	return app.Name, remote, withMissingServicePrincipalHint(err, config.Name)
 }
 
 // appCreate is one DoCreate of an app, across the create attempts that its retrier makes.
@@ -234,14 +243,17 @@ func (c *appCreate) attempt(ctx context.Context) (*apps.App, error) {
 		app, err = c.recoverFound(ctx, existingApp, getErr)
 		recovered = true
 	}
-	if err != nil && isAlreadyExists(err) && c.uncertainErr == nil && httptransport.WriteMayHaveApplied(ctx) {
+	if err != nil && IsAlreadyExists(err) && c.uncertainErr == nil && httptransport.WriteMayHaveApplied(ctx) {
 		// The SDK repeated this attempt's request on its own after a failure that may come after
 		// the backend applied it, so the app that holds the name can be ours.
 		c.uncertainErr, c.uncertainSince = err, sent
 	}
 	if err != nil {
-		if isAlreadyExists(err) {
-			// Check if the app is in DELETING state - only then should we retry
+		// Without an uncertain create of ours, a create rejected because an app being deleted holds
+		// the name is repeated by the framework once it is gone (name_field). After one, the app
+		// that holds the name can be ours, which only this DoCreate can tell: it knows when the
+		// uncertain request was sent.
+		if IsAlreadyExists(err) && c.uncertainErr != nil {
 			existingApp, getErr := c.getByName(ctx)
 			if getErr != nil {
 				// If we can't get the app (e.g., it was just deleted), retry the create
@@ -256,7 +268,7 @@ func (c *appCreate) attempt(ctx context.Context) (*apps.App, error) {
 			}
 			// An earlier attempt's request may have landed after the deletion it waited for,
 			// so the app that holds the name can be ours.
-			if c.uncertainErr != nil && !recovered {
+			if !recovered {
 				app, err = c.recoverFound(ctx, existingApp, nil)
 				if err != nil {
 					return nil, retries.Halt(err)
@@ -308,7 +320,7 @@ func (c *appCreate) recoverFound(ctx context.Context, found *apps.App, foundErr 
 		start:         c.uncertainSince,
 		get:           c.recoveryGet,
 		createTime:    appCreateTime,
-		alreadyExists: isAlreadyExists,
+		alreadyExists: IsAlreadyExists,
 		createdBy:     appCreatedBy,
 		use:           useFound[apps.App],
 		create:        repeatCreate(c.send),
@@ -489,7 +501,10 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 			}
 		}
 		deployment := appdeploy.BuildDeployment(config.SourceCodePath, config.Config, config.GitSource)
-		if err := appdeploy.Deploy(ctx, r.client, id, deployment); err != nil {
+		// The compute can still be starting, as after a deploy whose wait for a new app failed.
+		if _, err := r.retryWhileComputeSettles(ctx, id, func() error {
+			return appdeploy.Deploy(ctx, r.client, id, deployment)
+		}); err != nil {
 			return err
 		}
 	} else {
@@ -587,15 +602,22 @@ func (r *ResourceApp) DoDelete(ctx context.Context, id string, _ *AppState) erro
 }
 
 // computeUpdatingErrorMessages are the 400 BAD_REQUEST messages the Apps API returns for an
-// update or delete while the compute is UPDATING, as seen in cloud test runs:
+// update, delete or deployment while the compute is UPDATING or STARTING, as seen in cloud test
+// runs:
 //   - "Cannot update app X as its compute is in UPDATING state. App compute needs to be ACTIVE or STOPPED to update."
+//     (or in STARTING state)
 //   - "Cannot delete app X as it is not terminal with state UPDATING, and was updated less than 20 minutes ago. ..."
+//     (or with state STARTING, as after a deploy whose wait for a new app failed)
+//   - "Cannot deploy app X as it is not in RUNNING state: it is still starting. Please wait until it is RUNNING and try again."
 //
-// The DELETING variant of the delete message is left out: IsGone and deleteConfirmedGone
+// The DELETING variant of the delete message is left out: Status and deleteConfirmedGone
 // handle a delete of a DELETING app, and waiting would not help.
 var computeUpdatingErrorMessages = []string{
 	"compute is in UPDATING state",
+	"compute is in STARTING state",
 	"not terminal with state UPDATING,",
+	"not terminal with state STARTING,",
+	"it is still starting",
 }
 
 func isComputeUpdatingError(err error) bool {
@@ -620,10 +642,11 @@ var errAppGoneWhileSettling = errors.New("app is gone")
 const computeSettleTimeout = 20 * time.Minute
 
 // retryWhileComputeSettles calls fn and, if the Apps API rejected it because the compute is
-// UPDATING, waits for the compute to settle and calls fn again (see retry.With for the attempt
-// limit and the pause between attempts). The compute can enter UPDATING on its own shortly
-// after a create or update returned. It returns the app as last read while waiting, or nil if
-// it did not wait, so a caller can refresh what it knew about the compute state.
+// UPDATING or STARTING (see computeUpdatingErrorMessages), waits for the compute to settle and
+// calls fn again (see retry.With for the attempt limit and the pause between attempts). The
+// compute can enter UPDATING on its own shortly after a create or update returned, and is still
+// STARTING after a deploy whose wait for a new app failed. It returns the app as last read while
+// waiting, or nil if it did not wait, so a caller can refresh what it knew about the compute state.
 //
 // If the wait itself fails, the error stays the API's 400 for callers that classify it (for
 // example retry.IsTransient in apply.go), with the wait failure only in the text. If the app
@@ -650,11 +673,12 @@ func (r *ResourceApp) retryWhileComputeSettles(ctx context.Context, name string,
 	return settled, err
 }
 
-// computeUpdatingRetryMessage is the warning logged before waiting for the compute. Like
+// computeUpdatingRetryMessage is the warning logged before waiting for the compute, which is
+// UPDATING or STARTING (see computeUpdatingErrorMessages). Like
 // libs/retry, it says "retrying after" so that acceptance tests suppress it
 // (SuppressLines.warn_retry): whether a cloud run hits the race is timing dependent.
 func computeUpdatingRetryMessage(name string) string {
-	return fmt.Sprintf("app %s compute is UPDATING: retrying after it settles (waiting up to %s)", name, computeSettleTimeout)
+	return fmt.Sprintf("app %s compute is busy: retrying after it settles (waiting up to %s)", name, computeSettleTimeout)
 }
 
 // maxAppCreateRetriesAfterNotFound bounds how often DoCreate repeats a create that found the
@@ -698,7 +722,7 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 	})
 }
 
-// IsGone treats a DELETING app as already-deleted. The Apps DELETE is
+// Status reports a DELETING app, which a delete treats as already deleted. The Apps DELETE is
 // fire-and-forget: it returns success while the app sits in
 // ComputeState=DELETING for up to ~20 minutes, and a GET during that window
 // returns the app (not 404), so callers cannot rely on IsMissing. A second
@@ -707,15 +731,12 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 // Consulted both at plan time (bundle_plan.go) and after a failed apply-time
 // delete (apply.go deleteConfirmedGone), which covers saved-plan deploys where
 // the app enters DELETING only after the plan was computed.
-// Still uncovered: a DELETING app hit during a normal deploy/update (not a
-// delete) produces a spurious update/skip because plan/apply do not special-case it there.
-func (*ResourceApp) IsGone(remote *AppRemote) bool {
-	return isAppDeleting(&remote.App)
-}
-
-func (r *ResourceApp) WaitAfterCreate(ctx context.Context, id string, config *AppState) (*AppRemote, error) {
-	remote, err := r.waitAfterCreate(ctx, config)
-	return remote, withMissingServicePrincipalHint(err, config.Name)
+// A deploy that finds it DELETING creates it again, after the framework waits for the deletion.
+func (*ResourceApp) Status(_ context.Context, remote *AppRemote) (ResourceStatus, error) {
+	if isAppDeleting(&remote.App) {
+		return StatusDeleting, nil
+	}
+	return StatusReady, nil
 }
 
 func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*AppRemote, error) {
@@ -728,18 +749,6 @@ func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*A
 		return nil, err
 	}
 	return remote, nil
-}
-
-// StateBeforeWait leaves source_code_digest out of the state recorded right after the app is
-// created: the deployment it describes is only made in WaitAfterCreate (manageLifecycle). If that
-// fails or is cut short, the next deploy with the same files deploys the app again.
-func (*ResourceApp) StateBeforeWait(state *AppState) *AppState {
-	if state.SourceCodeDigest == "" {
-		return state
-	}
-	s := *state
-	s.SourceCodeDigest = ""
-	return &s
 }
 
 // StateWithoutApply leaves the thumbnail out of the state bind and migrate record. The API can't

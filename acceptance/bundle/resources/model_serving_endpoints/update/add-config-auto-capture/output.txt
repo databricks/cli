@@ -1,0 +1,69 @@
+
+=== Deploy an endpoint without a config
+
+>>> [CLI] bundle deploy
+Bundle "test-mse-add-config-capture" path: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture/default/files...
+Created model_serving_endpoints.my_endpoint
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a config with auto_capture_config, whose table location is immutable
+
+>>> update_file.py databricks.yml "#ADD_CONFIG#" ""
+
+>>> [CLI] bundle plan -o json | plan_filter.py --no-skipped resources.model_serving_endpoints.my_endpoint
+{
+  "action": "recreate",
+  "new_state": {
+    "value": {
+      "config": {
+        "auto_capture_config": {
+          "catalog_name": "main",
+          "schema_name": "default",
+          "table_name_prefix": "my_table"
+        },
+        "served_entities": [
+          {
+            "entity_name": "system.ai.llama_v3_2_1b_instruct",
+            "entity_version": "1",
+            "name": "llama",
+            "scale_to_zero_enabled": true,
+            "workload_size": "Small"
+          }
+        ]
+      },
+      "name": "test-endpoint-capture"
+    }
+  },
+  "changes": {
+    "config": {
+      "action": "recreate",
+      "reason": "immutable",
+      "new": {
+        "auto_capture_config": {
+          "catalog_name": "main",
+          "schema_name": "default",
+          "table_name_prefix": "my_table"
+        },
+        "served_entities": [
+          {
+            "entity_name": "system.ai.llama_v3_2_1b_instruct",
+            "entity_version": "1",
+            "name": "llama",
+            "scale_to_zero_enabled": true,
+            "workload_size": "Small"
+          }
+        ]
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.model_serving_endpoints.my_endpoint
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-capture/default
+
+Destroy: 1 deleted

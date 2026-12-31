@@ -137,6 +137,55 @@ func TestInstallPluginForAgentCLINotOnPath(t *testing.T) {
 	assert.Equal(t, 0, stub.Len(), "a missing CLI must not be executed")
 }
 
+// The install plan probes an agent's plugin command and the plugin install
+// probes it again; with the cache of a run the agent CLI runs once.
+func TestProbePluginCLICache(t *testing.T) {
+	stubAgentLookPath(t, true)
+	for _, tc := range []struct {
+		name      string
+		cached    bool
+		wantRuns  int
+		probeFail bool
+	}{
+		{name: "without the cache", wantRuns: 2},
+		{name: "with the cache", cached: true, wantRuns: 1},
+		{name: "with the cache, failed probe", cached: true, wantRuns: 1, probeFail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, stub := process.WithStub(t.Context())
+			stub.WithCallback(func(*exec.Cmd) error {
+				if tc.probeFail {
+					return errors.New("exit status 127")
+				}
+				return nil
+			})
+			if tc.cached {
+				ctx = WithPluginProbeCache(ctx)
+			}
+
+			var errs []error
+			for range 2 {
+				_, err := ProbePluginCLI(ctx, claudeAgent())
+				errs = append(errs, err)
+			}
+			assert.Len(t, stub.Commands(), tc.wantRuns)
+			for _, err := range errs {
+				if !tc.probeFail {
+					assert.NoError(t, err)
+					continue
+				}
+				var be *BlockedError
+				require.ErrorAs(t, err, &be)
+				assert.Equal(t, ReasonCLINotOnPath, be.Reason)
+			}
+			// The cache is per agent.
+			_, err := ProbePluginCLI(ctx, codexAgent())
+			assert.Equal(t, tc.probeFail, err != nil)
+			assert.Len(t, stub.Commands(), tc.wantRuns+1)
+		})
+	}
+}
+
 func TestInstallPluginForAgentInstallFails(t *testing.T) {
 	stubAgentLookPath(t, true)
 	ctx, stub := process.WithStub(t.Context())

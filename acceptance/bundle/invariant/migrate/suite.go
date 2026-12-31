@@ -51,7 +51,7 @@ func run(v invariant.Variant, autoMigrate bool) {
 		assert.False(v.T(), dstate.WALExists(v.Context(), tempMigrationStatePath(v)))
 	}
 
-	invariant.VerifyNoDrift(v)
+	invariant.VerifyNoDriftAfterReplay(v)
 }
 
 // tempMigrationStatePath is where "bundle deployment migrate" writes the converted state before it

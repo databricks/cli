@@ -1,0 +1,334 @@
+=== struct values pass through
+input: "{\"params\": {\"n\": \"60\", \"o\": {\"v\": true}, \"l\": [1]}, \"rows\": [{\"a\": 1}]}"
+value: map[string]interface {}{"params": map[string]interface {}{"l": []interface {}{int64(1)}, "n": string("60"), "o": map[string]interface {}{"v": bool(true)}}, "rows": []interface {}{map[string]interface {}{"a": int64(1)}}}
+=== struct that is not an object
+input: "{\"params\": \"x\", \"rows\": [1]}"
+value: map[string]interface {}{"rows": []interface {}{}}
+warning: "expected map, found string"
+  path: "params"
+  location: (inline):1:15
+warning: "expected map, found int"
+  path: "rows[0]"
+  location: (inline):1:27
+=== valueFrom hint
+input: "{\"valueFrom\": \"x\"}"
+value: map[string]interface {}{}
+warning: "Use 'value_from' instead of 'valueFrom'"
+  detail: "The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored."
+  path: ""
+  location: (inline):1:3
+=== string from each kind
+input: "{\"labels\": {\"s\": \"x\", \"t\": true, \"f\": false, \"i\": -7, \"big\": 9223372036854775808, \"x\": 1.5, \"e\": 1e30, \"small\": 1e-7, \"null\": null, \"map\": {}, \"list\": []}}"
+value: map[string]interface {}{"labels": map[string]interface {}{"big": string("9223372036854776000"), "e": string("1000000000000000000000000000000"), "f": string("false"), "i": string("-7"), "s": string("x"), "small": string("0.0000001"), "t": string("true"), "x": string("1.5")}}
+warning: "expected a string value, found null"
+  path: "labels.null"
+  location: (inline):1:131
+warning: "expected string, found map"
+  path: "labels.map"
+  location: (inline):1:140
+warning: "expected string, found sequence"
+  path: "labels.list"
+  location: (inline):1:152
+=== integer from each kind
+input: "{\"counts\": [1, 2.0, 1e3, 1.5, 1e30, \"3\", \"+4\", \" 5\", \"0x10\", \"1.0\", \"\", true, null, {}, [], \"${var.n}\", \"${var.n} \"]}"
+value: map[string]interface {}{"counts": []interface {}{int64(1), int64(2), int64(1000), int64(3), int64(4), string("${var.n}")}}
+warning: "cannot accurately represent \"1.5\" as integer due to precision loss"
+  path: "counts[3]"
+  location: (inline):1:29
+warning: "cannot accurately represent \"1e+30\" as integer due to precision loss"
+  path: "counts[4]"
+  location: (inline):1:35
+warning: "cannot parse \" 5\" as an integer"
+  path: "counts[7]"
+  location: (inline):1:52
+warning: "cannot parse \"0x10\" as an integer"
+  path: "counts[8]"
+  location: (inline):1:60
+warning: "cannot parse \"1.0\" as an integer"
+  path: "counts[9]"
+  location: (inline):1:67
+warning: "cannot parse \"\" as an integer"
+  path: "counts[10]"
+  location: (inline):1:71
+warning: "expected int, found bool"
+  path: "counts[11]"
+  location: (inline):1:77
+warning: "expected a int value, found null"
+  path: "counts[12]"
+  location: (inline):1:83
+warning: "expected int, found map"
+  path: "counts[13]"
+  location: (inline):1:85
+warning: "expected int, found sequence"
+  path: "counts[14]"
+  location: (inline):1:89
+warning: "cannot parse \"${var.n} \" as an integer"
+  path: "counts[16]"
+  location: (inline):1:116
+=== number from each kind
+input: "{\"ratio\": 1, \"child\": {\"name\": 1.25}, \"rows\": [{\"ratio\": 9007199254740993}]}"
+value: map[string]interface {}{"child": map[string]interface {}{"name": string("1.25")}, "ratio": float64(1), "rows": []interface {}{map[string]interface {}{"ratio": int64(9007199254740993)}}}
+=== fractional number
+input: "{\"ratio\": 1.5, \"count\": 0.5, \"labels\": {\"half\": 0.5}}"
+value: map[string]interface {}{"labels": map[string]interface {}{"half": string("0.5")}, "ratio": float64(1.5)}
+warning: "cannot accurately represent \"0.5\" as integer due to precision loss"
+  path: "count"
+  location: (inline):1:28
+=== number that an integer cannot give exactly
+input: "{\"ratio\": 9007199254740993}"
+value: map[string]interface {}{}
+warning: "cannot accurately represent \"9007199254740993\" as floating point number due to precision loss"
+  path: "ratio"
+  location: (inline):1:27
+=== number from strings
+input: "{\"ratio\": \"1e3\", \"count\": \"1e3\"}"
+value: map[string]interface {}{"ratio": float64(1000)}
+warning: "cannot parse \"1e3\" as an integer"
+  path: "count"
+  location: (inline):1:32
+=== number from a string that is not one
+input: "{\"ratio\": \"fast\"}"
+value: map[string]interface {}{}
+warning: "cannot parse \"fast\" as a floating point number"
+  path: "ratio"
+  location: (inline):1:17
+=== number from a reference, a bool, a null and containers
+input: "[{\"ratio\": \"${var.r}\"}, {\"ratio\": true}, {\"ratio\": null}, {\"ratio\": {}}, {\"ratio\": []}]"
+value: []interface {}{map[string]interface {}{"ratio": string("${var.r}")}, map[string]interface {}{}, map[string]interface {}{}, map[string]interface {}{}, map[string]interface {}{}}
+warning: "expected float, found bool"
+  path: "[1].ratio"
+  location: (inline):1:39
+warning: "expected a float value, found null"
+  path: "[2].ratio"
+  location: (inline):1:56
+warning: "expected float, found map"
+  path: "[3].ratio"
+  location: (inline):1:69
+warning: "expected float, found sequence"
+  path: "[4].ratio"
+  location: (inline):1:84
+=== boolean words
+input: "[{\"enabled\": \"true\"}, {\"enabled\": \"Y\"}, {\"enabled\": \"on\"}, {\"enabled\": \"FALSE\"}, {\"enabled\": \"n\"}, {\"enabled\": \"Off\"}, {\"enabled\": \"tRue\"}, {\"enabled\": \"1\"}, {\"enabled\": 1}, {\"enabled\": null}, {\"enabled\": \"${var.b}\"}, {\"enabled\": [true]}]"
+value: []interface {}{map[string]interface {}{"enabled": bool(true)}, map[string]interface {}{"enabled": bool(true)}, map[string]interface {}{"enabled": bool(true)}, map[string]interface {}{"enabled": bool(false)}, map[string]interface {}{"enabled": bool(false)}, map[string]interface {}{"enabled": bool(false)}, map[string]interface {}{}, map[string]interface {}{}, map[string]interface {}{}, map[string]interface {}{}, map[string]interface {}{"enabled": string("${var.b}")}, map[string]interface {}{}}
+warning: "expected bool, found string"
+  path: "[6].enabled"
+  location: (inline):1:138
+warning: "expected bool, found string"
+  path: "[7].enabled"
+  location: (inline):1:156
+warning: "expected bool, found int"
+  path: "[8].enabled"
+  location: (inline):1:172
+warning: "expected a bool value, found null"
+  path: "[9].enabled"
+  location: (inline):1:191
+warning: "expected bool, found sequence"
+  path: "[11].enabled"
+  location: (inline):1:231
+=== any value
+input: "{\"anything\": {\"a\": [1, 2.5, \"x\", null, true, 9007199254740993, {\"b\": {}}]}, \"params\": {\"null\": null, \"\": 1}}"
+value: map[string]interface {}{"anything": map[string]interface {}{"a": []interface {}{int64(1), float64(2.5), string("x"), nil, bool(true), int64(9007199254740993), map[string]interface {}{"b": map[string]interface {}{}}}}, "params": map[string]interface {}{"": int64(1), "null": nil}}
+=== any null
+input: "{\"anything\": null}"
+value: map[string]interface {}{"anything": nil}
+=== nulls for containers
+input: "{\"params\": null, \"rows\": null, \"labels\": null, \"counts\": null, \"child\": null, \"children\": [null, {\"name\": null}]}"
+value: map[string]interface {}{"child": nil, "children": []interface {}{nil, map[string]interface {}{}}, "counts": nil, "labels": nil, "params": nil, "rows": nil}
+warning: "expected a string value, found null"
+  path: "children[1].name"
+  location: (inline):1:111
+=== references for containers
+input: "{\"params\": \"${var.p}\", \"rows\": \"${var.r}\", \"labels\": \"${var.l}\", \"child\": \"${var.c}\", \"children\": [\"${var.c}\", \"$${var.c}\"]}"
+value: map[string]interface {}{"child": string("${var.c}"), "children": []interface {}{string("${var.c}")}, "labels": string("${var.l}"), "params": string("${var.p}"), "rows": string("${var.r}")}
+warning: "expected map, found string"
+  path: "children[1]"
+  location: (inline):1:123
+=== wrong shapes
+input: "{\"params\": [1], \"rows\": {\"a\": 1}, \"labels\": 1, \"counts\": \"x\", \"child\": [], \"children\": {\"name\": \"x\"}, \"value_from\": {\"a\": 1}}"
+value: map[string]interface {}{}
+warning: "expected map, found sequence"
+  path: "params"
+  location: (inline):1:12
+warning: "expected sequence, found map"
+  path: "rows"
+  location: (inline):1:25
+warning: "expected map, found int"
+  path: "labels"
+  location: (inline):1:46
+warning: "expected sequence, found string"
+  path: "counts"
+  location: (inline):1:61
+warning: "expected map, found sequence"
+  path: "child"
+  location: (inline):1:72
+warning: "expected sequence, found map"
+  path: "children"
+  location: (inline):1:88
+warning: "expected string, found map"
+  path: "value_from"
+  location: (inline):1:117
+=== dropped elements keep the index as written
+input: "{\"children\": [1, {\"nme\": \"a\"}, null, \"x\", {\"nme\": \"b\"}], \"counts\": [\"x\", \"y\", null]}"
+value: map[string]interface {}{"children": []interface {}{map[string]interface {}{}, nil, map[string]interface {}{}}, "counts": []interface {}{}}
+warning: "expected map, found int"
+  path: "children[0]"
+  location: (inline):1:16
+warning: "unknown field: nme"
+  path: "children[1]"
+  location: (inline):1:20
+warning: "expected map, found string"
+  path: "children[3]"
+  location: (inline):1:41
+warning: "unknown field: nme"
+  path: "children[4]"
+  location: (inline):1:45
+warning: "cannot parse \"x\" as an integer"
+  path: "counts[0]"
+  location: (inline):1:72
+warning: "cannot parse \"y\" as an integer"
+  path: "counts[1]"
+  location: (inline):1:77
+warning: "expected a int value, found null"
+  path: "counts[2]"
+  location: (inline):1:83
+=== repeated field takes the last value at the first position
+input: "{\"count\": \"x\", \"nme\": 1, \"count\": 2, \"nme\": [], \"child\": {\"name\": null, \"name\": \"n\"}, \"labels\": {\"a\": null, \"a\": \"b\"}}"
+value: map[string]interface {}{"child": map[string]interface {}{"name": string("n")}, "count": int64(2), "labels": map[string]interface {}{"a": string("b")}}
+warning: "unknown field: nme"
+  path: ""
+  location: (inline):1:17
+=== repeated field in a large object
+input: "{\"a\": 1, \"b\": 2, \"c\": 3, \"d\": 4, \"e\": 5, \"f\": 6, \"g\": 7, \"h\": 8, \"i\": 9, \"j\": 10, \"k\": 11, \"l\": 12, \"m\": 13, \"n\": 14, \"o\": 15, \"p\": 16, \"q\": 17, \"count\": null, \"r\": 18, \"b\": 19, \"count\": 20, \"s\": 21, \"a\": 22}"
+value: map[string]interface {}{"count": int64(20)}
+warning: "unknown field: a"
+  path: ""
+  location: (inline):1:3
+warning: "unknown field: b"
+  path: ""
+  location: (inline):1:11
+warning: "unknown field: c"
+  path: ""
+  location: (inline):1:19
+warning: "unknown field: d"
+  path: ""
+  location: (inline):1:27
+warning: "unknown field: e"
+  path: ""
+  location: (inline):1:35
+warning: "unknown field: f"
+  path: ""
+  location: (inline):1:43
+warning: "unknown field: g"
+  path: ""
+  location: (inline):1:51
+warning: "unknown field: h"
+  path: ""
+  location: (inline):1:59
+warning: "unknown field: i"
+  path: ""
+  location: (inline):1:67
+warning: "unknown field: j"
+  path: ""
+  location: (inline):1:75
+warning: "unknown field: k"
+  path: ""
+  location: (inline):1:84
+warning: "unknown field: l"
+  path: ""
+  location: (inline):1:93
+warning: "unknown field: m"
+  path: ""
+  location: (inline):1:102
+warning: "unknown field: n"
+  path: ""
+  location: (inline):1:111
+warning: "unknown field: o"
+  path: ""
+  location: (inline):1:120
+warning: "unknown field: p"
+  path: ""
+  location: (inline):1:129
+warning: "unknown field: q"
+  path: ""
+  location: (inline):1:138
+warning: "unknown field: r"
+  path: ""
+  location: (inline):1:162
+warning: "unknown field: s"
+  path: ""
+  location: (inline):1:193
+=== empty and escaped names
+input: "{\"\": 1, \"labels\": {\"\": \"x\", \"a.b\": null, \"c[0]\": null}, \"children\": [{\"\": 2}], \"value_from\": 1, \"n\\\"x\": 1, \"ключ\": 1}"
+value: map[string]interface {}{"children": []interface {}{map[string]interface {}{}}, "labels": map[string]interface {}{"": string("x")}, "value_from": string("1")}
+warning: "unknown field: "
+  path: ""
+  location: (inline):1:3
+warning: "expected a string value, found null"
+  path: "labels['a.b']"
+  location: (inline):1:40
+warning: "expected a string value, found null"
+  path: "labels['c[0]']"
+  location: (inline):1:54
+warning: "unknown field: "
+  path: "children[0]"
+  location: (inline):1:72
+warning: "unknown field: n\"x"
+  path: ""
+  location: (inline):1:99
+warning: "unknown field: ключ"
+  path: ""
+  location: (inline):1:109
+=== positions over several lines
+input: "{\r\n  \"nme\": 1,\r\n\t\"count\": null,\n\n  \"children\": [\n    {\"nme\": \"é\", \"name\": null}\n  ]\n}\n"
+value: map[string]interface {}{"children": []interface {}{map[string]interface {}{}}}
+warning: "unknown field: nme"
+  path: ""
+  location: (inline):2:4
+warning: "expected a int value, found null"
+  path: "count"
+  location: (inline):3:15
+warning: "unknown field: nme"
+  path: "children[0]"
+  location: (inline):6:7
+warning: "expected a string value, found null"
+  path: "children[0].name"
+  location: (inline):6:31
+=== references with an index that doesn't fit an int
+input: "{\"count\": \"${var.n[99999999999999999999]}\", \"enabled\": \"${var.b[9223372036854775808]}\", \"child\": \"${var.c[99999999999999999999].d}\"}"
+value: map[string]interface {}{"child": string("${var.c[99999999999999999999].d}"), "count": string("${var.n[99999999999999999999]}"), "enabled": string("${var.b[9223372036854775808]}")}
+=== top-level reference with an index that doesn't fit an int
+input: "\"${var.x[99999999999999999999]}\""
+value: string("${var.x[99999999999999999999]}")
+=== top-level null
+input: "null"
+value: nil
+=== top-level reference
+input: "\"${var.x}\""
+value: string("${var.x}")
+=== top-level string
+input: "\"x\""
+value: (none)
+warning: "expected map, found string"
+  path: ""
+  location: (inline):1:4
+=== top-level number
+input: "1.5"
+value: (none)
+warning: "expected map, found float"
+  path: ""
+  location: (inline):1:4
+=== top-level array
+input: "[]"
+value: (none)
+warning: "expected map, found sequence"
+  path: ""
+  location: (inline):1:1
+=== top-level bool
+input: "true"
+value: (none)
+warning: "expected map, found bool"
+  path: ""
+  location: (inline):1:5
+=== empty object
+input: "{}"
+value: map[string]interface {}{}

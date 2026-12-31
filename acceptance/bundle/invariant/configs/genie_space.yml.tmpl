@@ -5,8 +5,8 @@ resources:
   genie_spaces:
     foo:
       warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
-      title: test-genie-space-$UNIQUE_NAME
-      description: This is a test genie space # CAN_REMOVE
+      title: test-genie-space-$UNIQUE_NAME # CHANGE_TO: test-genie-space-renamed-$UNIQUE_NAME
+      description: This is a test genie space # CAN_REMOVE # CHANGE_TO: Changed genie description
       # Structured (inline) serialized_space is marshaled to a JSON string by
       # ConfigureGenieSpaceSerializedSpace; this config doubles as a regression
       # guard that the normalization produces a drift-free deploy. Kept minimal

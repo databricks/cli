@@ -25,6 +25,6 @@ UNKNOWN
 UNKNOWN
 UNKNOWN
 
-=== Jobs submitted by ssh connect
+=== Keys stored and jobs submitted by ssh connect
 
->>> print_requests.py //api/2.2/jobs/runs/submit
+>>> print_requests.py //api/2.0/secrets/put //api/2.2/jobs/runs/submit

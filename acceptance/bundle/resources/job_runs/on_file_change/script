@@ -61,7 +61,6 @@ update_file.py databricks.yml "      lifecycle:
         triggers:
           - on_file_change: seed.txt
 " ""
-trace $CLI bundle plan
 $CLI bundle plan -o json > tmp.plan4.json
 title "bundle deploy"
 $CLI bundle deploy $(readplanarg tmp.plan4.json)

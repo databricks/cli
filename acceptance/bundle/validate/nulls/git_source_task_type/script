@@ -1,0 +1,2 @@
+# An empty (null) task-type block in a job with git_source is skipped; source is set on the present one.
+trace $CLI bundle validate -o json | gron.py | grep -E '^json\.resources\.jobs\.foo\.tasks\[0\]\.(notebook_task|spark_python_task)'

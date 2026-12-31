@@ -2,4 +2,4 @@
 GOOS.windows = false
 
 # bundle init does not deploy.
-EnvMatrix.DMS = []
+EnvMatrix.DMS = [""]

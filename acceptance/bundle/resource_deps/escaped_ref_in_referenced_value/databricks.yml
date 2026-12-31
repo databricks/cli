@@ -1,0 +1,14 @@
+bundle:
+  name: escaped-ref-in-referenced-value
+
+resources:
+  jobs:
+    a:
+      name: a
+      # "$${resources.jobs.a.name}" is the escape for a literal "${resources.jobs.a.name}", which is what the job gets.
+      description: run with $${resources.jobs.a.name}
+
+    # A reference to that description inside a longer string.
+    b:
+      name: b
+      description: "like a: ${resources.jobs.a.description}"

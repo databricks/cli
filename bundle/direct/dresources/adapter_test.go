@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/calladapt"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -128,6 +129,52 @@ func TestWithResourceConfig(t *testing.T) {
 	_, err = jobs.WithResourceConfig(&cfg)
 	assert.EqualError(t, err, "import_on_plan requires IDFromState")
 
+	// Jobs have no Status, so there is nothing for a settle_timeout to bound.
+	cfg = *jobs.ResourceConfig()
+	cfg.SettleTimeout = time.Minute
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "settle_timeout requires Status")
+
+	// A name_field needs no Status: a create that fails is read by it, and with no Status the
+	// resource never counts as being deleted.
+	cfg = *jobs.ResourceConfig()
+	cfg.NameField = "name"
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "name_field name must be the one field in provided_id_fields or updatable_id_fields")
+	namePattern, err := structpath.ParsePattern("name")
+	require.NoError(t, err)
+	cfg.ProvidedIDFields = []FieldRule{{Field: namePattern, Reason: "id_field"}}
+	_, err = jobs.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	// With a parent, the name only composes the ID, and IDFromState composes it.
+	cfg.ParentIDFields = []FieldRule{{Field: namePattern, Reason: "parent"}}
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "parent_id_fields requires IDFromState")
+
+	catalogAdapter, err := NewAdapter(SupportedResources["catalogs"], "catalogs", nil)
+	require.NoError(t, err)
+	cfg = *catalogAdapter.ResourceConfig()
+	cfg.NameField, cfg.CreateTimeField, cfg.CreatorField = "", "", ""
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	cfg.CreateTimeField = "created_at"
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "create_time_field requires name_field")
+	cfg.NameField = "name"
+	cfg.CreateTimeField = "name"
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	require.NoError(t, err, "a string create time is accepted")
+	cfg.CreateTimeField = "created_at"
+	cfg.CreatorField = "created_at"
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	assert.ErrorContains(t, err, "creator_field must be a string")
+	cfg.CreatorField = "created_by"
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	cfg.CreateTimeField = ""
+	_, err = catalogAdapter.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "creator_field requires create_time_field")
+
 	volumes, err := NewAdapter(SupportedResources["volumes"], "volumes", nil)
 	require.NoError(t, err)
 	volumeID := structpath.MustParsePath("volume_id")
@@ -138,6 +185,16 @@ func TestWithResourceConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, changed.IsInternalIDField(volumeID))
 	assert.True(t, volumes.IsInternalIDField(volumeID))
+
+	// Clearing name_field turns off the framework's repeat of a create whose name is taken.
+	appsAdapter, err := NewAdapter(SupportedResources["apps"], "apps", nil)
+	require.NoError(t, err)
+	require.Equal(t, "my-app", appsAdapter.Name(&AppState{Name: "my-app"}))
+	cfg = *appsAdapter.ResourceConfig()
+	cfg.NameField = ""
+	changed, err = appsAdapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	assert.Empty(t, changed.Name(&AppState{Name: "my-app"}))
 
 	// Volumes have no DoReadEtag, which require_etag makes required.
 	cfg = *volumes.ResourceConfig()
