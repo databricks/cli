@@ -121,8 +121,8 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    inconsistently, loops and early returns, concurrency and shared state,
    resources that aren't closed, off-by-one and ordering assumptions, and
    behavior that differs between platforms. For a new goroutine fan-out,
-   write down what bounds the number live at once and what each allocates;
-   if the change ships a benchmark, run it with `-benchmem`. For bundle
+   write down what bounds the number live at once and what each allocates.
+   If the change ships any Go benchmark, run it with `-benchmem`. For bundle
    config changes, run the edge inputs through `bundle validate` in a
    scratch directory and quote the real output in the comment.
    For a race, write down its preconditions: which fault (a timeout, a
@@ -131,6 +131,24 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    the same way with a window at least as wide, and the change does not
    claim to close the race, the finding is a design question, not a bug.
    Table: `line | input or state | what happens | is that right?`
+   For a cache or memo, write down the key and every input
+   the cached result depends on. Check that the key covers each of them, so
+   two calls that differ only in an input the key leaves out cannot share a
+   result. Run such a pair through the change to see whether they share one.
+   Count hits and misses in the real caller at the default GOMAXPROCS, where
+   concurrent first calls can all miss, and how often one CLI process calls
+   the cached function, each at BASE and at TARGET; a new cache has no hits
+   or misses at BASE. A per-op benchmark drop can be a gain that no single
+   CLI run sees.
+   For any speed-up in code the CLI runs, cached or not, ask in the review
+   body, not as a nit, for a before and after on a realistic input, with the
+   cold first call timed apart from warm calls, instead of a claim. Also ask
+   for a benchmark case on an input that takes the expensive path, not only
+   the shipped input, which can hide an allocation cliff. A `sync.OnceValue`
+   that moves work out of `init()` or a package-level `var`, as
+   `.agents/rules/style-guide-go.md` requires, needs only the list of inputs.
+   Table: `cache (line) | key | inputs the result depends on | covered? |
+   hits and misses at BASE / TARGET | calls per CLI process at BASE / TARGET`
 2. **One mechanism per job.** Does the change add a second way to do
    something the codebase already does, or copy logic that now has to be kept
    in sync ("same logic as X")? Point at the existing one and ask how they
