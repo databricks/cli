@@ -58,7 +58,8 @@ type ConfigChangeDesc struct {
 	holdsRebuiltLibrary bool
 
 	// keptZero marks a removal keepRemoteZero turned into the remote's false or 0. ResolveChanges
-	// leaves it unapplied where a target preset would override the written zero on deploy.
+	// leaves it unapplied where a target preset would override the written zero on deploy, and
+	// in a mapping a YAML anchor shares, as it does the removal.
 	keptZero bool
 
 	// elements writes a list replace as changes to its elements, which ResolveChanges applies
