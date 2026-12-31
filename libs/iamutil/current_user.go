@@ -348,22 +348,15 @@ func meToUser(me *identityMe) (*iam.User, error) {
 	}
 }
 
-// parentGroup is one entry of ListMeTransitiveParentGroupsResponse. The keys follow the
-// IAM v2 proto, not the generic SDK response, which decodes a different key.
-type parentGroup struct {
-	GroupId   string `json:"group_id"`
-	GroupName string `json:"group_name"`
-}
-
 // listCurrentUserParentGroups returns the groups the current principal belongs to,
 // directly or through parent groups, following every page. The response also names
 // workspace-local groups such as admins and users, which the account group list lacks.
-func listCurrentUserParentGroups(ctx context.Context, w *databricks.WorkspaceClient) ([]parentGroup, error) {
+func listCurrentUserParentGroups(ctx context.Context, w *databricks.WorkspaceClient) ([]iamv2.MeTransitiveParentGroup, error) {
 	c, err := newIdentityClient(w, true)
 	if err != nil {
 		return nil, err
 	}
-	var groups []parentGroup
+	var groups []iamv2.MeTransitiveParentGroup
 	pageToken := ""
 	seenTokens := map[string]bool{}
 	for {
@@ -371,14 +364,11 @@ func listCurrentUserParentGroups(ctx context.Context, w *databricks.WorkspaceCli
 		if pageToken != "" {
 			query["page_token"] = pageToken
 		}
-		var page struct {
-			Groups        []parentGroup `json:"me_transitive_parent_groups"`
-			NextPageToken string        `json:"next_page_token,omitempty"`
-		}
+		var page iamv2.ListMeTransitiveParentGroupsResponse
 		if err := c.get(ctx, identityMeTransitiveParentGroupsPath, query, &page); err != nil {
 			return nil, err
 		}
-		groups = append(groups, page.Groups...)
+		groups = append(groups, page.MeTransitiveParentGroups...)
 		if page.NextPageToken == "" {
 			return groups, nil
 		}
@@ -392,7 +382,7 @@ func listCurrentUserParentGroups(ctx context.Context, w *databricks.WorkspaceCli
 }
 
 // groupValues converts parent groups to the CurrentUserGroups shape.
-func groupValues(parents []parentGroup) []iam.ComplexValue {
+func groupValues(parents []iamv2.MeTransitiveParentGroup) []iam.ComplexValue {
 	var groups []iam.ComplexValue
 	for _, g := range parents {
 		groups = append(groups, iam.ComplexValue{Value: g.GroupId, Display: g.GroupName})
@@ -443,7 +433,7 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		return nil
 	})
 
-	var parents []parentGroup
+	var parents []iamv2.MeTransitiveParentGroup
 	var groupsErr error
 	groupsRemembered := isSCIMFallbackRemembered(w, apiParentGroups)
 	if !groupsRemembered {

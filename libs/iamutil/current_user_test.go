@@ -674,11 +674,12 @@ func TestListCurrentUserParentGroupsFollowsPages(t *testing.T) {
 
 	groups, err := listCurrentUserParentGroups(t.Context(), w)
 	require.NoError(t, err)
-	assert.Equal(t, []parentGroup{
-		{GroupId: "11", GroupName: "eng"},
-		{GroupId: "12", GroupName: "ops"},
-		{GroupId: "13", GroupName: "users"},
-	}, groups)
+	// The SDK response fills ForceSendFields, so compare the fields the caller reads.
+	names := make([]string, 0, len(groups))
+	for _, g := range groups {
+		names = append(names, g.GroupId+" "+g.GroupName)
+	}
+	assert.Equal(t, []string{"11 eng", "12 ops", "13 users"}, names)
 	assert.Equal(t, []string{"", "page2"}, pages)
 }
 
