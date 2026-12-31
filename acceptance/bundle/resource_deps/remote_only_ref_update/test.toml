@@ -1,3 +1,4 @@
+Badness = "Updating jobs.managed, whose permissions the bundle sets, plans recreates of pipelines.recreate_to_update, job_runs.managed_ref and job_runs.chained and an update of jobs.run_id_ref, and prints the warning that the pipeline and its tables will be recreated, although its permissions do not change its owner: ${resources.jobs.managed.run_as_user_name} stays unknown at plan time whenever the bundle has a permissions node for the job. The deploy lowers all four. The plan should show only the update that recreate_to_update's name change needs, and no action for the others, when the permissions keep the owner (IS_OWNER) the job runs as."
 Cloud = false
 EnvMatrix.READPLAN = ["", "1"]
 
