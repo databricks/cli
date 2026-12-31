@@ -74,6 +74,7 @@ class TestPrAttribution(unittest.TestCase):
         self.commit("Move the entry")
         self.assertEqual(self.problems_on_pr(), [])
         self.assertEqual(self.problems_after_squash(), [])
+        self.assertEqual(v.infer_expected_pr(self.root / v.CHANGELOG_DIR / new, None, None, self.root), "5")
 
     def test_move_to_another_section(self):
         self.assert_move_keeps_the_pr_that_added_the_entry("bundles/entry.md")
@@ -83,6 +84,18 @@ class TestPrAttribution(unittest.TestCase):
 
     def test_rename_to_a_name_git_quotes(self):
         self.assert_move_keeps_the_pr_that_added_the_entry("cli/café.md")
+
+    def test_unstaged_move_keeps_the_pr_that_added_the_entry(self):
+        (self.root / v.CHANGELOG_DIR / "bundles").mkdir()
+        (self.root / v.CHANGELOG_DIR / "cli/entry.md").rename(self.root / v.CHANGELOG_DIR / "bundles/entry.md")
+        self.assertEqual(self.problems("9", "main"), [])
+
+    def test_copy_needs_the_copying_pr(self):
+        self.write("bundles/entry.md", entry("Add a thing", 5))
+        self.commit("Copy the entry")
+        self.assertEqual(
+            self.problems_on_pr(), ["trailing PR link #5 must include the PR that added this fragment (#9)"]
+        )
 
     def test_move_and_edit_needs_the_moving_pr(self):
         self.move("bundles/entry.md")
@@ -116,6 +129,9 @@ class TestPrAttribution(unittest.TestCase):
         self.write("cli/later.md", entry("Add a later thing", 6))
         self.commit("Add a later thing (#6)")
         self.git("checkout", "-q", "-B", "pr")
+        self.assertEqual(self.problems("9", "main"), [])
+        self.git("mv", f"{v.CHANGELOG_DIR}/cli/later.md", f"{v.CHANGELOG_DIR}/cli/renamed.md")
+        self.commit("Rename the later entry")
         self.assertEqual(self.problems("9", "main"), [])
 
 
