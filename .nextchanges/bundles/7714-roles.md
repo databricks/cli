@@ -1,0 +1,1 @@
+* When `identity/me` serves the user, `current_user.roles` and `current_user.entitlements` are no longer included in `bundle validate` and `bundle summary`. ([#7714](https://github.com/databricks/cli/pull/7714))

@@ -1,1 +1,1 @@
-* Bundle commands and `bundle init` templates that use the current user fail with an error asking to authenticate as a user or service principal when the caller is an assumed group. ([#7714](https://github.com/databricks/cli/pull/7714))
+* Report a clearer error for unsupported assumed-group credentials in bundle commands. `bundle init` reports the same error for templates that look up the current user. ([#7714](https://github.com/databricks/cli/pull/7714))
