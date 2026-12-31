@@ -8,7 +8,11 @@ print_state.py --no-dms | jq '.features += {"deployment_history": {}} | del(.fea
 trace MSYS_NO_PATHCONV=1 $CLI workspace import "${STATE_DIR}/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
 rm -rf .databricks
 
-title "Destroy deletes the state file with its marker"
+title "A failed delete of the state file stops destroy before the deployment record goes"
+trace fault.py --body-contains state/resources.json 'POST /api/2.0/workspace/delete' 400 0 1
+trace musterr $CLI bundle destroy --auto-approve 2>&1 | contains.py "Fault injected by test." > /dev/null
+
+title "Destroy again deletes the state file with its marker"
 trace $CLI bundle destroy --auto-approve
 trace musterr MSYS_NO_PATHCONV=1 $CLI workspace get-status "${STATE_DIR}/resources.json"
 

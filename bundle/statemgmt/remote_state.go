@@ -68,19 +68,23 @@ func CheckRemoteStateUnchanged(ctx context.Context, b *bundle.Bundle, pulled *St
 
 // DeleteRemoteState deletes the state files at state_path that the pull found, for a deployment
 // whose state_path is not removed along with its root_path. CheckRemoteStateUnchanged has
-// confirmed that set under the lock, and destroy writes no remote state after it.
+// confirmed that set under the lock, and destroy writes no remote state after it. The files go in
+// order of serial, the newest last: if a delete fails, the remote state left is the newest one
+// destroy acted on, never an older state (such as a terraform state a migration superseded) that a
+// later command would take for the deployment.
 func DeleteRemoteState(ctx context.Context, b *bundle.Bundle, pulled *StateDesc) error {
 	f, err := deploy.StateFiler(ctx, b)
 	if err != nil {
 		return err
 	}
-	for _, path := range remoteStatePaths(ctx, b) {
-		if pulled.remoteState(path) == nil {
+	// AllStates is sorted by serial, oldest first.
+	for _, state := range pulled.AllStates {
+		if state.IsLocal {
 			continue
 		}
-		err := f.Delete(ctx, path)
+		err := f.Delete(ctx, state.SourcePath)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("deleting %s: %w", path, err)
+			return fmt.Errorf("deleting %s: %w", state.SourcePath, err)
 		}
 	}
 	return nil

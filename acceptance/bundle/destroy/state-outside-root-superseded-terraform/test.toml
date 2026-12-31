@@ -1,0 +1,4 @@
+# Uses the request log of the local test server.
+Cloud = false
+RecordRequests = true
+EnvMatrix.DMS = [""]

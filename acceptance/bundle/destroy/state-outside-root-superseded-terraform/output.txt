@@ -1,0 +1,26 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A terraform state that a migration superseded is still at state_path
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace import "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/terraform.tfstate" --file "[TEST_TMP_DIR]/terraform.tfstate" --format AUTO
+
+=== Destroy deletes the superseded state first and the newest state last
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+Destroy: 1 deleted
+
+>>> print_requests.py //workspace/delete --del-field headers --oneline | jq -c '.body.path' | grep -E "resources.json|terraform.tfstate"
+"/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/terraform.tfstate"
+"/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json"
+
+>>> musterr [CLI] jobs get "[FOO_ID]"
+Error: Job [FOO_ID] does not exist.

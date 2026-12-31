@@ -10,13 +10,16 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace import "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
 
-=== Destroy deletes the state file with its marker
+=== A failed delete of the state file stops destroy before the deployment record goes
+
+>>> fault.py --body-contains state/resources.json 'POST /api/2.0/workspace/delete' 400 0 1
+
+>>> musterr [CLI] bundle destroy --auto-approve 2>&1 | contains.py "Fault injected by test." > /dev/null
+
+=== Destroy again deletes the state file with its marker
 
 >>> [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.jobs.foo
-
-Destroy: 1 deleted
+Destroy: 0 deleted
 
 >>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json"
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/custom-paths-[UNIQUE_NAME]/state/resources.json) doesn't exist.
