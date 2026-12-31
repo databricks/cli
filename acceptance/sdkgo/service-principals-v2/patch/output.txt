@@ -1,11 +1,11 @@
 
->>> [CLI] service-principals-v2 patch [SP_ID] --json {"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}, {"op": "add", "path": "entitlements", "value": [{"value": "workspace-access"}]}, {"op": "remove", "path": "entitlements[value eq \"allow-cluster-create\"]"}]}
+>>> [CLI] service-principals-v2 patch [SP_ID] --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}, {"op": "add", "path": "entitlements", "value": [{"value": "workspace-access"}]}, {"op": "remove", "path": "entitlements[value eq \"allow-cluster-create\"]"}]}'
 
 >>> [CLI] service-principals-v2 patch [SP_ID]
 
 === a service principal that doesn't exist
 
->>> musterr [CLI] service-principals-v2 patch 1234 --json {"Operations": []}
+>>> musterr [CLI] service-principals-v2 patch 1234 --json '{"Operations": []}'
 Error: ServicePrincipal with id 1234 not found.
 
 === the service principal after the patches

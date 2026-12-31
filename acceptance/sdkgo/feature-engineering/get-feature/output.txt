@@ -1,0 +1,33 @@
+
+>>> [CLI] feature-engineering get-feature main.sales.amount
+{
+  "catalog_name": "main",
+  "created_at": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "entities": [
+    {
+      "name": "customer_id"
+    }
+  ],
+  "full_name": "main.sales.amount",
+  "function": {
+    "column_selection": {
+      "column": "amount"
+    }
+  },
+  "name": "amount",
+  "schema_name": "sales",
+  "source": {
+    "delta_table_source": {
+      "full_name": "main.sales.orders"
+    }
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/features/main.sales.amount"
+}

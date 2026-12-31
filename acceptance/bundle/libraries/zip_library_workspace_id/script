@@ -1,0 +1,15 @@
+mkdir dist
+python3 -c "
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.writestr('mypkg-0.1.0/setup.py', '')
+" dist/mypkg-0.1.0.zip
+
+title "A numeric workspace ID is sent as the routing header of the .zip upload"
+DATABRICKS_WORKSPACE_ID=900800700600 $CLI bundle deploy > LOG.deploy 2>&1
+trace print_requests.py //workspace/import | jq '{path, headers}'
+
+# "none" is the CLI's sentinel for no workspace, which must not be sent.
+title "The \"none\" workspace ID is not sent"
+DATABRICKS_WORKSPACE_ID=none $CLI bundle deploy > LOG.deploy-none 2>&1
+trace print_requests.py //workspace/import | jq '{path, headers}'

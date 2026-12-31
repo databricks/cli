@@ -1,29 +1,20 @@
 package testserver
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
-
-// Generate 32 character hex string for dashboard ID
-func generateDashboardId() (string, error) {
-	randomBytes := make([]byte, 16)
-	_, err := rand.Read(randomBytes)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(randomBytes), nil
-}
 
 // Transform the serialized dashboard to mimic remote behavior.
 func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSchema string) string {
@@ -102,6 +93,28 @@ func (s *FakeWorkspace) DashboardGet(req Request) Response {
 	return Response{Body: *ptr}
 }
 
+// DashboardList lists the dashboards, trashed ones only with show_trashed.
+func (s *FakeWorkspace) DashboardList(req Request) Response {
+	defer s.LockUnlock()()
+
+	q := req.URL.Query()
+	showTrashed := q.Get("show_trashed") == "true"
+	var items []dashboards.Dashboard
+	for _, id := range slices.Sorted(maps.Keys(s.Dashboards.values)) {
+		d, _ := s.Dashboards.ReadStrong(id)
+		if d.LifecycleState == dashboards.LifecycleStateTrashed && !showTrashed {
+			continue
+		}
+		items = append(items, d.Dashboard)
+	}
+	size, _ := strconv.Atoi(q.Get("page_size"))
+	page, token, invalid := pageFromToken(items, cmp.Or(size, 100), q.Get("page_token"))
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: dashboards.ListDashboardsResponse{Dashboards: page, NextPageToken: token}}
+}
+
 func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 	defer s.LockUnlock()()
 
@@ -127,7 +140,7 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 	}
 
 	var err error
-	dashboard.DashboardId, err = generateDashboardId()
+	dashboard.DashboardId, err = s.randomHexID()
 	if err != nil {
 		return Response{
 			StatusCode: 500,
@@ -156,7 +169,7 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 			fmt.Sprintf("A node with name '%s' already exists under the specified parent", dashboard.DisplayName))
 	}
 
-	dashboard.CreateTime = nextTimestamp()
+	dashboard.CreateTime = s.nextTimestamp()
 	dashboard.UpdateTime = dashboard.CreateTime
 
 	inputSerializedDashboard := dashboard.SerializedDashboard
@@ -244,7 +257,7 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		updated.SerializedDashboard = transformSerializedDashboard(updateReq.SerializedDashboard, datasetCatalog, datasetSchema)
 	}
 	updated.WarehouseId = updateReq.WarehouseId
-	updated.UpdateTime = nextTimestamp()
+	updated.UpdateTime = s.nextTimestamp()
 
 	// Write stages a stale value: like a real backend, the first read after an update
 	// returns the pre-update value. Tests that read right after an update wait for the
@@ -278,7 +291,7 @@ func (s *FakeWorkspace) DashboardPublish(req Request) Response {
 		WarehouseId:        dashboard.WarehouseId,
 		DisplayName:        dashboard.DisplayName,
 		EmbedCredentials:   publishReq.EmbedCredentials,
-		RevisionCreateTime: nextTimestamp(),
+		RevisionCreateTime: s.nextTimestamp(),
 		ForceSendFields:    []string{"EmbedCredentials"},
 	}
 
@@ -318,13 +331,24 @@ func (s *FakeWorkspace) DashboardTrash(req Request) Response {
 			fmt.Sprintf("dashboard [dashboards/%s] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]", dashboardId))
 	}
 
-	// The dashboard is marked as trashed and moved to the trash, which frees its path.
-	s.moveDashboardFile(dashboard.Path, "", dashboardId)
+	// The dashboard is marked as trashed and its file moves to the user's Trash folder, which frees
+	// its path. It keeps its name, and a workspace delete of its file in the Trash removes it for
+	// good (AWS, 2026-12).
+	trash := path.Join("/Users", s.CurrentUser().UserName, "Trash")
+	trashPath := path.Join(trash, path.Base(dashboard.Path))
+	// Two trashed dashboards can have the same file name. How the cloud names the second is not
+	// known; the fake keeps both apart.
+	if _, taken := s.files[path.Join("/Workspace", trashPath)]; taken {
+		trashPath = strings.TrimSuffix(trashPath, ".lvdash.json") + " (" + dashboardId + ").lvdash.json"
+	}
+	s.moveDashboardFile(dashboard.Path, trashPath, dashboardId)
 	s.Dashboards.Put(dashboardId, &fakeDashboard{
 		Etag:           dashboard.Etag,
 		DashboardId:    dashboardId,
+		DisplayName:    dashboard.DisplayName,
 		LifecycleState: dashboards.LifecycleStateTrashed,
-		ParentPath:     path.Join("/Users", s.CurrentUser().UserName, "Trash"),
+		ParentPath:     trash,
+		Path:           trashPath,
 	})
 
 	// The published dashboard is deleted.
@@ -482,7 +506,7 @@ func (s *FakeWorkspace) WorkspaceImportOverDashboard(filePath string, body []byt
 	}
 	updated.InputSerializedDashboard = string(body)
 	updated.SerializedDashboard = transformSerializedDashboard(string(body), "", "")
-	updated.UpdateTime = nextTimestamp()
+	updated.UpdateTime = s.nextTimestamp()
 	s.Dashboards.Write(updated.DashboardId, &updated)
 
 	entry.Data = []byte(updated.SerializedDashboard)

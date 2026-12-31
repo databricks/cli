@@ -1,0 +1,16 @@
+
+=== KEY with --timeout: the wait ends after the timeout while the pipeline never reads as IDLE
+
+>>> musterr [CLI] pipelines stop my_pipeline --timeout 2s
+Stopping my_pipeline...
+Error: my_pipeline did not stop within 2s
+
+=== KEY with a non-positive --timeout is rejected
+
+>>> musterr [CLI] pipelines stop my_pipeline --timeout 0s
+Error: --timeout must be positive
+
+=== KEY with --timeout and --no-wait is rejected
+
+>>> musterr [CLI] pipelines stop my_pipeline --no-wait --timeout 5m
+Error: --timeout cannot be used with --no-wait

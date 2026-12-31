@@ -161,8 +161,10 @@ func TestDefaultScalaSparkVersionCombinesVersionMacros(t *testing.T) {
 }
 
 func TestDefaultScalaRenderedVersionsUseMacros(t *testing.T) {
-	// Define every macro referenced by the two template files parsed below.
-	tmpl := template.Must(template.New("root").Parse(`
+	// Define every macro and helper referenced by the two template files parsed below.
+	tmpl := template.Must(template.New("root").Funcs(template.FuncMap{
+		"smallest_node_type": func() string { return "node-type" },
+	}).Parse(`
 {{define "dbr_version"}}99.9{{end}}
 {{define "scala_version"}}9.9.9{{end}}
 {{define "spark_version"}}99.9.x-scala9.9{{end}}

@@ -1,0 +1,7 @@
+create_agent daily
+
+trace $CLI zero-ops delete-zero-ops-agent agents/daily
+trace musterr $CLI zero-ops delete-zero-ops-agent agents/daily
+
+title "Recorded requests"
+trace print_requests.py --get //zero-ops

@@ -1,0 +1,58 @@
+
+>>> [CLI] database create-synced-database-table --json "{
+  "name": "main.public.items",
+  "database_instance_name": "orders",
+  "logical_database_name": "sales",
+  "spec": {
+    "source_table_full_name": "main.raw.items",
+    "primary_key_columns": ["id"],
+    "scheduling_policy": "TRIGGERED"
+  }
+}"
+{
+  "database_instance_name": "orders",
+  "logical_database_name": "sales",
+  "name": "main.public.items",
+  "spec": {
+    "primary_key_columns": [
+      "id"
+    ],
+    "scheduling_policy": "TRIGGERED",
+    "source_table_full_name": "main.raw.items"
+  }
+}
+
+=== A missing database instance
+
+>>> musterr [CLI] database create-synced-database-table main.public.orders \
+    --database-instance-name missing --logical-database-name sales
+Error: database instance with name 'missing' not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "POST",
+  "path": "/api/2.0/database/synced_tables",
+  "body": {
+    "database_instance_name": "orders",
+    "logical_database_name": "sales",
+    "name": "main.public.items",
+    "spec": {
+      "primary_key_columns": [
+        "id"
+      ],
+      "scheduling_policy": "TRIGGERED",
+      "source_table_full_name": "main.raw.items"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/database/synced_tables",
+  "body": {
+    "database_instance_name": "missing",
+    "logical_database_name": "sales",
+    "name": "main.public.orders"
+  }
+}

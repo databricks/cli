@@ -4,7 +4,7 @@
   "access_control_list": [{"permission_level": "IS_OWNER", "service_principal_name": "[USERNAME]"}]
 }
 
->>> as-test-sp [CLI] current-user me
+>>> as-test-sp [CLI] current-user me | jq .userName
 "[TEST_SP_APPLICATION_ID]"
 
 >>> [CLI] bundle destroy --auto-approve
@@ -17,9 +17,11 @@ Created jobs.foo
 Files: 4 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] permissions set jobs [FOO_ID] --json @take_ownership.json
+>>> [CLI] permissions set jobs [FOO_ID] --json @take_ownership.json > /dev/null
 
 >>> [CLI] jobs delete [FOO_ID]
 
 >>> musterr [CLI] jobs get [FOO_ID]
 Error: Job [FOO_ID] does not exist.
+
+>>> as-test-sp [CLI] bundle destroy --auto-approve &> out.destroy.txt

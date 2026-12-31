@@ -69,6 +69,10 @@ type ProcessOptions struct {
 	// Implies ReadState
 	AlwaysPull bool
 
+	// If true, on_file_change triggers are not fingerprinted: for commands that only read the
+	// deployment, which would otherwise fail on a watched file they cannot read.
+	SkipFileTriggers bool
+
 	// If true, calls statemgmt.Load() to read the state and update resources with IDs; also resolves
 	// ${resources.*} references for display (ResolveResourceReferencesForDisplay).
 	// Implies ReadState
@@ -580,6 +584,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				}
 			}
 
+			// Also covers a plan saved with --select, deployed without it; older CLIs did not record
+			// NotSelected, and a full plan holds every resource in the state, so it always passes.
+			// With --select here, adding the resources to it is the fix; without, only a new plan.
+			if err := b.DeploymentBundle.CheckRenamesMoveOnlySelected(b.WorkspaceClient(ctx), plan, len(b.Select) == 0); err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
+
 			// A plan saved by an older CLI was not checked when it was made.
 			if err := plan.CheckReferencesToDeleted(); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
@@ -593,14 +605,23 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			if logdiag.HasError(ctx) {
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
+
+			// Check after --select narrows the plan: a value that can't be restored
+			// for a resource the selection drops must not block the deploy.
+			if errs := direct.CheckSensitivePlanValues(&b.Config, plan); len(errs) > 0 {
+				for _, err := range errs {
+					logdiag.LogError(ctx, err)
+				}
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
 		}
 
 		// Reject an unknown --select before PreDeployChecks and the predeploy script
 		// (and well before deploy uploads anything). Deletion targets live only in state,
 		// so this is the earliest point a selector can be checked. Note: for a valid
 		// deletion target whose live dependent makes it unsafe to delete, the predeploy
-		// script still runs before RunPlan (CheckReferencesToDeleted) catches the conflict;
-		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil),
+		// script still runs before validate.PlanReferencesAfterBuild (below) reports the
+		// conflict; that case requires the offline plan to detect it. Skipped for a saved plan (plan != nil),
 		// which FilterToSelected already filtered above; a fresh plan is filtered in RunPlan.
 		if (opts.Deploy || opts.PreDeployChecks) && plan == nil && len(b.Select) > 0 {
 			if err := validateSelectedResources(ctx, b); err != nil {
@@ -643,7 +664,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// phases.Initialize resolves, so it is skipped along with it; `bundle deploy
 	// --plan` recomputes fingerprints that the loaded plan then overrides with the
 	// ones it recorded.
-	if !opts.SkipInitialize {
+	if !opts.SkipInitialize && !opts.SkipFileTriggers {
 		bundle.ApplyContext(ctx, b, mutator.ResolveJobRunFileTriggers())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
@@ -661,8 +682,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
-	// Report a dependency cycle or a reference to a missing resource field, which the plan would
-	// reject, before deploy uploads anything. It runs
+	// Report a dependency cycle, a reference to a missing resource field, or a reference to a
+	// resource that is not in the config or is planned for deletion, which the plan would reject,
+	// before deploy uploads anything. It runs
 	// after every step above that changes the config, so it checks what the plan sees (for
 	// example, SecretScopeFixups adds a secret scope's ACL, which refers back to the scope); a
 	// saved plan (--plan) is not planned again, so PreDeployChecks is off for it.

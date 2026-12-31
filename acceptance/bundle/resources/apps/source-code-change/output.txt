@@ -38,15 +38,15 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === State records the digest of the source files
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.apps.myapp"].state.source_code_digest'
 "sha256:[HASH][0]"
 
 === Only deploy and plan compute the digest
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.resources.apps.myapp | has("source_code_digest")'
 false
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '.resources.apps.myapp | has("source_code_digest")'
 false
 
 === Nothing changed: no new app deployment
@@ -63,14 +63,14 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Only a source file changed: the app is planned as changed
 
->>> update_file.py app/app.py version one version two
+>>> update_file.py app/app.py "version one" "version two"
 
 >>> [CLI] bundle plan -q
 update apps.myapp
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.apps.myapp | jq '.changes | with_entries(select(.value.action != "skip"))'
 {
   "source_code_digest": {
     "action": "update",
@@ -121,7 +121,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === A changed file outside source_code_path: no new app deployment
 
->>> update_file.py other/notes.txt one two
+>>> update_file.py other/notes.txt "one" "two"
 
 >>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

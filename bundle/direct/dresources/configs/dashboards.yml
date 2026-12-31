@@ -17,3 +17,6 @@ ignore_remote_changes:
 # from state, so we persist only its content hash.
 hashed_fields:
   - serialized_dashboard
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: create_time

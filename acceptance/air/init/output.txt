@@ -1,7 +1,7 @@
 
 === arguments are rejected without writing files
 
->>> [CLI] air init air-basic --output-dir rejected-basic
+>>> musterr [CLI] air init air-basic --output-dir rejected-basic
 Error: unknown command "air-basic" for "databricks air init"
 
 Usage:
@@ -24,7 +24,7 @@ Global Flags:
 
 >>> ls -A .
 
->>> [CLI] air init https://github.com/databricks-solutions/ai-runtime-cookbook --output-dir rejected-url
+>>> musterr [CLI] air init https://github.com/databricks-solutions/ai-runtime-cookbook --output-dir rejected-url
 Error: unknown command "https://github.com/databricks-solutions/ai-runtime-cookbook" for "databricks air init"
 
 Usage:
@@ -47,7 +47,7 @@ Global Flags:
 
 >>> ls -A .
 
->>> [CLI] air init  --output-dir rejected-empty
+>>> musterr [CLI] air init "" --output-dir rejected-empty
 Error: unknown command "" for "databricks air init"
 
 Usage:
@@ -72,7 +72,7 @@ Global Flags:
 
 === quickstart without workspace credentials
 
->>> [CLI] air init --output-dir no-auth -o json
+>>> [CLI] air init --output-dir no-auth -o json > no-auth-json
 Welcome to the AI Runtime CLI quickstart!
 Created python-quickstart.
 
@@ -86,7 +86,7 @@ databricks skills read databricks-ai-runtime
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 
->>> jq -e .v == 1 and (.data.outputs | length == 3) no-auth-json
+>>> jq -e '.v == 1 and (.data.outputs | length == 3)' no-auth-json
 true
 
 >>> ls no-auth/python-quickstart
@@ -139,7 +139,7 @@ print(f"GPU: {torch.cuda.get_device_name(0)}")
 
 === no skills hint when agent features are disabled
 
->>> [CLI] air init --output-dir no-agent-features
+>>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 [CLI] air init --output-dir no-agent-features
 Welcome to the AI Runtime CLI quickstart!
 Created python-quickstart.
 
@@ -149,7 +149,7 @@ From the output directory, run:
 
 === no skills hint when DATABRICKS_NOT_AN_AGENT is set
 
->>> [CLI] air init --output-dir not-an-agent
+>>> DATABRICKS_NOT_AN_AGENT=1 [CLI] air init --output-dir not-an-agent
 Welcome to the AI Runtime CLI quickstart!
 Created python-quickstart.
 
@@ -159,7 +159,7 @@ From the output directory, run:
 
 === the quickstart passes AIR validation from its directory
 
->>> [CLI] air run --file workload.yaml --dry-run
+>>> withdir python-quickstart [CLI] air run --file workload.yaml --dry-run
 Dry run: code_source snapshot would include 3 file(s).
 Dry run: configuration for "python-quickstart" (workload.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
@@ -200,7 +200,7 @@ workload.yaml
 
 === an empty output directory keeps the quickstart in the current directory
 
->>> [CLI] air init --output-dir  -o json
+>>> withdir empty-output-quickstart [CLI] air init --output-dir "" -o json
 Welcome to the AI Runtime CLI quickstart!
 Created python-quickstart.
 
@@ -233,64 +233,64 @@ workload.yaml
 
 === existing README.md is not overwritten and no other files are written
 
->>> [CLI] air init --output-dir collision/README.md
+>>> musterr [CLI] air init --output-dir "collision/README.md"
 Welcome to the AI Runtime CLI quickstart!
 Error: failed to initialize template, one or more files already exist: python-quickstart/README.md
 
->>> ls collision/README.md/python-quickstart
+>>> ls "collision/README.md/python-quickstart"
 README.md
 
->>> cat collision/README.md/python-quickstart/README.md
+>>> cat "collision/README.md/python-quickstart/README.md"
 existing content
 
 === existing main.py is not overwritten and no other files are written
 
->>> [CLI] air init --output-dir collision/main.py
+>>> musterr [CLI] air init --output-dir "collision/main.py"
 Welcome to the AI Runtime CLI quickstart!
 Error: failed to initialize template, one or more files already exist: python-quickstart/main.py
 
->>> ls collision/main.py/python-quickstart
+>>> ls "collision/main.py/python-quickstart"
 main.py
 
->>> cat collision/main.py/python-quickstart/main.py
+>>> cat "collision/main.py/python-quickstart/main.py"
 existing content
 
 === existing workload.yaml is not overwritten and no other files are written
 
->>> [CLI] air init --output-dir collision/workload.yaml
+>>> musterr [CLI] air init --output-dir "collision/workload.yaml"
 Welcome to the AI Runtime CLI quickstart!
 Error: failed to initialize template, one or more files already exist: python-quickstart/workload.yaml
 
->>> ls collision/workload.yaml/python-quickstart
+>>> ls "collision/workload.yaml/python-quickstart"
 workload.yaml
 
->>> cat collision/workload.yaml/python-quickstart/workload.yaml
+>>> cat "collision/workload.yaml/python-quickstart/workload.yaml"
 existing content
 
 === JSON argument error
 
->>> [CLI] air init air-basic -o json
+>>> musterr [CLI] air init air-basic -o json > json-argument
 
->>> jq -e .v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-argument
+>>> jq -e '.v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-argument
 true
 
->>> jq -c {v, error} json-argument
+>>> jq -c '{v, error}' json-argument
 {"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"unknown command \"air-basic\" for \"databricks air init\"","retryable":false}}
 
 === JSON collision error
 
->>> [CLI] air init --output-dir collision/README.md -o json
+>>> musterr [CLI] air init --output-dir collision/README.md -o json > json-collision
 Welcome to the AI Runtime CLI quickstart!
 
->>> jq -e .v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-collision
+>>> jq -e '.v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-collision
 true
 
->>> jq -c {v, error} json-collision
+>>> jq -c '{v, error}' json-collision
 {"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"failed to initialize template, one or more files already exist: python-quickstart/README.md","retryable":false}}
 
 === JSON flag error
 
->>> [CLI] air init -o json --template-dir recipe
+>>> musterr [CLI] air init -o json --template-dir recipe > json-flag
 
->>> jq -c {v, error} json-flag
+>>> jq -c '{v, error}' json-flag
 {"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"unknown flag: --template-dir; run \"databricks air init -h\" for the list of flags","retryable":false}}

@@ -29,10 +29,10 @@ func (s *FakeWorkspace) FunctionsCreate(req Request) Response {
 	if s.routineOrModelExists(function.FullName) {
 		return registeredModelAlreadyExists(function.Name)
 	}
-	function.FunctionId = nextUUID()
+	function.FunctionId = s.nextUUID()
 	function.MetastoreId = TestMetastore.MetastoreId
 	function.Owner = s.CurrentUser().UserName
-	function.CreatedAt = nowMilli()
+	function.CreatedAt = s.nowMilli()
 	function.CreatedBy = s.CurrentUser().UserName
 	function.UpdatedAt = function.CreatedAt
 	function.UpdatedBy = s.CurrentUser().UserName
@@ -84,7 +84,7 @@ func (s *FakeWorkspace) FunctionsUpdate(req Request, name string) Response {
 	}
 
 	applyUpdatedFields(&function, updateRequest, fields)
-	function.UpdatedAt = nowMilli()
+	function.UpdatedAt = s.nowMilli()
 	function.UpdatedBy = s.CurrentUser().UserName
 
 	s.Functions[key] = function
@@ -102,6 +102,7 @@ func (s *FakeWorkspace) FunctionsDelete(name string) Response {
 	delete(s.Functions, key)
 	// UC drops a function's grants with it, so a recreated function starts with none.
 	delete(s.Grants, grantsKey("function", function.FullName))
+	s.changeMetadata("function", function.FullName, "", false)
 	return Response{}
 }
 

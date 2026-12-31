@@ -162,6 +162,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// After PythonMutator, mutators must not change bundle resources, or such changes are not
 		// going to be visible in Python code.
 
+		// Reads (typed): b.Config.Permissions, b.Config.Resources.SecretScopes
+		// Warns about top-level permissions that name no principal or several. Runs after
+		// PythonMutator so it also sees secret scopes defined in Python.
+		resourcemutator.WarnIgnoredBundlePermissions(),
+
 		// Reads (dynamic): resources.*.*
 		// Rejects resource keys containing "." or "[": the direct engine cannot resolve them.
 		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).

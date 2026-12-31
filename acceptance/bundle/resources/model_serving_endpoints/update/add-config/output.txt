@@ -1,0 +1,81 @@
+
+=== Deploy an endpoint without a config
+
+>>> [CLI] bundle deploy
+Bundle "test-mse-add-config-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-[UNIQUE_NAME]/default/files...
+Created model_serving_endpoints.my_endpoint
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a config without auto_capture_config, the only block in it with immutable fields
+
+>>> update_file.py databricks.yml "#ADD_CONFIG#" ""
+
+>>> [CLI] bundle plan
+update model_serving_endpoints.my_endpoint
+  + config:
+      + {served_entities: [{entity_name: "system.ai.llama_v3_2_1b_instruct", entity_version: "[VERSION]", name: "llama", scale_to_zero_enabled: true, workload_size: "Small"}]}
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -o json | plan_filter.py --no-skipped resources.model_serving_endpoints.my_endpoint
+{
+  "action": "update",
+  "new_state": {
+    "value": {
+      "config": {
+        "served_entities": [
+          {
+            "entity_name": "system.ai.llama_v3_2_1b_instruct",
+            "entity_version": "[VERSION]",
+            "name": "llama",
+            "scale_to_zero_enabled": true,
+            "workload_size": "Small"
+          }
+        ]
+      },
+      "name": "[MY_ENDPOINT_ID]",
+      "tags": [
+        {
+          "key": "team",
+          "value": "ml"
+        }
+      ]
+    }
+  },
+  "changes": {
+    "config": {
+      "action": "update",
+      "new": {
+        "served_entities": [
+          {
+            "entity_name": "system.ai.llama_v3_2_1b_instruct",
+            "entity_version": "[VERSION]",
+            "name": "llama",
+            "scale_to_zero_enabled": true,
+            "workload_size": "Small"
+          }
+        ]
+      }
+    }
+  }
+}
+
+=== Deploy updates the endpoint in place
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-[UNIQUE_NAME]/default/files...
+Updated model_serving_endpoints.my_endpoint
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+Same endpoint: true
+Served entities: ["llama"]
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.model_serving_endpoints.my_endpoint
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-mse-add-config-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

@@ -1,12 +1,12 @@
 
->>> [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
 json.variables.complex.value.key = "target_value";
 json.variables.full.value = "target_value";
 json.variables.short.value = "target_value";
 
 === full-form
 
->>> [CLI] bundle validate -o json -t dev
+>>> withdir full-form [CLI] bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
 json.variables.complex_metadata_only.value.workers = 1;
 json.variables.complex_value_key.value.workers = 1;
 json.variables.complex_with_sensitive.value.workers = 2;

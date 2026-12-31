@@ -1,0 +1,18 @@
+
+>>> [CLI] policies delete-policy CATALOG sales allow_read
+{}
+
+>>> musterr [CLI] policies delete-policy CATALOG sales allow_read
+Error: Policy not found: allow_read
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/policies
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/policies/CATALOG/sales/allow_read"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/policies/CATALOG/sales/allow_read"
+}

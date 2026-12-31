@@ -5,7 +5,11 @@
 # server rather than with MLflow.
 RecordRequests = true
 
-# READPLAN=1 feeds the serialized plan to `bundle deploy --plan`.
+# READPLAN=1 feeds the serialized plan to `bundle deploy --plan`. CI runs each DMS value in its own cell:
+# DMS= runs without a saved plan and DMS=true with one, which together reach every CLI block the four
+# combinations do.
 EnvMatrix.READPLAN = ["", "1"]
+EnvMatrixExclude.plain_with_plan = ["DMS=", "READPLAN=1"]
+EnvMatrixExclude.dms_without_plan = ["DMS=true", "READPLAN="]
 
 Ignore = ["tmp.plan.json"]

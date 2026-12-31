@@ -1,0 +1,9 @@
+SECRETS=('!escaped-')
+title "a reference to an input-only field of an unchanged app that holds a build output: refused before any upload or create"
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+update_file.py databricks.yml '#ADD_SECRET#' ''
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app.json
+trace jq '[.plan["resources.apps.env_app"].action, .plan["resources.secrets.sec_env"].action]' .databricks/plan-app.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-app.json | contains.py "${SECRETS[@]}"
+print_requests.py ^//telemetry-ext --dms --summary

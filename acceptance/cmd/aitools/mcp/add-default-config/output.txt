@@ -10,12 +10,12 @@ genie_one_mcp-logfood  system.ai.genie_one_mcp
 
 === Claude Code config has no pinned variables for the server
 
->>> gron.py home/.claude.json
+>>> gron.py home/.claude.json | grep -F 'mcpServers.genie_one_mcp-logfood.env'
 json.mcpServers.genie_one_mcp-logfood.env = {};
 
 === State holds the binding with no config file
 
->>> jq .mcp.servers[] | {name, profile, config_file} home/.databricks/aitools/skills/.state.json
+>>> jq '.mcp.servers[] | {name, profile, config_file}' home/.databricks/aitools/skills/.state.json
 {
   "name": "genie_one_mcp-logfood",
   "profile": "logfood",

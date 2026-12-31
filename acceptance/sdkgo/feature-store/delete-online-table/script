@@ -1,0 +1,9 @@
+$CLI feature-store create-online-store sales CU_2 --read-replica-count 1 > LOG.store
+$CLI feature-store publish-table main.sales.orders --json "$publish_request" > LOG.publish
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-store delete-online-table main.sales.online_orders
+trace musterr $CLI feature-store delete-online-table main.sales.online_orders
+
+title "Recorded requests"
+trace print_requests.py --get //feature-store

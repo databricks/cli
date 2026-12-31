@@ -227,6 +227,7 @@
         "created_at": [UNIX_TIME_MILLIS][2],
         "created_by": "[USERNAME]",
         "full_name": "mycat.myschema.myvol",
+        "metastore_id": "[UUID][1]",
         "name": "myvol",
         "owner": "[USERNAME]",
         "schema_name": "myschema",

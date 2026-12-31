@@ -2,6 +2,7 @@ package labs
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/databricks/cli/cmd/labs/project"
 	"github.com/databricks/cli/cmd/root"
@@ -52,7 +53,10 @@ func newShowCommand() *cobra.Command {
 					"is_python":   v.IsPythonProject(),
 				})
 			}
-			return nil
+			if name == "." {
+				return errors.New("not inside a labs project checkout")
+			}
+			return fmt.Errorf("not found: %s", name)
 		},
 	}
 }

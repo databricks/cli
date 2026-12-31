@@ -1,0 +1,57 @@
+
+>>> [CLI] lakewatch list-builtin-parsers --page-size 1 -o json
+[
+  {
+    "latest_version": 2,
+    "name": "builtin-parsers/[UUID][0]",
+    "parser_id": "[UUID][0]",
+    "parser_name": "audit",
+    "tags": [
+      {
+        "key": "log_source",
+        "value": "audit"
+      }
+    ]
+  },
+  {
+    "latest_version": 2,
+    "name": "builtin-parsers/[UUID][1]",
+    "parser_id": "[UUID][1]",
+    "parser_name": "access",
+    "tags": [
+      {
+        "key": "log_source",
+        "value": "access"
+      }
+    ]
+  }
+]
+
+>>> musterr [CLI] lakewatch list-builtin-parsers --page-token invalid
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers",
+  "q": {
+    "page_token": "invalid"
+  }
+}

@@ -1,0 +1,2 @@
+# Retrieving the activation token consumes it, so a retry after the backend answered finds it gone.
+FaultSkip = ["GET /api/2.1/unity-catalog/public/data_sharing_activation/** *-after"]

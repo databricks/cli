@@ -1,3 +1,6 @@
+# Fault mode: --debug dumps every attempt, so a retried fault adds an exchange to the output.
+FaultInjection = false
+
 # Only the request and response dump is about `databricks api`; the lines the
 # CLI root and the SDK log around it (start/completed, local cache, resolved
 # config, telemetry) are moved to the test log so an SDK bump that rewords them

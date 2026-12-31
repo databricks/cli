@@ -1,0 +1,50 @@
+
+>>> ziplist.py dist/mypkg-0.1.0.zip
+mypkg-0.1.0/
+mypkg-0.1.0/setup.py
+mypkg-0.1.0/mypkg/__init__.py
+
+>>> [CLI] bundle deploy
+Bundle "zip-library-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default
+Uploading dist/mypkg-0.1.0.zip...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/files...
+Created jobs.job
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The job depends on the archive's path in the upload directory
+
+>>> [CLI] jobs get "[JOB_ID]" | jq '.settings.environments[0].spec.dependencies'
+[
+  "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0.zip"
+]
+
+=== The archive is stored as a file at that path, not extracted
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal/mypkg-0.1.0.zip" | jq '{object_type}'
+{
+  "object_type": "FILE"
+}
+
+>>> list "/Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/artifacts/.internal"
+FILE mypkg-0.1.0.zip
+
+>>> cmp dist/mypkg-0.1.0.zip dist/exported.zip
+
+=== A redeploy that keeps the upload directory overwrites the stored archive
+
+>>> [CLI] bundle deploy
+Uploading dist/mypkg-0.1.0.zip...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> cmp dist/mypkg-0.1.0.zip dist/exported2.zip
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/zip-library-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

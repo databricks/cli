@@ -1,7 +1,7 @@
 
 === Test --var flag usage
 
->>> [CLI] pipelines deploy --var=catalog=custom_catalog --var=schema=custom_schema --auto-approve
+>>> [CLI] pipelines deploy --var="catalog=custom_catalog" --var="schema=custom_schema" --auto-approve
 Bundle "test-pipeline-var-flag" path: /Workspace/Users/[USERNAME]/.bundle/test-pipeline-var-flag/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-var-flag/default/files...
 Created pipelines.foo
@@ -11,7 +11,7 @@ View your pipeline foo here: [DATABRICKS_URL]/pipelines/[UUID]?w=[WORKSPACE_ID]
 
 === Verify: Check that variables were substituted correctly
 
->>> [CLI] pipelines get [UUID]
+>>> [CLI] pipelines get "[UUID]" | jq '.spec | {catalog: .catalog, target: .target}'
 {
   "catalog": "custom_catalog",
   "target": "custom_schema"

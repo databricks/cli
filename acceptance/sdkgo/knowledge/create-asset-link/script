@@ -1,0 +1,20 @@
+setup_page
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge create-asset-link "$CATEGORY" ASSET_TYPE_UC_TABLE \
+    "$METASTORE" main.finance.sales
+
+title "The same target in the same category returns the original link"
+trace $CLI knowledge create-asset-link "$CATEGORY" ASSET_TYPE_UC_TABLE \
+    "$METASTORE" main.finance.sales
+
+title "The same target in a different category creates a new link"
+trace $CLI knowledge create-asset-link "$PAGE/asset-link-categories/RELATED_ASSETS" \
+    ASSET_TYPE_UC_TABLE "$METASTORE" main.finance.sales
+
+trace musterr $CLI knowledge create-asset-link \
+    "pages/$MISSING_ID/asset-link-categories/SOURCE" ASSET_TYPE_UC_TABLE \
+    "$METASTORE" main.finance.sales
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge

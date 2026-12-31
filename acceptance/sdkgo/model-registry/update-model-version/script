@@ -1,0 +1,8 @@
+create_version
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry update-model-version forecast 1 --description "New data"
+trace musterr $CLI model-registry update-model-version forecast 2 --description "New data"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

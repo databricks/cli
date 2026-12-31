@@ -12,8 +12,7 @@ import (
 func TestModelRegistryCreateModel_RejectsEmptyName(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 
-	response, ok := workspace.ModelRegistryCreateModel(Request{Body: []byte(`{"name": ""}`)}).(Response)
-	require.True(t, ok)
+	response := createRegistryModel(Request{Workspace: workspace}, ml.CreateModelRequest{})
 	assert.Equal(t, 400, response.StatusCode)
 
 	// A stored-but-unreadable model is the original bug. Asserted before the
@@ -29,16 +28,17 @@ func TestModelRegistryCreateModel_RejectsEmptyName(t *testing.T) {
 func TestModelRegistryCreateModel_AllowsNonEmptyName(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 
-	response, ok := workspace.ModelRegistryCreateModel(Request{Body: []byte(`{"name": "my_model"}`)}).(Response)
-	require.True(t, ok)
-	// StatusCode 0 gets converted to 200 by normalizeResponse in the server
+	response := createRegistryModel(Request{Workspace: workspace}, ml.CreateModelRequest{
+		Name: "my_model",
+	})
+	// StatusCode 0 gets converted to 200 by normalizeResponse in the server.
 	require.Equal(t, 0, response.StatusCode)
 
 	// Read back through the GET handler: a mis-keyed store must fail here.
-	getResponse, ok := workspace.ModelRegistryGetModel(Request{
-		URL: &url.URL{RawQuery: "name=my_model"},
-	}).(Response)
-	require.True(t, ok)
+	getResponse := getRegistryModel(Request{
+		Workspace: workspace,
+		URL:       &url.URL{RawQuery: "name=my_model"},
+	})
 	require.Equal(t, 0, getResponse.StatusCode)
 
 	body, ok := getResponse.Body.(ml.GetModelResponse)

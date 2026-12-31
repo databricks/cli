@@ -1,0 +1,17 @@
+
+>>> [CLI] supervisor-agents delete-tool "supervisor-agents/[UUID]/tools/orders"
+
+>>> musterr [CLI] supervisor-agents delete-tool "supervisor-agents/[UUID]/tools/orders"
+Error: supervisor-agents/[UUID]/tools/orders does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //supervisor-agents
+{
+  "method": "DELETE",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools/orders"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools/orders"
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
+	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -112,6 +113,12 @@ func TestInitializeURLs(t *testing.T) {
 						},
 					},
 				},
+				Apps: map[string]*resources.App{
+					"app1": {
+						ID:  "my-app",
+						App: apps.App{Name: "my-app"},
+					},
+				},
 				PostgresProjects: map[string]*resources.PostgresProject{
 					"postgresproject1": {
 						ID:  "projects/my-project",
@@ -137,6 +144,7 @@ func TestInitializeURLs(t *testing.T) {
 		"schema1":            "https://mycompany.databricks.com/explore/data/catalog/schema?w=123456",
 		"cluster1":           "https://mycompany.databricks.com/compute/clusters/1017-103929-vlr7jzcf?w=123456",
 		"dashboard1":         "https://mycompany.databricks.com/dashboardsv3/01ef8d56871e1d50ae30ce7375e42478/published?w=123456",
+		"app1":               "https://mycompany.databricks.com/apps/my-app?w=123456",
 		"postgresproject1":   "https://mycompany.databricks.com/lakebase/projects/4a0e7c2e-1b7d-4c55-9a51-2f0c7b8d9e10?w=123456",
 	}
 

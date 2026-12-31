@@ -50,7 +50,7 @@ new contents
 
 === A download that fails on every endpoint leaves no local file
 
->>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/failed.txt
+>>> musterr [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/failed.txt
 Error: Fault injected by test.
 
 Host:      [DATABRICKS_URL]
@@ -73,7 +73,7 @@ small.txt
 
 === A missing file fails before any download
 
->>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt local/missing.txt
+>>> musterr [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt local/missing.txt
 Error: file does not exist: /Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt
 
 >>> print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
@@ -81,7 +81,7 @@ Error: file does not exist: /Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/m
 
 === fs cat of a missing file is one GET too
 
->>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt
+>>> musterr [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt
 Error: file does not exist: /Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt
 
 >>> print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
@@ -93,19 +93,7 @@ small.txt
 
 === With DATABRICKS_FILES_DOWNLOAD_ENGINE=false, a download is one GET to the workspace
 
->>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/small.txt
-dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small.txt
-
->>> print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
-{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
-{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
-
->>> cat local/small.txt
-new contents
-
-=== Without DATABRICKS_FILES_DOWNLOAD_ENGINE, a download takes the default path
-
->>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/small.txt
+>>> DATABRICKS_FILES_DOWNLOAD_ENGINE=false [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/small.txt
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small.txt
 
 >>> print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
@@ -197,7 +185,7 @@ dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
 
 === A directory of large files is downloaded whole
 
->>> [CLI] fs cp -r dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree local/tree
+>>> [CLI] fs cp -r dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree local/tree | sort_lines.py
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin -> local/tree/big1.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin -> local/tree/big2.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin -> local/tree/big3.bin
@@ -230,7 +218,7 @@ dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin -> local/t
 
 === A file that changes during its download fails it, and leaves no local file
 
->>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/changed.bin
+>>> musterr [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/changed.bin
 Error: The request failed due to a precondition.
 
 >>> ls -A local

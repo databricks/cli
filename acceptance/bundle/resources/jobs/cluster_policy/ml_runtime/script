@@ -1,0 +1,35 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+# Masks the policy ID, which plan JSON prints in reason_details.
+read_id.py my_policy > LOG.policy_id
+
+title "use_ml_runtime that the backend sets for the policy's ML version is not drift"
+trace $CLI bundle plan
+
+# Only the fields under test are printed, without their remote values: the backend resolves
+# auto:latest-ml to a version that differs per workspace.
+title "It is set_by_policy, as is the version the policy resolves to"
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_version|use_ml_runtime"))) | map_values({action, reason, reason_details})'
+
+title "A second deploy does not update the job, and the plan stays clean"
+trace $CLI bundle deploy
+trace $CLI bundle plan
+
+title "config-remote-sync does not write use_ml_runtime into the config"
+job_id=$(read_id.py my_job)
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$job_id" | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "Drift once the policy no longer supplies an ML version"
+trace update_file.py databricks.yml auto:latest-ml auto:latest-lts
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("use_ml_runtime"))) | map_values({action, reason, reason_details})'

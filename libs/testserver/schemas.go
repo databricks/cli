@@ -3,10 +3,13 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 )
 
 const testMetastoreName = "deco-uc-prod-isolated-aws-us-east-1"
@@ -16,6 +19,14 @@ const testMetastoreName = "deco-uc-prod-isolated-aws-us-east-1"
 // keeps unrelated schema tests free of the property, which terraform would otherwise
 // report as drift on redeploy.
 const schemaNameManagedDefaults = "schema_managed_defaults"
+
+// schemaKey is the key a schema is stored under: the schema part of its full name lowercased, as
+// SchemasCreate stores it; the catalog part keeps its case, as the store does. UC resolves a name
+// case-insensitively (volumeKey was checked on AWS; this follows it, unchecked for schemas).
+func schemaKey(fullName string) string {
+	catalogName, name, _ := strings.Cut(fullName, ".")
+	return catalogName + "." + strings.ToLower(name)
+}
 
 func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	defer s.LockUnlock()()
@@ -45,7 +56,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	}
 	schema.ForceSendFields = []string{"BrowseOnly"}
 	schema.CatalogType = "MANAGED_CATALOG"
-	schema.CreatedAt = nowMilli()
+	schema.CreatedAt = s.nowMilli()
 	schema.UpdatedAt = schema.CreatedAt
 	schema.CreatedBy = s.CurrentUser().UserName
 	schema.UpdatedBy = s.CurrentUser().UserName
@@ -53,7 +64,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, s.Catalogs[schema.CatalogName])
 	schema.MetastoreId = TestMetastore.MetastoreId
 	schema.Owner = s.CurrentUser().UserName
-	schema.SchemaId = nextUUID()
+	schema.SchemaId = s.nextUUID()
 	if schema.Properties == nil && schema.Name == schemaNameManagedDefaults {
 		// Mirror UC behavior: managed system defaults are populated when the user
 		// doesn't specify any properties. Required to cover backend-default drift.
@@ -161,10 +172,11 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		existing.Name = strings.ToLower(schemaUpdate.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.Name
 		s.moveGrants("schema", existing.CatalogName+"."+oldName, existing.FullName)
+		s.changeMetadata("schema", name, existing.FullName, true)
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 	existing.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(existing, s.Catalogs[existing.CatalogName])
 
@@ -226,7 +238,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 	}
 }
 
-// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions, connections, registered models and secrets in it too.
+// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions (feature specs among them), connections, registered models, secrets, model, MCP and model provider services and vector search indexes in it too.
 func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	defer s.LockUnlock()()
 
@@ -236,7 +248,9 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	}
 	delete(s.Schemas, fullName)
 	delete(s.Grants, grantsKey("schema", fullName))
-	if req.URL.Query().Get("force") == "true" {
+	force := req.URL.Query().Get("force") == "true"
+	s.changeMetadata("schema", fullName, "", force)
+	if force {
 		for key, volume := range s.Volumes {
 			if inUCSchema(volume.CatalogName, volume.SchemaName, schema.CatalogName, schema.Name) {
 				s.removeVolume(key)
@@ -265,6 +279,27 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 				delete(s.UCSecrets, key)
 			}
 		}
+		s.deleteUCServicesUnder(fullName + ".")
 	}
 	return Response{}
+}
+
+// deleteUCServicesUnder deletes the feature specs, model, MCP and model provider services and
+// vector search indexes whose full name starts with prefix, for a force delete of their schema or
+// catalog, and the services' grants. deleteGrantsUnder drops the others' grants: a feature spec is
+// a function and an index a table. The services aren't in childSecurableTypes, because a rename
+// of their schema or catalog doesn't move them. The caller must hold the lock.
+func (s *FakeWorkspace) deleteUCServicesUnder(prefix string) {
+	under := func(name string) bool { return strings.HasPrefix(strings.ToLower(name), strings.ToLower(prefix)) }
+	for key := range s.Grants {
+		securableType, name, _ := strings.Cut(key, ":")
+		if slices.Contains([]string{"MODEL_SERVICE", "MCP_SERVICE", "MODEL_PROVIDER_SERVICE"}, securableType) && under(name) {
+			delete(s.Grants, key)
+		}
+	}
+	maps.DeleteFunc(s.FeatureSpecs, func(name string, _ ml.FeatureSpec) bool { return under(name) })
+	maps.DeleteFunc(s.ModelServices, func(name string, _ catalog.ModelService) bool { return under(name) })
+	maps.DeleteFunc(s.McpServices, func(name string, _ catalog.McpService) bool { return under(name) })
+	maps.DeleteFunc(s.ModelProviderServices, func(name string, _ catalog.ModelProviderService) bool { return under(name) })
+	maps.DeleteFunc(s.VectorSearchIndexes, func(name string, _ fakeVectorSearchIndex) bool { return under(name) })
 }

@@ -25,13 +25,13 @@ func (s *FakeWorkspace) CustomLlmCreate(req Request) Response {
 	defer s.LockUnlock()()
 
 	llm := agentbricks.CustomLlm{
-		Id:                nextUUID(),
+		Id:                s.nextUUID(),
 		Name:              request.Name,
 		Instructions:      request.Instructions,
 		AgentArtifactPath: request.AgentArtifactPath,
 		Datasets:          request.Datasets,
 		Guidelines:        request.Guidelines,
-		CreationTime:      nextTimestamp(),
+		CreationTime:      s.nextTimestamp(),
 		Creator:           s.CurrentUser().UserName,
 		OptimizationState: agentbricks.StateCreated,
 	}

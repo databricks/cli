@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -t invalid
+>>> musterr [CLI] bundle validate -t invalid
 Error: table_update.condition is required when table_names has more than one table
   at resources.jobs.triggers_two_tables.triggers[1].table_update
   in databricks.yml:107:17
@@ -35,7 +35,7 @@ Workspace:
 
 Found 3 errors
 
->>> [CLI] bundle plan -t invalid
+>>> musterr [CLI] bundle plan -t invalid
 Error: table_update.condition is required when table_names has more than one table
   at resources.jobs.triggers_two_tables.triggers[1].table_update
   in databricks.yml:107:17
@@ -55,7 +55,7 @@ Error: table_update.condition is required when table_names has more than one tab
 Set condition to ANY_UPDATED or ALL_UPDATED.
 
 
->>> [CLI] bundle deploy -t invalid
+>>> musterr [CLI] bundle deploy -t invalid
 Error: table_update.condition is required when table_names has more than one table
   at resources.jobs.triggers_two_tables.triggers[1].table_update
   in databricks.yml:107:17

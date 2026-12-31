@@ -1,0 +1,38 @@
+
+>>> musterr [CLI] bundle deploy
+Executing 'predeploy' script
+Bundle "same_name_after_predeploy" path: /Workspace/Users/[USERNAME]/.bundle/same_name_after_predeploy/default
+Error: Duplicate local library names: code.tgz
+  at resources.jobs.job.tasks[0].ai_runtime_task.code_source_path
+     resources.jobs.job.tasks[1].ai_runtime_task.code_source_path
+  in databricks.yml:30:31
+     databricks.yml:40:31
+
+Local library names must be unique but found libraries with the same name: a/code.tgz, link/code.tgz
+
+
+=== Nothing is uploaded and no job is created
+
+>>> print_requests.py --keep //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+
+=== The artifacts directory is not cleaned up
+
+>>> print_requests.py //api/2.0/workspace/delete | jq 'select(.body.path | contains("/foo/bar/artifacts"))'
+
+=== A saved plan is checked again too
+
+>>> musterr [CLI] bundle deploy --plan tmp.plan.json
+Executing 'predeploy' script
+Bundle "same_name_after_predeploy" path: /Workspace/Users/[USERNAME]/.bundle/same_name_after_predeploy/default
+Error: Duplicate local library names: code.tgz
+
+Local library names must be unique but found libraries with the same name: a/code.tgz, link/code.tgz
+
+
+=== Nothing is uploaded and no job is created
+
+>>> print_requests.py --keep //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+
+=== The artifacts directory is not cleaned up
+
+>>> print_requests.py //api/2.0/workspace/delete | jq 'select(.body.path | contains("/foo/bar/artifacts"))'

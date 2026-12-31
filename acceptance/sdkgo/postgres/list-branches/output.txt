@@ -1,0 +1,63 @@
+
+>>> [CLI] postgres list-branches projects/proj-1 --show-deleted --page-size 1
+[
+  {
+    "branch_id": "production",
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1/branches/production",
+    "parent": "projects/proj-1",
+    "status": {
+      "branch_id": "production",
+      "current_state": "READY",
+      "default": true,
+      "is_protected": false,
+      "logical_size_bytes": 0,
+      "state_change_time": "[TIMESTAMP]"
+    },
+    "uid": "[BRANCH_UID]",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "branch_id": "staging",
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1/branches/staging",
+    "parent": "projects/proj-1",
+    "spec": {
+      "no_expiry": true
+    },
+    "status": {
+      "branch_id": "staging",
+      "current_state": "READY",
+      "default": false,
+      "is_protected": false,
+      "logical_size_bytes": 0,
+      "source_branch": "projects/proj-1/branches/production",
+      "source_branch_lsn": "0/0",
+      "source_branch_time": "[TIMESTAMP]",
+      "state_change_time": "[TIMESTAMP]"
+    },
+    "uid": "[BRANCH_UID]",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches",
+  "q": {
+    "page_size": "1",
+    "show_deleted": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "show_deleted": "true"
+  }
+}

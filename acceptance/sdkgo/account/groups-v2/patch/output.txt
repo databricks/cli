@@ -1,5 +1,5 @@
 
->>> [CLI] account groups-v2 patch 1234 --json {"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "displayName", "value": "renamed"}]}
+>>> [CLI] account groups-v2 patch 1234 --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "displayName", "value": "renamed"}]}'
 
 === Recorded requests
 

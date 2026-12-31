@@ -1,0 +1,11 @@
+# ptytest has no Windows ConPTY session yet.
+GOOS.windows = false
+Fixtures.ptytest = true
+
+[[Repls]]
+Old = '[⣾⣽⣻⢿⡿⣟⣯⣷]'
+New = '[SPINNER]'
+
+[[Repls]]
+Old = '\b\d{2,}:\d\d\b'
+New = '[ELAPSED]'

@@ -9,9 +9,9 @@ Created vector_search_endpoints.my_endpoint.permissions
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //vector-search/endpoints //permissions
+>>> print_requests.py '//vector-search/endpoints' '//permissions' > out.requests.create.json
 
->>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]" | jq '{name, endpoint_type}'
 {
   "name": "vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STANDARD"
@@ -19,7 +19,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Update target_qps
 
->>> update_file.py databricks.yml target_qps: 1 target_qps: 2
+>>> update_file.py databricks.yml "target_qps: 1" "target_qps: 2"
 
 >>> [CLI] bundle plan
 update vector_search_endpoints.my_endpoint
@@ -33,9 +33,9 @@ Updated vector_search_endpoints.my_endpoint
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py //vector-search/endpoints //permissions
+>>> print_requests.py '//vector-search/endpoints' '//permissions' > out.requests.update.json
 
->>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]" | jq '{name, endpoint_type}'
 {
   "name": "vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STANDARD"

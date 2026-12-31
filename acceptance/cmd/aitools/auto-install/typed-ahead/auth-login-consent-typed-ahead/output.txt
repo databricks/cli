@@ -1,7 +1,7 @@
 
 === a y typed before the consent card is drawn does not answer it: the question is still asked, n declines it, nothing is installed
 
->>> ptytest --wait-timeout 20s -- [CLI] auth login --host [DATABRICKS_URL]
+>>> ptytest --wait-timeout 20s -- [CLI] auth login --host [DATABRICKS_URL] <<'TAPE'
 --- snapshot: card-still-asks (120x40) ---
 Databricks profile name [[LOOPBACK_PROFILE]]:
 y

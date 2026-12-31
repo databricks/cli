@@ -1,20 +1,20 @@
 
->>> [CLI] groups-v2 create --display-name scopes-permissions-group-[UNIQUE_NAME] --output json
+>>> [CLI] groups-v2 create --display-name scopes-permissions-group-[UNIQUE_NAME] --output json | tee LOG.group.json | jq '.displayName'
 "scopes-permissions-group-[UNIQUE_NAME]"
 
 === create secret scope with permissions
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan > out.plan.create.txt
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq ".[] | select(.name == \"test-scope-permissions-[UNIQUE_NAME]\")"
 {
   "backend_type": "DATABRICKS",
   "name": "test-scope-permissions-[UNIQUE_NAME]"
 }
 
->>> [CLI] secrets list-acls test-scope-permissions-[UNIQUE_NAME]
+>>> [CLI] secrets list-acls test-scope-permissions-[UNIQUE_NAME] | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"READ","principal":"deco-test-user@databricks.com"}
 {"permission":"WRITE","principal":"[TEST_SP_APPLICATION_ID]"}
@@ -22,28 +22,28 @@
 
 === update permissions (remove sp, change permission for user, add users and remove deco-test-group)
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan > out.plan.update.txt
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] secrets list-acls test-scope-permissions-[UNIQUE_NAME]
+>>> [CLI] secrets list-acls test-scope-permissions-[UNIQUE_NAME] | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"MANAGE","principal":"users"}
 {"permission":"WRITE","principal":"deco-test-user@databricks.com"}
 
 === change scope name (should recreate scope and update permissions)
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan > out.plan.recreate.txt
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq ".[] | select(.name == \"test-scope-permissions-[UNIQUE_NAME]-2\")"
 {
   "backend_type": "DATABRICKS",
   "name": "test-scope-permissions-[UNIQUE_NAME]-2"
 }
 
->>> [CLI] secrets list-acls test-scope-permissions-[UNIQUE_NAME]-2
+>>> [CLI] secrets list-acls test-scope-permissions-[UNIQUE_NAME]-2 | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"MANAGE","principal":"users"}
 {"permission":"WRITE","principal":"deco-test-user@databricks.com"}

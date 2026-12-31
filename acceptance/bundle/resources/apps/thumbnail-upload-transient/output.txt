@@ -9,7 +9,7 @@ Created apps.mykey
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --oneline //apps/myappname/thumbnail
+>>> print_requests.py --oneline //apps/myappname/thumbnail | cut -c1-80
 {"method": "PATCH", "path": "/api/2.0/apps/myappname/thumbnail", "body": {"app_t
 {"method": "PATCH", "path": "/api/2.0/apps/myappname/thumbnail", "body": {"app_t
 

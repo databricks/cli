@@ -48,7 +48,8 @@ func TestPageYieldsTheError(t *testing.T) {
 func TestPageStops(t *testing.T) {
 	resp := &listPolicies{Policies: []policy{{ID: new("1")}, {ID: new("2")}}}
 	n := 0
-	for range Page(resp, nil, policies) {
+	for _, err := range Page(resp, nil, policies) {
+		require.NoError(t, err)
 		n++
 		break
 	}

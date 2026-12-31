@@ -1,0 +1,28 @@
+
+=== Outside the bundle, another identity creates an endpoint with the name the bundle uses
+
+>>> as-test-sp [CLI] serving-endpoints create test-endpoint --no-wait | jq '{name, creator}'
+{
+  "name": "test-endpoint",
+  "creator": "[TEST_SP_APPLICATION_ID]"
+}
+
+=== The bundle's create request fails with a 504 that the backend did not apply: deploy fails, as the endpoint is not the deploying identity's
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot create resources.model_serving_endpoints.my_endpoint: test-endpoint exists but was created by [TEST_SP_APPLICATION_ID], not by the deploying identity [USERNAME]: Fault injected by test. (504 DEADLINE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/serving-endpoints
+HTTP Status: 504 Gateway Timeout
+API error_code: DEADLINE_EXCEEDED
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py --get --summary //serving-endpoints
+POST /api/2.0/serving-endpoints
+POST /api/2.0/serving-endpoints
+GET /api/2.0/serving-endpoints/test-endpoint

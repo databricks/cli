@@ -1,0 +1,12 @@
+trace $CLI external-metadata create-external-metadata orders POSTGRESQL TABLE \
+  --description "Sales orders" --url https://source.test/orders
+
+trace $CLI external-metadata create-external-metadata --json '{
+  "name": "dashboard", "system_type": "TABLEAU", "entity_type": "DASHBOARD",
+  "columns": ["total", "country"], "properties": {"team": "sales"}
+}'
+
+trace musterr $CLI external-metadata create-external-metadata orders POSTGRESQL TABLE
+
+title "Recorded requests"
+trace print_requests.py --get //external-metadata

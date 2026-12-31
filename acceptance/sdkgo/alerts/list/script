@@ -1,0 +1,14 @@
+setup_alert
+OTHER=$(jq -c '.alert.display_name = "Other" | del(.alert.notify_on_ok)' <<< "$ALERT")
+$CLI alerts create --json "$OTHER" > LOG.other
+rm -f "$OUT_REQUESTS"
+
+trace $CLI alerts list
+trace $CLI alerts list --page-size 1 -o json
+
+title "the list omits trashed alerts"
+$CLI alerts delete "$ID"
+trace $CLI alerts list -o json
+
+title "Recorded requests"
+trace print_requests.py --get //sql/alerts

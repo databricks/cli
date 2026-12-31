@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
@@ -26,14 +27,18 @@ import (
 // request, with the reason. TestCreateRecoveryCoverage fails for a resource that neither recovers
 // nor is listed here, and for a listed resource that recovers.
 //
-// A resource recovers in one of three ways:
+// A resource recovers in one of five ways:
 //   - its create is idempotent (a PUT, or a set of the desired value), so DoCreate wraps the error
 //     with retrySafe and DeploymentUnit.Create repeats the request;
+//   - its create request carries an idempotency token, so DoCreate repeats it with the same token
+//     (repeatTokenCreate, createRepeatsWithToken);
 //   - the bundle chooses its name and the API keeps it unique, so DoCreate calls recoverCreate,
 //     which looks the resource up by name and uses it if it was created after the first request;
 //   - the create request marks the resource as this deploy's (jobs and pipelines carry the
 //     deployment history version), so DoCreate calls recoverStampedCreate, which looks it up by name
-//     and that mark.
+//     and that mark;
+//   - its config has a create_time_field, so DoCreate returns the error and the framework looks it
+//     up by name and binds it (see DeploymentUnit.Create in bundle/direct/apply.go).
 //
 // None works for an unstamped resource whose id the backend assigns, unless the create request
 // takes an idempotency token, or for one whose read response has no create time: a resource found
@@ -55,13 +60,19 @@ var createRecoveryOptOut = map[string]string{
 	"internal_immutable_snapshots": "the snapshot is an immutable upload, and it is not known whether a second upload to the same path is accepted",
 
 	// Candidates: these could recover, each with a change of its own.
-	"job_runs":             "candidate: DoCreate mints the run-now idempotency token per request; repeating the request with the same token would return the run it started",
-	"genie_agents":         "candidate: the backend assigns the agent id when omitted; recovery with an explicitly supplied id is not implemented",
-	"materialization_sets": "candidate: DoCreate mints the request_id per request; repeating the request with the same request_id would return the set it created",
-	"apps":                 "candidate: app names are unique and the read response has create_time, but DoCreate already handles an app that is being deleted, and recovery has to fit with that",
-	"experiments":          "candidate: experiment names are unique and the read response has creation_time, but libs/testserver has neither get-by-name nor creation_time",
-	"models":               "candidate: model names are unique and the read response has creation_timestamp, but libs/testserver does not set it",
-	"postgres_data_apis":   "candidate: a database has one Data API, but the read response takes its spec from the status, which can be empty while it is being enabled, so a recovered Data API needs a wait the create operation would otherwise do",
+	"genie_agents":       "candidate: the backend assigns the agent id when omitted; recovery with an explicitly supplied id is not implemented",
+	"experiments":        "candidate: experiment names are unique and the read response has creation_time, but libs/testserver has neither get-by-name nor creation_time",
+	"models":             "candidate: model names are unique and the read response has creation_timestamp, but libs/testserver does not set it",
+	"postgres_data_apis": "candidate: a database has one Data API, but the read response takes its spec from the status, which can be empty while it is being enabled, so a recovered Data API needs a wait the create operation would otherwise do",
+}
+
+// createRepeatsWithToken lists the resources whose create request carries an idempotency token
+// minted once per DoCreate (repeatTokenCreate). They recover by sending the request again with the
+// same token, which the backend answers with what the first request created, so a resend is not a
+// second resource. Their own tests check that one run or set results.
+var createRepeatsWithToken = map[string]bool{
+	"job_runs":             true,
+	"materialization_sets": true,
 }
 
 // mutatingRequest is the method and path of a request that is not a read.
@@ -88,6 +99,8 @@ type faultTransport struct {
 	failAt   int
 	applied  bool
 	injected *mutatingRequest
+	// lost is the response body the server sent to the injected request when it was applied.
+	lost     []byte
 	requests []mutatingRequest
 }
 
@@ -113,8 +126,14 @@ func (f *faultTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		_, _ = io.Copy(io.Discard, resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		f.mu.Lock()
+		f.lost = body
+		f.mu.Unlock()
 	}
 	return &http.Response{
 		StatusCode: http.StatusGatewayTimeout,
@@ -225,10 +244,26 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 					require.NoError(t, err)
 					state := prepareTestState(t, resourceType, adapter, client)
 					transport.arm(failAt, applied)
+					start := time.Now()
 					id, repeated, err := doCreateLikeApply(ctx, adapter, state)
 					require.NotNil(t, transport.injected, "DoCreate sent fewer mutating requests than on success")
 					require.Equal(t, createReq.withoutIDs(), transport.injected.withoutIDs(), "DoCreate sent other requests than on success")
 
+					if adapter.ResourceConfig().CreateTimeField != "" {
+						apiErr, isAPIErr := errors.AsType[*apierr.APIError](err)
+						require.True(t, isAPIErr && apiErr.StatusCode == http.StatusGatewayTimeout,
+							"%s is recovered by the framework, which needs DoCreate to return the failed %s %s (got %v)", resourceType, createReq.method, createReq.path, err)
+						// The framework's lookup (DeploymentUnit.Create): the resource is read at its
+						// name, and one the request created is taken as this deployment's.
+						remote, readErr := adapter.DoRead(ctx, adapter.Name(state))
+						if !applied {
+							require.True(t, apierr.IsMissing(readErr), "%s: reading a resource the request did not create: %v", resourceType, readErr)
+							return
+						}
+						require.NoError(t, readErr)
+						require.NoError(t, adapter.CheckCreated(ctx, adapter.Name(state), remote, start, err), "%s: the create_time_field or creator_field of the created resource", resourceType)
+						return
+					}
 					if reason, ok := createRecoveryOptOut[resourceType]; ok {
 						apiErr, isAPIErr := errors.AsType[*apierr.APIError](err)
 						require.True(t, isAPIErr && apiErr.StatusCode == http.StatusGatewayTimeout,
@@ -240,7 +275,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 					require.NoError(t, err)
 					require.NotNil(t, remote)
 
-					if applied && !repeated {
+					if applied && !repeated && !createRepeatsWithToken[resourceType] {
 						// The resource exists, so the recovery must find it rather than send the request
 						// again, which for a backend-assigned id would create a second one.
 						sent := 0

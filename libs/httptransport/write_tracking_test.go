@@ -3,7 +3,11 @@ package httptransport
 import (
 	"cmp"
 	"net/http"
+	"strings"
 	"testing"
+
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
@@ -136,4 +140,20 @@ func TestWriteMayHaveAppliedWithoutTracking(t *testing.T) {
 	}
 	require.Error(t, err)
 	assert.False(t, WriteMayHaveApplied(req.Context()))
+}
+
+func TestWriteMayHaveAppliedCountsTheAttemptsRetryReadsRepeats(t *testing.T) {
+	// A mkdirs is a write RetryReads repeats itself: its 500 may have been applied, so the write
+	// stays uncertain even though the repeat succeeds.
+	ctx := WithWriteTracking(env.Set(t.Context(), retry.IntervalMsVariable, "1"))
+	base := &scriptedDeleteTransport{statuses: []int{http.StatusInternalServerError, http.StatusOK}}
+	rt := withReadRetries(base)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://example.test/api/2.0/workspace/mkdirs", strings.NewReader("{}"))
+	require.NoError(t, err)
+	resp, err := rt.RoundTrip(req)
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Empty(t, base.statuses, "the write is repeated")
+	assert.True(t, WriteMayHaveApplied(ctx))
 }

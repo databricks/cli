@@ -1,7 +1,7 @@
 
 === get the pool without access (json): an error
 
->>> [CLI] air pools get pool-1xh100-beta -o json
+>>> musterr [CLI] air pools get pool-1xh100-beta -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
@@ -143,7 +144,7 @@ type warnIgnoredBundlePermissions struct{}
 // WarnIgnoredBundlePermissions warns about top-level permissions that name no principal or
 // more than one. ApplyBundlePermissions copies them to the resources, where FixPermissions
 // drops them or keeps one principal; it doesn't warn about the copies, which have no location.
-// This is a separate mutator because ApplyBundlePermissions runs again for Python resources.
+// It runs once, after PythonMutator; ApplyBundlePermissions runs again for Python resources.
 func WarnIgnoredBundlePermissions() bundle.Mutator {
 	return &warnIgnoredBundlePermissions{}
 }
@@ -170,8 +171,9 @@ func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle
 		var summary, detail string
 		switch {
 		case field == "":
-			// Its copy in a secret scope fails validation with a principal error already.
-			if _, copied := levelsMap["secret_scopes"][string(p.Level)]; copied && len(b.Config.Resources.SecretScopes) > 0 {
+			// Its copy in a secret scope fails validation with a principal error already, unless
+			// a Python mutator removed the copy.
+			if level, copied := levelsMap["secret_scopes"][string(p.Level)]; copied && secretScopeHasEntryWithoutPrincipal(b, level) {
 				continue
 			}
 			summary, detail = noPrincipalSummary+" for resources", noPrincipalDetail
@@ -189,6 +191,24 @@ func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle
 		diags = diags.Extend(d)
 	}
 	return diags
+}
+
+// secretScopeHasEntryWithoutPrincipal reports whether a secret scope's final permissions
+// hold an entry with the given level and no principal.
+func secretScopeHasEntryWithoutPrincipal(b *bundle.Bundle, level string) bool {
+	for _, scope := range b.Config.Resources.SecretScopes {
+		for _, perm := range scope.Permissions {
+			values := map[string]string{
+				"user_name":              perm.UserName,
+				"service_principal_name": perm.ServicePrincipalName,
+				"group_name":             perm.GroupName,
+			}
+			if field, _ := choosePrincipal(func(f string) string { return values[f] }); string(perm.Level) == level && field == "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // readPermissions converts the permissions field of a resource to []resources.Permission.
@@ -273,7 +293,9 @@ func isPermissionOverlap(
 	permission resources.Permission,
 	resourcePermissions []resources.Permission,
 ) bool {
+	permission.UserName, permission.ServicePrincipalName = iamutil.NormalizePrincipal(permission.UserName, permission.ServicePrincipalName)
 	for _, rp := range resourcePermissions {
+		rp.UserName, rp.ServicePrincipalName = iamutil.NormalizePrincipal(rp.UserName, rp.ServicePrincipalName)
 		if rp.GroupName != "" && rp.GroupName == permission.GroupName {
 			return true
 		}

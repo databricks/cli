@@ -1,9 +1,9 @@
 
 === The workspace lists IO_OFFLOAD only
 
->>> [CLI] api post /__testserver/files/endpoints --json {"endpoints": ["IO_OFFLOAD"]}
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /__testserver/files/endpoints --json '{"endpoints": ["IO_OFFLOAD"]}' > /dev/null
 
->>> [CLI] api get /api/2.0/fs/endpoints
+>>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/fs/endpoints
 {
   "endpoints": [
     {
@@ -66,7 +66,7 @@ dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin -> local/big.bi
 
 === A presigned URL names the storage host
 
->>> [CLI] api post /api/2.0/fs/create-download-url?path=/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
+>>> MSYS_NO_PATHCONV=1 [CLI] api post "/api/2.0/fs/create-download-url?path=/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"
 {
   "url": "[STORAGE_URL]/testserver/presigned-download/w1/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"
 }

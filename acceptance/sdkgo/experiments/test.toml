@@ -1,0 +1,15 @@
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
+
+# Experiment and detection run IDs come from the same numeric sequence.
+[[Repls]]
+Old = '\b[0-9]{19}\b'
+New = '[ID]'
+Distinct = true
+
+# Runs, logged models and issues use random hex IDs.
+[[Repls]]
+Old = '\b[0-9a-f]{32}\b'
+New = '[HEX_ID]'
+Distinct = true

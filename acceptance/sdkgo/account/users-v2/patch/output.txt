@@ -1,5 +1,5 @@
 
->>> [CLI] account users-v2 patch 1234 --json {"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}]}
+>>> [CLI] account users-v2 patch 1234 --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}]}'
 
 === Recorded requests
 

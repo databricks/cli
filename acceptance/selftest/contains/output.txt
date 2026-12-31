@@ -1,33 +1,33 @@
 
 === This should complain about not_found not found
 
->>> python3 ./success.py
+>>> python3 ./success.py | musterr contains.py not_found
 Hello world
 contains error: 'not_found' not found in the output.
 
 === This should complain about not_found not found
 
->>> musterr python3 ./failure.py
+>>> musterr python3 ./failure.py | musterr contains.py not_found
 Failed script
 contains error: 'not_found' not found in the output.
 
 === This should not complain
 
->>> python3 ./success.py
+>>> python3 ./success.py | contains.py world Hello
 Hello world
 
 === This should not complain
 
->>> musterr python3 ./failure.py
+>>> musterr python3 ./failure.py | contains.py Failed
 Failed script
 
 === This should complain about Hello present in output
 
->>> python3 ./success.py
+>>> python3 ./success.py | musterr contains.py !Hello
 Hello world
 contains error: 'Hello' was not expected: 'Hello world'
 
 === This should not complain
 
->>> python3 ./success.py
+>>> python3 ./success.py | contains.py !not_found
 Hello world

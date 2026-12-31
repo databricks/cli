@@ -1,0 +1,10 @@
+$CLI apps create dashboard > LOG.create
+$CLI apps create-update dashboard --no-wait \
+    --json '{"update_mask":"description","app":{"description":"Updated"}}' > LOG.update
+rm -f "$OUT_REQUESTS"
+
+trace $CLI apps get-update dashboard
+trace musterr $CLI apps get-update missing
+
+title "Recorded requests"
+trace print_requests.py --get //apps

@@ -1,0 +1,74 @@
+
+>>> [CLI] policies get-policy CATALOG sales allow_read
+{
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "for_securable_type": "TABLE",
+  "grant": {
+    "privileges": [
+      "SELECT"
+    ]
+  },
+  "id": "[UUID]",
+  "name": "allow_read",
+  "on_securable_fullname": "sales",
+  "on_securable_type": "CATALOG",
+  "policy_type": "POLICY_TYPE_GRANT",
+  "to_principals": [
+    "analysts"
+  ],
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] policies get-policy SCHEMA sales.orders allow_read
+Error: Policy not found: allow_read
+
+=== policies follow a catalog rename
+
+>>> [CLI] policies get-policy CATALOG SalesData allow_read
+{
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "for_securable_type": "TABLE",
+  "grant": {
+    "privileges": [
+      "SELECT"
+    ]
+  },
+  "id": "[UUID]",
+  "name": "allow_read",
+  "on_securable_fullname": "SalesData",
+  "on_securable_type": "CATALOG",
+  "policy_type": "POLICY_TYPE_GRANT",
+  "to_principals": [
+    "analysts"
+  ],
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]"
+}
+
+=== a recreated catalog has no policies
+
+>>> musterr [CLI] policies get-policy CATALOG SalesData allow_read
+Error: Policy not found: allow_read
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/policies
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/policies/CATALOG/sales/allow_read"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/policies/SCHEMA/sales.orders/allow_read"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/policies/CATALOG/SalesData/allow_read"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/policies/CATALOG/SalesData/allow_read"
+}

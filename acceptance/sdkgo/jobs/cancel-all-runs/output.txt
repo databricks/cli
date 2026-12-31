@@ -5,7 +5,7 @@
 
 === the job's run is canceled
 
->>> [CLI] jobs get-run [RUN_ID]
+>>> [CLI] jobs get-run [RUN_ID] | run_fields
 {
   "life_cycle_state": "TERMINATED",
   "result_state": "CANCELED"
@@ -17,15 +17,15 @@
 
 === --json with a quoted integer
 
->>> [CLI] jobs cancel-all-runs --json {"job_id": "[JOB_ID]"}
+>>> [CLI] jobs cancel-all-runs --json '{"job_id": "'[JOB_ID]'"}'
 
 === --json sets its keys over the flags, a zero value included
 
->>> [CLI] jobs cancel-all-runs --job-id 1 --all-queued-runs --json {"job_id": [JOB_ID], "all_queued_runs": false}
+>>> [CLI] jobs cancel-all-runs --job-id 1 --all-queued-runs --json '{"job_id": '[JOB_ID]', "all_queued_runs": false}'
 
 === an unknown field in --json warns
 
->>> [CLI] jobs cancel-all-runs --json {"job_id": [JOB_ID], "not_a_field": true}
+>>> [CLI] jobs cancel-all-runs --json '{"job_id": '[JOB_ID]', "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:34
 

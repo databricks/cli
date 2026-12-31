@@ -3,6 +3,10 @@ Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 SuppressLines.warn_retry = ""
 RecordRequests = true
 
+# The upload fails before deployment history records anything, so a DMS=true run would only repeat
+# these 15 s; bundle/upload/internal_server_error covers a recorded deploy failing at upload.
+EnvMatrix.DMS = [""]
+
 [[Server]]
 # Every upload attempt outlives the 5s inactivity timeout. Uploads overwrite, so the CLI retries
 # them twice before giving up.

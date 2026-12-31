@@ -41,7 +41,7 @@ func (s *FakeWorkspace) FeaturesCreate(req Request) Response {
 	}
 	feature.CatalogName, feature.SchemaName, feature.Name = parts[0], parts[1], parts[2]
 	feature.CreatedBy = s.CurrentUser().UserName
-	feature.CreatedAt = sdktime.New(time.Unix(0, nowNano()).UTC())
+	feature.CreatedAt = sdktime.New(time.Unix(0, s.nowNano()).UTC())
 
 	s.Features[feature.FullName] = feature
 	return Response{
@@ -76,4 +76,42 @@ func (s *FakeWorkspace) FeaturesUpdate(req Request, fullName string) Response {
 	return Response{
 		Body: existing,
 	}
+}
+
+func (s *FakeWorkspace) FeaturesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	parent := query.Get("catalog_name") + "." + query.Get("schema_name")
+	features := listChildren(s.Features, strings.ToLower(parent)+".")
+	page, token, invalid := pageByOffset(req, features, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: ml.ListFeaturesResponse{
+		Features:      page,
+		NextPageToken: token,
+	}}
+}
+
+// FeaturesDelete fakes DELETE /api/2.0/feature-engineering/features/{full_name}. The cloud refuses
+// to delete a feature that is still materialized (AWS, 2026-12).
+func (s *FakeWorkspace) FeaturesDelete(fullName string) Response {
+	defer s.LockUnlock()()
+
+	if _, ok := s.Features[fullName]; !ok {
+		return Response{StatusCode: http.StatusNotFound}
+	}
+	n := 0
+	for _, member := range s.materializedFeatures() {
+		if strings.EqualFold(member.FeatureName, fullName) {
+			n++
+		}
+	}
+	if n > 0 {
+		return apiError(http.StatusBadRequest, "BAD_REQUEST", fmt.Sprintf(
+			"Cannot delete feature '%s' because it has %d materialized feature(s). Delete all materialized features first before deleting the feature.", fullName, n))
+	}
+	delete(s.Features, fullName)
+	return Response{}
 }

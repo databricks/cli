@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -14,9 +15,28 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/cli/libs/env"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestRenderListTextWarnsWhenInteractiveScanIsEmptyAndTruncated(t *testing.T) {
+	var stdout bytes.Buffer
+	out := cmdio.FakeTTY(&stdout)
+	ctx, warnings := captureWarnings(t.Context())
+	ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, out, io.Discard, cmdio.TestOptions{PromptSupported: true}))
+	require.True(t, cmdio.IsPagerSupported(ctx))
+	_, color := cmdio.NewRenderer(ctx, out)
+	require.True(t, color)
+
+	cmd := &cobra.Command{}
+	cmd.SetContext(ctx)
+	cmd.SetOut(out)
+	f := &runFetcher{strategy: &jobsScanStrategy{scanned: maxFallbackListScan, maxScan: maxFallbackListScan}}
+	require.NoError(t, renderListText(cmd, f, listPageRows, false))
+	assert.Equal(t, "No runs found.\n", stdout.String())
+	assert.Contains(t, warnings.String(), "stopped after scanning 250 runs; results may be incomplete")
+}
 
 // testListRows is a small fixture covering each status color, a present and an
 // absent MLflow link, and a still-running (no end) row.

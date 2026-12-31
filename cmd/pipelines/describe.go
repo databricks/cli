@@ -145,22 +145,31 @@ func fetchDescribeResult(ctx context.Context, target pipelineTarget) (describeRe
 	if err != nil {
 		return describeResult{}, err
 	}
-	resp, err := w.Pipelines.ListUpdates(ctx, pipelines.ListUpdatesRequest{PipelineId: pipelineId})
-	if err != nil {
-		return describeResult{}, fmt.Errorf("failed to list updates of pipeline %s: %w", pipelineId, err)
-	}
 	updates := make([]describeUpdate, 0, describeRecentUpdates)
-	for _, u := range resp.Updates {
-		if len(updates) == describeRecentUpdates {
+	// Not fetchPipelineUpdates: it reads every page, and describe needs only
+	// the first few updates that are not validation runs.
+	request := pipelines.ListUpdatesRequest{PipelineId: pipelineId}
+	for {
+		resp, err := w.Pipelines.ListUpdates(ctx, request)
+		if err != nil {
+			return describeResult{}, fmt.Errorf("failed to list updates of pipeline %s: %w", pipelineId, err)
+		}
+		for _, u := range resp.Updates {
+			if len(updates) == describeRecentUpdates {
+				break
+			}
+			if !u.ValidateOnly {
+				updates = append(updates, describeUpdate{
+					UpdateId:     u.UpdateId,
+					State:        string(u.State),
+					CreationTime: time.UnixMilli(u.CreationTime).UTC().Format(time.RFC3339),
+				})
+			}
+		}
+		if len(updates) == describeRecentUpdates || resp.NextPageToken == "" {
 			break
 		}
-		if !u.ValidateOnly {
-			updates = append(updates, describeUpdate{
-				UpdateId:     u.UpdateId,
-				State:        string(u.State),
-				CreationTime: time.UnixMilli(u.CreationTime).UTC().Format(time.RFC3339),
-			})
-		}
+		request.PageToken = resp.NextPageToken
 	}
 	pipeline := newDescribePipeline(p)
 	pipeline.URL = target.URL

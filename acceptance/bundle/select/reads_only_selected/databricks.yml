@@ -1,0 +1,20 @@
+bundle:
+  name: select-reads-only-selected
+
+resources:
+  jobs:
+    bar: # REMOVE
+      name: bar # REMOVE
+
+    foo: # REMOVE
+      name: foo # REMOVE
+      permissions: # REMOVE
+        - level: CAN_VIEW # REMOVE
+          user_name: viewer@example.com # REMOVE
+      tasks: # REMOVE
+        - task_key: run_bar # REMOVE
+          run_job_task: # REMOVE
+            job_id: ${resources.jobs.bar.id} # REMOVE
+
+    baz:
+      name: baz

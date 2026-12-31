@@ -1,7 +1,9 @@
-# The feature-engineering commands, for the migration of generated commands to the modular
-# Go SDK (github.com/databricks/sdk-go). Each runs with both SDKs, which must send and
-# print the same: output.txt is shared. Until internal/cligen puts this group on the
-# modular one, both variants run the classic command. The tests under acceptance/sdkgo are
-# temporary: they are deleted once the migration is done.
+# Each command runs once on each Go SDK in the matrix, which holds only the classic one
+# until these commands support the modular one.
+# The five long-running cases already test --no-wait with both settings. They keep
+# that coverage while the other cases record a classic baseline for the switch.
+# Both settings run the classic command until internal/cligen switches this group.
+# The variants share output.txt, so both SDKs must send and print the same thing.
+# These temporary tests will be deleted after the migration.
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]

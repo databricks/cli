@@ -462,10 +462,20 @@ func newListModular() *cobra.Command {
 		if listLimit > 0 {
 			ctx = cmdio.WithLimit(ctx, listLimit)
 		}
-		response, err := c.ListWorkspacePermissionAssignments(sdkgo.WithPaginationUserAgent(ctx), listReq)
-		items := sdkgo.Page(response, err, func(r *accessmanagement.ListWorkspacePermissionAssignmentsResponse) []accessmanagement.WorkspacePermissionAssignmentOutput {
-			return r.PermissionAssignments
-		})
+		// Fetch on the first pull so the pager can show its spinner during the request.
+		items := func(
+			yield func(*accessmanagement.WorkspacePermissionAssignmentOutput, error) bool,
+		) {
+			response, err := c.ListWorkspacePermissionAssignments(
+				sdkgo.WithPaginationUserAgent(ctx), listReq,
+			)
+			page := sdkgo.Page(response, err, func(
+				r *accessmanagement.ListWorkspacePermissionAssignmentsResponse,
+			) []accessmanagement.WorkspacePermissionAssignmentOutput {
+				return r.PermissionAssignments
+			})
+			page(yield)
+		}
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 	}
 

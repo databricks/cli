@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
@@ -103,11 +102,11 @@ func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.Z
 			get: func(ctx context.Context) (*zeroops.ZeroOpsAgent, error) {
 				return r.getAgent(ctx, config.ZeroOpsAgentId)
 			},
-			createTime:      func(found *zeroops.ZeroOpsAgent) (time.Time, bool) { return sdkTime(found.CreateTime) },
-			alreadyExists:   isAlreadyExists,
-			createdByCaller: nil,
-			use:             useFound[zeroops.ZeroOpsAgent],
-			create:          repeatCreate(create),
+			createTime:    func(found *zeroops.ZeroOpsAgent) (time.Time, bool) { return sdkTime(found.CreateTime) },
+			alreadyExists: IsAlreadyExists,
+			createdBy:     nil,
+			use:           useFound[zeroops.ZeroOpsAgent],
+			create:        repeatCreate(create),
 		}, err)
 	}
 	if err != nil {
@@ -115,11 +114,12 @@ func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.Z
 	}
 	remote := responseToZeroOpsAgentConfig(resp)
 	if len(config.Notifications) > 0 {
+		partial := *config
+		partial.Notifications = nil
+		Progress(ctx, remote.ZeroOpsAgentId, &partial, "configuring notifications")
 		remote.Notifications, err = r.setNotificationsWithRetry(ctx, resp.Name, config.Notifications)
 		if err != nil {
-			partial := *config
-			partial.Notifications = nil
-			return "", nil, createdPartially(remote.ZeroOpsAgentId, &partial, "configuring notifications", err)
+			return "", nil, err
 		}
 	}
 	return remote.ZeroOpsAgentId, remote, nil
@@ -128,7 +128,7 @@ func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.Z
 func (r *ResourceZeroOpsAgent) DoUpdate(ctx context.Context, id string, config *resources.ZeroOpsAgentConfig, entry *PlanEntry) (*resources.ZeroOpsAgentConfig, error) {
 	var agentChanged, notificationsChanged bool
 	for field, change := range entry.Changes {
-		if change.Action == deployplan.Skip {
+		if !change.CallsBackend() {
 			continue
 		}
 		path, err := structpath.ParsePath(field)
@@ -158,11 +158,12 @@ func (r *ResourceZeroOpsAgent) DoUpdate(ctx context.Context, id string, config *
 		remote.ZeroOpsAgent = *agent
 	}
 	if agentChanged && notificationsChanged {
+		partial := *config
+		partial.Notifications = previous.Notifications
+		Progress(ctx, id, &partial, "configuring notifications")
 		subscriptions, err := r.setNotificationsWithRetry(ctx, remote.Name, config.Notifications)
 		if err != nil {
-			partial := *config
-			partial.Notifications = previous.Notifications
-			return nil, updatedPartially(&partial, "configuring notifications", err)
+			return nil, err
 		}
 		remote.Notifications = subscriptions
 	} else if notificationsChanged {

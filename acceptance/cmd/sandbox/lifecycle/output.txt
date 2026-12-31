@@ -1,5 +1,5 @@
 
->>> [CLI] sandbox status sandboxes/[SANDBOX_ID] --json
+>>> [CLI] sandbox status "sandboxes/[SANDBOX_ID]" --json | sandbox_fields
 {
   "name": "sandboxes/[SANDBOX_ID]",
   "display_name": "my-project-[UNIQUE_NAME]",
@@ -13,44 +13,44 @@
   }
 }
 
->>> [CLI] sandbox config [SANDBOX_ID] --idle-timeout 15m
+>>> [CLI] sandbox config "[SANDBOX_ID]" --idle-timeout 15m
 
   id         [SANDBOX_ID]
   name       my-project-[UNIQUE_NAME]
   autostop   15m
 
 
->>> [CLI] sandbox config [SANDBOX_ID] --name renamed-project-[UNIQUE_NAME]
+>>> [CLI] sandbox config "[SANDBOX_ID]" --name "renamed-project-[UNIQUE_NAME]"
 
   id         [SANDBOX_ID]
   name       renamed-project-[UNIQUE_NAME]
   autostop   15m
 
 
->>> [CLI] sandbox config [SANDBOX_ID] --no-autostop
+>>> [CLI] sandbox config "[SANDBOX_ID]" --no-autostop
 
   id         [SANDBOX_ID]
   name       renamed-project-[UNIQUE_NAME]
   autostop   never
 
 
->>> [CLI] sandbox config [SANDBOX_ID] --no-autostop=false
+>>> [CLI] sandbox config "[SANDBOX_ID]" --no-autostop=false
 
   id         [SANDBOX_ID]
   name       renamed-project-[UNIQUE_NAME]
   autostop   10m
 
 
->>> [CLI] sandbox stop [SANDBOX_ID]
+>>> [CLI] sandbox stop "[SANDBOX_ID]"
   ✓ Stopping [SANDBOX_ID]
 
->>> [CLI] sandbox start sandboxes/[SANDBOX_ID]
+>>> [CLI] sandbox start "sandboxes/[SANDBOX_ID]"
   ✓ Started [SANDBOX_ID]
 
->>> [CLI] sandbox start [SANDBOX_ID]
+>>> [CLI] sandbox start "[SANDBOX_ID]"
   ✓ Already running [SANDBOX_ID]
 
->>> retry --until "sandboxes/[SANDBOX_ID]" [CLI] sandbox list --json
+>>> retry --until "\"sandboxes/[SANDBOX_ID]\"" [CLI] sandbox list --json > LOG.list
 [
   {
     "name": "sandboxes/[SANDBOX_ID]",
@@ -66,13 +66,13 @@
   }
 ]
 
->>> [CLI] sandbox delete [SANDBOX_ID] --auto-approve
+>>> [CLI] sandbox delete "[SANDBOX_ID]" --auto-approve
   ✓ Removed [SANDBOX_ID] (default cleared)
 
->>> retry --until-not "sandboxes/[SANDBOX_ID]" [CLI] sandbox list --json
+>>> retry --until-not "\"sandboxes/[SANDBOX_ID]\"" [CLI] sandbox list --json > LOG.list-after-delete
 []
 
->>> retry --expect-exit-code 1 [CLI] sandbox status [SANDBOX_ID]
+>>> retry --expect-exit-code 1 [CLI] sandbox status "[SANDBOX_ID]" > LOG.deleted-status
 Error: no sandbox named "[SANDBOX_ID]" — `databricks sandbox list` shows available IDs
 
 >>> print_requests.py //sandboxes

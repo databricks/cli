@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path"
@@ -122,6 +124,22 @@ type WorkspaceFilesClient struct {
 
 	// File operations will be relative to this path.
 	root WorkspaceRootPath
+
+	// Store a .zip as a file instead of extracting it (see [WithZipStoredAsFile]).
+	zipStoredAsFile bool
+}
+
+// WorkspaceFilesClientOption configures a [WorkspaceFilesClient].
+type WorkspaceFilesClientOption func(*WorkspaceFilesClient)
+
+// WithZipStoredAsFile makes Write store a .zip as a file, byte for byte. Without it,
+// the import-file endpoint extracts a .zip into its parent folder: the ssh client
+// relies on that, and bundle sync keeps it (acceptance/bundle/sync/zip-extract).
+// Libraries need the archive itself at the path a job names.
+func WithZipStoredAsFile() WorkspaceFilesClientOption {
+	return func(w *WorkspaceFilesClient) {
+		w.zipStoredAsFile = true
+	}
 }
 
 // workspaceIDHeaders returns the workspace routing header map for outbound
@@ -136,18 +154,22 @@ func (w *WorkspaceFilesClient) workspaceIDHeaders() map[string]string {
 	return auth.WorkspaceIDHeaders(w.workspaceClient.Config)
 }
 
-func NewWorkspaceFilesClient(w *databricks.WorkspaceClient, root string) (Filer, error) {
+func NewWorkspaceFilesClient(w *databricks.WorkspaceClient, root string, opts ...WorkspaceFilesClientOption) (Filer, error) {
 	apiClient, err := client.New(w.Config)
 	if err != nil {
 		return nil, err
 	}
 
-	return &WorkspaceFilesClient{
+	f := &WorkspaceFilesClient{
 		workspaceClient: w,
 		apiClient:       apiClient,
 
 		root: NewWorkspaceRootPath(root),
-	}, nil
+	}
+	for _, opt := range opts {
+		opt(f)
+	}
+	return f, nil
 }
 
 func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io.Reader, mode ...WriteMode) error {
@@ -170,7 +192,7 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		return err
 	}
 
-	err = w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
+	err = w.upload(ctx, absPath, urlPath, body, overwrite)
 
 	// Overwrite can't change a node's type. If a node of the other type holds the
 	// path, delete it and upload again so the remote matches the local file.
@@ -180,7 +202,7 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 			return derr
 		}
 		if deleted {
-			err = w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
+			err = w.upload(ctx, absPath, urlPath, body, overwrite)
 		}
 	}
 
@@ -248,6 +270,48 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 	}
 
 	return err
+}
+
+// upload sends body to absPath once. import-file extracts any path ending in ".zip"
+// (case-sensitive), so with zipStoredAsFile such an archive goes through
+// /workspace/import with format=RAW, which stores it as a file. Like import-file, it
+// answers 404 when the parent folder is missing.
+func (w *WorkspaceFilesClient) upload(ctx context.Context, absPath, urlPath string, body []byte, overwrite bool) error {
+	if !w.zipStoredAsFile || !strings.HasSuffix(absPath, ".zip") {
+		return w.apiClient.Do(ctx, http.MethodPost, urlPath, w.workspaceIDHeaders(), nil, body, nil)
+	}
+	return w.importRaw(ctx, absPath, body, overwrite)
+}
+
+// importRaw sends the multipart form of /workspace/import with format=RAW. It doesn't
+// use the SDK's Workspace.Upload, which sends any non-empty WorkspaceID as the routing
+// header, including the CLI-only "none" sentinel that the bundle client keeps.
+func (w *WorkspaceFilesClient) importRaw(ctx context.Context, absPath string, body []byte, overwrite bool) error {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fields := [][2]string{{"path", absPath}, {"format", string(workspace.ImportFormatRaw)}}
+	if overwrite {
+		fields = append(fields, [2]string{"overwrite", "true"})
+	}
+	for _, f := range fields {
+		if err := mw.WriteField(f[0], f[1]); err != nil {
+			return err
+		}
+	}
+	content, err := mw.CreateFormFile("content", path.Base(absPath))
+	if err != nil {
+		return err
+	}
+	if _, err := content.Write(body); err != nil {
+		return err
+	}
+	if err := mw.Close(); err != nil {
+		return err
+	}
+
+	headers := map[string]string{"Content-Type": mw.FormDataContentType()}
+	maps.Copy(headers, w.workspaceIDHeaders())
+	return w.apiClient.Do(ctx, http.MethodPost, "/api/2.0/workspace/import", headers, nil, buf.Bytes(), nil)
 }
 
 // Messages import-file returns when a node of another type holds the upload's
@@ -333,7 +397,18 @@ func (w *WorkspaceFilesClient) Read(ctx context.Context, name string) (io.ReadCl
 
 	// Export file contents. Note the /workspace/export API has a limit of 10MBs
 	// for the file size
-	return w.workspaceClient.Workspace.Download(ctx, absPath)
+	return downloadWorkspaceObject(ctx, w.workspaceClient, absPath)
+}
+
+// downloadWorkspaceObject exports a file or notebook. A path deleted after the stat that
+// precedes it is reported as fs.ErrNotExist, like a stat of a missing path and like the
+// Files client.
+func downloadWorkspaceObject(ctx context.Context, client *databricks.WorkspaceClient, absPath string, opts ...workspace.DownloadOption) (io.ReadCloser, error) {
+	r, err := client.Workspace.Download(ctx, absPath, opts...)
+	if errors.Is(err, apierr.ErrNotFound) {
+		return nil, fileDoesNotExistError{absPath}
+	}
+	return r, err
 }
 
 func (w *WorkspaceFilesClient) Delete(ctx context.Context, name string, mode ...DeleteMode) error {
