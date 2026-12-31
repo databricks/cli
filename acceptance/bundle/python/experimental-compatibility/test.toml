@@ -1,2 +1,3 @@
-# validate does not deploy.
+# Only runs bundle validate, which never reads DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY,
+# so DMS=true would repeat the plain run.
 EnvMatrix.DMS = [""]
