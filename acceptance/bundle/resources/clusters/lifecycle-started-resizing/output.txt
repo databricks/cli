@@ -20,6 +20,34 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //clusters
 
+=== A change to another field edits the resizing cluster and sends no clusters/start
+
+>>> update_file.py databricks.yml "autotermination_minutes: 60" "autotermination_minutes: 90"
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.clusters.my_cluster: Not waiting for its update (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0)
+Updated clusters.my_cluster
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //clusters
+{
+  "method": "POST",
+  "path": "/api/2.1/clusters/edit",
+  "body": {
+    "autoscale": {
+      "max_workers": 4,
+      "min_workers": 1
+    },
+    "autotermination_minutes": 90,
+    "cluster_id": "1126-000000-resizing",
+    "cluster_name": "my-cluster",
+    "node_type_id": "[NODE_TYPE_ID]",
+    "spark_version": "15.4.x-scala2.12"
+  }
+}
+
 === With started=false, plan and deploy terminate the resizing cluster
 
 >>> update_file.py databricks.yml "started: true" "started: false"

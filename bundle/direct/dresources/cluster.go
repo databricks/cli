@@ -645,7 +645,7 @@ func (r *ResourceCluster) waitForInstall(ctx context.Context, id string, desired
 	if err != nil {
 		return err
 	}
-	if details.State != compute.StateRunning {
+	if !clusterIsStarted(details.State) {
 		log.Debugf(ctx, "cluster %s is not running (%s); skipping wait for library installation", id, details.State)
 		return nil
 	}

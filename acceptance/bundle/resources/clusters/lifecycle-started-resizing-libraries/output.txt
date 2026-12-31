@@ -1,0 +1,53 @@
+
+=== Bind a cluster that is autoscaling right now, with a library to remove and one that failed to install
+
+>>> [CLI] bundle deployment bind my_cluster 1126-000000-resizing --auto-approve
+Successfully bound cluster with an id '1126-000000-resizing'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle plan
+update clusters.my_cluster
+  - libraries[pypi='removed==1.0;']:
+      @ {pypi: {package: "removed==1.0"}}
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== Deploy reinstalls the library and reports that it failed, as on a running cluster
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot update resources.clusters.my_cluster: updating id=1126-000000-resizing: library pypi=wanted==1.0 failed to install: no matching distribution
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //libraries
+{
+  "method": "POST",
+  "path": "/api/2.0/libraries/uninstall",
+  "body": {
+    "cluster_id": "1126-000000-resizing",
+    "libraries": [
+      {
+        "pypi": {
+          "package": "removed==1.0"
+        }
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/libraries/install",
+  "body": {
+    "cluster_id": "1126-000000-resizing",
+    "libraries": [
+      {
+        "pypi": {
+          "package": "wanted==1.0"
+        }
+      }
+    ]
+  }
+}

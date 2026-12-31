@@ -1,0 +1,7 @@
+title "Bind a cluster that is autoscaling right now, with a library to remove and one that failed to install"
+trace $CLI bundle deployment bind my_cluster 1126-000000-resizing --auto-approve
+trace $CLI bundle plan
+
+title "Deploy reinstalls the library and reports that it failed, as on a running cluster"
+trace musterr $CLI bundle deploy
+trace print_requests.py //libraries

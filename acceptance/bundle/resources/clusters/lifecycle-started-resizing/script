@@ -8,7 +8,16 @@ title "Deploy succeeds and sends no clusters/start"
 trace $CLI bundle deploy
 trace print_requests.py //clusters
 
+title "A change to another field edits the resizing cluster and sends no clusters/start"
+trace update_file.py databricks.yml "autotermination_minutes: 60" "autotermination_minutes: 90"
+rm -f "$OUT_REQUESTS"
+# The stub keeps the cluster in RESIZING, so deploy does not wait for it to run.
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 $CLI bundle deploy
+trace print_requests.py //clusters
+
 title "With started=false, plan and deploy terminate the resizing cluster"
+# The stub still reports 60, so set it back to keep this plan to lifecycle.started.
+update_file.py databricks.yml "autotermination_minutes: 90" "autotermination_minutes: 60"
 trace update_file.py databricks.yml "started: true" "started: false"
 trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"

@@ -32,3 +32,7 @@ Response.Body = '''{"error_code": "INVALID_STATE", "message": "Cluster 1126-0000
 [[Server]]
 Pattern = "POST /api/2.1/clusters/delete"
 Response.Body = '{}'
+
+[[Server]]
+Pattern = "POST /api/2.1/clusters/edit"
+Response.Body = '{}'
