@@ -142,3 +142,14 @@ func TestMaterializedFeaturesListNeedsAFeatureAndAPageUpTo200(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, list("feature_name=main.s.f&page_size=-5"))
 	assert.Zero(t, list("feature_name=main.s.f&page_size=200"))
 }
+
+func TestSchemaRenameKeepsItsServicesGrants(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
+	require.Zero(t, w.SchemasCreate(Request{Body: []byte(`{"catalog_name":"main","name":"s"}`)}).StatusCode)
+	w.ModelServices["main.s.m"] = catalog.ModelService{}
+	w.Grants[grantsKey("model_service", "main.s.m")] = []catalog.PrivilegeAssignment{{Principal: "account users"}}
+	require.Zero(t, w.SchemasUpdate(Request{Body: []byte(`{"new_name":"r"}`)}, "main.s").StatusCode)
+	// The rename doesn't move the service, so its grants stay where it is.
+	assert.Contains(t, w.ModelServices, "main.s.m")
+	assert.Contains(t, w.Grants, grantsKey("model_service", "main.s.m"))
+}

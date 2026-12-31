@@ -45,10 +45,6 @@ var childSecurableTypes = map[string]bool{
 	"FUNCTION":   true,
 	"CONNECTION": true,
 	"SECRET":     true,
-
-	"MODEL_SERVICE":          true,
-	"MCP_SERVICE":            true,
-	"MODEL_PROVIDER_SERVICE": true,
 }
 
 // childGrantUnder reports whether a grants key belongs to a child securable whose
