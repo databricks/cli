@@ -1,0 +1,14 @@
+$CLI database create-database-instance-role orders analysts \
+    --identity-type GROUP > LOG.role
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database delete-database-instance-role orders analysts
+
+title "Delete the same resource again"
+trace musterr $CLI database delete-database-instance-role orders analysts
+
+title "Allow a missing role"
+trace $CLI database delete-database-instance-role orders analysts --allow-missing
+
+title "Recorded requests"
+trace print_requests.py --get //database

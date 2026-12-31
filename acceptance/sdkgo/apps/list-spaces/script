@@ -1,0 +1,10 @@
+$CLI apps create-space team-b --description "Team B" > LOG.b
+$CLI apps create-space team-a --description "Team A" > LOG.a
+rm -f "$OUT_REQUESTS"
+
+trace $CLI apps list-spaces
+trace $CLI apps list-spaces --page-size 1 -o json
+trace musterr $CLI apps list-spaces --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //app-spaces

@@ -1,0 +1,14 @@
+title "a reference to the effective value of an unchanged secret: deploy --plan is refused before any upload or create"
+trace $CLI bundle deploy | contains.py '!escaped-'
+update_file.py databricks.yml '#ADD_SECRET#' ''
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-eff.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-eff.json | contains.py '!escaped-'
+print_requests.py ^//telemetry-ext --dms --summary
+
+title "a plain deploy sends the effective value"
+trace $CLI bundle destroy --auto-approve | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS 'select(.body.name == "sec_b") | .body' | sort > .databricks/eff-plain.json
+jq -c '{name, value}' .databricks/eff-plain.json

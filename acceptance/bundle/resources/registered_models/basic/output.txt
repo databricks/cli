@@ -1,20 +1,20 @@
 
->>> export NAME=my-registered-model-[UNIQUE_NAME]
+>>> export NAME="my-registered-model-[UNIQUE_NAME]"
 
->>> export COMMENT=original comment
+>>> export COMMENT="original comment"
 
->>> export CATALOG_NAME=main
+>>> export CATALOG_NAME="main"
 
->>> export SCHEMA_NAME=default
+>>> export SCHEMA_NAME="default"
 
 === create catalog and schema to test diff functionality
 
->>> [CLI] catalogs create mycatalog-[UNIQUE_NAME]
+>>> [CLI] catalogs create mycatalog-[UNIQUE_NAME] | jq '{full_name}'
 {
   "full_name": "mycatalog-[UNIQUE_NAME]"
 }
 
->>> [CLI] schemas create myschema-[UNIQUE_NAME] mycatalog-[UNIQUE_NAME]
+>>> [CLI] schemas create myschema-[UNIQUE_NAME] mycatalog-[UNIQUE_NAME] | jq '{full_name}'
 {
   "full_name": "mycatalog-[UNIQUE_NAME].myschema-[UNIQUE_NAME]"
 }
@@ -33,7 +33,7 @@ Created registered_models.my_registered_model
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] registered-models get main.default.my-registered-model-[UNIQUE_NAME]
+>>> [CLI] registered-models get "main.default.my-registered-model-[UNIQUE_NAME]" | jq '{name, comment, catalog_name, schema_name}'
 {
   "name": "my-registered-model-[UNIQUE_NAME]",
   "comment": "original comment",
@@ -54,7 +54,7 @@ Updated registered_models.my_registered_model
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> [CLI] registered-models get main.default.my-registered-model-[UNIQUE_NAME]
+>>> [CLI] registered-models get "main.default.my-registered-model-[UNIQUE_NAME]" | jq '{name, comment, catalog_name, schema_name}'
 {
   "name": "my-registered-model-[UNIQUE_NAME]",
   "comment": "updated comment",
@@ -75,7 +75,7 @@ Updated registered_models.my_registered_model
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> [CLI] registered-models get main.default.my-registered-model-updated-[UNIQUE_NAME]
+>>> [CLI] registered-models get "main.default.my-registered-model-updated-[UNIQUE_NAME]" | jq '{name, comment, catalog_name, schema_name}'
 {
   "name": "my-registered-model-updated-[UNIQUE_NAME]",
   "comment": "updated comment",
@@ -96,7 +96,7 @@ Recreated registered_models.my_registered_model
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
->>> [CLI] registered-models get mycatalog-[UNIQUE_NAME].default.my-registered-model-updated-[UNIQUE_NAME]
+>>> [CLI] registered-models get "mycatalog-[UNIQUE_NAME].default.my-registered-model-updated-[UNIQUE_NAME]" | jq '{name, comment, catalog_name, schema_name}'
 {
   "name": "my-registered-model-updated-[UNIQUE_NAME]",
   "comment": "updated comment",
@@ -117,7 +117,7 @@ Recreated registered_models.my_registered_model
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
->>> [CLI] registered-models get mycatalog-[UNIQUE_NAME].myschema-[UNIQUE_NAME].my-registered-model-updated-[UNIQUE_NAME]
+>>> [CLI] registered-models get "mycatalog-[UNIQUE_NAME].myschema-[UNIQUE_NAME].my-registered-model-updated-[UNIQUE_NAME]" | jq '{name, comment, catalog_name, schema_name}'
 {
   "name": "my-registered-model-updated-[UNIQUE_NAME]",
   "comment": "updated comment",

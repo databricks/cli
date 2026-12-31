@@ -1,0 +1,40 @@
+
+>>> [CLI] bundle deploy -qq
+
+>>> [CLI] secrets put-acl appsecrets [OUT_OF_BAND_SP] READ
+
+>>> [CLI] secrets list-acls appsecrets | jq -c '.[]' | sort
+{"permission":"MANAGE","principal":"[USERNAME]"}
+{"permission":"READ","principal":"[OUT_OF_BAND_SP]"}
+{"permission":"READ","principal":"users"}
+
+=== remove the permissions from the config: deploy stops managing the ACLs and leaves them in place
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.secret_scopes.appsecrets.permissions
+{
+  "depends_on": [
+    {
+      "node": "resources.secret_scopes.appsecrets",
+      "label": "${resources.secret_scopes.appsecrets.name}"
+    }
+  ],
+  "action": "delete",
+  "state_only": true
+}
+
+>>> [CLI] bundle deploy -qq
+
+>>> print_requests.py //secrets
+
+>>> [CLI] secrets list-acls appsecrets | jq -c '.[]' | sort
+{"permission":"MANAGE","principal":"[USERNAME]"}
+{"permission":"READ","principal":"[OUT_OF_BAND_SP]"}
+{"permission":"READ","principal":"users"}
+
+>>> print_state.py | jq -c '.state | keys'
+["resources.secret_scopes.appsecrets"]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve -qq

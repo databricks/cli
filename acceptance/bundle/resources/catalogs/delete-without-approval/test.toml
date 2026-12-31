@@ -1,0 +1,9 @@
+Badness = "Removing a catalog from the config deletes it with every schema, table and volume in it, without a prompt or --auto-approve. Deploy should require approval, as it does for a schema, a volume or a pipeline."
+
+Cloud = true
+RecordRequests = false
+
+Ignore = [
+    ".databricks",
+    "databricks.yml",
+]

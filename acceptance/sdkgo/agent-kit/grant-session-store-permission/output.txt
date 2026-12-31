@@ -1,0 +1,46 @@
+
+>>> [CLI] agent-kit grant-session-store-permission "session-stores/support" --json "{"principal":{"name":"writer@example.test","principal_type":"USER"},"permission":"WRITE"}"
+{}
+
+>>> [CLI] agent-kit grant-session-store-permission "session-stores/support" --json "{"principal":{"name":"reader@example.test","principal_type":"USER"},"permission":"READ"}"
+{}
+[
+  {
+    "name": "reader@example.test",
+    "permission": "READ"
+  },
+  {
+    "name": "writer@example.test",
+    "permission": "WRITE"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/permissions:grant",
+  "body": {
+    "permission": "WRITE",
+    "principal": {
+      "name": "writer@example.test",
+      "principal_type": "USER"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/permissions:grant",
+  "body": {
+    "permission": "READ",
+    "principal": {
+      "name": "reader@example.test",
+      "principal_type": "USER"
+    }
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/permissions"
+}

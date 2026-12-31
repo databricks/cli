@@ -1,0 +1,13 @@
+bundle:
+  name: test-pipeline-remote-edit
+
+resources:
+  dashboards:
+    my_dashboard:
+      display_name: test-dashboard
+      file_path: ./dashboard.lvdash.json
+      warehouse_id: test-warehouse
+
+sync:
+  exclude:
+    - LOG.*

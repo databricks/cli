@@ -15,6 +15,7 @@ print_app_requests() {
 title "(started omitted) -> deploy: app created with no_compute=true, no start/stop requests"
 trace $CLI bundle deploy
 trace print_app_requests
+add_repl "$($CLI apps get $UNIQUE_NAME -o json | jq -r .service_principal_id)" SERVICE_PRINCIPAL_ID
 
 title "(started omitted) -> started: false -> deploy: no start/stop requests"
 cat > databricks.yml <<DABSEOF
@@ -45,6 +46,7 @@ resources:
       description: my_app_description
       source_code_path: ./app
 DABSEOF
+trace $CLI bundle plan -o json | plan_filter.py --no-skipped resources.apps.mykey
 trace $CLI bundle deploy
 trace print_app_requests
 

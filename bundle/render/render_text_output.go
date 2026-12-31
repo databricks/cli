@@ -41,7 +41,7 @@ const resourcesTemplate = `Resources:
     {{ .Key | bold }}:
       Name: {{ .Name }}
     {{- if .SupportsURL }}
-      URL:  {{ if .URL }}{{ .URL | cyan }}{{ else }}{{ "(not deployed)" | cyan }}{{ end }}
+      URL:  {{ if .URL }}{{ .URL | cyan }}{{ else if .URLUnavailable }}{{ "(URL unavailable)" | cyan }}{{ else }}{{ "(not deployed)" | cyan }}{{ end }}
     {{- end }}
   {{- end }}
 {{- end }}
@@ -53,10 +53,11 @@ type ResourceGroup struct {
 }
 
 type ResourceInfo struct {
-	Key         string
-	Name        string
-	URL         string
-	SupportsURL bool
+	Key            string
+	Name           string
+	URL            string
+	SupportsURL    bool
+	URLUnavailable bool
 }
 
 func pluralize(n int, singular, plural string) string {
@@ -154,10 +155,11 @@ func RenderSummary(ctx context.Context, out io.Writer, b *bundle.Bundle) error {
 		for key, resource := range group.Resources {
 			url, supportsURL := resource.GetURL()
 			resources = append(resources, ResourceInfo{
-				Key:         key,
-				Name:        resource.GetName(),
-				URL:         url,
-				SupportsURL: supportsURL,
+				Key:            key,
+				Name:           resource.GetName(),
+				URL:            url,
+				SupportsURL:    supportsURL,
+				URLUnavailable: b.ResourceURLUnavailable[group.Description.PluralName+"."+key],
 			})
 		}
 

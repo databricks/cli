@@ -57,7 +57,10 @@ if not testserver_host:
 callback_url = testserver_host.rstrip("/") + destination_url
 
 try:
-    response = urllib.request.urlopen(callback_url)
+    # This plays the user's browser, not the CLI under test: keep it out of fault injection
+    # (testserver.NoFaultHeader), as browser.py does.
+    request = urllib.request.Request(callback_url, headers={"X-Databricks-Test-No-Fault": "1"})
+    response = urllib.request.urlopen(request)
     if response.status != 200:
         sys.stderr.write(f"Callback failed: {callback_url} (status {response.status})\n")
         sys.exit(1)

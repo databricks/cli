@@ -37,6 +37,9 @@ const indexNameSyncFailed = "vs_index_sync_failed"
 type fakeVectorSearchIndex struct {
 	vectorsearch.VectorIndex
 	EndpointUuid string `json:"-"`
+
+	rows  map[string]map[string]any
+	pages map[string]vectorsearch.QueryVectorIndexResponse
 }
 
 func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
@@ -93,10 +96,11 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 		PrimaryKey:            createReq.PrimaryKey,
 		DeltaSyncIndexSpec:    remapDeltaSyncSpec(createReq.DeltaSyncIndexSpec),
 		DirectAccessIndexSpec: createReq.DirectAccessIndexSpec,
-		Status: &vectorsearch.VectorIndexStatus{
-			Ready: true,
-		},
+		// Ready from the first read after the create (see MapGetSettled).
+		Status:       &vectorsearch.VectorIndexStatus{},
 		EndpointUuid: endpoint.Id,
+		rows:         make(map[string]map[string]any),
+		pages:        make(map[string]vectorsearch.QueryVectorIndexResponse),
 	}
 	if strings.Contains(createReq.Name, indexNameSyncFailed) {
 		index.Status = &vectorsearch.VectorIndexStatus{
@@ -116,6 +120,26 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 	}
 }
 
+func (s *FakeWorkspace) vectorSearchIndexesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	endpoint := req.URL.Query().Get("endpoint_name")
+	var indexes []vectorsearch.MiniVectorIndex
+	for _, index := range listChildren(s.VectorSearchIndexes, "") {
+		if index.EndpointName == endpoint {
+			indexes = append(indexes, vectorsearch.MiniVectorIndex{
+				Name:         index.Name,
+				EndpointName: index.EndpointName,
+				Creator:      index.Creator,
+				PrimaryKey:   index.PrimaryKey,
+				IndexType:    index.IndexType,
+				IndexSubtype: index.IndexSubtype,
+			})
+		}
+	}
+	return Response{Body: vectorsearch.ListVectorIndexesResponse{VectorIndexes: indexes}}
+}
+
 // VectorSearchIndexDelete removes the index and, for the pending-deletion test
 // name, records that the next CREATE for the same name must still be rejected.
 // The real backend releases the name only after the index has already stopped
@@ -128,6 +152,8 @@ func (s *FakeWorkspace) VectorSearchIndexDelete(indexName string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.VectorSearchIndexes, indexName)
+	// The index is a table in UC, which drops its grants with it.
+	delete(s.Grants, grantsKey("table", indexName))
 	if strings.Contains(indexName, indexNamePendingDeletion) {
 		s.VectorSearchIndexesPendingDeletion[indexName] = 1
 	}

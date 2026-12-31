@@ -1,0 +1,56 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created dashboards.dashboard1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The deploy is killed while it publishes the updated dashboard
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+[PROCESS_KILLED]
+
+Exit code: [KILLED]
+
+>>> show_requests
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+PATCH /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+
+=== The update was recorded before the publish, so the next deploy publishes it
+
+>>> [CLI] bundle plan
+update dashboards.dashboard1
+  ~ published: false → true
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy --force-lock
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated dashboards.dashboard1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> show_requests
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+PATCH /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.dashboard1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

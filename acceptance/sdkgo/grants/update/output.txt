@@ -1,5 +1,5 @@
 
->>> [CLI] grants update catalog main --json {"changes": [{"principal": "someone@example.com", "add": ["USE_CATALOG", "BROWSE"]}]}
+>>> [CLI] grants update catalog main --json '{"changes": [{"principal": "someone@example.com", "add": ["USE_CATALOG", "BROWSE"]}]}'
 {
   "privilege_assignments": [
     {
@@ -12,7 +12,7 @@
   ]
 }
 
->>> [CLI] grants update catalog main --json {"changes": [{"principal": "someone@example.com", "remove": ["BROWSE"]}]} --omit-permissions-in-response
+>>> [CLI] grants update catalog main --json '{"changes": [{"principal": "someone@example.com", "remove": ["BROWSE"]}]}' --omit-permissions-in-response
 {}
 
 === Recorded requests
@@ -51,7 +51,7 @@
 
 === The grants after the updates
 
->>> [CLI] grants get catalog main
+>>> [CLI] grants get catalog main | grants_fields
 {
   "privilege_assignments": [
     {

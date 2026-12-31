@@ -1,0 +1,25 @@
+# Python code writes resource names with characters that the path syntax quotes. Each
+# job's location is read back from the Python output by its resource name.
+title "Names that are read back"
+RESOURCE_NAMES="daily job|a'b|a\"b|x]|a,b|ünï" uv run $UV_ARGS -q $CLI bundle validate --output json --include-locations > tmp.json
+jq -c '.__locations.locations | to_entries[] | select(.key | test("^resources\\.jobs\\.[^.]*$")) | [.key, .value]' tmp.json
+
+# Keys with "." or "[" are rejected with the same error as YAML keys.
+title "reports["
+RESOURCE_NAMES="reports[" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.open_bracket
+title "foo[bar]"
+RESOURCE_NAMES="foo[bar]" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.brackets
+title "a.b"
+RESOURCE_NAMES="a.b" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.dot
+title "x[0]"
+RESOURCE_NAMES="x[0]" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.index
+title "[0]"
+RESOURCE_NAMES="[0]" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.index_only
+title "a."
+RESOURCE_NAMES="a." musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.trailing_dot
+title ".hidden"
+RESOURCE_NAMES=".hidden" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.leading_dot
+title "empty key"
+RESOURCE_NAMES="" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.empty
+
+rm -fr .databricks __pycache__ tmp.json

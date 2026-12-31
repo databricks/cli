@@ -24,7 +24,7 @@ Error: Fault injected by test.
   "path": "/api/2.0/apps/my-app"
 }
 
-=== stopping the app again succeeds
+=== after starting the app again, stopping it succeeds
 
 >>> [CLI] pipelines stop my_app
 Stopping my_app...
@@ -32,3 +32,17 @@ Stopping my_app...
 ✓ App status is unavailable.
 ✓ App is stopped!
 my_app has been stopped.
+
+=== with --no-wait, only the stop request is sent
+
+>>> [CLI] pipelines stop my_app --no-wait
+Stopping my_app...
+✓ Stopping app my-app
+Stop requested for my_app.
+
+>>> print_requests.py --get //apps
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/my-app/stop",
+  "body": {}
+}

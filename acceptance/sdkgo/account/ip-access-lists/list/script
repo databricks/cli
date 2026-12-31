@@ -1,0 +1,5 @@
+trace $CLI account ip-access-lists list
+trace $CLI account ip-access-lists list --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

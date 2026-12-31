@@ -531,5 +531,11 @@ var RequiredFields = map[string][]string{
 	"resources.volumes.*":                         {"catalog_name", "name", "schema_name", "volume_type"},
 	"resources.volumes.*.lifecycle.depends_on[*]": {"resource"},
 
+	"resources.zero_ops_agents.*":                         {"display_name"},
+	"resources.zero_ops_agents.*.lifecycle.depends_on[*]": {"resource"},
+	"resources.zero_ops_agents.*.notifications[*]":        {"event_type", "receivers"},
+	"resources.zero_ops_agents.*.permissions[*]":          {"level"},
+	"resources.zero_ops_agents.*.scope.include[*].tag":    {"key"},
+
 	"scripts.*": {"content"},
 }

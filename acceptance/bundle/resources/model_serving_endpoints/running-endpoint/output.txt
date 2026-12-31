@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan.txt
 
 >>> [CLI] bundle deploy
 Bundle "acc-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default
@@ -28,7 +28,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] serving-endpoints get test-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get test-endpoint-[UNIQUE_NAME] | jq '{name, creator}'
 {
   "name": "test-endpoint-[UNIQUE_NAME]",
   "creator": "[USERNAME]"

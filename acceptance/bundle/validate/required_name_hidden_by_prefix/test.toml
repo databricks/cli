@@ -1,0 +1,1 @@
+Badness = "In development mode validate accepts a dashboard, a schema and a SQL warehouse without a name and prints no diagnostics, because the name prefix is added to the empty name before the required-field checks run. Validate should report the missing names, as it does for the dashboard and the warehouse without a prefix (target prod)."

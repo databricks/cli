@@ -1,6 +1,6 @@
-# The text template fails on a storage configuration that has no root_bucket_info, which
-# is a bug: Badness in test.toml says what it should print. JSON output uses no template.
-trace musterr $CLI account storage list
+# The text output prints the storage configuration with an empty bucket column, as
+# storage/list prints storage-2, whose root_bucket_info is empty.
+trace $CLI account storage list
 trace $CLI account storage list -o json
 
 title "Recorded requests"

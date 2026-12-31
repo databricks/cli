@@ -1,0 +1,57 @@
+
+>>> [CLI] bundle deploy
+Bundle "postgres-project-urls-timeout" path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-timeout/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-timeout/default/files...
+Created postgres_branches.branch
+Created postgres_branches.second_branch
+Created postgres_projects.project
+Created postgres_projects.second_project
+Files: 0 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== summary bounds retryable metadata failures across branches
+
+>>> [CLI] bundle summary
+Warning: Stopped looking up Lakebase workspace URLs after 30s; the remaining URLs are unavailable
+
+Name: postgres-project-urls-timeout
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-timeout/default
+Resources:
+  Postgres branches:
+    branch:
+      Name: projects/project-slug/branches/main
+      URL:  (URL unavailable)
+    second_branch:
+      Name: projects/second-project-slug/branches/main
+      URL:  (URL unavailable)
+  Postgres projects:
+    project:
+      Name: Workspace URL timeout test
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID][0]
+    second_project:
+      Name: Second workspace URL timeout test
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID][1]
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_branches.branch
+  delete resources.postgres_branches.second_branch
+  delete resources.postgres_projects.project
+  delete resources.postgres_projects.second_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.project
+  delete resources.postgres_projects.second_project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.branch
+  delete resources.postgres_branches.second_branch
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-timeout/default
+
+Destroy: 4 deleted

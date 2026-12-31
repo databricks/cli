@@ -1,0 +1,13 @@
+Badness = "bundle run KEY --no-wait of an app ignores --no-wait: it polls the app deployment until it completes, and fails if the deployment fails. It should return once the deployment is created, as it does for jobs and pipelines."
+Cloud = true
+CloudSlow = true
+RecordRequests = true
+
+# DMS records deployment history; it doesn't touch what bundle run does, so one cloud run is enough.
+EnvMatrix.DMS = [""]
+
+Ignore = ["databricks.yml"]
+
+[[Repls]]
+Old = '/deployments/[0-9a-z-]+'
+New = '/deployments/[DEPLOYMENT_ID]'

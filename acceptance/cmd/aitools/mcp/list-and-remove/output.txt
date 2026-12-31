@@ -133,14 +133,14 @@ Profile logfood  ([DATABRICKS_URL], config file [TEST_TMP_DIR]/.databrickscfg)
 Skipped github-logfood: Claude Code has an entry named github-logfood that was changed outside this CLI; left in place. To remove it, delete the entry from [TEST_TMP_DIR]/home/.claude.json by hand and run `databricks aitools mcp remove --names github-logfood` again
 Error: nothing was removed: named MCP servers are left in place: github-logfood
 
->>> jq .mcpServers | keys home/.claude.json
+>>> jq '.mcpServers | keys' home/.claude.json
 [
   "genie_one_mcp-logfood",
   "github-logfood",
   "web_search"
 ]
 
->>> jq .mcp | [.servers[] | {name, profile, agents: (.agents | keys)}] home/.databricks/aitools/skills/.state.json
+>>> jq '.mcp | [.servers[] | {name, profile, agents: (.agents | keys)}]' home/.databricks/aitools/skills/.state.json
 [
   {
     "name": "genie_one_mcp-logfood",
@@ -181,7 +181,7 @@ Error: nothing was removed: named MCP servers are left in place: github-logfood
   ]
 }
 
->>> jq .mcpServers | keys home/.claude.json
+>>> jq '.mcpServers | keys' home/.claude.json
 [
   "github-logfood",
   "web_search"

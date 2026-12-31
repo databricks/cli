@@ -1,0 +1,173 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
+Created jobs.anchored_job
+Created jobs.base_job
+Created jobs.both_job
+Created jobs.merge_job
+Created jobs.shared_job
+Created jobs.split_job
+Created jobs.target_job
+Created jobs.top_merge_job
+Files: 4 uploaded, 0 deleted
+Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Edit the jobs in the UI
+
+=== Save the changes as the UI does
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.anchored_job",
+      "reason": "unapplied_changes"
+    },
+    {
+      "resourceKey": "resources.jobs.both_job",
+      "reason": "unapplied_changes"
+    },
+    {
+      "resourceKey": "resources.jobs.merge_job",
+      "reason": "unapplied_changes"
+    },
+    {
+      "resourceKey": "resources.jobs.top_merge_job",
+      "reason": "unapplied_changes"
+    }
+  ],
+  "changes": {
+    "resources.jobs.anchored_job": {
+      "description": {
+        "operation": "skip",
+        "reason": "the mapping it would be removed from is shared through a YAML anchor"
+      }
+    },
+    "resources.jobs.both_job": {
+      "description": {
+        "operation": "skip",
+        "reason": "the field is also set at the top level, which other targets use"
+      },
+      "run_as.service_principal_name": {
+        "operation": "skip",
+        "value": "1234-sp",
+        "reason": "another change to the resource is left unapplied"
+      },
+      "run_as.user_name": {
+        "operation": "skip",
+        "reason": "the field is also set at the top level, which other targets use"
+      },
+      "tags['owner']": {
+        "operation": "skip",
+        "value": "all",
+        "reason": "another change to the resource is left unapplied"
+      }
+    },
+    "resources.jobs.merge_job": {
+      "description": {
+        "operation": "skip",
+        "reason": "the file does not write it where it is defined"
+      },
+      "tags['team']": {
+        "operation": "skip",
+        "value": "data",
+        "reason": "another change to the resource is left unapplied"
+      }
+    },
+    "resources.jobs.shared_job": {
+      "tags['owner']": {
+        "operation": "add",
+        "value": "all"
+      }
+    },
+    "resources.jobs.split_job": {
+      "tags['team']": {
+        "operation": "add",
+        "value": "data"
+      }
+    },
+    "resources.jobs.target_job": {
+      "description": {
+        "operation": "remove"
+      },
+      "tags['dev']": {
+        "operation": "add",
+        "value": "preset-edit"
+      },
+      "tags['team']": {
+        "operation": "add",
+        "value": "data"
+      }
+    },
+    "resources.jobs.top_merge_job": {
+      "description": {
+        "operation": "skip",
+        "reason": "the file does not write it where it is defined"
+      },
+      "tags['team']": {
+        "operation": "add",
+        "value": "data"
+      }
+    }
+  }
+}
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -20,8 +20,12 @@
+       <<: *base_job
+       name: top-merge-[UNIQUE_NAME]
++      tags:
++        team: data
+     # Defined at the top level and in targets.dev.
+     shared_job:
+       name: shared-[UNIQUE_NAME]
+       description: &shared_description shared description
++      tags:
++        owner: all
+
+ targets:
+@@ -34,6 +38,7 @@
+         target_job:
+           name: target-[UNIQUE_NAME]
+-          # An alias of shared_job's anchor, which shared_job keeps when this is removed.
+-          description: *shared_description
++          tags:
++            dev: preset-edit
++            team: data
+         shared_job:
+           max_concurrent_runs: 2
+
+>>> diff.py dev.yml.backup dev.yml
+--- dev.yml.backup
++++ dev.yml
+@@ -8,2 +8,4 @@
+         split_job:
+           max_concurrent_runs: 3
++          tags:
++            team: data
+
+>>> diff.py dev.json.backup dev.json
+
+=== run_as of both_job as dev deploys it after the save
+
+>>> [CLI] bundle validate -o json | jq '.resources.jobs.both_job.run_as'
+{
+  "user_name": "[USERNAME]"
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.anchored_job
+  delete resources.jobs.base_job
+  delete resources.jobs.both_job
+  delete resources.jobs.merge_job
+  delete resources.jobs.shared_job
+  delete resources.jobs.split_job
+  delete resources.jobs.target_job
+  delete resources.jobs.top_merge_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+
+Destroy: 8 deleted

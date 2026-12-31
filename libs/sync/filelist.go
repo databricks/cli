@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"slices"
 
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/git"
@@ -16,7 +17,7 @@ import (
 type FileList struct {
 	fileSet        *git.FileSet
 	includeFileSet *fileset.FileSet
-	excludeFileSet *fileset.FileSet
+	exclude        *fileset.GlobMatcher
 }
 
 // NewFileList builds a FileList for the directory tree at root, located within
@@ -34,15 +35,10 @@ func NewFileList(ctx context.Context, worktreeRoot, root vfs.Path, paths, includ
 		return nil, err
 	}
 
-	excludeFileSet, err := fileset.NewGlobSet(root, exclude)
-	if err != nil {
-		return nil, err
-	}
-
 	return &FileList{
 		fileSet:        fileSet,
 		includeFileSet: includeFileSet,
-		excludeFileSet: excludeFileSet,
+		exclude:        fileset.NewGlobMatcher(exclude),
 	}, nil
 }
 
@@ -59,7 +55,7 @@ func (l *FileList) Files(ctx context.Context) ([]fileset.File, error) {
 		return nil, err
 	}
 
-	all.Add(gitFiles...)
+	all.Add(l.notExcluded(gitFiles)...)
 
 	include, err := l.includeFileSet.Files()
 	if err != nil {
@@ -67,17 +63,16 @@ func (l *FileList) Files(ctx context.Context) ([]fileset.File, error) {
 		return nil, err
 	}
 
-	all.Add(include...)
-
-	exclude, err := l.excludeFileSet.Files()
-	if err != nil {
-		log.Errorf(ctx, "cannot list exclude files: %s", err)
-		return nil, err
-	}
-
-	for _, f := range exclude {
-		all.Remove(f)
-	}
+	all.Add(l.notExcluded(include)...)
 
 	return all.Iter(), nil
+}
+
+// notExcluded drops the files that match an exclude pattern. Excludes only filter the
+// files listed by Files: listing them separately would walk directories that Git
+// ignores and fail on any of them that cannot be read.
+func (l *FileList) notExcluded(files []fileset.File) []fileset.File {
+	return slices.DeleteFunc(files, func(f fileset.File) bool {
+		return l.exclude.Matches(f.Relative)
+	})
 }

@@ -1,0 +1,22 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve &> LOG.destroy
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Plan: b and e have no reference left to resolve, f only a.id"
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.jobs.b < plan.json
+trace plan_filter.py resources.jobs.e < plan.json
+trace plan_filter.py resources.jobs.f < plan.json
+
+# Not traced: the READPLAN variant adds "--plan ...", and the point of that variant is
+# that the output below is identical either way.
+title "Deploy creates all jobs"
+# The jobs are created in parallel: keep the result lines, sorted. Full output in LOG.deploy.
+$CLI bundle deploy $(readplanarg plan.json) > LOG.deploy 2>&1
+grep -E '^(Created|Error)' LOG.deploy | sort_lines.py
+
+title "Jobs created: b, e and f keep the literal"
+replace_ids.py
+trace print_requests.py //jobs/create --nostamp | jq -s -c 'map({name: .body.name, description: .body.description}) | sort_by(.name)[]'

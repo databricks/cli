@@ -1,18 +1,18 @@
 
->>> [CLI] sync . /Users/[USERNAME]/missing-dir-[UNIQUE_NAME] --dry-run
+>>> MSYS_NO_PATHCONV=1 [CLI] sync . "/Users/[USERNAME]/missing-dir-[UNIQUE_NAME]" --dry-run | grep -v "^Action" | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Initial Sync Complete
 Uploaded .gitignore
 Uploaded hello.py
 
->>> print_requests.py --sort //api/
+>>> print_requests.py --sort //api/ | jq '{method, path}'
 
->>> [CLI] sync . /Users/[USERNAME]/missing-dir-[UNIQUE_NAME]
+>>> MSYS_NO_PATHCONV=1 [CLI] sync . "/Users/[USERNAME]/missing-dir-[UNIQUE_NAME]" | grep -v "^Action" | sort
 Initial Sync Complete
 Uploaded .gitignore
 Uploaded hello.py
 
->>> print_requests.py --sort //api/
+>>> print_requests.py --sort //api/ | jq '{method, path}'
 {
   "method": "POST",
   "path": "/api/2.0/workspace-files/import-file/Users/[USERNAME]/missing-dir-[UNIQUE_NAME]/.gitignore"

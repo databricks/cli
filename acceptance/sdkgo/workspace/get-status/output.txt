@@ -1,0 +1,28 @@
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Shared/SDK tests"
+{
+  "object_id": [DIRECTORY_ID],
+  "object_type": "DIRECTORY",
+  "path": "/Shared/SDK tests"
+}
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace get-status /Shared/missing
+Error: Path (/Shared/missing) doesn't exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //workspace/
+{
+  "method": "GET",
+  "path": "/api/2.0/workspace/get-status",
+  "q": {
+    "path": "/Shared/SDK tests"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/workspace/get-status",
+  "q": {
+    "path": "/Shared/missing"
+  }
+}

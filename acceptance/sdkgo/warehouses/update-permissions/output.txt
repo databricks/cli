@@ -1,7 +1,7 @@
 
 === update keeps the entries that it doesn't name
 
->>> [CLI] warehouses update-permissions [UUID][0] --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"service_principal_name": "[UUID][1]", "permission_level": "CAN_MONITOR"}]}
+>>> [CLI] warehouses update-permissions [UUID][0] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"service_principal_name": "[UUID][1]", "permission_level": "CAN_MONITOR"}]}'
 {
   "access_control_list": [
     {
@@ -40,7 +40,7 @@
 
 === update replaces the entry of a principal that it names
 
->>> [CLI] warehouses update-permissions [UUID][0] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}
+>>> [CLI] warehouses update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}'
 {
   "access_control_list": [
     {
@@ -118,7 +118,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] warehouses update-permissions [UUID][0] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}], "not_a_field": true}
+>>> [CLI] warehouses update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}], "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:84
 
@@ -160,7 +160,7 @@ Warning: unknown field: not_a_field
 
 === a warehouse that doesn't exist
 
->>> musterr [CLI] warehouses update-permissions 0123456789abcdef --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}
+>>> musterr [CLI] warehouses update-permissions 0123456789abcdef --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
 Error: endpoints 0123456789abcdef does not exist
 
 === Recorded requests

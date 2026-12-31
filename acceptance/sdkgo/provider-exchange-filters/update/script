@@ -8,3 +8,13 @@ trace $CLI provider-exchange-filters update $ID --json '{"filter": {"exchange_id
 
 title "Recorded requests"
 trace print_requests.py --get //marketplace-exchange
+
+# KD-14: the response holds "filter_type": "", which the legacy command prints and the
+# modular command leaves out.
+title "An update whose --json leaves out the required filter"
+trace $CLI provider-exchange-filters update $ID --json '{}' &> out.empty-filter.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-14: the legacy command sends exchange_id, filter_type and filter_value as "" in the
+# filter, and the modular command sends an empty filter.
+title "Its request"
+trace print_requests.py --get //marketplace-exchange &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,152 @@
+
+>>> [CLI] policies create-policy --json "{
+  "name": "allow_read",
+  "on_securable_type": "CATALOG",
+  "on_securable_fullname": "sales",
+  "for_securable_type": "TABLE",
+  "to_principals": ["analysts"],
+  "policy_type": "POLICY_TYPE_GRANT",
+  "grant": {"privileges": ["SELECT"]}
+}" --comment "Read sales tables"
+{
+  "comment": "Read sales tables",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "for_securable_type": "TABLE",
+  "grant": {
+    "privileges": [
+      "SELECT"
+    ]
+  },
+  "id": "[UUID][0]",
+  "name": "allow_read",
+  "on_securable_fullname": "sales",
+  "on_securable_type": "CATALOG",
+  "policy_type": "POLICY_TYPE_GRANT",
+  "to_principals": [
+    "analysts"
+  ],
+  "updated_at": [UNIX_TIME_MILLIS][0],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] policies create-policy --json "{
+  "name": "allow_read",
+  "on_securable_type": "CATALOG",
+  "on_securable_fullname": "sales",
+  "for_securable_type": "TABLE",
+  "to_principals": ["analysts"],
+  "policy_type": "POLICY_TYPE_GRANT",
+  "grant": {"privileges": ["SELECT"]}
+}"
+Error: Policy already exists: allow_read
+
+=== a mixed-case catalog
+
+>>> [CLI] policies create-policy --json "${POLICY/sales/Finance}"
+{
+  "created_at": [UNIX_TIME_MILLIS][1],
+  "created_by": "[USERNAME]",
+  "for_securable_type": "TABLE",
+  "grant": {
+    "privileges": [
+      "SELECT"
+    ]
+  },
+  "id": "[UUID][1]",
+  "name": "allow_read",
+  "on_securable_fullname": "Finance",
+  "on_securable_type": "CATALOG",
+  "policy_type": "POLICY_TYPE_GRANT",
+  "to_principals": [
+    "analysts"
+  ],
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+=== a missing catalog
+
+>>> musterr [CLI] policies create-policy --json "${POLICY/sales/missing}"
+Error: Catalog 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/policies
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/policies",
+  "body": {
+    "comment": "Read sales tables",
+    "for_securable_type": "TABLE",
+    "grant": {
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    "name": "allow_read",
+    "on_securable_fullname": "sales",
+    "on_securable_type": "CATALOG",
+    "policy_type": "POLICY_TYPE_GRANT",
+    "to_principals": [
+      "analysts"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/policies",
+  "body": {
+    "for_securable_type": "TABLE",
+    "grant": {
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    "name": "allow_read",
+    "on_securable_fullname": "sales",
+    "on_securable_type": "CATALOG",
+    "policy_type": "POLICY_TYPE_GRANT",
+    "to_principals": [
+      "analysts"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/policies",
+  "body": {
+    "for_securable_type": "TABLE",
+    "grant": {
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    "name": "allow_read",
+    "on_securable_fullname": "Finance",
+    "on_securable_type": "CATALOG",
+    "policy_type": "POLICY_TYPE_GRANT",
+    "to_principals": [
+      "analysts"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/policies",
+  "body": {
+    "for_securable_type": "TABLE",
+    "grant": {
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    "name": "allow_read",
+    "on_securable_fullname": "missing",
+    "on_securable_type": "CATALOG",
+    "policy_type": "POLICY_TYPE_GRANT",
+    "to_principals": [
+      "analysts"
+    ]
+  }
+}

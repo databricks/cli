@@ -58,9 +58,9 @@ func (w *LocalClient) Write(ctx context.Context, name string, reader io.Reader, 
 	if err != nil {
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			return noSuchDirectoryError{path: absPath}
+			return noSuchDirectoryError{path: filepath.ToSlash(absPath)}
 		case errors.Is(err, fs.ErrExist):
-			return fileAlreadyExistsError{path: absPath}
+			return fileAlreadyExistsError{path: filepath.ToSlash(absPath)}
 		default:
 			return err
 		}
@@ -87,13 +87,13 @@ func (w *LocalClient) Read(ctx context.Context, name string) (io.ReadCloser, err
 	stat, err := os.Stat(absPath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, fileDoesNotExistError{path: absPath}
+			return nil, fileDoesNotExistError{path: filepath.ToSlash(absPath)}
 		}
 		return nil, err
 	}
 
 	if stat.IsDir() {
-		return nil, notAFile{path: absPath}
+		return nil, notAFile{path: filepath.ToSlash(absPath)}
 	}
 
 	return os.Open(absPath)
@@ -118,14 +118,14 @@ func (w *LocalClient) Delete(ctx context.Context, name string, mode ...DeleteMod
 	}
 
 	if errors.Is(err, fs.ErrNotExist) {
-		return fileDoesNotExistError{path: absPath}
+		return fileDoesNotExistError{path: filepath.ToSlash(absPath)}
 	}
 
 	if errors.Is(err, fs.ErrExist) {
 		if slices.Contains(mode, DeleteRecursively) {
 			return os.RemoveAll(absPath)
 		}
-		return directoryNotEmptyError{path: absPath}
+		return directoryNotEmptyError{path: filepath.ToSlash(absPath)}
 	}
 
 	return err
@@ -140,13 +140,13 @@ func (w *LocalClient) ReadDir(ctx context.Context, name string) ([]fs.DirEntry, 
 	stat, err := os.Stat(absPath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, noSuchDirectoryError{path: absPath}
+			return nil, noSuchDirectoryError{path: filepath.ToSlash(absPath)}
 		}
 		return nil, err
 	}
 
 	if !stat.IsDir() {
-		return nil, notADirectory{path: absPath}
+		return nil, notADirectory{path: filepath.ToSlash(absPath)}
 	}
 
 	return os.ReadDir(absPath)
@@ -169,7 +169,7 @@ func (w *LocalClient) Stat(ctx context.Context, name string) (fs.FileInfo, error
 
 	stat, err := os.Stat(absPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fileDoesNotExistError{path: absPath}
+		return nil, fileDoesNotExistError{path: filepath.ToSlash(absPath)}
 	}
 	return stat, err
 }

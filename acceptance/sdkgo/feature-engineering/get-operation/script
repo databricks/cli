@@ -1,0 +1,9 @@
+$CLI feature-engineering create-materialization-set --no-wait \
+    --json "$materialization_set" > LOG.operation
+operation=$(jq -r .name LOG.operation)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-engineering get-operation "$operation"
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

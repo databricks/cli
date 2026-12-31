@@ -1,6 +1,6 @@
 Bundle "publish-failure-keeps-dashboard" path: /Workspace/Users/[USERNAME]/.bundle/publish-failure-keeps-dashboard/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/publish-failure-keeps-dashboard/default/files...
-Error: cannot create resources.dashboards.dashboard1: Warehouse doesnotexist does not exist (400 RESOURCE_DOES_NOT_EXIST)
+Error: created resources.dashboards.dashboard1, but publishing it failed: Warehouse doesnotexist does not exist (400 RESOURCE_DOES_NOT_EXIST)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/lakeview/dashboards/[DASHBOARD1_ID]/published
 HTTP Status: 400 Bad Request

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -14,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/run/output"
 	"github.com/databricks/cli/bundle/run/progress"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/workspaceurls"
@@ -160,7 +162,13 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 		ctx: ctx,
 	}
 
-	waiter, err := w.Jobs.RunNow(ctx, *req)
+	// Repeat run-now with the same token when its response is lost: the backend answers a request
+	// whose token it has seen with the run the first one started, so the repeat starts no second run.
+	runNow := *req
+	runNow.IdempotencyToken = uuid.New().String()
+	waiter, err := httptransport.RepeatWithToken(ctx, func(ctx context.Context) (*jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse], error) {
+		return w.Jobs.RunNow(ctx, runNow)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("cannot start job: %w", err)
 	}
@@ -180,7 +188,7 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 		return nil, nil
 	}
 
-	run, err := waitForRun(ctx, waiter, monitor.onProgress)
+	run, err := waitForRun(ctx, waiter, monitor.onProgress, jobRunTimeout)
 	if err != nil {
 		r.logFailedTasks(ctx, waiter.RunId)
 	}
@@ -226,14 +234,14 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 // Polling again only reads the run, so the wait is restarted on the errors IsTransientRead
 // accepts; the SDK does not retry those itself. A run can take hours, so the retry budget counts
 // consecutive failures: it starts over once a poll succeeds. Restarts share one deadline.
-func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R], onProgress func(*jobs.Run)) (*jobs.Run, error) {
-	deadline := time.Now().Add(jobRunTimeout)
+func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R], onProgress func(*jobs.Run), timeout time.Duration) (*jobs.Run, error) {
+	deadline := time.Now().Add(timeout)
 	failures := 0
 	for {
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			// The SDK reads a timeout of 0 as its 20-minute default and a negative one as no timeout.
-			return nil, fmt.Errorf("timed out after %s waiting for run %d", jobRunTimeout, waiter.RunId)
+			return nil, fmt.Errorf("timed out after %s waiting for run %d", timeout, waiter.RunId)
 		}
 		polled := false
 		run, err := waiter.Poll(remaining, func(run *jobs.Run) {
@@ -297,7 +305,7 @@ func (r *jobRunner) convertPythonParams(opts *Options) error {
 	return nil
 }
 
-func (r *jobRunner) Cancel(ctx context.Context) error {
+func (r *jobRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 	w := r.bundle.WorkspaceClient(ctx)
 	jobID, err := strconv.ParseInt(r.job.ID, 10, 64)
 	if err != nil {
@@ -323,11 +331,11 @@ func (r *jobRunner) Cancel(ctx context.Context) error {
 			wait, err := w.Jobs.CancelRun(errCtx, jobs.CancelRun{
 				RunId: runId,
 			})
-			if err != nil {
+			if err != nil || opts.NoWait {
 				return err
 			}
 			// Waits for the Terminated or Skipped state
-			_, err = waitForRun(errCtx, wait, nil)
+			_, err = waitForRun(errCtx, wait, nil, opts.waitTimeout(jobRunTimeout))
 			return err
 		})
 	}
@@ -356,7 +364,7 @@ func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutpu
 
 	sp := cmdio.NewSpinner(ctx)
 	sp.Update("Canceling all active job runs")
-	err = r.Cancel(ctx)
+	err = r.Cancel(ctx, CancelOptions{})
 	sp.Close()
 	if err != nil {
 		return nil, err

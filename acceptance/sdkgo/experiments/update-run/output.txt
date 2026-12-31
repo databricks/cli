@@ -1,0 +1,31 @@
+
+>>> [CLI] experiments update-run --run-id "[HEX_ID]" --run-name final \
+    --status FINISHED --end-time 1600000005000
+{
+  "run_info": {
+    "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/[HEX_ID]/artifacts",
+    "end_time": 1600000005000,
+    "experiment_id": "[ID]",
+    "lifecycle_stage": "active",
+    "run_id": "[HEX_ID]",
+    "run_name": "final",
+    "run_uuid": "[HEX_ID]",
+    "start_time": 1600000000000,
+    "status": "FINISHED",
+    "user_id": "[USERNAME]"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/update",
+  "body": {
+    "end_time": 1600000005000,
+    "run_id": "[HEX_ID]",
+    "run_name": "final",
+    "status": "FINISHED"
+  }
+}

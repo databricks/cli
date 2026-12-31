@@ -73,46 +73,82 @@ type computeConfig struct {
 
 // validate checks the compute block against the backend's constraints.
 func (c *computeConfig) validate() error {
-	g, err := parseGPUType(c.AcceleratorType)
-	if err != nil {
-		return fmt.Errorf("compute.accelerator_type: %w. Run 'databricks air run -h config.compute' to see the types available in your workspace", err)
+	var first error
+	c.checkFields(nil, func(err error) bool {
+		first = err
+		return false
+	})
+	return first
+}
+
+// checkFields returns the usable node count (zero if unavailable) and whether
+// the caller wants to continue validation.
+func (c *computeConfig) checkFields(unavailable map[string]bool, report func(error) bool) (int, bool) {
+	const (
+		typeField     = "compute.accelerator_type"
+		countField    = "compute.num_accelerators"
+		poolField     = "compute.accelerator_pool_id"
+		priorityField = "compute.priority_class"
+	)
+
+	var gpu gpuType
+	if !unavailable[typeField] {
+		var err error
+		gpu, err = parseGPUType(c.AcceleratorType)
+		if err != nil && !report(fmt.Errorf("compute.accelerator_type: %w. Run 'databricks air run -h config.compute' to see the types available in your workspace", err)) {
+			return 0, false
+		}
 	}
 
-	if c.NumAccelerators <= 0 {
-		return fmt.Errorf("compute.num_accelerators must be positive, got %d", c.NumAccelerators)
+	nodeCount := 0
+	if !unavailable[countField] {
+		var err error
+		if c.NumAccelerators <= 0 {
+			err = fmt.Errorf("compute.num_accelerators must be positive, got %d", c.NumAccelerators)
+		} else if gpu != "" {
+			perNode, gpuErr := gpusPerNode(gpu)
+			if gpuErr != nil {
+				err = gpuErr
+			} else if c.NumAccelerators%perNode != 0 {
+				err = fmt.Errorf("compute.num_accelerators for %s must be a multiple of %d, got %d", c.AcceleratorType, perNode, c.NumAccelerators)
+			} else {
+				nodeCount = c.NumAccelerators / perNode
+			}
+		}
+		if err != nil && !report(err) {
+			return 0, false
+		}
 	}
 
-	perNode, err := gpusPerNode(g)
-	if err != nil {
-		return err
-	}
-	if c.NumAccelerators%perNode != 0 {
-		return fmt.Errorf("compute.num_accelerators for %s must be a multiple of %d, got %d", c.AcceleratorType, perNode, c.NumAccelerators)
-	}
-
-	if c.AcceleratorPoolID != nil {
+	if !unavailable[poolField] && c.AcceleratorPoolID != nil {
 		v := strings.TrimSpace(*c.AcceleratorPoolID)
-		if v == "" {
-			return errors.New("compute.accelerator_pool_id cannot be empty")
+		switch {
+		case v == "":
+			if !report(errors.New("compute.accelerator_pool_id cannot be empty")) {
+				return nodeCount, false
+			}
+		case len(v) > 255:
+			if !report(fmt.Errorf("compute.accelerator_pool_id must be 255 characters or less, got %d", len(v))) {
+				return nodeCount, false
+			}
+		default:
+			*c.AcceleratorPoolID = v
 		}
-		if len(v) > 255 {
-			return fmt.Errorf("compute.accelerator_pool_id must be 255 characters or less, got %d", len(v))
-		}
-		*c.AcceleratorPoolID = v
 	}
 
-	if c.PriorityClass != nil {
+	if !unavailable[priorityField] && c.PriorityClass != nil {
 		p, err := parsePriorityClass(*c.PriorityClass)
-		if err != nil {
-			return fmt.Errorf("compute.priority_class: %w", err)
+		switch {
+		case err != nil:
+			return nodeCount, report(fmt.Errorf("compute.priority_class: %w", err))
+		case !unavailable[poolField] && c.AcceleratorPoolID == nil:
+			// A priority class only ranks pending work within a pool, so it requires
+			// one.
+			return nodeCount, report(errors.New("compute.priority_class requires compute.accelerator_pool_id — priority applies only within a GPU Pool"))
+		default:
+			*c.PriorityClass = string(p)
 		}
-		// A priority class only ranks pending work within a pool, so it requires
-		// one.
-		if c.AcceleratorPoolID == nil {
-			return errors.New("compute.priority_class requires compute.accelerator_pool_id — priority applies only within a GPU Pool")
-		}
-		*c.PriorityClass = string(p)
 	}
 
-	return nil
+	return nodeCount, true
 }

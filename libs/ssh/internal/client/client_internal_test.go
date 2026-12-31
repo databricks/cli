@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -29,6 +31,7 @@ import (
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -161,11 +164,6 @@ func TestResolveBaseEnvironment(t *testing.T) {
 			ListWorkspaceBaseEnvironmentsAll(mock.Anything, environments.ListWorkspaceBaseEnvironmentsRequest{}).
 			Return(envs, nil)
 	}
-	getReturns := func(m *mocks.MockWorkspaceClient, id string, env *environments.WorkspaceBaseEnvironment, err error) {
-		m.GetMockEnvironmentsAPI().EXPECT().
-			GetWorkspaceBaseEnvironment(mock.Anything, environments.GetWorkspaceBaseEnvironmentRequest{Name: id}).
-			Return(env, err)
-	}
 
 	t.Run("workspace env.yaml path exists", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
@@ -251,10 +249,10 @@ func TestResolveBaseEnvironment(t *testing.T) {
 
 	t.Run("resource ID with CPU type and no accelerator", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		getReturns(m, "workspace-base-environments/dbe_123", &environments.WorkspaceBaseEnvironment{
-			Name:                "workspace-base-environments/dbe_123",
-			BaseEnvironmentType: environments.BaseEnvironmentTypeCpu,
-		}, nil)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+			{DisplayName: "cpu-env", Name: "workspace-base-environments/dbe_123", BaseEnvironmentType: environments.BaseEnvironmentTypeCpu},
+		})
 
 		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_123", "")
 		require.NoError(t, err)
@@ -263,10 +261,10 @@ func TestResolveBaseEnvironment(t *testing.T) {
 
 	t.Run("resource ID GPU without accelerator", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		getReturns(m, "workspace-base-environments/dbe_gpu", &environments.WorkspaceBaseEnvironment{
-			Name:                "workspace-base-environments/dbe_gpu",
-			BaseEnvironmentType: environments.BaseEnvironmentTypeGpu,
-		}, nil)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other", BaseEnvironmentType: environments.BaseEnvironmentTypeCpu},
+			{DisplayName: "gpu-env", Name: "workspace-base-environments/dbe_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+		})
 
 		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_gpu", "")
 		require.Error(t, err)
@@ -275,23 +273,72 @@ func TestResolveBaseEnvironment(t *testing.T) {
 
 	t.Run("resource ID GPU with accelerator", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		getReturns(m, "workspace-base-environments/dbe_gpu", &environments.WorkspaceBaseEnvironment{
-			Name:                "workspace-base-environments/dbe_gpu",
-			BaseEnvironmentType: environments.BaseEnvironmentTypeGpu,
-		}, nil)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other", BaseEnvironmentType: environments.BaseEnvironmentTypeCpu},
+			{DisplayName: "gpu-env", Name: "workspace-base-environments/dbe_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+		})
 
 		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_gpu", "GPU_1xA10")
 		require.NoError(t, err)
 		assert.Equal(t, "workspace-base-environments/dbe_gpu", got)
 	})
 
+	t.Run("resource ID CPU with accelerator", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "cpu-env", Name: "workspace-base-environments/dbe_cpu", BaseEnvironmentType: environments.BaseEnvironmentTypeCpu},
+		})
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_cpu", "GPU_1xA10")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment "workspace-base-environments/dbe_cpu" is a CPU environment and cannot be used with --accelerator=GPU_1xA10`)
+	})
+
+	// Databricks-provided (system) environments appear in the listing but Get answers 404
+	// for them. No Get expectation is set, so the mock fails the test if Get is called.
+	t.Run("system resource ID found only in listing", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "system-gpu", Name: "workspace-base-environments/dbe_system_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+		})
+
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_system_gpu", "GPU_1xA10")
+		require.NoError(t, err)
+		assert.Equal(t, "workspace-base-environments/dbe_system_gpu", got)
+	})
+
 	t.Run("resource ID not found", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		getReturns(m, "workspace-base-environments/dbe_missing", nil, apierr.ErrResourceDoesNotExist)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other"},
+			{DisplayName: "another", Name: "workspace-base-environments/dbe_another"},
+		})
 
 		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_missing", "")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), `no workspace base environment found with ID "workspace-base-environments/dbe_missing"`)
+		assert.Contains(t, err.Error(), `no workspace base environment found with ID "workspace-base-environments/dbe_missing"; available IDs: "workspace-base-environments/dbe_another", "workspace-base-environments/dbe_other"`)
+	})
+
+	t.Run("resource ID not found in empty workspace", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, nil)
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_missing", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `no workspace base environment found with ID "workspace-base-environments/dbe_missing"; the workspace has no base environments`)
+	})
+
+	// A resource ID is matched against Name only, never against a display name that happens
+	// to look like one.
+	t.Run("resource ID does not match by display name", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "workspace-base-environments/x", Name: "workspace-base-environments/other"},
+		})
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/x", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `no workspace base environment found with ID "workspace-base-environments/x"; available IDs: "workspace-base-environments/other"`)
 	})
 
 	t.Run("display name resolves to resource ID", func(t *testing.T) {
@@ -805,6 +852,73 @@ func TestWaitForSubmittedServerSkipsServerWithDifferentEnvironment(t *testing.T)
 	assert.Equal(t, 2, calls)
 }
 
+// The server this connect submitted could not confirm the requested pool. Waiting won't change
+// that, so the wait fails at once and cancels the run instead of timing out.
+func TestWaitForSubmittedServerFailsFastWhenItsServerCannotConfirmThePool(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().CancelRun(mock.Anything, jobs.CancelRun{RunId: 7}).Return(nil, nil)
+	opts := ClientOptions{ConnectionName: "conn", EnvironmentVersion: 4, Accelerator: "GPU_1xA10", AcceleratorPoolID: "pool-1"}
+
+	calls := 0
+	lookup := func() (serverMetadata, error) {
+		calls++
+		return serverMetadata{
+			Port:                2,
+			ClusterID:           "submitted",
+			EnvironmentVersion:  4,
+			Accelerator:         "GPU_1xA10",
+			EnvironmentRecorded: true,
+			JobRunID:            7,
+		}, nil
+	}
+
+	_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 7, "", opts, lookup)
+	require.ErrorContains(t, err, `the ssh server started by run 7 could not confirm --accelerator-pool-id "pool-1", so the run was canceled`)
+	startErr, ok := errors.AsType[*serverStartError](err)
+	require.True(t, ok)
+	assert.Equal(t, protos.SshTunnelServerStartFailureRunFailedAfterStart, startErr.reason)
+	assert.Equal(t, 1, calls)
+}
+
+// A server another connection left behind can't confirm the pool either, but the one just
+// submitted will replace its metadata, so the wait skips it.
+func TestWaitForSubmittedServerSkipsEarlierServerWithoutThePool(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	opts := ClientOptions{ConnectionName: "conn", EnvironmentVersion: 4, Accelerator: "GPU_1xA10", AcceleratorPoolID: "pool-1"}
+
+	earlier := serverMetadata{
+		Port:                1,
+		ClusterID:           "earlier",
+		EnvironmentVersion:  4,
+		Accelerator:         "GPU_1xA10",
+		EnvironmentRecorded: true,
+	}
+	submitted := serverMetadata{
+		Port:                    2,
+		ClusterID:               "submitted",
+		EnvironmentVersion:      4,
+		Accelerator:             "GPU_1xA10",
+		EnvironmentRecorded:     true,
+		AcceleratorPoolID:       "pool-1",
+		AcceleratorPoolRecorded: true,
+	}
+	results := []serverMetadata{earlier, submitted}
+	calls := 0
+	lookup := func() (serverMetadata, error) {
+		meta := results[calls]
+		calls++
+		return meta, nil
+	}
+
+	// Run ID 0 skips the run status checks, so the test needs no jobs API.
+	meta, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", opts, lookup)
+	require.NoError(t, err)
+	assert.Equal(t, submitted, meta)
+	assert.Equal(t, 2, calls)
+}
+
 // hostKeyFailureStderr is the relevant tail of ssh's stderr when strict checking aborts a
 // connection because the remote host key changed.
 const hostKeyFailureStderr = `@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
@@ -1149,6 +1263,12 @@ func TestConnectOutcomeCategory(t *testing.T) {
 		{
 			name:    "cancellation reports USER_ABORTED",
 			outcome: connectOutcome{err: fmt.Errorf("wrapped: %w", context.Canceled)},
+			want:    protos.SshTunnelErrorCategoryUserAborted,
+		},
+		{
+			// A Ctrl-C at the node picker ends only the prompt, so ctx is still live.
+			name:    "Ctrl-C at a prompt reports USER_ABORTED",
+			outcome: connectOutcome{err: fmt.Errorf("wrapped: %w", cmdio.ErrCtrlC)},
 			want:    protos.SshTunnelErrorCategoryUserAborted,
 		},
 		{
@@ -1724,6 +1844,60 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 	}
 }
 
+// ssh for a node other than 0 opens that node's host alias, and checks the host key under the
+// session, where it is pinned.
+func TestSpawnSSHClientForANodeChecksTheSessionHostKey(t *testing.T) {
+	var gotArgs []string
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(cmd *exec.Cmd) error {
+		gotArgs = cmd.Args
+		return runInPlaceOfSSH(t, cmd)
+	}
+
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	opts := ClientOptions{ConnectionName: "my-conn", Folder: "/Workspace/Users/me@example.com", Node: 1}
+	ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+	require.NoError(t, err)
+	assert.True(t, ran)
+
+	assert.Contains(t, gotArgs, "HostKeyAlias=my-conn")
+	require.GreaterOrEqual(t, len(gotArgs), 3)
+	assert.Equal(t, []string{"-t", "my-conn-node-1"}, gotArgs[len(gotArgs)-3:len(gotArgs)-1])
+	var proxyCommand string
+	for _, arg := range gotArgs {
+		if after, ok := strings.CutPrefix(arg, "ProxyCommand="); ok {
+			proxyCommand = after
+		}
+	}
+	assert.Contains(t, proxyCommand, "--node=1")
+}
+
+func TestNodeInRange(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		node      int
+		nodeCount int
+		wantErr   string
+	}{
+		{name: "unknown count", node: 5, nodeCount: 0},
+		{name: "node 0 of one", node: 0, nodeCount: 1},
+		{name: "last node", node: 3, nodeCount: 4},
+		{name: "single-node session", node: 1, nodeCount: 1, wantErr: "node 1 is not in this session, which has only node 0"},
+		{name: "past the last node", node: 4, nodeCount: 4, wantErr: "node 4 is not in this session, which has nodes 0 to 3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := nodeInRange(tc.node, tc.nodeCount)
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.wantErr)
+			}
+		})
+	}
+}
+
 // A closed terminal hangs up both the CLI and ssh. When ssh then exits cleanly after the signal
 // canceled ctx, Wait reports ctx's error rather than an exit status, and the session still ran.
 // runInPlaceOfSSH runs a real process that exits 0 in place of ssh, so cmd gets a ProcessState.
@@ -1889,4 +2063,116 @@ func TestCancelOnSignalHidesOnlySSHHangupOfTheProxy(t *testing.T) {
 			assert.Equal(t, tc.want, out.String())
 		})
 	}
+}
+
+// A node other than 0 connects under its own host alias but checks the session's pinned key.
+func TestBuildSSHArgsChecksTheSessionKeyForANode(t *testing.T) {
+	opts := ClientOptions{ConnectionName: "air-ssh-0123", Node: 1}
+	args := buildSSHArgs("user", "/key", "/pins/air-ssh-0123", "proxy command", opts.hostAlias(), "", opts)
+	assert.Contains(t, args, "HostKeyAlias=air-ssh-0123")
+	assert.Contains(t, args, "air-ssh-0123-node-1")
+}
+
+// pickNode puts the picked node in opts, so the host alias and the ProxyCommand follow it, and
+// checks the IDE settings again only for a node other than the one already checked.
+func TestPickNode(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		pick          int
+		wantAlias     string
+		wantProxyNode bool
+		wantSettings  bool
+	}{
+		{
+			// The session's own host was checked before submit: no second check.
+			name:      "node 0",
+			pick:      0,
+			wantAlias: "air-ssh-abc",
+		},
+		{
+			name:          "another node",
+			pick:          2,
+			wantAlias:     "air-ssh-abc-node-2",
+			wantProxyNode: true,
+			wantSettings:  true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/capabilities", func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(`{"resume_version":2,"node_count":3}`))
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
+			require.NoError(t, err)
+
+			home := t.TempDir()
+			ctx := env.Set(cmdio.MockDiscard(t.Context()), env.HomeEnvVar(), home)
+			ctx = env.Set(ctx, "APPDATA", "")
+			opts := ClientOptions{
+				IDE:            vscode.VSCodeOption,
+				ConnectionName: "air-ssh-abc",
+				AutoApprove:    true,
+				ChooseNode:     func(context.Context, int) (int, error) { return tc.pick, nil },
+			}
+
+			_, err = pickNode(ctx, client, "cluster", 7772, &opts)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.pick, opts.Node)
+			assert.Equal(t, tc.wantAlias, opts.hostAlias())
+			proxyCommand, err := opts.ToProxyCommand()
+			require.NoError(t, err)
+			if tc.wantProxyNode {
+				assert.Contains(t, proxyCommand, "--node="+strconv.Itoa(tc.pick))
+			} else {
+				assert.NotContains(t, proxyCommand, "--node=")
+			}
+			var settings strings.Builder
+			require.NoError(t, filepath.WalkDir(home, func(path string, d fs.DirEntry, err error) error {
+				if err == nil && d.Name() == "settings.json" {
+					var data []byte
+					data, err = os.ReadFile(path)
+					settings.Write(data)
+				}
+				return err
+			}))
+			if tc.wantSettings {
+				assert.Contains(t, settings.String(), `"air-ssh-abc-node-2"`)
+			} else {
+				assert.Empty(t, settings.String(), "no second settings check for the host already checked")
+			}
+		})
+	}
+}
+
+// A connection that reuses a running server started with other settings says so, instead of
+// ignoring the flags it set. Jobs.Submit has no mock expectation, so a submit fails the test.
+func TestEnsureSSHServerIsRunningWarnsOnSettingsMismatch(t *testing.T) {
+	// The server's /metadata endpoint, reached through the driver proxy.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("spark-user"))
+	}))
+	defer srv.Close()
+	m := newProxyModeTestClient(t, srv)
+
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil).Once()
+	m.GetMockWorkspaceAPI().EXPECT().Download(mock.Anything, mock.Anything).
+		Return(io.NopCloser(strings.NewReader(`{"port":7772,"max_clients":3,"shutdown_delay":300000000000,"lifecycle_recorded":true}`)), nil).Once()
+
+	opts := ClientOptions{
+		ClusterID:        "cluster-123",
+		MaxClients:       5,
+		MaxClientsSet:    true,
+		ShutdownDelay:    5 * time.Minute,
+		ShutdownDelaySet: true,
+		StartupDeadline:  time.Now().Add(time.Minute),
+	}
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	_, port, _, err := ensureSSHServerIsRunning(ctx, m.WorkspaceClient, "1.0.0", "scope", opts)
+	require.NoError(t, err)
+	assert.Equal(t, 7772, port)
+	assert.Contains(t, stderr.String(), "--max-clients: running 3, requested 5")
+	assert.NotContains(t, stderr.String(), "--shutdown-delay:")
 }

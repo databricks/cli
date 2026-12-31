@@ -1,0 +1,10 @@
+#READD#resources:
+#READD#  dashboards:
+#READD#    dashboard1:
+#READD#      display_name: my dashboard
+#READD#      warehouse_id: 123456
+#READD#      embed_credentials: true
+#READD#      file_path: "sample-dashboard.lvdash.json"
+#READD#      parent_path: /Users/tester@databricks.com
+bundle:
+  name: test-bundle

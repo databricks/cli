@@ -7,7 +7,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Created postgres_branches.main
 Created postgres_projects.my_project
 Created postgres_roles.owner
-Error: cannot create resources.postgres_databases.my_database: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+Error: created resources.postgres_databases.my_database, but waiting for its create operation failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: GET [DATABRICKS_URL]/api/2.0/postgres/projects/test-pg-proj/branches/main/databases/my-database/operations/[UUID]?
 HTTP Status: 400 Bad Request

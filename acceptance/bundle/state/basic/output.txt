@@ -6,7 +6,7 @@ Created jobs.test
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy # We do 2 deploys because only 2nd deploy will pull state from remote after 1st created it
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/state/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged

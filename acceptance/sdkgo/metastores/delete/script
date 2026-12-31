@@ -1,4 +1,11 @@
-trace $CLI metastores delete 11111111-2222-3333-4444-555555555555 --force
+$CLI metastores create mymetastore --region us-west-2 > LOG.metastore
+METASTORE_ID=$(jq -r .metastore_id LOG.metastore)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI metastores delete $METASTORE_ID --force
+
+title "A get after the delete misses the metastore"
+trace musterr $CLI metastores get $METASTORE_ID
 
 title "Recorded requests"
-trace print_requests.py --get //unity-catalog/metastores
+trace print_requests.py //unity-catalog/metastores

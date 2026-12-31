@@ -1,0 +1,7 @@
+name: foo
+description: test project
+entrypoint: main.py
+commands:
+  - name: account-cmd
+    description: account-level command
+    is_account_level: true

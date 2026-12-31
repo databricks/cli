@@ -1,0 +1,16 @@
+create_space '{"version":1}'
+$CLI genie create-space "$TEST_DEFAULT_WAREHOUSE_ID" '{"version":1}' \
+    --title Returns > LOG.returns
+
+# Updating the older space moves it to the first page.
+$CLI genie update-space "$SPACE" --title Orders > LOG.updated
+add_repl "$(jq -er .create_time LOG.space)" ORIGINAL_CREATE_TIME
+add_repl "$(jq -er .update_time LOG.updated)" NEW_UPDATE_TIME
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie list-spaces --page-size 1
+trace $CLI genie list-spaces --page-size 1 --page-token 1
+trace musterr $CLI genie list-spaces --page-token invalid
+
+title "Recorded requests"
+trace print_requests.py --get //genie

@@ -63,6 +63,7 @@
 # Filesystem & sync
 /cmd/fs/                                @databricks/eng-deco-cli @databricks/eng-deco-platform @databricks/osp
 /acceptance/cmd/fs/                     @databricks/eng-deco-cli @databricks/eng-deco-platform @databricks/osp
+/.nextchanges/cli/fs-*.md               @databricks/eng-deco-cli @databricks/eng-deco-platform @databricks/osp
 /cmd/sync/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/filer/                            @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/filer/files_*                     @databricks/eng-deco-cli @databricks/eng-deco-platform @databricks/osp

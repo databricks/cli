@@ -1,21 +1,68 @@
 
 === Python mutator changes the dashboard loaded from file_path
 
->>> musterr uv run [UV_ARGS] -q [CLI] bundle deploy
-Error: both file_path and serialized_dashboard are set; specify only one
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "mutator-file-path-dashboard-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-dashboard-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-dashboard-[UNIQUE_NAME]/default/files...
+Created dashboards.my_dashboard
+Files: 5 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json | show_resource dashboard
+{"display_name":"dashboard-[UNIQUE_NAME] (updated)","serialized_dashboard_length":4}
 
 === Python mutator changes the genie_space loaded from file_path
 
->>> musterr uv run [UV_ARGS] -q [CLI] bundle deploy
-Error: both file_path and serialized_space are set; specify only one
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "mutator-file-path-genie-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-genie-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-genie-[UNIQUE_NAME]/default/files...
+Created genie_spaces.my_genie_space
+Files: 5 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json | show_resource genie_space
+{"title":"genie-[UNIQUE_NAME]","description":"genie space (updated)","serialized_space_length":205}
 
 === Python mutator changes the alert loaded from file_path
 
->>> musterr uv run [UV_ARGS] -q [CLI] bundle deploy
-Error: field custom_description is not allowed in the bundle configuration.
-  at resources.alerts.my_alert.custom_description
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "mutator-file-path-alert-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-alert-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-alert-[UNIQUE_NAME]/default/files...
+Created alerts.my_alert
+Files: 5 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: warehouse_id, display_name, file_path, permissions, lifecycle
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json | show_resource alert
+{"display_name":"alert-[UNIQUE_NAME] (updated)","parent_path":"/Workspace/Users/[USERNAME]/.bundle/mutator-file-path-alert-[UNIQUE_NAME]/default/resources","query_text":"select 2\n","custom_description":"My alert from file\nwith multiple lines\nand a third line\n"}
 
+=== Python mutator edits the content of a dashboard loaded from file_path
+
+>>> MUTATOR_EDIT=string uv run [UV_ARGS] -q [CLI] bundle validate -o json | jq -c '.resources.dashboards.my_dashboard | {file_path, serialized_dashboard}'
+{"file_path":"dashboard.lvdash.json","serialized_dashboard":"{\"edited\": true}"}
+
+>>> MUTATOR_EDIT=switch uv run [UV_ARGS] -q [CLI] bundle validate -o json | jq -c '.resources.dashboards.my_dashboard | {file_path, serialized_dashboard}'
+{"file_path":"other.lvdash.json","serialized_dashboard":"{\"pages\": [{\"name\": \"other\"}]}\n"}
+
+>>> MUTATOR_EDIT=list musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: serialized_dashboard must be a string or map, got sequence
+  in mutators.py:8:1
+
+Name: mutator-file-path-dashboard-edits-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-dashboard-edits-[UNIQUE_NAME]/default
+
+Found 1 error
+
+>>> MUTATOR_EDIT=switch_keep_content musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: file_path changed from dashboard.lvdash.json to other.lvdash.json after the content was loaded; to load the new file, also unset serialized_dashboard
+  in mutators.py:8:1
+
+Name: mutator-file-path-dashboard-edits-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-dashboard-edits-[UNIQUE_NAME]/default
+
+Found 1 error

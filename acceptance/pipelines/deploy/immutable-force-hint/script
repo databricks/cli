@@ -1,0 +1,14 @@
+trace $CLI pipelines deploy
+PIPELINE_ID=$(read_id.py my_pipeline)
+LIBRARY_PATH=$($CLI pipelines get "$PIPELINE_ID" | jq -r '.spec.libraries[0].file.path')
+
+title "Break the glass out of band"
+# Breaking the glass marks the deployed snapshot modified (dirty) for good.
+CONTENT_PATH="${LIBRARY_PATH%/files/src/main.py}"
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/snapshots:breakGlass --json "{\"snapshot_content_path\": \"$CONTENT_PATH\"}" | gron.py | grep dirty
+
+title "The error tells the user to pass --force"
+trace musterr $CLI pipelines deploy
+
+title "pipelines deploy --force gets past the check"
+trace $CLI pipelines deploy --force

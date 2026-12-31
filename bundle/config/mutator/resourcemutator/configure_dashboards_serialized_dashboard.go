@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 )
@@ -44,10 +45,22 @@ func (c configureDashboardSerializedDashboard) Apply(_ context.Context, b *bundl
 			sd := v.Get(serializedDashboardFieldName)
 
 			if hasFilePath {
+				if !sd.IsValid() || sd.Kind() == dyn.KindNil {
+					contents, err := b.SyncRoot.ReadFile(filePath)
+					if err != nil {
+						return dyn.InvalidValue, fmt.Errorf("failed to read serialized dashboard from file_path %s: %w", filePath, err)
+					}
+					b.MarkResourceFileLoaded(p.String(), filePath)
+					return dyn.Set(v, serializedDashboardFieldName, dyn.V(string(contents)))
+				}
+
 				// file_path and serialized_dashboard are two ways to provide the
 				// same content. Accepting both is ambiguous, so reject it instead
-				// of silently picking one.
-				if sd.IsValid() && sd.Kind() != dyn.KindNil {
+				// of silently picking one. Content an earlier pass loaded from this
+				// file_path is not a conflict: a Python mutator updated the resource,
+				// and may have edited the content, so it is normalized as inline below.
+				loaded, wasLoaded := b.ResourceFileLoaded(p.String())
+				if !wasLoaded {
 					diags = diags.Append(diag.Diagnostic{
 						Severity:  diag.Error,
 						Summary:   "both file_path and serialized_dashboard are set; specify only one",
@@ -55,12 +68,16 @@ func (c configureDashboardSerializedDashboard) Apply(_ context.Context, b *bundl
 					})
 					return v, nil
 				}
-
-				contents, err := b.SyncRoot.ReadFile(filePath)
-				if err != nil {
-					return dyn.InvalidValue, fmt.Errorf("failed to read serialized dashboard from file_path %s: %w", filePath, err)
+				// The content may be the old file's or the mutator's own, so it is
+				// neither kept nor replaced without the user saying which.
+				if loaded != filePath {
+					diags = diags.Append(diag.Diagnostic{
+						Severity:  diag.Error,
+						Summary:   mutator.FilePathChangedSummary(loaded, filePath, "serialized_dashboard"),
+						Locations: v.Get(filePathFieldName).Locations(),
+					})
+					return v, nil
 				}
-				return dyn.Set(v, serializedDashboardFieldName, dyn.V(string(contents)))
 			}
 
 			// Marshal an inline structured serialized_dashboard to a JSON string

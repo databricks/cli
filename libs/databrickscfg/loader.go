@@ -125,6 +125,22 @@ var envAlwaysSkipAttrs = map[string]bool{
 	"cloud":         true,
 }
 
+// IsLoginAttribute reports whether attr sets the host, the routing or the auth
+// of a config: the attributes whose environment variables would override or
+// re-steer a profile under the SDK's env-first loaders (#5096).
+func IsLoginAttribute(attr *config.ConfigAttribute) bool {
+	if attr.Name == hostAttr || envAlwaysSkipAttrs[attr.Name] {
+		return true
+	}
+	return IsCredentialAttribute(attr)
+}
+
+// IsCredentialAttribute reports whether attr holds a credential for one of the
+// SDK's auth types. Settings tagged auth:"-" are internal, not credentials.
+func IsCredentialAttribute(attr *config.ConfigAttribute) bool {
+	return attr.HasAuthAttribute() && !attr.Internal
+}
+
 // envLoader reads config attributes from environment variables. It always skips
 // envAlwaysSkipAttrs so routing/auth-steering attrs come from the selected
 // profile only (#5096). When skipAuth is true it additionally skips the SDK's

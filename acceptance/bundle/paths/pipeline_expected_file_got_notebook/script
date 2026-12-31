@@ -1,1 +1,1 @@
-musterr trace $CLI bundle validate --output json | jq 'pick(.resources)'
+trace musterr $CLI bundle validate --output json | jq 'pick(.resources)'

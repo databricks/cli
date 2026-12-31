@@ -1,0 +1,26 @@
+bundle:
+  name: postgres-project-urls-timeout
+  engine: direct
+
+sync:
+  paths: []
+
+resources:
+  postgres_projects:
+    project:
+      project_id: project-slug
+      display_name: Workspace URL timeout test
+      pg_version: 16
+    second_project:
+      project_id: second-project-slug
+      display_name: Second workspace URL timeout test
+      pg_version: 16
+  postgres_branches:
+    branch:
+      parent: ${resources.postgres_projects.project.id}
+      branch_id: main
+      no_expiry: true
+    second_branch:
+      parent: ${resources.postgres_projects.second_project.id}
+      branch_id: main
+      no_expiry: true

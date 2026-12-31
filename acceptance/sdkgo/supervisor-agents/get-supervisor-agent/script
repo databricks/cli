@@ -1,0 +1,8 @@
+setup_agent
+rm -f "$OUT_REQUESTS"
+
+trace $CLI supervisor-agents get-supervisor-agent "$AGENT"
+trace musterr $CLI supervisor-agents get-supervisor-agent "supervisor-agents/$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //supervisor-agents

@@ -2,38 +2,27 @@
 >>> [CLI] bundle deploy -qq
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === add an ACL outside the bundle
 
 >>> [CLI] secrets put-acl appsecrets [OUT_OF_BAND_SP] READ
 
->>> [CLI] secrets list-acls appsecrets
+>>> [CLI] secrets list-acls appsecrets | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"READ","principal":"[OUT_OF_BAND_SP]"}
 
-=== the next deploy removes it
+=== the next deploy keeps it
 
 >>> [CLI] bundle plan
-update secret_scopes.appsecrets.permissions
-  - acls[principal='[OUT_OF_BAND_SP]']:
-      @ {permission: "READ", principal: "[OUT_OF_BAND_SP]"}
-
-Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy -qq
 
 >>> print_requests.py //secrets
-{
-  "method": "POST",
-  "path": "/api/2.0/secrets/acls/delete",
-  "body": {
-    "principal": "[OUT_OF_BAND_SP]",
-    "scope": "appsecrets"
-  }
-}
 
->>> [CLI] secrets list-acls appsecrets
+>>> [CLI] secrets list-acls appsecrets | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
+{"permission":"READ","principal":"[OUT_OF_BAND_SP]"}
 
 >>> [CLI] bundle destroy --auto-approve -qq

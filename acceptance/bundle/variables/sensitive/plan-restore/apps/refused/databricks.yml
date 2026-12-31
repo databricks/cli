@@ -1,0 +1,26 @@
+bundle:
+  name: sensitive-variables
+
+artifacts:
+  test_artifact:
+    type: whl
+    path: .
+    build: "echo 'Building...'"
+    files:
+      - source: ./databricks.yml
+
+resources:
+  #ADD_SECRET#secrets:
+  #ADD_SECRET#  sec_env:
+  #ADD_SECRET#    name: sec_env
+  #ADD_SECRET#    catalog_name: main
+  #ADD_SECRET#    schema_name: default
+  #ADD_SECRET#    value: ${resources.apps.env_app.config.env[0].value}
+  apps:
+    env_app:
+      name: env-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: ${artifacts.test_artifact.build}

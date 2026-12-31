@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
@@ -15,6 +16,7 @@ import (
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
@@ -29,6 +31,12 @@ import (
 
 func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (bool, error) {
 	actions := plan.GetActions()
+	// Validate the planner's opt-in before state-only filtering or automatic approval.
+	for _, action := range actions {
+		if plan.Plan[action.ResourceKey].Import && !dresources.GetResourceConfig(config.GetResourceTypeFromKey(action.ResourceKey)).ImportOnPlan {
+			return false, fmt.Errorf("cannot adopt %s: resource type does not support adoption", action.ResourceKey)
+		}
+	}
 
 	// Deletes that only clean up the state (already gone remotely, or no delete
 	// operation) are not destructive and need no approval.
@@ -40,8 +48,40 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 
 	total := logApprovalGroups(ctx, actions, deployApprovalGroups(), false, deployplan.Recreate, deployplan.Delete)
+	warning := ""
+	var approvalReasons []string
+	if total > 0 {
+		warning = DataLossWarning + "\n"
+		approvalReasons = append(approvalReasons, "destructive actions")
+	}
+	adoptingGrants := false
+	for _, action := range actions {
+		entry := plan.Plan[action.ResourceKey]
+		if !entry.Import || !strings.HasSuffix(action.ResourceKey, ".grants") {
+			continue
+		}
+		revocations, err := dresources.GrantsRevocations(entry)
+		if err != nil {
+			return false, fmt.Errorf("checking adoption of %s: %w", action.ResourceKey, err)
+		}
+		if len(revocations) == 0 {
+			continue
+		}
+		if !adoptingGrants {
+			cmdio.LogString(ctx, adoptGrantsMessage)
+			approvalReasons = append(approvalReasons, "revoking existing grants")
+			adoptingGrants = true
+		}
+		cmdio.Log(ctx, action)
+		for _, revocation := range revocations {
+			for _, privilege := range revocation.Privileges {
+				cmdio.LogString(ctx, fmt.Sprintf("    revoke %s from %s", privilege, revocation.Principal))
+			}
+		}
+		total++
+	}
 	if total == 0 {
-		// No destructive actions in any tracked group: skip the prompt.
+		// No destructive actions or grants revocations: skip the prompt.
 		return true, nil
 	}
 
@@ -50,8 +90,8 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 
 	if !cmdio.IsPromptSupported(ctx) {
-		return false, errors.New("the deployment requires destructive actions, but the current console does not support prompting.\n" +
-			DataLossWarning + "\n" +
+		return false, errors.New("the deployment requires " + strings.Join(approvalReasons, " and ") + ", but the current console does not support prompting.\n" +
+			warning +
 			"To proceed, use --auto-approve after reviewing the plan above." + agent.AgentNotice())
 	}
 
@@ -139,11 +179,16 @@ func logDeploySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Pl
 }
 
 // uploadLibraries uploads libraries to the workspace.
-// It also cleans up the artifacts directory and transforms wheel tasks.
+// It also cleans up the artifacts directory and transforms wheel tasks. Before the
+// cleanup, which deletes the files the deployed resources still run, it checks that
+// every file exists and that no two different files share a name: a predeploy script
+// can change the files after the build checked them.
 // It is called by only "bundle deploy".
 func uploadLibraries(ctx context.Context, b *bundle.Bundle, libs map[string][]libraries.LocationToUpdate) {
 	bundle.ApplySeqContext(
 		ctx, b,
+		libraries.CheckSources(libs),
+		libraries.CheckSameNameUploads(libs),
 		artifacts.CleanUp(),
 		libraries.Upload(libs),
 	)
@@ -151,12 +196,13 @@ func uploadLibraries(ctx context.Context, b *bundle.Bundle, libs map[string][]li
 
 // uploadPlanLibraries is uploadLibraries for a saved plan. When --select left resources
 // out of the plan, it keeps the files already uploaded, which those resources still run.
+// The files can have changed or gone since "bundle plan" checked them, so they are checked again.
 func uploadPlanLibraries(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, libs map[string][]libraries.LocationToUpdate) {
 	cleanUp := artifacts.CleanUp()
 	if plan.NotSelected > 0 {
 		cleanUp = artifacts.CleanUpKeepingFiles()
 	}
-	bundle.ApplySeqContext(ctx, b, cleanUp, libraries.Upload(libs))
+	bundle.ApplySeqContext(ctx, b, libraries.CheckSources(libs), libraries.CheckSameNameUploads(libs), cleanUp, libraries.Upload(libs))
 }
 
 // The deploy phase deploys artifacts and resources.
@@ -237,9 +283,14 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}()
 
+	stateUpdate := deploy.StateUpdate()
+	if plan != nil {
+		stateUpdate = deploy.StateUpdateForSavedPlan()
+	}
+
 	bundle.ApplySeqContext(
 		ctx, b,
-		deploy.StateUpdate(),
+		stateUpdate,
 		deploy.StatePush(),
 		permissions.ApplyWorkspaceRootPermissions(),
 		trackUsedComputeMutator(),
@@ -272,6 +323,15 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	// returning past it without finalizing leaves a header-only WAL behind.
 	if logdiag.HasError(ctx) {
 		return
+	}
+
+	// For a plan computed above, this covers a remote edit made after PreDeployChecks
+	// read the etags. A saved plan already passed this check when it was loaded.
+	if !planFromFile {
+		bundle.ApplyContext(ctx, b, deploy.CheckPlanModifiedRemotely(plan))
+		if logdiag.HasError(ctx) {
+			return
+		}
 	}
 
 	haveApproval, err := approvalForDeploy(ctx, b, plan)
@@ -310,17 +370,37 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}
 
+	// Persist the feature fence remotely before history can record pending adoption state.
+	// Finalize drops it again when the deploy leaves no pending observation. A matching
+	// adoption only records state, so it needs no fence up front.
+	for _, action := range plan.GetActions() {
+		entry := plan.Plan[action.ResourceKey]
+		if !entry.Import || entry.StateOnly || !b.DeploymentBundle.StateDB.RecordsHistory() {
+			continue
+		}
+		b.DeploymentBundle.StateDB.EnableAdoptionProvenance()
+		if err := b.DeploymentBundle.StateDB.Persist(); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("persisting adoption provenance: %w", err))
+			return
+		}
+		statemgmt.PushResourcesState(ctx, b)
+		if logdiag.HasError(ctx) {
+			return
+		}
+		break
+	}
+
 	// Upgrade from read (opened by process.go, or by Migrate) to write mode. After approval
 	// and the migration commit above, so a declined deploy never opens a WAL it must discard,
 	// and the migration's tf+1 push lands before this advances the WAL header to tf+2.
-	if err := b.DeploymentBundle.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.DeploymentBundle.StateDB.UpgradeToWrite(ctx); err != nil {
 		logdiag.LogError(ctx, err)
 		return
 	}
 
 	if planFromFile {
 		// Initialize DeploymentBundle for applying the loaded plan
-		err := b.DeploymentBundle.InitForApply(ctx, b.WorkspaceClient(ctx), plan)
+		err := b.DeploymentBundle.InitForApply(ctx, b.WorkspaceClient(ctx), plan, &b.Config)
 		if err != nil {
 			logdiag.LogError(ctx, err)
 			return
@@ -343,6 +423,13 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 				return
 			}
 			log.Warnf(ctx, "Could not enable deployment history for this deploy: %s", err)
+			// The plan carries the version this deploy meant to create, but this deploy could not
+			// confirm the service holds it as this deploy's version, so the resources must not
+			// point at it.
+			if err := b.DeploymentBundle.DropDeploymentVersionStamp(); err != nil {
+				logdiag.LogError(ctx, err)
+				return
+			}
 		}
 	}
 
@@ -363,13 +450,17 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 }
 
 func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
-	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config)
+	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config, b.Select)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return nil
 	}
+	if err := plan.CheckReferencesToDeleted(); err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
+	}
 	if len(b.Select) > 0 {
-		if err := plan.FilterToSelected(ctx, b.Select); err != nil {
+		if err := b.DeploymentBundle.CheckRenamesMoveOnlySelected(b.WorkspaceClient(ctx), plan, false); err != nil {
 			logdiag.LogError(ctx, err)
 			return nil
 		}

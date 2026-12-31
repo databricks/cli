@@ -74,11 +74,11 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 		}
 	}
 	if webhookID == "" {
-		webhookID = nextUUID()
+		webhookID = s.nextUUID()
 	}
 	isNew := triggerID == ""
 	if isNew {
-		triggerID = nextUUID()
+		triggerID = s.nextUUID()
 	}
 
 	// The service lets only a trigger's creator or a workspace admin change it, and the fake's
@@ -103,18 +103,18 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 	// A new trigger deploys the branch's head right away. The fake has no runner, so the
 	// attempt stays queued.
 	if isNew {
-		attemptID := nextUUID()
+		attemptID := s.nextUUID()
 		attempts = []gitwebhooks.AutoDeployAttempt{{
 			Name:          trigger.Name + "/attempts/" + attemptID,
 			TriggerID:     triggerID,
 			AttemptID:     attemptID,
 			AttemptStatus: "ATTEMPT_STATUS_QUEUED",
-			CreateTime:    nextTimestamp(),
+			CreateTime:    s.nextTimestamp(),
 			RepoURL:       trigger.RepoURL,
 			GitProvider:   trigger.GitProvider,
 			TriggerConfig: &stored,
 			// The service names the runner job of every DABs attempt, from when it is queued.
-			DabsResult: &gitwebhooks.DabsAttemptResult{JobID: nextID()},
+			DabsResult: &gitwebhooks.DabsAttemptResult{JobID: s.nextID()},
 		}}
 	}
 	s.GitWebhookTriggers[triggerID] = &fakeWebhookTrigger{webhookID: webhookID, trigger: trigger, creator: creator, attempts: attempts}
@@ -254,11 +254,11 @@ func (s *FakeWorkspace) GitWebhooksPush(req Request) Response {
 			t.attempts[i].AttemptStatus = "ATTEMPT_STATUS_SUPERSEDED"
 		}
 	}
-	attempt.AttemptID = nextUUID()
+	attempt.AttemptID = s.nextUUID()
 	attempt.Name = t.trigger.Name + "/attempts/" + attempt.AttemptID
 	attempt.TriggerID = triggerID
-	attempt.CreateTime = nextTimestamp()
-	attempt.CompleteTime = nextTimestamp()
+	attempt.CreateTime = s.nextTimestamp()
+	attempt.CompleteTime = s.nextTimestamp()
 	attempt.RepoURL = t.trigger.RepoURL
 	attempt.GitProvider = t.trigger.GitProvider
 	attempt.TriggerConfig = t.trigger.TriggerConfig
@@ -286,9 +286,17 @@ func gitWebhookTriggerNotFound(triggerID string) Response {
 	return apiError(404, "NOT_FOUND", fmt.Sprintf("Webhook trigger 'webhook-triggers/%s' does not exist", triggerID))
 }
 
-// parseGitWebhooksFilter parses the subset of AIP-160 that the service supports: `field = value`
-// terms joined by AND, each field at most once, with values in double quotes.
+// parseGitWebhooksFilter accepts only fields in gitWebhookFilterFields.
 func parseGitWebhooksFilter(filter string) (map[string]string, error) {
+	return parseEqualityFilter(filter, gitWebhookFilterFields)
+}
+
+// parseEqualityFilter parses the AIP-160 subset shared by webhooks and pages.
+// Each allowed field can appear once in a series of field = "value" terms joined by AND.
+func parseEqualityFilter[T any](
+	filter string,
+	fields map[string]T,
+) (map[string]string, error) {
 	terms := map[string]string{}
 	rest := filter
 	for rest != "" {
@@ -296,13 +304,13 @@ func parseGitWebhooksFilter(filter string) (map[string]string, error) {
 		if !ok {
 			return nil, fmt.Errorf("unsupported filter term: %s", rest)
 		}
-		if _, ok := gitWebhookFilterFields[field]; !ok {
+		if _, ok := fields[field]; !ok {
 			return nil, fmt.Errorf("unsupported filter field: %s", field)
 		}
 		if _, ok := terms[field]; ok {
 			return nil, fmt.Errorf("filter field %s appears more than once", field)
 		}
-		value, after, err := readGitWebhooksFilterString(after)
+		value, after, err := readFilterString(after)
 		if err != nil {
 			return nil, err
 		}
@@ -318,9 +326,9 @@ func parseGitWebhooksFilter(filter string) (map[string]string, error) {
 	return terms, nil
 }
 
-// readGitWebhooksFilterString reads the quoted string at the start of s, which takes only \" and \\
+// readFilterString reads the quoted string at the start of s, which takes only \" and \\
 // as escapes, and returns it with the rest of s.
-func readGitWebhooksFilterString(s string) (string, string, error) {
+func readFilterString(s string) (string, string, error) {
 	if !strings.HasPrefix(s, `"`) {
 		return "", "", fmt.Errorf("filter value is not a quoted string: %s", s)
 	}

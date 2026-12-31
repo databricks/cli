@@ -1,7 +1,7 @@
 
 === create with flags
 
->>> [CLI] groups-v2 create --display-name flags --external-id ext-1 --id 42
+>>> [CLI] groups-v2 create --display-name flags --external-id ext-1 --id 42 | tee LOG.flags
 {
   "displayName": "flags",
   "externalId": "ext-1",
@@ -13,7 +13,7 @@
 
 === create with --json
 
->>> [CLI] groups-v2 create --json {"displayName": "json", "members": [{"value": "100", "display": "member"}], "entitlements": [{"value": "workspace-access"}], "meta": {"resourceType": "WorkspaceGroup"}}
+>>> [CLI] groups-v2 create --json '{"displayName": "json", "members": [{"value": "100", "display": "member"}], "entitlements": [{"value": "workspace-access"}], "meta": {"resourceType": "WorkspaceGroup"}}' | tee LOG.json
 {
   "displayName": "json",
   "entitlements": [
@@ -38,7 +38,7 @@
 
 === --json sets its keys over the flags
 
->>> [CLI] groups-v2 create --display-name from-flag --external-id from-flag --json {"displayName": "from-json"}
+>>> [CLI] groups-v2 create --display-name from-flag --external-id from-flag --json '{"displayName": "from-json"}' | tee LOG.from-json
 {
   "displayName": "from-json",
   "externalId": "from-flag",
@@ -50,7 +50,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] groups-v2 create --json {"displayName": "unknown", "not_a_field": true}
+>>> [CLI] groups-v2 create --json '{"displayName": "unknown", "not_a_field": true}' | tee LOG.unknown
 Warning: unknown field: not_a_field
   in (inline):1:29
 

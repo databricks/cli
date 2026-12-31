@@ -1,0 +1,20 @@
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  secrets:
+    #ADD_SECRET#sec_b:
+    #ADD_SECRET#  name: sec_b
+    #ADD_SECRET#  catalog_name: main
+    #ADD_SECRET#  schema_name: default
+    #ADD_SECRET#  value: ${resources.secrets.sec_a.effective_value}
+    sec_a:
+      name: sec_a
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}

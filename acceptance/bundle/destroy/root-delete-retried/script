@@ -1,0 +1,33 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+root_deletes() {
+    print_requests.py --get //workspace/delete --del-field headers --oneline | jq -c 'select(.body.recursive == true) | .body.path'
+}
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+# Destroy deletes the bundle's root directory last, and the lock file with it. Before repeating a
+# failed delete, it reads the lock back: another run may have taken the lock since, and a repeat
+# would remove its files.
+title "A 504 after the root directory was deleted"
+fault.py --after-handler --body-contains '"recursive":true' "POST /api/2.0/workspace/delete" 504 0 1
+trace $CLI bundle destroy --auto-approve
+# The lock is gone, so the delete landed and is not repeated.
+trace root_deletes
+
+title "A 504 before the root directory was deleted"
+trace $CLI bundle deploy > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+fault.py --body-contains '"recursive":true' "POST /api/2.0/workspace/delete" 504 0 1
+trace $CLI bundle destroy --auto-approve
+# The lock is still ours, so the delete is repeated.
+trace root_deletes
+
+# The transport leaves a 408 alone, so only destroy's own retry of the delete recovers from it.
+title "A 408 after the root directory was deleted"
+trace $CLI bundle deploy > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+fault.py --after-handler --body-contains '"recursive":true' "POST /api/2.0/workspace/delete" 408 0 1
+trace $CLI bundle destroy --auto-approve
+trace root_deletes

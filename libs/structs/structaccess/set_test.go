@@ -31,6 +31,7 @@ type NestedItem struct {
 type TestStruct struct {
 	Name        string            `json:"name"`
 	Age         int               `json:"age"`
+	BigCount    int64             `json:"big_count"`
 	Score       float64           `json:"score"`
 	Active      bool              `json:"active"`
 	Priority    uint8             `json:"priority"`
@@ -266,7 +267,13 @@ func TestSet(t *testing.T) {
 			name:     "error on string to int field",
 			path:     "age",
 			value:    "not a number",
-			errorMsg: "cannot parse \"not a number\" as int: strconv.ParseInt: parsing \"not a number\": invalid syntax",
+			errorMsg: "cannot parse value as int: invalid syntax",
+		},
+		{
+			name:     "error on string to int64 field",
+			path:     "big_count",
+			value:    "secret",
+			errorMsg: "cannot parse value as int64: invalid syntax",
 		},
 		{
 			name:  "set numeric string to int field",
@@ -302,7 +309,7 @@ func TestSet(t *testing.T) {
 			name:     "error on invalid string to bool field",
 			path:     "active",
 			value:    "bla",
-			errorMsg: "cannot parse \"bla\" as bool: strconv.ParseBool: parsing \"bla\": invalid syntax",
+			errorMsg: "cannot parse value as bool: invalid syntax",
 		},
 		{
 			name:  "set numeric string to float field",
@@ -332,7 +339,7 @@ func TestSet(t *testing.T) {
 			name:     "error on invalid string to float field",
 			path:     "score",
 			value:    "bla",
-			errorMsg: "cannot parse \"bla\" as float64: strconv.ParseFloat: parsing \"bla\": invalid syntax",
+			errorMsg: "cannot parse value as float64: invalid syntax",
 		},
 		{
 			name:  "set valid numeric string to uint8 field",
@@ -350,13 +357,13 @@ func TestSet(t *testing.T) {
 			name:     "error on overflow string to uint8 field",
 			path:     "priority",
 			value:    "256",
-			errorMsg: "value 256 overflows uint8",
+			errorMsg: "value overflows uint8",
 		},
 		{
 			name:     "error on negative string to uint8 field",
 			path:     "priority",
 			value:    "-1",
-			errorMsg: "cannot parse \"-1\" as uint8: strconv.ParseUint: parsing \"-1\": invalid syntax",
+			errorMsg: "cannot parse value as uint8: invalid syntax",
 		},
 		{
 			name:  "set int value to string field",
@@ -901,4 +908,64 @@ func TestGetSet_DashIsAFieldNameWhenTheTagHasOptions(t *testing.T) {
 	require.NoError(t, structaccess.SetByString(target, "-", "set"))
 	assert.Equal(t, "set", target.Named, "Set must write to Named")
 	assert.Equal(t, "s", target.Skipped, "json:\"-\" field must stay out of reach")
+}
+
+// A struct embedding a pointer to itself: the search must visit each type once, or a key it
+// never finds sends it round forever. Get and Set walk the value (a nil self-pointer would end
+// the walk on its own, so the target here points at itself); ValidateByString walks the type,
+// where nothing stops an unbounded walk but the seen set.
+type cyclicEmbed struct {
+	*cyclicEmbed
+	Name string `json:"name,omitempty"`
+}
+
+func TestCyclicEmbedTerminates(t *testing.T) {
+	target := &cyclicEmbed{Name: "n"} //exhaustruct:ignore
+	target.cyclicEmbed = target
+
+	got, err := structaccess.GetByString(target, "name")
+	require.NoError(t, err)
+	assert.Equal(t, "n", got)
+
+	_, err = structaccess.GetByString(target, "nope")
+	require.Error(t, err)
+	require.Error(t, structaccess.SetByString(target, "nope", "x"))
+	require.Error(t, structaccess.ValidateByString(reflect.TypeFor[cyclicEmbed](), "nope"))
+}
+
+// SeenOuter reaches SeenX twice: directly, and again through SeenY. encoding/json visits each
+// embedded type once, so it only looks for "field" under the shallower SeenX, and when that
+// SeenX has no SeenZ the field is absent even though SeenY's copy has one.
+type SeenOuter struct {
+	*SeenX
+	SeenY
+}
+
+type SeenY struct {
+	*SeenX
+}
+
+type SeenX struct {
+	*SeenZ
+}
+
+type SeenZ struct {
+	Field string `json:"field,omitempty"`
+}
+
+func TestGetSet_EmbeddedTypeIsVisitedOnce(t *testing.T) {
+	target := &SeenOuter{
+		SeenX: &SeenX{},
+		SeenY: SeenY{SeenX: &SeenX{SeenZ: &SeenZ{Field: "deep"}}},
+	}
+
+	// encoding/json oracle: the second SeenX is not visited, so "field" is absent.
+	blob, err := json.Marshal(target)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(blob))
+
+	_, err = structaccess.GetByString(target, "field")
+	require.Error(t, err)
+	require.Error(t, structaccess.SetByString(target, "field", "x"))
+	assert.Equal(t, "deep", target.SeenY.Field)
 }

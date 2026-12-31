@@ -18,7 +18,7 @@ create postgres_roles.owner
 
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > out.plan.create.json
 
 >>> [CLI] bundle deploy
 Bundle "update-postgres-database-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-postgres-database-[UNIQUE_NAME]/default
@@ -30,9 +30,9 @@ Created postgres_roles.owner
 Files: 0 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.create.json
 
->>> retry [CLI] postgres get-database [MY_DATABASE_ID]
+>>> retry [CLI] postgres get-database "[MY_DATABASE_ID]" | database_fields
 {
   "database_id": "my-database",
   "name": "[MY_DATABASE_ID]",
@@ -49,18 +49,18 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > out.plan.no_change.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-database-[UNIQUE_NAME]/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.no_change.json
 
 === Update postgres_database and re-deploy
 
->>> update_file.py databricks.yml postgres_database: initial_db_name postgres_database: renamed_db_name
+>>> update_file.py databricks.yml "postgres_database: initial_db_name" "postgres_database: renamed_db_name"
 
 >>> cat databricks.yml
 bundle:
@@ -102,7 +102,7 @@ update postgres_databases.my_database
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > out.plan.update.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-database-[UNIQUE_NAME]/default/files...
@@ -110,9 +110,9 @@ Updated postgres_databases.my_database
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.update.json
 
->>> retry [CLI] postgres get-database [MY_DATABASE_ID]
+>>> retry [CLI] postgres get-database "[MY_DATABASE_ID]" | database_fields
 {
   "database_id": "my-database",
   "name": "[MY_DATABASE_ID]",
@@ -126,7 +126,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 === Restore postgres_database to original value
 
->>> update_file.py databricks.yml postgres_database: renamed_db_name postgres_database: initial_db_name
+>>> update_file.py databricks.yml "postgres_database: renamed_db_name" "postgres_database: initial_db_name"
 
 >>> [CLI] bundle plan
 update postgres_databases.my_database
@@ -134,7 +134,7 @@ update postgres_databases.my_database
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > out.plan.restore.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-database-[UNIQUE_NAME]/default/files...
@@ -142,9 +142,9 @@ Updated postgres_databases.my_database
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.restore.json
 
->>> retry [CLI] postgres get-database [MY_DATABASE_ID]
+>>> retry [CLI] postgres get-database "[MY_DATABASE_ID]" | database_fields
 {
   "database_id": "my-database",
   "name": "[MY_DATABASE_ID]",

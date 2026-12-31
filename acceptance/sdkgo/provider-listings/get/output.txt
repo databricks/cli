@@ -37,7 +37,7 @@
 === a listing that doesn't exist
 
 >>> musterr [CLI] provider-listings get missing-listing
-Error: Resource marketplace.Listing not found: missing-listing
+Error: Listing id missing-listing is not found
 
 === without an ID, the command loads the names for a prompt, which needs a terminal
 

@@ -2,6 +2,8 @@ package dresources
 
 import (
 	"fmt"
+	"maps"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go"
 )
@@ -39,6 +41,7 @@ var SupportedResources = map[string]any{
 	"dashboards":                  (*ResourceDashboard)(nil),
 	"genie_spaces":                (*ResourceGenieSpace)(nil),
 	"genie_agents":                (*ResourceGenieAgent)(nil),
+	"zero_ops_agents":             (*ResourceZeroOpsAgent)(nil),
 	"secret_scopes":               (*ResourceSecretScope)(nil),
 	"model_serving_endpoints":     (*ResourceModelServingEndpoint)(nil),
 	"model_services":              (*ResourceModelService)(nil),
@@ -69,6 +72,7 @@ var SupportedResources = map[string]any{
 	"dashboards.permissions":              (*ResourcePermissions)(nil),
 	"genie_spaces.permissions":            (*ResourcePermissions)(nil),
 	"genie_agents.permissions":            (*ResourcePermissions)(nil),
+	"zero_ops_agents.permissions":         (*ResourcePermissions)(nil),
 	"vector_search_endpoints.permissions": (*ResourcePermissions)(nil),
 	"instance_pools.permissions":          (*ResourcePermissions)(nil),
 
@@ -89,7 +93,26 @@ var SupportedResources = map[string]any{
 	"internal_immutable_snapshots": (*ResourceSnapshot)(nil),
 }
 
+// InitAll returns an adapter for each supported resource type, backed by client. With a nil client
+// it returns a copy of a map built once per process, since a command asks for the offline adapters
+// several times: the map belongs to the caller, but the adapters are shared and must not be
+// modified (use WithResourceConfig for a changed copy).
 func InitAll(client *databricks.WorkspaceClient) (map[string]*Adapter, error) {
+	if client == nil {
+		adapters, err := offlineAdapters()
+		if err != nil {
+			return nil, err
+		}
+		return maps.Clone(adapters), nil
+	}
+	return initAll(client)
+}
+
+var offlineAdapters = sync.OnceValues(func() (map[string]*Adapter, error) {
+	return initAll(nil)
+})
+
+func initAll(client *databricks.WorkspaceClient) (map[string]*Adapter, error) {
 	result := make(map[string]*Adapter)
 	for resourceType, resource := range SupportedResources {
 		adapter, err := NewAdapter(resource, resourceType, client)

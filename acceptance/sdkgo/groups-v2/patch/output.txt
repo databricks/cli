@@ -1,13 +1,13 @@
 
->>> [CLI] groups-v2 patch [GROUP_ID] --json {"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "displayName", "value": "patched"}, {"op": "add", "path": "members", "value": [{"value": "300"}]}, {"op": "remove", "path": "members[value eq \"100\"]"}]}
+>>> [CLI] groups-v2 patch [GROUP_ID] --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "displayName", "value": "patched"}, {"op": "add", "path": "members", "value": [{"value": "300"}]}, {"op": "remove", "path": "members[value eq \"100\"]"}]}'
 
->>> [CLI] groups-v2 patch [GROUP_ID] --json {"Operations": [{"op": "add", "value": {"externalId": "ext-1"}}]}
+>>> [CLI] groups-v2 patch [GROUP_ID] --json '{"Operations": [{"op": "add", "value": {"externalId": "ext-1"}}]}'
 
 >>> [CLI] groups-v2 patch [GROUP_ID]
 
 === an unknown operation
 
->>> musterr [CLI] groups-v2 patch [GROUP_ID] --json {"Operations": [{"op": "move", "path": "displayName"}]}
+>>> musterr [CLI] groups-v2 patch [GROUP_ID] --json '{"Operations": [{"op": "move", "path": "displayName"}]}'
 Error: invalidSyntax Unknown operation: move
 
 === the group after the patches

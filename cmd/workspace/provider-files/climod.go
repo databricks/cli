@@ -6,8 +6,9 @@ package provider_files
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"marketplaces/v1.CreateFileRequest": {Fields: map[string]*sdkgo.Field{
@@ -20,11 +21,7 @@ var climodMapping = sdkgo.Mapping{
 			"file_parent_type": {Go: "FileParentType", Type: "string", Enum: "marketplaces/v1.FileParentType"},
 			"parent_id":        {Go: "ParentId", Pointer: true, Type: "string"},
 		}},
-		"marketplaces/v1.ListFilesRequest": {Fields: map[string]*sdkgo.Field{
-			"file_parent": {Go: "FileParent", Pointer: true, Type: "object", Ref: "marketplaces/v1.FileParent"},
-			"page_size":   {Go: "PageSize", Pointer: true, Type: "integer"},
-			"page_token":  {Go: "PageToken", Pointer: true, Type: "string"},
-		}},
+		"marketplaces/v1.ListFilesRequest": {Fields: map[string]*sdkgo.Field{}},
 	},
 	Enums: map[string]*sdkgo.Enum{
 		"marketplaces/v1.FileParentType": {Go: "FileParentType", Values: []sdkgo.EnumValue{

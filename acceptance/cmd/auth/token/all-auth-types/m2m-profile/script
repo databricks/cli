@@ -36,4 +36,4 @@ host = $DATABRICKS_HOST_ORIG
 client_id = test-client-id
 client_secret = test-client-secret-value
 ENDCFG
-DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" trace musterr $CLI auth token --experimental-all-auth-types
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" musterr $CLI auth token --experimental-all-auth-types

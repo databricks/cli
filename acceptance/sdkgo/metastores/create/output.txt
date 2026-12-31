@@ -1,12 +1,16 @@
 
 >>> [CLI] metastores create mymetastore --region us-west-2 --storage-root s3://bucket/root --external-access-enabled
 {
-  "delta_sharing_scope": "INTERNAL",
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "external_access_enabled": true,
   "metastore_id": "[UUID]",
   "name": "mymetastore",
-  "owner": "someone@example.com",
+  "owner": "[USERNAME]",
   "region": "us-west-2",
-  "storage_root": "s3://bucket/root"
+  "storage_root": "s3://bucket/root",
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]"
 }
 
 === Recorded requests

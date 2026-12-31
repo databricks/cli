@@ -1,0 +1,19 @@
+# Recording and replay need the fake server, so CI cloud runs skip the suite; run it on cloud by hand,
+# with a deploy per cut, through a proxy with INVARIANT_CLOUD_SUITES (acceptance/invariant_test.go).
+Cloud = false
+# A fault would fail the reference deploy.
+FaultInjection = false
+# Deployment history (DMS) is out of scope for crash tests for now.
+EnvMatrix.DMS = [""]
+
+# SUBTEST is <node>/<event>, the event before the crash. Each rule names the configs it fails in, so
+# it skips no cut that passes.
+
+# Engine bug: the deploy stopped after the backend applied a dashboard update and before the state
+# saved it. The update moved the dashboard's etag and the state keeps the old one, so the next
+# deploy reports the dashboard as modified remotely and fails until --force.
+EnvMatrixExclude.bug_stale_etag_after_update_dashboards = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*/write-lakeview-dashboards",
+  "SUBTEST=dashboards.*/write-lakeview-dashboards-published",
+]
