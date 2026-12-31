@@ -1,0 +1,4 @@
+# The job yaml_job is declared only in databricks.yml, but its name does not survive the round trip through Python.
+trace musterr uv run $UV_ARGS -q $CLI bundle validate
+
+rm -fr .databricks __pycache__

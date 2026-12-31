@@ -1,0 +1,4 @@
+Badness = "A job defined only in YAML whose name contains NEL (U+0085) fails validate with 'unexpected updated resources: [{jobs yaml_job}]' when Python code is enabled: the round trip through Python changes the string. Expected: validate passes and the name is kept."
+
+# validate does not deploy.
+EnvMatrix.DMS = [""]
