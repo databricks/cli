@@ -1,0 +1,8 @@
+bundle:
+  name: test-bundle
+
+resources:
+  catalogs:
+    my_catalog:
+      name: mycatalog
+      #ADD_STORAGE_ROOT#storage_root: s3://my-bucket/mycatalog
