@@ -1,0 +1,5 @@
+
+>>> [CLI] bundle validate -o json | gron.py | grep -E '^json\.resources\.jobs\.foo\.tasks\[0\]\.(notebook_task|spark_python_task)'
+json.resources.jobs.foo.tasks[0].notebook_task = null;
+json.resources.jobs.foo.tasks[0].spark_python_task.python_file = "./main.py";
+json.resources.jobs.foo.tasks[0].spark_python_task.source = "GIT";

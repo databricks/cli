@@ -38,6 +38,9 @@ const (
 	invariantCloudBatchIDEnv = "INVARIANT_CLOUD_BATCH_ID"
 	// invariantCloudRecordEnv names a file the batch writes its preflight counts and sweep counts to.
 	invariantCloudRecordEnv = "INVARIANT_CLOUD_RECORD"
+	// invariantCloudTimeoutEnv, a duration such as 3h, raises the timeout of each cloud variant to
+	// at least that, after the CI multiplier.
+	invariantCloudTimeoutEnv = "INVARIANT_CLOUD_TIMEOUT"
 )
 
 var invariantCloudMarkerRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`inv([0-9]{10})x`) })
@@ -121,7 +124,7 @@ func startCloudBatch(t *testing.T, marker string) {
 		failCloudBatch(t, &record, "PREFLIGHT: workspace client: %s", err)
 	}
 	for _, typ := range slices.Sorted(maps.Keys(limitedTypes)) {
-		n, err := invariant.CountLimited(ctx, api, typ)
+		n, err := invariant.CountLimited(ctx, api, typ, t.Logf, invariant.CloudPoll)
 		if err != nil {
 			failCloudBatch(t, &record, "PREFLIGHT: count %s: %s", typ, err)
 		}

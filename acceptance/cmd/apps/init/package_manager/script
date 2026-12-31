@@ -1,6 +1,7 @@
 #!/bin/bash
 
-go build -o "fake-bin/npm$(go env GOEXE)" ./npm/main.go
+mkdir fake-bin
+cp "$FAKE_NPM" "fake-bin/npm$(go env GOEXE)"
 cp "fake-bin/npm$(go env GOEXE)" "fake-bin/npx$(go env GOEXE)"
 export PATH="$PWD/fake-bin:$PATH"
 export CLI_TEST_NPM_VERSION=unavailable

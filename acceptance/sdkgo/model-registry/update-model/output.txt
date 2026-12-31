@@ -19,9 +19,40 @@
 >>> musterr [CLI] model-registry update-model forecast
 Error: Description cannot be empty.
 
->>> musterr [CLI] model-registry update-model --json \
+>>> [CLI] model-registry update-model --json \
     '{"name": "forecast", "description": ""}'
-Error: Description cannot be empty.
+{
+  "registered_model": {
+    "description": "",
+    "latest_versions": [
+      {
+        "current_stage": "None",
+        "name": "forecast",
+        "source": "dbfs:/runs/first",
+        "status": "READY",
+        "version": "1"
+      }
+    ],
+    "name": "forecast"
+  }
+}
+
+>>> [CLI] model-registry update-model forecast --description "Weekly demand"
+{
+  "registered_model": {
+    "description": "Weekly demand",
+    "latest_versions": [
+      {
+        "current_stage": "None",
+        "name": "forecast",
+        "source": "dbfs:/runs/first",
+        "status": "READY",
+        "version": "1"
+      }
+    ],
+    "name": "forecast"
+  }
+}
 
 >>> musterr [CLI] model-registry update-model missing --description "Weekly demand"
 Error: Model not found: missing
@@ -49,6 +80,14 @@ Error: Model not found: missing
   "path": "/api/2.0/mlflow/registered-models/update",
   "body": {
     "description": "",
+    "name": "forecast"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/registered-models/update",
+  "body": {
+    "description": "Weekly demand",
     "name": "forecast"
   }
 }

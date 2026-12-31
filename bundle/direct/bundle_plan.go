@@ -28,9 +28,11 @@ import (
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
 
 var errDelayed = errors.New("must be resolved after apply")
@@ -197,6 +199,50 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 		if stamped {
 			if err := sv.SyncToJSON(entry.NewState); err != nil {
 				return fmt.Errorf("%s: stamping deployment into plan: %w", resourceKey, err)
+			}
+		}
+	}
+	return nil
+}
+
+// DropDeploymentVersionStamp clears the version_id stamped at plan time from the plan's jobs and
+// pipelines, in both the state cache the apply reads and the plan JSON. It is called when the
+// deploy goes ahead without the version it stamped, such as a CreateVersion that history-shadow
+// mode only warns about, so no resource points at a version the service doesn't have.
+//
+// Without a version the stamp is incomplete, so a job or pipeline create whose response is lost
+// returns its error instead of being recovered by stamp, as in a deploy that records no history.
+// Keeping the stamp for recovery would write the missing version onto the resource.
+func (b *DeploymentBundle) DropDeploymentVersionStamp() error {
+	for resourceKey, entry := range b.Plan.Plan {
+		if entry.NewState == nil || len(entry.NewState.Value) == 0 {
+			continue
+		}
+		sv, ok := b.StateCache.Load(resourceKey)
+		if !ok {
+			continue
+		}
+		// A plan read from a file lists every field it holds in ForceSendFields, which would still
+		// send the cleared field as an empty version_id.
+		var dropped bool
+		switch v := sv.Value.(type) {
+		case *jobs.JobSettings:
+			// A saved plan is user input and may leave out the deployment block.
+			if v.Deployment != nil && v.Deployment.VersionId != "" {
+				v.Deployment.VersionId = ""
+				v.Deployment.ForceSendFields = utils.FilterFields[jobs.JobDeployment](v.Deployment.ForceSendFields, "VersionId")
+				dropped = true
+			}
+		case *dresources.PipelineState:
+			if v.Deployment != nil && v.Deployment.VersionId != "" {
+				v.Deployment.VersionId = ""
+				v.Deployment.ForceSendFields = utils.FilterFields[pipelines.PipelineDeployment](v.Deployment.ForceSendFields, "VersionId")
+				dropped = true
+			}
+		}
+		if dropped {
+			if err := sv.SyncToJSON(entry.NewState); err != nil {
+				return fmt.Errorf("%s: dropping deployment version from plan: %w", resourceKey, err)
 			}
 		}
 	}
@@ -874,10 +920,9 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 		if err != nil {
 			return err
 		}
-		recreateReason, recreate := findMatchingRuleBidirectional(path, cfg.RecreateOnChanges)
+		recreateReason, recreate := findRecreateRule(path, ch, cfg.RecreateOnChanges)
 		if !recreate {
-			recreateReason, recreate = findMatchingRuleBidirectional(
-				path, generatedCfg.RecreateOnChanges)
+			recreateReason, recreate = findRecreateRule(path, ch, generatedCfg.RecreateOnChanges)
 		}
 		// An empty immutable object can select a trigger. Empty slices and maps are omitted
 		// from saved state, so their apparent presence changes are skipped.
@@ -1068,20 +1113,87 @@ func findMatchingRule(path *structpath.PathNode, rules []dresources.FieldRule) (
 	return "", false
 }
 
-// findMatchingRuleBidirectional matches rules in both directions: the usual
-// descendant match, plus a rule on foo.bar matching a change recorded at foo,
-// because a whole block added or removed is one block-level change and the field
-// the rule names is part of it. Callers must only use this for escalating actions
-// (currently recreate): a whole block that merely contains a leaf named by a
-// suppressing rule (ignore_remote/ignore_local, backend_default, normalize) is
-// still a real change, so those keep the descendant-only findMatchingRule.
-func findMatchingRuleBidirectional(path *structpath.PathNode, rules []dresources.FieldRule) (string, bool) {
+// findRecreateRule matches recreate rules in both directions: the usual descendant
+// match, plus a rule on foo.bar matching a change recorded at foo, because a whole
+// block added or removed is one block-level change and the field the rule names can
+// be part of it. Only recreate uses this: a whole block that merely contains a leaf
+// named by a suppressing rule (ignore_remote/ignore_local, backend_default, normalize)
+// is still a real change, so those keep the descendant-only findMatchingRule.
+func findRecreateRule(path *structpath.PathNode, ch *deployplan.ChangeDesc, rules []dresources.FieldRule) (string, bool) {
 	for _, r := range rules {
-		if matchesFieldRuleBidirectional(path, r.Field) {
+		if matchesRecreateRule(path, ch, r.Field) {
 			return r.Reason, true
 		}
 	}
 	return "", false
+}
+
+func matchesRecreateRule(path *structpath.PathNode, ch *deployplan.ChangeDesc, pattern *structpath.PatternNode) bool {
+	if !matchesFieldRuleBidirectional(path, pattern) {
+		return false
+	}
+	if path.Len() >= pattern.Len() {
+		return true
+	}
+	// The change is at a parent of the rule's field. Adding a block that leaves the
+	// immutable field unset (config without auto_capture_config on a serving endpoint)
+	// updates in place instead of deleting the resource. A value only the remote has is
+	// left in place, as recreateOrBackendDefault does once the block is saved. Removing
+	// a block still recreates: an update would have to unset it, which APIs such as the
+	// serving endpoint config one don't support. A remote-only change keeps the match
+	// too, so recreateOrBackendDefault decides it.
+	if !isNil(ch.Old) || isNil(ch.New) {
+		return true
+	}
+	rest, ok := wildcardFreeSuffix(pattern, path.Len())
+	if !ok {
+		// The field is under a list or map wildcard; it can't be read with one path.
+		return true
+	}
+	// Get treats an omitted field as nil and keeps an explicit zero (ForceSendFields)
+	// as set, so `ingest_from_uc_foreign_catalog: false` recreates like it does when
+	// added to a saved block.
+	value, err := structaccess.Get(ch.New, rest)
+	if _, notFound := errors.AsType[*structaccess.NotFoundError](err); notFound {
+		return false
+	}
+	if err != nil {
+		return true
+	}
+	if isNil(value) {
+		return false
+	}
+	// The field is set, but the remote may already have that value (a bound resource,
+	// or one whose state was lost): then the immutable field does not change.
+	if isNil(ch.Remote) {
+		return true
+	}
+	remoteValue, err := structaccess.Get(ch.Remote, rest)
+	return err != nil || !structdiff.IsEqual(remoteValue, value)
+}
+
+// wildcardFreeSuffix returns the part of pattern after its first n components,
+// as a path, or false if that part has a wildcard.
+func wildcardFreeSuffix(pattern *structpath.PatternNode, n int) (*structpath.PathNode, bool) {
+	for _, node := range pattern.AsSlice()[n:] {
+		if node.DotStar() || node.BracketStar() {
+			return nil, false
+		}
+	}
+	return (*structpath.PathNode)(pattern).SkipPrefix(n), true
+}
+
+func isNil(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return rv.IsNil()
+	default:
+		return false
+	}
 }
 
 func matchesFieldRuleBidirectional(path *structpath.PathNode, pattern *structpath.PatternNode) bool {

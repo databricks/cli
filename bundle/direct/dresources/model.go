@@ -3,6 +3,7 @@ package dresources
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/utils"
@@ -77,11 +78,16 @@ func (r *ResourceMlflowModel) DoCreate(ctx context.Context, config *ml.CreateMod
 	return response.RegisteredModel.Name, nil, nil
 }
 
+// The registry rejects an update without a description ("Description cannot be empty."), while
+// {"description": ""} clears it (verified against a real workspace). Description is the only field
+// this update sets, so it is always sent: a config that drops or empties it clears the remote one.
+var mlflowModelForceSend = []string{"Description"}
+
 func (r *ResourceMlflowModel) DoUpdate(ctx context.Context, id string, config *ml.CreateModelRequest, entry *PlanEntry) (*MlflowModelRemote, error) {
 	updateRequest := ml.UpdateModelRequest{
 		Name:            id,
 		Description:     config.Description,
-		ForceSendFields: utils.FilterFields[ml.UpdateModelRequest](config.ForceSendFields),
+		ForceSendFields: utils.FilterFields[ml.UpdateModelRequest](append(slices.Clone(mlflowModelForceSend), config.ForceSendFields...)),
 	}
 
 	response, err := r.client.ModelRegistry.UpdateModel(ctx, updateRequest)
