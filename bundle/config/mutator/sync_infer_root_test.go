@@ -270,7 +270,7 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			atParentRoot: "!/app/keep.csv",
 		},
 		// A pattern that leaves the sync root gets no leading slash: libs/fileset would
-		// clean "/../sibling/skip.txt" to "/sibling/skip.txt" and "!/../x" to "x".
+		// clean "/../sibling/skip.txt" to "/sibling/skip.txt" and "!/../x" to "!/x".
 		// Under the parent root, it stays inside the sync root and keeps the slash.
 		{
 			pattern:      "./../sibling/skip.txt",
@@ -286,6 +286,29 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			pattern:      "/../shared/skip.txt",
 			atBundleRoot: "../shared/skip.txt",
 			atParentRoot: "/shared/skip.txt",
+		},
+		// A negation that leaves the sync root by two levels stays a negation that
+		// matches nothing: libs/fileset cleans only what follows the "!", so the first
+		// ".." can't cancel it into the positive "x" (TestGlobNegationOutsideRoot).
+		{
+			pattern:      "!./../../x",
+			atBundleRoot: "!../../x",
+			atParentRoot: "!../x",
+		},
+		{
+			pattern:      "!./../../*",
+			atBundleRoot: "!../../*",
+			atParentRoot: "!../*",
+		},
+		{
+			pattern:      "!/../../x",
+			atBundleRoot: "!../../x",
+			atParentRoot: "!../x",
+		},
+		{
+			pattern:      "!../../x",
+			atBundleRoot: "!../../x",
+			atParentRoot: "!../x",
 		},
 		{
 			pattern:      "src/*.csv",

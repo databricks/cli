@@ -138,7 +138,7 @@ func rebasePattern(rel, pattern string) string {
 		pattern = filepath.ToSlash(filepath.Join(rel, pattern))
 		// A pattern that leaves the sync root, such as "/../x" at the bundle root, gets
 		// no slash: libs/fileset cleans "/../x" to "/x", which matches inside the sync
-		// root, and "!/../x" to the positive "x". "../x" matches nothing.
+		// root. "../x" matches nothing.
 		if pattern != ".." && !strings.HasPrefix(pattern, "../") {
 			pattern = "/" + pattern
 		}

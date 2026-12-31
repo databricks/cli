@@ -2,6 +2,7 @@ package fileset
 
 import (
 	"path"
+	"strings"
 
 	"github.com/databricks/cli/libs/vfs"
 )
@@ -35,7 +36,14 @@ func (m *GlobMatcher) Matches(relative string) bool {
 func cleanPatterns(patterns []string) []string {
 	cleaned := make([]string, len(patterns))
 	for k, p := range patterns {
-		cleaned[k] = path.Clean(p)
+		// path.Clean reads a leading "!" as part of the first segment, so a ".." after
+		// it would cancel the negation: "!../../x" would become the positive "x".
+		p, negated := strings.CutPrefix(p, "!")
+		p = path.Clean(p)
+		if negated {
+			p = "!" + p
+		}
+		cleaned[k] = p
 	}
 	return cleaned
 }

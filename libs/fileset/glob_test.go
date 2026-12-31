@@ -200,6 +200,31 @@ func TestGlobMatcher(t *testing.T) {
 	}
 }
 
+// A negation that leaves the root selects and unselects nothing inside it. path.Clean
+// used to cancel the "!" with the first "..", which made "!../../a" the positive "a".
+func TestGlobNegationOutsideRoot(t *testing.T) {
+	root := vfs.MustNew("./testdata")
+	for _, negation := range []string{"!../a", "!../../a", "!./../../a", "!../../*"} {
+		patterns := []string{"dir1/*", negation}
+
+		// As sync.include: only the files that "dir1/*" selects are listed.
+		g, err := NewGlobSet(root, patterns)
+		require.NoError(t, err)
+		files, err := g.Files()
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []string{"dir1/a", "dir1/b"}, collectRelativePaths(files), negation)
+
+		// As sync.exclude: the matcher matches the same paths.
+		m := NewGlobMatcher(patterns)
+		for _, p := range []string{"dir1/a", "dir1/b"} {
+			assert.True(t, m.Matches(p), "%s: %s", negation, p)
+		}
+		for _, p := range []string{"a", "dir2/a", "x/y/a"} {
+			assert.False(t, m.Matches(p), "%s: %s", negation, p)
+		}
+	}
+}
+
 // patternCanMatchUnder mirrors how go-gitignore anchors and compiles patterns. Check that
 // the patterns it rules out really match nothing under the directory, so a change in
 // go-gitignore fails here instead of silently dropping files.
