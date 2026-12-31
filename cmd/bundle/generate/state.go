@@ -12,8 +12,8 @@ import (
 
 // loadStateForGenerate loads the deployment state that utils.ProcessBundleRet pulled into
 // the bundle, for the resource-key paths of "generate dashboard" and "generate genie-space".
-// ProcessBundleRet runs with AlwaysPull but without InitIDs: InitIDs also reads the
-// deployment history from the service, which generate does not need.
+// ProcessBundleRet runs with AlwaysPull but without InitIDs, so a Terraform state is read as it
+// is, not migrated to the direct engine.
 // Errors are reported through logdiag; callers check logdiag.HasError.
 func loadStateForGenerate(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) {
 	var state statemgmt.ExportedResourcesMap
