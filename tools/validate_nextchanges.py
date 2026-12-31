@@ -197,64 +197,81 @@ def pr_link_problem(text, require_pr_link, expected_pr):
     return None
 
 
+def git(root, *args):
+    """Return the stdout of ``git <args>`` run in ``root``, or ``None`` if it fails.
+
+    ``git`` runs in ``root`` so the repo being validated is queried even when
+    ``--root`` differs from the process CWD. PR attribution is best-effort, so a
+    failure is reported to the caller to fall back on rather than raised."""
+    try:
+        result = subprocess.run(["git", *args], capture_output=True, text=True, timeout=10, cwd=root)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"git {args[0]} failed: {e}", file=sys.stderr)
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
 def infer_expected_pr(path, fallback_pr, base_ref, root):
     """Return the PR number that introduced the fragment at ``path``.
 
     databricks/cli squash-merges end the commit subject with ``(#N)``, so the
-    commit that most recently added the file names its PR. A fragment not yet on
-    main (added on the current branch, or uncommitted) has no such commit, so
-    ``fallback_pr`` — the current PR — is used, unless the fragment already exists
-    on the PR's base branch: a gh-stacked PR carries the fragments of the PRs it is
-    stacked on, which keep their own link, so ``None`` is returned for those and no
-    specific PR is imposed (see ``fragment_on_base``). ``git`` runs in ``root`` so
-    the repo being validated is queried even when ``--root`` differs from the
-    process CWD. Requires full git history (the workflow checks out with
-    ``fetch-depth: 0``); best-effort, so any git failure falls back rather than
-    erroring."""
-    try:
-        result = subprocess.run(
-            ["git", "log", "-1", "--diff-filter=A", "--format=%s", "--", str(path)],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            cwd=root,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return fallback_pr
-    if result.returncode == 0:
-        m = re.search(r"\(#(\d+)\)\s*$", result.stdout.strip())
-        if m:
-            return m.group(1)
-    if base_ref and fragment_on_base(path, base_ref, root):
-        return None
-    return fallback_pr
+    commit that added the file names its PR. Moving a fragment unchanged (to
+    another section, or renaming it) does not re-attribute it: exact renames are
+    followed back to the commit that added the content, so the PR that only moved
+    it need not be linked.
 
+    With a ``base_ref`` (the PR's base branch) the PR is judged as the single
+    squash-merge it will become, not commit by commit, so the result is the same
+    before and after the merge: the fragment is traced to its path on the base (see
+    ``path_on_base``) and its history is read from there. A fragment this PR adds
+    is attributed to ``fallback_pr``, the current PR. One that is on the base but
+    was not added by a squash-merge belongs to a PR this one is gh-stacked on and
+    keeps that PR's link, so ``None`` is returned and no specific PR is imposed.
 
-def fragment_on_base(path, base_ref, root):
-    """Whether the fragment at ``path`` already exists on the PR's base branch.
-
-    A stacked PR inherits the fragments of the PRs below it; those already live on
-    the base branch and carry their own PR link, so they are not attributed to the
-    current PR. The base is looked up as the remote-tracking ``origin/<base_ref>``
-    (CI's checkout), falling back to a local branch ``<base_ref>``. Best-effort: any
-    git failure returns ``False``, attributing the fragment to the current PR as
-    before."""
+    Requires full git history (the workflow checks out with ``fetch-depth: 0``);
+    best-effort, so any git failure falls back rather than erroring."""
     rel = path.relative_to(root).as_posix()
+    base = base_ref and merge_base(base_ref, root)
+    if base:
+        rel = path_on_base(rel, base, root)
+        if rel is None:
+            return fallback_pr
+    # -M100% follows only byte-identical renames: --follow also considers copies,
+    # so a looser threshold would attribute a new fragment to a similar existing one.
+    subject = git(root, "log", "-1", "--follow", "-M100%", "--diff-filter=A", "--format=%s", base or "HEAD", "--", rel)
+    m = re.search(r"\(#(\d+)\)\s*$", (subject or "").strip())
+    if m:
+        return m.group(1)
+    return None if base else fallback_pr
+
+
+def merge_base(base_ref, root):
+    """Return the commit the current branch forked from ``base_ref``, or ``None``.
+
+    The base is looked up as the remote-tracking ``origin/<base_ref>`` (CI's
+    checkout), falling back to a local branch ``<base_ref>``."""
     for ref in (f"origin/{base_ref}", base_ref):
-        try:
-            result = subprocess.run(
-                ["git", "cat-file", "-e", f"{ref}:{rel}"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                cwd=root,
-            )
-        except (OSError, subprocess.SubprocessError) as e:
-            print(f"git cat-file failed: {e}", file=sys.stderr)
-            return False
-        if result.returncode == 0:
-            return True
-    return False
+        out = git(root, "merge-base", ref, "HEAD")
+        if out:
+            return out.strip()
+    return None
+
+
+def path_on_base(rel, base, root):
+    """Return the path the fragment ``rel`` has at commit ``base``, or ``None``.
+
+    That is ``rel`` itself if it exists there, or the path it was moved from if the
+    PR's net change is an exact rename. ``None`` means the PR adds the fragment,
+    which includes moving it and editing it: the squash-merge is then no longer a
+    rename, so it will name this PR as the one that added the file."""
+    if git(root, "cat-file", "-e", f"{base}:{rel}") is not None:
+        return rel
+    renames = git(root, "diff", "-M100%", "--diff-filter=R", "--name-status", base, "--", CHANGELOG_DIR)
+    for line in (renames or "").splitlines():
+        _, old, new = line.split("\t")
+        if new == rel:
+            return old
+    return None
 
 
 def is_shallow(root):
