@@ -1,6 +1,7 @@
 package pipelines
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -74,7 +75,7 @@ func TestFetchDescribeResultReadsLaterPages(t *testing.T) {
 	api.EXPECT().ListUpdates(mock.Anything, pipelines.ListUpdatesRequest{PipelineId: "p"}).Return(&pipelines.ListUpdatesResponse{
 		Updates:       []pipelines.UpdateInfo{dryRun, dryRun},
 		NextPageToken: "page-2",
-	}, nil)
+	}, nil).Once()
 	// The mock fails the test on a request for page-3: five updates are enough.
 	api.EXPECT().ListUpdates(mock.Anything, pipelines.ListUpdatesRequest{PipelineId: "p", PageToken: "page-2"}).Return(&pipelines.ListUpdatesResponse{
 		Updates:       []pipelines.UpdateInfo{{UpdateId: "u1"}, dryRun, {UpdateId: "u2"}, {UpdateId: "u3"}, {UpdateId: "u4"}, {UpdateId: "u5"}, {UpdateId: "u6"}},
@@ -88,4 +89,19 @@ func TestFetchDescribeResultReadsLaterPages(t *testing.T) {
 		ids = append(ids, u.UpdateId)
 	}
 	assert.Equal(t, []string{"u1", "u2", "u3", "u4", "u5"}, ids)
+}
+
+func TestFetchDescribeResultFailsOnLaterPageError(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockPipelinesAPI()
+	api.EXPECT().Get(mock.Anything, pipelines.GetPipelineRequest{PipelineId: "p"}).Return(&pipelines.GetPipelineResponse{PipelineId: "p"}, nil)
+	api.EXPECT().ListUpdates(mock.Anything, pipelines.ListUpdatesRequest{PipelineId: "p"}).Return(&pipelines.ListUpdatesResponse{
+		Updates:       []pipelines.UpdateInfo{{UpdateId: "u1"}},
+		NextPageToken: "page-2",
+	}, nil).Once()
+	api.EXPECT().ListUpdates(mock.Anything, pipelines.ListUpdatesRequest{PipelineId: "p", PageToken: "page-2"}).Return(nil, errors.New("page 2 failed")).Once()
+
+	result, err := fetchDescribeResult(t.Context(), pipelineTarget{ID: "p", URL: "https://host/pipelines/p", Client: m.WorkspaceClient})
+	assert.EqualError(t, err, "failed to list updates of pipeline p: page 2 failed")
+	assert.Zero(t, result)
 }
