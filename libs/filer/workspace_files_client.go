@@ -255,7 +255,7 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 // wording changes, the original error is returned as before.
 var (
 	// A file or directory holds the name of a notebook upload. Captures the name.
-	fileHoldsNotebookName = regexp.MustCompile(`Node named '(.+)' already exists`)
+	fileHoldsNotebookName = regexp.MustCompile(`(?:Node named|A node with name) '(.+)' already exists`)
 	// A notebook holds the name of a file upload (SQL notebook "x" holds "x.sql").
 	// Captures the upload's path.
 	notebookHoldsFileName = regexp.MustCompile(`Creating file failed\. An item with path (.+) already exists`)

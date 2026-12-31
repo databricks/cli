@@ -544,7 +544,7 @@ func TestWorkspaceImportNotebookKeepsExistingNotebook(t *testing.T) {
 
 // A notebook upload whose source name is a file fails with the name taken, also
 // without overwrite, on both import endpoints; the file is kept. These are the
-// messages the real API returned on AWS.
+// messages newer AWS workspaces return.
 func TestWorkspaceImportNotebookOverFileNameTaken(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
@@ -557,11 +557,11 @@ func TestWorkspaceImportNotebookOverFileNameTaken(t *testing.T) {
 	for _, overwrite := range []string{"false", "true"} {
 		status, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/d/x.py?overwrite="+overwrite, notebookSource)
 		assert.Equal(t, 400, status)
-		assert.Contains(t, body, "Request failed for POST /d/x.py: RESOURCE_ALREADY_EXISTS: Node named 'x.py' already exists")
+		assert.Contains(t, body, "Request failed for POST /d/x.py: RESOURCE_ALREADY_EXISTS: A node with name 'x.py' already exists under parent ")
 
 		status, body = workspaceImport(t, server.URL, map[string]any{"path": "/d/x.py", "content": notebookSource, "format": "AUTO", "overwrite": overwrite == "true"})
 		assert.Equal(t, 400, status)
-		assert.Contains(t, body, "Node named 'x.py' already exists")
+		assert.Contains(t, body, "A node with name 'x.py' already exists under parent ")
 	}
 
 	_, body = workspaceExport(t, server.URL, "/d/x.py", "SOURCE")

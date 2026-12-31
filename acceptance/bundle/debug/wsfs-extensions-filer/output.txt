@@ -216,10 +216,10 @@ dup.py NOTEBOOK
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py
 
 >>> musterr [CLI] workspace import "/Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py" --file nb.py --format AUTO
-Error: Node named 'dup.py' already exists
+Error: A node with name 'dup.py' already exists under parent [PARENT_ID]
 
 >>> musterr [CLI] workspace import "/Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py" --file nb.py --format AUTO --overwrite
-Error: Node named 'dup.py' already exists
+Error: A node with name 'dup.py' already exists under parent [PARENT_ID]
 
 >>> filer ls conflict
 dup.py FILE
@@ -230,7 +230,7 @@ dup.py FILE
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dir.py
 
 >>> musterr filer write conflict/dir.py --file nb.py --overwrite
-Error: Request failed for POST /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dir.py: RESOURCE_ALREADY_EXISTS: Node named 'dir.py' already exists
+Error: Request failed for POST /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dir.py: RESOURCE_ALREADY_EXISTS: A node with name 'dir.py' already exists under parent [PARENT_ID]
 
 >>> filer ls conflict
 dir.py DIRECTORY

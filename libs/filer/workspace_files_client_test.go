@@ -240,3 +240,9 @@ func TestWorkspaceFilesExtensionsClientReadNotebookDeletedAfterStat(t *testing.T
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 	assert.EqualError(t, err, "file does not exist: /test/nb")
 }
+
+// The test server gives the newer "A node with name" wording, so only this test
+// covers the one older workspaces still return.
+func TestFileHoldsNotebookNameOlderWording(t *testing.T) {
+	assert.True(t, messageNames(fileHoldsNotebookName, "Node named 'dup.py' already exists", "dup.py"))
+}
