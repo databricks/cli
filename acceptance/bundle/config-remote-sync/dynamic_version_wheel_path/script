@@ -7,10 +7,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The artifact is built with setuptools, as in bundle/integration_whl.
+# The artifact is built with setuptools, as in bundle/integration_whl. Every deploy and sync
+# builds the wheel, so compile setuptools once: PYTHONDONTWRITEBYTECODE keeps builds from caching it.
 uv venv -q .venv
 venv_activate
-uv pip install -q --no-index setuptools
+uv pip install -q --no-index --compile-bytecode setuptools
 
 $CLI bundle deploy &> LOG.deploy
 job_id="$(read_id.py my_job)"
@@ -51,8 +52,10 @@ cp databricks.yml databricks.yml.backup
 sync_ui
 trace diff.py databricks.yml.backup databricks.yml
 
-# The next step starts from the deployed libraries.
-$CLI bundle deploy &> LOG.reset
+# Undo the UI edit, so the next step starts from the deployed libraries.
+edit_resource.py jobs $job_id <<EOF
+del r["tasks"][0]["libraries"][-1]
+EOF
 
 title "Remove the other library in the UI"
 edit_resource.py jobs $job_id <<EOF
@@ -64,8 +67,10 @@ cp databricks.yml databricks.yml.backup
 sync_ui
 trace diff.py databricks.yml.backup databricks.yml
 
-# The next step starts from the deployed libraries.
-$CLI bundle deploy &> LOG.reset
+# Undo the UI edit, so the next step starts from the deployed libraries.
+edit_resource.py jobs $job_id <<EOF
+r["tasks"][0]["libraries"].append({"pypi": {"package": "requests"}})
+EOF
 
 title "Replace the library in the UI"
 edit_resource.py jobs $job_id <<EOF
