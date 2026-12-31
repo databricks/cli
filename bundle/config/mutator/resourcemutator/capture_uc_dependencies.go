@@ -3,12 +3,13 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type captureUCDependencies struct{}
@@ -22,7 +23,8 @@ type captureUCDependencies struct{}
 // the `${resources.catalogs.<catalog_key>.name}` syntax. This captures the deploy time
 // dependency the resource has on the catalog.
 //
-// This mutator translates any implicit catalog or schema references to the explicit syntax.
+// This mutator translates implicit catalog or schema references to the explicit syntax.
+// When several bundle resources define the name, the first key in sorted order is used.
 func CaptureUCDependencies() bundle.Mutator {
 	return &captureUCDependencies{}
 }
@@ -39,49 +41,180 @@ func catalogNameRef(key string) string {
 	return fmt.Sprintf("${resources.catalogs.%s.name}", key)
 }
 
-func findSchema(b *bundle.Bundle, catalogName, schemaName string) (string, *resources.Schema) {
-	if catalogName == "" || schemaName == "" {
-		return "", nil
+// matchedKey returns the key of the bundle resource that a UC name is captured as.
+// When several resources match, it is the first key in sorted order, so the result
+// does not depend on Go map order. Capturing one of them (rather than none) keeps the
+// deploy-time dependency and, in development mode, the name prefix of the referenced
+// resource. WarnDuplicateUCNames reports such names.
+func matchedKey(keys []string) string {
+	if len(keys) == 0 {
+		return ""
 	}
+	return slices.Min(keys)
+}
 
+func schemaKeys(b *bundle.Bundle, catalogName, schemaName string) []string {
+	var keys []string
 	for k, s := range b.Config.Resources.Schemas {
 		if s != nil && s.CatalogName == catalogName && s.Name == schemaName {
-			return k, s
+			keys = append(keys, k)
 		}
 	}
-	return "", nil
+	return keys
 }
 
-func findCatalog(b *bundle.Bundle, catalogName string) (string, *resources.Catalog) {
-	if catalogName == "" {
-		return "", nil
-	}
-
+func catalogKeys(b *bundle.Bundle, catalogName string) []string {
+	var keys []string
 	for k, c := range b.Config.Resources.Catalogs {
 		if c != nil && c.Name == catalogName {
-			return k, c
+			keys = append(keys, k)
 		}
 	}
-	return "", nil
+	return keys
 }
 
-// resolveSchema returns the explicit schema reference if the given catalogName
-// and schemaName match a schema defined in the bundle. Otherwise returns schemaName
+func volumeKeys(b *bundle.Bundle, catalogName, schemaName, volumeName string) []string {
+	var keys []string
+	for k, v := range b.Config.Resources.Volumes {
+		if v != nil && v.CatalogName == catalogName && v.SchemaName == schemaName && v.Name == volumeName {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+func findSchema(b *bundle.Bundle, catalogName, schemaName string) string {
+	if catalogName == "" || schemaName == "" {
+		return ""
+	}
+	return matchedKey(schemaKeys(b, catalogName, schemaName))
+}
+
+func findCatalog(b *bundle.Bundle, catalogName string) string {
+	if catalogName == "" {
+		return ""
+	}
+	return matchedKey(catalogKeys(b, catalogName))
+}
+
+type warnDuplicateUCNames struct{}
+
+// WarnDuplicateUCNames warns about every UC name that several bundle resources of one
+// type define. It runs once on the final configuration, after Python code added its
+// resources, because CaptureUCDependencies also runs on just the resources that
+// Python added or changed.
+func WarnDuplicateUCNames() bundle.Mutator {
+	return &warnDuplicateUCNames{}
+}
+
+func (m *warnDuplicateUCNames) Name() string {
+	return "WarnDuplicateUCNames"
+}
+
+func (m *warnDuplicateUCNames) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	return duplicateUCNames(b)
+}
+
+// ucNameOf returns the name that a ${resources.<kind>.<key>.name} reference written by
+// CaptureUCDependencies stands for, and any other value unchanged.
+func ucNameOf(b *bundle.Bundle, value string) string {
+	rest, ok := strings.CutPrefix(value, "${resources.")
+	if !ok {
+		return value
+	}
+	rest, ok = strings.CutSuffix(rest, ".name}")
+	if !ok {
+		return value
+	}
+	kind, key, ok := strings.Cut(rest, ".")
+	if !ok {
+		return value
+	}
+	switch kind {
+	case "catalogs":
+		if c := b.Config.Resources.Catalogs[key]; c != nil {
+			return c.Name
+		}
+	case "schemas":
+		if s := b.Config.Resources.Schemas[key]; s != nil {
+			return s.Name
+		}
+	}
+	return value
+}
+
+func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
+	// ucName is a resource type and its UC name; unused parts stay empty.
+	type ucName struct{ kind, catalog, schema, name string }
+	groups := map[ucName][]string{}
+	for k, c := range b.Config.Resources.Catalogs {
+		if c != nil && c.Name != "" {
+			n := ucName{kind: "catalogs", name: c.Name}
+			groups[n] = append(groups[n], k)
+		}
+	}
+	for k, s := range b.Config.Resources.Schemas {
+		if s != nil && s.CatalogName != "" && s.Name != "" {
+			n := ucName{kind: "schemas", catalog: ucNameOf(b, s.CatalogName), name: s.Name}
+			groups[n] = append(groups[n], k)
+		}
+	}
+	for k, v := range b.Config.Resources.Volumes {
+		if v != nil && v.CatalogName != "" && v.SchemaName != "" && v.Name != "" {
+			n := ucName{kind: "volumes", catalog: ucNameOf(b, v.CatalogName), schema: ucNameOf(b, v.SchemaName), name: v.Name}
+			groups[n] = append(groups[n], k)
+		}
+	}
+
+	var diags diag.Diagnostics
+	for n, keys := range groups {
+		if len(keys) < 2 {
+			continue
+		}
+		slices.Sort(keys)
+		var fullName string
+		switch n.kind {
+		case "catalogs":
+			fullName = "catalog " + n.name
+		case "schemas":
+			fullName = "schema " + n.catalog + "." + n.name
+		default:
+			fullName = "volume " + n.catalog + "." + n.schema + "." + n.name
+		}
+		var paths []*structpath.PathNode
+		var names []string
+		for _, k := range keys {
+			p := structpath.NewPath(nil, "resources", n.kind, k)
+			paths = append(paths, p)
+			names = append(names, p.String())
+		}
+		d := diag.Warningf("%s is defined by several resources: %s", fullName, strings.Join(names, ", "))[0]
+		d.Detail = "Unity Catalog names are unique, so deploy fails when it creates the second one."
+		d.Paths = paths
+		for _, p := range paths {
+			d.Locations = append(d.Locations, b.Config.GetLocationsOf(p)...)
+		}
+		diags = append(diags, d)
+	}
+	slices.SortFunc(diags, func(x, y diag.Diagnostic) int { return strings.Compare(x.Summary, y.Summary) })
+	return diags
+}
+
+// resolveSchema returns the explicit schema reference if the given catalogName and
+// schemaName match a schema defined in the bundle (see matchedKey). Otherwise returns schemaName
 // unchanged. Must be called before resolveCatalog on the same resource since
 // findSchema needs the original (unmutated) catalogName.
 func resolveSchema(b *bundle.Bundle, catalogName, schemaName string) string {
-	k, s := findSchema(b, catalogName, schemaName)
-	if s != nil {
+	if k := findSchema(b, catalogName, schemaName); k != "" {
 		return schemaNameRef(k)
 	}
 	return schemaName
 }
 
 // resolveCatalog returns the explicit catalog reference if catalogName matches
-// a catalog defined in the bundle. Otherwise returns catalogName unchanged.
+// a catalog defined in the bundle (see matchedKey). Otherwise returns catalogName unchanged.
 func resolveCatalog(b *bundle.Bundle, catalogName string) string {
-	k, c := findCatalog(b, catalogName)
-	if c != nil {
+	if k := findCatalog(b, catalogName); k != "" {
 		return catalogNameRef(k)
 	}
 	return catalogName
@@ -99,6 +232,16 @@ func splitUCName(name string, n int) ([]string, bool) {
 	return parts, true
 }
 
+// resolveTwoPartName captures dependencies in a literal catalog.schema name.
+func resolveTwoPartName(b *bundle.Bundle, name string) string {
+	parts, ok := splitUCName(name, 2)
+	if !ok {
+		return name
+	}
+	catalogName, schemaName := parts[0], parts[1]
+	return resolveCatalog(b, catalogName) + "." + resolveSchema(b, catalogName, schemaName)
+}
+
 // resolveAiGatewayParent rewrites a `schemas/{catalog}.{schema}` parent reference so that
 // a catalog or schema defined in the same bundle becomes an explicit deploy-time
 // dependency. AI Gateway securables address their parent schema with this
@@ -108,12 +251,7 @@ func resolveAiGatewayParent(b *bundle.Bundle, parent string) string {
 	if !ok {
 		return parent
 	}
-	parts, ok := splitUCName(rest, 2)
-	if !ok {
-		return parent
-	}
-	catalogName, schemaName := parts[0], parts[1]
-	return "schemas/" + resolveCatalog(b, catalogName) + "." + resolveSchema(b, catalogName, schemaName)
+	return "schemas/" + resolveTwoPartName(b, rest)
 }
 
 // resolveThreePartName applies resolveCatalog and resolveSchema to the catalog and
@@ -143,11 +281,8 @@ func resolveVolumePath(b *bundle.Bundle, path string) string {
 		return path
 	}
 	catalogName, schemaName, volumeName := parts[2], parts[3], parts[4]
-	for key, volume := range b.Config.Resources.Volumes {
-		if volume != nil && volume.CatalogName == catalogName && volume.SchemaName == schemaName && volume.Name == volumeName {
-			parts[4] = fmt.Sprintf("${resources.volumes.%s.name}", key)
-			break
-		}
+	if key := matchedKey(volumeKeys(b, catalogName, schemaName, volumeName)); key != "" {
+		parts[4] = fmt.Sprintf("${resources.volumes.%s.name}", key)
 	}
 	parts[2] = resolveCatalog(b, catalogName)
 	parts[3] = resolveSchema(b, catalogName, schemaName)
@@ -223,15 +358,18 @@ func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) dia
 		if dynvar.ContainsVariableReference(qm.OutputSchemaName) {
 			continue
 		}
-		// OutputSchemaName is a compound "catalog.schema" string.
-		parts, ok := splitUCName(qm.OutputSchemaName, 2)
-		if !ok {
+		qm.OutputSchemaName = resolveTwoPartName(b, qm.OutputSchemaName)
+	}
+	for _, agent := range b.Config.Resources.ZeroOpsAgents {
+		if agent == nil || agent.Scope == nil {
 			continue
 		}
-		catalogName, schemaName := parts[0], parts[1]
-		resolved := resolveCatalog(b, catalogName) + "." + resolveSchema(b, catalogName, schemaName)
-		if resolved != qm.OutputSchemaName {
-			qm.OutputSchemaName = resolved
+		for i := range agent.Scope.Include {
+			selector := &agent.Scope.Include[i]
+			if selector.Schema == "" || dynvar.ContainsVariableReference(selector.Schema) {
+				continue
+			}
+			selector.Schema = resolveTwoPartName(b, selector.Schema)
 		}
 	}
 	for _, idx := range b.Config.Resources.VectorSearchIndexes {

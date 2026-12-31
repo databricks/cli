@@ -57,6 +57,7 @@ tasks:
     desc: Generate pydabs documentation
     sources:
       - "**/*.py"
+      - ../acceptance/bundle/templates/pydabs/**
       - docs/**
       - pyproject.toml
       - uv.lock
@@ -64,8 +65,18 @@ tasks:
       - LICENSE
     generates:
       - docs/_output/**
+      - docs/_output_legacy/**
+      - docs/_build/doctest/**
     cmds:
-      - "uv run --python 3.12 --frozen sphinx-build docs docs/_output --show-traceback --nitpicky --fresh-env --keep-going -W"
+      - "uv run --python 3.12 --frozen python -m pytest docs/tests"
+      - "uv run --python 3.12 --frozen sphinx-build -d docs/_build/doctrees/html docs docs/_output --show-traceback --fresh-env --keep-going -W"
+      - "uv run --python 3.12 --frozen sphinx-build -b doctest -d docs/_build/doctrees/doctest docs docs/_build/doctest --show-traceback --fresh-env --keep-going -W"
+      # Legacy site for /cli/python/ (see docs/legacy/conf.py). Its source tree is
+      # only the old index and the API pages, so the guides are not part of it.
+      - rm -rf docs/_build/legacy-source docs/_output_legacy
+      - mkdir -p docs/_build/legacy-source
+      - cp docs/legacy/index.rst docs/databricks.bundles.*.rst docs/_build/legacy-source/
+      - "uv run --python 3.12 --frozen sphinx-build -c docs/legacy -d docs/_build/doctrees/legacy docs/_build/legacy-source docs/_output_legacy --show-traceback --fresh-env --keep-going -W"
 
   pydabs-codegen:
     desc: Run pydabs codegen
@@ -76,7 +87,7 @@ tasks:
       - ../bundle/schema/jsonschema.json
     generates:
       - databricks/bundles/**
-      - docs/index.rst
+      - docs/reference.rst
       - docs/databricks.bundles.*.rst
     cmds:
       - |

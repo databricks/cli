@@ -1,0 +1,7 @@
+# A target override that sets only num_workers: 0 is merged into its base cluster (by job_cluster_key,
+# task_key or label) before the single-node check, so the check sees the base's policy_id. The policy
+# may set the single-node configuration, so a cluster with policy_id gets no warning; only no_policy
+# gets one. The default_workers override leaves num_workers unset, so the num_workers: 0 that the CLI
+# sets by default gives no warning.
+trace $CLI bundle validate -t dev
+trace $CLI bundle validate -t dev -o json 2>LOG.validate | gron.py | grep -E 'policy_id|num_workers'

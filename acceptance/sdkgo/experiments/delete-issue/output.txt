@@ -1,0 +1,21 @@
+
+>>> [CLI] experiments delete-issue "experiments/[ID]/issues/iss-[HEX_ID]" --force --sql-warehouse-id abc123
+
+>>> musterr [CLI] experiments get-issue "experiments/[ID]/issues/iss-[HEX_ID]"
+Error: Issue experiments/[ID]/issues/iss-[HEX_ID] not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues/iss-[HEX_ID]",
+  "q": {
+    "force": "true",
+    "sql_warehouse_id": "abc123"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues/iss-[HEX_ID]"
+}

@@ -23,7 +23,7 @@ Resource: resources.jobs.my_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -12,7 +12,31 @@
+@@ -12,7 +12,29 @@
    jobs:
      my_job:
 -      max_concurrent_runs: 1
@@ -44,10 +44,8 @@ Resource: resources.jobs.my_job
 +            task:
 +              new_cluster:
 +                data_security_mode: SINGLE_USER
-+                enable_elastic_disk: true
 +                node_type_id: [NODE_TYPE_ID]
 +                num_workers: 1
-+                single_user_name: [USERNAME]
 +                spark_version: 13.3.x-snapshot-scala2.12
 +              notebook_task:
 +                notebook_path: /Users/[USERNAME]/loop

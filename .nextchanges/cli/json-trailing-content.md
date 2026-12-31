@@ -1,1 +1,0 @@
-* `--json` and other JSON input (such as `variable-overrides.json`) now reject content after a stray closing `}` or `]` instead of silently dropping it. ([#8894](https://github.com/databricks/cli/pull/8894))

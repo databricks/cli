@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Sync removes the first trigger and keeps the others' conditions as the file writes them
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
 {
   "status": "success",
   "skippedChanges": null,
@@ -39,7 +39,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Sync adds it without the condition the Jobs API does not return
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
 {
   "status": "success",
   "skippedChanges": null,
@@ -73,7 +73,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Sync adds it before that trigger and keeps the others' conditions
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
 {
   "status": "success",
   "skippedChanges": null,
@@ -137,7 +137,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === A trigger has no name, so which one was removed cannot be told and the list is left whole
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
 {
   "status": "partial",
   "skippedChanges": [

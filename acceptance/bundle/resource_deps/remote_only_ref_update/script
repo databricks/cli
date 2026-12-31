@@ -1,0 +1,45 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS" plan.json
+}
+trap cleanup EXIT
+
+actions() {
+    $CLI bundle plan -o json | jq -c '.plan | to_entries | map({(.key): .value.action}) | add'
+}
+
+# The deploy is not traced: readplanarg varies its command line between the READPLAN
+# variants, which must produce the same output.
+deploy() {
+    $CLI bundle plan -o json > plan.json
+    $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+}
+
+# The write requests the last deploy sent, by resource.
+writes() {
+    print_requests.py --summary --sort //jobs/reset //jobs/create //jobs/delete //jobs/run-now //pipelines //unity-catalog/schemas
+}
+
+title "Initial deployment"
+deploy
+rm -f "$OUT_REQUESTS"
+
+title "Updating other leaves creator_user_name the same; the pipeline's name changes for real"
+update_file.py databricks.yml "description: first" "description: second"
+update_file.py databricks.yml "name: pipeline-first" "name: pipeline-second"
+update_file.py databricks.yml "name: in-place-first" "name: in-place-second"
+trace actions
+deploy
+# The requests an unchanged reference would send: none. The plan skips unchanged_ref and
+# params_ref; it recreates run_as_ref and chained, and the deploy lowers them, so no run-now.
+trace print_requests.py --keep --sort //jobs/reset | jq -c '.body.new_settings | select(.name == "unchanged-ref") | {name, description}'
+trace print_requests.py --keep //jobs/run-now | jq -c '.body.job_parameters'
+trace writes
+trace actions
+
+title "Updating the schema changes updated_at"
+update_file.py databricks.yml "comment: first" "comment: second"
+trace actions
+deploy
+trace writes
+trace actions

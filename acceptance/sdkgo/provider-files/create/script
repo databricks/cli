@@ -1,0 +1,14 @@
+$CLI provider-providers create --json '{"provider": {"name": "acme", "business_contact_email": "business@acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}' > LOG.provider
+PROVIDER_ID=$(jq -r .id LOG.provider)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-files create --display-name "Acme icon" --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}, "marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider
+
+title "A create whose --json leaves out the required file_parent"
+trace musterr $CLI provider-files create --display-name "Acme icon" --json '{"marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}'
+
+title "Its request"
+trace print_requests.py --get //marketplace-provider

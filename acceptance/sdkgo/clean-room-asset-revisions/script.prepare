@@ -1,0 +1,8 @@
+# add_notebook_revisions adds the notebook analysis to the clean room cr and updates it, so
+# that it has two revisions, writing the asset of each to LOG.create and LOG.update, and
+# clears the request log.
+add_notebook_revisions() {
+    create_clean_room_notebook
+    $CLI clean-room-assets update cr NOTEBOOK_FILE analysis --json '{"name": "analysis", "asset_type": "NOTEBOOK_FILE", "notebook": {"notebook_content": "PGh0bWw+djI8L2h0bWw+", "description": "Second version"}}' > LOG.update
+    rm -f "$OUT_REQUESTS"
+}

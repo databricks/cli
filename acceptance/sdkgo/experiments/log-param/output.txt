@@ -1,0 +1,53 @@
+
+>>> [CLI] experiments log-param depth 2 --run-id "[HEX_ID]"
+
+>>> [CLI] experiments log-param depth 2 --run-id "[HEX_ID]"
+
+>>> musterr [CLI] experiments log-param depth 3 --run-id "[HEX_ID]"
+Error: Cannot change the value of parameter depth.
+
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields params
+[
+  {
+    "key": "depth",
+    "value": "2"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/log-parameter",
+  "body": {
+    "key": "depth",
+    "run_id": "[HEX_ID]",
+    "value": "2"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/log-parameter",
+  "body": {
+    "key": "depth",
+    "run_id": "[HEX_ID]",
+    "value": "2"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/log-parameter",
+  "body": {
+    "key": "depth",
+    "run_id": "[HEX_ID]",
+    "value": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}

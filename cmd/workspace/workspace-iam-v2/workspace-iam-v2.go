@@ -57,6 +57,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetExternalServicePrincipalProxy())
 	cmd.AddCommand(newGetExternalUserProxy())
 	cmd.AddCommand(newGetGroupProxy())
+	cmd.AddCommand(newGetMeProxy())
+	cmd.AddCommand(newGetMeTransitiveParentGroupProxy())
 	cmd.AddCommand(newGetServicePrincipalProxy())
 	cmd.AddCommand(newGetUserProxy())
 	cmd.AddCommand(newGetWorkspaceAccessDetailLocal())
@@ -65,6 +67,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetWorkspaceIdentityDetail())
 	cmd.AddCommand(newListDirectGroupMembersProxy())
 	cmd.AddCommand(newListGroupsProxy())
+	cmd.AddCommand(newListMeTransitiveParentGroupsProxy())
 	cmd.AddCommand(newListServicePrincipalsProxy())
 	cmd.AddCommand(newListTransitiveParentGroupsProxy())
 	cmd.AddCommand(newListUsersProxy())
@@ -1401,6 +1404,130 @@ func newGetGroupProxy() *cobra.Command {
 	return cmd
 }
 
+// start get-me-proxy command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getMeProxyOverrides []func(
+	*cobra.Command,
+	*iamv2.GetMeProxyRequest,
+)
+
+func newGetMeProxy() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getMeProxyReq iamv2.GetMeProxyRequest
+
+	cmd.Use = "get-me-proxy NAME"
+	cmd.Short = `*Beta* Get the principal's identity view.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get the principal's identity view.
+
+  Gets the principal's identity in the current workspace.
+
+  Arguments:
+    NAME: The Me resource name: me.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		getMeProxyReq.Name = args[0]
+
+		response, err := w.WorkspaceIamV2.GetMeProxy(ctx, getMeProxyReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getMeProxyOverrides {
+		fn(cmd, &getMeProxyReq)
+	}
+
+	return cmd
+}
+
+// start get-me-transitive-parent-group-proxy command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getMeTransitiveParentGroupProxyOverrides []func(
+	*cobra.Command,
+	*iamv2.GetMeTransitiveParentGroupProxyRequest,
+)
+
+func newGetMeTransitiveParentGroupProxy() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getMeTransitiveParentGroupProxyReq iamv2.GetMeTransitiveParentGroupProxyRequest
+
+	cmd.Use = "get-me-transitive-parent-group-proxy NAME"
+	cmd.Short = `*Beta* Get one of the principal's parent groups.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get one of the principal's parent groups.
+
+  Gets one direct or inherited parent group of the principal in the current
+  workspace. Returns a NOT_FOUND error if the group is not a direct or inherited
+  parent group.
+
+  Arguments:
+    NAME: The parent group name: me/transitive-parent-groups/{group_id}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		getMeTransitiveParentGroupProxyReq.Name = args[0]
+
+		response, err := w.WorkspaceIamV2.GetMeTransitiveParentGroupProxy(ctx, getMeTransitiveParentGroupProxyReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getMeTransitiveParentGroupProxyOverrides {
+		fn(cmd, &getMeTransitiveParentGroupProxyReq)
+	}
+
+	return cmd
+}
+
 // start get-service-principal-proxy command
 
 // Slice with functions to override default command behavior.
@@ -1933,6 +2060,84 @@ func newListGroupsProxy() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range listGroupsProxyOverrides {
 		fn(cmd, &listGroupsProxyReq)
+	}
+
+	return cmd
+}
+
+// start list-me-transitive-parent-groups-proxy command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listMeTransitiveParentGroupsProxyOverrides []func(
+	*cobra.Command,
+	*iamv2.ListMeTransitiveParentGroupsProxyRequest,
+)
+
+func newListMeTransitiveParentGroupsProxy() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listMeTransitiveParentGroupsProxyReq iamv2.ListMeTransitiveParentGroupsProxyRequest
+	// Registered for all paginated methods. Validated at call time in the
+	// method-call template. Paginated list methods never have Wait or LRO
+	// branches, so the method-call path is always reached.
+	var listMeTransitiveParentGroupsProxyLimit int
+
+	cmd.Flags().IntVar(&listMeTransitiveParentGroupsProxyReq.PageSize, "page-size", listMeTransitiveParentGroupsProxyReq.PageSize, `Omitted or zero defaults to 1,000.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listMeTransitiveParentGroupsProxyLimit, "limit", 0, `Maximum number of results to return.`)
+
+	// Hidden pagination flags (internal API parameters).
+	cmd.Flags().StringVar(&listMeTransitiveParentGroupsProxyReq.PageToken, "page-token", listMeTransitiveParentGroupsProxyReq.PageToken, `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-me-transitive-parent-groups-proxy PARENT"
+	cmd.Short = `*Beta* List the principal's parent groups.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List the principal's parent groups.
+
+  Lists direct and inherited parent groups for the principal in the current
+  workspace.
+
+  Arguments:
+    PARENT: The parent Me view: me.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		listMeTransitiveParentGroupsProxyReq.Parent = args[0]
+
+		response := w.WorkspaceIamV2.ListMeTransitiveParentGroupsProxy(ctx, listMeTransitiveParentGroupsProxyReq)
+		if listMeTransitiveParentGroupsProxyLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listMeTransitiveParentGroupsProxyLimit)
+		}
+		if listMeTransitiveParentGroupsProxyLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listMeTransitiveParentGroupsProxyLimit)
+		}
+
+		return cmdio.RenderIterator(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listMeTransitiveParentGroupsProxyOverrides {
+		fn(cmd, &listMeTransitiveParentGroupsProxyReq)
 	}
 
 	return cmd

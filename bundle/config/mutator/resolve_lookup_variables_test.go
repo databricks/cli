@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/env"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -57,6 +58,12 @@ func TestResolveClusterReference(t *testing.T) {
 	require.NoError(t, diags.Error())
 	require.Equal(t, "1234-5678-abcd", b.Config.Variables["my-cluster-id-1"].Value)
 	require.Equal(t, "9876-5432-xywz", b.Config.Variables["my-cluster-id-2"].Value)
+
+	// Only the variables the lookups assigned are recorded.
+	assert.Equal(t, map[string]variable.Provenance{
+		"my-cluster-id-1": {Winner: variable.Origin{Kind: variable.OriginLookup}},
+		"my-cluster-id-2": {Winner: variable.Origin{Kind: variable.OriginLookup}},
+	}, b.Config.VariableProvenance())
 }
 
 func TestResolveNonExistentClusterReference(t *testing.T) {
@@ -90,6 +97,7 @@ func TestResolveNonExistentClusterReference(t *testing.T) {
 
 	diags := bundle.Apply(t.Context(), b, ResolveLookupVariables())
 	require.ErrorContains(t, diags.Error(), "failed to resolve cluster: Random, err: cluster named 'Random' does not exist")
+	assert.Empty(t, b.Config.VariableProvenance())
 }
 
 func TestNoLookupIfVariableIsSet(t *testing.T) {
@@ -240,4 +248,5 @@ func TestNoResolveLookupIfVariableSetWithEnvVariable(t *testing.T) {
 	diags := bundle.ApplySeq(ctx, b, SetVariables(), ResolveVariableReferencesInLookup(), ResolveLookupVariables())
 	require.NoError(t, diags.Error())
 	require.Equal(t, "1234-5678-abcd", b.Config.Variables["lookup"].Value)
+	assert.Equal(t, variable.OriginEnvironment, b.Config.VariableProvenance()["lookup"].Winner.Kind)
 }

@@ -41,3 +41,15 @@ deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "$state_node" | jq 
 add_repl "$deployment_id" DEPLOYMENT_ID_2
 show_job_deployment
 trace $CLI bundle plan
+
+title "Destroy, so the next deploy creates a new deployment"
+trace $CLI bundle destroy --auto-approve
+
+# The gateway answers 502 before the service saw the create, and the SDK does not retry a 502.
+title "A create answered with a 502 the service did not apply is repeated"
+trace fault.py "POST /api/2.0/bundle/deployments" 502 0 1
+trace $CLI bundle deploy
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "$state_node" | jq -r .object_id)
+add_repl "$deployment_id" DEPLOYMENT_ID_3
+show_job_deployment
+trace $CLI bundle plan

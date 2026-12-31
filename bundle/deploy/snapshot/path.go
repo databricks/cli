@@ -159,6 +159,14 @@ func addArtifactsToZip(zw *zip.Writer, b *bundle.Bundle) error {
 }
 
 func addLocalFileToZip(zw *zip.Writer, localPath, zipPrefix string) error {
+	// Opening a named pipe would block with the deploy lock held.
+	info, err := os.Stat(localPath)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", localPath, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", localPath)
+	}
 	f, err := os.Open(localPath)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", localPath, err)

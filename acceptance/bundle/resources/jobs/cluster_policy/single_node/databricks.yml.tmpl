@@ -1,0 +1,105 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+# The script writes its logs next to the bundle; keep them out of the upload.
+sync:
+  exclude:
+    - LOG.*
+
+resources:
+  cluster_policies:
+    my_policy:
+      name: test-policy-$UNIQUE_NAME
+      definition:
+        is_single_node:
+          type: fixed
+          value: true
+        # A policy tag next to the ResourceClass tag the backend adds for single node.
+        custom_tags.CostCenter:
+          type: fixed
+          value: from-policy
+    # Leaves is_single_node to the job, so a multi-node cluster can use it.
+    multi_node_policy:
+      name: test-multi-node-policy-$UNIQUE_NAME
+      definition:
+        custom_tags.CostCenter:
+          type: fixed
+          value: from-policy
+
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      job_clusters:
+        # No spark_conf or custom_tags: the backend adds the whole maps.
+        - job_cluster_key: job_cluster
+          new_cluster:
+            policy_id: ${resources.cluster_policies.my_policy.id}
+            apply_policy_default_values: true
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            kind: CLASSIC_PREVIEW
+            data_security_mode: SINGLE_USER
+        # No policy: the spec reads back as authored, so single-node settings added to it
+        # out-of-band are drift.
+        - job_cluster_key: no_policy
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+            data_security_mode: SINGLE_USER
+        # A policy but not single node: the backend adds no single-node settings, so ones
+        # added to it out-of-band are drift.
+        - job_cluster_key: multi_node
+          new_cluster:
+            policy_id: ${resources.cluster_policies.multi_node_policy.id}
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 2
+            data_security_mode: SINGLE_USER
+      tasks:
+        - task_key: on_job_cluster
+          job_cluster_key: job_cluster
+          spark_python_task:
+            python_file: ./hello_world.py
+        - task_key: on_no_policy
+          job_cluster_key: no_policy
+          spark_python_task:
+            python_file: ./hello_world.py
+        - task_key: on_multi_node
+          job_cluster_key: multi_node
+          spark_python_task:
+            python_file: ./hello_world.py
+        # Declares is_single_node itself, and a spark_conf key and a tag that must still be
+        # compared against the remote.
+        - task_key: task_cluster
+          new_cluster:
+            policy_id: ${resources.cluster_policies.my_policy.id}
+            apply_policy_default_values: true
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            kind: CLASSIC_PREVIEW
+            data_security_mode: SINGLE_USER
+            is_single_node: true
+            spark_conf:
+              spark.sql.shuffle.partitions: "8"
+            custom_tags:
+              team: data
+          spark_python_task:
+            python_file: ./hello_world.py
+        - task_key: for_each
+          for_each_task:
+            inputs: "[1]"
+            task:
+              task_key: for_each_cluster
+              new_cluster:
+                policy_id: ${resources.cluster_policies.my_policy.id}
+                apply_policy_default_values: true
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                kind: CLASSIC_PREVIEW
+                data_security_mode: SINGLE_USER
+              spark_python_task:
+                python_file: ./hello_world.py

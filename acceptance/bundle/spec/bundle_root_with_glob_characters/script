@@ -1,0 +1,8 @@
+# Pins that a bundle folder whose path has [ ] or ^ is refused, and that an include glob does not reach a folder named inc[1].
+for name in 'bundle[1]' 'bundle^1' 'bundle]1'; do
+    title "bundle root $name"
+    trace withdir "$name" musterr $CLI bundle validate
+done
+
+title "include glob does not reach a folder named inc[1]"
+trace $CLI bundle validate -o json | jq '.resources.jobs | keys'

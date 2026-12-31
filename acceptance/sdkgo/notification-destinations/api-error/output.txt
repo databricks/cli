@@ -1,0 +1,110 @@
+
+=== 400
+
+>>> musterr [CLI] notification-destinations create --json '{"config":{}}'
+Error: Config must configure exactly one destination type, with the fields it requires.
+
+>>> musterr [CLI] notification-destinations update "[MISSING_ID]" --json '{}'
+Error: An update must set display_name or config.
+
+>>> musterr [CLI] notification-destinations list --page-token invalid
+Error: Invalid page_token
+
+>>> musterr [CLI] notification-destinations get invalid
+Error: Fault injected by test.
+
+>>> musterr [CLI] notification-destinations delete invalid
+Error: Fault injected by test.
+
+=== 403
+
+>>> musterr [CLI] notification-destinations create --json "{"config":{"email":{"addresses":["ops@example.test"]}}}"
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> musterr [CLI] notification-destinations update "[MISSING_ID]" --json "{"config":{"email":{"addresses":["ops@example.test"]}}}"
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> musterr [CLI] notification-destinations list
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> musterr [CLI] notification-destinations get "[MISSING_ID]"
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> musterr [CLI] notification-destinations delete "[MISSING_ID]"
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== 404
+
+>>> musterr [CLI] notification-destinations create --json "{"config":{"email":{"addresses":["ops@example.test"]}}}"
+Error: Fault injected by test.
+
+>>> musterr [CLI] notification-destinations list
+Error: Fault injected by test.
+
+>>> musterr [CLI] notification-destinations update "[MISSING_ID]" --json "{"config":{"email":{"addresses":["ops@example.test"]}}}"
+Error: Notification destination [MISSING_ID] does not exist.
+
+>>> musterr [CLI] notification-destinations get "[MISSING_ID]"
+Error: Notification destination [MISSING_ID] does not exist.
+
+>>> musterr [CLI] notification-destinations delete "[MISSING_ID]"
+Error: Notification destination [MISSING_ID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get --oneline //notification-destinations
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {}}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[MISSING_ID]", "body": {}}
+{"method": "GET", "path": "/api/2.0/notification-destinations", "q": {"page_token": "invalid"}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/invalid"}
+{"method": "DELETE", "path": "/api/2.0/notification-destinations/invalid"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"email": {"addresses": ["ops@example.test"]}}}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[MISSING_ID]", "body": {"config": {"email": {"addresses": ["ops@example.test"]}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[MISSING_ID]"}
+{"method": "DELETE", "path": "/api/2.0/notification-destinations/[MISSING_ID]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"email": {"addresses": ["ops@example.test"]}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations"}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[MISSING_ID]", "body": {"config": {"email": {"addresses": ["ops@example.test"]}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[MISSING_ID]"}
+{"method": "DELETE", "path": "/api/2.0/notification-destinations/[MISSING_ID]"}

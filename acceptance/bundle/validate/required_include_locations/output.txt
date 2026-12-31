@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json --include-locations
+>>> [CLI] bundle validate -o json --include-locations | jq -c .__locations
 Warning: required field "catalog_name" is not set
   at resources.schemas.my_schema
   in databricks.yml:8:7

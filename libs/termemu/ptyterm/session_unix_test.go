@@ -77,11 +77,14 @@ func TestStartDefaultSizeAndTerm(t *testing.T) {
 	assert.Equal(t, 40, rows)
 }
 
-func TestStartScrubsAgentVariables(t *testing.T) {
-	t.Setenv("CLAUDECODE", "1")
-	s := startSession(t, []string{"/bin/sh", "-c", `echo agent=[${CLAUDECODE-unset}]`}, ptyterm.Options{})
+// With no Env, the child sees the PTY's size in COLUMNS and LINES, not the
+// size the shell exported for its own window.
+func TestStartSetsColumnsAndLinesToTheSize(t *testing.T) {
+	t.Setenv("COLUMNS", "80")
+	t.Setenv("LINES", "24")
+	s := startSession(t, []string{"/bin/sh", "-c", "echo size=$COLUMNS:$LINES"}, ptyterm.Options{Cols: 100, Rows: 30})
 
-	waitForText(t, s, "agent=[unset]")
+	waitForText(t, s, "size=100:30")
 }
 
 // Start appends TERM to the caller's Env. The caller's slice may have room after
@@ -276,17 +279,29 @@ func TestStdoutRedirectKeepsStdoutOffScreen(t *testing.T) {
 
 func TestRawLogAndRawTailSeeEveryByte(t *testing.T) {
 	var log bytes.Buffer
-	script := `printf '\033[31mred\033[0m\n'; i=0; while [ $i -lt 2000 ]; do echo line$i; i=$((i+1)); done; echo END`
+	// stty -onlcr keeps the kernel from adding '\r' before '\n', so the stream is
+	// exactly what the child wrote. With ONLCR on, XNU can emit "\r\r\n": its
+	// ttyoutput queues the '\r' before the '\n', and when the output queue is full
+	// ttwrite retries the '\n', which queues the '\r' again.
+	// https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/tty.c
+	script := `stty -onlcr; printf '\033[31mred\033[0m\n'; i=0; while [ $i -lt 2000 ]; do echo line$i; i=$((i+1)); done; echo END`
 	s := startSession(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{RawLog: &log})
 
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
-	assert.Contains(t, log.String(), "\x1b[31mred")
-	assert.Contains(t, log.String(), "line1999\r\nEND\r\n")
 
-	tail := s.RawTail()
-	assert.LessOrEqual(t, len(tail), 4<<10)
-	assert.True(t, strings.HasSuffix(string(tail), "END\r\n"), "tail: %q", tail)
+	var want strings.Builder
+	want.WriteString("\x1b[31mred\x1b[0m\n")
+	for i := range 2000 {
+		fmt.Fprintf(&want, "line%d\n", i)
+	}
+	want.WriteString("END\n")
+	assert.Equal(t, want.String(), log.String())
+
+	// The output is well over RawTailSize, so the tail is exactly its last
+	// RawTailSize bytes.
+	w := want.String()
+	assert.Equal(t, w[len(w)-ptyterm.RawTailSize:], string(s.RawTail()))
 }
 
 // A child that exits after a wait's deadline must not pass for one that exited in

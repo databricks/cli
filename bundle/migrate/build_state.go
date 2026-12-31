@@ -21,7 +21,21 @@ import (
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
+
+// DropSecretScopeAclsNotInConfig removes the .permissions entry of every secret scope that has no
+// permissions in the config. Parsing terraform state gives every scope a .permissions entry, but
+// such a scope has no .permissions node in the direct engine; seeding one would leave a state
+// entry that the first plan has to drop.
+func DropSecretScopeAclsNotInConfig(cfg *config.Root, tfIDs map[string]string) {
+	for key, scope := range cfg.Resources.SecretScopes {
+		if scope != nil && len(scope.Permissions) == 0 {
+			delete(tfIDs, "resources.secret_scopes."+key+".permissions")
+		}
+	}
+}
 
 // SeedState records every terraform-state resource in stateDB, which must be open for write, so
 // the migrated state persists all deployed resources, including ones the current config no longer
@@ -190,6 +204,13 @@ func BuildStateFromTF(
 			srcName = parts[2]
 		}
 
+		// As the plan does, so the state holds what a deploy sends and saves (see UnescapeRefs).
+		// Before references are resolved and id fields reconciled: only the config's own text is
+		// escaped, and a value copied from terraform's state or another resource must stay as is.
+		if err := direct.UnescapeRefs(sv.Value); err != nil {
+			return warningsSeen, fmt.Errorf("%s: %w", node, err)
+		}
+
 		// Collect all field paths that need resolution (avoid modifying map during iteration).
 		type refEntry struct {
 			fieldPathStr string
@@ -200,6 +221,7 @@ func BuildStateFromTF(
 			pendingRefs = append(pendingRefs, refEntry{fieldPathStr, refTemplate})
 		}
 
+		clearedUndeployed := false
 		for _, pending := range pendingRefs {
 			fieldPath, err := structpath.ParsePath(pending.fieldPathStr)
 			if err != nil {
@@ -214,6 +236,7 @@ func BuildStateFromTF(
 					return warningsSeen, fmt.Errorf("%s: %w", node, err)
 				}
 				delete(sv.Refs, pending.fieldPathStr)
+				clearedUndeployed = true
 				continue
 			}
 
@@ -237,6 +260,11 @@ func BuildStateFromTF(
 				warningsSeen = true
 			}
 
+			value, err = decodeToFieldType(sv.Value, fieldPath, value)
+			if err != nil {
+				return warningsSeen, fmt.Errorf("%s: cannot decode resolved value for field %q: %w", node, pending.fieldPathStr, err)
+			}
+
 			// Set the resolved value directly and remove the ref entry.
 			if err := structaccess.Set(sv.Value, fieldPath, value); err != nil {
 				return warningsSeen, fmt.Errorf("%s: cannot set resolved value for field %q: %w", node, pending.fieldPathStr, err)
@@ -246,6 +274,10 @@ func BuildStateFromTF(
 
 		if len(sv.Refs) > 0 {
 			return warningsSeen, fmt.Errorf("%s: unresolved references: %v", node, sv.Refs)
+		}
+
+		if clearedUndeployed {
+			dropEntriesWithoutPrincipal(sv.Value)
 		}
 
 		// Handle etag for dashboards: read it directly from TF state attributes.
@@ -283,9 +315,15 @@ func BuildStateFromTF(
 			return warningsSeen, fmt.Errorf("%s: reconciling id fields: %w", node, err)
 		}
 
+		// The state comes from the config, which terraform may not have fully applied.
+		state, err := adapter.StateWithoutApply(sv.Value)
+		if err != nil {
+			return warningsSeen, fmt.Errorf("%s: preparing state: %w", node, err)
+		}
+
 		// Compact hashed_fields fields so the migrated state stays small. Not needed for
 		// correctness — the first plan (CalculatePlan) compacts the saved state on read.
-		compacted, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
+		compacted, err := dresources.CompactState(adapter.ResourceConfig(), state)
 		if err != nil {
 			return warningsSeen, fmt.Errorf("%s: compacting state: %w", node, err)
 		}
@@ -296,6 +334,23 @@ func BuildStateFromTF(
 	}
 
 	return warningsSeen, nil
+}
+
+// decodeToFieldType converts a map or list read from the terraform state, decoded as
+// map[string]any or []any, into the type of the field it is set on. A reference to a whole map
+// or list (tags: ${resources.jobs.src.tags}) resolves to such a value. Scalars are returned
+// as is: structaccess.Set converts them.
+func decodeToFieldType(target any, fieldPath *structpath.PathNode, value any) (any, error) {
+	switch value.(type) {
+	case map[string]any, []any:
+	default:
+		return value, nil
+	}
+	typ, err := structaccess.TypeAt(reflect.TypeOf(target), fieldPath)
+	if err != nil {
+		return nil, err
+	}
+	return structaccess.DecodeJSONAs(typ, value)
 }
 
 // unsetField sets the field at fieldPath to its type's zero value.
@@ -313,6 +368,28 @@ func unsetField(value any, fieldPath *structpath.PathNode) error {
 		return fmt.Errorf("cannot unset field %q: %w", fieldPath, err)
 	}
 	return nil
+}
+
+// dropEntriesWithoutPrincipal removes the permission and grant entries left with no principal after
+// unsetField cleared one that referenced an undeployed resource. Terraform could not have granted
+// anything to a principal that did not exist yet, so the entry was never deployed; the first direct
+// plan adds it. Keeping it would break planning: entries are diffed by principal, and an empty one
+// yields a path that does not parse.
+func dropEntriesWithoutPrincipal(value any) {
+	switch state := value.(type) {
+	case *dresources.PermissionsState:
+		state.EmbeddedSlice = slices.DeleteFunc(state.EmbeddedSlice, func(p dresources.StatePermission) bool {
+			return p.UserName == "" && p.ServicePrincipalName == "" && p.GroupName == ""
+		})
+	case *dresources.GrantsState:
+		state.EmbeddedSlice = slices.DeleteFunc(state.EmbeddedSlice, func(g catalog.PrivilegeAssignment) bool {
+			return g.Principal == ""
+		})
+	case *dresources.SecretScopeAclsState:
+		state.Acls = slices.DeleteFunc(state.Acls, func(a workspace.AclItem) bool {
+			return a.Principal == ""
+		})
+	}
 }
 
 // referencesUndeployed reports whether refTemplate references a resource that is not in the terraform state.
@@ -397,14 +474,6 @@ func reconcileIDFields(ctx context.Context, adapter *dresources.Adapter, group, 
 			deployedStr, ok2 := deployedVal.(string)
 			if !ok1 || !ok2 {
 				return fmt.Errorf("id field %q: expected string values, got config %T and deployed %T", rule.Field.String(), configVal, deployedVal)
-			}
-
-			// References are extracted by state field name, so one in a renamed field (a secret
-			// scope's name) is never resolved: it stays a literal template here, and the plan
-			// compares that same literal, so there is no config value to reconcile. Other fields
-			// had their references resolved above, and a resolved value may contain "${".
-			if renamed && dynvar.ContainsVariableReference(configStr) {
-				continue
 			}
 
 			// UC identifier names are case-insensitive and UC strips trailing slashes from

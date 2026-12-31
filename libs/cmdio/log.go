@@ -31,7 +31,7 @@ func LogString(ctx context.Context, str string) {
 // Everything else goes through [LogString].
 func LogRawString(ctx context.Context, str string) {
 	c := fromContext(ctx)
-	_, _ = io.WriteString(c.err, str+"\n")
+	_, _ = io.WriteString(c.lockedErr(), str+"\n")
 }
 
 type quietKey struct{}

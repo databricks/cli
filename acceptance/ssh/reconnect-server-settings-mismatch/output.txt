@@ -1,0 +1,18 @@
+
+=== Different settings reuse the running server and warn
+Warning: the SSH server already running for connection "settings-mismatch" was started with other settings, and keeps them for its lifetime:
+  --max-clients: running 3, requested 5
+  --shutdown-delay: running 5m0s, requested 20m0s
+  --server-timeout: running 2h0m0s, requested 4h0m0s
+To use the requested settings, connect with a different --name, or reconnect after the running server shuts down, 5m0s after its last client disconnects.
+
+=== Unset flags accept the running server's settings
+0
+
+=== Set flags can't be checked against a server that did not record its settings
+Warning: the SSH server already running for connection "settings-mismatch" did not record the settings it was started with, so these can't be checked against it:
+  --max-clients: requested 5
+To use the requested settings, connect with a different --name, or reconnect after the running server shuts down.
+
+=== Jobs submitted
+{"maxClients":"3","shutdownDelay":"5m0s","serverTimeout":"2h0m0s"}

@@ -1,0 +1,3 @@
+[other]
+host = https://other.cloud.databricks.test
+token = other-token

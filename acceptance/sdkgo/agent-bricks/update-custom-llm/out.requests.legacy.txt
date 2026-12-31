@@ -1,0 +1,97 @@
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "guidelines": [
+        "Cite the docs."
+      ],
+      "instructions": "Answer in one sentence.",
+      "name": "ignored"
+    },
+    "update_mask": "instructions,guidelines"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "Answer in one word.",
+      "name": ""
+    },
+    "update_mask": ""
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "Answer in two sentences.",
+      "name": ""
+    },
+    "update_mask": "instructions,instructions"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "guidelines": [
+        "Cite the docs."
+      ],
+      "instructions": "Answer briefly.",
+      "name": "setup"
+    },
+    "update_mask": "*"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "guidelines": [
+        "Cite the docs."
+      ],
+      "instructions": "Answer briefly.",
+      "name": "setup"
+    },
+    "update_mask": "*,instructions"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "Answer briefly.",
+      "name": ""
+    },
+    "update_mask": "instructions,nope"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "Answer briefly.",
+      "name": ""
+    },
+    "update_mask": "instructions,"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "",
+      "name": ""
+    },
+    "update_mask": "guidelines"
+  }
+}

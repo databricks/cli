@@ -1,0 +1,7 @@
+EnvMatrix.READPLAN = ["", "1"]
+EnvMatrix.DMS = [""]
+RecordRequests = true
+Ignore = [
+    '.databricks',
+    'tmp.plan.json',
+]

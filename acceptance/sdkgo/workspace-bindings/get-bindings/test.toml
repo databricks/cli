@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/bindings/{securable_type}/{securable_name}"
+Response.Body = '''
+{
+  "bindings": [
+    {"workspace_id": 1234567890123456, "binding_type": "BINDING_TYPE_READ_WRITE"},
+    {"workspace_id": 2345678901234567}
+  ]
+}
+'''

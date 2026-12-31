@@ -1,1 +1,0 @@
-* Fix `bundle validate` and `bundle deploy` failing a Python wheel task with "job cluster ... uses incompatible DBR version" when another job has an old-DBR job cluster with the same `job_cluster_key`. ([#8810](https://github.com/databricks/cli/pull/8810))

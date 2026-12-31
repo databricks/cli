@@ -1,0 +1,6 @@
+trace $CLI consumer-providers list
+trace $CLI consumer-providers list --is-featured
+trace $CLI consumer-providers list --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

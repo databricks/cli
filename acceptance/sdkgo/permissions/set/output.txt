@@ -1,0 +1,109 @@
+
+>>> [CLI] permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_RESTART"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_RESTART"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    }
+  ],
+  "object_id": "/clusters/1234-567890-abcde123",
+  "object_type": "cluster"
+}
+
+=== set replaces the list
+
+>>> [CLI] permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/clusters/1234-567890-abcde123",
+  "object_type": "cluster"
+}
+
+=== without --json, it sends an empty body
+
+>>> [CLI] permissions set clusters 1234-567890-abcde123
+{
+  "object_id": "/clusters/1234-567890-abcde123",
+  "object_type": "cluster"
+}
+
+=== the API's error for a level that the object type doesn't have
+
+>>> musterr [CLI] permissions set cluster-policies a-policy --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
+Error: Unknown Cluster Policy Permission Level: CAN_MANAGE
+
+=== Recorded requests
+
+>>> print_requests.py //permissions
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_ATTACH_TO"
+      },
+      {
+        "permission_level": "CAN_RESTART",
+        "service_principal_name": "[UUID]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "alpha@example.com"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
+  "body": {}
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/cluster-policies/a-policy",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_MANAGE"
+      }
+    ]
+  }
+}

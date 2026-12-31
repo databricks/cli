@@ -138,8 +138,6 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		ctx,
 		b,
 
-		validate.SingleNodeCluster(),
-
 		// Record on_value_change expressions before variable resolution replaces them.
 		mutator.SnapshotJobRunValueTriggers(),
 
@@ -173,6 +171,13 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.pipelines.*.clusters (reads pipeline clusters to merge)
 		// Updates (dynamic): resources.pipelines.*.clusters (merges pipeline clusters with the same label)
 		MergePipelineClusters(),
+
+		// Reads (dynamic): resources.{clusters,jobs,pipelines}.** (cluster specs)
+		// Warns about num_workers: 0 on a cluster that is not configured as single-node.
+		// Runs after the merges above, so a target override that sets only num_workers is checked
+		// together with the policy_id of the cluster it overrides, and before JobClustersFixups,
+		// which defaults num_workers to 0 on job clusters that leave it unset.
+		validate.SingleNodeCluster(),
 
 		// Reads (dynamic): resources.apps.*.resources (reads app resources to merge)
 		// Updates (dynamic): resources.apps.*.resources (merges app resources with the same name)
@@ -225,39 +230,18 @@ func NormalizeAndInitializeResources(
 	b *bundle.Bundle,
 	addedResources ResourceKeySet,
 ) {
-	if addedResources.IsEmpty() {
-		return
-	}
-
-	var snapshot dyn.Value
-
-	err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		snapshot = root
-
-		return selectResources(root, addedResources)
+	applyToSelectedResources(ctx, b, addedResources, func() {
+		normalizeAndInitialize(ctx, b)
 	})
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("failed to select resources: %w", err))
-		return
-	}
+}
 
+func normalizeAndInitialize(ctx context.Context, b *bundle.Bundle) {
 	applyNormalizeMutators(ctx, b)
 	if logdiag.HasError(ctx) {
 		return
 	}
 
 	applyInitializeMutators(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	// after mutators, we merge updated resources back to snapshot to preserve non-selected resources
-	err = b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		return mergeResources(root, snapshot)
-	})
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("failed to merge resources: %w", err))
-	}
 }
 
 // NormalizeResources normalizes resources specified resources,
@@ -267,45 +251,71 @@ func NormalizeResources(
 	b *bundle.Bundle,
 	updatedResources ResourceKeySet,
 ) {
-	if updatedResources.IsEmpty() {
+	applyToSelectedResources(ctx, b, updatedResources, func() {
+		applyNormalizeMutators(ctx, b)
+		if logdiag.HasError(ctx) {
+			return
+		}
+
+		// Permissions added to an existing resource by a Python mutator must still get the
+		// deploying user as IS_OWNER, otherwise the Permissions API rejects the PUT with
+		// "must have exactly one owner" (#5682). FixPermissions is idempotent, so re-running
+		// it on resources that already have an owner is a no-op. ApplyBundlePermissions is
+		// intentionally not re-run here: it is not idempotent (it appends bundle-level
+		// permissions) and already ran for these resources in ProcessStaticResources.
+		bundle.ApplyContext(ctx, b, FixPermissions())
+	})
+}
+
+// applyToSelectedResources runs apply on a configuration that has only the given
+// resources, then merges them back into the full configuration.
+func applyToSelectedResources(
+	ctx context.Context,
+	b *bundle.Bundle,
+	resourceKeys ResourceKeySet,
+	apply func(),
+) {
+	if resourceKeys.IsEmpty() {
 		return
 	}
 
+	applyToResources(ctx, b, resourceKeys, apply)
+}
+
+// applyToResources is applyToSelectedResources without the early return for an
+// empty selection: apply still runs, and only its changes to resources are kept.
+func applyToResources(
+	ctx context.Context,
+	b *bundle.Bundle,
+	resourceKeys ResourceKeySet,
+	apply func(),
+) {
 	var snapshot dyn.Value
 
 	err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
 		snapshot = root
 
-		return selectResources(root, updatedResources)
+		return selectResources(root, resourceKeys)
 	})
 	if err != nil {
 		logdiag.LogError(ctx, fmt.Errorf("failed to select resources: %w", err))
 		return
 	}
 
-	applyNormalizeMutators(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
-	}
+	apply()
 
-	// Permissions added to an existing resource by a Python mutator must still get the
-	// deploying user as IS_OWNER, otherwise the Permissions API rejects the PUT with
-	// "must have exactly one owner" (#5682). FixPermissions is idempotent, so re-running
-	// it on resources that already have an owner is a no-op. ApplyBundlePermissions is
-	// intentionally not re-run here: it is not idempotent (it appends bundle-level
-	// permissions) and already ran for these resources in ProcessStaticResources.
-	bundle.ApplyContext(ctx, b, FixPermissions())
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	// after mutators, we merge updated resources back to snapshot to preserve non-selected resources
-	err = b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		return mergeResources(root, snapshot)
+	// Merge back even if apply failed: commands such as "bundle validate --output json"
+	// still print the configuration, which must include the resources not selected here.
+	// Callers run inside a mutator, so the merge runs as a nested one: entering it syncs
+	// typed changes made by the last mutator of apply; after an error, no later mutator does.
+	bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
+		err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
+			return mergeResources(root, snapshot)
+		})
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("failed to merge resources: %w", err))
+		}
 	})
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("failed to merge resources: %w", err))
-	}
 }
 
 // selectResources returns bundle configuration with resources only present in resourcePaths.

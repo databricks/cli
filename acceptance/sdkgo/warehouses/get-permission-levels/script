@@ -1,0 +1,11 @@
+$CLI warehouses create --name setup --cluster-size 2X-Small --max-num-clusters 1 --no-wait > LOG.warehouse
+ID=$(jq -r .id LOG.warehouse)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI warehouses get-permission-levels $ID
+
+title "a warehouse that doesn't exist still gets the levels of its type"
+trace $CLI warehouses get-permission-levels missing-warehouse
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/warehouses

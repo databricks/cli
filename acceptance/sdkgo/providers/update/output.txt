@@ -1,0 +1,61 @@
+
+>>> [CLI] providers update supplier --new-name partner
+{
+  "authentication_type": "DATABRICKS",
+  "cloud": "aws",
+  "comment": "Orders",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "data_provider_global_metastore_id": "aws:us-west-2:[UUID]",
+  "metastore_id": "[UUID]",
+  "name": "partner",
+  "owner": "[USERNAME]",
+  "region": "us-west-2",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] providers update partner --json '{"comment":"Updated","owner":"sales"}'
+{
+  "authentication_type": "DATABRICKS",
+  "cloud": "aws",
+  "comment": "Updated",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "data_provider_global_metastore_id": "aws:us-west-2:[UUID]",
+  "metastore_id": "[UUID]",
+  "name": "partner",
+  "owner": "sales",
+  "region": "us-west-2",
+  "updated_at": [UNIX_TIME_MILLIS][2],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] providers update supplier --comment "Old name"
+Error: Provider 'supplier' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //providers
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/providers/supplier",
+  "body": {
+    "new_name": "partner"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/providers/partner",
+  "body": {
+    "comment": "Updated",
+    "owner": "sales"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/providers/supplier",
+  "body": {
+    "comment": "Old name"
+  }
+}

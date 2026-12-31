@@ -72,7 +72,7 @@ func prepareSSHDConfig(ctx context.Context, client *databricks.WorkspaceClient, 
 		return "", fmt.Errorf("failed to create SSH directory: %w", err)
 	}
 
-	privateKeyBytes, publicKeyBytes, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, opts.SecretScopeName, opts.ServerPrivateKeyName, opts.ServerPublicKeyName)
+	privateKeyBytes, publicKeyBytes, err := serverKeyPair(ctx, client, opts)
 	if err != nil {
 		return "", fmt.Errorf("failed to get SSH key pair from secrets: %w", err)
 	}
@@ -174,6 +174,9 @@ func restrictKeyExchange(ctx context.Context, configPath string) error {
 // configuration at configPath, as reported by sshd -T. Without a KexAlgorithms directive these are the binary's
 // defaults, which include every post-quantum hybrid the binary has. Errors leave out sshd -T's
 // standard output: it prints every SetEnv value, and those carry the server's environment.
+// sshd -T prints keywords in lowercase before OpenSSH 10.4 and capitalized from 10.4, so the
+// keyword is matched without regard to case. See
+// https://github.com/openssh/openssh-portable/commit/f2b815e42d9fd654cb457cd7e7d1cb751f1a5a33.
 func sshdKexAlgorithms(ctx context.Context, sshd, configPath string) ([]string, error) {
 	output, err := exec.CommandContext(ctx, sshd, "-T", "-f", configPath).Output()
 	if err != nil {
@@ -183,7 +186,8 @@ func sshdKexAlgorithms(ctx context.Context, sshd, configPath string) ([]string, 
 		return nil, fmt.Errorf("failed to read the key exchange algorithms of %s: %w", sshd, err)
 	}
 	for line := range strings.SplitSeq(string(output), "\n") {
-		if value, ok := strings.CutPrefix(line, "kexalgorithms "); ok {
+		keyword, value, ok := strings.Cut(line, " ")
+		if ok && strings.EqualFold(keyword, "kexalgorithms") {
 			return strings.Split(strings.TrimSpace(value), ","), nil
 		}
 	}

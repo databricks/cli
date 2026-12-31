@@ -1,5 +1,5 @@
 
->>> [CLI] schemas create test-schema-[UNIQUE_NAME] main
+>>> [CLI] schemas create "test-schema-[UNIQUE_NAME]" main | jq '{full_name, catalog_name}'
 {
   "full_name": "main.test-schema-[UNIQUE_NAME]",
   "catalog_name": "main"
@@ -7,7 +7,7 @@
 
 === Create a pre-defined volume:
 
->>> [CLI] bundle deployment bind volume1 main.test-schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]
+>>> [CLI] bundle deployment bind volume1 "main.test-schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]"
 Successfully bound volume with an id 'main.test-schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -17,7 +17,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] volumes read main.test-schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]
+>>> [CLI] volumes read "main.test-schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]" | jq '{catalog_name, full_name, schema_name, volume_type}'
 {
   "catalog_name": "main",
   "full_name": "main.test-schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]",
@@ -32,7 +32,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
->>> [CLI] volumes read main.test-schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]
+>>> [CLI] volumes read "main.test-schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]" | jq '{catalog_name, full_name, schema_name, volume_type}'
 {
   "catalog_name": "main",
   "full_name": "main.test-schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]",

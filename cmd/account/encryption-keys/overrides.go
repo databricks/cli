@@ -6,8 +6,9 @@ import (
 )
 
 func listOverride(listCmd *cobra.Command) {
+	// AwsKeyInfo is nil on a key that has no aws_key_info, such as a Google Cloud key.
 	listCmd.Annotations["template"] = cmdio.Heredoc(`
-	{{range .}}{{.CustomerManagedKeyId | green}}	{{range .UseCases}}{{.}} {{end}}	{{.AwsKeyInfo.KeyArn}}
+	{{range .}}{{.CustomerManagedKeyId | green}}	{{range .UseCases}}{{.}} {{end}}	{{with .AwsKeyInfo}}{{.KeyArn}}{{end}}
 	{{end}}`)
 }
 

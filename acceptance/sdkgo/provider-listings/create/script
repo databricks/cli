@@ -1,0 +1,21 @@
+trace $CLI provider-listings create --json '{"listing": {"summary": {"name": "Daily Weather", "subtitle": "Observations from 500 stations", "provider_id": "'$PROVIDER_ID'", "listingType": "STANDARD", "status": "PUBLISHED", "categories": ["CLIMATE_AND_ENVIRONMENT"], "setting": {"visibility": "PUBLIC"}, "share": {"name": "daily_weather", "type": "FULL"}}, "detail": {"description": "Daily observations.", "cost": "FREE", "assets": ["ASSET_TYPE_DATA_TABLE"]}}}'
+
+title "an unknown field in --json warns"
+trace $CLI provider-listings create --json '{"listing": {"summary": {"name": "Hourly Weather", "provider_id": "'$PROVIDER_ID'", "listingType": "STANDARD", "status": "DRAFT", "setting": {"visibility": "PUBLIC"}}}, "not_a_field": true}'
+
+title "a listing without a provider"
+trace musterr $CLI provider-listings create --json '{"listing": {"summary": {"name": "No Provider", "listingType": "STANDARD", "status": "DRAFT", "setting": {"visibility": "PUBLIC"}}}}'
+
+title "without --json"
+trace musterr $CLI provider-listings create
+
+title "Recorded requests"
+trace print_requests.py //marketplace-provider
+
+title "A create whose --json leaves out the required listing"
+trace musterr $CLI provider-listings create --json '{}'
+
+# KD-14: the legacy command sends the listing's required strings as "", and the modular
+# command sends an empty listing.
+title "Its request"
+trace print_requests.py //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

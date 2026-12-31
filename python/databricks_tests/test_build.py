@@ -45,7 +45,7 @@ def test_write_diagnostics():
     _write_diagnostics(out, diagnostics)
 
     assert out.getvalue() == (
-        '{"severity": "warning", "summary": "foo is deprecated", "path": "resources.jobs.job_0"}\n'
+        '{"severity": "warning", "summary": "foo is deprecated", "path": "resources.jobs.job_0", "path_keys": ["resources", "jobs", "job_0"]}\n'
         '{"severity": "error", "summary": "foo is not available"}\n'
     )
 
@@ -99,7 +99,7 @@ def test_write_location():
 
     assert (
         out.getvalue()
-        == '{"path": "resources.jobs.job_0", "file": "foo.py", "line": 42, "column": 1}\n'
+        == '{"path": "resources.jobs.job_0", "path_keys": ["resources", "jobs", "job_0"], "file": "foo.py", "line": 42, "column": 1}\n'
     )
 
 

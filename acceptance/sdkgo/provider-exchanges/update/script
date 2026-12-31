@@ -1,0 +1,16 @@
+$CLI provider-exchanges create --json '{"exchange": {"name": "partners", "comment": "Listings for our partners"}}' > LOG.exchange
+ID=$(jq -r .exchange_id LOG.exchange)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-exchanges update $ID --json '{"exchange": {"name": "partners-renamed", "comment": "Listings for our partners and resellers"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-exchange
+
+title "An update whose --json leaves out the required exchange"
+trace $CLI provider-exchanges update $ID --json '{}'
+
+# KD-14: the legacy command sends name as "" in the exchange, and the modular command
+# sends an empty exchange.
+title "Its request"
+trace print_requests.py --get //marketplace-exchange &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

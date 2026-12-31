@@ -3,6 +3,7 @@ package testserver
 import (
 	"iter"
 	"maps"
+	"time"
 
 	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -10,6 +11,11 @@ import (
 
 // FakeWorkspace implements filesapi.Store over its files and directories.
 var _ filesapi.Store = (*FakeWorkspace)(nil)
+
+// Now is the workspace's clock (see idSource).
+func (s *FakeWorkspace) Now() time.Time {
+	return s.now()
+}
 
 // URL implements filesapi.Store.
 func (s *FakeWorkspace) URL() string {
@@ -60,7 +66,7 @@ func (s *FakeWorkspace) AddDirectory(path string) {
 	s.directories[path] = workspace.ObjectInfo{
 		ObjectType: "DIRECTORY",
 		Path:       path,
-		ObjectId:   nextTreenodeID(),
+		ObjectId:   s.nextTreenodeID(),
 	}
 }
 

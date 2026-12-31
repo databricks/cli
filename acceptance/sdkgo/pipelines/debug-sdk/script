@@ -1,0 +1,30 @@
+ID=$($CLI pipelines create --json '{"name": "debug-sdk"}' | jq -r .pipeline_id)
+DELETE_ID=$($CLI pipelines create --json '{"name": "debug-sdk-delete"}' | jq -r .pipeline_id)
+UPDATE_ID=$($CLI pipelines start-update $ID | jq -r .update_id)
+# The test server serves the graph of an update only once the test records one.
+MSYS_NO_PATHCONV=1 $CLI api post "/__testserver/pipelines/$ID/updates/$UPDATE_ID/graph" --json '{"graph_elements": []}' > LOG.record
+
+# sdk_line prints the name of a pipelines command and the line of its --debug log that
+# names its SDK, which the case keeps per SDK in out.log.<sdk>.txt.
+sdk_line() {
+    printf '%s: ' "$1"
+    $CLI pipelines "$@" --debug 2>&1 | grep -o 'Using the .* Go SDK for pipelines commands'
+}
+
+# KD-17: the line of the --debug log that names the SDK of each command.
+title "the SDK that --debug logs"
+{
+    sdk_line apply-environment $ID
+    sdk_line delete $DELETE_ID
+    sdk_line list-graph-elements $ID $UPDATE_ID
+    sdk_line list-pipeline-events $ID
+    sdk_line list-pipelines
+} &> out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "the legacy SDK when DATABRICKS_CLI_GO_SDK is unset"
+env -u DATABRICKS_CLI_GO_SDK $CLI pipelines list-pipelines --debug 2>&1 | contains.py 'Using the legacy Go SDK for pipelines commands' &> LOG.unset
+
+title "a command without a modular constructor logs no SDK"
+$CLI pipelines get $ID --debug 2>&1 | contains.py '!Go SDK for' &> LOG.get
+# The --wait hook of start-update in overrides.go has no modular counterpart.
+$CLI pipelines start-update $ID --debug 2>&1 | contains.py '!Go SDK for' &> LOG.start-update

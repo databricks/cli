@@ -1,0 +1,40 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    at_limit:
+      name: at_limit
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - requests==2.32.3
+              # 400 bytes, the most the Jobs API accepts.
+              - pk==1 --hash=sha256:3e40181529a7999bcfda7dde8c281e92e37505ad8bb6c28fd65f3abac3aeb3b2 --hash=sha256:4b957310c823eec95e2bdfb59807077c511bbefc65846676fb1eaf5b6aa5f149 --hash=sha256:e44e7c91ba9ad69f817bdb76e98eba5116265066597a80a8eda3ca8c34baea04 --hash=sha256:20737fec82f204a2732fb0312cbf6e88807e6293fc17ec30ed679a0cb625177c --hash=sha256:c675fbb6bc691bd8cb08cfa5db92e54eb6c6685610e6b53f8401e018e3aac4f2
+
+targets:
+  valid:
+    default: true
+
+  invalid:
+    resources:
+      jobs:
+        over_limit:
+          name: over_limit
+          environments:
+            - environment_key: default
+              spec:
+                environment_version: "4"
+                dependencies:
+                  - requests==2.32.3
+                  # 401 bytes.
+                  - pkg==1 --hash=sha256:3e40181529a7999bcfda7dde8c281e92e37505ad8bb6c28fd65f3abac3aeb3b2 --hash=sha256:4b957310c823eec95e2bdfb59807077c511bbefc65846676fb1eaf5b6aa5f149 --hash=sha256:e44e7c91ba9ad69f817bdb76e98eba5116265066597a80a8eda3ca8c34baea04 --hash=sha256:20737fec82f204a2732fb0312cbf6e88807e6293fc17ec30ed679a0cb625177c --hash=sha256:c675fbb6bc691bd8cb08cfa5db92e54eb6c6685610e6b53f8401e018e3aac4f2
+            # The limit is in bytes of UTF-8: this entry is 400 characters but 401
+            # bytes, since "é" takes two bytes.
+            - environment_key: multibyte
+              spec:
+                environment_version: "4"
+                dependencies:
+                  - pé==1 --hash=sha256:3e40181529a7999bcfda7dde8c281e92e37505ad8bb6c28fd65f3abac3aeb3b2 --hash=sha256:4b957310c823eec95e2bdfb59807077c511bbefc65846676fb1eaf5b6aa5f149 --hash=sha256:e44e7c91ba9ad69f817bdb76e98eba5116265066597a80a8eda3ca8c34baea04 --hash=sha256:20737fec82f204a2732fb0312cbf6e88807e6293fc17ec30ed679a0cb625177c --hash=sha256:c675fbb6bc691bd8cb08cfa5db92e54eb6c6685610e6b53f8401e018e3aac4f2

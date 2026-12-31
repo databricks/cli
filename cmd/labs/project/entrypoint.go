@@ -13,8 +13,11 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/databrickscfg"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/logger"
@@ -177,19 +180,37 @@ func (e *Entrypoint) getLoginConfig(cmd *cobra.Command) (*loginConfig, *config.C
 		if err != nil {
 			return nil, nil, err
 		}
-		return &loginConfig{}, cfg, nil
+		return &loginConfig{Entrypoint: e}, cfg, nil
+	}
+	// A bundle's login takes precedence over login.json for workspace-level commands.
+	if e.IsBundleAware && !e.IsAccountLevel {
+		// Loading a bundle reports its diagnostics through logdiag, which labs
+		// commands don't set up otherwise.
+		cmd.SetContext(logdiag.InitContext(ctx))
+		b := root.TryConfigureBundle(cmd)
+		ctx = cmd.Context()
+		if logdiag.HasError(ctx) {
+			return nil, nil, root.ErrAlreadyPrinted
+		}
+		if b != nil {
+			log.Infof(ctx, "Using login configuration from Declarative Automation Bundle")
+			return &loginConfig{Entrypoint: e}, b.WorkspaceClient(ctx).Config, nil
+		}
 	}
 	lc, err := e.loadLoginConfig(ctx)
 	isNoLoginConfig := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !isNoLoginConfig {
+		return nil, nil, err
+	}
 	defaultConfig, err := e.envAwareConfig(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	if isNoLoginConfig && !e.IsBundleAware && e.isAuthConfigured(ctx, defaultConfig) {
+	if isNoLoginConfig && e.isAuthConfigured(ctx, defaultConfig) {
 		log.Debugf(ctx, "Login is configured via environment variables")
-		return &loginConfig{}, defaultConfig, nil
+		return &loginConfig{Entrypoint: e}, defaultConfig, nil
 	}
-	if isNoLoginConfig && !e.IsBundleAware {
+	if isNoLoginConfig {
 		return nil, nil, ErrNoLoginConfig
 	}
 	if e.IsAccountLevel {
@@ -199,14 +220,6 @@ func (e *Entrypoint) getLoginConfig(cmd *cobra.Command) (*loginConfig, *config.C
 			return nil, nil, err
 		}
 		return lc, cfg, nil
-	}
-	if e.IsBundleAware {
-		ctx := cmd.Context()
-		b := root.TryConfigureBundle(cmd)
-		if b != nil {
-			log.Infof(ctx, "Using login configuration from Declarative Automation Bundle")
-			return &loginConfig{}, b.WorkspaceClient(ctx).Config, nil
-		}
 	}
 	log.Debugf(ctx, "Using workspace-level login profile: %s", lc.WorkspaceProfile)
 	cfg, err := e.envAwareConfigWithProfile(ctx, lc.WorkspaceProfile)
@@ -257,9 +270,23 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("replace config: %w", err)
 		}
+		// The prompt lists the profiles of the file DATABRICKS_CONFIG_FILE names
+		// (see profile.FileProfilerImpl), so load the picked profile from there.
+		if configFile := env.Get(ctx, "DATABRICKS_CONFIG_FILE"); configFile != "" {
+			replaceCfg.ConfigFile = configFile
+		}
 		err = lc.askAccountProfile(ctx, replaceCfg)
 		if err != nil {
 			return nil, fmt.Errorf("account: %w", err)
+		}
+		// Environment variables take precedence over profile values, so they
+		// would silently override the account profile picked above.
+		names, err := envOverridesOfProfile(ctx, replaceCfg.ConfigFile, replaceCfg.Profile)
+		if err != nil {
+			return nil, fmt.Errorf("account: %w", err)
+		}
+		if len(names) > 0 {
+			return nil, fmt.Errorf("account profile %s conflicts with environment variables %s; unset them or make them match the profile", replaceCfg.Profile, strings.Join(names, ", "))
 		}
 		err = replaceCfg.EnsureResolved()
 		if err != nil {
@@ -276,6 +303,53 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 		return nil, ErrMissingWarehouseID
 	}
 	return cfg, nil
+}
+
+// envOverridesOfProfile returns the environment variables whose values the
+// SDK would use instead of the profile's, or that would re-steer its routing
+// or auth. A value equal to the profile's, a false boolean, and a credential
+// the profile lacks don't override anything.
+func envOverridesOfProfile(ctx context.Context, configFile, profile string) ([]string, error) {
+	if profile == "" {
+		return nil, nil
+	}
+	envCfg := &config.Config{}
+	err := env.NewConfigLoader(ctx).Configure(envCfg)
+	if err != nil {
+		return nil, err
+	}
+	profileCfg := &config.Config{ConfigFile: configFile, Profile: profile}
+	err = config.ConfigFile.Configure(profileCfg)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, a := range config.ConfigAttributes {
+		if !databrickscfg.IsLoginAttribute(&a) || a.IsZero(envCfg) || !envOverridesAttribute(&a, envCfg, profileCfg) {
+			continue
+		}
+		for _, ev := range a.EnvVars {
+			if env.Get(ctx, ev) != "" {
+				names = append(names, ev)
+				break
+			}
+		}
+	}
+	return names, nil
+}
+
+func envOverridesAttribute(a *config.ConfigAttribute, envCfg, profileCfg *config.Config) bool {
+	if !a.IsZero(profileCfg) {
+		if a.Name == "host" {
+			// Spellings of the same host (scheme, default port, case) don't conflict.
+			envHost := profile.CanonicalHost(strings.TrimSpace(envCfg.Host))
+			return !strings.EqualFold(envHost, profile.CanonicalHost(strings.TrimSpace(profileCfg.Host)))
+		}
+		return a.GetString(envCfg) != a.GetString(profileCfg)
+	}
+	// The profile leaves it empty. A host, routing or auth type value from the
+	// environment would re-steer the profile, but a missing credential is filled in.
+	return !databrickscfg.IsCredentialAttribute(a)
 }
 
 func (e *Entrypoint) environmentFromConfig(cfg *config.Config) map[string]string {

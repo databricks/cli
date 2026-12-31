@@ -1,0 +1,42 @@
+
+>>> [CLI] lakewatch get-datasource "datasources/[UUID][0]"
+{
+  "autoloader": {
+    "format": "AUTOLOADER_FORMAT_JSONL",
+    "location": "/Volumes/main/logs/events/audit",
+    "raw_table": {
+      "table_name": "audit_raw"
+    }
+  },
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "datasource_id": "[UUID][0]",
+  "datasource_name": "audit",
+  "effective_catalog_name": "main",
+  "effective_datasource_name": "audit",
+  "effective_run_as_principal": "[USERNAME]",
+  "effective_schema_name": "logs",
+  "etag": "[UUID][1]",
+  "name": "datasources/[UUID][0]",
+  "schedule": {
+    "at_least_every": "15m"
+  },
+  "schema_name": "logs",
+  "update_time": "[TIMESTAMP]",
+  "version": 1
+}
+
+>>> musterr [CLI] lakewatch get-datasource datasources/missing
+Error: datasources/missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/datasources/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/datasources/missing"
+}

@@ -1,0 +1,66 @@
+
+>>> MSYS_NO_PATHCONV=1 [CLI] agent-bricks create-custom-llm support-bot 'Answer support questions.' --agent-artifact-path /Volumes/main/default/artifacts
+{
+  "agent_artifact_path": "/Volumes/main/default/artifacts",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "id": "[UUID][0]",
+  "instructions": "Answer support questions.",
+  "name": "support-bot",
+  "optimization_state": "CREATED"
+}
+
+>>> [CLI] agent-bricks create-custom-llm --json '{"name": "json-bot", "instructions": "Answer briefly.", "guidelines": ["Be polite."], "datasets": [{"table": {"table_path": "main.default.questions", "request_col": "question", "response_col": "answer"}}]}'
+{
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "datasets": [
+    {
+      "table": {
+        "request_col": "question",
+        "response_col": "answer",
+        "table_path": "main.default.questions"
+      }
+    }
+  ],
+  "guidelines": [
+    "Be polite."
+  ],
+  "id": "[UUID][1]",
+  "instructions": "Answer briefly.",
+  "name": "json-bot",
+  "optimization_state": "CREATED"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //custom-llms
+{
+  "method": "POST",
+  "path": "/api/2.0/custom-llms",
+  "body": {
+    "agent_artifact_path": "/Volumes/main/default/artifacts",
+    "instructions": "Answer support questions.",
+    "name": "support-bot"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/custom-llms",
+  "body": {
+    "datasets": [
+      {
+        "table": {
+          "request_col": "question",
+          "response_col": "answer",
+          "table_path": "main.default.questions"
+        }
+      }
+    ],
+    "guidelines": [
+      "Be polite."
+    ],
+    "instructions": "Answer briefly.",
+    "name": "json-bot"
+  }
+}

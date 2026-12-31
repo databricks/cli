@@ -1,0 +1,26 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+CATALOG_NAME="test_catalog_${UNIQUE_NAME}"
+
+cleanup() {
+  title "Test cleanup"
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "Add a schema with a volume to the catalog, outside the bundle"
+trace $CLI schemas create data "${CATALOG_NAME}" | jq "{full_name}"
+trace $CLI volumes create "${CATALOG_NAME}" data files MANAGED | jq "{full_name}"
+
+title "Remove the catalog from the config"
+grep -v REMOVE_CATALOG databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan
+
+title "Deploy without --auto-approve: should fail as it does for a schema, but deletes the catalog"
+trace $CLI bundle deploy
+
+title "The schema and the volume are gone too"
+trace musterr $CLI schemas get "${CATALOG_NAME}.data" 2>/dev/null
+trace musterr $CLI volumes read "${CATALOG_NAME}.data.files" 2>/dev/null

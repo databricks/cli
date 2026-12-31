@@ -1,0 +1,61 @@
+
+>>> [CLI] provider-providers list
+[
+  {
+    "business_contact_email": "business@acme.test",
+    "description": "Weather data",
+    "id": "[UUID][0]",
+    "name": "acme",
+    "privacy_policy_link": "https://acme.test/privacy",
+    "term_of_service_link": "https://acme.test/terms"
+  },
+  {
+    "business_contact_email": "business@globex.test",
+    "id": "[UUID][1]",
+    "name": "globex",
+    "privacy_policy_link": "https://globex.test/privacy",
+    "term_of_service_link": "https://globex.test/terms"
+  }
+]
+
+>>> [CLI] provider-providers list --page-size 1
+[
+  {
+    "business_contact_email": "business@acme.test",
+    "description": "Weather data",
+    "id": "[UUID][0]",
+    "name": "acme",
+    "privacy_policy_link": "https://acme.test/privacy",
+    "term_of_service_link": "https://acme.test/terms"
+  },
+  {
+    "business_contact_email": "business@globex.test",
+    "id": "[UUID][1]",
+    "name": "globex",
+    "privacy_policy_link": "https://globex.test/privacy",
+    "term_of_service_link": "https://globex.test/terms"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/providers"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/providers",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/providers",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

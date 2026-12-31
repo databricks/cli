@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
@@ -82,8 +83,9 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		opts := utils.ProcessOptions{
 			AlwaysPull: true,
 			// Same options as regular deploy, to ensure bundle config is in the same state
-			FastValidate: true,
-			Build:        true,
+			FastValidate:             true,
+			FastValidateForMigration: true,
+			Build:                    true,
 		}
 
 		b, stateDesc, err := utils.ProcessBundleRet(cmd, opts)
@@ -93,9 +95,9 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		ctx := cmd.Context()
 
 		if stateDesc.Lineage == "" {
-			cmdio.LogString(ctx, `Error: This command migrates the existing Terraform state file (terraform.tfstate) to a direct deployment state file (resources.json). However, no existing local or remote state was found.
-
-New bundles use the direct engine automatically, no migration is needed.`)
+			d := diag.Errorf("This command migrates the existing Terraform state file (terraform.tfstate) to a direct deployment state file (resources.json). However, no existing local or remote state was found.")[0]
+			d.Detail = "New bundles use the direct engine automatically, no migration is needed."
+			logdiag.LogDiag(ctx, d)
 			return root.ErrAlreadyPrinted
 		}
 
@@ -123,10 +125,12 @@ New bundles use the direct engine automatically, no migration is needed.`)
 		tempStatePath := localPath + ".temp-migration"
 		// The state DB writes the migrated resources to a WAL next to the temporary state first.
 		tempWALPath := tempStatePath + ".wal"
-		for _, path := range []string{tempStatePath, tempWALPath} {
-			if _, err = os.Stat(path); err == nil {
-				return fmt.Errorf("temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file", path)
-			}
+		const tempExistsFormat = "temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file"
+		if _, err = os.Stat(tempStatePath); err == nil {
+			return fmt.Errorf(tempExistsFormat, tempStatePath)
+		}
+		if dstate.WALExists(ctx, tempStatePath) {
+			return fmt.Errorf(tempExistsFormat, tempWALPath)
 		}
 		if _, err = os.Stat(localPath); err == nil {
 			return fmt.Errorf("state file %s already exists", localPath)
@@ -142,24 +146,25 @@ New bundles use the direct engine automatically, no migration is needed.`)
 				// Finalize closes the WAL; Windows can't remove a file that is still open.
 				_, _ = stateDB.Finalize(ctx)
 				_ = os.Remove(tempStatePath)
-				_ = os.Remove(tempWALPath)
+				dstate.RemoveWAL(ctx, tempStatePath)
 			}
 		}()
 
 		// Apply SecretScopeFixups so the config matches what the direct engine expects.
-		// This adds MANAGE ACL for the current user to all secret scopes, ensuring
+		// This adds MANAGE ACL for the current user to secret scopes with permissions, ensuring
 		// the migrated state and config agree on .permissions entries.
 		bundle.ApplyContext(ctx, b, resourcemutator.SecretScopeFixups())
 		if logdiag.HasError(ctx) {
 			return root.ErrAlreadyPrinted
 		}
+		migrate.DropSecretScopeAclsNotInConfig(&b.Config, tfState.IDs)
 
 		adapters, err := dresources.InitAll(nil)
 		if err != nil {
 			return err
 		}
 
-		if err := stateDB.UpgradeToWrite(); err != nil {
+		if err := stateDB.UpgradeToWrite(ctx); err != nil {
 			return fmt.Errorf("upgrading state for apply: %w", err)
 		}
 
@@ -196,14 +201,23 @@ New bundles use the direct engine automatically, no migration is needed.`)
 			logdiag.LogError(ctx, err)
 		}
 
+		// The state leaves out app thumbnails (see ResourceApp.StateWithoutApply), so the plan uploads them.
+		expectedPlan := "there should be no actions planned"
+		for _, app := range b.Config.Resources.Apps {
+			if app != nil && app.ThumbnailPath != "" {
+				expectedPlan = "the only planned actions should be app thumbnail uploads"
+				break
+			}
+		}
+
 		cmdio.LogString(ctx, fmt.Sprintf(`Success! Migrated %d resources to direct engine state file: %s
 
-Validate the migration by running "databricks bundle plan%s", there should be no actions planned.
+Validate the migration by running "databricks bundle plan%s", %s.
 
 The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy%s".
 
 To undo the migration, remove %s and rename %s to %s
-`, len(tfState.IDs), localPath, extraArgsStr, extraArgsStr, localPath, localTerraformBackupPath, localTerraformPath))
+`, len(tfState.IDs), localPath, extraArgsStr, expectedPlan, extraArgsStr, localPath, localTerraformBackupPath, localTerraformPath))
 		return nil
 	}
 

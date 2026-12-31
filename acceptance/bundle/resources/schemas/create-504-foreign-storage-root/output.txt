@@ -1,0 +1,27 @@
+
+=== Outside the bundle, create a schema with the name the bundle uses, but another storage_root
+
+>>> [CLI] schemas create "schema_[UNIQUE_NAME]" main --storage-root s3://bucket/other-root | gron.py | grep storage_root
+json.storage_root = "s3://bucket/other-root";
+
+=== The bundle's create request fails with a 504 that the backend did not apply: deploy does not take the schema, since the update to the config would recreate it
+
+>>> musterr [CLI] bundle deploy
+Bundle "schema-504-foreign-root-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/schema-504-foreign-root-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-504-foreign-root-[UNIQUE_NAME]/default/files...
+Error: cannot create resources.schemas.schema1: main.schema_[UNIQUE_NAME] exists with storage_root "s3://bucket/other-root" (config: "s3://bucket/bundle-root"), which needs a recreate to match the config, so it is not taken as created by this deployment: Fault injected by test. (504 TEMPORARILY_UNAVAILABLE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.1/unity-catalog/schemas
+HTTP Status: 504 Gateway Timeout
+API error_code: TEMPORARILY_UNAVAILABLE
+API message: Fault injected by test.
+
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+=== The schema is left as it was, and the bundle has no state for it
+
+>>> [CLI] bundle plan
+create schemas.schema1
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

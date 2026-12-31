@@ -1,0 +1,21 @@
+bundle:
+  name: sensitive-variables
+
+resources:
+  #ADD_SECRET#secrets:
+  #ADD_SECRET#  sec_job:
+  #ADD_SECRET#    name: sec_job
+  #ADD_SECRET#    catalog_name: main
+  #ADD_SECRET#    schema_name: default
+  #ADD_SECRET#    value: ${resources.apps.id_app.config.env[0].value}
+  jobs:
+    id_job:
+      name: id-job
+  apps:
+    id_app:
+      name: id-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: JOB_ID
+            value: ${resources.jobs.id_job.id}

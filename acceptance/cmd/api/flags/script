@@ -10,7 +10,7 @@ title "PATH is required"
 musterr $CLI api get
 
 title "An unknown method prints the help and succeeds"
-MSYS_NO_PATHCONV=1 trace $CLI api options /api/2.0/test/echo
+trace MSYS_NO_PATHCONV=1 $CLI api options /api/2.0/test/echo
 
 # Only the first line; the rest is the usage text pinned under "Help".
 title "curl-style flags are not accepted"

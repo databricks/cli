@@ -1,0 +1,14 @@
+$CLI bundle deploy &> LOG.deploy
+rm "$OUT_REQUESTS"
+
+title "KEY with --timeout: the wait ends after the timeout while the pipeline never reads as IDLE"
+# Every read of the pipeline fails with a retried error, so the pipeline never reaches IDLE.
+fault.py "GET /api/2.0/pipelines/*" 503 0 1000
+trace musterr $CLI pipelines stop my_pipeline --timeout 2s
+rm "$OUT_REQUESTS"
+
+title "KEY with a non-positive --timeout is rejected"
+trace musterr $CLI pipelines stop my_pipeline --timeout 0s
+
+title "KEY with --timeout and --no-wait is rejected"
+trace musterr $CLI pipelines stop my_pipeline --no-wait --timeout 5m

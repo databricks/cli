@@ -18,59 +18,43 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentColumnConfig:
     """
-    :meta private: [EXPERIMENTAL]
-
     Settings for one column of a table or metric view.
     """
 
     column: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The name of the column. Must exist in the table or metric view.
+    The name of the column. Must exist in the table or metric view.
     """
 
     description: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the column, overriding its Unity Catalog comment.
+    Description of the column, overriding its Unity Catalog comment.
     """
 
     display_name: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the column in the Genie Agent. Accepted only where column display names are
+    Display name of the column in the Genie Agent. Accepted only where column display names are
     enabled for the workspace.
     """
 
     enable_entity_matching: VariableOrOptional[bool] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Whether the Genie Agent indexes the column's values to match them in questions.
+    Whether the Genie Agent indexes the column's values to match them in questions.
     """
 
     enable_format_assistance: VariableOrOptional[bool] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Whether the Genie Agent samples example values from the column to learn its format.
+    Whether the Genie Agent samples example values from the column to learn its format.
     """
 
     exclude: VariableOrOptional[bool] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Whether the column is hidden from the Genie Agent.
+    Whether the column is hidden from the Genie Agent.
     """
 
     synonyms: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Synonyms for the column name.
+    Synonyms for the column name.
     """
 
     @classmethod
@@ -86,52 +70,38 @@ class GenieAgentColumnConfigDict(TypedDict, total=False):
 
     column: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The name of the column. Must exist in the table or metric view.
+    The name of the column. Must exist in the table or metric view.
     """
 
     description: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the column, overriding its Unity Catalog comment.
+    Description of the column, overriding its Unity Catalog comment.
     """
 
     display_name: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the column in the Genie Agent. Accepted only where column display names are
+    Display name of the column in the Genie Agent. Accepted only where column display names are
     enabled for the workspace.
     """
 
     enable_entity_matching: VariableOrOptional[bool]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Whether the Genie Agent indexes the column's values to match them in questions.
+    Whether the Genie Agent indexes the column's values to match them in questions.
     """
 
     enable_format_assistance: VariableOrOptional[bool]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Whether the Genie Agent samples example values from the column to learn its format.
+    Whether the Genie Agent samples example values from the column to learn its format.
     """
 
     exclude: VariableOrOptional[bool]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Whether the column is hidden from the Genie Agent.
+    Whether the column is hidden from the Genie Agent.
     """
 
     synonyms: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Synonyms for the column name.
+    Synonyms for the column name.
     """
 
 

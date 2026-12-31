@@ -9,15 +9,15 @@ While the legacy registry remains available, list existing keys using the origin
 To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
   databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
 
->>> cmp legacy-ssh/config [TEST_TMP_DIR]/.ssh/config
+>>> cmp "legacy-ssh/config" "[TEST_TMP_DIR]/.ssh/config"
 
->>> cmp legacy-ssh/databricks-sandbox [TEST_TMP_DIR]/.ssh/databricks-sandbox
+>>> cmp "legacy-ssh/databricks-sandbox" "[TEST_TMP_DIR]/.ssh/databricks-sandbox"
 
->>> cmp legacy-ssh/sandbox_ed25519 [TEST_TMP_DIR]/.ssh/sandbox_ed25519
+>>> cmp "legacy-ssh/sandbox_ed25519" "[TEST_TMP_DIR]/.ssh/sandbox_ed25519"
 
->>> cmp legacy-ssh/sandbox_ed25519.pub [TEST_TMP_DIR]/.ssh/sandbox_ed25519.pub
+>>> cmp "legacy-ssh/sandbox_ed25519.pub" "[TEST_TMP_DIR]/.ssh/sandbox_ed25519.pub"
 
->>> test ! -s [OUTPUT_DIR]/out.requests.txt
+>>> test ! -s "[OUTPUT_DIR]/out.requests.txt"
 
 === Retired commands leave a fresh SSH directory absent
 
@@ -29,7 +29,7 @@ Exit code: 1
 
 === Sandbox help describes the supported connection path
 
->>> [CLI] sandbox --help
+>>> [CLI] sandbox --help | contains.py 'ssh-setup' 'no separate SSH key registration is required' '!  register ' '!  ssh-key '
 Manage Databricks Sandbox environments.
 
 Sandbox provides SSH-accessible development environments backed by
@@ -111,10 +111,14 @@ Global Flags:
 >>> [CLI] sandbox ssh-setup --help
 Create a local SSH Host entry for native ssh, scp, sftp, and tools that use SSH.
 
-The CLI creates or reuses a local key. On each connection, the generated
+The CLI creates or reuses a local ECDSA P-384 key. On each connection, the generated
 ProxyCommand prepares the sandbox and opens authenticated WebSocket port forwarding.
 Pass --profile with a named Databricks profile so later connections select the same workspace.
 Databricks CLI and that profile's credentials must remain available locally.
+
+To migrate an existing Ed25519 SSH configuration to ECDSA P-384, rerun ssh-setup
+with the explicit sandbox ID, the same --name and --profile, and --overwrite.
+Keep --releases-dir if the original setup used it.
 
 Examples:
   databricks sandbox ssh-setup happy-panda-1234 --name my-sandbox --profile my-workspace
@@ -177,7 +181,7 @@ Global Flags:
 
 === Sandbox completion excludes retired commands
 
->>> bash -c "$CLI" __complete sandbox ""
+>>> bash -c '"$CLI" __complete sandbox ""' 2>&1 | contains.py 'ssh-setup' '!register' '!ssh-key'
 config	Configure a Sandbox's name and auto-stop policy
 create	Create a new Sandbox environment
 default	Set the default Sandbox for SSH
@@ -193,31 +197,31 @@ stop	Stop a running Sandbox environment
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete sandbox reg
+>>> [CLI] __complete sandbox reg 2>&1 | contains.py '!register'
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> [CLI] __complete sandbox ssh-
+>>> [CLI] __complete sandbox ssh- 2>&1 | contains.py 'ssh-setup' '!ssh-key'
 ssh-setup	Configure native SSH tools for a sandbox
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> bash -c "$CLI" __complete sandbox register ""
+>>> bash -c '"$CLI" __complete sandbox register ""' 2>&1 | contains.py ':4' 'ShellCompDirectiveNoFileComp'
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> bash -c "$CLI" __complete sandbox ssh-key ""
+>>> bash -c '"$CLI" __complete sandbox ssh-key ""' 2>&1 | contains.py ':4' 'ShellCompDirectiveNoFileComp'
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
 === Commands leave the fresh home and request log unchanged
 
->>> test ! -e [TEST_TMP_DIR]/fresh-home/.ssh
+>>> test ! -e "[TEST_TMP_DIR]/fresh-home/.ssh"
 
->>> test ! -e [TEST_TMP_DIR]/fresh-home/.databrickscfg
+>>> test ! -e "[TEST_TMP_DIR]/fresh-home/.databrickscfg"
 
->>> test ! -e [TEST_TMP_DIR]/fresh-home/.databricks
+>>> test ! -e "[TEST_TMP_DIR]/fresh-home/.databricks"
 
->>> ls -A [TEST_TMP_DIR]/fresh-home
+>>> ls -A "[TEST_TMP_DIR]/fresh-home"
 
->>> test ! -s [OUTPUT_DIR]/out.requests.txt
+>>> test ! -s "[OUTPUT_DIR]/out.requests.txt"

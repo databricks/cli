@@ -1,0 +1,8 @@
+setup_shared_tables
+rm -f "$OUT_REQUESTS"
+
+trace $CLI shares refresh-global-distribution shares/sales
+trace musterr $CLI shares refresh-global-distribution shares/missing
+
+title "Recorded requests"
+trace print_requests.py --get //shares

@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
+	"sync"
 	"unicode"
+	"uuid"
 
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -36,26 +39,35 @@ func cacheProfile(w *databricks.WorkspaceClient) string {
 //     hasn't run `sandbox list` since) or a typo. Either way the next
 //     API call surfaces a clean 404 instead of us refusing locally.
 //
-// This is intentionally an offline shortcut: a stale cache only fails
-// to find a name; it never causes the CLI to act on the wrong sandbox.
-// Run `sandbox list` to refresh.
+// This is intentionally an offline shortcut, so a cached name can be
+// stale: after a rename elsewhere it may map to a sandbox that no longer
+// has that name. Callers that already read the sandbox can use
+// resolveLocalIDByName and checkCachedName instead. Run `sandbox list` to
+// refresh.
 func resolveLocalID(ctx context.Context, profile, arg string) (string, error) {
+	id, _, err := resolveLocalIDByName(ctx, profile, arg)
+	return id, err
+}
+
+// resolveLocalIDByName is resolveLocalID that also reports whether the ID
+// came from a cached name match.
+func resolveLocalIDByName(ctx context.Context, profile, arg string) (string, bool, error) {
 	if id, ok := strings.CutPrefix(arg, "sandboxes/"); ok {
 		arg = id
 		if err := validateSandboxID(arg); err != nil {
-			return "", err
+			return "", false, err
 		}
-		return arg, nil
+		return arg, false, nil
 	}
 	if arg == "" {
-		return "", errors.New("empty sandbox identifier")
+		return "", false, errors.New("empty sandbox identifier")
 	}
 
 	sbs := getSandboxes(ctx, profile)
 
 	for _, s := range sbs {
 		if s.ID == arg {
-			return arg, nil
+			return arg, false, nil
 		}
 	}
 
@@ -68,18 +80,81 @@ func resolveLocalID(ctx context.Context, profile, arg string) (string, error) {
 
 	switch len(matches) {
 	case 0:
-		return arg, nil
+		return arg, false, nil
 	case 1:
-		return matches[0].ID, nil
+		return matches[0].ID, true, nil
 	default:
 		ids := make([]string, len(matches))
 		for i, m := range matches {
 			ids[i] = m.ID
 		}
-		return "", fmt.Errorf(
+		return "", false, fmt.Errorf(
 			"name %q is ambiguous in local cache; sandboxes with this name: %s — pass the ID directly",
 			arg, strings.Join(ids, ", "),
 		)
+	}
+}
+
+// checkCachedName returns an error when sb, found through the cached name,
+// no longer has that name on the server. The cache may hold the trimmed
+// label (list) or the name as typed (create), so either form matches.
+//
+// On a mismatch it clears the cached name, so the stale name stops
+// resolving to sb. It doesn't cache the server's name instead: that name
+// can be another sandbox's ID the cache hasn't seen, and caching it would
+// send commands by that ID to sb.
+func checkCachedName(ctx context.Context, profile, name string, sb *sdk.Sandbox) error {
+	if name == sandboxLabel(sb) || name == sb.DisplayName {
+		return nil
+	}
+	_ = upsertSandbox(ctx, profile, sandboxResourceID(sb), "")
+	now := fmt.Sprintf("is now named %q", sandboxLabel(sb))
+	if strings.TrimSpace(sb.DisplayName) == "" {
+		now = "no longer has a name"
+	}
+	return fmt.Errorf("the local cache maps %q to sandbox %s, which %s — run `databricks sandbox list` to refresh the cache, or pass sandboxes/<id>", name, sandboxResourceID(sb), now)
+}
+
+// sandboxIDFormat is the format the API requires of sandbox IDs (see
+// CreateSandboxRequest.SandboxId in the SDK).
+var sandboxIDFormat = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+})
+
+// couldBeSandboxID reports whether the API would accept s as a sandbox ID:
+// sandboxIDFormat, and not a hyphenated UUID. uuid.Parse also accepts 32 hex
+// digits without hyphens, which the format allows, so the length check keeps
+// it to the hyphenated form (libs/testserver checks the same).
+func couldBeSandboxID(s string) bool {
+	if !sandboxIDFormat().MatchString(s) {
+		return false
+	}
+	_, err := uuid.Parse(s)
+	return len(s) != 36 || err != nil
+}
+
+// checkNameIsNotID returns an error when name, which resolved through the
+// cache to sb, is also the ID of another sandbox on the server. The cache
+// resolves names before IDs it hasn't seen, so the user may have meant that
+// other sandbox; delete can't guess which one.
+func checkNameIsNotID(ctx context.Context, api *sandboxAPI, name string, sb *sdk.Sandbox) error {
+	if !couldBeSandboxID(name) {
+		// No sandbox can have this ID, so the name names only sb. Looking it
+		// up could only fail, and would block deleting by such a name.
+		return nil
+	}
+	_, err := api.get(ctx, name)
+	switch {
+	case err == nil:
+		return fmt.Errorf("%q is both the name of sandbox %s and the ID of another sandbox — pass sandboxes/%s or sandboxes/%s to say which one to delete", name, sandboxResourceID(sb), sandboxResourceID(sb), name)
+	case errors.Is(err, apierr.ErrNotFound):
+		// No sandbox has this ID, so the name is the only match.
+		return nil
+	default:
+		// Any other answer leaves open that the user meant a sandbox with
+		// this ID, and deleting the name match instead is what this check
+		// prevents.
+		return fmt.Errorf("failed to check whether %q is also a sandbox ID: %w — pass sandboxes/%s to delete the sandbox named %q", name, err, sandboxResourceID(sb), name)
 	}
 }
 

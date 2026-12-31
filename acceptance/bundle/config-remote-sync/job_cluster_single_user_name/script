@@ -1,0 +1,31 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "The Jobs API does not fill in single_user_name on a SINGLE_USER job cluster"
+$CLI jobs get $job_id | jq -c '.settings | {shared: .job_clusters[0].new_cluster.single_user_name, own: (.tasks[] | select(.task_key == "own") | .new_cluster.single_user_name), loop: (.tasks[] | select(.task_key == "loop") | .for_each_task.task.new_cluster.single_user_name)}'
+
+title "So one set in the UI is the user's, at every cluster location"
+edit_resource.py jobs $job_id <<EOF2
+for c in r["job_clusters"]:
+    c["new_cluster"]["single_user_name"] = "$CURRENT_USER_NAME"
+for t in r["tasks"]:
+    if "new_cluster" in t:
+        t["new_cluster"]["single_user_name"] = "$CURRENT_USER_NAME"
+    if "for_each_task" in t:
+        t["for_each_task"]["task"]["new_cluster"]["single_user_name"] = "$CURRENT_USER_NAME"
+EOF2
+
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "The synced config matches the workspace"
+trace $CLI bundle plan

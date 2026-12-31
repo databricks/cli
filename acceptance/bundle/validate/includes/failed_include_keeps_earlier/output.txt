@@ -1,0 +1,13 @@
+
+=== An include that fails to load keeps the includes loaded before it
+
+>>> musterr [CLI] bundle validate -o json | jq .resources
+Error: failed to load [TEST_TMP_DIR]/b.yml: yaml: line 5: did not find expected ',' or ']'
+
+{
+  "jobs": {
+    "from_a": {
+      "name": "from_a"
+    }
+  }
+}

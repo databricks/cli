@@ -1,0 +1,6 @@
+bundle:
+  name: includes
+
+include:
+  - a.yml
+  - b.yml

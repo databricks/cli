@@ -1,0 +1,10 @@
+trace $CLI registered-models create --catalog-name main --schema-name default \
+    --name Forecast --comment "Weekly forecast"
+
+title "model names are case insensitive"
+trace musterr $CLI registered-models create --json '{
+  "catalog_name": "main", "schema_name": "default", "name": "forecast"
+}'
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/models

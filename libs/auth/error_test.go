@@ -333,7 +333,7 @@ func TestEnrichAuthError_SDKGo(t *testing.T) {
 	cfg := &config.Config{Host: "https://example.test", AuthType: AuthTypePat}
 
 	t.Run("401 adds reauth guidance", func(t *testing.T) {
-		original := sdkgoapierr.FromHTTPError(http.StatusUnauthorized, nil, []byte(`{"message": "Invalid token."}`))
+		original := sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: http.StatusUnauthorized, Body: []byte(`{"message": "Invalid token."}`)})
 		got := EnrichAuthError(t.Context(), cfg, original)
 		assert.EqualError(t, got, "databricks-api error: Invalid token.\n"+
 			"\nHost:      https://example.test"+
@@ -346,7 +346,7 @@ func TestEnrichAuthError_SDKGo(t *testing.T) {
 	})
 
 	t.Run("wrapped 403 adds permission guidance", func(t *testing.T) {
-		original := sdkgoapierr.FromHTTPError(http.StatusForbidden, nil, []byte(`{"message": "Denied."}`))
+		original := sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: http.StatusForbidden, Body: []byte(`{"message": "Denied."}`)})
 		wrapped := fmt.Errorf("loading names: %w", original)
 		got := EnrichAuthError(t.Context(), cfg, wrapped)
 		assert.EqualError(t, got, "loading names: databricks-api error: Denied.\n"+
@@ -360,7 +360,7 @@ func TestEnrichAuthError_SDKGo(t *testing.T) {
 	})
 
 	t.Run("non-auth status is unchanged", func(t *testing.T) {
-		original := sdkgoapierr.FromHTTPError(http.StatusBadRequest, nil, []byte(`{"message": "Bad input."}`))
+		original := sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: http.StatusBadRequest, Body: []byte(`{"message": "Bad input."}`)})
 		assert.Equal(t, original, EnrichAuthError(t.Context(), cfg, original))
 	})
 }

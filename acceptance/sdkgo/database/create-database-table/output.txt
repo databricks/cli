@@ -1,0 +1,87 @@
+
+>>> [CLI] database create-database-table main.public.orders \
+    --database-instance-name orders --logical-database-name sales
+{
+  "database_instance_name": "orders",
+  "logical_database_name": "sales",
+  "name": "main.public.orders"
+}
+
+=== The same table again
+
+>>> [CLI] database create-database-table --json '{
+  "name": "main.public.orders",
+  "database_instance_name": "orders",
+  "logical_database_name": "sales"
+}'
+{
+  "database_instance_name": "orders",
+  "logical_database_name": "sales",
+  "name": "main.public.orders"
+}
+
+=== The same name from another logical database
+
+>>> musterr [CLI] database create-database-table main.public.orders \
+    --database-instance-name orders --logical-database-name returns
+Error: Database table already exists: main.public.orders
+
+=== The same name from another instance
+
+>>> musterr [CLI] database create-database-table main.public.orders \
+    --database-instance-name inventory --logical-database-name sales
+Error: Database table already exists: main.public.orders
+
+=== A table without its logical database
+
+>>> musterr [CLI] database create-database-table main.public.items \
+    --database-instance-name orders
+Error: Provide a three-part table name, instance and logical database.
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "POST",
+  "path": "/api/2.0/database/tables",
+  "body": {
+    "database_instance_name": "orders",
+    "logical_database_name": "sales",
+    "name": "main.public.orders"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/database/tables",
+  "body": {
+    "database_instance_name": "orders",
+    "logical_database_name": "sales",
+    "name": "main.public.orders"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/database/tables",
+  "body": {
+    "database_instance_name": "orders",
+    "logical_database_name": "returns",
+    "name": "main.public.orders"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/database/tables",
+  "body": {
+    "database_instance_name": "inventory",
+    "logical_database_name": "sales",
+    "name": "main.public.orders"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/database/tables",
+  "body": {
+    "database_instance_name": "orders",
+    "name": "main.public.items"
+  }
+}

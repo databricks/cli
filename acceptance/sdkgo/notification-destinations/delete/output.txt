@@ -1,0 +1,19 @@
+
+>>> [CLI] notification-destinations delete [UUID]
+
+=== a destination that was deleted
+
+>>> musterr [CLI] notification-destinations delete [UUID]
+Error: Notification destination [UUID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //notification-destinations
+{
+  "method": "DELETE",
+  "path": "/api/2.0/notification-destinations/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/notification-destinations/[UUID]"
+}

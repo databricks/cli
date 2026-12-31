@@ -26,7 +26,7 @@ home/.databricks/token-cache.json
 
 >>> [CLI] auth login --host [DATABRICKS_URL] --use-device-code --user-code WDJB-0001 --confirmation-code FTFA-QQKY
 
->>> [CLI] auth token --host [DATABRICKS_URL]
+>>> [CLI] auth token --host [DATABRICKS_URL] | gron.py | grep access_token
 json.access_token = "oauth-token";
 
 >>> cache_keys
@@ -52,7 +52,7 @@ provided in your browser.
 >>> [CLI] auth login --host [DATABRICKS_URL] --profile test --use-device-code --user-code WDJB-0002 --confirmation-code FTFA-QQKY
 Profile test was successfully saved
 
->>> [CLI] auth token --profile test
+>>> [CLI] auth token --profile test | gron.py | grep access_token
 json.access_token = "oauth-token";
 
 >>> [CLI] auth profiles
@@ -72,7 +72,7 @@ Once finished, complete the login by running the same command with
 --user-code WDJB-0003 and --confirmation-code set to the confirmation code
 provided in your browser.
 
->>> [CLI] auth token --profile test
+>>> [CLI] auth token --profile test | gron.py | grep access_token
 json.access_token = "oauth-token";
 
 >>> [CLI] auth login --profile test --use-device-code --user-code WDJB-0003 --confirmation-code FTFA-QQKY

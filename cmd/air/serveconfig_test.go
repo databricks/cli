@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// minimalServeConfig serves the newest READY version on the compute it was
-// registered for.
+// minimalServeConfig serves the newest READY version on the compute the endpoint
+// has, or the default compute if the endpoint is new.
 const minimalServeConfig = `uc_model: main.models.qwen
 endpoint_name: qwen-chat
 `
@@ -30,6 +30,11 @@ const dedicatedServeConfig = minimalServeConfig + `compute:
   model_units:
     min_units: 900
     max_units: 900
+`
+
+// commandServeConfig starts the model server with a command of its own.
+const commandServeConfig = minimalServeConfig + `engine:
+  command: python serve.py --context 4096
 `
 
 // Versions as their MLmodel describes them.
@@ -55,17 +60,17 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 		{
 			name: "a command",
 			pkg:  commandPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true, FixedReplicas: true},
 		},
 		{
 			name: "a dedicated checkpoint",
 			pkg:  dedicatedPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}, KeepCompute: true},
 		},
 		{
 			name: "any other version",
 			pkg:  otherPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true},
 		},
 	}
 	for _, tt := range tests {
@@ -73,6 +78,45 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 			entity, err := cfg.servedEntity("3", tt.pkg)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, entity)
+		})
+	}
+
+	// A config that names compute replaces the endpoint's, defaults included. An
+	// override counts as naming it; a compute block with nothing in it doesn't.
+	tests2 := []struct {
+		name      string
+		config    string
+		overrides []string
+		want      bool
+	}{
+		{
+			name:   "a gpu block",
+			config: gpuServeConfig,
+		},
+		{
+			name:      "an override under compute",
+			config:    minimalServeConfig,
+			overrides: []string{"compute.gpu.max_replicas=2"},
+		},
+		{
+			name:   "an empty compute block",
+			config: minimalServeConfig + "compute: {}\n",
+			want:   true,
+		},
+		{
+			name:   "a compute key with no value",
+			config: minimalServeConfig + "compute:\n",
+			want:   true,
+		},
+	}
+	for _, tt := range tests2 {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadServeConfigText(t, tt.config, tt.overrides...)
+			require.NoError(t, err)
+			// A version that isn't served by its command takes the range in gpuServeConfig.
+			entity, err := cfg.servedEntity("3", otherPackage)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, entity.KeepCompute)
 		})
 	}
 }
@@ -158,6 +202,8 @@ func TestServeConfigPartialBlocksTakeDefaults(t *testing.T) {
 			entity, err := cfg.servedEntity("3", tt.pkg)
 			require.NoError(t, err)
 			tt.want.EntityName, tt.want.EntityVersion = "main.models.qwen", "3"
+			// A version served by its command runs on a fixed number of replicas.
+			tt.want.FixedReplicas = tt.pkg.command
 			assert.Equal(t, tt.want, entity)
 		})
 	}
@@ -244,13 +290,13 @@ func TestServeConfigRefusesAReplicaRangeForACommand(t *testing.T) {
 		{
 			name:    "a range",
 			text:    gpuServeConfig,
-			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 2: version 3 of main.models.qwen is served by its command, which Model Serving runs on a fixed number of replicas",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 2: version 3 of main.models.qwen is served by its command, which Model Serving runs on a fixed number of replicas. Set both to the count you want, or min_replicas to 0 where your workspace lets such an endpoint scale to zero",
 		},
 		{
-			// min_replicas defaults to 1.
+			// min_replicas defaults to 1, which the error says: the file never set it.
 			name:    "only max_replicas",
 			text:    minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
-			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 5",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 (its default) and 5: ",
 		},
 	}
 	for _, tt := range tests {
@@ -282,12 +328,12 @@ func TestServeConfigValidation(t *testing.T) {
 		{
 			name:    "no endpoint",
 			text:    "uc_model: main.models.qwen\n",
-			wantErr: `endpoint_name must be a serving endpoint name of letters, digits, '-' and '_', got ""`,
+			wantErr: "endpoint_name is required: set the serving endpoint to serve on",
 		},
 		{
 			name:    "endpoint with a path",
 			text:    "uc_model: main.models.qwen\nendpoint_name: x/../../jobs\n",
-			wantErr: "endpoint_name must be a serving endpoint name",
+			wantErr: `the endpoint name "x/../../jobs" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`,
 		},
 		{
 			name:    "a version that isn't a number",
@@ -352,12 +398,18 @@ func TestServeConfigValidation(t *testing.T) {
 		{
 			name:    "a range on an H100",
 			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100, min_replicas: 1, max_replicas: 2}}\n",
-			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 and 2",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 and 2. Set both to the count you want",
 		},
 		{
 			name:    "scale to zero on an H100",
 			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_8xH100, min_replicas: 0}}\n",
 			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_8xH100",
+		},
+		{
+			// min_replicas defaults to 1, which the error says: the file never set it.
+			name:    "only max_replicas on an H100",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100, max_replicas: 5}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 (its default) and 5. Set both to the count you want",
 		},
 		{
 			name:    "half a replica",
@@ -403,6 +455,59 @@ func TestServeConfigValidation(t *testing.T) {
 	}
 }
 
+func TestServeConfigTabIndentation(t *testing.T) {
+	const hint = "a tab can't indent YAML, use spaces"
+	tests := []struct {
+		name string
+		text string
+		// want is the end of the error, after "invalid config <path>: ".
+		want string
+	}{
+		{
+			name: "a tab that indents the line the parser stops on gets the hint",
+			text: "uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n",
+			want: "yaml: line 4: found character that cannot start any token; " + hint,
+		},
+		{
+			name: "a tab inside a quoted value on the line the parser stops on gets none",
+			text: "uc_model: main.models.qwen\nendpoint_name: \"qwen\tchat\" x: y\n",
+			want: "yaml: line 2: mapping values are not allowed in this context",
+		},
+		{
+			name: "a tab in a flow collection, where it is legal, gets none",
+			text: "uc_model: main.models.qwen\nmodel_version: [\n\t\"3\" 4]\n",
+			want: "yaml: line 3: did not find expected ',' or ']'",
+		},
+		{
+			name: "an error after the tab in a flow collection gets none",
+			text: "uc_model: main.models.qwen\nmodel_version: [\n\t@x]\n",
+			want: "yaml: line 3: found character that cannot start any token",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadServeConfigText(t, tt.text)
+			require.Error(t, err)
+			assert.True(t, strings.HasSuffix(err.Error(), ": "+tt.want), err.Error())
+		})
+	}
+
+	t.Run("the hint is kept with an override", func(t *testing.T) {
+		_, err := loadServeConfigText(t, "uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n", "model_version=3")
+		require.ErrorContains(t, err, "yaml: line 4: found character that cannot start any token; "+hint)
+	})
+}
+
+func TestServeConfigSuggestsByParts(t *testing.T) {
+	_, err := loadServeConfigText(t, "uc_model: main.models.qwen\nendpoint: qwen-chat\n")
+	require.ErrorContains(t, err, `line 2: unknown field "endpoint"; did you mean "endpoint_name"? Run "databricks air serve -h config" for the list of fields`)
+
+	// model is a part of uc_model and of model_version, so it gets no suggestion.
+	_, err = loadServeConfigText(t, "uc_model: main.models.qwen\nmodel: qwen-chat\n")
+	require.ErrorContains(t, err, `line 2: unknown field "model"; run "databricks air serve -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
+}
+
 func TestLoadServeConfigFromFlags(t *testing.T) {
 	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "main.models.qwen", endpoint: "qwen-chat", modelVersion: "4"})
 	require.NoError(t, err)
@@ -423,8 +528,42 @@ func TestLoadServeConfigNeedsAFileOrBothFlags(t *testing.T) {
 		_, err := loadServeConfig(t.Context(), opts)
 		assert.ErrorContains(t, err, "set --file, or both --uc-model and --endpoint-name")
 	}
-	_, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.mode=x"}})
-	assert.ErrorContains(t, err, "--override applies to a file")
+}
+
+// An agent can size a dedicated-inference endpoint without writing a file.
+func TestLoadServeConfigFromOverridesWithoutAFile(t *testing.T) {
+	units := []string{"compute.model_units.min_units=33", "compute.model_units.max_units=33"}
+	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: units})
+	require.NoError(t, err)
+	require.NotNil(t, cfg.Compute)
+	require.NotNil(t, cfg.Compute.ModelUnits)
+	assert.Equal(t, wholeNumber(33), *cfg.Compute.ModelUnits.MinUnits)
+	assert.Equal(t, wholeNumber(33), *cfg.Compute.ModelUnits.MaxUnits)
+
+	// The overrides can carry every field.
+	cfg, err = loadServeConfig(t.Context(), serveOptions{overrides: []string{"uc_model=a.b.c", "endpoint_name=ep", "model_version=4"}})
+	require.NoError(t, err)
+	assert.Equal(t, "ep", cfg.Endpoint)
+	assert.Equal(t, "4", *cfg.ModelVersion)
+
+	// A flag wins over an override of the same field, as it does over a file.
+	cfg, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"endpoint_name=other"}})
+	require.NoError(t, err)
+	assert.Equal(t, "ep", cfg.Endpoint)
+
+	// Without the model or the endpoint, the error still says how to give them.
+	_, err = loadServeConfig(t.Context(), serveOptions{overrides: units})
+	assert.EqualError(t, err, "set --file, or both --uc-model and --endpoint-name")
+	// What is unknown or mistyped in the overrides is named, without a line number:
+	// there is no file for a line to be in.
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.workers=2"}})
+	assert.ErrorContains(t, err, `"workers" is not a known field`)
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.gpu.min_replicas=abc"}})
+	require.ErrorContains(t, err, "invalid config from --override: ")
+	assert.NotContains(t, err.Error(), "line ")
+	// An empty value unsets a file's field. Without a file it is an empty variable.
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"model_version="}})
+	assert.EqualError(t, err, `invalid --override "model_version": the value is empty, and without --file there is no field to unset`)
 }
 
 func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
@@ -456,7 +595,7 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 		{
 			name:    "a bad endpoint",
 			opts:    serveOptions{ucModel: "a.b.c", endpoint: "a/b"},
-			wantErr: `--endpoint-name must be a serving endpoint name of letters, digits, '-' and '_', got "a/b"`,
+			wantErr: `the endpoint name "a/b" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`,
 		},
 	}
 	for _, tt := range tests {
@@ -465,6 +604,41 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
+}
+
+// A template that leaves model_version blank must not end up serving the newest version.
+func TestLoadServeConfigRejectsAnEmptyModelVersion(t *testing.T) {
+	const want = "model_version is empty: set it to a version number such as 3, pass --model-version, or remove it to serve the newest READY version"
+	for _, line := range []string{"model_version:", "model_version: # the release", "model_version: ~", "model_version: null"} {
+		t.Run(line, func(t *testing.T) {
+			_, err := loadServeConfigText(t, minimalServeConfig+line+"\n")
+			assert.EqualError(t, err, want)
+		})
+	}
+
+	_, err := loadServeConfigText(t, gpuServeConfig, "model_version=")
+	assert.EqualError(t, err, want)
+
+	// --model-version names the version, so what the file leaves blank doesn't matter.
+	file := writeConfigFile(t, "serve.yaml", minimalServeConfig+"model_version:\n")
+	cfg, err := loadServeConfig(t.Context(), serveOptions{file: file, modelVersion: "7"})
+	require.NoError(t, err)
+	require.NotNil(t, cfg.ModelVersion)
+	assert.Equal(t, "7", *cfg.ModelVersion)
+
+	// So does an override that names one.
+	cfg, err = loadServeConfigText(t, minimalServeConfig+"model_version:\n", "model_version=5")
+	require.NoError(t, err)
+	assert.Equal(t, "5", *cfg.ModelVersion)
+
+	// A file without the field still means the newest READY version.
+	cfg, err = loadServeConfigText(t, minimalServeConfig)
+	require.NoError(t, err)
+	assert.Nil(t, cfg.ModelVersion)
+
+	// Another mistake in the file is reported first, as it is without the blank field.
+	_, err = loadServeConfigText(t, "uc_model: qwen\nendpoint_name: qwen-chat\nmodel_version:\n")
+	assert.ErrorContains(t, err, "uc_model must be")
 }
 
 func TestLoadServeConfigOverride(t *testing.T) {
@@ -490,14 +664,15 @@ func TestServeSchemaHelp(t *testing.T) {
 
 // The examples in the schema help must load, so the help can't drift from the YAML.
 func TestServeSchemaHelpExamplesLoad(t *testing.T) {
-	for _, example := range helpExamples(t, serveSchema(), 3) {
+	for _, example := range helpExamples(t, serveSchema(), 4) {
 		_, err := loadServeConfigText(t, example)
 		assert.NoError(t, err, example)
 	}
 }
 
-// A dry run's JSON plan prints the compute block from the structs the YAML is read
-// into, so a field that isn't given its YAML name would be printed under its Go name.
+// A dry run's JSON plan prints the engine and compute blocks from the structs the
+// YAML is read into, so a field that isn't given its YAML name would be printed
+// under its Go name.
 func TestServeComputeIsPrintedUnderItsYAMLNames(t *testing.T) {
 	var check func(typ reflect.Type)
 	check = func(typ reflect.Type) {
@@ -519,4 +694,82 @@ func TestServeComputeIsPrintedUnderItsYAMLNames(t *testing.T) {
 		}
 	}
 	check(reflect.TypeFor[serveComputeConfig]())
+	check(reflect.TypeFor[serveEngineConfig]())
+}
+
+func TestServeConfigCommand(t *testing.T) {
+	cfg, err := loadServeConfigText(t, commandServeConfig)
+	require.NoError(t, err)
+	entity, err := cfg.servedEntity("3", commandPackage)
+	require.NoError(t, err)
+	assert.Equal(t, "python serve.py --context 4096", entity.Command)
+
+	// Without engine, the command the version was registered with starts the server.
+	cfg, err = loadServeConfigText(t, minimalServeConfig)
+	require.NoError(t, err)
+	entity, err = cfg.servedEntity("3", commandPackage)
+	require.NoError(t, err)
+	assert.Empty(t, entity.Command)
+
+	// An override sets it without a file's engine block, kept as written: read as
+	// YAML, ": " would make this command a mapping.
+	cfg, err = loadServeConfigText(t, minimalServeConfig, "engine.command=python serve.py --stop: 4096")
+	require.NoError(t, err)
+	entity, err = cfg.servedEntity("3", commandPackage)
+	require.NoError(t, err)
+	assert.Equal(t, "python serve.py --stop: 4096", entity.Command)
+}
+
+// The server takes a command only in place of one the version was registered with.
+func TestServeConfigRefusesACommandForAVersionWithoutOne(t *testing.T) {
+	cfg, err := loadServeConfigText(t, commandServeConfig)
+	require.NoError(t, err)
+	const wantErr = "engine.command can't be set: version 3 of main.models.qwen wasn't registered with a command, so there is none to replace; leave engine out"
+	_, err = cfg.servedEntity("3", dedicatedPackage)
+	assert.EqualError(t, err, wantErr)
+	_, err = cfg.servedEntity("3", otherPackage)
+	assert.EqualError(t, err, wantErr)
+}
+
+func TestServeConfigEngineValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		wantErr string
+	}{
+		{
+			name:    "engine without a command",
+			text:    minimalServeConfig + "engine: {}\n",
+			wantErr: "engine.command is required when engine is set: the shell command that starts the model server in place of the one the version was registered with; remove engine to serve the registered command",
+		},
+		{
+			// A template that left the command blank must not serve the registered one.
+			name:    "a command with no value",
+			text:    minimalServeConfig + "engine:\n  command:\n",
+			wantErr: "engine.command is required when engine is set",
+		},
+		{
+			// YAML reads an engine with every field commented out as no engine.
+			name:    "an engine with no value",
+			text:    minimalServeConfig + "engine:\n  # command: python serve.py\n",
+			wantErr: "engine is empty: set engine.command, or remove engine to start the command the version was registered with",
+		},
+		{
+			name:    "a command of spaces",
+			text:    minimalServeConfig + "engine: {command: \"  \"}\n",
+			wantErr: "engine.command cannot be empty; remove engine to serve the command the version was registered with",
+		},
+		{
+			// Only the command can differ at serve time.
+			name:    "another field of a registration's engine",
+			text:    commandServeConfig + "  task: llm/v1/embeddings\n",
+			wantErr: `unknown field "engine.task"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadServeConfigText(t, tt.text)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
 }

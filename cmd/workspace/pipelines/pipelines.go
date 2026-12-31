@@ -6,13 +6,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	pipelinesv2 "github.com/databricks/sdk-go/pipelines/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -52,16 +55,17 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newApplyEnvironment())
+	cmd.AddCommand(newApplyEnvironment(ctx))
 	cmd.AddCommand(newClone())
 	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
+	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newGetUpdate())
-	cmd.AddCommand(newListPipelineEvents())
-	cmd.AddCommand(newListPipelines())
+	cmd.AddCommand(newListGraphElements(ctx))
+	cmd.AddCommand(newListPipelineEvents(ctx))
+	cmd.AddCommand(newListPipelines(ctx))
 	cmd.AddCommand(newListUpdates())
 	cmd.AddCommand(newSetPermissions())
 	cmd.AddCommand(newStartUpdate())
@@ -84,7 +88,19 @@ var applyEnvironmentOverrides []func(
 	*pipelines.ApplyEnvironmentRequest,
 )
 
-func newApplyEnvironment() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var applyEnvironmentModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.ApplyEnvironmentRequest,
+)
+
+func newApplyEnvironment(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "pipelines", newApplyEnvironmentLegacy, newApplyEnvironmentModular)
+}
+
+func newApplyEnvironmentLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var applyEnvironmentReq pipelines.ApplyEnvironmentRequest
@@ -149,6 +165,79 @@ Apply the latest environment to the pipeline.
 	return cmd
 }
 
+func newApplyEnvironmentModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var applyEnvironmentReq pipelinesv2.ApplyEnvironmentRequest
+
+	cmd.Use = "apply-environment PIPELINE_ID"
+	cmd.Short = `*Public Preview* Apply the latest environment to the pipeline.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Apply the latest environment to the pipeline.
+
+  Applies the current pipeline environment onto the pipeline compute. The
+  environment applied can be used by subsequent dev-mode updates.
+
+  Arguments:
+    PIPELINE_ID: The ID of the pipeline to apply the environment to.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, pipelinesv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No PIPELINE_ID argument specified. Loading names for Pipelines drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*pipelinesv2.PipelineStateInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListIter(ctx, pipelinesv2.ListPipelinesRequest{})
+			}
+			name := func(item *pipelinesv2.PipelineStateInfo) *string { return item.Name }
+			id := func(item *pipelinesv2.PipelineStateInfo) *string { return item.PipelineId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Pipelines drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The ID of the pipeline to apply the environment to")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the id of the pipeline to apply the environment to")
+		}
+		applyEnvironmentReq.PipelineId = &args[0]
+
+		response, err := c.ApplyEnvironment(ctx, applyEnvironmentReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range applyEnvironmentModularOverrides {
+		fn(cmd, &applyEnvironmentReq)
+	}
+
+	return cmd
+}
+
 // start clone command
 
 // Slice with functions to override default command behavior.
@@ -156,6 +245,14 @@ Apply the latest environment to the pipeline.
 var cloneOverrides []func(
 	*cobra.Command,
 	*pipelines.ClonePipelineRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var cloneModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.ClonePipelineRequest,
 )
 
 func newClone() *cobra.Command {
@@ -236,6 +333,14 @@ var createOverrides []func(
 	*pipelines.CreatePipeline,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.CreatePipelineRequest,
+)
+
 func newCreate() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -304,7 +409,19 @@ var deleteOverrides []func(
 	*pipelines.DeletePipelineRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.DeletePipelineRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "pipelines", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq pipelines.DeletePipelineRequest
@@ -370,6 +487,80 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq pipelinesv2.DeletePipelineRequest
+	flags.PtrVar(cmd.Flags(), &deleteReq.Cascade, "cascade", `If false, pipeline deletion will not cascade to its datasets (MVs, STs, Views).`)
+	flags.PtrVar(cmd.Flags(), &deleteReq.Force, "force", `If true, deletion will proceed even if resource cleanup fails.`)
+
+	cmd.Use = "delete PIPELINE_ID"
+	cmd.Short = `Delete a pipeline.`
+	cmd.Long = `Delete a pipeline.
+
+  Deletes a pipeline. If the pipeline publishes to Unity Catalog, pipeline
+  deletion will cascade to all pipeline tables. Please reach out to Databricks
+  support for assistance to undo this action.
+
+  Arguments:
+    PIPELINE_ID: The ID of the pipeline to delete.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, pipelinesv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No PIPELINE_ID argument specified. Loading names for Pipelines drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*pipelinesv2.PipelineStateInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListIter(ctx, pipelinesv2.ListPipelinesRequest{})
+			}
+			name := func(item *pipelinesv2.PipelineStateInfo) *string { return item.Name }
+			id := func(item *pipelinesv2.PipelineStateInfo) *string { return item.PipelineId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Pipelines drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The ID of the pipeline to delete")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the id of the pipeline to delete")
+		}
+		deleteReq.PipelineId = &args[0]
+
+		_, err = c.Delete(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -377,6 +568,14 @@ func newDelete() *cobra.Command {
 var getOverrides []func(
 	*cobra.Command,
 	*pipelines.GetPipelineRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.GetPipelineRequest,
 )
 
 func newGet() *cobra.Command {
@@ -594,6 +793,14 @@ var getUpdateOverrides []func(
 	*pipelines.GetUpdateRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getUpdateModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.GetUpdateRequest,
+)
+
 func newGetUpdate() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -646,6 +853,179 @@ func newGetUpdate() *cobra.Command {
 	return cmd
 }
 
+// start list-graph-elements command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listGraphElementsOverrides []func(
+	*cobra.Command,
+	*pipelines.ListGraphElementsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listGraphElementsModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.ListGraphElementsRequest,
+)
+
+func newListGraphElements(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "pipelines", newListGraphElementsLegacy, newListGraphElementsModular)
+}
+
+func newListGraphElementsLegacy() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listGraphElementsReq pipelines.ListGraphElementsRequest
+	// Registered for all paginated methods. Validated at call time in the
+	// method-call template. Paginated list methods never have Wait or LRO
+	// branches, so the method-call path is always reached.
+	var listGraphElementsLimit int
+
+	cmd.Flags().IntVar(&listGraphElementsReq.PageSize, "page-size", listGraphElementsReq.PageSize, `Maximum number of elements to return in one page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listGraphElementsLimit, "limit", 0, `Maximum number of results to return.`)
+
+	// Hidden pagination flags (internal API parameters).
+	cmd.Flags().StringVar(&listGraphElementsReq.PageToken, "page-token", listGraphElementsReq.PageToken, `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-graph-elements PIPELINE_ID UPDATE_ID"
+	cmd.Short = `List pipeline graph elements.`
+	cmd.Long = `List pipeline graph elements.
+
+  Lists the elements of a completed pipeline update's graph (datasets, sinks and
+  flows) with the data dependencies between them.
+
+  Error messages for these cases start with a stable reason token: -
+  GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still
+  being written. Retry later. - NO_GRAPH (NOT_FOUND): the update finished
+  without recording a graph. Retrying does not help. REQUEST_LIMIT_EXCEEDED
+  means the caller exceeded its rate limit.
+
+  Arguments:
+    PIPELINE_ID: ID of the pipeline.
+    UPDATE_ID: ID of the pipeline update. The update must have completed.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		listGraphElementsReq.PipelineId = args[0]
+		listGraphElementsReq.UpdateId = args[1]
+
+		response := w.Pipelines.ListGraphElements(ctx, listGraphElementsReq)
+		if listGraphElementsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listGraphElementsLimit)
+		}
+		if listGraphElementsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listGraphElementsLimit)
+		}
+
+		return cmdio.RenderIterator(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listGraphElementsOverrides {
+		fn(cmd, &listGraphElementsReq)
+	}
+
+	return cmd
+}
+
+func newListGraphElementsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listGraphElementsReq pipelinesv2.ListGraphElementsRequest
+	var listGraphElementsLimit int
+	flags.PtrVar(cmd.Flags(), &listGraphElementsReq.PageSize, "page-size", `Maximum number of elements to return in one page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listGraphElementsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listGraphElementsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-graph-elements PIPELINE_ID UPDATE_ID"
+	cmd.Short = `List pipeline graph elements.`
+	cmd.Long = `List pipeline graph elements.
+
+  Lists the elements of a completed pipeline update's graph (datasets, sinks and
+  flows) with the data dependencies between them.
+
+  Error messages for these cases start with a stable reason token: -
+  GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still
+  being written. Retry later. - NO_GRAPH (NOT_FOUND): the update finished
+  without recording a graph. Retrying does not help. REQUEST_LIMIT_EXCEEDED
+  means the caller exceeded its rate limit.
+
+  Arguments:
+    PIPELINE_ID: ID of the pipeline.
+    UPDATE_ID: ID of the pipeline update. The update must have completed.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, pipelinesv2.NewClient)
+		if err != nil {
+			return err
+		}
+		listGraphElementsReq.PipelineId = &args[0]
+		listGraphElementsReq.UpdateId = &args[1]
+
+		if listGraphElementsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listGraphElementsLimit)
+		}
+		if listGraphElementsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listGraphElementsLimit)
+		}
+		items := c.ListGraphElementsIter(sdkgo.WithPaginationUserAgent(ctx), listGraphElementsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listGraphElementsModularOverrides {
+		fn(cmd, &listGraphElementsReq)
+	}
+
+	return cmd
+}
+
 // start list-pipeline-events command
 
 // Slice with functions to override default command behavior.
@@ -655,7 +1035,19 @@ var listPipelineEventsOverrides []func(
 	*pipelines.ListPipelineEventsRequest,
 )
 
-func newListPipelineEvents() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listPipelineEventsModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.ListPipelineEventsRequest,
+)
+
+func newListPipelineEvents(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "pipelines", newListPipelineEventsLegacy, newListPipelineEventsModular)
+}
+
+func newListPipelineEventsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listPipelineEventsReq pipelines.ListPipelineEventsRequest
@@ -735,6 +1127,87 @@ func newListPipelineEvents() *cobra.Command {
 	return cmd
 }
 
+func newListPipelineEventsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listPipelineEventsReq pipelinesv2.ListPipelineEventsRequest
+	var listPipelineEventsLimit int
+	flags.PtrVar(cmd.Flags(), &listPipelineEventsReq.Filter, "filter", `Criteria to select a subset of results, expressed using a SQL-like syntax.`)
+	flags.PtrVar(cmd.Flags(), &listPipelineEventsReq.MaxResults, "max-results", `Max number of entries to return in a single page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listPipelineEventsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listPipelineEventsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-pipeline-events PIPELINE_ID"
+	cmd.Short = `List pipeline events.`
+	cmd.Long = `List pipeline events.
+
+  Retrieves events for a pipeline.
+
+  Arguments:
+    PIPELINE_ID: The pipeline to return events for.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, pipelinesv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No PIPELINE_ID argument specified. Loading names for Pipelines drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*pipelinesv2.PipelineStateInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListIter(ctx, pipelinesv2.ListPipelinesRequest{})
+			}
+			name := func(item *pipelinesv2.PipelineStateInfo) *string { return item.Name }
+			id := func(item *pipelinesv2.PipelineStateInfo) *string { return item.PipelineId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Pipelines drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The pipeline to return events for")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the pipeline to return events for")
+		}
+		listPipelineEventsReq.PipelineId = &args[0]
+
+		if listPipelineEventsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listPipelineEventsLimit)
+		}
+		if listPipelineEventsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listPipelineEventsLimit)
+		}
+		items := c.EventsIter(sdkgo.WithPaginationUserAgent(ctx), listPipelineEventsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listPipelineEventsModularOverrides {
+		fn(cmd, &listPipelineEventsReq)
+	}
+
+	return cmd
+}
+
 // start list-pipelines command
 
 // Slice with functions to override default command behavior.
@@ -744,7 +1217,19 @@ var listPipelinesOverrides []func(
 	*pipelines.ListPipelinesRequest,
 )
 
-func newListPipelines() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listPipelinesModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.ListPipelinesRequest,
+)
+
+func newListPipelines(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "pipelines", newListPipelinesLegacy, newListPipelinesModular)
+}
+
+func newListPipelinesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listPipelinesReq pipelines.ListPipelinesRequest
@@ -807,6 +1292,65 @@ func newListPipelines() *cobra.Command {
 	return cmd
 }
 
+func newListPipelinesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listPipelinesReq pipelinesv2.ListPipelinesRequest
+	var listPipelinesLimit int
+	flags.PtrVar(cmd.Flags(), &listPipelinesReq.Filter, "filter", `Select a subset of results based on the specified criteria.`)
+	flags.PtrVar(cmd.Flags(), &listPipelinesReq.MaxResults, "max-results", `The maximum number of entries to return in a single page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listPipelinesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listPipelinesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-pipelines"
+	cmd.Short = `List pipelines.`
+	cmd.Long = `List pipelines.
+
+  Lists pipelines defined in the Spark Declarative Pipelines system.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, pipelinesv2.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listPipelinesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listPipelinesLimit)
+		}
+		if listPipelinesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listPipelinesLimit)
+		}
+		items := c.ListIter(sdkgo.WithPaginationUserAgent(ctx), listPipelinesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listPipelinesModularOverrides {
+		fn(cmd, &listPipelinesReq)
+	}
+
+	return cmd
+}
+
 // start list-updates command
 
 // Slice with functions to override default command behavior.
@@ -814,6 +1358,14 @@ func newListPipelines() *cobra.Command {
 var listUpdatesOverrides []func(
 	*cobra.Command,
 	*pipelines.ListUpdatesRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listUpdatesModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.ListUpdatesRequest,
 )
 
 func newListUpdates() *cobra.Command {
@@ -981,6 +1533,14 @@ var startUpdateOverrides []func(
 	*pipelines.StartUpdate,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var startUpdateModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.StartUpdateRequest,
+)
+
 func newStartUpdate() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1005,6 +1565,7 @@ func newStartUpdate() *cobra.Command {
 	// TODO: map via StringToStringVar: parameters
 	// TODO: array: refresh_selection
 	// TODO: array: refresh_selection_by_path
+	// TODO: array: repair_requests
 	// TODO: array: replace_where_overrides
 	// TODO: array: reset_checkpoint_selection
 	// TODO: complex arg: rewind_spec
@@ -1089,6 +1650,14 @@ func newStartUpdate() *cobra.Command {
 var stopOverrides []func(
 	*cobra.Command,
 	*pipelines.StopRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var stopModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.StopPipelineRequest,
 )
 
 func newStop() *cobra.Command {
@@ -1178,6 +1747,14 @@ func newStop() *cobra.Command {
 var updateOverrides []func(
 	*cobra.Command,
 	*pipelines.EditPipeline,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.EditPipelineRequest,
 )
 
 func newUpdate() *cobra.Command {

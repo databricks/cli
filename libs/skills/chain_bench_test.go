@@ -62,7 +62,6 @@ func BenchmarkChainCatalog(b *testing.B) {
 	}
 	for _, tt := range tests {
 		b.Run(tt.name, func(b *testing.B) {
-			b.Setenv("DATABRICKS_SKILLS_PREVIEW", "1")
 			b.Setenv("DATABRICKS_SKILLS_TEST_PINNED_CACHE", "1")
 			b.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
 			b.Setenv("DATABRICKS_SKILLS_BASE_URL", tt.server)

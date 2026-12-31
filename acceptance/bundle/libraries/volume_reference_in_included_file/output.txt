@@ -1,0 +1,3 @@
+
+>>> [CLI] bundle validate -o json | jq -c '[.resources.jobs.job.tasks[].libraries[] | .jar // .whl]'
+["/Volumes/main/s/vol/lib.jar","/Volumes/main/s/vol/pkg.whl"]

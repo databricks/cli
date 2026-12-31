@@ -1,0 +1,3 @@
+Badness = "With sync_mode: immutable, a local library that no artifact lists is in the snapshot only as the synced file files/lib/my_lib-0.1-py3-none-any.whl, but the job is deployed with a path to artifacts/.internal/my_lib-0.1-py3-none-any.whl in the snapshot, a file that does not exist. The snapshot should contain artifacts/.internal/my_lib-0.1-py3-none-any.whl, as a deploy with sync_mode: overwrite uploads the wheel to .internal under the artifact path."
+
+Cloud = true

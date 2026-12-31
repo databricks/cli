@@ -1,0 +1,22 @@
+bundle:
+  name: zip-library-workspace-id
+
+sync:
+  exclude:
+    - dist
+
+resources:
+  jobs:
+    job:
+      name: zip-library-workspace-id
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - ./dist/mypkg-0.1.0.zip
+      tasks:
+        - task_key: main
+          environment_key: default
+          spark_python_task:
+            python_file: ./main.py

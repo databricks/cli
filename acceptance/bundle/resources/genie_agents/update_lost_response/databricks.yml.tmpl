@@ -1,0 +1,31 @@
+bundle:
+  name: genie-agent-update-lost-response-$UNIQUE_NAME
+
+# The cloud test workspaces are enrolled in deployment history, which rejects
+# "genie_agents." resource keys (see ../test.toml); this test is not about it.
+experimental:
+  deployment_history: false
+
+sync:
+  exclude:
+    - LOG.*
+
+resources:
+  genie_agents:
+    agent1:
+      display_name: $AGENT_DISPLAY_NAME
+      description: Test agent
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      definition:
+        config:
+          sample_questions:
+            - id: "01f0a1b2c3d4e5f60718293a4b5c6d7f"
+              question: What was the average trip distance last month?
+        instructions:
+          text_instruction:
+            id: "01f0a1b2c3d4e5f60718293a4b5c6d70"
+            content: Report average trip distance.
+        resources:
+          tables:
+            - identifier: samples.nyctaxi.trips
+              description: One row per taxi trip, with pickup and drop-off times.

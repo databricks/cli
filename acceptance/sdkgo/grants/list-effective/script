@@ -1,0 +1,28 @@
+$CLI catalogs create mycatalog > LOG.catalog
+$CLI schemas create myschema mycatalog > LOG.schema
+$CLI grants update catalog mycatalog --json '{"changes": [{"principal": "someone@example.com", "add": ["USE_CATALOG"]}]}' > LOG.grants.catalog
+$CLI grants update schema mycatalog.myschema --json '{"changes": [{"principal": "someone@example.com", "add": ["USE_SCHEMA"]}, {"principal": "other@example.com", "add": ["SELECT"]}]}' > LOG.grants.schema
+rm -f "$OUT_REQUESTS"
+
+title "the effective privileges of a principal, with flags, one inherited from a catalog, a type that the classic enum lists"
+trace $CLI grants list-effective schema mycatalog.myschema --principal someone@example.com --page-size 150
+
+# The test server's page length of one assignment makes each list of both principals
+# request a second page, even with --limit 1.
+title "the effective privileges of every principal"
+trace $CLI grants list-effective schema mycatalog.myschema
+
+title "--limit caps the privilege assignments"
+trace $CLI grants list-effective schema mycatalog.myschema --limit 1
+
+title "a privilege inherited from a type that the classic enum doesn't list"
+trace $CLI grants list-effective table mycatalog.myschema.mytable
+
+title "a schema that doesn't exist"
+trace musterr $CLI grants list-effective schema mycatalog.missing
+
+title "a page too short to hold a whole assignment"
+trace musterr $CLI grants list-effective schema mycatalog.myschema --page-size 10
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/effective-privilege-assignments

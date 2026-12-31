@@ -1,0 +1,26 @@
+
+>>> [CLI] consumer-personalization-requests create [UUID][0] --first-name Ada --last-name Lovelace --company "Example Corp" --comment "Weekly store forecasts" --recipient-type DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}'
+{
+  "id": "[UUID][1]"
+}
+
+=== A second request for the same listing
+
+>>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}'
+Error: User [USERID] has an outstanding request with status Some(NEW) for listing [UUID][0]
+
+=== A missing listing
+
+>>> musterr [CLI] consumer-personalization-requests create [MISSING_ID] --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}'
+Error: Listing [MISSING_ID] has been removed by the provider. This operation cannot be performed.
+
+=== A request whose --json leaves out the required consumer terms
+
+>>> [CLI] consumer-personalization-requests create [UUID][2] --json '{"intended_use": "Store planning"}'
+{
+  "id": "[UUID][3]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer &> out.requests.[SDK].txt

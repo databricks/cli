@@ -1,0 +1,71 @@
+round_trip() {
+    local create update id
+    printf -v create '{"config":{"%s":%s}}' "$1" "$2"
+    printf -v update '{"config":{"%s":%s}}' "$1" "$3"
+
+    title "$1"
+    trace $CLI notification-destinations create --display-name "$1" \
+        --json "$create" -o json | tee LOG.create
+    id=$(jq -er .id LOG.create)
+    trace $CLI notification-destinations update "$id" --json "$update" -o json |
+        tee LOG.update
+    # Get must return exactly the same masked config that update printed.
+    trace $CLI notification-destinations get "$id" -o json > LOG.get
+    cmp LOG.update LOG.get
+}
+
+round_trip email \
+    '{"addresses":["ops@example.test"]}' \
+    '{"addresses":["oncall@example.test","lead@example.test"]}'
+
+round_trip slack \
+    '{"url":"https://slack.test/old"}' \
+    '{"url":"https://slack.test/new","channel_id":"C1","oauth_token":"bot-token"}'
+
+round_trip generic_webhook \
+    '{"url":"https://hook.test/old","username":"bot","password":"old"}' \
+    '{"url":"https://hook.test/new","username":"bot","password":"new"}'
+
+round_trip pagerduty \
+    '{"integration_key":"old"}' \
+    '{"integration_key":"new"}'
+
+round_trip microsoft_teams \
+    '{"url":"https://teams.test/old"}' \
+    '{"url":"https://teams.test/new","channel_url":"https://teams.test/ops",
+      "app_id":"app","tenant_id":"tenant","auth_secret":"app-secret"}'
+
+round_trip asana \
+    '{"personal_access_token":"old","task_creation":{"project_gid":"123"}}' \
+    '{"personal_access_token":"new",
+      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}'
+
+round_trip asana \
+    '{"personal_access_token":"old",
+      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}' \
+    '{"personal_access_token":"new","task_creation":{"project_gid":"123"}}'
+
+round_trip event_bridge \
+    '{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/ops",
+      "role_arn":"arn:aws:iam::123456789012:role/ops"}' \
+    '{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/alerts",
+      "role_arn":"arn:aws:iam::123456789012:role/alerts"}'
+
+round_trip databricks_app_slack \
+    '{"team_id":"T1","channel_id":"C1"}' \
+    '{"team_id":"T1","channel_id":"C2"}'
+
+round_trip databricks_app_teams \
+    '{"tenant_id":"tenant","team_id":"team","channel_id":"ops"}' \
+    '{"tenant_id":"tenant","team_id":"team","channel_id":"alerts"}'
+
+round_trip service_now \
+    '{"url":"https://now.test/api/now/table/incident","oauth_client_id":"app",
+      "oauth_client_secret":"old","oauth_token_url":"https://now.test/token",
+      "table_scope":"SERVICE_NOW_TABLE_SCOPE_GLOBAL"}' \
+    '{"url":"https://now.test/api/now/table/task","oauth_client_id":"app",
+      "oauth_client_secret":"new","oauth_token_url":"https://now.test/token",
+      "table_scope":"SERVICE_NOW_TABLE_SCOPE_APPLICATION"}'
+
+title "Recorded requests"
+trace print_requests.py --get --oneline //notification-destinations

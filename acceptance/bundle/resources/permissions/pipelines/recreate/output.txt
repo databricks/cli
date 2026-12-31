@@ -33,14 +33,15 @@ pipelines foo.permissions id='/pipelines/[OLD_PIPELINE_ID]'
 
 === Switch from catalog to storage: the pipeline is recreated with a new ID
 
->>> update_file.py databricks.yml catalog: main storage: dbfs:/my-storage
+>>> update_file.py databricks.yml "catalog: main" "storage: dbfs:/my-storage"
 
->>> update_file.py databricks.yml target: ${resources.schemas.bar.name} #target: ${resources.schemas.bar.name}
+>>> update_file.py databricks.yml 'target: ${resources.schemas.bar.name}' '#target: ${resources.schemas.bar.name}'
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | jq '.plan["resources.pipelines.foo.permissions"].changes'
 {
   "object_id": {
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "reason": "id_changes",
     "old": "/pipelines/[OLD_PIPELINE_ID]",
     "new": "",

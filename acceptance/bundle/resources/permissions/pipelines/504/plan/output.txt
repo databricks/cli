@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 Warn: planning resources.pipelines.foo.permissions: retrying after 504 Gateway Timeout from GET /api/2.0/permissions/pipelines/[UUID]
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> print_requests.py //api/2.0/permissions/pipelines --get --oneline
+>>> print_requests.py //api/2.0/permissions/pipelines --get --oneline | uniq -c | sed 's/^ *//' | contains.py "2 "
 2 {"method": "GET", "path": "/api/2.0/permissions/pipelines/[UUID]"}
 
 >>> [CLI] bundle plan

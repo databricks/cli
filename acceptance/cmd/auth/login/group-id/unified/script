@@ -1,0 +1,22 @@
+export DATABRICKS_DISCOVERY_URL="$DATABRICKS_HOST/oidc/accounts/test-account/.well-known/oauth-authorization-server"
+
+title "Unified account login forwards the group to account OAuth"
+trace $CLI auth login --host "$DATABRICKS_HOST?a=test-account" --skip-workspace --profile account --group-id 42
+trace $CLI auth token --profile account -o text
+
+title "Unified workspace login also uses account OAuth"
+trace $CLI auth login --host "$DATABRICKS_HOST?a=test-account&o=12345" --profile workspace --group-id 84
+trace $CLI auth token --profile workspace -o text
+trace $CLI auth token --profile workspace -o text
+trace authorization_requests
+
+title "The server can reject a group on an account without changing the profile or token"
+cp home/.databrickscfg home/before.databrickscfg
+cp home/.databricks/token-cache.json home/before-token-cache.json
+trace musterr $CLI auth login --profile account --group-id denied-group --skip-workspace
+trace cmp home/before.databrickscfg home/.databrickscfg
+trace cmp home/before-token-cache.json home/.databricks/token-cache.json
+trace $CLI auth token --profile account -o text
+trace print_requests.py --get //v1/authorize //v1/token | jq -c '{method, path, assume_group: .q.assume_group}'
+
+mv home/.databrickscfg out.databrickscfg

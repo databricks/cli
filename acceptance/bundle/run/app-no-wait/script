@@ -1,0 +1,17 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+# The first run starts the compute, so the second one only deploys the code.
+$CLI bundle run my_app &> LOG.first_run.txt
+rm -f "$OUT_REQUESTS"
+
+title "--no-wait polls the app deployment until it completes"
+$CLI bundle run my_app --no-wait &> LOG.run.txt
+trace print_requests.py --get --summary --unique "//apps/$UNIQUE_NAME/deployments"

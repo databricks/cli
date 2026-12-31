@@ -1,0 +1,14 @@
+start_chat
+$CLI genie generate-download-full-query-result "$SPACE" "$CHAT" "$MSG" "$ATT" \
+    > LOG.download
+DOWNLOAD=$(jq -er .download_id LOG.download)
+SIGNATURE=$(jq -er .download_id_signature LOG.download)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie get-download-full-query-result "$SPACE" "$CHAT" "$MSG" "$ATT" \
+    "$DOWNLOAD" "$SIGNATURE"
+trace musterr $CLI genie get-download-full-query-result "$SPACE" "$CHAT" "$MSG" \
+    "$ATT" "$DOWNLOAD" wrong
+
+title "Recorded requests"
+trace print_requests.py --get //genie

@@ -1,0 +1,23 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy with target_qps set"
+trace $CLI bundle deploy
+
+title "Remove target_qps from config; plan proposes clearing it"
+update_file.py databricks.yml '      target_qps: 2' ''
+trace $CLI bundle plan | contains.py "Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged"
+
+# The PATCH sends target_qps -1, the API's value for clearing it; a zero value would be dropped by
+# omitempty and the backend would keep the old value.
+title "Deploy clears it, so the next plan has no changes"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+trace print_requests.py '//vector-search/endpoints'
+trace $CLI bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"
+$CLI bundle plan --output json | nostamp | jq '{plan: .plan | map_values({action, changes})}' > out.plan.json

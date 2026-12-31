@@ -1,0 +1,24 @@
+
+>>> [CLI] provider-exchanges add-listing-to-exchange weather-listing [UUID][0]
+{
+  "exchange_for_listing": {
+    "created_at": [UNIX_TIME_MILLIS],
+    "created_by": "[USERNAME]",
+    "exchange_id": "[UUID][0]",
+    "exchange_name": "partners",
+    "id": "[UUID][1]",
+    "listing_id": "weather-listing"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-exchange/exchanges-for-listing",
+  "body": {
+    "exchange_id": "[UUID][0]",
+    "listing_id": "weather-listing"
+  }
+}

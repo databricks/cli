@@ -10,7 +10,7 @@ export --file: stdout is empty, the file has the content
 
 === export-dir keeps existing local files without --overwrite
 
->>> [CLI] workspace export-dir /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export [TEST_TMP_DIR]/export/keep
+>>> [CLI] workspace export-dir "/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export" "[TEST_TMP_DIR]/export/keep"
 Exporting files from /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export
 file-a -> [TEST_TMP_DIR]/export/keep/file-a (skipped; already exists)
 /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/pyNotebook -> [TEST_TMP_DIR]/export/keep/pyNotebook.py
@@ -20,13 +20,13 @@ file-a -> [TEST_TMP_DIR]/export/keep/file-a (skipped; already exists)
 /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/sqlNotebook -> [TEST_TMP_DIR]/export/keep/sqlNotebook.sql
 Export complete
 
->>> cat [TEST_TMP_DIR]/export/keep/file-a
+>>> cat "[TEST_TMP_DIR]/export/keep/file-a"
 local content
 
 
 === export-dir --overwrite replaces existing local files
 
->>> [CLI] workspace export-dir /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export [TEST_TMP_DIR]/export/overwrite --overwrite
+>>> [CLI] workspace export-dir "/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export" "[TEST_TMP_DIR]/export/overwrite" --overwrite
 Exporting files from /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export
 /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/file-a -> [TEST_TMP_DIR]/export/overwrite/file-a
 /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/pyNotebook -> [TEST_TMP_DIR]/export/overwrite/pyNotebook.py

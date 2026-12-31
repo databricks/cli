@@ -1,0 +1,45 @@
+# The test server always returns the config to the caller and infers a known type.
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/non-admin"
+Response.Body = '''
+{"id":"non-admin","display_name":"On-call","destination_type":"EMAIL"}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/future"
+Response.Body = '''
+{"id":"future","display_name":"Alerts","destination_type":"FUTURE_TYPE"}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/missing"
+Response.Body = '''
+{"id":"missing","config":{"slack":{"url_set":true,"oauth_token_set":false}}}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations"
+Response.Body = '''
+{"results":[
+  {"id":"future","destination_type":"FUTURE_TYPE"},
+  {"id":"unspecified","destination_type":"DESTINATION_TYPE_UNSPECIFIED"},
+  {"id":"missing"}
+]}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+# A stored secret has a boolean flag, so the server cannot return a null flag.
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/nulls"
+Response.Body = '''
+{
+  "id": "nulls",
+  "destination_type": null,
+  "display_name": null,
+  "config": {"generic_webhook": {"url_set": true, "password_set": null}}
+}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }

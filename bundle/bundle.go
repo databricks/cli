@@ -77,7 +77,8 @@ type Metrics struct {
 	TargetCount            int64
 	DeploymentId           uuid.UUID
 	// BoolValues holds bool keys that are not fields of Telemetry: the dynamic
-	// has_<task_type> keys and the local.cache.* keys written by libs/cache.
+	// has_<task_type> keys, the local.cache.* keys written by libs/cache, and
+	// the identity_me.* keys written by the current-user shadow call.
 	BoolValues               []protos.BoolMapEntry
 	ExecutionTimes           []protos.IntMapEntry
 	LocalCacheMeasurementsMs []protos.IntMapEntry // Local cache measurements stored as milliseconds
@@ -155,6 +156,11 @@ type Bundle struct {
 	// It is loaded from the bundle configuration files and mutators may update it.
 	Config config.Root
 
+	// ResourceURLUnavailable records command-local URL lookup failures for summary
+	// rendering, keyed by <plural>.<key> without the resources. prefix.
+	// InitializeURLs and InitializeResourceURL replace it on every run.
+	ResourceURLUnavailable map[string]bool
+
 	// includePatterns holds the raw (unexpanded) 'include' patterns from the root
 	// databricks.yml. ProcessRootIncludes overwrites Config.Include with the
 	// expanded list of loaded files, so this preserves the original patterns for
@@ -192,6 +198,11 @@ type Bundle struct {
 	// and trigger index.
 	JobRunValueTriggerExpressions map[string]map[int]string
 
+	// ResourceFilesLoaded maps a resource path, such as "resources.dashboards.foo",
+	// to the file_path its content was loaded from. Resources that a Python mutator
+	// updated are normalized again; their content is already loaded then.
+	ResourceFilesLoaded map[string]string
+
 	// Metadata about the bundle deployment. This is the interface Databricks services
 	// rely on to integrate with bundles when they need additional information about
 	// a bundle deployment.
@@ -213,6 +224,10 @@ type Bundle struct {
 	// FileCounts is how many files the deploy uploaded and deleted. Unlike Files,
 	// which lists everything tracked, this counts only what actually changed.
 	FileCounts libsync.FileCounts
+
+	// DeletedFiles are the remote names, relative to workspace.file_path, that the
+	// deploy's file sync deleted.
+	DeletedFiles []string
 
 	// Stores the locker responsible for acquiring/releasing a deployment lock.
 	Locker *locker.Locker
@@ -239,8 +254,8 @@ type Bundle struct {
 	// (bundle summary) so users can still inspect a bundle that pins the removed engine.
 	AllowTerraformEngineConfig bool
 
-	// AllowStarInResourceKey reports a resource key containing "*" as a warning instead
-	// of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
+	// AllowStarInResourceKey reports a resource key containing "*", "." or "[", and a library
+	// entry that sets no library type, as a warning instead of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
 	// a bundle that already has such a resource can still be removed, unbound or inspected.
 	AllowStarInResourceKey bool
 
@@ -256,6 +271,8 @@ type Bundle struct {
 	// locally. Path translation is still needed to produce fully resolved paths for
 	// comparison with remote state, but local file validation would incorrectly fail.
 	// An artifact file that matches nothing is reported as a warning and kept as written.
+	// Also used by destroy, which uploads nothing and must work from a checkout
+	// where these files were deleted or never built.
 	SkipLocalFileValidation bool
 
 	// Tagging is used to normalize tag keys and values.
@@ -265,6 +282,11 @@ type Bundle struct {
 	// Cache is used for caching API responses (e.g., current user).
 	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
 	Cache *cache.Cache
+
+	// CurrentUserReadFromSCIM records that the current-user read went to the
+	// service rather than the cache. Deploy measures the identity/me shadow
+	// call against it: a cache hit is nothing to measure.
+	CurrentUserReadFromSCIM bool
 
 	Metrics Metrics
 
@@ -339,6 +361,22 @@ func TryLoad(ctx context.Context) *Bundle {
 		return nil
 	}
 	return b
+}
+
+// MarkResourceFileLoaded records that the content of the resource at path was
+// loaded from filePath.
+func (b *Bundle) MarkResourceFileLoaded(path, filePath string) {
+	if b.ResourceFilesLoaded == nil {
+		b.ResourceFilesLoaded = make(map[string]string)
+	}
+	b.ResourceFilesLoaded[path] = filePath
+}
+
+// ResourceFileLoaded returns the file_path the content of the resource at path
+// was loaded from, if it was loaded.
+func (b *Bundle) ResourceFileLoaded(path string) (string, bool) {
+	filePath, ok := b.ResourceFilesLoaded[path]
+	return filePath, ok
 }
 
 func (b *Bundle) initClientOnce(ctx context.Context) {

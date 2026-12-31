@@ -44,8 +44,23 @@ title "inspect failure must not pull"
 export DOCKER_TEST_MODE=inspect-error
 trace musterr databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training
 
-title "unreadable image sizes warn but the image is pushed"
-export DOCKER_TEST_MODE=bad-size
+title "missing local size still allows push and reports compressed size"
+export DOCKER_TEST_MODE=missing-local-size
+trace databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training
+
+title "Docker inspection fails after push (JSON)"
+export DOCKER_TEST_MODE=unsupported-manifest
+trace databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --log-level debug --log-file "$HOME/manifest-inspect.log" -o json > "$HOME/result.json"
+trace jq -e '{v, data}' "$HOME/result.json"
+contains.py 'Docker manifest inspection failed' '(unsupported manifest)' '!123 34 115' < "$HOME/manifest-inspect.log" > /dev/null
+
+title "AIR cannot parse the manifest after push (text)"
+export DOCKER_TEST_MODE=invalid-manifest-size
+trace databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --log-level debug --log-file "$HOME/manifest-parse.log"
+contains.py 'Could not read compressed size from the manifest' 'cannot unmarshal string' < "$HOME/manifest-parse.log" > /dev/null
+
+title "Unrecognized inspection error keeps the warning generic"
+export DOCKER_TEST_MODE=unclassified-manifest-error
 trace databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training
 
 title "incompatible local image must not be pushed"

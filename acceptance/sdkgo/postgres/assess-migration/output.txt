@@ -1,0 +1,53 @@
+
+=== with --no-wait, the command starts the operation and gets it once, still running
+
+>>> [CLI] postgres assess-migration migrations/mig-nowait --no-wait
+{
+  "done": false,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.MigrationOperationMetadata"
+  },
+  "name": "migrations/mig-nowait/operations/op-1"
+}
+
+=== without --no-wait, the command waits for the operation and prints what it returns
+
+>>> [CLI] postgres assess-migration migrations/mig-wait
+{
+  "assessment": {
+    "checks": [
+      {
+        "blocks_migration": false,
+        "check_id": "database-size",
+        "database": "app",
+        "verdict": "ASSESSMENT_CHECK_VERDICT_PASS"
+      }
+    ],
+    "complete_time": "[TIMESTAMP]",
+    "create_time": "[TIMESTAMP]",
+    "name": "migrations/mig-wait/assessments/[UUID][0]",
+    "state": "ASSESSMENT_STATE_READY"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/migrations/mig-nowait/assess",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations/mig-nowait/operations/op-1"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/migrations/mig-wait/assess",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations/mig-wait/operations/[UUID][1]"
+}

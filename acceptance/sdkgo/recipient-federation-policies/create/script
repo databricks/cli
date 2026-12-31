@@ -1,0 +1,20 @@
+$CLI recipients create oidc OIDC_FEDERATION > LOG.oidc
+$CLI recipients create shared TOKEN > LOG.shared
+rm -f "$OUT_REQUESTS"
+
+trace $CLI recipient-federation-policies create oidc --name m2m --comment "Nightly job" --json "$OIDC_POLICY"
+
+title "a policy without a name"
+trace $CLI recipient-federation-policies create oidc --json "$OIDC_POLICY"
+
+title "a name the recipient already has"
+trace musterr $CLI recipient-federation-policies create oidc --name m2m --json "$OIDC_POLICY"
+
+title "a recipient that authenticates with a token"
+trace musterr $CLI recipient-federation-policies create shared --name m2m --json "$OIDC_POLICY"
+
+title "a recipient that doesn't exist"
+trace musterr $CLI recipient-federation-policies create missing --name m2m --json "$OIDC_POLICY"
+
+title "Recorded requests"
+trace print_requests.py --get //data-sharing

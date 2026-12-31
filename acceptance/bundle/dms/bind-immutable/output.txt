@@ -1,9 +1,9 @@
 
->>> [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+>>> [CLI] bundle deployment bind foo "[JOB_ID]" --auto-approve
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, resource_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
@@ -14,7 +14,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 === Bind uploads no files, so the deployment records no file_path
 
->>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]" | jq '.workspace_info | {root_path, file_path} | with_entries(select(.value != null))'
 {
   "root_path": "/Workspace/Users/[USERNAME]/.bundle/dms-bind-immutable-[UNIQUE_NAME]/default"
 }

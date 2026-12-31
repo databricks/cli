@@ -1,0 +1,18 @@
+
+>>> "[CLI] secrets-uc create-secret offset-24h main default value --expire-time 3030-01-02T03:04:05+24:00" 9>&2
+{
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "effective_value": "value",
+  "expire_time": "3030-01-01T03:04:05Z",
+  "full_name": "main.default.offset-24h",
+  "metastore_id": "[UUID]",
+  "name": "offset-24h",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]",
+  "value": "value"
+}

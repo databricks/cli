@@ -1,0 +1,1 @@
+Badness = "An include file with an upper-case .YML extension is rejected as not YAML or JSON, because the extension check is case-sensitive. Expected the file to be loaded, as YAML extensions are not case-sensitive."

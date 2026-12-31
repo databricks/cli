@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -36,8 +37,12 @@ func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.Secr
 		return nil, fmt.Errorf("internal error: node %q does not end with .permissions", resourceKey)
 	}
 
+	refs := map[string]string{
+		"scope_name": "${" + baseNode + ".name}",
+	}
+
 	acls := make([]workspace.AclItem, 0, len(*inputConfig))
-	for _, elem := range *inputConfig {
+	for i, elem := range *inputConfig {
 		acl := workspace.AclItem{
 			Permission: workspace.AclPermission(elem.Level),
 			Principal:  "",
@@ -49,17 +54,20 @@ func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.Secr
 		} else if elem.ServicePrincipalName != "" {
 			acl.Principal = elem.ServicePrincipalName
 		}
+		// The config's principal fields map onto the state's single "principal" field, so
+		// the planner cannot find references in them by path; register them here.
+		if dynvar.ContainsVariableReference(acl.Principal) {
+			refs[fmt.Sprintf("acls[%d].principal", i)] = acl.Principal
+		}
 		acls = append(acls, acl)
 	}
 
 	return &structvar.StructVar{
 		Value: &SecretScopeAclsState{
-			ScopeName: "", // Always a reference, defined in Refs below
+			ScopeName: "", // Always a reference, defined in refs above
 			Acls:      acls,
 		},
-		Refs: map[string]string{
-			"scope_name": "${" + baseNode + ".name}",
-		},
+		Refs: refs,
 	}, nil
 }
 

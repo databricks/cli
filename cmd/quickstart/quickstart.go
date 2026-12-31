@@ -57,12 +57,9 @@ Prints a human-friendly guide by default. When stdout is not an interactive
 terminal (for example, when a coding agent runs the command), it prints a
 denser, agent-oriented version instead.`
 
-	skillsVariant := skills.Enabled(ctx)
-	// With DATABRICKS_CLI_DISABLE_AGENT_FEATURES set, the agent text names no
-	// aitools install either: it is one of the agent nudges that switch turns off.
-	aitoolsNudge := !skills.AgentFeaturesDisabled(ctx)
+	agentFeaturesEnabled := skills.Enabled(ctx)
 	var printSkill bool
-	if skillsVariant {
+	if agentFeaturesEnabled {
 		cmd.Flags().BoolVar(&printSkill, "skill", false, "Print the databricks-quickstart skill with its frontmatter")
 		cmd.Flags().MarkHidden("skill")
 	}
@@ -72,7 +69,7 @@ denser, agent-oriented version instead.`
 		if printSkill {
 			content = skillFor()
 		} else {
-			content = quickstartFor(cmdio.IsPromptSupported(cmd.Context()), skillsVariant, aitoolsNudge)
+			content = quickstartFor(cmdio.IsPromptSupported(cmd.Context()), agentFeaturesEnabled, agentFeaturesEnabled)
 		}
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), content)
 		return err

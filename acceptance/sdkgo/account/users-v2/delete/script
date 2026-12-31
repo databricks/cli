@@ -1,0 +1,4 @@
+trace $CLI account users-v2 delete 1234
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

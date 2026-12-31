@@ -1,0 +1,15 @@
+STATEMENT_ID=$($CLI statement-execution-v2 execute-statement $TEST_DEFAULT_WAREHOUSE_ID --json '{"statement": "SELECT 1", "wait_timeout": "0s"}' | jq -r .statement_id)
+OTHER_WAREHOUSE_ID=$($CLI warehouses create --name other --cluster-size 2X-Small --max-num-clusters 1 --no-wait | jq -r .id)
+add_repl $OTHER_WAREHOUSE_ID OTHER_WAREHOUSE_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI statement-execution-v2 get-statement-result $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID
+
+title "a statement that doesn't exist"
+trace musterr $CLI statement-execution-v2 get-statement-result $TEST_DEFAULT_WAREHOUSE_ID missing-statement
+
+title "a statement that another warehouse ran"
+trace musterr $CLI statement-execution-v2 get-statement-result $OTHER_WAREHOUSE_ID $STATEMENT_ID
+
+title "Recorded requests"
+trace print_requests.py --get //sql/warehouses

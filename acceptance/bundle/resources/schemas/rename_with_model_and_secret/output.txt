@@ -31,17 +31,16 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
   "path": "/api/2.1/unity-catalog/schemas/main.test-schema-[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "test-schema-renamed-[UNIQUE_NAME]"
   }
 }
 
->>> [CLI] registered-models get main.test-schema-renamed-[UNIQUE_NAME].mymodel
+>>> [CLI] registered-models get "main.test-schema-renamed-[UNIQUE_NAME].mymodel" | jq '{full_name}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mymodel"
 }
 
->>> [CLI] secrets-uc get-secret main.test-schema-renamed-[UNIQUE_NAME].mysecret
+>>> [CLI] secrets-uc get-secret "main.test-schema-renamed-[UNIQUE_NAME].mysecret" | jq '{full_name}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mysecret"
 }

@@ -1,0 +1,22 @@
+
+>>> [CLI] bundle validate
+Name: dashboard-inline-ref-quotes
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/dashboard-inline-ref-quotes/default
+
+Validation OK!
+
+>>> [CLI] bundle plan
+create dashboards.d
+create schemas.gold
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== The dashboard that deploy sends: from_variable is escaped, from_resource is not
+
+>>> [CLI] bundle plan -o json | jq -r '.plan["resources.dashboards.d"].new_state.value.serialized_dashboard' > LOG.dashboard.json
+{"pages":[{"displayName":"the \"gold\" layer","name":"from_variable"},{"displayName":"the "gold" layer","name":"from_resource"}]}
+
+=== It is not valid JSON

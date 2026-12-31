@@ -84,12 +84,16 @@ func newCreate() *cobra.Command {
 
 	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	// TODO: array: allowed_acceptance_types
+	// TODO: array: allowed_data_recipient_global_metastore_ids
 	cmd.Flags().StringVar(&createReq.Comment, "comment", createReq.Comment, `Description about the recipient.`)
 	cmd.Flags().StringVar(&createReq.DataRecipientGlobalMetastoreId, "data-recipient-global-metastore-id", createReq.DataRecipientGlobalMetastoreId, `The global Unity Catalog metastore id provided by the data recipient.`)
+	cmd.Flags().StringVar(&createReq.Email, "email", createReq.Email, `The invited email address.`)
 	cmd.Flags().Int64Var(&createReq.ExpirationTime, "expiration-time", createReq.ExpirationTime, `Expiration timestamp of the token, in epoch milliseconds.`)
 	// TODO: complex arg: ip_access_list
 	cmd.Flags().StringVar(&createReq.Owner, "owner", createReq.Owner, `Username of the recipient owner.`)
 	// TODO: complex arg: properties_kvpairs
+	cmd.Flags().Var(&createReq.SecureConnectEnablement, "secure-connect-enablement", `The recipient-level SecureConnect setting. Supported values: [DISABLED, ENABLED]`)
 	cmd.Flags().StringVar(&createReq.SharingCode, "sharing-code", createReq.SharingCode, `The one-time sharing code provided by the data recipient.`)
 
 	cmd.Use = "create NAME AUTHENTICATION_TYPE"
@@ -105,7 +109,7 @@ func newCreate() *cobra.Command {
     AUTHENTICATION_TYPE: Authentication type that the recipient uses to access shared data. The
       type is set when the recipient is created and cannot be changed
       afterwards.
-      Supported values: [DATABRICKS, OAUTH_CLIENT_CREDENTIALS, OIDC_FEDERATION, TOKEN]`
+      Supported values: [DATABRICKS, EMAIL, OAUTH_CLIENT_CREDENTIALS, OIDC_FEDERATION, TOKEN]`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -310,6 +314,7 @@ func newList() *cobra.Command {
 	var listLimit int
 
 	cmd.Flags().StringVar(&listReq.DataRecipientGlobalMetastoreId, "data-recipient-global-metastore-id", listReq.DataRecipientGlobalMetastoreId, `Global Unity Catalog metastore ID of a **DATABRICKS** recipient to filter by.`)
+	cmd.Flags().StringVar(&listReq.ParentRecipientName, "parent-recipient-name", listReq.ParentRecipientName, `If set, the response is scoped to the child recipients of the named parent recipient.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
@@ -550,6 +555,7 @@ func newUpdate() *cobra.Command {
 	cmd.Flags().StringVar(&updateReq.NewName, "new-name", updateReq.NewName, `New name for the recipient.`)
 	cmd.Flags().StringVar(&updateReq.Owner, "owner", updateReq.Owner, `Username of the recipient owner.`)
 	// TODO: complex arg: properties_kvpairs
+	cmd.Flags().Var(&updateReq.SecureConnectEnablement, "secure-connect-enablement", `The recipient-level SecureConnect setting. Supported values: [DISABLED, ENABLED]`)
 
 	cmd.Use = "update NAME"
 	cmd.Short = `Update a share recipient.`

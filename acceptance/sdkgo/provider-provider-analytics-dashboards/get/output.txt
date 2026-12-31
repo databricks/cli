@@ -1,0 +1,25 @@
+
+=== get before the dashboard exists, which the test server answers with {}
+
+>>> [CLI] provider-provider-analytics-dashboards get &> out.get-empty.[SDK].txt
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/analytics_dashboard"
+}
+
+=== get after create
+
+>>> [CLI] provider-provider-analytics-dashboards get
+{
+  "dashboard_id": "[DASHBOARD_ID]",
+  "id": "[UUID]",
+  "version": 5
+}
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/analytics_dashboard"
+}

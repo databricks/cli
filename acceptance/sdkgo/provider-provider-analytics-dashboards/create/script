@@ -1,0 +1,5 @@
+trace $CLI provider-provider-analytics-dashboards create
+
+# KD-22: a request without fields has no body on the legacy SDK and {} on the modular one.
+title "Recorded requests"
+print_requests.py --get //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

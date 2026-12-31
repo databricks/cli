@@ -1,0 +1,15 @@
+
+>>> "[CLI] notification-destinations get both -o json" 9>&2
+{
+  "config": {
+    "email": {
+      "addresses": [
+        "ops@example.test"
+      ]
+    },
+    "slack": {
+      "url_set": true
+    }
+  },
+  "id": "both"
+}

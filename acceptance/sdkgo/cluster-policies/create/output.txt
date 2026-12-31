@@ -1,28 +1,28 @@
 
 === create with flags
 
->>> [CLI] cluster-policies create --name flags --definition {"spark_version":{"type":"fixed","value":"13.3.x-scala2.12"}} --description from flags --max-clusters-per-user 3
+>>> [CLI] cluster-policies create --name flags --definition '{"spark_version":{"type":"fixed","value":"13.3.x-scala2.12"}}' --description 'from flags' --max-clusters-per-user 3
 {
   "policy_id": "[UUID][0]"
 }
 
 === create with --json: a quoted integer and libraries
 
->>> [CLI] cluster-policies create --json {"name": "json", "definition": "{}", "max_clusters_per_user": "5", "libraries": [{"pypi": {"package": "requests"}}, {"jar": "dbfs:/a.jar"}]}
+>>> [CLI] cluster-policies create --json '{"name": "json", "definition": "{}", "max_clusters_per_user": "5", "libraries": [{"pypi": {"package": "requests"}}, {"jar": "dbfs:/a.jar"}]}'
 {
   "policy_id": "[UUID][1]"
 }
 
 === --json sets its keys over the flags, a zero value included
 
->>> [CLI] cluster-policies create --name from-flag --description from-flag --max-clusters-per-user 2 --json {"name": "from-json", "max_clusters_per_user": 0}
+>>> [CLI] cluster-policies create --name from-flag --description from-flag --max-clusters-per-user 2 --json '{"name": "from-json", "max_clusters_per_user": 0}'
 {
   "policy_id": "[UUID][2]"
 }
 
 === an unknown field in --json warns
 
->>> [CLI] cluster-policies create --json {"name": "unknown", "not_a_field": true}
+>>> [CLI] cluster-policies create --json '{"name": "unknown", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:22
 

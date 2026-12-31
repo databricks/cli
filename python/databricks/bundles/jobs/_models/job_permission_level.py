@@ -6,7 +6,7 @@ from typing import Literal
 
 class JobPermissionLevel(Enum):
     """
-    Permission level
+    Permission level. `CAN_EDIT` is supported only for jobs stored in folders. The Submit Run API does not support `CAN_EDIT`.
     """
 
     CAN_MANAGE = "CAN_MANAGE"

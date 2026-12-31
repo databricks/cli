@@ -1,0 +1,11 @@
+trace $CLI queries create --json "$QUERY"
+
+title "a duplicate name"
+trace musterr $CLI queries create --json "$QUERY"
+trace $CLI queries create --auto-resolve-display-name --json "$QUERY"
+
+title "missing query text"
+trace musterr $CLI queries create --json '{"query": {"display_name": "Empty"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //sql/queries

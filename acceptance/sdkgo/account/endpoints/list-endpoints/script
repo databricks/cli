@@ -1,0 +1,10 @@
+$CLI account endpoints create-endpoint accounts/abc-123 --json '{"display_name": "first", "region": "us-west-2", "aws_vpc_endpoint_info": {"aws_vpc_endpoint_id": "vpce-1"}}' > LOG.first
+$CLI account endpoints create-endpoint accounts/abc-123 second us-west-2 > LOG.second
+$CLI account endpoints create-endpoint accounts/abc-123 third us-east-1 > LOG.third
+rm -f "$OUT_REQUESTS"
+
+# A page size below the endpoint count makes the command request the second page.
+trace $CLI account endpoints list-endpoints accounts/abc-123 --page-size 2
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

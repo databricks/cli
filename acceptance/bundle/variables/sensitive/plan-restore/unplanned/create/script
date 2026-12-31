@@ -1,0 +1,14 @@
+title "a reference added after planning to a target the plan only orders through lifecycle.depends_on: refused before any upload or create"
+mkdir -p .databricks
+env BUNDLE_VAR_c_value=c-value $CLI bundle plan -o json | contains.py '!escaped-' '!c-value' > .databricks/plan-depd.json
+trace jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action]' .databricks/plan-depd.json
+update_file.py databricks.yml 'name: d
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}' 'name: d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.c.effective_value}'
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd.json | contains.py '!escaped-' '!c-value'
+print_requests.py ^//telemetry-ext --dms --summary

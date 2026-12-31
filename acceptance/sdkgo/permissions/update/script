@@ -1,0 +1,14 @@
+$CLI permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "update keeps the entries that it doesn't name"
+trace $CLI permissions update clusters 1234-567890-abcde123 --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}'
+
+title "update replaces the entry of a principal that it names"
+trace $CLI permissions update clusters 1234-567890-abcde123 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RESTART"}]}'
+
+title "without --json, it sends an empty body"
+trace $CLI permissions update clusters 1234-567890-abcde123
+
+title "Recorded requests"
+trace print_requests.py //permissions

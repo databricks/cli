@@ -14,7 +14,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan | map_values({action, changes})'
 {
   "resources.pipelines.explicit_staging": {
     "action": "skip",
@@ -43,7 +43,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipeline-data-stag
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
->>> print_requests.py --sort //api/2.0/pipelines
+>>> print_requests.py --sort //api/2.0/pipelines | contains.py '!"method": "PUT"' | gron.py | grep data_staging_options
 json[1].body.ingestion_definition.data_staging_options.catalog_name = "staging_catalog";
 json[1].body.ingestion_definition.data_staging_options.schema_name = "staging_schema";
 json[1].body.ingestion_definition.data_staging_options.volume_name = "staging_volume";
@@ -58,7 +58,7 @@ update pipelines.explicit_staging
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan | map_values({action, changes})'
 {
   "resources.pipelines.explicit_staging": {
     "action": "update",

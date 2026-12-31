@@ -1,0 +1,30 @@
+
+>>> [CLI] provider-exchanges create --json '{"exchange": {"name": "partners", "comment": "Listings for our partners"}}'
+{
+  "exchange_id": "[UUID][0]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-exchange/exchanges",
+  "body": {
+    "exchange": {
+      "comment": "Listings for our partners",
+      "name": "partners"
+    }
+  }
+}
+
+=== A create whose --json leaves out the required exchange
+
+>>> [CLI] provider-exchanges create --json '{}'
+{
+  "exchange_id": "[UUID][1]"
+}
+
+=== Its request
+
+>>> print_requests.py --get //marketplace-exchange &> out.requests.[SDK].txt

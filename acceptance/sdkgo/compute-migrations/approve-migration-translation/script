@@ -1,0 +1,13 @@
+translate_job
+rm -f "$OUT_REQUESTS"
+
+title "An etag that isn't the migration's"
+trace musterr $CLI compute-migrations approve-migration-translation $ID --etag 1
+
+trace $CLI compute-migrations approve-migration-translation $ID --etag $ETAG --additional-feedback 'Keep the node type.'
+
+title "The translation is no longer in review"
+trace musterr $CLI compute-migrations approve-migration-translation $ID --json '{"additional_feedback": "Approve again."}'
+
+title "Recorded requests"
+trace print_requests.py //compute-migrations

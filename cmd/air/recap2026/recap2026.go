@@ -175,7 +175,7 @@ func (e noRecapRunsError) Error() string {
 // shareText is the caption used by both social share links.
 func shareText(s *recapStats, p recapPersona) string {
 	return fmt.Sprintf("I'm %s %s on Databricks AI Runtime: %s %s in %d ✨ %s",
-		p.Article, p.Title, formatCount(s.TotalRuns), plural(s.TotalRuns, "run", "runs"), s.Year, recapHashtag)
+		p.Article, p.Title, formatCount(s.TotalRuns), airio.Plural(s.TotalRuns, "run", "runs"), s.Year, recapHashtag)
 }
 
 // encodeShareQuery form-encodes v with spaces as %20 rather than "+", which
@@ -207,18 +207,11 @@ func coverageNote(c recapCoverage) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "GPU hours are estimated from run duration × GPU count for %s task %s, not billed GPU hours.",
-		formatCount(c.MeasuredAttempts), plural(c.MeasuredAttempts, "attempt", "attempts"))
+		formatCount(c.MeasuredAttempts), airio.Plural(c.MeasuredAttempts, "attempt", "attempts"))
 	if c.DataSource == recapDataSourceMLflow {
 		b.WriteString(" Durations are estimated from MLflow run start and end times.")
 	}
 	return b.String()
-}
-
-func plural(n int64, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }
 
 // printRecapSummary writes the recap and the workspace location of its cards.
@@ -250,7 +243,7 @@ func printRecapSummary(ctx context.Context, out io.Writer, r *recapResult) {
 		rows = append(rows, [2]string{"Peak GPUs at once", formatCount(*peak)})
 	}
 	if m := s.BusiestMonth; m != nil {
-		rows = append(rows, [2]string{"Busiest month", fmt.Sprintf("%s (%s %s)", time.Month(m.Month), formatCount(m.Runs), plural(m.Runs, "run", "runs"))})
+		rows = append(rows, [2]string{"Busiest month", fmt.Sprintf("%s (%s %s)", time.Month(m.Month), formatCount(m.Runs), airio.Plural(m.Runs, "run", "runs"))})
 	}
 	for _, row := range rows {
 		fmt.Fprintf(out, "  %s %s\n", p.N8.Render(cmdio.PadRight(row[0], 20)), p.N12.Render(row[1]))

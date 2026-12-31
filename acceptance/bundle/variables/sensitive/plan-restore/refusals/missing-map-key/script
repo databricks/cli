@@ -1,0 +1,9 @@
+title "a map key that is missing after planning: deploy --plan fails before any upload or create, as bundle plan does"
+trace $CLI bundle deploy | contains.py '!escaped-'
+update_file.py databricks.yml '#ADD_D#' ''
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-props.json
+update_file.py databricks.yml 'properties.k}' 'properties.missing}'
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle plan
+trace musterr $CLI bundle deploy --plan .databricks/plan-props.json
+print_requests.py ^//telemetry-ext --dms --summary

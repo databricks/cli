@@ -23,7 +23,7 @@ title "Rename the first schema: the volume and the model are re-keyed without a 
 trace update_file.py databricks.yml test-schema1- test-schema1-renamed-
 deploy
 
-title "After the rename, update, update_id and recreate of the volume and the model all reach them at their new paths"
+title "After the rename, an update, an update that changes the ID and a recreate of the volume and the model all reach them at their new paths"
 trace update_file.py databricks.yml "comment: c1" "comment: c2"
 deploy
 trace update_file.py databricks.yml "name: myvolume" "name: myvolume2"
@@ -36,7 +36,7 @@ title "Rename the second schema: the volume and the model are re-keyed again"
 trace update_file.py databricks.yml test-schema2- test-schema2-renamed-
 deploy
 
-title "Update, update_id and recreate work again, moving the volume and the model back to the first schema"
+title "An update, an update that changes the ID and a recreate work again, moving the volume and the model back to the first schema"
 trace update_file.py databricks.yml "comment: c2" "comment: c3"
 deploy
 trace update_file.py databricks.yml "name: myvolume2" "name: myvolume"

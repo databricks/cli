@@ -1,0 +1,8 @@
+setup_tool
+rm -f "$OUT_REQUESTS"
+
+trace $CLI supervisor-agents delete-tool "$TOOL"
+trace musterr $CLI supervisor-agents delete-tool "$TOOL"
+
+title "Recorded requests"
+trace print_requests.py --get //supervisor-agents

@@ -1,0 +1,157 @@
+
+>>> [CLI] users-v2 list
+[
+  {
+    "id": "[USERID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:User"
+    ],
+    "userName": "[USERNAME]"
+  },
+  {
+    "active": true,
+    "displayName": "Alpha",
+    "id": "[ALPHA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:User"
+    ],
+    "userName": "alpha@example.com"
+  },
+  {
+    "displayName": "Beta",
+    "id": "[BETA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:User"
+    ],
+    "userName": "beta@example.com"
+  },
+  {
+    "displayName": "Gamma",
+    "id": "[GAMMA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:User"
+    ],
+    "userName": "gamma@example.com"
+  }
+]
+
+>>> [CLI] users-v2 list --count 2 --attributes userName
+[
+  {
+    "id": "[USERID]",
+    "userName": "[USERNAME]"
+  },
+  {
+    "id": "[ALPHA_ID]",
+    "userName": "alpha@example.com"
+  },
+  {
+    "id": "[BETA_ID]",
+    "userName": "beta@example.com"
+  },
+  {
+    "id": "[GAMMA_ID]",
+    "userName": "gamma@example.com"
+  }
+]
+
+>>> [CLI] users-v2 list --filter 'userName eq "beta@example.com"'
+[
+  {
+    "displayName": "Beta",
+    "id": "[BETA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:User"
+    ],
+    "userName": "beta@example.com"
+  }
+]
+
+>>> [CLI] users-v2 list --sort-by userName --sort-order descending --excluded-attributes schemas --limit 2
+[
+  {
+    "id": "[USERID]",
+    "userName": "[USERNAME]"
+  },
+  {
+    "displayName": "Gamma",
+    "id": "[GAMMA_ID]",
+    "userName": "gamma@example.com"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //scim/v2/Users
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "q": {
+    "count": "10000",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "q": {
+    "count": "10000",
+    "startIndex": "5"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "q": {
+    "attributes": "userName",
+    "count": "2",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "q": {
+    "attributes": "userName",
+    "count": "2",
+    "startIndex": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "q": {
+    "attributes": "userName",
+    "count": "2",
+    "startIndex": "5"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "q": {
+    "count": "10000",
+    "filter": "userName eq \"beta@example.com\"",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "q": {
+    "count": "10000",
+    "filter": "userName eq \"beta@example.com\"",
+    "startIndex": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "q": {
+    "count": "10000",
+    "excludedAttributes": "schemas",
+    "sortBy": "userName",
+    "sortOrder": "descending",
+    "startIndex": "1"
+  }
+}
