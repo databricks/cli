@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -177,6 +178,16 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		// We don't keep NewState around for 'skip' nodes
 
 		if action != deployplan.Skip {
+			// Collected before resolveReferences, which drops the references it resolves.
+			var refTargets []string
+			if sv, ok := b.StateCache.Load(resourceKey); ok {
+				refTargets, err = unresolvedRefTargets(sv.Refs)
+				if err != nil {
+					logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+					return false
+				}
+			}
+
 			if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
 				return false
 			}
@@ -193,7 +204,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 
-			if planned := action; downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, plan) {
+			if planned := action; downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, plan, refTargets) {
 				if reportApplied {
 					cmdio.LogString(ctx, downgradedLine(resourceKey, planned, entry))
 				}
@@ -383,24 +394,30 @@ func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.Plann
 // update would send that change without moving the ID) or a state-only update stays. A made-up
 // change to an ID field, such as the object_id of permissions under a lowered recreate, names
 // the ID already deployed, so it does not count.
-func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan) bool {
+func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan, refTargets []string) bool {
 	action := entry.Action
 	if action == deployplan.Create || entry.StateOnly || entry.ID != "" || getMaxAction(entry.Changes) != action {
 		return false
 	}
+	// refTargets are the resources that the references resolved at apply point to. They include
+	// the targets of references carried over from a referenced block, which are not in DependsOn.
+	deps := slices.Clone(refTargets)
 	for _, dep := range entry.DependsOn {
+		deps = append(deps, dep.Node)
+	}
+	for _, dep := range deps {
 		// The dependency has been applied: its action is final, including a downgrade. Only
 		// an action that keeps the object lets the dependent be lowered.
-		depEntry, err := plan.ReadLockEntry(dep.Node)
+		depEntry, err := plan.ReadLockEntry(dep)
 		if err != nil {
-			log.Debugf(ctx, "%s: reading dependency %s: %s", resourceKey, dep.Node, err)
+			log.Debugf(ctx, "%s: reading dependency %s: %s", resourceKey, dep, err)
 			return false
 		}
 		depAction := deployplan.Undefined
 		if depEntry != nil {
 			depAction = depEntry.Action
 		}
-		plan.ReadUnlockEntry(dep.Node)
+		plan.ReadUnlockEntry(dep)
 		if depAction != deployplan.Skip && depAction != deployplan.Update {
 			return false
 		}

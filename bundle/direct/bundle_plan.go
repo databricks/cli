@@ -2053,32 +2053,53 @@ func unresolvedRefsAt(refs map[string]string, fieldPath *structpath.PathNode) (d
 }
 
 // setBlockRef sets every field of sv that is exactly ref to its own copy of block, and adds the
-// block's references to carried under each such field. It reports whether other fields still
-// contain ref (inside a string), for ResolveRef to substitute.
-func setBlockRef(sv *structvar.StructVar, ref string, block *blockWithRefs, carried map[string]string) (bool, error) {
-	pending := false
+// block's references to carried under each such field.
+func setBlockRef(sv *structvar.StructVar, ref string, block *blockWithRefs, carried map[string]string) error {
 	for key, refString := range sv.Refs {
 		if refString != ref {
-			pending = pending || strings.Contains(refString, ref)
 			continue
 		}
 		fieldPath, err := structpath.ParsePath(key)
 		if err != nil {
-			return false, err
+			return err
 		}
 		value, err := deepCopy(block.value)
 		if err != nil {
-			return false, err
+			return err
 		}
 		if err := structaccess.Set(sv.Value, fieldPath, value); err != nil {
-			return false, err
+			return err
 		}
 		delete(sv.Refs, key)
 		for relPath, nestedRef := range block.refs {
 			carried[appendPath(fieldPath, relPath).String()] = nestedRef
 		}
 	}
-	return pending, nil
+	return nil
+}
+
+// unresolvedRefTargets returns the resources that the references in refs point to. A reference
+// carried over from a referenced block (see blockWithRefs) can point to a resource that is not
+// in the entry's DependsOn.
+func unresolvedRefTargets(refs map[string]string) ([]string, error) {
+	var targets []string
+	for _, refString := range refs {
+		ref, ok := dynvar.NewRef(dyn.V(refString))
+		if !ok {
+			continue
+		}
+		for _, pathString := range ref.References() {
+			targetPath, err := structpath.ParsePath(pathString)
+			if err != nil {
+				return nil, fmt.Errorf("cannot parse reference %q: %w", refString, err)
+			}
+			targetKey, _ := splitResourcePath(targetPath)
+			if !slices.Contains(targets, targetKey) {
+				targets = append(targets, targetKey)
+			}
+		}
+	}
+	return targets, nil
 }
 
 // deepCopy returns a copy of value that shares no maps, slices or pointers with it, so that the
@@ -2280,13 +2301,13 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 				}
 				if block, ok := value.(*blockWithRefs); ok {
 					value = block.value
-					pending, err := setBlockRef(sv, ref, block, carriedRefs)
-					if err != nil {
-						logdiag.LogError(ctx, fmt.Errorf("%s: cannot update %s with value of %q: %w", errorPrefix, fieldPathStr, ref, err))
-						return false
-					}
-					resolved = true
-					if !pending {
+					// A field that embeds the block in a string is left to ResolveRef, which rejects it.
+					if refString == ref {
+						if err := setBlockRef(sv, ref, block, carriedRefs); err != nil {
+							logdiag.LogError(ctx, fmt.Errorf("%s: cannot update %s with value of %q: %w", errorPrefix, fieldPathStr, ref, err))
+							return false
+						}
+						resolved = true
 						continue
 					}
 				}

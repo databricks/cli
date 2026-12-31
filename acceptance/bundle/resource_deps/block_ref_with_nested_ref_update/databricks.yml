@@ -2,6 +2,9 @@ bundle:
   name: block-ref-update
 
 resources:
+  #ADD_UPSTREAM#jobs:
+  #ADD_UPSTREAM#  upstream:
+  #ADD_UPSTREAM#    name: upstream
   pipelines:
     a:
       name: a

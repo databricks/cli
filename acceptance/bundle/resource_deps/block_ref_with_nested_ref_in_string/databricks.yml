@@ -1,0 +1,19 @@
+bundle:
+  name: block-ref-in-string
+
+resources:
+  jobs:
+    upstream:
+      name: upstream
+    a:
+      name: a
+      tasks:
+        - task_key: check
+          condition_task:
+            op: NOT_EQUAL
+            left: ${resources.jobs.upstream.id}
+            right: "0"
+    b:
+      name: b
+      # A block, with a reference inside, embedded in a string.
+      description: "condition: ${resources.jobs.a.tasks[0].condition_task}"

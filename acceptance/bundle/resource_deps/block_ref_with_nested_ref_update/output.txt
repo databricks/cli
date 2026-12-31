@@ -36,7 +36,7 @@ Updated pipelines.b
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 2 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //api/2.0/pipelines | jq -c 'select(.method == "PUT") | {name: .body.name, destination_schema: .body.ingestion_definition.objects[0].table.destination_schema}' | sort
+>>> print_requests.py //api/2.0/pipelines --method PUT | jq -c '{name: .body.name, destination_schema: .body.ingestion_definition.objects[0].table.destination_schema}' | sort
 {"name":"a","destination_schema":"[UPSTREAM_ID]"}
 {"name":"b","destination_schema":"[UPSTREAM_ID]"}
 
