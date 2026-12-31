@@ -147,7 +147,7 @@ scripts:
 	require.Empty(t, diags)
 	b.Config = *root
 	_, err := generateResource(ctx, b, "catalogs", desc, resourceOptions{id: "main", configDir: "resources", force: true})
-	assert.ErrorContains(t, err, `resource key "main" is already used by resources.catalogs.main at `+filepath.Join(b.BundleRootPath, "resources", "other.yml"))
+	assert.ErrorContains(t, err, `resource key "main" is already used by resources.catalogs.main at `+filepath.ToSlash(filepath.Join(b.BundleRootPath, "resources", "other.yml")))
 	assert.NoFileExists(t, generated)
 
 	// Generating a catalog into the file that already defines it replaces it.
