@@ -266,32 +266,32 @@ def fragment_on_base(path, base_ref, root):
     that only moves or copies a fragment carries its exact content. Those already
     live on the base branch and carry their own PR link, so they are not attributed
     to the current PR, as on main, where ``--follow`` also credits an exact copy to
-    the PR that wrote it. The base is the newer of the remote-tracking
-    ``origin/<base_ref>`` (CI's checkout) and a local branch ``<base_ref>``, so a
-    stale one cannot vouch for content the base has since dropped. Best-effort: any
-    git failure returns ``False``, attributing the fragment to the current PR as
-    before."""
+    the PR that wrote it. The base is the commit HEAD was built on, the newer of its
+    merge bases with the remote-tracking ``origin/<base_ref>`` (CI's checkout) and a
+    local branch ``<base_ref>``, so neither a stale ref nor one that moved on since
+    decides. Best-effort: any git failure returns ``False``, attributing the fragment
+    to the current PR as before."""
     rel = path.relative_to(root).as_posix()
-    ref = newest_ref(root, f"origin/{base_ref}", base_ref)
-    if ref is None:
+    base = newest_merge_base(root, f"origin/{base_ref}", base_ref)
+    if base is None:
         return False
     blob = (git(root, "hash-object", "--", rel) or "").strip()
-    for item in (git(root, "ls-tree", "-r", "-z", ref, "--", CHANGELOG_DIR) or "").split("\0"):
+    for item in (git(root, "ls-tree", "-r", "-z", base, "--", CHANGELOG_DIR) or "").split("\0"):
         meta, _, old = item.partition("\t")
         if old == rel or (blob and meta.endswith(f" {blob}")):
             return True
     return False
 
 
-def newest_ref(root, *refs):
-    """Return the newest of ``refs`` that resolve, or ``None``: one replaces another
-    it descends from, and of two that diverged the first wins."""
+def newest_merge_base(root, *refs):
+    """Return the newest of HEAD's merge bases with ``refs``, or ``None`` when no ref
+    resolves: one replaces another it descends from, and of two that diverged the
+    first wins."""
     newest = None
     for ref in refs:
-        if git(root, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}") is None:
-            continue
-        if newest is None or git(root, "merge-base", "--is-ancestor", newest, ref) is not None:
-            newest = ref
+        base = (git(root, "merge-base", "HEAD", ref) or "").strip()
+        if base and (newest is None or git(root, "merge-base", "--is-ancestor", newest, base) is not None):
+            newest = base
     return newest
 
 

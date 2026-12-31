@@ -153,6 +153,18 @@ class TestPrAttribution(unittest.TestCase):
         self.commit("Rename the later entry")
         self.assertEqual(self.problems("9", "main"), [])
 
+    def test_stacked_pr_over_a_lower_branch_amended_since_its_push(self):
+        self.write("cli/lower.md", entry("Lower change", 7))
+        self.commit("Lower change")
+        self.git("update-ref", "refs/remotes/origin/pr", "pr")
+        self.write("cli/extra.md", entry("Extra lower change", 7))
+        self.git("add", "-A")
+        self.git("commit", "-q", "--amend", "--no-edit")
+        self.git("checkout", "-q", "-b", "upper")
+        self.write("cli/upper.md", entry("Upper change", 9))
+        self.commit("Upper change")
+        self.assertEqual(self.problems("9", "pr"), [])
+
     def test_stale_origin_base_does_not_vouch_for_an_entry_dropped_since(self):
         self.git("update-ref", "refs/remotes/origin/main", "main")
         self.git("checkout", "-q", "main")
