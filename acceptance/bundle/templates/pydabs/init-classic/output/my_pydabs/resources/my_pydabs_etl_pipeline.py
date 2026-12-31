@@ -20,7 +20,7 @@ my_pydabs_etl = Pipeline.from_dict(
         ],
         "environment": {
             "dependencies": [
-                "-e .",  # include pyproject.toml in the current directory
+                "-e .",  # include pyproject.toml from the bundle root
             ],
         },
     }

@@ -159,7 +159,7 @@ Uploading .databricks/bundle/dev/patched_wheels/python_artifact_my_default_pytho
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files...
 Updated jobs.sample_job
 Updated pipelines.my_default_python_etl
-Files: [N] uploaded, 0 deleted
+Files: 20 uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 >>> print_state.py > ../out.state_after_deploy.json
@@ -186,7 +186,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -o json | nostamp > ../out.plan_after_deploy.json
 Building python_artifact...
 
->>> jq '.plan[] | .changes' ../out.plan_after_migration.json  # Badness: contains changes for whl
+>>> jq '.plan[] | .changes' ../out.plan_after_deploy.json  # Badness: contains changes for whl
 {
   "email_notifications": {
     "action": "skip",
@@ -200,9 +200,9 @@ Building python_artifact...
   },
   "tasks[task_key='notebook_task'].libraries[0].whl": {
     "action": "update",
-    "old": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl",
-    "new": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl",
-    "remote": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][2]-py3-none-any.whl"
+    "old": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][3]-py3-none-any.whl",
+    "new": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][4]-py3-none-any.whl",
+    "remote": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][3]-py3-none-any.whl"
   },
   "tasks[task_key='notebook_task'].notebook_task.source": {
     "action": "skip",
@@ -226,9 +226,9 @@ Building python_artifact...
   },
   "tasks[task_key='python_wheel_task'].libraries[0].whl": {
     "action": "update",
-    "old": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl",
-    "new": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl",
-    "remote": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][2]-py3-none-any.whl"
+    "old": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][3]-py3-none-any.whl",
+    "new": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][4]-py3-none-any.whl",
+    "remote": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][3]-py3-none-any.whl"
   },
   "tasks[task_key='python_wheel_task'].run_if": {
     "action": "skip",
@@ -267,12 +267,6 @@ Building python_artifact...
   }
 }
 {
-  "environment.dependencies[0]": {
-    "action": "update",
-    "old": "-e /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files",
-    "new": "-e /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files",
-    "remote": "--editable /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files"
-  },
   "storage": {
     "action": "skip",
     "reason": "immutable_backend_value",
