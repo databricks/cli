@@ -230,6 +230,13 @@ func TestFetchMLflowRunName(t *testing.T) {
 		assert.Empty(t, fetchMLflowRunName(ctx, newTestWorkspaceClient(t, srv.URL), "run1"))
 	})
 
+	t.Run("empty when the name is only control characters, so the label is the run ID", func(t *testing.T) {
+		srv := mlflowServer(`{"run":{"info":{"run_name":"\u001b[2J\u0007"}}}`)
+		name := fetchMLflowRunName(ctx, newTestWorkspaceClient(t, srv.URL), "run1")
+		assert.Empty(t, name)
+		assert.Equal(t, "run1", mlflowRunLabel(name, "run1", 0))
+	})
+
 	t.Run("keeps the name as the server sent it, the label escapes it", func(t *testing.T) {
 		// A set-window-title OSC, a clear-screen CSI and a carriage return.
 		srv := mlflowServer(`{"run":{"info":{"run_name":"\u001b]0;pwned\u0007sunny\u001b[2J-cat\r-42"}}}`)

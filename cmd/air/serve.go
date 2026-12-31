@@ -541,7 +541,7 @@ func viewOf(endpoint *servingEndpoint, entity servedEntity) waitView {
 		}
 	}
 	if view.entity != nil && view.entity.State != nil {
-		view.message = textutil.EscapeControlOneLine(strings.Join(strings.Fields(view.entity.State.DeploymentStateMessage), " "))
+		view.message = oneLine(view.entity.State.DeploymentStateMessage)
 	}
 	return view
 }

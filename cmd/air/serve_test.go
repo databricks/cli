@@ -1784,3 +1784,17 @@ func TestServeOwnUpdateAfterAWaitBehindAnother(t *testing.T) {
 	assert.Regexp(t, `, [01]s so far: Deploying served entities\.$`, own[0])
 	assert.NotContains(t, stderr.String(), "hasn't become ready")
 }
+
+// A deployment message of only control characters is no message.
+func TestViewOfLeavesOutAControlOnlyMessage(t *testing.T) {
+	endpoint := &servingEndpoint{
+		State: &serving.EndpointState{Ready: "NOT_READY", ConfigUpdate: "IN_PROGRESS"},
+		PendingConfig: &endpointConfig{ServedEntities: []observedEntity{{
+			EntityName: "main.models.qwen", EntityVersion: "4",
+			State: &serving.ServedModelState{DeploymentStateMessage: "\x1b[2J\x07"},
+		}}},
+	}
+	view := viewOf(endpoint, servedEntity{EntityName: "main.models.qwen", EntityVersion: "4"})
+	require.NotNil(t, view.entity)
+	assert.Empty(t, view.message)
+}

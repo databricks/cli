@@ -55,6 +55,15 @@ func TestEscapeControl(t *testing.T) {
 	}
 }
 
+func TestIsControlOnly(t *testing.T) {
+	for _, s := range []string{"\x07", "\x1b[2J", "\x1b]0;title\x07", " \x07\t\n", "\x07 \x1b[31m", "\u0085", "\r\n"} {
+		assert.True(t, IsControlOnly(s), "%q", s)
+	}
+	for _, s := range []string{"", " ", "a", "\x07a", "a\x1b[2J", "日本"} {
+		assert.False(t, IsControlOnly(s), "%q", s)
+	}
+}
+
 func TestEscapeControlOneLine(t *testing.T) {
 	assert.Equal(t, "plain", EscapeControlOneLine("plain"))
 	assert.Equal(t, `a\tb\nc\r\nd\u001b[2J\r`, EscapeControlOneLine("a\tb\nc\r\nd\x1b[2J\r"))

@@ -87,7 +87,11 @@ func normalizeStatusMessageParts(raw string) (string, string) {
 
 func normalizeStatusHeadline(payload string) string {
 	// Trim first: escaping would turn surrounding line breaks into visible text.
-	payload = textutil.EscapeControlOneLine(strings.TrimSpace(payload))
+	payload = strings.TrimSpace(payload)
+	if textutil.IsControlOnly(payload) {
+		return ""
+	}
+	payload = textutil.EscapeControlOneLine(payload)
 	payload = strings.TrimRight(payload, ".")
 	payload = strings.TrimSpace(payload)
 	if payload == "" {
@@ -101,11 +105,16 @@ func normalizeStatusHeadline(payload string) string {
 
 // normalizeStatusDetails escapes control characters in each detail line, since details reach a
 // terminal too. The line breaks between detail lines and tabs are kept, so outer whitespace is
-// still trimmed; a CRLF's carriage return goes with its line feed.
+// still trimmed; a CRLF's carriage return goes with its line feed. A line of only control
+// characters is left empty, so details made of such lines are none.
 func normalizeStatusDetails(details string) string {
 	lines := strings.Split(details, "\n")
 	for i, line := range lines {
-		lines[i] = textutil.EscapeControl(strings.TrimSuffix(line, "\r"))
+		line = strings.TrimSuffix(line, "\r")
+		if textutil.IsControlOnly(line) {
+			line = ""
+		}
+		lines[i] = textutil.EscapeControl(line)
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }

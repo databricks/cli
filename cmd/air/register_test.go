@@ -402,6 +402,10 @@ func TestRegisterFailedStagingWithoutAReasonIsUnchanged(t *testing.T) {
 			name:     "blank message",
 			response: withFailureMessage(t, stagingFailed, "model_artifact", "  "),
 		},
+		{
+			name:     "message of only control characters",
+			response: withFailureMessage(t, stagingFailed, "model_artifact", `\u001b[2J\u0007`),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1110,4 +1114,19 @@ func TestModelsGroupsTheRegisterCommand(t *testing.T) {
 		assert.False(t, c.Hidden, c.Name())
 	}
 	assert.Equal(t, []string{"register"}, names)
+}
+
+// A serving environment reason of only control characters is no reason: a ready version
+// warns without one, and JSON has no environment_staging_failure_message.
+func TestRegisterWarnsWithoutAControlOnlyEnvironmentReason(t *testing.T) {
+	srv, _ := registerServer(t, withFailureMessage(t, withEnvironmentFailed(t, stagingReady), "environment_artifact", `\u0007`))
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+	assert.Contains(t, buf.String(), "Version 3 of main.models.qwen is ready.")
+	assert.NotContains(t, buf.String(), `\u0007`)
+
+	buf.Reset()
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig))
+	assert.NotContains(t, buf.String(), "environment_staging_failure_message")
 }

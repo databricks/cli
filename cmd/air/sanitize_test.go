@@ -166,3 +166,27 @@ func TestOutputLineRemovesColorsAndEscapesTheRest(t *testing.T) {
 	assert.Equal(t, `error: x\u001b]0;pwned\u0007 \u001b[2Jdone`, outputLine("\x1b[31merror:\x1b[0m x\x1b]0;pwned\x07\n\x1b[2Jdone"))
 	assert.Equal(t, `x\u001b[31my`, oneLine("x\x1b[31my"))
 }
+
+// A value of only control characters was empty once they were removed, so it counted as
+// missing. Escaped, it would show as escapes where nothing was shown before; it still
+// counts as missing.
+func TestControlOnlyValuesAreMissing(t *testing.T) {
+	for _, s := range []string{"\x07", "\x1b[2J\x07", " \x1b]0;title\x07 "} {
+		headline, details := normalizeStatusMessageParts("STATUS:" + s)
+		assert.Empty(t, headline, "%q", s)
+		assert.Empty(t, details, "%q", s)
+		headline, details = normalizeStatusMessageParts("STATUS:Finding compute\n" + s + "\n" + s)
+		assert.Equal(t, "Finding compute...", headline)
+		assert.Empty(t, details, "%q", s)
+		assert.Empty(t, normalizeStatusMessage("STATUS:"+s))
+
+		assert.Empty(t, cleanFailureMessage(s), "%q", s)
+		assert.Empty(t, oneLine(s), "%q", s)
+		assert.Empty(t, outputLine(s), "%q", s)
+		assert.Empty(t, stripControl(s), "%q", s)
+		assert.Empty(t, shownOneLine(s), "%q", s)
+	}
+	// Detail lines with text keep their order around a dropped line.
+	_, details := normalizeStatusMessageParts("STATUS:Finding compute\nQueue position: 3.\n\x07\nWait: 3h.")
+	assert.Equal(t, "Queue position: 3.\n\nWait: 3h.", details)
+}

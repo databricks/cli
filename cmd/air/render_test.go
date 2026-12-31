@@ -390,3 +390,12 @@ func TestTerminationReasonLine(t *testing.T) {
 	assert.Equal(t, "Cancel reason: Run canceled by user", plain(terminationReasonLine(p, "CANCELED", "Run canceled by user")))
 	assert.Equal(t, "Preemption reason: Capacity was reclaimed", plain(terminationReasonLine(p, "PREEMPTED", "Capacity was reclaimed")))
 }
+
+// A run name or custom image of only control characters gets no row, as an empty one.
+func TestRenderFieldsLeavesOutControlOnlyValues(t *testing.T) {
+	p, plain := asciiPalette(t)
+	out := plain(renderFields(p, false, runView{runID: "1", runName: "\x07", customImage: "\x1b[2J\x07"}))
+	assert.NotContains(t, out, "Job Run Name")
+	assert.NotContains(t, out, "Custom Image")
+	assert.NotContains(t, out, `\u00`)
+}

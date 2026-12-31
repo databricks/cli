@@ -713,8 +713,12 @@ func eventsCommand(goos, profile, name string) string {
 	return strings.Join(args, " ")
 }
 
-// oneLine is s on one line, with terminal control characters escaped.
+// oneLine is s on one line, with terminal control characters escaped, or "" when s is only
+// control characters: such a message or name is treated as missing.
 func oneLine(s string) string {
+	if textutil.IsControlOnly(s) {
+		return ""
+	}
 	return textutil.EscapeControlOneLine(strings.Join(strings.Fields(s), " "))
 }
 
@@ -722,6 +726,9 @@ func oneLine(s string) string {
 // an event text), whose colors are its own: they are removed rather than shown as
 // escapes, as cmdio does for a local process's output.
 func outputLine(s string) string {
+	if textutil.IsControlOnly(s) {
+		return ""
+	}
 	return textutil.EscapeControlStripColors(strings.Join(strings.Fields(s), " "))
 }
 

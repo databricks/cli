@@ -15,7 +15,6 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -325,7 +324,7 @@ may yet be retried.`,
 			// A sweep has no single status, config, or timing, so lead with the
 			// job run link and render the foreach summary table (getTemplate).
 			fmt.Fprintf(out, "Job Link: %s\n\n", hyperlink(ctx, out, data.DashboardURL, data.DashboardURL))
-			data.RunName = textutil.EscapeControlOneLine(data.RunName)
+			data.RunName = shownOneLine(data.RunName)
 			return renderEnvelope(ctx, data)
 		}
 		data.DisplayStatus = detailedDisplayRunStatus(run, statusMessage)

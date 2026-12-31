@@ -463,7 +463,7 @@ func renderFields(p palette, colorOn bool, v runView) string {
 	rows := []string{
 		field(p, "Run ID", link(colorOn, p.Blue, v.runID, v.dashboardURL)),
 	}
-	if runName := textutil.EscapeControlOneLine(v.runName); runName != "" {
+	if runName := shownOneLine(v.runName); runName != "" {
 		rows = append(rows, field(p, "Job Run Name", p.N12.Render(runName)))
 	}
 	if v.task != "" {
@@ -500,7 +500,7 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		rows = append(rows, field(p, "Priority", p.N12.Render(textutil.EscapeControlOneLine(v.priority))))
 	}
 	rows = append(rows, field(p, "Environment", p.N12.Render(v.environment)))
-	if image := textutil.EscapeControlOneLine(v.customImage); image != "" {
+	if image := shownOneLine(v.customImage); image != "" {
 		rows = append(rows, field(p, "Custom Image", p.N12.Render(image)))
 	}
 	return strings.Join(rows, "\n")

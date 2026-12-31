@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // EscapeControl returns s with terminal control characters replaced by
@@ -68,6 +70,24 @@ func EscapeControlStripColors(s string) string {
 		i++
 	}
 	return b.String()
+}
+
+// IsControlOnly reports whether s has control characters or terminal escape
+// sequences and nothing else but whitespace. Escaping such a value would show
+// only escapes, so where an empty value means there is none, as a missing name
+// or message, treat this one as missing too.
+func IsControlOnly(s string) bool {
+	stripped := ansi.Strip(s)
+	hasControl := len(stripped) != len(s)
+	for _, r := range stripped {
+		switch {
+		case unicode.IsControl(r):
+			hasControl = true
+		case !unicode.IsSpace(r):
+			return false
+		}
+	}
+	return hasControl
 }
 
 func escapeControl(s string, keepColors bool) string {

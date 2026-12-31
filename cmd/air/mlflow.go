@@ -148,16 +148,17 @@ func mlflowExperimentURL(host string, ids *mlflowIdentifiers) string {
 }
 
 // fetchMLflowRunName fetches a run's MLflow run_name via the MLflow REST API,
-// returning "" if it can't be obtained. Best-effort, like the rest of the MLflow
-// enrichment. The name is returned as the server sent it, as JSON output shows
-// it; the cells that display it escape control characters.
+// returning "" if it can't be obtained or is only control characters. Best-effort,
+// like the rest of the MLflow enrichment. The name is otherwise returned as the
+// server sent it, as JSON output shows it; the cells that display it escape
+// control characters.
 func fetchMLflowRunName(ctx context.Context, w *databricks.WorkspaceClient, mlflowRunID string) string {
 	resp, err := w.Experiments.GetRun(ctx, ml.GetRunRequest{RunId: mlflowRunID})
 	if err != nil {
 		log.Debugf(ctx, "air get: could not fetch MLflow run name: %v", err)
 		return ""
 	}
-	if resp.Run == nil || resp.Run.Info == nil {
+	if resp.Run == nil || resp.Run.Info == nil || textutil.IsControlOnly(resp.Run.Info.RunName) {
 		return ""
 	}
 	return resp.Run.Info.RunName
