@@ -1289,7 +1289,7 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 		return outcomes, skillsBatchError(ctx, rerun, skillsAgents, fallbackItems, skillsErr)
 	}
 	if len(explicitErrs) > 0 {
-		return outcomes, &agentErrors{err: errors.Join(explicitErrs...)}
+		return outcomes, &agentErrors{err: exitcode.Join(explicitErrs...)}
 	}
 	if !anyInstalled(outcomes) {
 		if partlySetUp {

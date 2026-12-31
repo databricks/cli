@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
@@ -587,4 +588,42 @@ func TestMcpSignInJSONWriteFailureKeepsRunError(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "disk full")
 	assert.ErrorContains(t, err, "MCP server github-logfood was set up for https://adb-123.test")
+}
+
+// TestSignInInstalledFailuresExitWithLowestCode checks that the sign-in failures of several servers are classified
+// each as a whole: a timeout (408) of the first server does not outrank the permission error (403) of the second.
+func TestSignInInstalledFailuresExitWithLowestCode(t *testing.T) {
+	t.Setenv("BROWSER", "none")
+	synctest.Test(t, func(t *testing.T) {
+		handler := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			rw.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/api/2.1/unity-catalog/mcp-services/system.ai.github/user-credentials":
+				rw.WriteHeader(http.StatusRequestTimeout)
+				_, _ = rw.Write([]byte(`{"error_code":"REQUEST_TIMEOUT","message":"timed out"}`))
+			case "/api/2.1/unity-catalog/mcp-services/system.ai.jira/user-credentials":
+				rw.WriteHeader(http.StatusForbidden)
+				_, _ = rw.Write([]byte(`{"error_code":"PERMISSION_DENIED","message":"denied"}`))
+			default:
+				rw.WriteHeader(http.StatusNotFound)
+			}
+		})
+		w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: "https://login.test", Token: "test-token", HTTPTransport: handlerTransport{handler}})
+		require.NoError(t, err)
+
+		req := addRequest{profile: "logfood", workspaceID: "123", agents: []*agents.Agent{agents.ByName("claude-code")}}
+		plans := []addPlan{
+			{service: mcp.Service{FullName: "system.ai.github", OAuthProvider: "OAUTH_PROVIDER_TEST"}},
+			{service: mcp.Service{FullName: "system.ai.jira", OAuthProvider: "OAUTH_PROVIDER_TEST"}},
+		}
+		installed := []addAgentOutput{{Name: "claude-code", Status: statusInstalled}}
+		servers := []addServerOutput{
+			{Name: "github-logfood", Service: "system.ai.github", SignInRequired: true, Agents: installed},
+			{Name: "jira-logfood", Service: "system.ai.jira", SignInRequired: true, Agents: installed},
+		}
+		ctx, _ := cmdio.NewTestContextWithStderr(t.Context())
+		err = signInInstalled(ctx, io.Discard, w, req, plans, servers)
+		require.Error(t, err)
+		assert.Equal(t, exitcode.Auth, root.ExitStatus(err), "error: %v", err)
+	})
 }

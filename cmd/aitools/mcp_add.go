@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -433,7 +434,8 @@ func runMcpAdd(ctx context.Context, cmd *cobra.Command, f mcpAddFlags, jsonMode 
 		signErr = signInInstalled(ctx, cmd.ErrOrStderr(), w, req, plans, servers)
 	}
 	setUploadConfig(ctx, profileName, configFile, w.Config, authorization)
-	return errors.Join(recordErr, signErr, agentFailureError(req, servers))
+	// Independent failures: each is classified as a whole for the exit code.
+	return exitcode.Join(recordErr, signErr, agentFailureError(req, servers))
 }
 
 // serviceFullNames returns the full names of services, in order.
@@ -1288,7 +1290,7 @@ func signInInstalled(ctx context.Context, errOut io.Writer, w *databricks.Worksp
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return exitcode.Join(errs...)
 }
 
 // signedIn reports whether the caller's sign-in to service is ACTIVE, so that no question is asked about it. The read is
@@ -1359,7 +1361,7 @@ func recordInstalls(ctx context.Context, req addRequest, plans []addPlan, server
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return exitcode.Join(errs...)
 }
 
 // recordServer stores the install of plan's server for req.profile in configFile, with the agents that succeeded
@@ -1414,7 +1416,7 @@ func agentFailureError(req addRequest, servers []addServerOutput) error {
 	if len(errs) == 0 || !fail {
 		return nil
 	}
-	return &agentErrors{err: errors.Join(errs...)}
+	return &agentErrors{err: exitcode.Join(errs...)}
 }
 
 // printAddHeader prints the profile and host that the servers bind to, unless the output is JSON.

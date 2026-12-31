@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/mcp/agentconfig"
 	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -354,7 +355,7 @@ func runMcpRemove(ctx context.Context, cmd *cobra.Command, f mcpRemoveFlags, jso
 		return saveErr
 	}
 	if len(agentErrs) > 0 {
-		return &agentErrors{err: errors.Join(agentErrs...)}
+		return &agentErrors{err: exitcode.Join(agentErrs...)}
 	}
 	return nil
 }
