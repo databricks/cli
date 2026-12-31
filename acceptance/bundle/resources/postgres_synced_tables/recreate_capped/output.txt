@@ -18,6 +18,25 @@ Error: cannot recreate resources.postgres_synced_tables.my_table: waiting after 
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 3 unchanged, 1 failed
 
+>>> print_requests.py --method DELETE --oneline //api
+{"method": "DELETE", "path": "/api/2.0/postgres/synced_tables/lakebase_test_[UNIQUE_NAME].public.trips_synced"}
+
+=== The next deploy plans a create and waits again, without a second delete
+
+>>> [CLI] bundle plan
+create postgres_synced_tables.my_table
+
+Plan: 1 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-capped-postgres-synced-table-[UNIQUE_NAME]/default/files...
+Error: cannot create resources.postgres_synced_tables.my_table: waiting after deleting id=synced_tables/lakebase_test_[UNIQUE_NAME].public.trips_synced: timed out: synced table still exists, waiting for deletion to complete
+
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged, 1 failed
+
+>>> print_requests.py --method DELETE --oneline //api
+
 >>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.postgres_catalogs.my_catalog

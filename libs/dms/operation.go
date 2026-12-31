@@ -131,6 +131,11 @@ func (u OperationUpdate) Merge(newer OperationUpdate) OperationUpdate {
 
 	if newer.Fields.Has(FieldState) {
 		merged.State = newer.State
+		if newer.State == nil {
+			// The service refuses a resource_id alongside a cleared state (see ClearsState).
+			merged.Fields &^= FieldResourceID
+			merged.ResourceID = ""
+		}
 	}
 	if newer.Fields.Has(FieldResourceID) {
 		merged.ResourceID = newer.ResourceID

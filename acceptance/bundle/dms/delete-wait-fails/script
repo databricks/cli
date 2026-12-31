@@ -1,0 +1,24 @@
+ops() {
+    trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/$1" -o json | jq -S 'map(select(.resource_key == "postgres_synced_tables.my_table") | {action_type, status, error_message, deletion_pending: (.state | fromjson | .deletion_pending)})'
+}
+
+trace $CLI bundle deploy
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-delete-wait-fails/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
+add_repl "$deployment_id" DEPLOYMENT_ID
+
+title "The wait for the synced table's deletion fails: history records the failure, and the state it keeps is still marked"
+# Offset 1: the plan reads it first, then the wait does.
+fault.py "GET /api/2.0/postgres/synced_tables/lakebase_test_dwf.public.trips_synced" 403 1 1 PERMISSION_DENIED
+musterr $CLI bundle destroy --auto-approve > /dev/null 2>&1
+ops 2
+
+title "The next destroy resumes the wait, which fails again: the marker survives a failure recorded without a write"
+fault.py "GET /api/2.0/postgres/synced_tables/lakebase_test_dwf.public.trips_synced" 403 1 1 PERMISSION_DENIED
+musterr $CLI bundle destroy --auto-approve > /dev/null 2>&1
+ops 3
+
+# Clean up: the cap ends the wait, which the testserver never finishes.
+DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 $CLI bundle destroy --auto-approve > /dev/null 2>&1
+
+# Drain the accumulated requests so the harness has nothing to diff.
+rm -f "$OUT_REQUESTS"

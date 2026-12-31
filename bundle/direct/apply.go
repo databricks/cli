@@ -864,6 +864,8 @@ func (d *DeploymentUnit) waitDeletedThenDrop(ctx context.Context, db *dstate.Dep
 		return struct{}{}, d.waitGone(dresources.WithResourceMaxWait(ctx, maxWaitUnset), id)
 	})
 	if err != nil {
+		// A delete's failures are recorded here, not by the caller (see the DoDelete error above).
+		db.RecordFailure(d.ResourceKey, id, nil, err)
 		return err
 	}
 	if err := db.DeleteState(ctx, d.ResourceKey, false); err != nil {

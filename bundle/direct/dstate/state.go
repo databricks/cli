@@ -316,7 +316,7 @@ func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, adopted
 	var recorded json.RawMessage
 	if resourceID != "" && hasEntry && len(entry.State) > 0 {
 		var err error
-		recorded, err = json.Marshal(RecordedState{State: entry.State, DependsOn: entry.DependsOn, AdoptionPending: entry.AdoptionPending})
+		recorded, err = json.Marshal(RecordedState{State: entry.State, DependsOn: entry.DependsOn, AdoptionPending: entry.AdoptionPending, DeletionPending: entry.DeletionPending})
 		if err != nil {
 			// Nothing the caller can act on, so record the failure without the state.
 			recorded = nil
@@ -354,21 +354,23 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 		ID:        newID,
 		State:     json.RawMessage(jsonMessage),
 		DependsOn: dependsOn,
-	})
+	}, false)
 }
 
 // MarkDeletionPending records that the resource at id was deleted and is still being torn down,
 // keeping the state and edges its entry had when the deploy started. The entry stays until
 // DeleteState, so a wait that fails or is interrupted is resumed by the next deploy or destroy.
+// History records it as in progress: the delete is not done until the wait ends.
 func (db *DeploymentState) MarkDeletionPending(ctx context.Context, key, id string) error {
 	entry, _ := db.GetResourceEntry(key)
 	entry.ID = id
 	entry.AdoptionPending = false
 	entry.DeletionPending = true
-	return db.saveEntry(ctx, key, entry)
+	return db.saveEntry(ctx, key, entry, true)
 }
 
-func (db *DeploymentState) saveEntry(ctx context.Context, key string, entry ResourceEntry) error {
+// saveEntry writes entry for key. inProgress records the operation as unfinished in history.
+func (db *DeploymentState) saveEntry(ctx context.Context, key string, entry ResourceEntry, inProgress bool) error {
 	db.AssertOpenedForWrite()
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -395,7 +397,7 @@ func (db *DeploymentState) saveEntry(ctx context.Context, key string, entry Reso
 			if err != nil {
 				return err
 			}
-			buf.RecordOperation(ctx, key, false, newID, recorded)
+			buf.RecordOperation(ctx, key, inProgress, newID, recorded)
 		}
 		return nil
 
@@ -410,7 +412,7 @@ func (db *DeploymentState) saveEntry(ctx context.Context, key string, entry Reso
 			if err != nil {
 				return err
 			}
-			buf.RecordOperation(ctx, key, false, newID, recorded)
+			buf.RecordOperation(ctx, key, inProgress, newID, recorded)
 		}
 		return nil
 
