@@ -26,3 +26,25 @@ resources:
             spark_version: $DEFAULT_SPARK_VERSION
             node_type_id: $NODE_TYPE_ID
             num_workers: 1
+
+targets:
+  default:
+    default: true
+    resources:
+      jobs:
+        # Shared with prod through an anchor.
+        shared_job: &shared_job
+          name: test-shared-job-$UNIQUE_NAME
+          max_concurrent_runs: 3
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster:
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 1
+  prod:
+    resources:
+      jobs:
+        shared_job: *shared_job

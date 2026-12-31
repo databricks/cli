@@ -469,6 +469,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// whoever else uses the mapping, such as another target.
 				skipReason = "the mapping it would be removed from is shared through a YAML anchor"
 			}
+			if skipReason == "" && configChange.keptZero && len(resolved.steps) == 0 && removesThroughAlias(docs, blocks, destinations) {
+				// A kept zero was a removal, which this check left unapplied; writing it would
+				// set it for whoever else uses the mapping too.
+				skipReason = "the mapping it would be written to is shared through a YAML anchor"
+			}
 			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
 				// Editing it element by element would edit every resource that uses it.
 				skipReason = "the list or its element is shared through a YAML anchor"

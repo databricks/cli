@@ -2,21 +2,27 @@ Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/tes
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.default_job
 Created jobs.my_job
+Created jobs.shared_job
 Files: 2 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Set max_concurrent_runs to 0 remotely, also where the config leaves it to the CLI default
 
 === Sync
 
 >>> [CLI] bundle config-remote-sync --save
-Detected changes in 2 resource(s):
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.shared_job unapplied, listed below with their reasons.
+Detected changes in 3 resource(s):
 
 Resource: resources.jobs.default_job
   max_concurrent_runs: add
 
 Resource: resources.jobs.my_job
   max_concurrent_runs: replace
+
+Resource: resources.jobs.shared_job
+  max_concurrent_runs: skip (the mapping it would be written to is shared through a YAML anchor)
 
 
 
@@ -30,17 +36,20 @@ Resource: resources.jobs.my_job
 +      max_concurrent_runs: 0
        tasks:
          - task_key: main
-@@ -27,2 +27,3 @@
+@@ -27,4 +27,5 @@
              node_type_id: [NODE_TYPE_ID]
              num_workers: 1
 +      max_concurrent_runs: 0
+
+ targets:
 
 === Redeploy and read back
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated jobs.shared_job
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] jobs get [MY_JOB_ID] | gron.py | grep max_concurrent_runs
 json.settings.max_concurrent_runs = 0;
@@ -49,13 +58,14 @@ json.settings.max_concurrent_runs = 0;
 json.settings.max_concurrent_runs = 0;
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.default_job
   delete resources.jobs.my_job
+  delete resources.jobs.shared_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 2 deleted
+Destroy: 3 deleted
