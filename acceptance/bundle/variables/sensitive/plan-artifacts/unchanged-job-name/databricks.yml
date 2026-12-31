@@ -1,0 +1,23 @@
+bundle:
+  name: sensitive-variables-artifacts
+
+artifacts:
+  test_artifact:
+    type: whl
+    path: .
+    build: "echo 'Building...'"
+    files:
+      - source: ./databricks.yml
+
+resources:
+  #ADD_SECRET#secrets:
+  #ADD_SECRET#  sec_name:
+  #ADD_SECRET#    name: sec_name
+  #ADD_SECRET#    catalog_name: main
+  #ADD_SECRET#    schema_name: default
+  #ADD_SECRET#    value: ${resources.jobs.test-job-x.name}
+  jobs:
+    test-job:
+      name: "test-job that does ${artifacts.test_artifact.build}"
+    test-job-x:
+      name: "${artifacts.test_artifact.build}-x"

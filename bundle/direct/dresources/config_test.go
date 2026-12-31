@@ -2,12 +2,15 @@ package dresources
 
 import (
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"path"
 	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,6 +49,25 @@ func TestGetResourceConfig(t *testing.T) {
 	assert.True(t, GetResourceConfig("genie_agents").RequireEtag)
 	assert.False(t, GetResourceConfig("genie_spaces").RequireEtag)
 	assert.False(t, GetResourceConfig("dashboards.permissions").RequireEtag)
+}
+
+func TestSecretReadPopulatesValueAndOwner(t *testing.T) {
+	const payload = `{"effective_value":"secret","effective_owner":"owner"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/2.1/unity-catalog/secrets/") {
+			assert.Equal(t, "true", r.URL.Query().Get("include_value"))
+		}
+		_, err := w.Write([]byte(payload))
+		assert.NoError(t, err)
+	}))
+	defer server.Close()
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	resource := (&ResourceSecret{}).New(client)
+	remote, err := resource.DoRead(t.Context(), "main.default.secret")
+	require.NoError(t, err)
+	assert.Equal(t, "secret", remote.Value)
+	assert.Equal(t, "owner", remote.Owner)
 }
 
 func TestImportOnPlanOptIn(t *testing.T) {

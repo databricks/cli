@@ -1,0 +1,6 @@
+
+=== a reference that changes to a missing field after planning: refused before any upload or create
+
+>>> musterr [CLI] bundle deploy --plan .databricks/plan-bad.json
+Error: resource resources.secrets.ref_secret: sensitive field value references ${resources.catalogs.source_catalog.nonexistent}, which deploy --plan cannot resolve; run 'bundle deploy' without --plan
+

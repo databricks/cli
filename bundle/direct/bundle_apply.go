@@ -287,7 +287,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 // its literal ID.
 func hasReferringDependents(g *dagrun.Graph, key string) bool {
 	for _, edge := range g.Adj[key] {
-		if edge.Label != lifecycleDependsOnLabel && edge.Label != servicePrincipalPermissionsDependencyLabel && edge.Label != clusterPolicyGate {
+		if isReferenceEdge(edge.Label) {
 			return true
 		}
 	}

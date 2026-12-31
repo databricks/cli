@@ -605,6 +605,15 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			if logdiag.HasError(ctx) {
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
+
+			// Check after --select narrows the plan: a value that can't be restored
+			// for a resource the selection drops must not block the deploy.
+			if errs := direct.CheckSensitivePlanValues(&b.Config, plan); len(errs) > 0 {
+				for _, err := range errs {
+					logdiag.LogError(ctx, err)
+				}
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
 		}
 
 		// Reject an unknown --select before PreDeployChecks and the predeploy script

@@ -1,0 +1,31 @@
+
+>>> [CLI] bundle deploy
+Bundle "immutable-library-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/immutable-library-[UNIQUE_NAME]/default
+Created internal_immutable_snapshots.immutable
+Created jobs.my_job
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The job depends on a wheel in the snapshot's artifacts folder
+
+>>> [CLI] jobs get "$(read_id.py my_job)" | jq '.settings.environments[0].spec.dependencies'
+[
+  "/Workspace/Users/[UUID]/.snapshots/[IMMUTABLE_ID]/snapshot/artifacts/.internal/my_lib-0.1-py3-none-any.whl"
+]
+
+=== The uploaded snapshot has no artifacts folder
+
+>>> ziplist.py .databricks/bundle/default/snapshots/*.zip
+files/databricks.yml
+files/databricks.yml.tmpl
+files/lib/my_lib-0.1-py3-none-any.whl
+files/main.py
+.databricks/snapshot-metadata.json
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/immutable-library-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
