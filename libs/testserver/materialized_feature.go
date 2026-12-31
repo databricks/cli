@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -97,13 +98,22 @@ func (s *FakeWorkspace) MaterializedFeaturesDelete(id string) Response {
 func (s *FakeWorkspace) MaterializedFeaturesList(req Request) Response {
 	defer s.LockUnlock()()
 
-	features := s.materializedFeatures()
-	// UC names are case-insensitive, as the feature GET and the refused feature delete treat them.
-	if name := req.URL.Query().Get("feature_name"); name != "" {
-		features = slices.DeleteFunc(features, func(f ml.MaterializedFeature) bool {
-			return !strings.EqualFold(f.FeatureName, name)
-		})
+	// The list refuses a call without feature_name, and a page_size above 200, though the API docs
+	// make feature_name optional and allow 1000 (AWS, 2026-12).
+	name := req.URL.Query().Get("feature_name")
+	if name == "" {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"feature_name is required when listing materialized features.")
 	}
+	if size, err := strconv.Atoi(req.URL.Query().Get("page_size")); err == nil && (size < 0 || size > 200) {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("ListMaterializedFeatures page size must be between 1 and 200, got: %d", size))
+	}
+
+	// UC names are case-insensitive, as the feature GET and the refused feature delete treat them.
+	features := slices.DeleteFunc(s.materializedFeatures(), func(f ml.MaterializedFeature) bool {
+		return !strings.EqualFold(f.FeatureName, name)
+	})
 	page, token, invalid := pageByOffset(req, features, "page_size")
 	if invalid != nil {
 		return *invalid
