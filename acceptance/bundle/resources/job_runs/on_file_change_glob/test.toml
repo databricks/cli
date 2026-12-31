@@ -1,6 +1,11 @@
 # Deploy both by re-planning and from a plan saved on disk, so the hashes
-# computed during planning survive plan serialization.
+# computed during planning survive plan serialization. The deploy after the first
+# edit uses the saved plan only with history recording on (DMS=true) and re-plans
+# only with it off (DMS=); the other deploys re-plan in both. CI runs each DMS value
+# in its own cell, so each cell runs this test once.
 EnvMatrix.READPLAN = ["", "1"]
+EnvMatrixExclude.plain_with_plan = ["DMS=", "READPLAN=1"]
+EnvMatrixExclude.dms_without_plan = ["DMS=true", "READPLAN="]
 
 Ignore = ["tmp.plan.json", "tmp.002.txt", "tmp.databricks.yml", ".gitignore"]
 
