@@ -1,0 +1,47 @@
+
+>>> [CLI] bundle deploy
+Bundle "uc-catalog-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created catalogs.my_catalog
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a schema with a volume to the catalog, outside the bundle
+
+>>> [CLI] schemas create data "test_catalog_[UNIQUE_NAME]" | jq "{full_name}"
+{
+  "full_name": "test_catalog_[UNIQUE_NAME].data"
+}
+
+>>> [CLI] volumes create "test_catalog_[UNIQUE_NAME]" data files MANAGED | jq "{full_name}"
+{
+  "full_name": "test_catalog_[UNIQUE_NAME].data.files"
+}
+
+=== Remove the catalog from the config
+
+>>> [CLI] bundle plan
+delete catalogs.my_catalog
+
+Plan: 0 to add, 0 to change, 1 to delete, 0 unchanged
+
+=== Deploy without --auto-approve: should fail as it does for a schema, but deletes the catalog
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Deleted catalogs.my_catalog
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 1 deleted, 0 unchanged
+
+=== The schema and the volume are gone too
+
+>>> musterr [CLI] schemas get "test_catalog_[UNIQUE_NAME].data" 2>/dev/null
+
+>>> musterr [CLI] volumes read "test_catalog_[UNIQUE_NAME].data.files" 2>/dev/null
+
+=== Test cleanup
+
+>>> [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 0 deleted
