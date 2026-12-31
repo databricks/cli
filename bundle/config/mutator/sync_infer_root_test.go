@@ -321,14 +321,37 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 
 // An anchored pattern in an included file is anchored to that file's directory.
 func TestSyncInferRoot_AfterRewriteSyncPathsInIncludedFile(t *testing.T) {
-	for _, pattern := range []string{"/foo", "./foo"} {
-		got := rewriteSyncPatterns(t, "resources/sync.yml", []string{"."}, pattern)
-		assert.Equal(t, []string{"/resources/foo"}, got.Include, pattern)
-		assert.Equal(t, []string{"/resources/foo"}, got.Exclude, pattern)
+	tcases := []struct {
+		pattern      string
+		atBundleRoot string
+		atParentRoot string
+	}{
+		{
+			pattern:      "/foo",
+			atBundleRoot: "/resources/foo",
+			atParentRoot: "/app/resources/foo",
+		},
+		{
+			pattern:      "./foo",
+			atBundleRoot: "/resources/foo",
+			atParentRoot: "/app/resources/foo",
+		},
+		// The slash in the middle anchors the pattern, but joining cleans it away.
+		{
+			pattern:      "../top.csv",
+			atBundleRoot: "/top.csv",
+			atParentRoot: "/app/top.csv",
+		},
+	}
 
-		got = rewriteSyncPatterns(t, "resources/sync.yml", []string{".", "../shared"}, pattern)
-		assert.Equal(t, []string{"/app/resources/foo"}, got.Include, pattern)
-		assert.Equal(t, []string{"/app/resources/foo"}, got.Exclude, pattern)
+	for _, tc := range tcases {
+		got := rewriteSyncPatterns(t, "resources/sync.yml", []string{"."}, tc.pattern)
+		assert.Equal(t, []string{tc.atBundleRoot}, got.Include, tc.pattern)
+		assert.Equal(t, []string{tc.atBundleRoot}, got.Exclude, tc.pattern)
+
+		got = rewriteSyncPatterns(t, "resources/sync.yml", []string{".", "../shared"}, tc.pattern)
+		assert.Equal(t, []string{tc.atParentRoot}, got.Include, tc.pattern)
+		assert.Equal(t, []string{tc.atParentRoot}, got.Exclude, tc.pattern)
 	}
 }
 

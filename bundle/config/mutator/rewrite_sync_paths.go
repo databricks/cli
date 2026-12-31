@@ -45,18 +45,21 @@ func (m *rewriteSyncPaths) makeRelativeTo(root string) dyn.MapFunc {
 }
 
 // keepAnchor returns the rewritten include or exclude pattern with a leading slash
-// when the raw pattern starts with "/" or "./".
-// In gitignore syntax, such a pattern is anchored to its directory. filepath.Join drops
-// the leading "/" or "./", and go-gitignore roots a pattern only if it starts with "/"
-// or has a "dir/*.ext" shape: "/top.csv" and "/build/output/" from a file in the bundle
-// root become "top.csv" and "build/output", which match at any depth, also after
-// SyncInferRoot rebases them.
+// when the raw pattern starts with "/" or "./", or when it is anchored but rewriting
+// removed all of its slashes.
+// In gitignore syntax, a slash at the start or in the middle anchors a pattern to its
+// directory; a trailing one doesn't. filepath.Join drops a leading "/" or "./", and it
+// cleans the middle slash away in "../top.csv" from a file in resources/. go-gitignore
+// roots a pattern only if it starts with "/" or has a "dir/*.ext" shape, so a rewritten
+// "top.csv" or "build/output" (from "/build/output/") would match at any depth, also
+// after SyncInferRoot rebases it.
 // A rewritten pattern that starts with "**", such as "/**" or "./**" cleaned down to
 // "**", gets no slash: go-gitignore compiles a leading "/**" into an expression that
 // matches no relative path.
 func keepAnchor(raw, rewritten string) string {
 	raw = filepath.ToSlash(raw)
-	anchored := strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "./")
+	anchored := strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "./") ||
+		(strings.Contains(strings.TrimRight(raw, "/"), "/") && !strings.Contains(rewritten, "/"))
 	if anchored && !strings.HasPrefix(rewritten, "**") {
 		return "/" + rewritten
 	}
