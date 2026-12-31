@@ -482,3 +482,32 @@ func TestResolveWithNilHook(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveWithEscape(t *testing.T) {
+	in := dyn.V(map[string]dyn.Value{
+		"a":     dyn.V("x"),
+		"inner": dyn.V("<${a}>"),
+		"doc":   dyn.V("[${a}|${inner}]"),
+		"pure":  dyn.V("${a}"),
+	})
+
+	type call struct{ at, ref, before string }
+	var calls []call
+	out, err := dynvar.ResolveWithEscape(in, dynvar.DefaultLookup(in), nil, func(at dyn.Path, ref, before, value string) string {
+		calls = append(calls, call{at.String(), ref, before})
+		return "(" + value + ")"
+	})
+	require.NoError(t, err)
+
+	// Each value is escaped once, for the string it is written into: inner's value is
+	// resolved for doc without escaping, then escaped as a whole.
+	assert.Equal(t, "<(x)>", getByPath(t, out, "inner").MustString())
+	assert.Equal(t, "[(x)|(<x>)]", getByPath(t, out, "doc").MustString())
+	// A pure reference is not written into a longer string.
+	assert.Equal(t, "x", getByPath(t, out, "pure").MustString())
+	assert.ElementsMatch(t, []call{
+		{"inner", "a", "<"},
+		{"doc", "a", "["},
+		{"doc", "inner", "[${a}|"},
+	}, calls)
+}
