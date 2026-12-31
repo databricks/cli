@@ -1,5 +1,9 @@
 # Deploy both by re-planning and from a plan saved on disk, so resource refs
-# in on_value_change survive plan serialization.
+# in on_value_change survive plan serialization. CI runs each DMS value in its own
+# cell: DMS= re-plans and DMS=true deploys the saved plan, which together reach every
+# CLI block the four combinations do.
 EnvMatrix.READPLAN = ["", "1"]
+EnvMatrixExclude.plain_with_plan = ["DMS=", "READPLAN=1"]
+EnvMatrixExclude.dms_without_plan = ["DMS=true", "READPLAN="]
 
 Ignore = ["tmp.plan.json"]
