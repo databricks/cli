@@ -10,7 +10,8 @@ resources:
       # (normalize_case), otherwise every deploy replays an update -- which cancels a
       # continuous pipeline's running update. The planner does not read `continuous`, so it
       # is left out: on cloud it would start a real update writing into the target schema.
-      # Serverless, as a Default Storage catalog accepts no other, at the default edition ADVANCED.
+      # Serverless, as a Default Storage catalog accepts no other, at edition ADVANCED: the
+      # backend rejects any other edition for a serverless pipeline, PRO included.
       serverless: true
       catalog: MAIN
       target: test_schema_$UNIQUE_NAME
