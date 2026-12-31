@@ -538,10 +538,12 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      its production hunk and check that the output changes where the note
      says. Otherwise, find the golden line that shows the behavior the note
      calls wrong, and check that the note or a script comment says what the
-     right output would be. For a test that asserts an invariant over existing
-     types or files, run a scratch positive control to see the check fire, and
-     compare the check with the walker or helper the repo already uses for
-     that traversal.
+     right output would be. Either way, check that the test's `Badness` notes
+     together account for every wrong line in the golden and name each cause
+     behind them, so a second cause does not stay unexplained. For a test
+     that asserts an invariant over existing types or files, run a scratch
+     positive control to see the check fire, and compare the check with the
+     walker or helper the repo already uses for that traversal.
    - When the change adds or enables a lint rule, edits a linter config, or
      adds, narrows or removes an allowlist entry, prove the rule still fires.
      Put one violation in a scratch copy, in the module the rule covers,
@@ -671,6 +673,18 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - One long script that walks many failure modes is hard to review:
      suggest splitting it by category, unless its sections share setup that
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
+   - A test whose PR description or script comment calls its output a bug or
+     known gap needs a `Badness` note, as `.agents/rules/testing.md` says,
+     so the known bug is recorded. Ask for it in an inline comment, not as a
+     nit, since an open nit thread gets no follow-up (section 4, step 6).
+     `out.test.toml` does not list `Badness`, so look in the test's and its
+     parents' `test.toml` and the script.
+   - When a PR adds a `Badness`, grep other tests of the same field or rule
+     for goldens that pin the same wrong value with no note. A fix to the
+     code that produces the value, in a scratch copy, shows which goldens it
+     would change. List tests the PR doesn't touch in one line of the review
+     body, not inline, and ask for the same note in them in this PR or for a
+     reason their value is right.
 10. **User-facing text.** Read every new or changed changelog fragment
     (`.nextchanges/`), error message, warning and help text. It should be
     short, accurate and written for users, follow `.nextchanges/README.md`
