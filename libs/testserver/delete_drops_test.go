@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 
@@ -80,4 +81,14 @@ func TestPostgresProjectDeleteDropsItsSnapshotSchedulesAndPermissions(t *testing
 	require.Zero(t, w.PostgresProjectDelete("projects/p").StatusCode)
 	assert.Empty(t, w.PostgresSnapshotSchedules)
 	assert.NotContains(t, w.Permissions, "/database-projects/p")
+}
+
+func TestMaterializedFeaturesListNeedsAFeatureAndAPageUpTo200(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "dbapi123")
+	list := func(query string) int {
+		return w.MaterializedFeaturesList(Request{URL: &url.URL{RawQuery: query}}).StatusCode
+	}
+	assert.Equal(t, http.StatusBadRequest, list("page_size=200"))
+	assert.Equal(t, http.StatusBadRequest, list("feature_name=main.s.f&page_size=1000"))
+	assert.Zero(t, list("feature_name=main.s.f&page_size=200"))
 }
