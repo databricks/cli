@@ -932,6 +932,12 @@ type agentErrors struct{ err error }
 func (e *agentErrors) Error() string { return e.err.Error() }
 func (e *agentErrors) Unwrap() error { return e.err }
 
+// joinAgentErrors returns the failures of independent agents as one agentErrors. Each is classified as a whole for
+// the exit code, so that one agent's failure does not mask a lower code of another.
+func joinAgentErrors(errs []error) error {
+	return &agentErrors{err: exitcode.Join(errs...)}
+}
+
 // cliMissingOutcome is the plugin outcome of an agent whose CLI is not on PATH:
 // failed when it got skill files instead, kept when it already has the plugin.
 func cliMissingOutcome(it agentPlanItem, status outcomeStatus) agentOutcome {
@@ -1247,7 +1253,12 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 		}
 		outcomes = append(outcomes, outcome)
 		if it.explicit {
-			explicitErrs = append(explicitErrs, fmt.Errorf("%s: %s", it.agent.DisplayName, it.reason))
+			err := fmt.Errorf("%s: %s", it.agent.DisplayName, it.reason)
+			// A named agent that cannot take the requested scope is a bad argument.
+			if it.skipErrorCategory == protos.AitoolsErrorCategoryUnsupportedScope {
+				err = exitcode.AsUsage(err)
+			}
+			explicitErrs = append(explicitErrs, err)
 		}
 	}
 
@@ -1289,7 +1300,7 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 		return outcomes, skillsBatchError(ctx, rerun, skillsAgents, fallbackItems, skillsErr)
 	}
 	if len(explicitErrs) > 0 {
-		return outcomes, &agentErrors{err: exitcode.Join(explicitErrs...)}
+		return outcomes, joinAgentErrors(explicitErrs)
 	}
 	if !anyInstalled(outcomes) {
 		if partlySetUp {

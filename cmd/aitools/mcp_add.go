@@ -434,8 +434,13 @@ func runMcpAdd(ctx context.Context, cmd *cobra.Command, f mcpAddFlags, jsonMode 
 		signErr = signInInstalled(ctx, cmd.ErrOrStderr(), w, req, plans, servers)
 	}
 	setUploadConfig(ctx, profileName, configFile, w.Config, authorization)
-	// Independent failures: each is classified as a whole for the exit code.
-	return exitcode.Join(recordErr, signErr, agentFailureError(req, servers))
+	return addResultError(recordErr, signErr, agentFailureError(req, servers))
+}
+
+// addResultError joins the independent failures of an add: the state records, the sign-ins and the agents. Each is
+// classified as a whole for the exit code.
+func addResultError(recordErr, signErr, agentErr error) error {
+	return exitcode.Join(recordErr, signErr, agentErr)
 }
 
 // serviceFullNames returns the full names of services, in order.
@@ -690,11 +695,11 @@ func resolveMCPAgents(names []string) ([]*agents.Agent, error) {
 		switch {
 		case a == nil:
 			if suggestion := agentSuggestion(name); suggestion != "" {
-				return nil, failure(protos.AitoolsErrorCategoryUnknownAgent, "unknown agent %q; did you mean %s? Supported: %s", name, suggestion, supported)
+				return nil, exitcode.AsUsage(failure(protos.AitoolsErrorCategoryUnknownAgent, "unknown agent %q; did you mean %s? Supported: %s", name, suggestion, supported))
 			}
-			return nil, failure(protos.AitoolsErrorCategoryUnknownAgent, "unknown agent %q. Supported: %s", name, supported)
+			return nil, exitcode.AsUsage(failure(protos.AitoolsErrorCategoryUnknownAgent, "unknown agent %q. Supported: %s", name, supported))
 		case !a.SupportsMCP():
-			return nil, failure(protos.AitoolsErrorCategoryUnknownAgent, "%s does not support MCP servers. Supported: %s", name, supported)
+			return nil, exitcode.AsUsage(failure(protos.AitoolsErrorCategoryUnknownAgent, "%s does not support MCP servers. Supported: %s", name, supported))
 		}
 		if !slices.Contains(result, a) {
 			result = append(result, a)
@@ -1416,7 +1421,7 @@ func agentFailureError(req addRequest, servers []addServerOutput) error {
 	if len(errs) == 0 || !fail {
 		return nil
 	}
-	return &agentErrors{err: exitcode.Join(errs...)}
+	return joinAgentErrors(errs)
 }
 
 // printAddHeader prints the profile and host that the servers bind to, unless the output is JSON.

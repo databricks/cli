@@ -27,6 +27,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
@@ -2329,4 +2330,38 @@ func TestValidateMCPAddFlagsInTerminalAsksForMissingChoices(t *testing.T) {
 	ctx, test := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	defer test.Done()
 	require.NoError(t, validateMCPAddFlags(ctx, mcpAddFlags{}, nil, nil, false))
+}
+
+// TestAddFailuresExitWithLowestCode checks that the independent failures of an add are classified each as a whole: a
+// timeout does not mask the file system error (exit 3) of another part, whichever comes first.
+func TestAddFailuresExitWithLowestCode(t *testing.T) {
+	timeout := fmt.Errorf("sign-in to system.ai.github: %w", context.DeadlineExceeded)
+	denied := fmt.Errorf("write ~/.claude.json: %w", fs.ErrPermission)
+
+	t.Run("combined result", func(t *testing.T) {
+		assert.Equal(t, exitcode.FileSystem, root.ExitStatus(addResultError(nil, timeout, denied)))
+		assert.Equal(t, exitcode.FileSystem, root.ExitStatus(addResultError(denied, timeout, nil)))
+	})
+	t.Run("agent failures", func(t *testing.T) {
+		servers := []addServerOutput{
+			{Agents: []addAgentOutput{{Name: "claude-code", Status: statusFailed, err: timeout}}},
+			{Agents: []addAgentOutput{{Name: "claude-code", Status: statusFailed, err: denied}}},
+		}
+		assert.Equal(t, exitcode.FileSystem, root.ExitStatus(agentFailureError(addRequest{agentSource: agentsNamed}, servers)))
+	})
+	t.Run("joinAgentErrors", func(t *testing.T) {
+		// mcp remove and install join their agents' failures with it too.
+		assert.Equal(t, exitcode.FileSystem, root.ExitStatus(joinAgentErrors([]error{timeout, denied})))
+	})
+}
+
+// TestResolveMCPAgentsRejectsAsUsage checks that an unknown agent, a misspelled one and one without MCP support are bad
+// arguments (exit 2).
+func TestResolveMCPAgentsRejectsAsUsage(t *testing.T) {
+	for _, name := range []string{"nope", "claude", "pi"} {
+		_, err := resolveMCPAgents([]string{name})
+		require.Error(t, err)
+		assert.Equal(t, exitcode.Usage, root.ExitStatus(err), name)
+		assert.Equal(t, protos.AitoolsErrorCategoryUnknownAgent, errorCategory(err), name)
+	}
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/teainput"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
@@ -2747,4 +2748,19 @@ func TestInstallRejectsGlobalOverProjectStateInHomeDir(t *testing.T) {
 			require.ErrorContains(t, err, "project-scoped skills are already installed in the home directory")
 		})
 	}
+}
+
+// TestExecutePlanNamedAgentWithoutScopeIsUsage checks that a named agent that cannot take the requested scope is a bad
+// argument (exit 2).
+func TestExecutePlanNamedAgentWithoutScopeIsUsage(t *testing.T) {
+	copilot := testPluginAgent(agents.NameCopilot, "GitHub Copilot", "copilot")
+	plan := []agentPlanItem{{
+		agent: copilot, delivery: deliverySkip, explicit: true,
+		reason: "does not support project-scoped skills", skipErrorCategory: protos.AitoolsErrorCategoryUnsupportedScope,
+	}}
+	ctx := cmdio.MockDiscard(t.Context())
+	_, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeProject}, installInvocation{scope: installer.ScopeProject}, true, nil)
+	require.Error(t, err)
+	assert.Equal(t, "GitHub Copilot: does not support project-scoped skills", err.Error())
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 }
