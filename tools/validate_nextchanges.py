@@ -217,32 +217,45 @@ def infer_expected_pr(path, fallback_pr, base_ref, root):
     databricks/cli squash-merges end the commit subject with ``(#N)``, so the
     commit that added the file names its PR. Moving a fragment unchanged (to
     another section, or renaming it) does not re-attribute it: exact renames are
-    followed back to the commit that added the content, so the PR that only moved
-    it need not be linked.
+    followed back through squash-merges to the commit that added the content, so
+    the PR that only moved it need not be linked.
 
     With a ``base_ref`` (the PR's base branch) the PR is judged as the single
     squash-merge it will become, not commit by commit, so the result is the same
     before and after the merge: the fragment is traced to its path on the base (see
     ``path_on_base``) and its history is read from there. A fragment this PR adds
-    is attributed to ``fallback_pr``, the current PR. One that is on the base but
-    was not added by a squash-merge belongs to a PR this one is gh-stacked on and
-    keeps that PR's link, so ``None`` is returned and no specific PR is imposed.
+    is attributed to ``fallback_pr``, the current PR, unless a squash-merge in
+    HEAD's history added it, which a local base ref older than the fork point
+    misses. One that is on the base but was not added by a squash-merge belongs to
+    a PR this one is gh-stacked on and keeps that PR's link, so ``None`` is
+    returned and no specific PR is imposed.
 
     Requires full git history (the workflow checks out with ``fetch-depth: 0``);
     best-effort, so any git failure falls back rather than erroring."""
     rel = path.relative_to(root).as_posix()
     base = base_ref and merge_base(base_ref, root)
     if base:
-        rel = path_on_base(rel, base, root)
-        if rel is None:
-            return fallback_pr
-    # -M100% follows only byte-identical renames: --follow also considers copies,
-    # so a looser threshold would attribute a new fragment to a similar existing one.
-    subject = git(root, "log", "-1", "--follow", "-M100%", "--diff-filter=A", "--format=%s", base or "HEAD", "--", rel)
+        on_base = path_on_base(rel, base, root)
+        if on_base is None:
+            return squash_pr_that_added(root, "HEAD", rel) or fallback_pr
+        rel = on_base
+    rev = base or "HEAD"
+    # A gh-stacked base's own commits name no PR and can move and reword a fragment
+    # in separate commits, so renames are followed only past a squash-merge.
+    pr = squash_pr_that_added(root, rev, rel)
+    if pr:
+        # -M100% follows only byte-identical renames: --follow also considers copies,
+        # so a looser threshold would attribute a new fragment to a similar existing one.
+        pr = squash_pr_that_added(root, rev, rel, "--follow", "-M100%")
+    return pr or (None if base else fallback_pr)
+
+
+def squash_pr_that_added(root, rev, rel, *follow):
+    """Return the PR whose squash-merge last added ``rel`` as of ``rev``, or ``None``
+    when that commit is not a squash-merge (its subject names no ``(#N)``)."""
+    subject = git(root, "log", "-1", *follow, "--diff-filter=A", "--format=%s", rev, "--", rel)
     m = re.search(r"\(#(\d+)\)\s*$", (subject or "").strip())
-    if m:
-        return m.group(1)
-    return None if base else fallback_pr
+    return m.group(1) if m else None
 
 
 def merge_base(base_ref, root):
@@ -266,9 +279,10 @@ def path_on_base(rel, base, root):
     rename, so it will name this PR as the one that added the file."""
     if git(root, "cat-file", "-e", f"{base}:{rel}") is not None:
         return rel
-    renames = git(root, "diff", "-M100%", "--diff-filter=R", "--name-status", base, "--", CHANGELOG_DIR)
-    for line in (renames or "").splitlines():
-        _, old, new = line.split("\t")
+    # -z keeps paths unquoted, so a name with non-ASCII characters still matches.
+    renames = git(root, "diff", "-z", "-M100%", "--diff-filter=R", "--name-status", base, "--", CHANGELOG_DIR)
+    fields = iter((renames or "").split("\0"))
+    for _, old, new in zip(fields, fields, fields, strict=False):
         if new == rel:
             return old
     return None
@@ -344,8 +358,9 @@ def find_problems(changelog_dir, sections, require_pr_link=False, fallback_pr=No
     malformed fragments, a trailing PR link that is missing or names the wrong
     PR, and a missing/malformed version file. ``require_pr_link`` and
     ``fallback_pr`` drive the PR-link checks (set in CI / from the branch's PR,
-    see ``main``); ``base_ref`` is the PR's base branch, so fragments inherited
-    from an earlier PR in a stack aren't attributed to the current PR (see
+    see ``main``); ``base_ref`` is the PR's base branch, against which the PR is
+    judged as the squash-merge it will become, so a moved fragment and one
+    inherited from an earlier PR in a stack keep their own PR (see
     ``infer_expected_pr``). ``root`` is the repo the PR inference queries via git."""
     problems = []
     known_sections = set(sections)
@@ -473,9 +488,9 @@ def detect_base_ref(root):
 
     In CI, the authoritative event base (``BASE_REF``, set from
     ``github.event.pull_request.base.ref``); empty on a push to main. Locally, a
-    best-effort ``gh`` lookup of the branch's PR. Used to spare a stacked PR's
-    inherited fragments from being attributed to the current PR (see
-    ``infer_expected_pr``)."""
+    best-effort ``gh`` lookup of the branch's PR. The PR is judged as its
+    squash-merge against this base, so a moved fragment and a stacked PR's
+    inherited fragments keep their own PR (see ``infer_expected_pr``)."""
     base = os.environ.get("BASE_REF", "").strip()
     if base:
         return base
