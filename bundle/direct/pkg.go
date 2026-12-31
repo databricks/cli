@@ -70,6 +70,10 @@ type DeploymentBundle struct {
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).
 	refTypes sync.Map
 
+	// appliedRefs maps a resource key to the references its apply resolved, keyed by field path, so
+	// that references to those fields resolve to the values sent (see LookupReferencePostDeploy).
+	appliedRefs sync.Map
+
 	// DeployDurations maps a resource key to the time.Duration its operation took.
 	// Only completed operations are recorded; state-only deletes are excluded.
 	// Apply runs nodes in parallel, hence the sync.Map.

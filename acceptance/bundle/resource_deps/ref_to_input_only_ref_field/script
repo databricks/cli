@@ -1,0 +1,3 @@
+trace $CLI bundle deploy
+replace_ids.py
+trace print_requests.py //api/2.2/jobs/create | jq -c 'select(.body.name == "c") | .body.description'

@@ -23,7 +23,8 @@ resources:
         - task_key: check
           condition_task: ${resources.jobs.a.tasks[0].condition_task}
         - task_key: check2
-          condition_task: ${resources.jobs.a.tasks[0].condition_task}
+          # The same block, written the Terraform way.
+          condition_task: ${resources.jobs.a.tasks[0].condition_task[0]}
     c:
       name: c-$UNIQUE_NAME
       # Fields inside the blocks that b copies from a.
@@ -33,5 +34,5 @@ resources:
         - task_key: check
           condition_task:
             op: NOT_EQUAL
-            left: ${resources.jobs.b.tasks[0].condition_task.left}
+            left: ${resources.jobs.b.tasks[1].condition_task[0].left}
             right: "0"

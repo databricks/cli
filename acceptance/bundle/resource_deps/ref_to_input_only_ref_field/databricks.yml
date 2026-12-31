@@ -1,0 +1,20 @@
+bundle:
+  name: ref-to-input-only-ref-field
+
+resources:
+  jobs:
+    j:
+      name: j
+    c:
+      name: c
+      # The app's env values are input-only: the app does not return them.
+      description: ${resources.apps.env_app.config.env[0].value}
+  apps:
+    env_app:
+      name: env-app
+      source_code_path: ./app
+      config:
+        command: ["python", "app.py"]
+        env:
+          - name: JOB_ID
+            value: ${resources.jobs.j.id}

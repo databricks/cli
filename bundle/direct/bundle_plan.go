@@ -2102,6 +2102,32 @@ func unresolvedRefTargets(refs map[string]string) ([]string, error) {
 	return targets, nil
 }
 
+// dropStructIndices returns path without the Terraform-style [0] nodes that index a struct in typ.
+// structaccess treats them as no-ops, so a path with them names the same field as one without.
+func dropStructIndices(typ reflect.Type, path *structpath.PathNode) *structpath.PathNode {
+	var result *structpath.PathNode
+	for _, node := range path.AsSlice() {
+		if index, ok := node.Index(); ok {
+			if index == 0 {
+				before, err := structaccess.TypeAt(typ, result)
+				if err == nil && before.Kind() == reflect.Struct {
+					if after, err := structaccess.TypeAt(typ, structpath.NewIndex(result, 0)); err == nil && after == before {
+						continue
+					}
+				}
+			}
+			result = structpath.NewIndex(result, index)
+		} else if key, value, ok := node.KeyValue(); ok {
+			result = structpath.NewKeyValue(result, key, value)
+		} else if key, ok := node.BracketString(); ok {
+			result = structpath.NewBracketString(result, key)
+		} else if key, ok := node.DotString(); ok {
+			result = structpath.NewDotString(result, key)
+		}
+	}
+	return result
+}
+
 // deepCopy returns a copy of value that shares no maps, slices or pointers with it, so that the
 // referring resource can resolve its references without changing the target's config.
 func deepCopy(value any) (any, error) {
@@ -2163,6 +2189,8 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		return nil, fmt.Errorf("internal error: %s: missing state cache entry", targetResourceKey)
 	}
 
+	// Refs keys never hold a Terraform-style [0] on a struct, which structaccess.Get skips.
+	fieldPath = dropStructIndices(reflect.TypeOf(sv.Value), fieldPath)
 	delayed, nestedRefs, err := unresolvedRefsAt(sv.Refs, fieldPath)
 	if err != nil {
 		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
@@ -2259,6 +2287,10 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	if !ok {
 		logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no cache entry found for %q", errorPrefix, resourceKey))
 		return false
+	}
+
+	if !isPreDeploy {
+		b.appliedRefs.Store(resourceKey, maps.Clone(sv.Refs))
 	}
 
 	var resolved bool

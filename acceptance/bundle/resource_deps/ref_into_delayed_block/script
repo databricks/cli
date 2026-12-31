@@ -1,0 +1,5 @@
+trace $CLI bundle deploy
+trace print_requests.py //api/2.1/unity-catalog/models | jq -c '.body.name'
+
+title "The next plan has no changes, so the model is not recreated"
+trace $CLI bundle plan

@@ -1,0 +1,26 @@
+
+>>> [CLI] bundle deploy
+Bundle "block-ref-recreated-target" path: /Workspace/Users/[USERNAME]/.bundle/block-ref-recreated-target/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/block-ref-recreated-target/default/files...
+Created jobs.a
+Created jobs.b
+Created schemas.s
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== s is recreated under the same ID; b, which copies a reference to s from a, is still updated
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/block-ref-recreated-target/default/files...
+
+This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
+  recreate resources.schemas.s
+Recreated schemas.s
+Updated jobs.a
+Updated jobs.b
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 2 changed, 1 deleted, 0 unchanged
+
+>>> print_requests.py //api/2.2/jobs/reset | jq -c '.body.new_settings.name' | sort
+"a"
+"b"

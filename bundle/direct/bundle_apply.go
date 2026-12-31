@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -340,7 +341,34 @@ func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *
 		return nil, fmt.Errorf("internal error: %s: missing remote state", targetResourceKey)
 	}
 
-	return structaccess.Get(remoteState, fieldPath)
+	value, err := structaccess.Get(remoteState, fieldPath)
+	if err == nil && value != nil {
+		return value, nil
+	}
+
+	// The remote state does not return some fields (input-only ones, such as an app's env values).
+	// One that held a reference in the target, or holds one inside it, has the value its apply
+	// resolved and sent.
+	if refs, ok := b.appliedRefs.Load(targetResourceKey); ok {
+		sv, ok := b.StateCache.Load(targetResourceKey)
+		if !ok {
+			return nil, fmt.Errorf("internal error: %s: missing state cache entry", targetResourceKey)
+		}
+		localPath := dropStructIndices(reflect.TypeOf(sv.Value), fieldPath)
+		delayed, nested, refsErr := unresolvedRefsAt(refs.(map[string]string), localPath)
+		if refsErr != nil {
+			return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, refsErr)
+		}
+		if delayed || len(nested) > 0 {
+			local, localErr := structaccess.Get(sv.Value, localPath)
+			if localErr != nil {
+				return nil, localErr
+			}
+			return deepCopy(local)
+		}
+	}
+
+	return value, err
 }
 
 func jsonDump(obj any) string {
