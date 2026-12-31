@@ -179,7 +179,8 @@ type ResourceLifecycleConfig struct {
 	// milliseconds, an *sdktime.Time or an RFC 3339 string. Requires NameField. A create that fails
 	// uncertainly may have created the resource: the framework reads it by name and binds it, then
 	// updates it to the config, if this deployment created it, that is, no earlier than the first
-	// create request (see Adapter.CheckCreated). Otherwise the create's error is returned.
+	// create request, or than the repeat after a deletion freed the name (see Adapter.CheckCreated).
+	// Otherwise the create's error is returned.
 	CreateTimeField string `yaml:"create_time_field,omitempty"`
 
 	// CreatorField: the remote field holding the user name or application id that created the
