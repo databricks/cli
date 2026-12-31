@@ -84,7 +84,8 @@ func InterruptedCreate(v Variant) {
 //   - update, if the update failed before it applied;
 //   - skip, if the state already holds v2: the failed request came after the engine saved it,
 //     such as the read after the update. A failed wait after the update comes after too, but must still
-//     plan an update, so that the next deploy waits;
+//     plan an update, so that the next deploy waits, unless a read of the wait failed and the type
+//     is in statusShowsSettling: then the planner waits by itself, and a skip means it settled;
 //   - otherwise update: the backend has v2 and the state doesn't. A state-only update and a resent
 //     update both converge; a skip leaves the state stale for good.
 //
@@ -476,22 +477,32 @@ func (f *resourceFault) String() string {
 	return fmt.Sprintf("a backend error on %s (%s at %s, failed %v)", f.target, f.kind, f.step.name, f.failed)
 }
 
+// statusShowsSettling names the resource types whose Status reports a create or update that the
+// backend is still applying. The planner updates such a resource while it settles, so a skip after
+// a failed read means it settled. Other types' Status can't see it (an app's reports only DELETING):
+// the wait_plans_skip_* rules in interrupted_create/test.toml track what that loses.
+var statusShowsSettling = map[string]bool{"model_serving_endpoints": true}
+
+func (f *resourceFault) statusShowsSettling() bool {
+	return statusShowsSettling[resourceType(f.target)]
+}
+
 // want returns the target's actions the plan may show after the interrupted deploy: the
 // reference's, unless the deploy got further. A create that applied leaves an update. After a
-// read that failed, a skip too once the state recorded the create: the planner updates a resource
-// that is still settling, so a skip means the remote is ready, as a serving endpoint with nothing to
-// serve is at once. A failed write may have left work the state can't show, such as an app's
-// deployment. For an update, see InterruptedUpdate. stateRecorded: the state already holds the
+// read that failed, a skip too once the state recorded the create, for a type in
+// statusShowsSettling: a skip means the remote is ready, as a serving endpoint without a config is
+// at once. A failed write may have left work the state can't show. For an update, see
+// InterruptedUpdate. stateRecorded: the state already holds the
 // target as the reference's end does. waitFailed: the deploy failed in the wait after the update.
 func (f *resourceFault) want(stateRecorded, waitFailed bool) []string {
 	switch {
-	case f.action == "create" && !f.appliedNothing() && stateRecorded && f.step.read:
+	case f.action == "create" && !f.appliedNothing() && stateRecorded && f.step.read && f.statusShowsSettling():
 		return []string{"update", "skip"}
 	case f.action == "create" && !f.appliedNothing():
 		return []string{"update"}
 	case f.action == "update" && !f.appliedNothing() && stateRecorded && !waitFailed:
 		return []string{"skip"}
-	case f.action == "update" && !f.appliedNothing() && stateRecorded && f.step.read:
+	case f.action == "update" && !f.appliedNothing() && stateRecorded && f.step.read && f.statusShowsSettling():
 		// The wait's poll failed: as for a create, a skip means the remote settled since.
 		return []string{"update", "skip"}
 	default:

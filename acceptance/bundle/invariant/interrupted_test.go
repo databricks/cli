@@ -136,9 +136,15 @@ func TestWant(t *testing.T) {
 		},
 		{
 			name:          "create recorded, a later read failed",
-			fault:         &resourceFault{action: "create", step: laterRead, kind: before},
+			fault:         &resourceFault{target: "resources.model_serving_endpoints.foo", action: "create", step: laterRead, kind: before},
 			stateRecorded: true,
 			want:          []string{"update", "skip"},
+		},
+		{
+			name:          "create recorded, a later read failed, its status can't show settling",
+			fault:         &resourceFault{target: "resources.apps.foo", action: "create", step: laterRead, kind: before},
+			stateRecorded: true,
+			want:          []string{"update"},
 		},
 		{
 			name:          "create recorded, a later write failed",
@@ -169,7 +175,7 @@ func TestWant(t *testing.T) {
 		},
 		{
 			name:          "update recorded, a read in the wait after it failed",
-			fault:         &resourceFault{action: "update", step: laterRead, kind: before},
+			fault:         &resourceFault{target: "resources.model_serving_endpoints.foo", action: "update", step: laterRead, kind: before},
 			stateRecorded: true,
 			waitFailed:    true,
 			want:          []string{"update", "skip"},
