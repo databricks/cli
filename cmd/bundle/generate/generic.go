@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go"
@@ -74,6 +75,11 @@ var quotedFields = map[string]yaml.Style{
 	"tags":             yaml.DoubleQuotedStyle,
 }
 
+// referenceableKey matches the resource keys a ${resources.<group>.<key>} reference can
+// name. The CLI links permissions, grants and the resources in a bundle catalog or schema
+// to theirs with such a reference (validate.ReferenceableResourceKeys).
+var referenceableKey = regexp.MustCompile(`^` + dynvar.BaseVarDef + `$`)
+
 // aliasFlag makes --alias parse as --name on cmd. pflag resolves names through the
 // normalize function, so the flag keeps its own name in help and in the required
 // flag check.
@@ -111,6 +117,10 @@ it as code. A relative <config-dir> starts at the bundle root. Its permissions
 and grants are not included. --existing-id takes the identifier that
 "databricks bundle deployment bind" uses for this resource type.
 
+The key must not be used by another resource or script of the bundle. Only the
+YAML configuration of the selected target is checked, so make sure no other
+target and no Python code defines a resource with the same key.
+
 Example:
   databricks bundle generate %s --existing-id ID --key my_%s`,
 			title, title, desc.SingularName, use, desc.SingularName),
@@ -139,6 +149,13 @@ Example:
 		}
 
 		if bind {
+			// checkResourceKey found no other YAML definition of the key, so bind would find
+			// only one the generated file does not hold, such as one from Python code.
+			filename := resourceFilename(b, desc, opts.configDir, key)
+			abs, err := filepath.Abs(filename)
+			if err != nil || !b.IsFileIncluded(abs) {
+				return fmt.Errorf("cannot bind: %s is not included in the bundle; add it to the 'include' section and run \"databricks bundle deployment bind %s %s\"", filepath.ToSlash(filename), key, opts.id)
+			}
 			return deployment.BindResource(cmd, key, opts.id, true, false, true)
 		}
 		return nil
@@ -169,11 +186,7 @@ func generateResource(ctx context.Context, b *bundle.Bundle, group string, desc 
 		}
 	}
 
-	configDir := opts.configDir
-	if !filepath.IsAbs(configDir) {
-		configDir = filepath.Join(b.BundleRootPath, configDir)
-	}
-	filename := filepath.Join(configDir, key+"."+desc.SingularName+".yml")
+	filename := resourceFilename(b, desc, opts.configDir, key)
 	err = checkResourceKey(b, group, key, filename)
 	if err != nil {
 		return "", err
@@ -223,21 +236,49 @@ func generateResource(ctx context.Context, b *bundle.Bundle, group string, desc 
 				filepath.ToSlash(filename), strings.Join(libraries, "\n  ")),
 		})
 	}
+	if loadsPythonResources(b) {
+		logdiag.LogDiag(ctx, diag.Diagnostic{
+			Severity: diag.Warning,
+			Summary:  "Resource keys defined in Python code are not checked",
+			Detail: fmt.Sprintf("The bundle loads resources from Python code, which generate does not run. If one of them also uses the key %q, "+
+				"loading the bundle fails once %s is included, or \"databricks bundle deployment bind\" binds that resource instead. "+
+				"Run generate again with --key to choose another key.",
+				key, filepath.ToSlash(filename)),
+		})
+	}
 	warnIfNotIncluded(ctx, b, filename)
 	return key, nil
 }
 
-// checkResourceKey rejects a key the generated file cannot use: one with characters
-// other than letters, digits, "_" and "-" (a path separator would write outside the
-// config directory, a "." makes a different resource path), or one another resource or
-// script of the bundle already has. That definition would fail validation once the file
-// is included, and --bind would bind it instead of the generated one until then.
-// Generating into the file that already defines the key replaces it.
+// resourceFilename is where the generated configuration of key goes: <configDir>/<key>.<type>.yml,
+// with a relative configDir under the bundle root.
+func resourceFilename(b *bundle.Bundle, desc resources.ResourceDescription, configDir, key string) string {
+	if !filepath.IsAbs(configDir) {
+		configDir = filepath.Join(b.BundleRootPath, configDir)
+	}
+	return filepath.Join(configDir, key+"."+desc.SingularName+".yml")
+}
+
+// loadsPythonResources reports whether the bundle names Python functions that load
+// resources, which only the initialize phase runs.
+func loadsPythonResources(b *bundle.Bundle) bool {
+	if len(b.Config.Python.Resources) > 0 {
+		return true
+	}
+	return b.Config.Experimental != nil && len(b.Config.Experimental.Python.Resources) > 0
+}
+
+// checkResourceKey rejects a key the generated file cannot use: one a ${resources...}
+// reference cannot name (a path separator would write outside the config directory, a "."
+// makes a different resource path, and a key such as cat_ fails to deploy once grants or
+// resources in the catalog link to it), or one another resource or script of the bundle
+// already has. That definition would fail validation once the file is included, and
+// --bind would bind it instead of the generated one until then. Generating into the file
+// that already defines the key replaces it. Only the YAML configuration of the selected
+// target is loaded here, so keys of other targets and of Python code are not checked.
 func checkResourceKey(b *bundle.Bundle, group, key, filename string) error {
-	for _, r := range key {
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-' {
-			return fmt.Errorf("resource key %q can only contain letters, digits, \"_\" and \"-\"; use --key to set another", key)
-		}
+	if !referenceableKey.MatchString(key) {
+		return fmt.Errorf("resource key %q can only contain letters, digits, \"_\" and \"-\", starting with a letter, digit or \"_\" and ending with a letter or digit; use --key to set another", key)
 	}
 
 	abs, err := filepath.Abs(filename)

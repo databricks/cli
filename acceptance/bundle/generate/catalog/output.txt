@@ -20,7 +20,25 @@ Workspace:
 Validation OK!
 
 >>> musterr [CLI] bundle generate catalog --existing-id "test_catalog_[UNIQUE_NAME]" --key "my key/../x" --force
-Error: resource key "my key/../x" can only contain letters, digits, "_" and "-"; use --key to set another
+Error: resource key "my key/../x" can only contain letters, digits, "_" and "-", starting with a letter, digit or "_" and ending with a letter or digit; use --key to set another
+
+>>> musterr [CLI] bundle generate catalog --existing-id "test_catalog_[UNIQUE_NAME]" --key cat_ --force
+Error: resource key "cat_" can only contain letters, digits, "_" and "-", starting with a letter, digit or "_" and ending with a letter or digit; use --key to set another
+
+>>> musterr [CLI] bundle generate catalog --existing-id "test_catalog_[UNIQUE_NAME]" --key taken --force
+Error: resource key "taken" is already used by resources.jobs.taken at [TEST_TMP_DIR]/resources/taken.yml:4:7; use --key to set another
+
+>>> musterr [CLI] bundle generate catalog --existing-id "test_catalog_[UNIQUE_NAME]" --key unbound --config-dir other --bind
+Catalog configuration successfully saved to [TEST_TMP_DIR]/other/unbound.catalog.yml
+Warning: Generated configuration is not included in the bundle
+
+The file other/unbound.catalog.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - other/*.yml
+
+Error: cannot bind: [TEST_TMP_DIR]/other/unbound.catalog.yml is not included in the bundle; add it to the 'include' section and run "databricks bundle deployment bind unbound test_catalog_[UNIQUE_NAME]"
 
 >>> [CLI] bundle generate catalog --existing-id "test_catalog_[UNIQUE_NAME]" --force --bind
 Catalog configuration successfully saved to [TEST_TMP_DIR]/resources/test_catalog_[UNIQUE_NAME].catalog.yml

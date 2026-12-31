@@ -99,11 +99,22 @@ func TestGenerateResourceRefusesToOverwriteWithoutForce(t *testing.T) {
 }
 
 func TestGenerateResourceRejectsKeysThatAreNotPlainNames(t *testing.T) {
-	for _, key := range []string{"my key/../x", `a\b`, "a.b", "a[0]", "a*", "${var.k}"} {
+	// cat_, cat- and -cat cannot be named by a ${resources...} reference.
+	for _, key := range []string{"my key/../x", `a\b`, "a.b", "a[0]", "a*", "${var.k}", "cat_", "cat-", "-cat", "_"} {
 		t.Run(key, func(t *testing.T) {
 			_, b, _, err := generateCatalog(t, resourceOptions{id: "main", key: key, configDir: "resources", force: true})
 			assert.ErrorContains(t, err, "can only contain letters, digits")
 			assert.NoDirExists(t, filepath.Join(b.BundleRootPath, "resources"))
+		})
+	}
+}
+
+func TestGenerateResourceAcceptsReferenceableKeys(t *testing.T) {
+	for _, key := range []string{"_cat", "0cat", "123", "my-cat_1"} {
+		t.Run(key, func(t *testing.T) {
+			_, b, _, err := generateCatalog(t, resourceOptions{id: "main", key: key, configDir: "resources"})
+			require.NoError(t, err)
+			assert.FileExists(t, filepath.Join(b.BundleRootPath, "resources", key+".catalog.yml"))
 		})
 	}
 }
@@ -131,13 +142,43 @@ scripts:
 	}
 	assert.NoDirExists(t, filepath.Join(b.BundleRootPath, "resources"))
 
+	// A catalog with the same key in another file of the bundle is another definition.
+	root, diags = config.LoadFromBytes(filepath.Join(b.BundleRootPath, "resources", "other.yml"), []byte("resources:\n  catalogs:\n    main:\n      name: other\n"))
+	require.Empty(t, diags)
+	b.Config = *root
+	_, err := generateResource(ctx, b, "catalogs", desc, resourceOptions{id: "main", configDir: "resources", force: true})
+	assert.ErrorContains(t, err, `resource key "main" is already used by resources.catalogs.main at `+filepath.Join(b.BundleRootPath, "resources", "other.yml"))
+	assert.NoFileExists(t, generated)
+
 	// Generating a catalog into the file that already defines it replaces it.
 	root, diags = config.LoadFromBytes(generated, []byte("resources:\n  catalogs:\n    main:\n      name: main\n"))
 	require.Empty(t, diags)
 	b.Config = *root
-	_, err := generateResource(ctx, b, "catalogs", desc, resourceOptions{id: "main", configDir: "resources", force: true})
+	_, err = generateResource(ctx, b, "catalogs", desc, resourceOptions{id: "main", configDir: "resources", force: true})
 	require.NoError(t, err)
 	assert.FileExists(t, generated)
+}
+
+func TestGenerateResourceWarnsThatPythonKeysAreNotChecked(t *testing.T) {
+	for name, yml := range map[string]string{
+		"python":       "python:\n  resources:\n  - resources:load_resources\n",
+		"experimental": "experimental:\n  python:\n    resources:\n    - resources:load_resources\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, b, m := testBundle(t)
+			m.GetMockCatalogsAPI().EXPECT().GetByName(mock.Anything, "main").Return(&catalog.CatalogInfo{Name: "main"}, nil)
+			root, diags := config.LoadFromBytes(filepath.Join(b.BundleRootPath, "databricks.yml"), []byte(yml))
+			require.Empty(t, diags)
+			b.Config = *root
+
+			_, err := generateResource(ctx, b, "catalogs", config.SupportedResources()["catalogs"], resourceOptions{id: "main", configDir: "resources"})
+			require.NoError(t, err)
+			diags = logdiag.FlushCollected(ctx)
+			require.Len(t, diags, 2)
+			assert.Equal(t, "Resource keys defined in Python code are not checked", diags[0].Summary)
+			assert.Contains(t, diags[0].Detail, `also uses the key "main"`)
+		})
+	}
 }
 
 func TestGenerateResourceReplacesItsOwnDefinitionUnderRelativeBundleRoot(t *testing.T) {
