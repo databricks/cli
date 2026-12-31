@@ -395,6 +395,8 @@ func (d *dashboard) runForResource(cmd *cobra.Command) error {
 		SkipInitContext: true,
 		InitFunc:        func(b *bundle.Bundle) { d.initialize(ctx, b) },
 		AlwaysPull:      true,
+		// Downloading a resource does not need the fingerprints only deploy and plan use.
+		SkipFileTriggers: true,
 	})
 	if err != nil {
 		return err
