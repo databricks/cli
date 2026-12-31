@@ -135,7 +135,13 @@ func rebasePattern(rel, pattern string) string {
 	switch {
 	case strings.HasPrefix(pattern, "/"):
 		// A leading slash anchors the pattern to the bundle root, but filepath.Join drops it.
-		pattern = "/" + filepath.ToSlash(filepath.Join(rel, pattern))
+		pattern = filepath.ToSlash(filepath.Join(rel, pattern))
+		// A pattern that leaves the sync root, such as "/../x" at the bundle root, gets
+		// no slash: libs/fileset cleans "/../x" to "/x", which matches inside the sync
+		// root, and "!/../x" to the positive "x". "../x" matches nothing.
+		if pattern != ".." && !strings.HasPrefix(pattern, "../") {
+			pattern = "/" + pattern
+		}
 	case rel != "." && !strings.Contains(pattern, "/") && !dynvar.ContainsVariableReference(pattern):
 		// A pattern without a slash matches at any depth. Joining it with rel
 		// would anchor it to rel, so match it at any depth below rel instead.

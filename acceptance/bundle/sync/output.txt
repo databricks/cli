@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle sync --output text | sort
-Action: PUT: .gitignore, anchored-patterns/data/c.txt, anchored-patterns/databricks.yml, anchored-patterns/gen/cache/root.txt, anchored-patterns/logs, anchored-patterns/my_folder/a.txt, anchored-patterns/nested/data/d.txt, anchored-patterns/nested/gen/cache/nested.txt, anchored-patterns/nested/my_folder/b.txt, anchored-patterns/out.test.toml, databricks.yml, dryrun/databricks.yml, dryrun/out.test.toml, exclude-symlinked-path/databricks.yml, exclude-symlinked-path/out.test.toml, exclude-symlinked-path/shared/a.py, ignored-folder/folder1/script.py, ignored-folder/script.py, keep.csv, replace-node-type/bom.sql, replace-node-type/databricks.yml.tmpl, replace-node-type/out.test.toml, replace-node-type/plain.sql, unreadable-ignored-dir/databricks.yml, unreadable-ignored-dir/main.py, unreadable-ignored-dir/out.test.toml, upload-504/databricks.yml, upload-504/out.test.toml, zip-extract/archive.zip, zip-extract/archive_v2.zip, zip-extract/databricks.yml.tmpl, zip-extract/out.test.toml, zip-missing-directory-entry/databricks.yml.tmpl, zip-missing-directory-entry/out.test.toml
+Action: PUT: .gitignore, anchored-patterns/data/c.txt, anchored-patterns/databricks.yml, anchored-patterns/gen/cache/root.txt, anchored-patterns/logs, anchored-patterns/my_folder/a.txt, anchored-patterns/nested/data/d.txt, anchored-patterns/nested/gen/cache/nested.txt, anchored-patterns/nested/my_folder/b.txt, anchored-patterns/out.test.toml, databricks.yml, dryrun/databricks.yml, dryrun/out.test.toml, exclude-symlinked-path/databricks.yml, exclude-symlinked-path/out.test.toml, exclude-symlinked-path/shared/a.py, ignored-folder/folder1/script.py, ignored-folder/script.py, keep.csv, replace-node-type/bom.sql, replace-node-type/databricks.yml.tmpl, replace-node-type/out.test.toml, replace-node-type/plain.sql, sibling/skip.txt, unreadable-ignored-dir/databricks.yml, unreadable-ignored-dir/main.py, unreadable-ignored-dir/out.test.toml, upload-504/databricks.yml, upload-504/out.test.toml, zip-extract/archive.zip, zip-extract/archive_v2.zip, zip-extract/databricks.yml.tmpl, zip-extract/out.test.toml, zip-missing-directory-entry/databricks.yml.tmpl, zip-missing-directory-entry/out.test.toml
 Initial Sync Complete
 Uploaded .gitignore
 Uploaded anchored-patterns/data
@@ -35,6 +35,8 @@ Uploaded replace-node-type/bom.sql
 Uploaded replace-node-type/databricks.yml.tmpl
 Uploaded replace-node-type/out.test.toml
 Uploaded replace-node-type/plain.sql
+Uploaded sibling
+Uploaded sibling/skip.txt
 Uploaded unreadable-ignored-dir
 Uploaded unreadable-ignored-dir/databricks.yml
 Uploaded unreadable-ignored-dir/main.py

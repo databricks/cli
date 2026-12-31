@@ -269,6 +269,24 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			atBundleRoot: "!/keep.csv",
 			atParentRoot: "!/app/keep.csv",
 		},
+		// A pattern that leaves the sync root gets no leading slash: libs/fileset would
+		// clean "/../sibling/skip.txt" to "/sibling/skip.txt" and "!/../x" to "x".
+		// Under the parent root, it stays inside the sync root and keeps the slash.
+		{
+			pattern:      "./../sibling/skip.txt",
+			atBundleRoot: "../sibling/skip.txt",
+			atParentRoot: "/sibling/skip.txt",
+		},
+		{
+			pattern:      "!./../x",
+			atBundleRoot: "!../x",
+			atParentRoot: "!/x",
+		},
+		{
+			pattern:      "/../shared/skip.txt",
+			atBundleRoot: "../shared/skip.txt",
+			atParentRoot: "/shared/skip.txt",
+		},
 		{
 			pattern:      "src/*.csv",
 			atBundleRoot: "src/*.csv",

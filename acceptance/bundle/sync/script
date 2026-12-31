@@ -1,6 +1,6 @@
-mkdir "project-folder" "ignored-folder" "ignored-folder/folder1"
+mkdir "project-folder" "ignored-folder" "ignored-folder/folder1" "sibling"
 touch "project-folder/app.yaml" "project-folder/app.py" "project-folder/query.sql"
-touch "keep.csv" "project-folder/keep.csv"
+touch "keep.csv" "project-folder/keep.csv" "sibling/skip.txt"
 touch "ignored-folder/script.py" "ignored-folder/folder1/script.py"
 cat > .gitignore << EOF
 ignored-folder/
@@ -8,7 +8,7 @@ output.txt
 EOF
 
 cleanup() {
-  rm -rf project-folder ignored-folder .git .gitignore keep.csv
+  rm -rf project-folder ignored-folder sibling .git .gitignore keep.csv
 }
 trap cleanup EXIT
 

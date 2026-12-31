@@ -14,5 +14,7 @@ sync:
     - '*.csv'
     # The leading ./ anchors the negation to the bundle root: project-folder/keep.csv stays excluded.
     - '!./keep.csv'
+    # This points outside the bundle root, so the bundle's own sibling/skip.txt is still uploaded.
+    - './../sibling/skip.txt'
   include:
     - 'ignored-folder/**/*.py'
