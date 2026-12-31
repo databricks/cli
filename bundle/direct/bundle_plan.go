@@ -88,8 +88,9 @@ func CheckSensitivePlanValues(root *config.Root, plan *deployplan.Plan) []error 
 	return errs
 }
 
-// planRemoteStates returns the remote state each plan entry carries, typed as its adapter reads it, and
-// caches the ones planning caches: every entry but a delete. The plan keeps the JSON form it was read in.
+// planRemoteStates returns the remote state each plan entry carries, typed as its adapter reads it.
+// The plan keeps the JSON form it was read in. Apply reads the remote state it needs from the plan
+// entries and repopulates its own remote state cache as it deploys, so nothing is cached here.
 func (b *DeploymentBundle) planRemoteStates(plan *deployplan.Plan) (map[string]any, []error) {
 	typedStates := make(map[string]any)
 	var errs []error
@@ -116,9 +117,6 @@ func (b *DeploymentBundle) planRemoteStates(plan *deployplan.Plan) (map[string]a
 			continue
 		}
 		typedStates[resourceKey] = typed
-		if entry.Action != deployplan.Delete {
-			b.RemoteStateCache.Store(resourceKey, typed)
-		}
 	}
 	return typedStates, errs
 }
@@ -2082,11 +2080,11 @@ func checkReferenceFieldExists(adapter *dresources.Adapter, fieldPath, path *str
 }
 
 func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
-	return b.lookupPreDeploy(ctx, path, &b.StateDB)
+	return b.lookupPreDeploy(ctx, path)
 }
 
 // lookupPreDeploy resolves a reference before deploy.
-func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath.PathNode, stateDB *dstate.DeploymentState) (any, error) {
+func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
 	targetResourceKey, _, fieldPath, err := referenceTarget(path)
 	if err != nil {
 		return nil, err
@@ -2110,11 +2108,10 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	}
 
 	if fieldPathS == "id" {
-		return lookupID(targetEntry, stateDB, targetResourceKey)
+		return lookupID(targetEntry, &b.StateDB, targetResourceKey)
 	}
 
-	// An unchanged resource has no new_state; its state comes from the cache instead.
-	if targetEntry.NewState == nil && targetAction != deployplan.Skip {
+	if targetEntry.NewState == nil {
 		return nil, fmt.Errorf("internal error: %s: action is %q missing new_state", targetResourceKey, targetEntry.Action)
 	}
 
@@ -2202,8 +2199,7 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 }
 
 // lookupID returns the value of a reference to a resource's id. An id the plan keeps is read from
-// the state database; an id only apply knows — the plan creates or recreates the resource, or there
-// is no open state to read — is delayed.
+// the state database; an id only apply knows — the plan creates or recreates the resource — is delayed.
 func lookupID(entry *deployplan.PlanEntry, stateDB *dstate.DeploymentState, targetResourceKey string) (any, error) {
 	if entry == nil || !entry.KeepsID() {
 		return nil, errDelayed
@@ -2211,9 +2207,6 @@ func lookupID(entry *deployplan.PlanEntry, stateDB *dstate.DeploymentState, targ
 	// An adopted resource's id is where it was adopted, not a move: the plan carries it.
 	if entry.Import {
 		return entry.ID, nil
-	}
-	if stateDB == nil {
-		return nil, errDelayed
 	}
 	id := stateDB.GetResourceID(targetResourceKey)
 	if id == "" {
