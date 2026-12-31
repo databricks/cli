@@ -440,6 +440,13 @@ func TestAppDoDelete_RetriesWhileComputeSettles(t *testing.T) {
 			wantGets:       2,
 		},
 		{
+			name:           "retries after compute leaves STARTING",
+			compute:        fakeAppCompute{transitional: []apps.ComputeState{apps.ComputeStateStarting}, settled: new(apps.ComputeStateActive)},
+			deleteMessages: []string{"Cannot delete app test-app as it is not terminal with state STARTING, and was updated less than 20 minutes ago. Please wait before trying again."},
+			wantDeletes:    2,
+			wantGets:       2,
+		},
+		{
 			name:           "retries when compute settled before the first read",
 			compute:        fakeAppCompute{settled: new(apps.ComputeStateActive)},
 			deleteMessages: []string{appComputeUpdatingDeleteMessage},

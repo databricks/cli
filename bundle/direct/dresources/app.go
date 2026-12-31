@@ -606,6 +606,7 @@ func (r *ResourceApp) DoDelete(ctx context.Context, id string, _ *AppState) erro
 // in cloud test runs:
 //   - "Cannot update app X as its compute is in UPDATING state. App compute needs to be ACTIVE or STOPPED to update."
 //   - "Cannot delete app X as it is not terminal with state UPDATING, and was updated less than 20 minutes ago. ..."
+//     (or with state STARTING, as after a deploy whose wait for a new app failed)
 //   - "Cannot deploy app X as it is not in RUNNING state: it is still starting. Please wait until it is RUNNING and try again."
 //
 // The DELETING variant of the delete message is left out: Status and deleteConfirmedGone
@@ -613,6 +614,7 @@ func (r *ResourceApp) DoDelete(ctx context.Context, id string, _ *AppState) erro
 var computeUpdatingErrorMessages = []string{
 	"compute is in UPDATING state",
 	"not terminal with state UPDATING,",
+	"not terminal with state STARTING,",
 	"it is still starting",
 }
 
