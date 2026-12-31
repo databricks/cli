@@ -421,7 +421,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 
 	defer s.LockUnlock()()
 
-	// An update keeps the compute running; only a create starts it.
+	// Only a create leaves the compute STARTING; an update reports it ACTIVE.
 	creating := name == ""
 	if !creating {
 		existing, ok := s.Apps[name]
