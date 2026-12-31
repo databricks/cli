@@ -821,8 +821,9 @@ short list if there are several.
    with `START_HEAD`, so the draft is not written against a stale head. If it
    moved, run `git fetch origin pull/<N>/head`, set
    `TARGET=$(git rev-parse FETCH_HEAD)`, recompute `BASE` as in section 1,
-   and review the commits after `START_HEAD`. If you do not review them, name
-   the head the review covers in the review body.
+   and review the commits after `START_HEAD`. If you do not review them, set
+   `TARGET` back to `START_HEAD`, so `Reviewed at:` names the head the review
+   covers.
 
 ## 5. Output
 
