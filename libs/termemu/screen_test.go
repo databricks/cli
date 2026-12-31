@@ -705,8 +705,20 @@ func TestScreenMarkAfterFlushJoinsTheCellTheGlyphLandedIn(t *testing.T) {
 		cols, rows int
 		base, want string
 	}{
-		{"wrapped after NUL", 4, 3, "ab世\x00世", "ab世\n世\u0301"},
-		{"moved to the last columns with autowrap off", 4, 2, "\x1b[?7labc世", "ab世\u0301"},
+		{
+			name: "wrapped after NUL",
+			cols: 4,
+			rows: 3,
+			base: "ab世\x00世",
+			want: "ab世\n世\u0301",
+		},
+		{
+			name: "moved to the last columns with autowrap off",
+			cols: 4,
+			rows: 2,
+			base: "\x1b[?7labc世",
+			want: "ab世\u0301",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -932,10 +944,26 @@ func TestScreenInsertModeWrapKeptOrClearedByEscapes(t *testing.T) {
 		{"ICH keeps it", "\x1b[@", "abc\nXwxy"},
 		{"IL keeps it, and moves the row", "\x1b[L", "\nXabc\nwxyz"},
 		{"SU keeps it, and moves the row", "\x1b[S", "wxyz\nX"},
-		{"NUL keeps it", "\x00", "abcd\nXwxy"},
-		{"SCS keeps it", "\x1b(B", "abcd\nXwxy"},
-		{"DECSCUSR keeps it", "\x1b[2 q", "abcd\nXwxy"},
-		{"EL 1 keeps it", "\x1b[1K", "\nXwxy"},
+		{
+			name:   "NUL keeps it",
+			escape: "\x00",
+			want:   "abcd\nXwxy",
+		},
+		{
+			name:   "SCS keeps it",
+			escape: "\x1b(B",
+			want:   "abcd\nXwxy",
+		},
+		{
+			name:   "DECSCUSR keeps it",
+			escape: "\x1b[2 q",
+			want:   "abcd\nXwxy",
+		},
+		{
+			name:   "EL 1 keeps it",
+			escape: "\x1b[1K",
+			want:   "\nXwxy",
+		},
 		{"CR clears it", "\r", "Xabc\nwxyz"},
 		{"CUP to the same column clears it", "\x1b[1;4H", "abcX\nwxyz"},
 		{"ECH clears it", "\x1b[X", "abcX\nwxyz"},
@@ -973,10 +1001,20 @@ func TestScreenWrapCopyFollowsCvt(t *testing.T) {
 		"\x1b[X", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D", "\x1b[E", "\x1b[F", "\x1b[G",
 		"\x1b[1;4H", "\x1b[I", "\x1b[Z", "\x1b[`", "\x1b[a", "\x1b[d", "\x1b[e", "\x1b[f",
 		"\x1b[r", "\x1b[s", "\x1b[u", "\x1b[?69h\x1b[1;4s", "\x1b[?1049h", "\x9b1K", "\x9bK",
-		"\x1b]0;title\a", "\x1b_apc\x1b\\",
+		"\x1b]0;title\a", "\x1b_apc\x1b\\", "\x1b[3;3r", "\x1b[?69h\x1b[3;2s",
+	}
+	edges := []struct{ row, next string }{
+		{
+			row:  "abcd",
+			next: "xy",
+		},
+		{
+			row:  "ab世",
+			next: "世x",
+		},
 	}
 	for _, seq := range sequences {
-		for _, edge := range []struct{ row, next string }{{"abcd", "xy"}, {"ab世", "世x"}} {
+		for _, edge := range edges {
 			stream := edge.row + seq + edge.next
 			t.Run(fmt.Sprintf("%q", stream), func(t *testing.T) {
 				want := cvtAlone(4, 3, stream)
@@ -986,6 +1024,13 @@ func TestScreenWrapCopyFollowsCvt(t *testing.T) {
 			})
 		}
 	}
+}
+
+// cvt prints a mark that no base takes, here one after an SGR, in a cell of its
+// own, so in the last column it leaves a wrap pending, and so must the copy.
+func TestScreenZeroWidthClusterAtMarginWrapsAsCvtDoes(t *testing.T) {
+	const stream = "abc\x1b[m\u0301de"
+	assert.Equal(t, cvtAlone(4, 3, stream).Text(), feed(t, 4, 3, stream).Text())
 }
 
 // RIS resets the modes, insert mode included, though cvt reports no change for

@@ -658,9 +658,10 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 	}
 	_, _ = s.emu.Write(cluster)
 	// A wrap is pending when the cluster's last column is the right margin, so a
-	// wide glyph that fills the last two columns leaves one too. cvt does not
-	// expose its pending wrap, so the screen keeps its own copy.
-	s.wrapPending = s.autoWrap && at.X+width-1 >= s.cols-1
+	// wide glyph that fills the last two columns leaves one too, and cvt counts a
+	// cluster of zero width as one column. cvt does not expose its pending wrap,
+	// so the screen keeps its own copy.
+	s.wrapPending = s.autoWrap && at.X+max(width, 1) >= s.cols
 	cell := s.emu.CellAt(at.X, at.Y)
 	if cell == nil || cell.Content != string(cluster) || cell.Width != width {
 		return lastCell{}
@@ -762,10 +763,11 @@ func clearsWrapPending(before escState, tok []byte) bool {
 // registerWrapHandlers makes the screen clear its copy of the pending wrap on
 // the escape sequences cvt clears its own on: IND, and the CSI cursor moves,
 // ECH, EL 0, DECSTBM and DECSLRM. Every other sequence keeps it, one cvt does not
-// handle included. cvt finds a handler by the whole command and its parameters,
-// so DECSCUSR (CSI 2 SP q) or EL 1 runs none of these. Each handler returns false,
+// handle included. cvt finds a handler by the command's prefix, intermediate and
+// final byte, so DECSCUSR (CSI 2 SP q) runs none of these, and the EL handler
+// reads its parameter, so EL 1 and EL 2 keep the wrap. Each handler returns false,
 // so cvt still runs its own. RIS and entering the alternate screen clear the copy
-// in NewScreen. A DECSTBM or DECSLRM whose margins cvt rejects still clears it.
+// in NewScreen.
 func (s *Screen) registerWrapHandlers() {
 	clearWrap := func() bool {
 		s.wrapPending = false
@@ -773,7 +775,7 @@ func (s *Screen) registerWrapHandlers() {
 	}
 	s.emu.RegisterEscHandler('D', clearWrap)
 	// The tabs CHT and CBT move the cursor too, but cvt keeps the wrap for them.
-	for _, final := range "ABCDEFGHX`adefr" {
+	for _, final := range "ABCDEFGHX`adef" {
 		s.emu.RegisterCsiHandler(int(final), func(ansi.Params) bool { return clearWrap() })
 	}
 	s.emu.RegisterCsiHandler('K', func(params ansi.Params) bool {
@@ -783,14 +785,32 @@ func (s *Screen) registerWrapHandlers() {
 		}
 		return false
 	})
-	s.emu.RegisterCsiHandler('s', func(ansi.Params) bool {
-		// CSI s is DECSLRM, which homes the cursor, only in left-right margin
-		// mode; otherwise it saves the cursor and keeps the wrap.
-		if s.leftRightMargins {
+	// DECSTBM and DECSLRM home the cursor, unless cvt rejects their margins.
+	s.emu.RegisterCsiHandler('r', func(params ansi.Params) bool {
+		if top, bottom := marginParams(params, s.rows); top < bottom {
 			clearWrap()
 		}
 		return false
 	})
+	s.emu.RegisterCsiHandler('s', func(params ansi.Params) bool {
+		// CSI s is DECSLRM only in left-right margin mode; otherwise it saves the
+		// cursor and keeps the wrap.
+		if left, right := marginParams(params, s.cols); s.leftRightMargins && left < right {
+			clearWrap()
+		}
+		return false
+	})
+}
+
+// marginParams reads the two margins of DECSTBM or DECSLRM as cvt does: the
+// first is at least 1, and a second that is missing or outside 1 to size is size.
+func marginParams(params ansi.Params, size int) (first, second int) {
+	first, _, _ = params.Param(0, 1)
+	second, _, _ = params.Param(1, size)
+	if second < 1 || second > size {
+		second = size
+	}
+	return max(first, 1), second
 }
 
 // extendLast appends to the last committed grapheme any leading bytes of buf
