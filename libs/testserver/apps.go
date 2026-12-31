@@ -101,6 +101,12 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 		return Response{StatusCode: 404}
 	}
 
+	if isAppStarting(existing) {
+		return apiError(http.StatusBadRequest, "BAD_REQUEST",
+			fmt.Sprintf("Cannot update app %s as its compute is in STARTING state. "+
+				"App compute needs to be ACTIVE or STOPPED to update.", name))
+	}
+
 	if updateReq.App != nil {
 		// Convert both to maps and apply only the fields listed in update_mask.
 		existingJSON, err := json.Marshal(existing)
@@ -188,6 +194,13 @@ func (s *FakeWorkspace) AppsCreateDeployment(req Request, name string) Response 
 		return Response{StatusCode: 404}
 	}
 
+	// The messages for a starting compute in this file are the real API's, as seen on AWS.
+	if isAppStarting(app) {
+		return apiError(http.StatusBadRequest, "BAD_REQUEST",
+			fmt.Sprintf("Cannot deploy app %s as it is not in RUNNING state: it is still starting. "+
+				"Please wait until it is RUNNING and try again.", name))
+	}
+
 	var deployment apps.AppDeployment
 	if err := json.Unmarshal(req.Body, &deployment); err != nil {
 		return Response{StatusCode: 500, Body: fmt.Sprintf("internal error: %s", err)}
@@ -242,10 +255,7 @@ func (s *FakeWorkspace) AppsStart(_ Request, name string) Response {
 			fmt.Sprintf("Cannot start app %s as its compute is in ACTIVE state. App compute needs to be STOPPED to start.", name))
 	}
 
-	app.ComputeStatus = &apps.ComputeStatus{
-		State:   apps.ComputeStateActive,
-		Message: "App compute is active.",
-	}
+	app.ComputeStatus = appComputeStarting()
 	// Starting the compute brings the application up.
 	app.AppStatus = &apps.ApplicationStatus{
 		State:   "RUNNING",
@@ -339,7 +349,29 @@ func (s *FakeWorkspace) AppsGet(name string) Response {
 		}
 	}
 
+	// A starting compute reports STARTING once, so a command that waits for ACTIVE polls again.
+	if isAppStarting(app) {
+		active := app
+		active.ComputeStatus = &apps.ComputeStatus{
+			State:   apps.ComputeStateActive,
+			Message: "App compute is active.",
+		}
+		s.Apps[name] = active
+	}
+
 	return Response{Body: app}
+}
+
+// appComputeStarting is the compute of an app that a create or start just returned.
+func appComputeStarting() *apps.ComputeStatus {
+	return &apps.ComputeStatus{
+		State:   apps.ComputeStateStarting,
+		Message: "App compute is starting.",
+	}
+}
+
+func isAppStarting(app apps.App) bool {
+	return app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateStarting
 }
 
 // AppsDelete simulates the real Apps DELETE lifecycle: the first DELETE flips
@@ -353,10 +385,10 @@ func (s *FakeWorkspace) AppsDelete(name string) Response {
 		return Response{StatusCode: 404}
 	}
 
-	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting {
+	if app.ComputeStatus != nil && (app.ComputeStatus.State == apps.ComputeStateDeleting || app.ComputeStatus.State == apps.ComputeStateStarting) {
 		return apiError(http.StatusBadRequest, "BAD_REQUEST",
-			fmt.Sprintf("Cannot delete app %s as it is not terminal with state DELETING, "+
-				"and was updated less than 20 minutes ago. Please wait before trying again.", name))
+			fmt.Sprintf("Cannot delete app %s as it is not terminal with state %s, "+
+				"and was updated less than 20 minutes ago. Please wait before trying again.", name, app.ComputeStatus.State))
 	}
 
 	app.ComputeStatus = &apps.ComputeStatus{
@@ -449,10 +481,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 			State:   "RUNNING",
 			Message: "Application is running.",
 		}
-		app.ComputeStatus = &apps.ComputeStatus{
-			State:   "ACTIVE",
-			Message: "App compute is active.",
-		}
+		app.ComputeStatus = appComputeStarting()
 
 		// Simulate the apps platform side effect: when an app is created, it is deployed with the default source code path.
 		deployment := apps.AppDeployment{
