@@ -1,5 +1,6 @@
 Cloud = false
-# Saved plan only: the plain deploys below already cover replanning, so the no-plan run added no coverage.
+# Saved plan only: with coverage on, the run without one reached no CLI code this one misses.
+# resources/grants/schemas/import_failure retries a pending adoption without a saved plan.
 EnvMatrix.READPLAN = ["1"]
 
 Ignore = [
