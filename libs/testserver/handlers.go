@@ -1495,7 +1495,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
+		return req.Workspace.ModelProviderServicesDelete(req.Vars["name"])
 	})
 
 	const skills = "/api/2.1/unity-catalog/skills"
