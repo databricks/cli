@@ -246,11 +246,6 @@ linters:
       - path: bundle/direct/dresources/.*_test.go
         linters:
           - exhaustruct_v5
-      # Each import of a deprecated package is a finding. For libs/dyn, the
-      # depguard rule no-libs-dyn decides which packages may still import it.
-      - linters:
-          - staticcheck
-        text: "SA1019: github.com/databricks/cli/libs/dyn"
       - text: "Use env\\.Get"
         path: "_test\\.go$"
         linters:
