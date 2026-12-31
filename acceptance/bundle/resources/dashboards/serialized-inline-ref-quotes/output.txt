@@ -10,13 +10,28 @@ Validation OK!
 
 >>> [CLI] bundle plan
 create dashboards.d
+create dashboards.raw
 create schemas.gold
+create schemas.silver
 
-Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
+Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
-=== The dashboard that deploy sends: from_variable is escaped, from_resource is not
+=== The dashboard that deploy sends: every value is escaped
 
 >>> [CLI] bundle plan -o json | jq -r '.plan["resources.dashboards.d"].new_state.value.serialized_dashboard' > LOG.dashboard.json
-{"pages":[{"displayName":"the \"gold\" layer","name":"from_variable"},{"displayName":"the "gold" layer","name":"from_resource"}]}
+{"pages":[{"displayName":"the \"gold\" layer","name":"from_variable"},{"displayName":"the \"gold\" layer","name":"from_resource"},{"displayName":"C:\\silver\nlayer","name":"backslash_and_newline"}]}
 
-=== It is not valid JSON
+=== It is valid JSON
+
+>>> jq -c '.pages[].displayName' LOG.dashboard.json
+"the \"gold\" layer"
+"the \"gold\" layer"
+"C:\\silver\nlayer"
+
+=== A hand-written JSON string is escaped too
+
+>>> [CLI] bundle plan -o json | jq -r '.plan["resources.dashboards.raw"].new_state.value.serialized_dashboard' > LOG.raw.json
+{"pages":[{"name":"from_resource","displayName":"the \"gold\" layer"}]}
+
+>>> jq -c '.pages[].displayName' LOG.raw.json
+"the \"gold\" layer"

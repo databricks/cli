@@ -20,3 +20,7 @@ hashed_fields:
 stable_output_fields:
   # Assigned by the backend at creation and kept on update.
   - field: create_time
+
+# "serialized_dashboard" is a JSON document: a reference inside one of its strings is escaped as JSON.
+json_fields:
+  - serialized_dashboard

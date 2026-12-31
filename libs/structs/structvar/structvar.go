@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 
@@ -70,7 +71,11 @@ func (svj *StructVarJSON) ToStructVar(typ reflect.Type) (*StructVar, error) {
 // It searches through the Refs map to find values that contain the reference,
 // performs string replacement, sets the resolved value, and removes fully resolved refs.
 // Returns an error if the reference is not found or if setting the value fails.
-func (sv *StructVar) ResolveRef(reference string, value any) error {
+//
+// jsonFields are the Refs keys of fields that hold a JSON document: a value
+// substituted inside a JSON string there is escaped as JSON, so a quote in it
+// cannot end the string early.
+func (sv *StructVar) ResolveRef(reference string, value any, jsonFields ...string) error {
 	var foundAny bool
 
 	// Find all refs that contain this reference
@@ -105,7 +110,17 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 
 			// refValue is in escaped form and valueStr is literal text, so escape it:
 			// a "${...}" it holds must not be read as a reference left to resolve.
-			newValue := dynvar.ReplaceRef(refValue, reference, dynvar.Escape(valueStr))
+			var newValue string
+			if slices.Contains(jsonFields, pathKey) {
+				newValue = dynvar.ReplaceRefFunc(refValue, reference, func(before string) string {
+					if insideJSONString(before) {
+						return dynvar.Escape(jsonEscape(valueStr))
+					}
+					return dynvar.Escape(valueStr)
+				})
+			} else {
+				newValue = dynvar.ReplaceRef(refValue, reference, dynvar.Escape(valueStr))
+			}
 
 			// The struct gets the unescaped form ("$${x}" -> "${x}"), since that is what
 			// is sent to the API. sv.Refs keeps the escaped form so the still-pending
@@ -129,6 +144,29 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 	}
 
 	return nil
+}
+
+// insideJSONString reports whether the JSON text before ends inside a string literal.
+func insideJSONString(before string) bool {
+	inString := false
+	for i := 0; i < len(before); i++ {
+		switch before[i] {
+		case '\\':
+			if inString {
+				i++
+			}
+		case '"':
+			inString = !inString
+		}
+	}
+	return inString
+}
+
+// jsonEscape returns s escaped as the contents of a JSON string, the way
+// json.Marshal escapes the strings of an inline document.
+func jsonEscape(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b[1 : len(b)-1])
 }
 
 // Cache is a thread-safe cache for StructVar instances keyed by resource key.

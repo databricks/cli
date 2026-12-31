@@ -1,10 +1,9 @@
 trace $CLI bundle validate
 trace $CLI bundle plan
 
-title "The space that deploy sends: from_variable is escaped, from_resource is not"
+title "The space that deploy sends: both values are escaped"
 trace $CLI bundle plan -o json | jq -r '.plan["resources.genie_spaces.g"].new_state.value.serialized_space' > LOG.space.json
 cat LOG.space.json
 
-title "It is not valid JSON"
-# The wording of the jq error depends on its version.
-musterr jq . LOG.space.json 2> LOG.jq
+title "It is valid JSON"
+trace jq -c '.config.sample_questions[].question' LOG.space.json

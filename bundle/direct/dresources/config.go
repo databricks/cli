@@ -286,6 +286,11 @@ type ResourceLifecycleConfig struct {
 	// (e.g. serialized dashboards).
 	HashedFields []string `yaml:"hashed_fields,omitempty"`
 
+	// JSONFields: top-level string fields holding a JSON document. A ${resources...} value
+	// substituted inside a JSON string in one is escaped as JSON, as a variable's value is
+	// when an inline document is marshaled.
+	JSONFields []string `yaml:"json_fields,omitempty"`
+
 	// SensitiveFields: fields that are sensitive and should not be logged.
 	SensitiveFields []FieldRule `yaml:"sensitive_fields,omitempty"`
 }
@@ -333,6 +338,7 @@ var empty = ResourceLifecycleConfig{
 	BackendDefaults:       nil,
 	StableOutputFields:    nil,
 	HashedFields:          nil,
+	JSONFields:            nil,
 	SensitiveFields:       nil,
 }
 

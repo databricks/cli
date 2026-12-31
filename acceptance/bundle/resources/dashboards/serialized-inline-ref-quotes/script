@@ -1,10 +1,14 @@
 trace $CLI bundle validate
 trace $CLI bundle plan
 
-title "The dashboard that deploy sends: from_variable is escaped, from_resource is not"
+title "The dashboard that deploy sends: every value is escaped"
 trace $CLI bundle plan -o json | jq -r '.plan["resources.dashboards.d"].new_state.value.serialized_dashboard' > LOG.dashboard.json
 cat LOG.dashboard.json
 
-title "It is not valid JSON"
-# The wording of the jq error depends on its version.
-musterr jq . LOG.dashboard.json 2> LOG.jq
+title "It is valid JSON"
+trace jq -c '.pages[].displayName' LOG.dashboard.json
+
+title "A hand-written JSON string is escaped too"
+trace $CLI bundle plan -o json | jq -r '.plan["resources.dashboards.raw"].new_state.value.serialized_dashboard' > LOG.raw.json
+cat LOG.raw.json
+trace jq -c '.pages[].displayName' LOG.raw.json

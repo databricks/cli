@@ -126,6 +126,12 @@ func Escape(s string) string {
 // string) in s with value. Escaped occurrences are left as they are, so
 // strings.ReplaceAll is not a valid substitute: it would also rewrite the literal.
 func ReplaceRef(s, reference, value string) string {
+	return ReplaceRefFunc(s, reference, func(string) string { return value })
+}
+
+// ReplaceRefFunc is ReplaceRef with the value chosen per occurrence: value gets the
+// text of s before the occurrence, so it can depend on where the reference stands.
+func ReplaceRefFunc(s, reference string, value func(before string) string) string {
 	var sb strings.Builder
 	for pos := 0; ; {
 		i := strings.Index(s[pos:], reference)
@@ -138,7 +144,7 @@ func ReplaceRef(s, reference, value string) string {
 		if isEscapedAt(s, start) {
 			sb.WriteString(reference)
 		} else {
-			sb.WriteString(value)
+			sb.WriteString(value(s[:start]))
 		}
 		pos = start + len(reference)
 	}

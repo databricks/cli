@@ -11,6 +11,10 @@ resources:
       catalog_name: main
       name: gold
       comment: the "gold" layer
+    silver:
+      catalog_name: main
+      name: silver
+      comment: "C:\\silver\nlayer"
   dashboards:
     d:
       display_name: d
@@ -22,3 +26,10 @@ resources:
             displayName: ${var.layer}
           - name: from_resource
             displayName: ${resources.schemas.gold.comment}
+          - name: backslash_and_newline
+            displayName: ${resources.schemas.silver.comment}
+    raw:
+      display_name: raw
+      warehouse_id: abc
+      # A JSON string written by hand is escaped the same way.
+      serialized_dashboard: '{"pages":[{"name":"from_resource","displayName":"${resources.schemas.gold.comment}"}]}'

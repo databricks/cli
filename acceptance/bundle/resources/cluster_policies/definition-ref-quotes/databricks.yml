@@ -1,0 +1,24 @@
+bundle:
+  name: cluster-policy-ref-quotes
+
+variables:
+  layer:
+    default: the "gold" layer
+
+resources:
+  schemas:
+    gold:
+      catalog_name: main
+      name: gold
+      comment: the "gold" layer
+  cluster_policies:
+    p:
+      name: p
+      definition:
+        # Both references have the same value.
+        custom_tags.from_variable:
+          type: fixed
+          value: ${var.layer}
+        custom_tags.from_resource:
+          type: fixed
+          value: ${resources.schemas.gold.comment}

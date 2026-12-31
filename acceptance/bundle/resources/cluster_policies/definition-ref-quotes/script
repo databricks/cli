@@ -1,0 +1,6 @@
+title "The definition that deploy sends: both values are escaped"
+trace $CLI bundle plan -o json | jq -r '.plan["resources.cluster_policies.p"].new_state.value.definition' > LOG.definition.json
+cat LOG.definition.json
+
+title "It is valid JSON"
+trace jq -c '[.[].value]' LOG.definition.json

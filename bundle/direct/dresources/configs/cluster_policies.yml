@@ -9,3 +9,8 @@ stable_output_fields:
   - field: policy_id
   - field: created_at_timestamp
   - field: creator_user_name
+
+# Policy definitions are JSON documents: a reference inside one of their strings is escaped as JSON.
+json_fields:
+  - definition
+  - policy_family_definition_overrides
