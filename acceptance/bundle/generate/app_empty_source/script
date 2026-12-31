@@ -2,7 +2,8 @@
 # MSYS_NO_PATHCONV keeps Git Bash on Windows from rewriting /Workspace/... arguments.
 src_path="/Workspace/Users/$CURRENT_USER_NAME/my_app"
 trace MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "$src_path"
-trace $CLI apps create my_app --no-wait | jq '{name}'
+# The deployment needs the compute ACTIVE, so the create waits for it.
+trace $CLI apps create my_app | jq '{name}'
 # Some workspaces reject a deployment source on create, so a deployment sets it.
 trace MSYS_NO_PATHCONV=1 $CLI apps deploy my_app --source-code-path "$src_path" | jq '{source_code_path}'
 trace $CLI apps get my_app | jq '{name, default_source_code_path}'

@@ -14,6 +14,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 ✓ App compute is in STOPPED state
 ✓ Starting the app data-app
 ✓ App is starting...
+✓ App is starting...
 ✓ App is started!
 ✓ Deployment succeeded
 You can access the app at data-app-123.cloud.databricksapps.com
