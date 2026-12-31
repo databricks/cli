@@ -10,7 +10,9 @@ trace $CLI bundle deploy
 title "Verify no drift after deploy"
 trace $CLI bundle plan -o json | nostamp | jq '.plan."resources.apps.myapp".changes.config // .plan."resources.apps.myapp".changes' | jq 'del(.[] | select(.action == "skip"))' > out.plan.direct.json
 
-SOURCE_CODE_PATH=$(trace $CLI apps get $UNIQUE_NAME --output json | jq -r '.active_deployment.source_code_path')
+SOURCE_CODE_PATH=$(
+    trace $CLI apps get $UNIQUE_NAME --output json | jq -r '.active_deployment.source_code_path'
+)
 
 title "Simulate out-of-band deployment with changed command and env"
 $CLI apps deploy $UNIQUE_NAME --no-wait --json '{

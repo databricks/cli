@@ -12,7 +12,7 @@
 >>> [CLI] selftest patchwhl mypkg-1.0-py3-none-any.whl
 Warn: Patched whl: mypkg-1.0-py3-none-any.whl -> mypkg-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl
 
->>> ziplist.py --modes mypkg-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl
+>>> ziplist.py --modes mypkg-1.0+*-py3-none-any.whl
 100644 mypkg/__init__.py
 100755 mypkg/bin/tool
 100755 mypkg-1.0+[UNIX_TIME_NANOS].data/scripts/myscript
@@ -20,7 +20,7 @@ Warn: Patched whl: mypkg-1.0-py3-none-any.whl -> mypkg-1.0+[UNIX_TIME_NANOS]-py3
 100644 mypkg-1.0+[UNIX_TIME_NANOS].dist-info/WHEEL
 100644 mypkg-1.0+[UNIX_TIME_NANOS].dist-info/RECORD
 
->>> unzip -p mypkg-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl *.dist-info/RECORD
+>>> unzip.py -p mypkg-1.0+*-py3-none-any.whl '*.dist-info/RECORD'
 mypkg/__init__.py,sha256=47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU,0
 mypkg/bin/tool,sha256=v2ZM-E8A9u12FkyEV_3q-OTe5Ucibp_8-CdOLSJG_tk,20
 mypkg-1.0+[UNIX_TIME_NANOS].data/scripts/myscript,sha256=hBm4q2DrIhmBHyNlsEOtLzUV-COB2WZmBDPl2f_HZ9w,24
@@ -33,7 +33,7 @@ mypkg-1.0+[UNIX_TIME_NANOS].dist-info/RECORD,,
 >>> [CLI] selftest patchwhl lib2-2-py3-none-any.whl
 Warn: Patched whl: lib2-2-py3-none-any.whl -> lib2-2+[UNIX_TIME_NANOS]-py3-none-any.whl
 
->>> ziplist.py --modes lib2-2+[UNIX_TIME_NANOS]-py3-none-any.whl
+>>> ziplist.py --modes lib2-2+*-py3-none-any.whl
 100644 lib2/__init__.py
 100644 lib2-2+[UNIX_TIME_NANOS].dist-info/METADATA
 100644 lib2-2+[UNIX_TIME_NANOS].dist-info/WHEEL
@@ -44,7 +44,7 @@ Warn: Patched whl: lib2-2-py3-none-any.whl -> lib2-2+[UNIX_TIME_NANOS]-py3-none-
 >>> [CLI] selftest patchwhl readme-1.0-py3-none-any.whl
 Warn: Patched whl: readme-1.0-py3-none-any.whl -> readme-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl
 
->>> unzip -p readme-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl */METADATA
+>>> unzip.py -p readme-1.0+*-py3-none-any.whl '*/METADATA'
 Metadata-Version: 2.1
 Name: readme
 Version: 1.0+[UNIX_TIME_NANOS]
@@ -59,7 +59,7 @@ Version: 0.9
 >>> [CLI] selftest patchwhl samever-1.0-py3-none-any.whl
 Warn: Patched whl: samever-1.0-py3-none-any.whl -> samever-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl
 
->>> unzip -p samever-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl */METADATA
+>>> unzip.py -p samever-1.0+*-py3-none-any.whl '*/METADATA'
 Metadata-Version: 2.1
 Name: samever
 Version: 1.0+[UNIX_TIME_NANOS]

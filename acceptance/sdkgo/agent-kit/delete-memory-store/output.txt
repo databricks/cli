@@ -1,0 +1,34 @@
+
+>>> [CLI] agent-kit delete-memory-store "memory-stores/preferences"
+
+>>> musterr [CLI] agent-kit delete-memory-store "memory-stores/preferences"
+Error: memory-stores/preferences does not exist
+
+=== Reusing the store ID does not restore its contents
+
+>>> musterr [CLI] agent-kit get-memory "memory-stores/preferences/entries/tea"
+Error: memory-stores/preferences/entries/tea does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "DELETE",
+  "path": "/api/2.0/agents/memory-stores/preferences"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/agents/memory-stores/preferences"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores",
+  "q": {
+    "managed_memory_store_id": "preferences"
+  },
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries/tea"
+}

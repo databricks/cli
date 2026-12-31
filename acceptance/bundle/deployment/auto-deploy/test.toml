@@ -3,7 +3,7 @@ Cloud = false
 RecordRequests = true
 
 # The commands do not deploy, so deployment history does not apply.
-EnvMatrix.DMS = []
+EnvMatrix.DMS = [""]
 
 # git-repo-init creates a repo in the test directory, which gives the bundle its Git details.
 Ignore = [

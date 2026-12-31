@@ -115,6 +115,13 @@ func Unescape(s string) string {
 	return strings.ReplaceAll(s, "$${", "${")
 }
 
+// Escape turns literal text into its escaped form ("${x}" -> "$${x}"), which
+// Unescape turns back. Call it before splicing a resolved value into a string that
+// is scanned for references again, so a "${...}" in the value stays a literal.
+func Escape(s string) string {
+	return strings.ReplaceAll(s, "${", "$${")
+}
+
 // ReplaceRef substitutes every unescaped occurrence of reference (a full "${...}"
 // string) in s with value. Escaped occurrences are left as they are, so
 // strings.ReplaceAll is not a valid substitute: it would also rewrite the literal.

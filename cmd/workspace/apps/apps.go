@@ -62,6 +62,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newListAppDeploymentScanFindings())
 	cmd.AddCommand(newListDeployments())
 	cmd.AddCommand(newListSpaces())
+	cmd.AddCommand(newRollback())
 	cmd.AddCommand(newSetPermissions())
 	cmd.AddCommand(newStart())
 	cmd.AddCommand(newStop())
@@ -109,6 +110,7 @@ func newCreate() *cobra.Command {
 	cmd.Flags().IntVar(&createReq.App.ComputeMinInstances, "compute-min-instances", createReq.App.ComputeMinInstances, `Minimum number of app instances the app is configured to run.`)
 	cmd.Flags().Var(&createReq.App.ComputeSize, "compute-size", `Size of the compute instances the app runs on. Supported values: [LARGE, MEDIUM, XLARGE]`)
 	// TODO: complex arg: compute_status
+	cmd.Flags().Var(&createReq.App.ComputeType, "compute-type", `The kind of compute the app asks for. Supported values: [LIQUID, PROVISIONED]`)
 	// TODO: complex arg: default_git_source
 	cmd.Flags().StringVar(&createReq.App.Description, "description", createReq.App.Description, `The description of the app.`)
 	// TODO: array: effective_resources
@@ -1592,6 +1594,121 @@ List app spaces.
 	return cmd
 }
 
+// start rollback command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var rollbackOverrides []func(
+	*cobra.Command,
+	*apps.RollbackAppDeploymentRequest,
+)
+
+func newRollback() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var rollbackReq apps.RollbackAppDeploymentRequest
+	var rollbackJson flags.JsonFlag
+
+	var rollbackSkipWait bool
+	var rollbackTimeout time.Duration
+
+	cmd.Flags().BoolVar(&rollbackSkipWait, "no-wait", rollbackSkipWait, `do not wait to reach SUCCEEDED state`)
+	cmd.Flags().DurationVar(&rollbackTimeout, "timeout", 20*time.Minute, `maximum amount of time to reach SUCCEEDED state`)
+
+	cmd.Flags().Var(&rollbackJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "rollback NAME DEPLOYMENT_ID"
+	cmd.Short = `Roll back an app to a previous deployment.`
+	cmd.Long = `Roll back an app to a previous deployment.
+
+  Rolls back an app to a previously succeeded deployment. For scalable/container
+  apps this relaunches the image the target deployment already built, skipping
+  the source download and build phases, so a rollback is significantly faster
+  than a fresh deployment.
+
+  Arguments:
+    NAME: The name of the app to roll back.
+    DEPLOYMENT_ID: The id of the succeeded deployment to roll back to.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(1)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, provide only NAME as positional arguments. Provide 'deployment_id' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := rollbackJson.Unmarshal(&rollbackReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		rollbackReq.Name = args[0]
+		if !cmd.Flags().Changed("json") {
+			rollbackReq.DeploymentId = args[1]
+		}
+
+		wait, err := w.Apps.Rollback(ctx, rollbackReq)
+		if err != nil {
+			return err
+		}
+		if rollbackSkipWait {
+			return cmdio.Render(ctx, wait.Response)
+		}
+		sp := cmdio.NewSpinner(ctx)
+		info, err := wait.OnProgress(func(i *apps.AppDeployment) {
+			if i.Status == nil {
+				return
+			}
+			status := i.Status.State
+			statusMessage := fmt.Sprintf("current status: %s", status)
+			if i.Status != nil {
+				statusMessage = i.Status.Message
+			}
+			sp.Update(statusMessage)
+		}).GetWithTimeout(rollbackTimeout)
+		sp.Close()
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(ctx, info)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range rollbackOverrides {
+		fn(cmd, &rollbackReq)
+	}
+
+	return cmd
+}
+
 // start set-permissions command
 
 // Slice with functions to override default command behavior.
@@ -1861,6 +1978,7 @@ func newUpdate() *cobra.Command {
 	cmd.Flags().IntVar(&updateReq.App.ComputeMinInstances, "compute-min-instances", updateReq.App.ComputeMinInstances, `Minimum number of app instances the app is configured to run.`)
 	cmd.Flags().Var(&updateReq.App.ComputeSize, "compute-size", `Size of the compute instances the app runs on. Supported values: [LARGE, MEDIUM, XLARGE]`)
 	// TODO: complex arg: compute_status
+	cmd.Flags().Var(&updateReq.App.ComputeType, "compute-type", `The kind of compute the app asks for. Supported values: [LIQUID, PROVISIONED]`)
 	// TODO: complex arg: default_git_source
 	cmd.Flags().StringVar(&updateReq.App.Description, "description", updateReq.App.Description, `The description of the app.`)
 	// TODO: array: effective_resources
@@ -1959,6 +2077,7 @@ func newUpdateAppDeploymentScanFinding() *cobra.Command {
 
 	cmd.Flags().Var(&updateAppDeploymentScanFindingJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	// TODO: array: aliases
 	cmd.Flags().Var(&updateAppDeploymentScanFindingReq.AppDeploymentScanFinding.Status, "status", `The triage status of the finding. Supported values: [SCAN_FINDING_STATUS_IGNORED, SCAN_FINDING_STATUS_IN_PROGRESS, SCAN_FINDING_STATUS_RESOLVED]`)
 
 	cmd.Use = "update-app-deployment-scan-finding NAME UPDATE_MASK"

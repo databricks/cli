@@ -7,12 +7,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -23,14 +25,23 @@ import (
 // A "GPU Pool" is a pre-provisioned AI Runtime accelerator reservation — the
 // same reservation a run targets via compute.accelerator_pool_id. "GPU
 // Pool" (or "pool") is the product-facing name used across the Compute page and
-// this CLI. The backend still models and serves these as AiWorkflowService
-// ProvisionedCapacity resources, so the endpoint path and the wire structs
-// below keep the API's name; only the user-facing surface says "pool".
-const poolsAPIPath = "/api/2.0/ai-training/provisioned-capacities"
+// this CLI. The backend serves them as AiWorkflowService AcceleratorPool
+// resources and, under its older name, as ProvisionedCapacity resources. The
+// two have the same JSON shape, and the wire structs below keep the older name.
+const poolsAPIPath = "/api/2.0/ai-training/accelerator-pools"
 
-// resourceNamePrefix is the AIP resource-name prefix on ProvisionedCapacity.name
-// ("provisioned-capacities/{id}"). The CLI shows and accepts the bare id.
-const resourceNamePrefix = "provisioned-capacities/"
+// legacyPoolsAPIPath serves the same pools through the older calls. It is the
+// only path on backends without the accelerator-pools calls, and the only one
+// that answers where their flag is off.
+const legacyPoolsAPIPath = "/api/2.0/ai-training/provisioned-capacities"
+
+// The AIP resource-name prefixes on a pool's name: "accelerator-pools/{id}" from
+// poolsAPIPath, "provisioned-capacities/{id}" from legacyPoolsAPIPath. The CLI
+// shows and accepts the bare id.
+const (
+	resourceNamePrefix       = "accelerator-pools/"
+	legacyResourceNamePrefix = "provisioned-capacities/"
+)
 
 // poolListPageSize is the per-request page size for the list endpoint. A
 // workspace holds very few pools, so this is effectively a single page.
@@ -57,8 +68,8 @@ func (n *apiInt64) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// The wire structs below mirror the ProvisionedCapacity proto's JSON (the
-// backend name for a GPU Pool).
+// The wire structs below mirror the JSON of the AcceleratorPool and
+// ProvisionedCapacity protos (the backend names for a GPU Pool).
 type provisionedCapacity struct {
 	Name   string                     `json:"name"`
 	Spec   *provisionedCapacitySpec   `json:"spec"`
@@ -80,6 +91,9 @@ type provisionedCapacityUsage struct {
 }
 
 type listProvisionedCapacitiesResponse struct {
+	// poolsAPIPath answers with AcceleratorPools, legacyPoolsAPIPath with
+	// ProvisionedCapacities.
+	AcceleratorPools      []provisionedCapacity `json:"accelerator_pools"`
 	ProvisionedCapacities []provisionedCapacity `json:"provisioned_capacities"`
 	NextPageToken         string                `json:"next_page_token"`
 }
@@ -106,11 +120,14 @@ type poolDetailData struct {
 	IdleAccelerators     *int64 `json:"idle_accelerators"`
 }
 
-// poolID strips the AIP resource-name prefix, returning the bare id. Input may
+// poolID strips either AIP resource-name prefix, returning the bare id. Input may
 // already be the bare id (from a user argument) or the full resource name (from
 // a response's name field).
 func poolID(name string) string {
-	return strings.TrimPrefix(name, resourceNamePrefix)
+	if id, ok := strings.CutPrefix(name, resourceNamePrefix); ok {
+		return id
+	}
+	return strings.TrimPrefix(name, legacyResourceNamePrefix)
 }
 
 // poolAPIError classifies a pools call failure into the CLI's error envelope,
@@ -124,6 +141,9 @@ func poolAPIError(ctx context.Context, cmd *cobra.Command, action string, err er
 		return renderError(ctx, cmd, "FEATURE_DISABLED", "PERMANENT", false,
 			errors.New("the GPU Pools API is not enabled for this workspace"))
 	}
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return renderError(ctx, cmd, codeInterrupted, "PERMANENT", false, fmt.Errorf("%s: interrupted", action))
+	}
 	if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) {
 		return authError(ctx, cmd, err)
 	}
@@ -131,13 +151,66 @@ func poolAPIError(ctx context.Context, cmd *cobra.Command, action string, err er
 		fmt.Errorf("failed to %s: %w", action, err))
 }
 
-// listPools pages the list endpoint fully.
-func listPools(ctx context.Context, w *databricks.WorkspaceClient) ([]provisionedCapacity, error) {
+// workloadViewError classifies a failed call of the workload view about a named
+// pool. Unlike poolLookupError, a 403 there is missing access to that pool
+// unless the credentials themselves turn out to be bad.
+func workloadViewError(ctx context.Context, cmd *cobra.Command, id, action string, err error) error {
+	if errors.Is(err, apierr.ErrPermissionDenied) && !hasErrorCode(err, "FEATURE_DISABLED") {
+		if credErr := credentialError(ctx, cmdctx.WorkspaceClient(ctx), err); credErr != nil {
+			return authError(ctx, cmd, credErr)
+		}
+		return renderError(ctx, cmd, "PERMISSION_DENIED", "PERMANENT", false,
+			fmt.Errorf("you do not have access to GPU Pool %q", id))
+	}
+	return poolLookupError(ctx, cmd, id, action, err)
+}
+
+// hasErrorCode reports whether err is an API error with one of the given error
+// codes. A 404 status alone tells nothing here: a missing pool, a missing route
+// and a disabled feature can all answer 404.
+func hasErrorCode(err error, codes ...string) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && slices.Contains(codes, apiErr.ErrorCode)
+}
+
+// poolsClient issues the pool calls of one command.
+type poolsClient struct {
+	api     *client.DatabricksClient
+	headers map[string]string
+	// legacyPaths is set once a pool call finds poolsAPIPath unavailable (see
+	// call). The rest of the command then calls legacyPoolsAPIPath directly.
+	legacyPaths bool
+}
+
+func newPoolsClient(w *databricks.WorkspaceClient) (*poolsClient, error) {
 	apiClient, err := client.New(w.Config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create API client: %w", err)
 	}
+	// WorkspaceIDHeaders is required so unified hosts route the call to the
+	// caller's workspace rather than relying on Config.WorkspaceID alone.
+	return &poolsClient{api: apiClient, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
+}
 
+// call sends a GET for the pool collection (suffix "") or one pool (suffix
+// "/{id}"). The accelerator-pools calls are unavailable on a backend that
+// predates them (ENDPOINT_NOT_FOUND) and where their own flag is off
+// (FEATURE_DISABLED), while the legacy calls may still work there. On either
+// code the call is repeated once on the legacy path, whose answer is the
+// result. Every other answer is final, a missing pool included.
+func (p *poolsClient) call(ctx context.Context, suffix string, query, resp any) error {
+	if !p.legacyPaths {
+		err := p.api.Do(ctx, http.MethodGet, poolsAPIPath+suffix, p.headers, nil, query, resp)
+		if !hasErrorCode(err, "ENDPOINT_NOT_FOUND", "FEATURE_DISABLED") {
+			return err
+		}
+		p.legacyPaths = true
+	}
+	return p.api.Do(ctx, http.MethodGet, legacyPoolsAPIPath+suffix, p.headers, nil, query, resp)
+}
+
+// list pages the list endpoint fully.
+func (p *poolsClient) list(ctx context.Context) ([]provisionedCapacity, error) {
 	var out []provisionedCapacity
 	pageToken := ""
 	for range poolListMaxPages {
@@ -148,12 +221,15 @@ func listPools(ctx context.Context, w *databricks.WorkspaceClient) ([]provisione
 			query["page_token"] = pageToken
 		}
 		var resp listProvisionedCapacitiesResponse
-		// WorkspaceIDHeaders is required so unified hosts route the call to the
-		// caller's workspace rather than relying on Config.WorkspaceID alone.
-		if err := apiClient.Do(ctx, http.MethodGet, poolsAPIPath, auth.WorkspaceIDHeaders(w.Config), nil, query, &resp); err != nil {
+		if err := p.call(ctx, "", query, &resp); err != nil {
 			return nil, err
 		}
-		out = append(out, resp.ProvisionedCapacities...)
+		if p.legacyPaths {
+			out = append(out, resp.ProvisionedCapacities...)
+		} else {
+			out = append(out, resp.AcceleratorPools...)
+		}
+		// A page may be empty while more remain, so only the token ends the loop.
 		if resp.NextPageToken == "" {
 			break
 		}
@@ -162,20 +238,13 @@ func listPools(ctx context.Context, w *databricks.WorkspaceClient) ([]provisione
 	return out, nil
 }
 
-// getPool fetches one pool, including its usage summary.
-func getPool(ctx context.Context, w *databricks.WorkspaceClient, id string) (*provisionedCapacity, error) {
-	apiClient, err := client.New(w.Config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create API client: %w", err)
-	}
+// get fetches one pool, including its usage summary.
+func (p *poolsClient) get(ctx context.Context, id string) (*provisionedCapacity, error) {
 	var pc provisionedCapacity
 	// PathEscape the id: it is user-supplied, so a stray "/" or "?" would
 	// otherwise be parsed as extra path segments or a query string rather than
 	// staying part of the resource id.
-	//
-	// WorkspaceIDHeaders is required so unified hosts route the call to the
-	// caller's workspace rather than relying on Config.WorkspaceID alone.
-	if err := apiClient.Do(ctx, http.MethodGet, poolsAPIPath+"/"+url.PathEscape(id), auth.WorkspaceIDHeaders(w.Config), nil, nil, &pc); err != nil {
+	if err := p.call(ctx, "/"+url.PathEscape(id), nil, &pc); err != nil {
 		return nil, err
 	}
 	return &pc, nil
@@ -184,7 +253,7 @@ func getPool(ctx context.Context, w *databricks.WorkspaceClient, id string) (*pr
 func newPoolsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pools",
-		Short: "View provisioned GPU Pools, if any (not required to run)",
+		Short: "View GPU Pools, if any (not required to run)",
 		Long: `View GPU Pools provisioned for your workspace.
 
 A GPU Pool is dedicated accelerator capacity that your Databricks account team
@@ -211,16 +280,19 @@ func newListPoolsCommand() *cobra.Command {
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		err := root.MustWorkspaceClient(cmd, args)
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
-			return err
+			return renderBundleDiagnosticsError(cmd, err)
 		}
 		return authError(cmd.Context(), cmd, err)
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
-		w := cmdctx.WorkspaceClient(ctx)
+		api, err := newPoolsClient(cmdctx.WorkspaceClient(ctx))
+		if err != nil {
+			return poolAPIError(ctx, cmd, "list GPU Pools", err)
+		}
 
-		pools, err := listPools(ctx, w)
+		pools, err := api.list(ctx)
 		if err != nil {
 			return poolAPIError(ctx, cmd, "list GPU Pools", err)
 		}
@@ -244,84 +316,233 @@ func newGetPoolCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get [POOL_ID]",
 		Args:  root.MaximumNArgs(1),
-		Short: "Show a GPU Pool and its accelerator usage",
-		Long: `Show a GPU Pool and its accelerator usage.
+		Short: "Show GPU Pools with their running and queued workloads",
+		Long: `Show GPU Pools with their running and queued workloads.
 
-POOL_ID may be omitted when the workspace has exactly one pool.`,
+With POOL_ID, shows that pool. Without it, shows every GPU Pool you can use.
+Each pool lists its running and other active workloads first, then its queued
+(PENDING) workloads in the order the scheduler will try them. That is not a
+promised start order: a later workload that fits can start first, and a
+workload held by a limit keeps its place.
+
+STARTED is when a workload started running on the pool, and how long ago.
+
+Where the workload view is not enabled yet, the command shows each pool's
+accelerator usage only.`,
 	}
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		err := root.MustWorkspaceClient(cmd, args)
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
-			return err
+			return renderBundleDiagnosticsError(cmd, err)
 		}
 		return authError(cmd.Context(), cmd, err)
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
-		w := cmdctx.WorkspaceClient(ctx)
+		api, err := newPoolsClient(cmdctx.WorkspaceClient(ctx))
+		if err != nil {
+			return poolAPIError(ctx, cmd, "get GPU Pools", err)
+		}
 
-		var id string
 		if len(args) == 1 {
 			// Accept either the bare id or the full resource name.
-			id = poolID(strings.TrimSpace(args[0]))
+			id := poolID(strings.TrimSpace(args[0]))
 			if id == "" {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
 					errors.New("pool_id cannot be empty"))
 			}
-		} else {
-			// No id given: resolve it only when the workspace has exactly one pool.
-			resolved, err := resolveSolePoolID(ctx, cmd, w)
-			if err != nil {
-				return err
-			}
-			id = resolved
+			return showNamedPool(ctx, cmd, api, id)
 		}
-
-		pool, err := getPool(ctx, w, id)
-		if err != nil {
-			// ErrNotFound covers a plain 404 as well as RESOURCE_DOES_NOT_EXIST.
-			if errors.Is(err, apierr.ErrNotFound) {
-				return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-					fmt.Errorf("GPU Pool %q not found: check the id with `air pools list`", id))
-			}
-			return poolAPIError(ctx, cmd, fmt.Sprintf("get GPU Pool %q", id), err)
-		}
-
-		data := poolDetailFrom(*pool)
-		if root.OutputType(cmd) != flags.OutputText {
-			return renderEnvelope(ctx, data)
-		}
-		renderPoolDetail(cmd.OutOrStdout(), data)
-		return nil
+		return showAllPools(ctx, cmd, api)
 	}
 
 	return cmd
 }
 
-// resolveSolePoolID returns the id of the workspace's only pool, for `air pools
-// get` with no argument. It errors (with the ids to choose from) when there is
-// not exactly one, so the convenience never silently picks among several.
-func resolveSolePoolID(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient) (string, error) {
-	pools, err := listPools(ctx, w)
+// workloadViewOff reports whether the workloads call failed because the view is
+// not on here (its flag, or a backend without the route). Any other failure is
+// an error, a plain 404 included.
+func workloadViewOff(err error) bool {
+	return hasErrorCode(err, "FEATURE_DISABLED", "ENDPOINT_NOT_FOUND")
+}
+
+// poolsFailure is a failed pools call together with how the command reports
+// it. The interactive view's reload shows only the error, so loading and
+// reporting are kept apart.
+type poolsFailure struct {
+	err    error
+	report func(ctx context.Context, cmd *cobra.Command) error
+}
+
+func (f *poolsFailure) Error() string { return f.err.Error() }
+
+func (f *poolsFailure) Unwrap() error { return f.err }
+
+// reportPoolsFailure reports a failure of loadNamedPool or loadAllPools.
+func reportPoolsFailure(ctx context.Context, cmd *cobra.Command, err error) error {
+	if f, ok := errors.AsType[*poolsFailure](err); ok {
+		return f.report(ctx, cmd)
+	}
+	return poolAPIError(ctx, cmd, "get GPU Pools", err)
+}
+
+// errViewOff is the reload error where the workload view has been turned off
+// since the command started.
+var errViewOff = errors.New("the GPU Pool workload view is not enabled for this workspace")
+
+func showNamedPool(ctx context.Context, cmd *cobra.Command, api *poolsClient, id string) error {
+	data, err := loadNamedPool(ctx, api, id)
+	if errors.Is(err, errViewOff) {
+		return showViewOff(ctx, cmd, api, id)
+	}
 	if err != nil {
-		return "", poolAPIError(ctx, cmd, "list GPU Pools", err)
+		return reportPoolsFailure(ctx, cmd, err)
 	}
-	switch len(pools) {
-	case 1:
-		return poolID(pools[0].Name), nil
-	case 0:
-		return "", renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-			errors.New("no GPU Pools found in this workspace"))
-	default:
-		ids := make([]string, len(pools))
-		for i, p := range pools {
-			ids[i] = poolID(p.Name)
+	return showPoolWorkloads(ctx, cmd, true, data, func(ctx context.Context) ([]poolWorkloadsData, error) {
+		return loadNamedPool(ctx, api, id)
+	})
+}
+
+// loadNamedPool reads one pool and its workloads.
+func loadNamedPool(ctx context.Context, api *poolsClient, id string) ([]poolWorkloadsData, error) {
+	pw, err := api.workloads(ctx, id)
+	if workloadViewOff(err) {
+		return nil, errViewOff
+	}
+	if err != nil {
+		return nil, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+			return workloadViewError(ctx, cmd, id, fmt.Sprintf("get workloads of GPU Pool %q", id), err)
+		}}
+	}
+	pool, err := api.get(ctx, id)
+	if err != nil {
+		return nil, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+			return workloadViewError(ctx, cmd, id, fmt.Sprintf("get GPU Pool %q", id), err)
+		}}
+	}
+	return []poolWorkloadsData{poolWorkloadsFrom(poolDetailFrom(*pool), pw)}, nil
+}
+
+// showAllPools shows every pool the caller can use, one workloads call per
+// pool. The payload is a list of pools whether or not the view is on.
+func showAllPools(ctx context.Context, cmd *cobra.Command, api *poolsClient) error {
+	data, viewOff, err := loadAllPools(ctx, api)
+	if err != nil {
+		return reportPoolsFailure(ctx, cmd, err)
+	}
+	if viewOff && root.OutputType(cmd) == flags.OutputText {
+		renderPoolWorkloads(cmd.OutOrStdout(), data)
+		cmdio.LogString(ctx, "Workload view is not enabled for this workspace yet.")
+		return nil
+	}
+	var reload func(context.Context) ([]poolWorkloadsData, error)
+	if !viewOff {
+		reload = func(ctx context.Context) ([]poolWorkloadsData, error) {
+			data, _, err := loadAllPools(ctx, api)
+			return data, err
 		}
-		return "", renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-			fmt.Errorf("workspace has %d GPU Pools; specify one of: %s", len(pools), strings.Join(ids, ", ")))
 	}
+	return showPoolWorkloads(ctx, cmd, false, data, reload)
+}
+
+// loadAllPools reads every pool the caller can use and its workloads. A pool
+// whose workloads cannot be read gets a note rather than failing the load.
+// viewOff reports that the first pool found the workload view off.
+func loadAllPools(ctx context.Context, api *poolsClient) (data []poolWorkloadsData, viewOff bool, err error) {
+	pools, err := api.list(ctx)
+	if err != nil {
+		return nil, false, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+			return poolAPIError(ctx, cmd, "list GPU Pools", err)
+		}}
+	}
+	if len(pools) == 0 {
+		return nil, false, &poolsFailure{errors.New("no GPU Pools found in this workspace"), noPoolsError}
+	}
+
+	// viewOff is decided by the first pool only: a later pool answering a
+	// view-off code, after others returned workloads, is shown without them.
+	data = make([]poolWorkloadsData, 0, len(pools))
+	for i, p := range pools {
+		id := poolID(p.Name)
+		var pw poolWorkloads
+		var code, note string
+		if !viewOff {
+			pw, err = api.workloads(ctx, id)
+			switch {
+			case workloadViewOff(err):
+				viewOff = i == 0
+				code = "VIEW_OFF"
+			case errors.Is(err, apierr.ErrPermissionDenied):
+				code, note = "PERMISSION_DENIED", "Workloads could not be read: permission denied."
+			case errors.Is(err, apierr.ErrNotFound):
+				code, note = "NOT_FOUND", "Workloads could not be read: not found."
+			case err != nil:
+				return nil, false, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+					return poolAPIError(ctx, cmd, fmt.Sprintf("get workloads of GPU Pool %q", id), err)
+				}}
+			}
+		}
+
+		detail := poolDetailFrom(p)
+		pool, err := api.get(ctx, id)
+		switch {
+		case err == nil:
+			detail = poolDetailFrom(*pool)
+		case !errors.Is(err, apierr.ErrPermissionDenied) && !errors.Is(err, apierr.ErrNotFound):
+			return nil, false, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+				return poolAPIError(ctx, cmd, fmt.Sprintf("get GPU Pool %q", id), err)
+			}}
+		}
+
+		switch {
+		case viewOff || code == "VIEW_OFF":
+			data = append(data, poolWorkloadsData{poolDetailData: detail, viewOff: true})
+		case code != "":
+			data = append(data, poolWorkloadsData{poolDetailData: detail, WorkloadsErrorCode: code, WorkloadsError: note, Workloads: []poolWorkloadRow{}})
+		default:
+			data = append(data, poolWorkloadsFrom(detail, pw))
+		}
+	}
+	return data, viewOff, nil
+}
+
+// showViewOff prints one pool as `air pools get` did before the workload view.
+func showViewOff(ctx context.Context, cmd *cobra.Command, api *poolsClient, id string) error {
+	pool, err := api.get(ctx, id)
+	if err != nil {
+		return poolLookupError(ctx, cmd, id, fmt.Sprintf("get GPU Pool %q", id), err)
+	}
+
+	data := poolDetailFrom(*pool)
+	if root.OutputType(cmd) != flags.OutputText {
+		return renderEnvelope(ctx, data)
+	}
+	renderPoolDetail(cmd.OutOrStdout(), data)
+	cmdio.LogString(ctx, "Workload view is not enabled for this workspace yet.")
+	return nil
+}
+
+// poolLookupError classifies a failed call about the pool with the given id.
+func poolLookupError(ctx context.Context, cmd *cobra.Command, id, action string, err error) error {
+	// ErrNotFound covers a plain 404 as well as RESOURCE_DOES_NOT_EXIST.
+	if errors.Is(err, apierr.ErrNotFound) {
+		return poolNotFoundError(ctx, cmd, id)
+	}
+	return poolAPIError(ctx, cmd, action, err)
+}
+
+func poolNotFoundError(ctx context.Context, cmd *cobra.Command, id string) error {
+	return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
+		fmt.Errorf("GPU Pool %q not found: check the id with `air pools list`", id))
+}
+
+// noPoolsError is the error of `air pools get` with no argument in a workspace
+// without pools.
+func noPoolsError(ctx context.Context, cmd *cobra.Command) error {
+	return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
+		errors.New("no GPU Pools found in this workspace"))
 }
 
 // poolRowFrom projects a wire ProvisionedCapacity to a list row.

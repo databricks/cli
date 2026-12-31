@@ -1,0 +1,8 @@
+[[Server]]
+Pattern = "DELETE /api/2.0/accounts/abc-123/servicePrincipals/1234/credentials/secrets/secret-1"
+Response.Body = '{}'
+
+[[Server]]
+Pattern = "DELETE /api/2.0/accounts/abc-123/servicePrincipals/1234/credentials/secrets/missing"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Secret missing does not exist."}'

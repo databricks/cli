@@ -1,0 +1,14 @@
+create_endpoint
+create_direct_index
+$CLI ai-search upsert-data "$INDEX" "$ROWS" > LOG.upsert
+$CLI ai-search upsert-data "$INDEX" '[{"id":2,"vector":[1,0]}]' > LOG.update
+$CLI ai-search upsert-data "$INDEX" '[{"id":3,"vector":[0,1]}]' > LOG.extra
+$CLI ai-search remove-data "$INDEX" --json '{"primary_keys":["3"]}' > LOG.remove
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-search scan-index "$INDEX" --page-size 1
+trace $CLI ai-search scan-index "$INDEX" --page-token 1
+trace musterr $CLI ai-search scan-index "$INDEX" --page-token invalid
+
+title "Recorded requests"
+trace print_requests.py --get //ai-search

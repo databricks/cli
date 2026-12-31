@@ -1,27 +1,27 @@
 
 === Missing project name fails without a terminal
 
->>> musterr [CLI] bundle init app-appkit
+>>> musterr [CLI] bundle init app-appkit < /dev/null
 Error: app-appkit requires project_name in --config-file in non-interactive mode
 
 === Unsupported template directory fails before initialization
 
->>> musterr [CLI] bundle init app-appkit --template-dir template
+>>> musterr [CLI] bundle init app-appkit --template-dir template < /dev/null
 Error: --template-dir is not supported for app-appkit; use databricks apps init --template for a custom AppKit template
 
 === Version and branch cannot be combined
 
->>> musterr [CLI] bundle init app-appkit --config-file input-version.json --branch main
+>>> musterr [CLI] bundle init app-appkit --config-file input-version.json --branch main < /dev/null
 Error: version in --config-file cannot be combined with --tag or --branch
 
 === JSON output is unsupported
 
->>> musterr [CLI] bundle init app-appkit --config-file input.json -o json
+>>> musterr [CLI] bundle init app-appkit --config-file input.json -o json < /dev/null
 Error: -o json is not supported for app-appkit; use text output
 
 === Initialize AppKit from a config file without a terminal
 
->>> [CLI] bundle init app-appkit --config-file input.json --output-dir output
+>>> [CLI] bundle init app-appkit --config-file input.json --output-dir output < /dev/null
 ✔ Creating project
 
 ✔ Project created successfully!
@@ -35,7 +35,7 @@ Error: -o json is not supported for app-appkit; use text output
     pnpm install --frozen-lockfile && pnpm run dev
 
 
->>> [CLI] bundle validate
+>>> [CLI] bundle validate < /dev/null
 Name: appkit-bundle-test
 Target: default
 Workspace:
@@ -45,7 +45,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy < /dev/null
 Bundle "appkit-bundle-test" path: /Workspace/Users/[USERNAME]/.bundle/appkit-bundle-test/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/appkit-bundle-test/default/files...
 ✓ Deployment succeeded
@@ -53,14 +53,14 @@ Created apps.app
 Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] apps get appkit-bundle-test -o json
+>>> [CLI] apps get appkit-bundle-test -o json | jq '{name, compute_state: .compute_status.state, deployment_state: .active_deployment.status.state}'
 {
   "name": "appkit-bundle-test",
   "compute_state": "ACTIVE",
   "deployment_state": "SUCCEEDED"
 }
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve < /dev/null
 The following resources will be deleted:
   delete resources.apps.app
 

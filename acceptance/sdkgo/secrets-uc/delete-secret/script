@@ -1,0 +1,8 @@
+$CLI secrets-uc create-secret key main default example --comment "API key" > LOG.key
+rm -f "$OUT_REQUESTS"
+
+trace $CLI secrets-uc delete-secret main.default.key
+trace musterr $CLI secrets-uc delete-secret main.default.key
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/secrets

@@ -103,3 +103,8 @@ func (m *EventualMap[K, V]) Put(key K, v V) {
 	}
 	ev.Put(v)
 }
+
+// Delete removes key.
+func (m *EventualMap[K, V]) Delete(key K) {
+	delete(m.values, key)
+}

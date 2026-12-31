@@ -1,0 +1,54 @@
+
+>>> [CLI] feature-engineering create-feature --description "Order amount" \
+    --json "$(feature_json main.sales.amount)"
+{
+  "catalog_name": "main",
+  "created_at": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "description": "Order amount",
+  "entities": [
+    {
+      "name": "customer_id"
+    }
+  ],
+  "full_name": "main.sales.amount",
+  "function": {
+    "column_selection": {
+      "column": "amount"
+    }
+  },
+  "name": "amount",
+  "schema_name": "sales",
+  "source": {
+    "delta_table_source": {
+      "full_name": "main.sales.orders"
+    }
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/features",
+  "body": {
+    "description": "Order amount",
+    "entities": [
+      {
+        "name": "customer_id"
+      }
+    ],
+    "full_name": "main.sales.amount",
+    "function": {
+      "column_selection": {
+        "column": "amount"
+      }
+    },
+    "source": {
+      "delta_table_source": {
+        "full_name": "main.sales.orders"
+      }
+    }
+  }
+}

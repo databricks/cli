@@ -1,0 +1,8 @@
+setup_pg_cdf
+create_pg_table customers
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres list-cdf-statuses "$PG_CONFIG" --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

@@ -3,10 +3,13 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 )
 
 const testMetastoreName = "deco-uc-prod-isolated-aws-us-east-1"
@@ -16,6 +19,14 @@ const testMetastoreName = "deco-uc-prod-isolated-aws-us-east-1"
 // keeps unrelated schema tests free of the property, which terraform would otherwise
 // report as drift on redeploy.
 const schemaNameManagedDefaults = "schema_managed_defaults"
+
+// schemaKey is the key a schema is stored under: the schema part of its full name lowercased, as
+// SchemasCreate stores it; the catalog part keeps its case, as the store does. UC resolves a name
+// case-insensitively (volumeKey was checked on AWS; this follows it, unchecked for schemas).
+func schemaKey(fullName string) string {
+	catalogName, name, _ := strings.Cut(fullName, ".")
+	return catalogName + "." + strings.ToLower(name)
+}
 
 func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	defer s.LockUnlock()()
@@ -40,31 +51,20 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.FullName = schema.CatalogName + "." + schema.Name
 
 	if _, exists := s.Schemas[schema.FullName]; exists {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "SCHEMA_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Schema '%s' already exists", schema.Name),
-			},
-		}
+		return apiError(http.StatusBadRequest, "SCHEMA_ALREADY_EXISTS",
+			fmt.Sprintf("Schema '%s' already exists", schema.Name))
 	}
 	schema.ForceSendFields = []string{"BrowseOnly"}
 	schema.CatalogType = "MANAGED_CATALOG"
-	schema.CreatedAt = nowMilli()
+	schema.CreatedAt = s.nowMilli()
 	schema.UpdatedAt = schema.CreatedAt
 	schema.CreatedBy = s.CurrentUser().UserName
 	schema.UpdatedBy = s.CurrentUser().UserName
-	schema.EffectivePredictiveOptimizationFlag = &catalog.EffectivePredictiveOptimizationFlag{
-		InheritedFromName: testMetastoreName,
-		InheritedFromType: catalog.EffectivePredictiveOptimizationFlagInheritedFromType("METASTORE"),
-		// Mirror the real test metastore, which inherits ENABLE, so a single
-		// golden stays valid for both local and cloud runs.
-		Value: catalog.EnablePredictiveOptimizationEnable,
-	}
 	schema.EnablePredictiveOptimization = catalog.EnablePredictiveOptimizationInherit
+	schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, s.Catalogs[schema.CatalogName])
 	schema.MetastoreId = TestMetastore.MetastoreId
 	schema.Owner = s.CurrentUser().UserName
-	schema.SchemaId = nextUUID()
+	schema.SchemaId = s.nextUUID()
 	if schema.Properties == nil && schema.Name == schemaNameManagedDefaults {
 		// Mirror UC behavior: managed system defaults are populated when the user
 		// doesn't specify any properties. Required to cover backend-default drift.
@@ -83,6 +83,56 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	return Response{
 		Body: schema,
 	}
+}
+
+// setsPredictiveOptimization reports whether a securable's own setting overrides the one
+// it would inherit. Its flag then has no inherited_from fields, which the field docs in
+// .codegen/cli.json leave blank when there was no inheritance; this wasn't checked
+// against a workspace.
+func setsPredictiveOptimization(setting catalog.EnablePredictiveOptimization) bool {
+	return setting == catalog.EnablePredictiveOptimizationEnable || setting == catalog.EnablePredictiveOptimizationDisable
+}
+
+// metastorePredictiveOptimization is the flag of a securable that inherits predictive
+// optimization from the metastore.
+func metastorePredictiveOptimization() *catalog.EffectivePredictiveOptimizationFlag {
+	return &catalog.EffectivePredictiveOptimizationFlag{
+		InheritedFromName: testMetastoreName,
+		InheritedFromType: catalog.EffectivePredictiveOptimizationFlagInheritedFromType("METASTORE"),
+		// Mirror the real test metastore, which inherits ENABLE, so a single
+		// golden stays valid for both local and cloud runs.
+		Value: catalog.EnablePredictiveOptimizationEnable,
+	}
+}
+
+// schemaPredictiveOptimization is the flag of schema, whose catalog is parent: its own
+// setting when it sets one, which UC reports without inherited_from fields, then the
+// catalog's setting, and the metastore's otherwise.
+func schemaPredictiveOptimization(schema catalog.SchemaInfo, parent catalog.CatalogInfo) *catalog.EffectivePredictiveOptimizationFlag {
+	if setsPredictiveOptimization(schema.EnablePredictiveOptimization) {
+		return &catalog.EffectivePredictiveOptimizationFlag{Value: schema.EnablePredictiveOptimization}
+	}
+	if setsPredictiveOptimization(parent.EnablePredictiveOptimization) {
+		return &catalog.EffectivePredictiveOptimizationFlag{
+			InheritedFromName: parent.Name,
+			InheritedFromType: catalog.EffectivePredictiveOptimizationFlagInheritedFromTypeCatalog,
+			Value:             parent.EnablePredictiveOptimization,
+		}
+	}
+	return metastorePredictiveOptimization()
+}
+
+func (s *FakeWorkspace) SchemasList(req Request) Response {
+	defer s.LockUnlock()()
+
+	catalogName := req.URL.Query().Get("catalog_name")
+	page, nextPageToken, invalid := pageUC(req, s.Schemas, func(schema catalog.SchemaInfo) bool {
+		return strings.EqualFold(schema.CatalogName, catalogName)
+	})
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListSchemasResponse{Schemas: page, NextPageToken: nextPageToken}}
 }
 
 func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
@@ -121,11 +171,14 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		// UC normalizes schema names to lowercase.
 		existing.Name = strings.ToLower(schemaUpdate.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.Name
+		s.moveGrants("schema", existing.CatalogName+"."+oldName, existing.FullName)
+		s.changeMetadata("schema", name, existing.FullName, true)
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
+	existing.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(existing, s.Catalogs[existing.CatalogName])
 
 	s.Schemas[existing.FullName] = existing
 
@@ -134,10 +187,12 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 	}
 }
 
-// moveSchemaChildren mirrors UC, where the volumes, registered models and secrets of a renamed schema move with it.
+// moveSchemaChildren mirrors UC, where the tables, volumes, functions, connections, registered models and secrets of a renamed schema move with it.
 func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchemaName string) {
+	s.moveConnections(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
+	s.moveGrantsUnder(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
 	for key, volume := range s.Volumes {
-		if volume.CatalogName != catalogName || volume.SchemaName != oldSchemaName {
+		if !inUCSchema(volume.CatalogName, volume.SchemaName, catalogName, oldSchemaName) {
 			continue
 		}
 		delete(s.Volumes, key)
@@ -147,15 +202,33 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 		s.Volumes[volumeKey(volume.FullName)] = volume
 		s.moveVolumePaths(oldRoot, volumeRootPath(volume))
 	}
+	for key, table := range s.Tables {
+		if !inUCSchema(table.CatalogName, table.SchemaName, catalogName, oldSchemaName) {
+			continue
+		}
+		delete(s.Tables, key)
+		table.SchemaName = newSchemaName
+		table.FullName = catalogName + "." + newSchemaName + "." + table.Name
+		s.putTable(table)
+	}
+	for key, function := range s.Functions {
+		if !inUCSchema(function.CatalogName, function.SchemaName, catalogName, oldSchemaName) {
+			continue
+		}
+		delete(s.Functions, key)
+		function.SchemaName = newSchemaName
+		function.FullName = catalogName + "." + newSchemaName + "." + function.Name
+		s.Functions[strings.ToLower(function.FullName)] = function
+	}
 	for key, model := range s.RegisteredModels {
-		if model.CatalogName != catalogName || model.SchemaName != oldSchemaName {
+		if !inUCSchema(model.CatalogName, model.SchemaName, catalogName, oldSchemaName) {
 			continue
 		}
 		model.SchemaName = newSchemaName
 		s.moveRegisteredModel(key, model)
 	}
 	for key, secret := range s.UCSecrets {
-		if secret.CatalogName != catalogName || secret.SchemaName != oldSchemaName {
+		if !inUCSchema(secret.CatalogName, secret.SchemaName, catalogName, oldSchemaName) {
 			continue
 		}
 		delete(s.UCSecrets, key)
@@ -165,7 +238,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 	}
 }
 
-// SchemasDelete mirrors UC, where deleting a schema with force deletes the volumes, registered models and secrets in it too.
+// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions (feature specs among them), connections, registered models, secrets, model, MCP and model provider services and vector search indexes in it too.
 func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	defer s.LockUnlock()()
 
@@ -174,23 +247,59 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Schemas, fullName)
-	if req.URL.Query().Get("force") == "true" {
+	delete(s.Grants, grantsKey("schema", fullName))
+	force := req.URL.Query().Get("force") == "true"
+	s.changeMetadata("schema", fullName, "", force)
+	if force {
 		for key, volume := range s.Volumes {
-			if volume.CatalogName == schema.CatalogName && volume.SchemaName == schema.Name {
+			if inUCSchema(volume.CatalogName, volume.SchemaName, schema.CatalogName, schema.Name) {
 				s.removeVolume(key)
 			}
 		}
+		for key, table := range s.Tables {
+			if inUCSchema(table.CatalogName, table.SchemaName, schema.CatalogName, schema.Name) {
+				delete(s.Tables, key)
+			}
+		}
+		for key, function := range s.Functions {
+			if inUCSchema(function.CatalogName, function.SchemaName, schema.CatalogName, schema.Name) {
+				delete(s.Functions, key)
+			}
+		}
+		s.deleteConnections(fullName + ".")
+		s.deleteGrantsUnder(fullName + ".")
 		for key, model := range s.RegisteredModels {
-			if model.CatalogName == schema.CatalogName && model.SchemaName == schema.Name {
+			if inUCSchema(model.CatalogName, model.SchemaName, schema.CatalogName, schema.Name) {
 				delete(s.RegisteredModels, key)
 				delete(s.RegisteredModelVersions, key)
 			}
 		}
 		for key, secret := range s.UCSecrets {
-			if secret.CatalogName == schema.CatalogName && secret.SchemaName == schema.Name {
+			if inUCSchema(secret.CatalogName, secret.SchemaName, schema.CatalogName, schema.Name) {
 				delete(s.UCSecrets, key)
 			}
 		}
+		s.deleteUCServicesUnder(fullName + ".")
 	}
 	return Response{}
+}
+
+// deleteUCServicesUnder deletes the feature specs, model, MCP and model provider services and
+// vector search indexes whose full name starts with prefix, for a force delete of their schema or
+// catalog, and the services' grants. deleteGrantsUnder drops the others' grants: a feature spec is
+// a function and an index a table. The services aren't in childSecurableTypes, because a rename
+// of their schema or catalog doesn't move them. The caller must hold the lock.
+func (s *FakeWorkspace) deleteUCServicesUnder(prefix string) {
+	under := func(name string) bool { return strings.HasPrefix(strings.ToLower(name), strings.ToLower(prefix)) }
+	for key := range s.Grants {
+		securableType, name, _ := strings.Cut(key, ":")
+		if slices.Contains([]string{"MODEL_SERVICE", "MCP_SERVICE", "MODEL_PROVIDER_SERVICE"}, securableType) && under(name) {
+			delete(s.Grants, key)
+		}
+	}
+	maps.DeleteFunc(s.FeatureSpecs, func(name string, _ ml.FeatureSpec) bool { return under(name) })
+	maps.DeleteFunc(s.ModelServices, func(name string, _ catalog.ModelService) bool { return under(name) })
+	maps.DeleteFunc(s.McpServices, func(name string, _ catalog.McpService) bool { return under(name) })
+	maps.DeleteFunc(s.ModelProviderServices, func(name string, _ catalog.ModelProviderService) bool { return under(name) })
+	maps.DeleteFunc(s.VectorSearchIndexes, func(name string, _ fakeVectorSearchIndex) bool { return under(name) })
 }

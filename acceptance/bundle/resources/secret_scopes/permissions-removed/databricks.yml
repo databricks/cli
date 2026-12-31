@@ -1,0 +1,10 @@
+bundle:
+  name: secret-scope-permissions-removed
+
+resources:
+  secret_scopes:
+    appsecrets:
+      name: appsecrets
+      permissions: # REMOVE_PERMS
+        - group_name: users # REMOVE_PERMS
+          level: READ # REMOVE_PERMS

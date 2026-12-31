@@ -21,10 +21,10 @@ import (
 	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
-	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
+	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -66,13 +66,8 @@ func autoImportUnsupported(filePath string) (Response, bool) {
 	name := strings.ToLower(filePath)
 	for _, ext := range autoImportReservedExtensions {
 		if strings.HasSuffix(name, ext) {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "Requested node type [UNKNOWN] is not supported",
-				},
-			}, true
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				"Requested node type [UNKNOWN] is not supported"), true
 		}
 	}
 	return Response{}, false
@@ -138,13 +133,8 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 func sourceArchiveImport(content []byte) Response {
 	zr, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
 	if err != nil || len(zr.File) == 0 {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "BAD_REQUEST",
-				"message":    "The zip archive contains no items.",
-			},
-		}
+		return apiError(http.StatusBadRequest, "BAD_REQUEST",
+			"The zip archive contains no items.")
 	}
 	return Response{
 		StatusCode: http.StatusInternalServerError,
@@ -228,16 +218,19 @@ func snapshotStatus(contentPath string, dirty bool) map[string]any {
 // snapshotNotFound is how the snapshot inspect and break glass APIs answer for a path that
 // holds no snapshot.
 func snapshotNotFound(contentPath string) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    "Snapshot not found: " + contentPath,
-		},
-	}
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		"Snapshot not found: "+contentPath)
 }
 
 func AddDefaultHandlers(server *Server) {
+	server.Handle("POST", "/api/2.0/domains", createDomain)
+	server.Handle("GET", "/api/2.0/domains", listDomains)
+	server.Handle("GET", "/api/2.0/domains/{id}", domainByID)
+	server.Handle("DELETE", "/api/2.0/domains/{id}", domainByID)
+
+	registerLakewatchHandlers(server)
+	addAgentKitHandlers(server)
+
 	server.Handle("GET", "/api/2.0/policies/clusters/list", func(req Request) any {
 		return req.Workspace.ClusterPoliciesList(req)
 	})
@@ -274,18 +267,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
 
 	server.Handle("GET", "/api/2.1/clusters/list", func(req Request) any {
-		return compute.ListClustersResponse{
-			Clusters: []compute.ClusterDetails{
-				{
-					ClusterName: "some-test-cluster",
-					ClusterId:   "4321",
-				},
-				{
-					ClusterName: "some-other-cluster",
-					ClusterId:   "9876",
-				},
-			},
-		}
+		return req.Workspace.ClustersList()
 	})
 
 	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req Request) any {
@@ -293,6 +275,10 @@ func AddDefaultHandlers(server *Server) {
 			Headers: map[string][]string{"X-Databricks-Org-Id": {strconv.Itoa(TestWorkspaceID)}},
 			Body:    req.Workspace.MeUser(req.Token),
 		}
+	})
+
+	server.Handle("GET", "/api/2.0/identity/me", func(req Request) any {
+		return req.Workspace.MeUser(req.Token)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
@@ -512,6 +498,30 @@ func AddDefaultHandlers(server *Server) {
 		return TestMetastore
 	})
 
+	server.Handle("POST", "/api/2.1/unity-catalog/metastores", func(req Request) any {
+		return req.Workspace.MetastoresCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/metastores", func(req Request) any {
+		return req.Workspace.MetastoresList(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/metastores/{id}", func(req Request) any {
+		return MapGetUC(req.Workspace, req.Workspace.Metastores, req.Vars["id"], "Metastore", "METASTORE_DOES_NOT_EXIST")
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/metastores/{id}", func(req Request) any {
+		return req.Workspace.MetastoresUpdate(req, req.Vars["id"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/metastores/{id}", func(req Request) any {
+		return req.Workspace.MetastoresDelete(req.Vars["id"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/metastores/{metastore_id}/systemschemas", func(req Request) any {
+		return req.Workspace.SystemSchemasList(req)
+	})
+
 	server.Handle("GET", "/api/2.1/unity-catalog/metastore_summary", func(req Request) any {
 		return catalog.GetMetastoreSummaryResponse{
 			MetastoreId: TestMetastore.MetastoreId,
@@ -642,6 +652,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.JobsListPolicyCompliance(req)
 	})
 
+	server.Handle("POST", "/api/2.0/policies/jobs/enforce-compliance", func(req Request) any {
+		return req.Workspace.JobsEnforcePolicyCompliance(req)
+	})
+
 	server.Handle("POST", "/api/2.2/jobs/runs/delete", func(req Request) any {
 		return req.Workspace.JobsDeleteRun(req)
 	})
@@ -655,7 +669,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.2/jobs/runs/list", func(req Request) any {
-		return MapList(req.Workspace, req.Workspace.JobRuns, "runs")
+		return req.Workspace.JobsListRuns(req)
 	})
 
 	server.Handle("GET", "/oidc/.well-known/oauth-authorization-server", func(_ Request) any {
@@ -711,6 +725,9 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/lakeview/dashboards/{dashboard_id}", func(req Request) any {
 		return req.Workspace.DashboardGet(req)
 	})
+	server.Handle("GET", "/api/2.0/lakeview/dashboards", func(req Request) any {
+		return req.Workspace.DashboardList(req)
+	})
 	server.Handle("POST", "/api/2.0/lakeview/dashboards", func(req Request) any {
 		return req.Workspace.DashboardCreate(req)
 	})
@@ -736,6 +753,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Genie Spaces:
+	server.addGenieHandlers()
 	server.Handle("GET", "/api/2.0/genie/spaces/{space_id}", func(req Request) any {
 		return req.Workspace.GenieSpaceGet(req)
 	})
@@ -761,6 +779,45 @@ func AddDefaultHandlers(server *Server) {
 	})
 	server.Handle("DELETE", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
 		return req.Workspace.GenieAgentDelete(req)
+	})
+
+	server.Handle("GET", "/api/2.0/serverless-compute", func(req Request) any {
+		return req.Workspace.ServerlessComputesList(req)
+	})
+	server.Handle("POST", "/api/2.0/policies/compute", func(req Request) any {
+		return req.Workspace.ComputePolicyCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/policies/compute", func(req Request) any {
+		return req.Workspace.ComputePoliciesList(req)
+	})
+	server.Handle("GET", "/api/2.0/policies/compute/{id}", func(req Request) any {
+		return req.Workspace.ComputePolicy(req)
+	})
+	server.Handle("DELETE", "/api/2.0/policies/compute/{id}", func(req Request) any {
+		return req.Workspace.ComputePolicy(req)
+	})
+
+	// ZeroOps Agents:
+	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
+		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
+	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
+		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
+	server.Handle("GET", "/api/zero-ops/v1/agents", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentsList(req)
+	})
+	server.Handle("POST", "/api/zero-ops/v1/agents", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentCreate(req)
+	})
+	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentGet(req)
+	})
+	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentUpdate(req)
+	})
+	server.Handle("DELETE", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentDelete(req)
 	})
 
 	// Pipelines:
@@ -790,7 +847,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/events", func(req Request) any {
-		return req.Workspace.PipelineEvents(req.Vars["pipeline_id"])
+		return req.Workspace.PipelineEvents(req, req.Vars["pipeline_id"])
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}", func(req Request) any {
@@ -810,26 +867,40 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.PipelineApplyEnvironment(req.Vars["pipeline_id"])
 	})
 
-	// Quality monitors:
+	// Tables:
 
-	// Simple handler for table existence check - returns a basic table info
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{full_name}", func(req Request) any {
-		parts := strings.Split(req.Vars["full_name"], ".")
-		if len(parts) != 3 {
-			return Response{StatusCode: 400, Body: "Invalid table name"}
-		}
-		return Response{
-			Body: catalog.TableInfo{
-				CatalogName: parts[0],
-				SchemaName:  parts[1],
-				Name:        parts[2],
-				FullName:    req.Vars["full_name"],
-			},
-		}
+		return req.Workspace.TablesGet(req.Vars["full_name"])
 	})
 
+	server.Handle("POST", "/api/2.1/unity-catalog/tables", func(req Request) any {
+		return req.Workspace.TablesCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/tables", func(req Request) any {
+		return req.Workspace.TablesList(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/table-summaries", func(req Request) any {
+		return req.Workspace.TableSummariesList(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/tables/{full_name}/exists", func(req Request) any {
+		return req.Workspace.TablesExists(req.Vars["full_name"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/tables/{full_name}", func(req Request) any {
+		return req.Workspace.TablesUpdate(req, req.Vars["full_name"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/tables/{full_name}", func(req Request) any {
+		return req.Workspace.TablesDelete(req.Vars["full_name"])
+	})
+
+	// Quality monitors:
+
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.Monitors, req.Vars["table_name"])
+		return req.Workspace.QualityMonitorGet(req.Vars["table_name"])
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req Request) any {
@@ -846,21 +917,79 @@ func AddDefaultHandlers(server *Server) {
 
 	// Data Quality Monitors:
 
-	server.Handle("POST", "/api/data-quality/v1/monitors", func(req Request) any {
+	const monitors = "/api/data-quality/v1/monitors"
+	const monitor = monitors + "/{object_type}/{object_id}"
+	const refreshes = monitor + "/refreshes"
+	const refresh = refreshes + "/{refresh_id}"
+
+	server.Handle("POST", monitors, func(req Request) any {
 		return req.Workspace.DataQualityMonitorCreate(req)
 	})
 
-	server.Handle("GET", "/api/data-quality/v1/monitors/{object_type}/{object_id}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.DataQualityMonitors, dataQualityMonitorKey(req.Vars["object_type"], req.Vars["object_id"]))
+	server.Handle("GET", monitors, dataQualityMonitorList)
+
+	server.Handle("GET", monitor, func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.DataQualityMonitors, monitorKey(req))
 	})
 
-	server.Handle("PATCH", "/api/data-quality/v1/monitors/{object_type}/{object_id}", func(req Request) any {
-		return req.Workspace.DataQualityMonitorUpdate(req, req.Vars["object_type"], req.Vars["object_id"])
+	server.Handle("PATCH", monitor, func(req Request) any {
+		return req.Workspace.DataQualityMonitorUpdate(
+			req, req.Vars["object_type"], req.Vars["object_id"],
+		)
 	})
 
-	server.Handle("DELETE", "/api/data-quality/v1/monitors/{object_type}/{object_id}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.DataQualityMonitors, dataQualityMonitorKey(req.Vars["object_type"], req.Vars["object_id"]))
+	server.Handle("DELETE", monitor, func(req Request) any {
+		return req.Workspace.dataQualityMonitorDelete(monitorKey(req))
 	})
+
+	server.Handle("POST", refreshes, func(req Request) any {
+		return req.Workspace.dataQualityRefreshCreate(req)
+	})
+
+	server.Handle("GET", refreshes, func(req Request) any {
+		return req.Workspace.dataQualityRefreshList(req)
+	})
+
+	server.Handle("GET", refresh, dataQualityRefresh)
+	server.Handle("DELETE", refresh, dataQualityRefreshDelete)
+	server.Handle("POST", refresh+"/cancel", dataQualityRefresh)
+
+	const spaces = "/api/2.0/app-spaces"
+	server.Handle("POST", spaces, createAppSpace)
+	server.Handle("GET", spaces, listAppSpaces)
+	server.Handle("GET", spaces+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.appSpaces, req.Vars["name"])
+	})
+	server.Handle("DELETE", spaces+"/{name}", deleteAppSpace)
+	server.Handle("GET", spaces+"/{name}/operation", getSpaceOperation)
+
+	const findings = "/api/2.0/apps/{name}/deployments/{deployment_id}/scanFindings"
+	server.Handle("GET", findings, appDeploymentFindings)
+	server.Handle("GET", findings+"/{finding_id}", appDeploymentFindings)
+
+	const templates = "/api/2.0/apps-settings/templates"
+	server.Handle("POST", templates, saveAppTemplate)
+	server.Handle("GET", templates, listAppTemplates)
+	server.Handle("GET", templates+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.appTemplates, req.Vars["name"])
+	})
+	server.Handle("PUT", templates+"/{name}", saveAppTemplate)
+	server.Handle("DELETE", templates+"/{name}", deleteAppTemplate)
+
+	const baseEnvs = "/api/environments/v1/workspace-base-environments"
+	server.Handle("POST", baseEnvs, saveBaseEnvironment)
+	server.Handle("GET", baseEnvs, listBaseEnvironments)
+	server.Handle("GET", baseEnvs+"/{id}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.baseEnvironments,
+			environmentPrefix+req.Vars["id"])
+	})
+	server.Handle("PATCH", baseEnvs+"/{id}", saveBaseEnvironment)
+	server.Handle("DELETE", baseEnvs+"/{id}", deleteBaseEnvironment)
+	server.Handle("POST", baseEnvs+"/{id}/refresh", refreshBaseEnvironment)
+	server.Handle("GET", "/api/environments/v1/operations/{id}", getEnvironmentOperation)
+	const defaultEnv = "/api/environments/v1/default-workspace-base-environment"
+	server.Handle("GET", defaultEnv, defaultBaseEnvironment)
+	server.Handle("PATCH", defaultEnv, defaultBaseEnvironment)
 
 	// Apps:
 
@@ -896,6 +1025,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.AppsDeleteThumbnail(req.Vars["name"])
 	})
 
+	server.Handle("GET", "/api/2.0/apps", func(req Request) any {
+		return req.Workspace.AppsList(req)
+	})
+
 	server.Handle("GET", "/api/2.0/apps/{name}", func(req Request) any {
 		return req.Workspace.AppsGet(req.Vars["name"])
 	})
@@ -912,22 +1045,26 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.AppsDelete(req.Vars["name"])
 	})
 
-	// Schemas:
+	// Schemas: looked up case-insensitively by name, see schemaKey.
 
 	server.Handle("GET", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return MapGetUC(req.Workspace, req.Workspace.Schemas, req.Vars["full_name"], "Schema")
+		return MapGetUC(req.Workspace, req.Workspace.Schemas, schemaKey(req.Vars["full_name"]), "Schema", "SCHEMA_DOES_NOT_EXIST")
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/schemas", func(req Request) any {
 		return req.Workspace.SchemasCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/schemas", func(req Request) any {
+		return req.Workspace.SchemasList(req)
+	})
+
 	server.Handle("PATCH", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return req.Workspace.SchemasUpdate(req, req.Vars["full_name"])
+		return req.Workspace.SchemasUpdate(req, schemaKey(req.Vars["full_name"]))
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return req.Workspace.SchemasDelete(req, req.Vars["full_name"])
+		return req.Workspace.SchemasDelete(req, schemaKey(req.Vars["full_name"]))
 	})
 
 	// Grants:
@@ -940,6 +1077,14 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GrantsGet(req, req.Vars["securable_type"], req.Vars["full_name"])
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/privilege-assignments/{securable_type}/{full_name}", func(req Request) any {
+		return req.Workspace.GrantsList(req, req.Vars["securable_type"], req.Vars["full_name"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/effective-privilege-assignments/{securable_type}/{full_name}", func(req Request) any {
+		return req.Workspace.GrantsListEffective(req, req.Vars["securable_type"], req.Vars["full_name"])
+	})
+
 	// Catalogs:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req Request) any {
@@ -950,12 +1095,30 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.CatalogsCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/catalogs", func(req Request) any {
+		return req.Workspace.CatalogsList(req)
+	})
+
 	server.Handle("PATCH", "/api/2.1/unity-catalog/catalogs/{name}", func(req Request) any {
 		return req.Workspace.CatalogsUpdate(req, req.Vars["name"])
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/catalogs/{name}", func(req Request) any {
 		return req.Workspace.CatalogsDelete(req, req.Vars["name"])
+	})
+
+	// Online Tables:
+
+	server.Handle("POST", "/api/2.0/online-tables", func(req Request) any {
+		return req.Workspace.OnlineTablesCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/online-tables/{name}", func(req Request) any {
+		return req.Workspace.OnlineTablesGet(req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.0/online-tables/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.OnlineTables, req.Vars["name"])
 	})
 
 	// External Locations:
@@ -968,12 +1131,70 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ExternalLocationsCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/external-locations", func(req Request) any {
+		return req.Workspace.ExternalLocationsList(req)
+	})
+
 	server.Handle("PATCH", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
 		return req.Workspace.ExternalLocationsUpdate(req, req.Vars["name"])
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ExternalLocations, req.Vars["name"])
+		return req.Workspace.ExternalLocationsDelete(req.Vars["name"])
+	})
+
+	// Connections:
+
+	server.Handle("POST", "/api/2.1/unity-catalog/connections", func(req Request) any {
+		return req.Workspace.ConnectionsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/connections", func(req Request) any {
+		return req.Workspace.ConnectionsList(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/connections/{name}", func(req Request) any {
+		return req.Workspace.ConnectionsGet(req.Vars["name"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/connections/{name}", func(req Request) any {
+		return req.Workspace.ConnectionsUpdate(req, req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/connections/{name}", func(req Request) any {
+		return req.Workspace.ConnectionsDelete(req.Vars["name"])
+	})
+
+	artifacts := "/api/2.1/unity-catalog/software-artifacts"
+	artifact := artifacts + "/{artifact}"
+	server.Handle("GET", artifacts, listSoftwareArtifacts)
+	server.Handle("GET", artifact, softwareArtifact)
+	server.Handle("DELETE", artifact, softwareArtifact)
+	server.Handle("GET", artifact+"/versions", softwareArtifactVersions)
+	server.Handle("GET", artifact+"/versions/{digest}", softwareArtifactVersions)
+	server.Handle("DELETE", artifact+"/versions/{digest}", softwareArtifactVersions)
+	server.Handle("POST", artifact+"/versions:resolve", softwareArtifactVersions)
+
+	// Functions:
+
+	server.Handle("POST", "/api/2.1/unity-catalog/functions", func(req Request) any {
+		return req.Workspace.FunctionsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/functions", func(req Request) any {
+		return req.Workspace.FunctionsList(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/functions/{name}", func(req Request) any {
+		return req.Workspace.FunctionsGet(req.Vars["name"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/functions/{name}", func(req Request) any {
+		return req.Workspace.FunctionsUpdate(req, req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/functions/{name}", func(req Request) any {
+		return req.Workspace.FunctionsDelete(req.Vars["name"])
 	})
 
 	// Storage Credentials:
@@ -990,7 +1211,38 @@ func AddDefaultHandlers(server *Server) {
 		}
 	})
 
+	const uc = "/api/2.1/unity-catalog"
+	const policies = uc + "/policies"
+	const policyScope = policies + "/{type}/{name}"
+	server.Handle("POST", policies, createPolicy)
+	server.Handle("GET", policyScope, listPolicies)
+	server.Handle("GET", policyScope+"/{policy}", policyByName)
+	server.Handle("DELETE", policyScope+"/{policy}", policyByName)
+
+	const tagPolicies = "/api/2.1/tag-policies"
+	server.Handle("POST", tagPolicies, createTagPolicy)
+	server.Handle("GET", tagPolicies, listTagPolicies)
+	server.Handle("GET", tagPolicies+"/{key}", tagPolicyByKey)
+	server.Handle("DELETE", tagPolicies+"/{key}", tagPolicyByKey)
+
+	const entityTags = uc + "/entity-tag-assignments"
+	const workspaceTags = "/api/2.0/entity-tag-assignments"
+	const tagsPath = "/{type}/{entity}/tags"
+	server.Handle("POST", entityTags, createEntityTag)
+	server.Handle("GET", entityTags+tagsPath, listEntityTags)
+	server.Handle("GET", entityTags+tagsPath+"/{key}", entityTagByKey)
+	server.Handle("DELETE", entityTags+tagsPath+"/{key}", entityTagByKey)
+	server.Handle("POST", workspaceTags, createWorkspaceTag)
+	server.Handle("GET", workspaceTags+tagsPath, listWorkspaceTags)
+	server.Handle("GET", workspaceTags+tagsPath+"/{key}", workspaceTagByKey)
+	server.Handle("DELETE", workspaceTags+tagsPath+"/{key}", workspaceTagByKey)
+
+	server.Handle("PATCH", "/api/3.0/rfa/destinations", updateAccessDestinations)
+	server.Handle("GET", "/api/3.0/rfa/destinations/{type}/{name}", getAccessDestinations)
+	server.Handle("POST", "/api/3.0/rfa/requests", batchCreateAccessRequests)
+
 	// Registered Models:
+	server.Handle("GET", uc+"/models", listRegisteredModels)
 
 	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}", func(req Request) any {
 		return req.Workspace.RegisteredModelsGet(req, req.Vars["full_name"])
@@ -1016,6 +1268,26 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.RegisteredModelsDeleteAlias(req.Vars["full_name"], req.Vars["alias"])
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/versions", func(req Request) any {
+		return req.Workspace.ModelVersionsList(req, req.Vars["full_name"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsGet(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsUpdate(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsDelete(req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/aliases/{alias}", func(req Request) any {
+		return req.Workspace.ModelVersionsGetByAlias(req, req.Vars["full_name"], req.Vars["alias"])
+	})
+
 	// Model versions of Unity Catalog models are registered through the MLflow registry API.
 	server.Handle("POST", "/api/2.0/mlflow/unity-catalog/model-versions/create", func(req Request) any {
 		return req.Workspace.RegisteredModelsCreateVersion(req)
@@ -1027,6 +1299,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ModelServicesCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/model-services", func(req Request) any {
+		return req.Workspace.ModelServicesList(req)
+	})
+
 	server.Handle("GET", "/api/2.1/unity-catalog/model-services/{name}", func(req Request) any {
 		return MapGet(req.Workspace, req.Workspace.ModelServices, req.Vars["name"])
 	})
@@ -1036,7 +1312,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/model-services/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ModelServices, req.Vars["name"])
+		return deleteUCService(req, req.Workspace.ModelServices, "model_service")
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/mcp-services", func(req Request) any {
@@ -1068,16 +1344,97 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/mcp-services/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.McpServices, req.Vars["name"])
+		return deleteUCService(req, req.Workspace.McpServices, "mcp_service")
 	})
 
 	server.Handle("POST", "/ai-gateway/mcp-services/{name}", func(req Request) any {
 		return req.Workspace.McpEndpoint(req, req.Vars["name"])
 	})
 
+	const classification = "/api/data-classification/v1/catalogs/{catalog}"
+	server.Handle("POST", classification+"/config", func(req Request) any {
+		return req.Workspace.CatalogConfigsCreate(req, req.Vars["catalog"])
+	})
+	server.Handle("GET", classification+"/config", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.CatalogConfigs, req.Vars["catalog"])
+	})
+	server.Handle("DELETE", classification+"/config", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.CatalogConfigs, req.Vars["catalog"])
+	})
+	server.Handle("POST", classification+"/rescan", func(req Request) any {
+		return req.Workspace.RescanCatalog(req.Vars["catalog"])
+	})
+
+	const stores = "/api/2.0/feature-store/online-stores"
+	server.Handle("POST", stores, func(req Request) any {
+		return req.Workspace.OnlineStoresCreate(req)
+	})
+	server.Handle("GET", stores, func(req Request) any {
+		return req.Workspace.OnlineStoresList(req)
+	})
+	server.Handle("GET", stores+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.OnlineStores, req.Vars["name"])
+	})
+	server.Handle("DELETE", stores+"/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.OnlineStores, req.Vars["name"])
+	})
+	const publish = "/api/2.0/feature-store/tables/{source}/publish"
+	server.Handle("POST", publish, func(req Request) any {
+		return req.Workspace.PublishTable(req, req.Vars["source"])
+	})
+	const onlineTable = "/api/2.0/feature-store/online-tables/{name}"
+	server.Handle("DELETE", onlineTable, func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.PublishedTables, req.Vars["name"])
+	})
+
+	const kafkaConfigs = "/api/2.0/feature-engineering/features/kafka-configs"
+	server.Handle("POST", kafkaConfigs, func(req Request) any {
+		return req.Workspace.KafkaConfigsCreate(req)
+	})
+	server.Handle("GET", kafkaConfigs, func(req Request) any {
+		return req.Workspace.KafkaConfigsList(req)
+	})
+	server.Handle("GET", kafkaConfigs+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.KafkaConfigs, req.Vars["name"])
+	})
+	server.Handle("DELETE", kafkaConfigs+"/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.KafkaConfigs, req.Vars["name"])
+	})
+
+	const streams = "/api/2.0/feature-engineering/streams"
+	server.Handle("POST", streams, func(req Request) any {
+		return req.Workspace.StreamsCreate(req)
+	})
+	server.Handle("GET", streams, func(req Request) any {
+		return req.Workspace.StreamsList(req)
+	})
+	server.Handle("GET", streams+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.Streams, req.Vars["name"])
+	})
+	server.Handle("DELETE", streams+"/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.Streams, req.Vars["name"])
+	})
+
+	const materialized = "/api/2.0/feature-engineering/materialized-features"
+	server.Handle("POST", materialized, func(req Request) any {
+		return req.Workspace.MaterializedFeaturesCreate(req)
+	})
+	server.Handle("GET", materialized, func(req Request) any {
+		return req.Workspace.MaterializedFeaturesList(req)
+	})
+	server.Handle("GET", materialized+"/{id}", func(req Request) any {
+		return req.Workspace.MaterializedFeaturesGet(req.Vars["id"])
+	})
+	server.Handle("DELETE", materialized+"/{id}", func(req Request) any {
+		return req.Workspace.MaterializedFeaturesDelete(req.Vars["id"])
+	})
+
 	// Feature Engineering features:
 	server.Handle("POST", "/api/2.0/feature-engineering/features", func(req Request) any {
 		return req.Workspace.FeaturesCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/feature-engineering/features", func(req Request) any {
+		return req.Workspace.FeaturesList(req)
 	})
 	server.Handle("GET", "/api/2.0/feature-engineering/features/{full_name}", func(req Request) any {
 		// Features are stored lowercased, and the cloud GET matches the name case-insensitively.
@@ -1087,7 +1444,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.FeaturesUpdate(req, req.Vars["full_name"])
 	})
 	server.Handle("DELETE", "/api/2.0/feature-engineering/features/{full_name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.Features, req.Vars["full_name"])
+		return req.Workspace.FeaturesDelete(req.Vars["full_name"])
 	})
 
 	// Feature Engineering materialization sets:
@@ -1124,6 +1481,11 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ModelProviderServicesCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/model-provider-services",
+		func(req Request) any {
+			return req.Workspace.ModelProviderServicesList(req)
+		})
+
 	server.Handle("GET", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
 		return MapGet(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
 	})
@@ -1133,17 +1495,38 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
+		return deleteUCService(req, req.Workspace.ModelProviderServices, "model_provider_service")
+	})
+
+	const skills = "/api/2.1/unity-catalog/skills"
+	server.Handle("POST", skills, func(req Request) any {
+		return req.Workspace.SkillsCreate(req)
+	})
+
+	server.Handle("GET", skills, func(req Request) any {
+		return req.Workspace.SkillsList(req)
+	})
+
+	server.Handle("GET", skills+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.Skills, skillKey(req.Vars["name"]))
+	})
+
+	server.Handle("POST", skills+"/{name}/finalize", func(req Request) any {
+		return req.Workspace.SkillsFinalize(skillKey(req.Vars["name"]))
 	})
 
 	// Volumes: looked up case-insensitively, see volumeKey.
 
 	server.Handle("GET", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
-		return MapGetUC(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]), "Volume")
+		return MapGetUC(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]), "Volume", "RESOURCE_DOES_NOT_EXIST")
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/volumes", func(req Request) any {
 		return req.Workspace.VolumesCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/volumes", func(req Request) any {
+		return req.Workspace.VolumesList(req)
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
@@ -1153,6 +1536,13 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("DELETE", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
 		return req.Workspace.VolumesDelete(volumeKey(req.Vars["full_name"]))
 	})
+
+	const gitCredentialsPath = "/api/2.0/git-credentials"
+	server.Handle("POST", gitCredentialsPath, writeGitCredential)
+	server.Handle("PATCH", gitCredentialsPath+"/{id}", writeGitCredential)
+	server.Handle("GET", gitCredentialsPath, readOrDeleteGitCredential)
+	server.Handle("GET", gitCredentialsPath+"/{id}", readOrDeleteGitCredential)
+	server.Handle("DELETE", gitCredentialsPath+"/{id}", readOrDeleteGitCredential)
 
 	// Repos:
 
@@ -1241,13 +1631,8 @@ func AddDefaultHandlers(server *Server) {
 		contentPath := fmt.Sprintf("/Workspace/Users/%s/.snapshots/%s/snapshot", SnapshotRootUUID, relPath)
 		rec, ok := req.Workspace.SnapshotInfo(contentPath)
 		if !ok {
-			return Response{
-				StatusCode: http.StatusNotFound,
-				Body: map[string]string{
-					"error_code": "RESOURCE_DOES_NOT_EXIST",
-					"message":    "Snapshot not found: " + relPath,
-				},
-			}
+			return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+				"Snapshot not found: "+relPath)
 		}
 		return rec
 	})
@@ -1317,6 +1702,51 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
+	})
+
+	server.Handle("POST", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/"+
+		"failover-groups/{group_id}/refreshAssetReplicationConfig", func(req Request) any {
+		return req.Workspace.RefreshAssetReplicationConfig(req)
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryList(req, req.Vars["account_id"])
 	})
 
 	// Marketplace providers:
@@ -1485,6 +1915,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.MarketplaceProviderListingDelete(req.Vars["id"])
 	})
 
+	addKnowledgeHandlers(server)
+	addKnowledgeAssistantHandlers(server)
+	addSupervisorAgentHandlers(server)
+
 	// Agent Bricks custom LLMs:
 	server.Handle("POST", "/api/2.0/custom-llms", func(req Request) any {
 		return req.Workspace.CustomLlmCreate(req)
@@ -1523,6 +1957,55 @@ func AddDefaultHandlers(server *Server) {
 	})
 	server.Handle("POST", "/api/2.0/ai-functions/batches/{name}/cancel", func(req Request) any {
 		return req.Workspace.AiBatchCancel(req.Vars["name"])
+	})
+
+	const rooms = "/api/2.0/clean-rooms"
+	const room = rooms + "/{clean_room}"
+	server.Handle("POST", rooms, func(req Request) any {
+		return req.Workspace.CleanRoomCreate(req)
+	})
+	server.Handle("GET", rooms, func(req Request) any {
+		return req.Workspace.CleanRoomsList(req)
+	})
+	server.Handle("GET", room, func(req Request) any {
+		return req.Workspace.CleanRoomGet(req.Vars["clean_room"])
+	})
+	server.Handle("PATCH", room, func(req Request) any {
+		return req.Workspace.CleanRoomUpdate(req, req.Vars["clean_room"])
+	})
+	server.Handle("DELETE", room, func(req Request) any {
+		return req.Workspace.CleanRoomDelete(req.Vars["clean_room"])
+	})
+	server.Handle("POST", room+"/output-catalogs", func(req Request) any {
+		return req.Workspace.CleanRoomOutputCatalogCreate(req, req.Vars["clean_room"])
+	})
+
+	const rules = room + "/auto-approval-rules"
+	server.Handle("POST", rules, func(req Request) any {
+		return req.Workspace.CleanRoomRuleCreate(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", rules, func(req Request) any {
+		return req.Workspace.CleanRoomRulesList(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", rules+"/{rule_id}", func(req Request) any {
+		return req.Workspace.CleanRoomRule(req)
+	})
+	server.Handle("DELETE", rules+"/{rule_id}", func(req Request) any {
+		return req.Workspace.CleanRoomRule(req)
+	})
+
+	const asset = room + "/assets/{asset_type}/{name}"
+	server.Handle("GET", room+"/assets", func(req Request) any {
+		return req.Workspace.CleanRoomAssetsList(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", asset, func(req Request) any {
+		return req.Workspace.CleanRoomAsset(req)
+	})
+	server.Handle("DELETE", asset, func(req Request) any {
+		return req.Workspace.CleanRoomAsset(req)
+	})
+	server.Handle("POST", asset+"/reviews", func(req Request) any {
+		return req.Workspace.CleanRoomAssetReview(req)
 	})
 
 	// Clean room assets, their revisions and task runs:
@@ -1598,14 +2081,22 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.SqlDataSourcesList(req)
 	})
 
+	server.Handle("POST", "/api/2.0/sql/queries", createQuery)
+	server.Handle("GET", "/api/2.0/sql/queries/{id}", queryByID)
+	server.Handle("DELETE", "/api/2.0/sql/queries/{id}", queryByID)
+	server.Handle("POST", "/api/2.0/sql/visualizations", createVisualization)
+	server.Handle("GET", "/api/2.0/sql/queries/{id}/visualizations", listVisualizations)
+	server.Handle("POST", "/api/2.0/sql/alerts", createSQLAlert)
+	server.Handle("GET", "/api/2.0/sql/alerts", listSQLAlerts)
+	server.Handle("GET", "/api/2.0/sql/alerts/{id}", sqlAlertByID)
+	server.Handle("DELETE", "/api/2.0/sql/alerts/{id}", sqlAlertByID)
+
 	// Alerts v2:
 	server.Handle("GET", "/api/2.0/alerts/{id}", func(req Request) any {
 		return req.Workspace.AlertsGet(req.Vars["id"])
 	})
 
-	server.Handle("GET", "/api/2.0/alerts", func(req Request) any {
-		return MapList(req.Workspace, req.Workspace.Alerts, "alerts")
-	})
+	server.Handle("GET", "/api/2.0/alerts", listAlertsV2)
 
 	server.Handle("POST", "/api/2.0/alerts", func(req Request) any {
 		return req.Workspace.AlertsUpsert(req, "")
@@ -1619,6 +2110,11 @@ func AddDefaultHandlers(server *Server) {
 		purge := req.URL.Query().Get("purge") == "true"
 		return req.Workspace.AlertsDelete(req.Vars["id"], purge)
 	})
+
+	const secrets = "/api/2.0/accounts/servicePrincipals/{principal}/credentials/secrets"
+	server.Handle("POST", secrets, createPrincipalSecret)
+	server.Handle("GET", secrets, listPrincipalSecrets)
+	server.Handle("DELETE", secrets+"/{id}", deletePrincipalSecret)
 
 	// Secret Scopes:
 	server.Handle("POST", "/api/2.0/secrets/scopes/create", func(req Request) any {
@@ -1636,6 +2132,10 @@ func AddDefaultHandlers(server *Server) {
 	// Secrets:
 	server.Handle("POST", "/api/2.0/secrets/put", func(req Request) any {
 		return req.Workspace.SecretsPut(req)
+	})
+
+	server.Handle("POST", "/api/2.0/secrets/delete", func(req Request) any {
+		return req.Workspace.SecretsDelete(req)
 	})
 
 	server.Handle("GET", "/api/2.0/secrets/get", func(req Request) any {
@@ -1684,6 +2184,32 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.WorkspaceSettingsMetadataList(req)
 	})
 
+	server.Handle("POST", "/api/2.0/token/create", func(req Request) any {
+		return createToken(req, false)
+	})
+	server.Handle("POST", "/api/2.0/token/delete", deleteToken)
+	server.Handle("PATCH", "/api/2.0/token/{id}", func(req Request) any {
+		return updateToken(req, false)
+	})
+
+	const managedTokenPath = "/api/2.0/token-management/tokens/{id}"
+	server.Handle("POST", "/api/2.0/token-management/on-behalf-of/tokens",
+		func(req Request) any {
+			return createToken(req, true)
+		})
+	server.Handle("GET", managedTokenPath, getManagedToken)
+	server.Handle("DELETE", managedTokenPath, deleteToken)
+	server.Handle("PATCH", managedTokenPath, func(req Request) any {
+		return updateToken(req, true)
+	})
+
+	const ipAccessListsPath = "/api/2.0/ip-access-lists"
+	server.Handle("POST", ipAccessListsPath, writeIPAccessList)
+	server.Handle("GET", ipAccessListsPath+"/{id}", getIPAccessList)
+	server.Handle("PUT", ipAccessListsPath+"/{id}", writeIPAccessList)
+	server.Handle("PATCH", ipAccessListsPath+"/{id}", writeIPAccessList)
+	server.Handle("DELETE", ipAccessListsPath+"/{id}", deleteIPAccessList)
+
 	server.Handle("POST", "/api/2.0/credentials-manager/exchange-tokens/token", func(req Request) any {
 		return req.Workspace.CredentialsManagerExchangeToken(req)
 	})
@@ -1705,9 +2231,116 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.NotificationDestinationDelete(req)
 	})
 
+	const lineage = "/api/2.0/lineage-tracking/"
+	server.Handle("POST", lineage+"external-metadata", func(req Request) any {
+		return req.Workspace.externalMetadataCreate(req)
+	})
+	server.Handle("GET", lineage+"external-metadata", func(req Request) any {
+		return req.Workspace.externalMetadataList(req)
+	})
+	server.Handle("GET", lineage+"external-metadata/{name}", func(req Request) any {
+		return req.Workspace.externalMetadataGet(req)
+	})
+	server.Handle("DELETE", lineage+"external-metadata/{name}", func(req Request) any {
+		return req.Workspace.externalMetadataDelete(req)
+	})
+	server.Handle("POST", lineage+"external-lineage", func(req Request) any {
+		return req.Workspace.externalLineageCreate(req)
+	})
+	server.Handle("GET", lineage+"external-lineage", func(req Request) any {
+		return req.Workspace.externalLineageList(req)
+	})
+	server.Handle("DELETE", lineage+"external-lineage", func(req Request) any {
+		return req.Workspace.externalLineageDelete(req)
+	})
+
+	const providers = "/api/2.1/unity-catalog/providers"
+	server.Handle("POST", providers, func(req Request) any {
+		return req.Workspace.providerCreate(req)
+	})
+	server.Handle("GET", providers, func(req Request) any {
+		return req.Workspace.providerList(req)
+	})
+	server.Handle("GET", providers+"/{name}", func(req Request) any {
+		return req.Workspace.providerGet(req)
+	})
+	server.Handle("PATCH", providers+"/{name}", func(req Request) any {
+		return req.Workspace.providerUpdate(req)
+	})
+	server.Handle("DELETE", providers+"/{name}", func(req Request) any {
+		return req.Workspace.providerDelete(req)
+	})
+	server.Handle("GET", providers+"/{name}/shares", func(req Request) any {
+		return req.Workspace.providerListShares(req)
+	})
+
+	const providerShare = "/api/2.1/data-sharing/providers/{provider}/shares/{name}"
+	server.Handle("GET", providerShare, func(req Request) any {
+		return req.Workspace.providerShareAssets(req)
+	})
+	server.Handle("GET", providerShare+"/asset-global-distribution-statuses",
+		func(req Request) any {
+			return req.Workspace.providerShareStatuses(req)
+		})
+
+	const shares = "/api/2.1/unity-catalog/shares"
+	server.Handle("POST", shares, func(req Request) any {
+		return req.Workspace.shareCreate(req)
+	})
+	server.Handle("GET", shares, func(req Request) any {
+		return req.Workspace.shareList(req)
+	})
+	server.Handle("GET", shares+"/{name}", func(req Request) any {
+		return req.Workspace.shareGet(req)
+	})
+	server.Handle("PATCH", shares+"/{name}", func(req Request) any {
+		return req.Workspace.shareUpdate(req)
+	})
+	server.Handle("DELETE", shares+"/{name}", func(req Request) any {
+		return req.Workspace.shareDelete(req)
+	})
+	server.Handle("GET", shares+"/{name}/permissions", func(req Request) any {
+		return req.Workspace.sharePermissions(req)
+	})
+	server.Handle("PATCH", shares+"/{name}/permissions", func(req Request) any {
+		return req.Workspace.shareUpdatePermissions(req)
+	})
+	server.Handle("POST", shares+"/{name}/refresh-global-distribution",
+		func(req Request) any {
+			return req.Workspace.shareRefresh(req)
+		})
+
+	const distribution = "/api/2.1/data-sharing/shares/{name}"
+	server.Handle("GET", distribution+"/asset-global-distribution-statuses",
+		func(req Request) any {
+			return req.Workspace.shareStatuses(req)
+		})
+	server.Handle("GET", distribution+"/global-distribution-regions", func(req Request) any {
+		return req.Workspace.shareRegions(req)
+	})
+
 	// Delta Sharing recipients, their activation links and their federation policies:
-	server.Handle("POST", "/api/2.1/unity-catalog/recipients", func(req Request) any {
+	const recipients = "/api/2.1/unity-catalog/recipients"
+	server.Handle("POST", recipients, func(req Request) any {
 		return req.Workspace.RecipientCreate(req)
+	})
+	server.Handle("GET", recipients, func(req Request) any {
+		return req.Workspace.recipientList(req)
+	})
+	server.Handle("GET", recipients+"/{name}", func(req Request) any {
+		return req.Workspace.recipientGet(req)
+	})
+	server.Handle("PATCH", recipients+"/{name}", func(req Request) any {
+		return req.Workspace.recipientUpdate(req)
+	})
+	server.Handle("DELETE", recipients+"/{name}", func(req Request) any {
+		return req.Workspace.recipientDelete(req)
+	})
+	server.Handle("POST", recipients+"/{name}/rotate-token", func(req Request) any {
+		return req.Workspace.recipientRotateToken(req)
+	})
+	server.Handle("GET", recipients+"/{name}/share-permissions", func(req Request) any {
+		return req.Workspace.recipientSharePermissions(req)
 	})
 	// A whole activation link spans several path segments, which the handlers answer as
 	// the backend does.
@@ -1758,13 +2391,17 @@ func AddDefaultHandlers(server *Server) {
 	// Unity Catalog base endpoint (used for UC availability check):
 	server.Handle("GET", "/api/2.1/unity-catalog", func(req Request) any {
 		return map[string]any{
-			"metastore_id": "test-metastore-id",
+			"metastore_id": TestMetastore.MetastoreId,
 		}
 	})
 
 	// Unity Catalog Secrets:
 	server.Handle("POST", "/api/2.1/unity-catalog/secrets", func(req Request) any {
 		return req.Workspace.SecretsUcCreateSecret(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/secrets", func(req Request) any {
+		return req.Workspace.secretsUcList(req)
 	})
 
 	server.Handle("GET", "/api/2.1/unity-catalog/secrets/{full_name}", func(req Request) any {
@@ -1831,14 +2468,44 @@ func AddDefaultHandlers(server *Server) {
 		return listPublishedOAuthApps(req)
 	})
 
+	// Account groups, which share the SCIM groups of the workspace, since the fake ignores
+	// the account ID in their paths:
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/scim/v2/Groups", func(req Request) any {
+		return req.Workspace.SCIMCreate("Groups", req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/scim/v2/Groups", func(req Request) any {
+		return req.Workspace.SCIMList("Groups", req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/scim/v2/Groups/{id}", func(req Request) any {
+		return req.Workspace.SCIMGet("Groups", req)
+	})
+
+	// Custom OAuth app integrations:
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/oauth2/custom-app-integrations", func(req Request) any {
+		return req.Workspace.CustomAppIntegrationsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/oauth2/custom-app-integrations", func(req Request) any {
+		return req.Workspace.CustomAppIntegrationsList(req)
+	})
+
 	// Database Instances:
 
 	server.Handle("POST", "/api/2.0/database/instances", func(req Request) any {
 		return req.Workspace.DatabaseInstanceCreate(req)
 	})
 
-	server.Handle("GET", "/api/2.0/database/instances/", func(req Request) any {
-		return MapList(req.Workspace, req.Workspace.DatabaseInstances, "database_instances")
+	server.Handle("GET", "/api/2.0/database/instances", databaseInstanceList)
+	server.Handle("GET", "/api/2.0/database/instances/", databaseInstanceList)
+
+	server.Handle("GET", "/api/2.0/database/instances:findByUid", func(req Request) any {
+		return req.Workspace.databaseInstanceByUID(req.URL.Query().Get("uid"))
+	})
+
+	server.Handle("POST", "/api/2.0/database/credentials", func(req Request) any {
+		return req.Workspace.generateDatabaseCredential(req)
 	})
 
 	server.Handle("GET", "/api/2.0/database/instances/{name}", func(req Request) any {
@@ -1853,7 +2520,40 @@ func AddDefaultHandlers(server *Server) {
 		return DatabaseInstanceMapDelete(req)
 	})
 
+	const instance = "/api/2.0/database/instances/{instance_name}"
+	const roles = instance + "/roles"
+
+	server.Handle("POST", roles, func(req Request) any {
+		return req.Workspace.databaseRoleCreate(req)
+	})
+
+	server.Handle("GET", roles, func(req Request) any {
+		return req.Workspace.databaseRoleList(req)
+	})
+
+	server.Handle("GET", roles+"/{name}", func(req Request) any {
+		return req.Workspace.databaseRoleGet(req)
+	})
+
+	server.Handle("DELETE", roles+"/{name}", func(req Request) any {
+		return req.Workspace.databaseRoleDelete(req)
+	})
+
+	server.Handle("POST", "/api/2.0/database/tables", func(req Request) any {
+		return req.Workspace.databaseTableCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/database/tables/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.DatabaseTables, req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.0/database/tables/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.DatabaseTables, req.Vars["name"])
+	})
+
 	// Database Catalogs:
+
+	server.Handle("GET", instance+"/catalogs", databaseCatalogList)
 
 	server.Handle("POST", "/api/2.0/database/catalogs", func(req Request) any {
 		return req.Workspace.DatabaseCatalogCreate(req)
@@ -1872,6 +2572,10 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Synced Database Tables:
+
+	server.Handle("GET", instance+"/synced_tables", func(req Request) any {
+		return req.Workspace.syncedDatabaseTableList(req)
+	})
 
 	server.Handle("POST", "/api/2.0/database/synced_tables", func(req Request) any {
 		return req.Workspace.SyncedDatabaseTableCreate(req)
@@ -1932,49 +2636,22 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.LibrariesClusterStatus(req, req.URL.Query().Get("cluster_id"))
 	})
 
-	// MLflow Experiments:
-	server.Handle("GET", "/api/2.0/mlflow/experiments/get", func(req Request) any {
-		experimentId := req.URL.Query().Get("experiment_id")
-		if experimentId == "" {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body:       map[string]string{"message": "experiment_id is required"},
-			}
-		}
+	addExperimentHandlers(server)
+	addMLflowRunHandlers(server)
+	addLoggedModelHandlers(server)
+	addIssueHandlers(server)
 
-		return MapGet(req.Workspace, req.Workspace.Experiments, experimentId)
-	})
-
-	server.Handle("POST", "/api/2.0/mlflow/experiments/create", func(req Request) any {
-		return req.Workspace.ExperimentCreate(req)
-	})
-
-	server.Handle("POST", "/api/2.0/mlflow/experiments/update", func(req Request) any {
-		return req.Workspace.ExperimentUpdate(req)
-	})
-
-	server.Handle("POST", "/api/2.0/mlflow/experiments/delete", func(req Request) any {
-		return req.Workspace.ExperimentDelete(req)
-	})
-
-	// Model registry models.
-	server.Handle("POST", "/api/2.0/mlflow/registered-models/create", func(req Request) any {
-		return req.Workspace.ModelRegistryCreateModel(req)
-	})
-
-	server.Handle("GET", "/api/2.0/mlflow/databricks/registered-models/get", func(req Request) any {
-		return req.Workspace.ModelRegistryGetModel(req)
-	})
-
-	server.Handle("PATCH", "/api/2.0/mlflow/registered-models/update", func(req Request) any {
-		return req.Workspace.ModelRegistryUpdateModel(req)
-	})
-
-	server.Handle("DELETE", "/api/2.0/mlflow/registered-models/delete", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ModelRegistryModels, req.URL.Query().Get("name"))
-	})
+	addModelRegistryHandlers(server)
 
 	// Serving Endpoints:
+	const servingEndpoints = "/api/2.0/serving-endpoints"
+	const servedModel = servingEndpoints + "/{name}/served-models/{model}"
+	server.Handle("GET", servingEndpoints, listServingEndpoints)
+	server.Handle("GET", servedModel+"/build-logs", servingEndpointLogs)
+	server.Handle("GET", servedModel+"/logs", servingEndpointLogs)
+	server.Handle("PUT", servingEndpoints+"/{name}/rate-limits",
+		putServingEndpointRateLimits)
+
 	server.Handle("GET", "/api/2.0/serving-endpoints/{name}", func(req Request) any {
 		return req.Workspace.ServingEndpointGet(req.Vars["name"])
 	})
@@ -2007,6 +2684,18 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ServingEndpointPatchTelemetryConfig(req, req.Vars["name"])
 	})
 
+	search := aiSearchRoot + "workspaces/{workspace}/endpoints"
+	indexes := search + "/{endpoint}/indexes"
+	server.Handle("POST", search, createSearchEndpoint)
+	server.Handle("GET", search, listSearchEndpoints)
+	server.Handle("GET", search+"/{endpoint}", searchEndpoint)
+	server.Handle("DELETE", search+"/{endpoint}", searchEndpoint)
+	server.Handle("POST", indexes, searchIndexes)
+	server.Handle("GET", indexes, searchIndexes)
+	server.Handle("GET", indexes+"/{index}", searchIndex)
+	server.Handle("DELETE", indexes+"/{index}", searchIndex)
+	server.Handle("POST", indexes+"/{index}", searchIndex)
+
 	// Vector Search Endpoints:
 
 	server.Handle("POST", "/api/2.0/vector-search/endpoints", func(req Request) any {
@@ -2018,7 +2707,12 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/endpoints/{endpoint_name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.VectorSearchEndpoints, req.Vars["endpoint_name"])
+		return MapGetSettled(req.Workspace, req.Workspace.VectorSearchEndpoints, req.Vars["endpoint_name"], func(e vectorsearch.EndpointInfo) vectorsearch.EndpointInfo {
+			if e.EndpointStatus != nil && e.EndpointStatus.State == vectorsearch.EndpointStatusStateProvisioning {
+				e.EndpointStatus = &vectorsearch.EndpointStatus{State: vectorsearch.EndpointStatusStateOnline}
+			}
+			return e
+		})
 	})
 
 	server.Handle("PATCH", "/api/2.0/vector-search/endpoints/{endpoint_name}", func(req Request) any {
@@ -2033,6 +2727,23 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.VectorSearchEndpointUpdateBudgetPolicy(req, req.Vars["endpoint_name"])
 	})
 
+	const endpoint = "/api/2.0/vector-search/endpoints/{endpoint_name}"
+	server.Handle("POST", endpoint+"/start", func(req Request) any {
+		return req.Workspace.setEndpointState(
+			req.Vars["endpoint_name"], vectorsearch.EndpointStatusStateOnline,
+		)
+	})
+
+	server.Handle("POST", endpoint+"/stop", func(req Request) any {
+		return req.Workspace.setEndpointState(
+			req.Vars["endpoint_name"], vectorsearch.EndpointStatusStateStopped,
+		)
+	})
+
+	server.Handle("PATCH", endpoint+"/tags", func(req Request) any {
+		return req.Workspace.updateEndpointTags(req, req.Vars["endpoint_name"])
+	})
+
 	// Vector Search Indexes:
 
 	server.Handle("POST", "/api/2.0/vector-search/indexes", func(req Request) any {
@@ -2040,16 +2751,33 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/indexes", func(req Request) any {
-		return MapList(req.Workspace, req.Workspace.VectorSearchIndexes, "vector_indexes")
+		return req.Workspace.vectorSearchIndexesList(req)
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.VectorSearchIndexes, req.Vars["index_name"])
+		return MapGetSettled(req.Workspace, req.Workspace.VectorSearchIndexes, req.Vars["index_name"], func(i fakeVectorSearchIndex) fakeVectorSearchIndex {
+			if i.Status != nil && !i.Status.Ready && i.Status.DetailedState == "" {
+				i.Status = &vectorsearch.VectorIndexStatus{Ready: true}
+			}
+			return i
+		})
 	})
 
 	server.Handle("DELETE", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
 		return req.Workspace.VectorSearchIndexDelete(req.Vars["index_name"])
 	})
+
+	const index = "/api/2.0/vector-search/indexes/{index_name}"
+	server.Handle("POST", index+"/upsert-data",
+		vectorIndexAction((*fakeVectorSearchIndex).upsert))
+	server.Handle("DELETE", index+"/delete-data",
+		vectorIndexAction((*fakeVectorSearchIndex).deleteData))
+	server.Handle("POST", index+"/scan", vectorIndexAction((*fakeVectorSearchIndex).scan))
+	server.Handle("POST", index+"/query",
+		vectorIndexAction((*fakeVectorSearchIndex).query))
+	server.Handle("POST", index+"/query-next-page",
+		vectorIndexAction((*fakeVectorSearchIndex).queryNextPage))
+	server.Handle("POST", index+"/sync", vectorIndexAction((*fakeVectorSearchIndex).sync))
 
 	// Generic permissions endpoints
 	server.Handle("GET", "/api/2.0/permissions/{object_type}/{object_id}", func(req Request) any {
@@ -2083,6 +2811,46 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}/permissionLevels", func(req Request) any {
 		return req.Workspace.GetPermissionLevels(req)
 	})
+
+	const (
+		migrations  = postgresPrefix + "migrations"
+		migration   = migrations + "/{migration_id}"
+		assessments = migration + "/assessments"
+		project     = postgresPrefix + "projects/{project_id}"
+		snapshots   = project + "/snapshots"
+		branch      = project + "/branches/{branch_id}"
+		configs     = branch + "/databases/{database_id}/cdf-configs"
+		config      = configs + "/{config_id}"
+		statuses    = config + "/cdf-statuses"
+	)
+	server.Handle("POST", migrations, createPostgresMigration)
+	server.Handle("GET", migrations, listPostgresMigrations)
+	server.Handle("GET", migration, func(req Request) any {
+		return postgresGet(req, req.Workspace.PostgresMigrations, "migration")
+	})
+	server.Handle("POST", migration+"/assess", assessPostgresMigration)
+	server.Handle("GET", assessments, listPostgresAssessments)
+	server.Handle("GET", assessments+"/{assessment_id}", func(req Request) any {
+		return postgresGet(req, req.Workspace.PostgresAssessments, "assessment")
+	})
+	server.Handle("GET", migration+"/operations/{operation_id}", func(req Request) any {
+		return req.Workspace.PostgresOperationGet(postgresName(req))
+	})
+
+	server.Handle("POST", snapshots, createPostgresSnapshot)
+	server.Handle("GET", snapshots, listPostgresSnapshots)
+	server.Handle("GET", snapshots+"/{snapshot_id}", func(req Request) any {
+		return postgresGet(req, req.Workspace.PostgresSnapshots, "snapshot")
+	})
+
+	server.Handle("POST", configs, createPostgresCdfConfig)
+	server.Handle("GET", configs, listPostgresCdfConfigs)
+	server.Handle("GET", config, func(req Request) any {
+		return postgresGet(req, req.Workspace.PostgresCdfConfigs, "CDF config")
+	})
+	server.Handle("GET", statuses, listPostgresCdfStatuses)
+	server.Handle("GET", statuses+"/{table}", getPostgresCdfStatus)
+	server.Handle("POST", branch+"/roles/{role_id}/password", revealPostgresRolePassword)
 
 	// Postgres Operations (must be before specific resource routes):
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/operations/{operation_id}", func(req Request) any {
@@ -2127,7 +2895,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects", func(req Request) any {
-		return req.Workspace.PostgresProjectList()
+		return req.Workspace.PostgresProjectList(req)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}", func(req Request) any {
@@ -2155,7 +2923,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"]
-		return req.Workspace.PostgresBranchList(parent)
+		return req.Workspace.PostgresBranchList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}", func(req Request) any {
@@ -2194,7 +2962,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/endpoints", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"] + "/branches/" + req.Vars["branch_id"]
-		return req.Workspace.PostgresEndpointList(parent)
+		return req.Workspace.PostgresEndpointList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}", func(req Request) any {
@@ -2243,7 +3011,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/databases", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"] + "/branches/" + req.Vars["branch_id"]
-		return req.Workspace.PostgresDatabaseList(parent)
+		return req.Workspace.PostgresDatabaseList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/databases/{database_id}", func(req Request) any {
@@ -2292,7 +3060,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/roles", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"] + "/branches/" + req.Vars["branch_id"]
-		return req.Workspace.PostgresRoleList(parent)
+		return req.Workspace.PostgresRoleList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/roles/{role_id}", func(req Request) any {
@@ -2343,7 +3111,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/roles", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"] + "/branches/" + req.Vars["branch_id"]
-		return req.Workspace.PostgresRoleList(parent)
+		return req.Workspace.PostgresRoleList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/roles/{role_id}", func(req Request) any {
@@ -2364,12 +3132,9 @@ func AddDefaultHandlers(server *Server) {
 	// Catch-all handler for invalid postgres resource names.
 	// This handles cases like GET /api/2.0/postgres/1234 where "1234" is not a valid resource name.
 	server.Handle("GET", "/api/2.0/postgres/{name}", func(req Request) any {
-		return Response{
-			StatusCode: 404,
-			Body: map[string]string{
-				"error_code": "NOT_FOUND",
-				"message":    "resource not found",
-			},
-		}
+		return apiError(404, "NOT_FOUND", "resource not found")
 	})
+
+	// The stubs a test registers come first, so a conflict with them panics here.
+	server.prepare()
 }

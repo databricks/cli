@@ -1,0 +1,7 @@
+# The server infers a nonempty destination type from the config.
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/empty"
+Response.Body = '''
+{"destination_type":"","config":{"service_now":{"table_scope":""}}}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }

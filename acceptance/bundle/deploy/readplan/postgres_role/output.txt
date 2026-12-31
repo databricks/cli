@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > tmp.plan.json
 
 >>> [CLI] bundle deploy --plan tmp.plan.json
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default

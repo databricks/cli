@@ -1,0 +1,1 @@
+Badness = "An unrecognized DATABRICKS_CLOUD makes the CLI panic in tags.ForCloud instead of reporting an error. Expected validate to fail with an error diagnostic that names the unknown cloud."

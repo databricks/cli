@@ -1,0 +1,13 @@
+LOCK="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/test-bundle/default/state/deploy.lock"
+
+trace $CLI bundle deploy
+
+title "Another deployer takes the lock and a.py changes locally"
+trace MSYS_NO_PATHCONV=1 $CLI workspace import "$LOCK" --file other.lock --format AUTO
+update_file.py a.py '"a"' '"a edited"'
+trace setmtime.py "2100-01-01 00:00:00.0" a.py
+rm "$OUT_REQUESTS"
+
+title "The deploy fails on the lock and writes nothing under files/"
+trace musterr $CLI bundle deploy
+trace print_file_writes

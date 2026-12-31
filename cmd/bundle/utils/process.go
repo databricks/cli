@@ -69,8 +69,12 @@ type ProcessOptions struct {
 	// Implies ReadState
 	AlwaysPull bool
 
+	// If true, on_file_change triggers are not fingerprinted: for commands that only read the
+	// deployment, which would otherwise fail on a watched file they cannot read.
+	SkipFileTriggers bool
+
 	// If true, calls statemgmt.Load() to read the state and update resources with IDs; also resolves
-	// ${resources.*} references for display (ResolveResourceReferencesForDisplay) and calls InitializeURLs()
+	// ${resources.*} references for display (ResolveResourceReferencesForDisplay).
 	// Implies ReadState
 	InitIDs bool
 
@@ -164,6 +168,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// Load bundle config and apply target
 	b = root.MustConfigureBundle(cmd)
 
+	// The pending identity/me measurement, assigned once the deploy reaches the
+	// lineage-tagged context and read by the defer below. The call sends its one
+	// key within its own five-second context, so the receive cannot block past
+	// that.
+	var identityMe <-chan string
+
 	// Log deploy telemetry on all exit paths. This is a defer to ensure
 	// telemetry is logged even when the deploy command fails, for both
 	// diagnostic errors and regular Go errors.
@@ -175,6 +185,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			errMsg := logdiag.GetFirstErrorSummary(ctx)
 			if errMsg == "" && retErr != nil && !errors.Is(retErr, root.ErrAlreadyPrinted) {
 				errMsg = retErr.Error()
+			}
+			if identityMe != nil {
+				if key := <-identityMe; key != "" {
+					b.Metrics.SetBoolValue(key, true)
+				}
 			}
 			phases.LogDeployTelemetry(ctx, b, errMsg)
 		}()
@@ -294,13 +309,19 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		ctx = WithLineage(ctx, stateDesc)
 		cmd.SetContext(ctx)
 
-		// Start the check only once ctx carries the lineage: the SDK's user agent appends into a
-		// slice shared by contexts derived from the same parent, so a request made in the
-		// background on the earlier ctx can overwrite the lineage entry and drop it from every
-		// later request of this command. A DMS-only state always records history, so it needs
-		// no check.
+		// Start the background requests only once ctx carries the lineage: the SDK's
+		// user agent appends into a slice shared by contexts derived from the same
+		// parent, so a request made in the background on the earlier ctx can
+		// overwrite the lineage entry and drop it from every later request of this
+		// command. A DMS-only state always records history, so it needs no check.
 		if (opts.Deploy || opts.PreDeployChecks) && !stateDesc.IsDMS() {
 			recordsHistory = phases.RecordsDeploymentHistory(ctx, b)
+		}
+
+		// The measurement covers the deploy's own read of the current user, so a
+		// read served from the cache starts none.
+		if opts.Deploy && b.CurrentUserReadFromSCIM {
+			identityMe = phases.StartIdentityMeShadow(ctx, b.WorkspaceClient(ctx))
 		}
 
 		// Record the engine the resolved state uses now, so deploy telemetry reports
@@ -508,9 +529,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			mutators := []bundle.Mutator{
 				statemgmt.Load(state, modes...),
 			}
-			// InitializeURLs makes an extra API call; only run it when URLs are needed.
 			if opts.InitIDs {
-				mutators = append(mutators, mutator.ResolveResourceReferencesForDisplay(), mutator.InitializeURLs())
+				mutators = append(mutators, mutator.ResolveResourceReferencesForDisplay())
 			}
 			bundle.ApplySeqContext(ctx, b, mutators...)
 			if logdiag.HasError(ctx) {
@@ -563,14 +583,36 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 					return b, stateDesc, root.ErrAlreadyPrinted
 				}
 			}
+
+			// Also covers a plan saved with --select, deployed without it; older CLIs did not record
+			// NotSelected, and a full plan holds every resource in the state, so it always passes.
+			// With --select here, adding the resources to it is the fix; without, only a new plan.
+			if err := b.DeploymentBundle.CheckRenamesMoveOnlySelected(b.WorkspaceClient(ctx), plan, len(b.Select) == 0); err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
+
+			// A plan saved by an older CLI was not checked when it was made.
+			if err := plan.CheckReferencesToDeleted(); err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
+
+			// A saved plan skips PreDeployChecks, so reject one that overwrites a remote
+			// edit here, before the predeploy script and the uploads. phases.Deploy
+			// checks newly computed plans instead.
+			bundle.ApplyContext(ctx, b, deploy.CheckPlanModifiedRemotely(plan))
+			if logdiag.HasError(ctx) {
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
 		}
 
 		// Reject an unknown --select before PreDeployChecks and the predeploy script
 		// (and well before deploy uploads anything). Deletion targets live only in state,
 		// so this is the earliest point a selector can be checked. Note: for a valid
 		// deletion target whose live dependent makes it unsafe to delete, the predeploy
-		// script still runs before FilterToSelected (in RunPlan) catches the conflict;
-		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil),
+		// script still runs before validate.PlanReferencesAfterBuild (below) reports the
+		// conflict; that case requires the offline plan to detect it. Skipped for a saved plan (plan != nil),
 		// which FilterToSelected already filtered above; a fresh plan is filtered in RunPlan.
 		if (opts.Deploy || opts.PreDeployChecks) && plan == nil && len(b.Select) > 0 {
 			if err := validateSelectedResources(ctx, b); err != nil {
@@ -613,7 +655,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// phases.Initialize resolves, so it is skipped along with it; `bundle deploy
 	// --plan` recomputes fingerprints that the loaded plan then overrides with the
 	// ones it recorded.
-	if !opts.SkipInitialize {
+	if !opts.SkipInitialize && !opts.SkipFileTriggers {
 		bundle.ApplyContext(ctx, b, mutator.ResolveJobRunFileTriggers())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
@@ -626,6 +668,25 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// the state `bundle deployment bind` records, which deploys nothing.
 	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
 		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// Report a dependency cycle, a reference to a missing resource field, or a reference to a
+	// resource that is not in the config or is planned for deletion, which the plan would reject,
+	// before deploy uploads anything. It runs
+	// after every step above that changes the config, so it checks what the plan sees (for
+	// example, SecretScopeFixups adds a secret scope's ACL, which refers back to the scope); a
+	// saved plan (--plan) is not planned again, so PreDeployChecks is off for it.
+	if opts.Validate {
+		bundle.ApplyContext(ctx, b, validate.PlanReferences())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+	if opts.PreDeployChecks {
+		bundle.ApplyContext(ctx, b, validate.PlanReferencesAfterBuild())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}

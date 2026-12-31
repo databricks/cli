@@ -12,13 +12,12 @@ import (
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-// python/, which the wheel is built from, is not a source, so a change there selects no test.
-// As a source it would also have tools/testmask start the PR cloud run for every change to
-// the Python package.
 var Fixture = internal.Fixture{
-	Run:     run,
-	Uses:    regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`),
-	Sources: []string{"acceptance/fixtures/wheel/"},
+	Run:  run,
+	Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`),
+	// The package the wheel is built from (pyproject.toml's packages), not the tests or docs
+	// next to it. tools/testmask starts the PR cloud run for it (wheelSourcesPrefix).
+	Sources: []string{"acceptance/fixtures/wheel/", "python/databricks/"},
 }
 
 func init() {

@@ -23,6 +23,9 @@ func (s *FakeWorkspace) CleanRoomAssetCreate(req Request, cleanRoom string) Resp
 
 	defer s.LockUnlock()()
 
+	if _, ok := s.CleanRooms[cleanRoom]; !ok {
+		return cleanRoomNotFound(cleanRoom)
+	}
 	key := cleanRoomAssetKey(cleanRoom, string(asset.AssetType), asset.Name)
 	if _, ok := s.CleanRoomAssets[key]; ok {
 		return apiError(http.StatusConflict, "ALREADY_EXISTS", "Asset "+asset.Name+" already exists in clean room "+cleanRoom)
@@ -30,7 +33,7 @@ func (s *FakeWorkspace) CleanRoomAssetCreate(req Request, cleanRoom string) Resp
 	asset.CleanRoomName = cleanRoom
 	asset.AddedAt = req.nowMilli()
 	asset.Status = cleanrooms.CleanRoomAssetStatusEnumActive
-	asset = withNewRevisionEtag(asset)
+	asset = withNewRevisionEtag(s, asset)
 	s.CleanRoomAssets[key] = []cleanrooms.CleanRoomAsset{asset}
 	return Response{Body: asset}
 }
@@ -56,7 +59,7 @@ func (s *FakeWorkspace) CleanRoomAssetUpdate(req Request, cleanRoom, assetType, 
 	asset.Name = current.Name
 	asset.AddedAt = current.AddedAt
 	asset.Status = current.Status
-	asset = withNewRevisionEtag(asset)
+	asset = withNewRevisionEtag(s, asset)
 	s.CleanRoomAssets[key] = append(revisions, asset)
 	return Response{Body: asset}
 }
@@ -190,15 +193,15 @@ func cleanRoomAssetKey(cleanRoom, assetType, name string) string {
 
 // withNewRevisionEtag gives a notebook or a JAR analysis, the assets whose details carry the
 // etag of their revision, a new etag.
-func withNewRevisionEtag(asset cleanrooms.CleanRoomAsset) cleanrooms.CleanRoomAsset {
+func withNewRevisionEtag(s *FakeWorkspace, asset cleanrooms.CleanRoomAsset) cleanrooms.CleanRoomAsset {
 	if asset.Notebook != nil {
 		notebook := *asset.Notebook
-		notebook.Etag = nextUUID()
+		notebook.Etag = s.nextUUID()
 		asset.Notebook = &notebook
 	}
 	if asset.JarAnalysis != nil {
 		jarAnalysis := *asset.JarAnalysis
-		jarAnalysis.Etag = nextUUID()
+		jarAnalysis.Etag = s.nextUUID()
 		asset.JarAnalysis = &jarAnalysis
 	}
 	return asset

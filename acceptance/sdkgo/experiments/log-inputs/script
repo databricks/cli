@@ -1,0 +1,14 @@
+create_run
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments log-inputs --json "{
+  \"run_id\":\"$RUN\",
+  \"datasets\":[{\"dataset\":{
+    \"name\":\"samples\",\"digest\":\"abcd1234\",
+    \"source_type\":\"local\",\"source\":\"data.csv\"
+  }}]
+}"
+trace $CLI experiments get-run "$RUN" | dataset_input_fields
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

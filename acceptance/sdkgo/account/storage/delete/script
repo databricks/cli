@@ -1,0 +1,4 @@
+trace $CLI account storage delete storage-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

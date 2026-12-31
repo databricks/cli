@@ -30,7 +30,7 @@
   "userName": "setup@example.com"
 }
 
->>> [CLI] users-v2 get [SETUP_USER_ID] --excluded-attributes emails,name --count 5 --start-index 2 --filter userName eq "x" --sort-by userName --sort-order descending
+>>> [CLI] users-v2 get [SETUP_USER_ID] --excluded-attributes emails,name --count 5 --start-index 2 --filter 'userName eq "x"' --sort-by userName --sort-order descending
 {
   "active": true,
   "id": "[SETUP_USER_ID]",

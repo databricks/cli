@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOrList, VariableOrOptional
+from databricks.bundles.jobs._models.incremental_refresh_config import (
+    IncrementalRefreshConfig,
+    IncrementalRefreshConfigParam,
+)
 from databricks.bundles.jobs._models.power_bi_model import (
     PowerBiModel,
     PowerBiModelParam,
@@ -26,6 +30,12 @@ class PowerBiTask:
     connection_resource_name: VariableOrOptional[str] = None
     """
     [Public Preview] The resource name of the UC connection to authenticate from Databricks to Power BI
+    """
+
+    incremental_refresh_config: VariableOrOptional[IncrementalRefreshConfig] = None
+    """
+    [Public Preview] Incremental refresh policy applied to all IMPORT mode tables in the model.
+    Windows and mode are shared; partition columns are set per-table on PowerBiTable.
     """
 
     power_bi_model: VariableOrOptional[PowerBiModel] = None
@@ -62,6 +72,12 @@ class PowerBiTaskDict(TypedDict, total=False):
     connection_resource_name: VariableOrOptional[str]
     """
     [Public Preview] The resource name of the UC connection to authenticate from Databricks to Power BI
+    """
+
+    incremental_refresh_config: VariableOrOptional[IncrementalRefreshConfigParam]
+    """
+    [Public Preview] Incremental refresh policy applied to all IMPORT mode tables in the model.
+    Windows and mode are shared; partition columns are set per-table on PowerBiTable.
     """
 
     power_bi_model: VariableOrOptional[PowerBiModelParam]

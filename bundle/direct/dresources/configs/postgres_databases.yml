@@ -12,3 +12,5 @@ stable_output_fields:
   # name ("projects/{p}/branches/{b}/databases/{database_id}") is backend-assigned
   # at creation and immutable; see the stable_output_fields doc in config.go and ES-2202624.
   - field: name
+  # Assigned by the backend at creation and kept on update.
+  - field: create_time

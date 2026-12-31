@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -248,6 +249,9 @@ func (r *renderer) walk() error {
 	directories := []string{"."}
 	var currentDirectory string
 
+	// Targets of the directory symlinks found so far, by the link's path in the template.
+	linkedDirs := map[string]fs.FileInfo{}
+
 	for len(directories) > 0 {
 		currentDirectory, directories = directories[0], directories[1:]
 
@@ -263,6 +267,14 @@ func (r *renderer) walk() error {
 		if match {
 			logger.Infof(r.ctx, "skipping directory: %s", instanceDirectory)
 			continue
+		}
+
+		// Checked only once the link is not skipped: a skipped link is never followed.
+		if target, ok := linkedDirs[currentDirectory]; ok {
+			err := r.checkSymlinkCycle(currentDirectory, target)
+			if err != nil {
+				return err
+			}
 		}
 
 		// Track visited directory so it can be created even if empty.
@@ -308,14 +320,27 @@ func (r *renderer) walk() error {
 			return cmp.Compare(a.Name(), b.Name())
 		})
 		for _, entry := range entries {
-			if entry.IsDir() {
+			entryPath := path.Join(currentDirectory, entry.Name())
+			isDir := entry.IsDir()
+			if entry.Type()&fs.ModeSymlink != 0 {
+				// A link is rendered like what it points to.
+				info, err := fs.Stat(r.srcFS, entryPath)
+				if err != nil {
+					return err
+				}
+				isDir = info.IsDir()
+				if isDir {
+					linkedDirs[entryPath] = info
+				}
+			}
+			if isDir {
 				// Add to slice, for BFS traversal
-				directories = append(directories, path.Join(currentDirectory, entry.Name()))
+				directories = append(directories, entryPath)
 				continue
 			}
 
 			// Generate in memory representation of file
-			f, err := r.computeFile(path.Join(currentDirectory, entry.Name()))
+			f, err := r.computeFile(entryPath)
 			if err != nil {
 				return err
 			}
@@ -325,6 +350,24 @@ func (r *renderer) walk() error {
 
 	}
 	return nil
+}
+
+// checkSymlinkCycle returns an error if the directory symlink at linkPath points to
+// one of its own ancestors, which would make the walk endless. Every endless walk
+// passes such a link, so checking the ancestors on the current path catches all cycles.
+func (r *renderer) checkSymlinkCycle(linkPath string, target fs.FileInfo) error {
+	for dir := path.Dir(linkPath); ; dir = path.Dir(dir) {
+		info, err := fs.Stat(r.srcFS, dir)
+		if err != nil {
+			return err
+		}
+		if os.SameFile(target, info) {
+			return fmt.Errorf("symlink %s points to a directory that contains it, so the template would be infinitely deep", linkPath)
+		}
+		if dir == "." {
+			return nil
+		}
+	}
 }
 
 func (r *renderer) persistToDisk(ctx context.Context, out filer.Filer) error {

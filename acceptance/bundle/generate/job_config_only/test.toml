@@ -1,0 +1,6 @@
+RecordRequests = true
+
+# Windows prints the overwrite error's path with a backslash.
+[[Repls]]
+Old = 'resources\\workspace_job'
+New = 'resources/workspace_job'

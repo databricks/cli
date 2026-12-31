@@ -1,9 +1,13 @@
 bundle:
   name: dashboard update inplace
 
+variables:
+  warehouse:
+    description: required, so generate fails unless --var sets it
+
 resources:
   dashboards:
     test_dashboard:
       display_name: "test dashboard"
-      warehouse_id: "my-warehouse-1234"
+      warehouse_id: ${var.warehouse}
       file_path: ./dash.lvdash.json

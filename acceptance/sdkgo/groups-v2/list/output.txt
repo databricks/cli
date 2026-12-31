@@ -51,7 +51,7 @@
   }
 ]
 
->>> [CLI] groups-v2 list --filter displayName eq "beta"
+>>> [CLI] groups-v2 list --filter 'displayName eq "beta"'
 [
   {
     "displayName": "beta",
@@ -118,7 +118,7 @@
 
 === an invalid filter
 
->>> musterr [CLI] groups-v2 list --filter displayName
+>>> musterr [CLI] groups-v2 list --filter 'displayName'
 Error: invalidFilter Bad filter.
 
 === Recorded requests

@@ -8,7 +8,9 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,4 +54,58 @@ func TestRenderErrorText(t *testing.T) {
 	cmd := withOutput(&cobra.Command{}, flags.OutputText)
 	want := errors.New("run 1 not found")
 	require.Equal(t, want, renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false, want))
+}
+
+// bundleDiagnosticsCmd returns a command whose context holds two logged bundle
+// errors, as root.MustWorkspaceClient leaves it, with the JSON envelope going to stdout.
+func bundleDiagnosticsCmd(t *testing.T, output flags.Output, stdout *bytes.Buffer) *cobra.Command {
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), output, nil, stdout, &stderr, "", ""))
+	ctx = logdiag.InitContext(ctx)
+	logdiag.LogDiag(ctx, diag.Diagnostic{
+		Severity:  diag.Error,
+		Summary:   "first error",
+		Detail:    "details stay on stderr",
+		Locations: []diag.Location{{File: "databricks.yml", Line: 4, Column: 5}},
+	})
+	logdiag.LogDiag(ctx, diag.Diagnostic{Severity: diag.Error, Summary: "second error"})
+	cmd := withOutput(&cobra.Command{}, output)
+	cmd.SetContext(ctx)
+	return cmd
+}
+
+func TestRenderBundleDiagnosticsErrorJSON(t *testing.T) {
+	var stdout bytes.Buffer
+	cmd := bundleDiagnosticsCmd(t, flags.OutputJSON, &stdout)
+
+	err := renderBundleDiagnosticsError(cmd, root.ErrAlreadyPrinted)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
+	assert.Equal(t, jsonError{Code: "INVALID_ARGS", Kind: "PERMANENT", Message: "first error (in databricks.yml:4:5); 1 more error"}, got.Error)
+}
+
+func TestRenderBundleDiagnosticsErrorPassesThrough(t *testing.T) {
+	// Text mode: the diagnostics on stderr are the whole report.
+	var stdout bytes.Buffer
+	cmd := bundleDiagnosticsCmd(t, flags.OutputText, &stdout)
+	require.Equal(t, root.ErrAlreadyPrinted, renderBundleDiagnosticsError(cmd, root.ErrAlreadyPrinted))
+	assert.Empty(t, stdout.String())
+
+	// Any other error is the caller's to render.
+	cmd = bundleDiagnosticsCmd(t, flags.OutputJSON, &stdout)
+	want := errors.New("no credentials")
+	require.Equal(t, want, renderBundleDiagnosticsError(cmd, want))
+	require.NoError(t, renderBundleDiagnosticsError(cmd, nil))
+	assert.Empty(t, stdout.String())
+}
+
+func TestBundleDiagnosticsMessage(t *testing.T) {
+	assert.Equal(t, "only error", bundleDiagnosticsMessage(logdiag.LogDiagData{Errors: 1, FirstErrorSummary: "only error"}))
+	assert.Equal(t, "first error (in a.yml:1:2); 2 more errors", bundleDiagnosticsMessage(logdiag.LogDiagData{
+		Errors:             3,
+		FirstErrorSummary:  "first error",
+		FirstErrorLocation: diag.Location{File: "a.yml", Line: 1, Column: 2},
+	}))
 }

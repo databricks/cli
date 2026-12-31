@@ -1,0 +1,46 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# Create the agent outside the bundle.
+AGENT_CONFIG=$(cat <<EOF
+{
+  "display_name": "bound-agent",
+  "automatic_maintenance": {"mode": "NO_AUTOMATIC_MAINTENANCE"},
+  "description": "Created outside the bundle",
+  "run_as": {"user_name": "$CURRENT_USER_NAME"}
+}
+EOF
+)
+AGENT=$(agent_api post /api/zero-ops/v1/agents --json "$AGENT_CONFIG" | jq -r .name | sed 's|^agents/||')
+add_repl "$AGENT" AGENT_ID
+
+trace $CLI bundle deployment bind agent1 "$AGENT" --auto-approve
+
+# Binding should leave only the description change in the plan.
+trace $CLI bundle plan
+
+cat >> databricks.yml <<'EOF'
+      notifications:
+        - event_type: ZERO_OPS_NEW_INSIGHT
+          receivers:
+            - destination_id: "11111111-1111-4111-8111-111111111111"
+EOF
+title "Another manager can update the description without changing the execution identity"
+trace as-test-sp $CLI bundle deploy
+trace agent_api get "/api/zero-ops/v1/agents/$AGENT" | agent_fields
+
+trace $CLI bundle deployment unbind agent1
+
+title "Binding prompts when only the subscription differs"
+trace update_file.py databricks.yml 11111111-1111-4111-8111-111111111111 22222222-2222-4222-8222-222222222222
+trace musterr $CLI bundle deployment bind agent1 "$AGENT"
+trace $CLI bundle deployment bind agent1 "$AGENT" --auto-approve
+trace $CLI bundle deployment unbind agent1
+
+trace $CLI bundle destroy --auto-approve
+
+# The agent still exists after destroy because it was unbound.
+trace agent_api get "/api/zero-ops/v1/agents/$AGENT" | agent_fields
+
+trace agent_api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
+
+agent_api delete "/api/zero-ops/v1/agents/$AGENT" > LOG.cleanup

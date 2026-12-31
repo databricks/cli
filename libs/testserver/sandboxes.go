@@ -25,7 +25,9 @@ func (s *FakeWorkspace) SandboxesCreate(req Request) Response {
 		return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid sandbox")
 	}
 	id := req.URL.Query().Get("sandbox_id")
-	if _, err := uuid.Parse(id); !sandboxResourceID().MatchString(id) || err == nil {
+	// The API rejects IDs shaped like a hyphenated UUID; uuid.Parse also
+	// accepts 32 hex digits, which are a valid ID (cmd/sandbox checks the same).
+	if _, err := uuid.Parse(id); !sandboxResourceID().MatchString(id) || (len(id) == 36 && err == nil) {
 		return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid sandbox_id")
 	}
 	defer s.LockUnlock()()

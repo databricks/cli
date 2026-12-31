@@ -170,7 +170,7 @@ func (s *FakeWorkspace) AiParseDocument(req Request) Response {
 	}
 
 	metadata := aifunctions.AiParseDocumentResponseMetadata{
-		Id:      nextUUID(),
+		Id:      s.nextUUID(),
 		Version: cmp.Or(valueOrZero(request.Options).Version, aiParseDocumentDefaultVersion),
 	}
 	var data []byte
@@ -219,13 +219,13 @@ func (s *FakeWorkspace) AiBatchCreate(req Request) Response {
 	defer s.LockUnlock()()
 
 	batch := aifunctions.Batch{
-		Name:       "batch_" + strings.ReplaceAll(nextUUID(), "-", ""),
+		Name:       "batch_" + strings.ReplaceAll(s.nextUUID(), "-", ""),
 		Endpoint:   request.Endpoint,
 		InputRef:   request.InputRef,
 		OutputRef:  request.OutputRef,
 		Params:     request.Params,
 		Status:     aifunctions.BatchStatusPending,
-		CreateTime: sdktime.New(time.Unix(0, nowNano()).UTC()),
+		CreateTime: sdktime.New(time.Unix(0, s.nowNano()).UTC()),
 	}
 	s.AiBatches[batch.Name] = batch
 	return Response{Body: batch}

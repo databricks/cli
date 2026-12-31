@@ -1,0 +1,43 @@
+
+=== with --no-wait, the command starts the operation and gets it once, still running
+
+>>> [CLI] feature-engineering trigger-materialization-set ms-nowait --no-wait
+{
+  "done": false,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.feature_engineering.v1.TriggerMaterializationSetMetadata"
+  },
+  "name": "operations/op-nowait"
+}
+
+=== without --no-wait, the command waits for the operation and prints what it returns
+
+>>> [CLI] feature-engineering trigger-materialization-set ms-wait --materialization-time [TIMESTAMP]
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialization-sets/ms-nowait/trigger",
+  "body": {
+    "request_id": "[UUID][0]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/op-nowait"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialization-sets/ms-wait/trigger",
+  "body": {
+    "materialization_time": "[TIMESTAMP]",
+    "request_id": "[UUID][1]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/op-wait"
+}

@@ -1,0 +1,10 @@
+bundle:
+  name: compute-type-declared-$UNIQUE_NAME
+
+resources:
+  apps:
+    mykey:
+      name: $UNIQUE_NAME
+      description: my app
+      compute_type: PROVISIONED # REMOVE_COMPUTE_TYPE
+      source_code_path: ./app

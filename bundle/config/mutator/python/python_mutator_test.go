@@ -14,7 +14,9 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn/convert"
 
+	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/env"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/require"
 
 	"github.com/databricks/cli/libs/dyn"
@@ -500,7 +502,7 @@ func TestGetOps_PyDABs(t *testing.T) {
 		},
 	}, PythonMutatorPhaseLoadResources)
 
-	assert.Error(t, err, "experimental/pydabs is deprecated, use python instead (https://docs.databricks.com/dev-tools/bundles/python)")
+	assert.EqualError(t, err, "experimental/pydabs is deprecated, use python instead, see https://docs.databricks.com/dev-tools/bundles/python")
 }
 
 func TestGetOps_empty(t *testing.T) {
@@ -697,7 +699,7 @@ func loadYaml(name, content string) *bundle.Bundle {
 	// Initialize records the loaded config in the bitmap before the Python mutator runs.
 	b := &bundle.Bundle{
 		Config: *v,
-		Bitmap: bitmap.NewBuilder(bitmap.EmbeddedSchema()),
+		Bitmap: bitmap.NewBuilder(),
 	}
 	b.Bitmap.Mark(v.Value())
 	return b
@@ -735,4 +737,34 @@ func interpreterPath(venvPath string) string {
 	} else {
 		return filepath.Join(venvPath, "bin", "python3")
 	}
+}
+
+func TestCheckEmptyResourceKeys(t *testing.T) {
+	location := diag.Location{File: "resources.py", Line: 3, Column: 1}
+	root := dyn.V(map[string]dyn.Value{
+		"resources": dyn.V(map[string]dyn.Value{
+			"jobs": dyn.V(map[string]dyn.Value{
+				"":   dyn.NewValue(map[string]dyn.Value{}, []diag.Location{location}),
+				"ok": dyn.V(map[string]dyn.Value{}),
+			}),
+		}),
+	})
+
+	diags := checkEmptyResourceKeys(root)
+
+	assert.Equal(t, diag.Diagnostics{
+		{
+			Severity:  diag.Error,
+			Summary:   "resource key must not be empty",
+			Detail:    validate.RenameResourceKeyDetail,
+			Locations: []diag.Location{location},
+			Paths:     structpath.NewPathSlice("resources", "jobs", ""),
+		},
+	}, diags)
+}
+
+func TestCheckEmptyResourceKeys_noResources(t *testing.T) {
+	root := dyn.V(map[string]dyn.Value{"resources": dyn.NilValue})
+
+	assert.Empty(t, checkEmptyResourceKeys(root))
 }

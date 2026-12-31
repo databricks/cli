@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "DELETE /api/disaster-recovery/v1/accounts/abc-123/stable-urls/url-1"
+Response.Body = '{}'

@@ -40,6 +40,7 @@ var (
 	recordPluginInstallsFn   = installer.RecordPluginInstalls
 	cleanupLegacyFn          = installer.RemoveLegacyRawSkills
 	pluginAlreadyInstalledFn = pluginAlreadyInstalled
+	probePluginCLIFn         = installer.ProbePluginCLI
 )
 
 // errNoAgentsSelected is returned when the picker is confirmed with nothing
@@ -130,10 +131,15 @@ type agentPlanItem struct {
 	reason            string                      // why the agent is skipped (deliverySkip only)
 	skipErrorCategory protos.AitoolsErrorCategory // error category for the skip (deliverySkip only)
 	explicit          bool                        // named via --agents (blocking it is an error)
-	// cliMissing marks a detected plugin agent whose CLI is not on PATH, so the
-	// plugin cannot be installed: it gets skill files instead (deliverySkills),
-	// or keeps the plugin it already has (deliveryPlugin, nothing is installed).
+	// cliMissing marks a detected plugin agent whose CLI is not on PATH, or
+	// whose CLI is on PATH but cannot run its plugin command, so the plugin
+	// cannot be installed: it gets skill files instead (deliverySkills), or
+	// keeps the plugin it already has (deliveryPlugin, nothing is installed).
 	cliMissing bool
+	// cliDetail is why the plugin command of a cliMissing agent whose CLI is
+	// on PATH failed, as the probe reported it; empty when the CLI is not on
+	// PATH.
+	cliDetail string
 	// projectPlugin marks a skills fallback in a directory where the agent
 	// already loads a databricks plugin that does not cover the install scope:
 	// a project or local plugin for a global install, or a personal (user or
@@ -178,9 +184,10 @@ By default this installs the databricks plugin through each agent's own CLI
 (Claude Code, Codex, GitHub Copilot). Agents without a headless plugin install
 (` + strings.Join(agents.SkillsOnlyNames(), ", ") + `) get raw skill files, and so does a
 detected plugin agent whose CLI is not on PATH (for example a desktop or IDE
-install) and is not named with --agents, unless it already has the plugin,
-which is read from the agent's own plugin list or config. A named agent
-whose CLI is not on PATH fails; add --skills-only to give it skill files.
+install) or cannot run its plugin command, and is not named with --agents,
+unless it already has the plugin, which is read from the agent's own plugin
+list or config. A named agent whose CLI is not on PATH or cannot run its
+plugin command fails; add --skills-only to give it skill files.
 
 Escape hatches:
   --skills-only          Install raw skill files instead of the plugin (cannot be used with --path).
@@ -225,6 +232,8 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				// JSON document is written.
 				ctx = cmdio.WithQuiet(ctx)
 			}
+
+			ctx = withPluginProbes(ctx)
 
 			interactive := promptsSupported(ctx)
 			funnel := startFunnel(ctx, protos.AitoolsCommandInstall, installModeType(skillsOnly, pathFlag), interactive)
@@ -555,8 +564,9 @@ func agentChoices(ctx context.Context, scope string, skillsOnly bool) []agentCho
 // reason when the agent can't be acted on in the chosen scope. Under
 // --skills-only every found agent gets raw skills, so it is labeled "skills",
 // except an agent that already has the plugin: it is skipped with the reason.
-// An agent whose CLI is missing shows the skill files it gets instead of the
-// plugin, or that it keeps the plugin it already has.
+// An agent whose CLI is missing, or cannot run its plugin command, shows the
+// skill files it gets instead of the plugin, or that it keeps the plugin it
+// already has.
 func agentChoiceLabel(ctx context.Context, a *agents.Agent, item agentPlanItem, skillsOnly bool) string {
 	state := a.DisplayState(ctx)
 	label := agentStateLabel(state)
@@ -566,6 +576,10 @@ func agentChoiceLabel(ctx context.Context, a *agents.Agent, item agentPlanItem, 
 	switch {
 	case item.delivery == deliverySkip:
 		return label + " · " + item.reason
+	case item.cliMissing && item.cliDetail != "" && item.delivery == deliverySkills:
+		return fmt.Sprintf("skills · '%s plugin' not available", a.Binary)
+	case item.cliMissing && item.cliDetail != "" && item.delivery == deliveryPlugin:
+		return fmt.Sprintf("plugin installed · '%s plugin' not available", a.Binary)
 	case item.cliMissing && item.delivery == deliverySkills:
 		return "skills · CLI not found"
 	case item.cliMissing && item.delivery == deliveryPlugin:
@@ -747,6 +761,13 @@ func planItemFor(ctx context.Context, a *agents.Agent, scope string, skillsOnly,
 		}
 	default:
 		nativeScope, ok, reason := mapAgentScope(a, scope)
+		// A named agent keeps failing with the commands to run, since --agents
+		// never changes delivery, so only a detected agent's CLI is probed
+		// here.
+		var probeDetail string
+		if ok && !explicit && a.HasBinary(ctx) && pluginProbesEnabled(ctx) {
+			probeDetail = pluginCommandUnavailable(ctx, a)
+		}
 		switch {
 		case !ok:
 			item.delivery = deliverySkip
@@ -755,28 +776,74 @@ func planItemFor(ctx context.Context, a *agents.Agent, scope string, skillsOnly,
 		case !explicit && !a.HasBinary(ctx) && a.Detected(ctx):
 			// A desktop or IDE-only install has the config dir but no CLI to
 			// install the plugin with, so it gets the skill files it can use
-			// today. If it already has the plugin, skill files next to it would
-			// show every skill twice, so the plugin is kept. A named agent keeps
-			// failing with the commands to run: --agents never changes delivery.
-			item.cliMissing = true
-			item.delivery = deliverySkills
-			switch {
-			case pluginAlreadyInstalledFn(ctx, a, scope):
-				item.delivery = deliveryPlugin
-				item.scope = nativeScope
-			default:
-				// The skill files still serve every other project (global
-				// scope) or the project's teammates (project scope), but a
-				// plugin that does not cover this scope and applies here shows
-				// every skill twice in this directory.
-				item.projectPlugin = projectPluginActive(ctx, a)
-			}
+			// today.
+			planCLIFallback(ctx, &item, scope, nativeScope)
+		case probeDetail != "":
+			// The CLI on PATH cannot run its plugin command: a launcher that
+			// only says the CLI is not installed (VS Code's terminal puts one
+			// for `copilot` on PATH), or a CLI from before plugins. Like a
+			// missing CLI, it gets the skill files it can use today.
+			item.cliDetail = probeDetail
+			planCLIFallback(ctx, &item, scope, nativeScope)
 		default:
 			item.delivery = deliveryPlugin
 			item.scope = nativeScope
 		}
 	}
 	return item
+}
+
+// pluginProbesKey marks a context from withPluginProbes.
+type pluginProbesKey struct{}
+
+// withPluginProbes returns a context whose install plans run the plugin probe
+// of each detected plugin agent whose CLI is on PATH (see planItemFor), with
+// the probe cache, so the picker, the plan and the plugin install share one
+// probe of each agent CLI. Only `databricks aitools install` plans this way:
+// auto-install plans from local state, also before its question at login,
+// and leaves a CLI that cannot run its plugin command to the plugin install.
+func withPluginProbes(ctx context.Context) context.Context {
+	return context.WithValue(installer.WithPluginProbeCache(ctx), pluginProbesKey{}, true)
+}
+
+// pluginProbesEnabled reports whether ctx is from withPluginProbes.
+func pluginProbesEnabled(ctx context.Context) bool {
+	enabled, _ := ctx.Value(pluginProbesKey{}).(bool)
+	return enabled
+}
+
+// pluginCommandUnavailable runs the plugin probe of an agent whose CLI is on
+// PATH and returns why its plugin command failed, or "" when it works. A
+// probe that timed out returns "": a slow first start is no proof that the
+// command is missing, so the plugin install runs and reports it. So does a
+// Windows shim that printed the plugin help but exited with an error.
+func pluginCommandUnavailable(ctx context.Context, a *agents.Agent) string {
+	_, err := probePluginCLIFn(ctx, a)
+	blocked, ok := errors.AsType[*installer.BlockedError](err)
+	if !ok || blocked.TimedOut || blocked.Reason != installer.ReasonCLINotOnPath {
+		return ""
+	}
+	return blocked.Detail
+}
+
+// planCLIFallback plans a detected plugin agent whose plugin cannot be
+// installed because its CLI is missing or cannot run its plugin command. It
+// gets skill files instead. If it already has the plugin, skill files next to
+// it would show every skill twice, so the plugin is kept.
+func planCLIFallback(ctx context.Context, item *agentPlanItem, scope, nativeScope string) {
+	item.cliMissing = true
+	item.delivery = deliverySkills
+	switch {
+	case pluginAlreadyInstalledFn(ctx, item.agent, scope):
+		item.delivery = deliveryPlugin
+		item.scope = nativeScope
+	default:
+		// The skill files still serve every other project (global
+		// scope) or the project's teammates (project scope), but a
+		// plugin that does not cover this scope and applies here shows
+		// every skill twice in this directory.
+		item.projectPlugin = projectPluginActive(ctx, item.agent)
+	}
 }
 
 // pluginAlreadyInstalled reports whether the agent already has the databricks

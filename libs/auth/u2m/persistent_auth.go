@@ -117,6 +117,9 @@ type PersistentAuth struct {
 	// scopes is the list of OAuth scopes to request.
 	scopes []string
 
+	// groupID is the optional group to assume during browser authorization.
+	groupID string
+
 	// resources is the list of RFC 8707 resource indicators to send on the
 	// authorization request. The Databricks /oidc authorize endpoint reads
 	// these to scope the login to a specific protected resource (e.g. an AI
@@ -217,6 +220,16 @@ func WithPort(port int) PersistentAuthOption {
 func WithScopes(scopes []string) PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.scopes = scopes
+	}
+}
+
+// WithGroupID requests group assumption only for new browser authorization,
+// without changing token cache keys or validating cached tokens against the group.
+// An empty ID clears any previously configured group ID.
+// Device code login rejects nonempty IDs.
+func WithGroupID(groupID string) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.groupID = groupID
 	}
 }
 
@@ -368,10 +381,10 @@ func (a *PersistentAuth) Token() (*oauth2.Token, error) {
 }
 
 // ForceRefreshToken loads the OAuth2 token from the cache by GetCacheKey(),
-// refreshes it unconditionally, and stores the refreshed token back under the
-// same key. Unlike Token(), if the refresh fails the error is always returned
-// -- the caller explicitly asked for a fresh token, so silently falling back
-// to a stale one would be incorrect.
+// refreshes it unconditionally, and stores the refreshed token like refresh
+// does. Unlike Token(), if the refresh fails the error is always returned --
+// the caller explicitly asked for a fresh token, so silently falling back to a
+// stale one would be incorrect.
 func (a *PersistentAuth) ForceRefreshToken() (*oauth2.Token, error) {
 	t, err := a.loadToken()
 	if err != nil {
@@ -434,8 +447,33 @@ func (a *PersistentAuth) recoverStoreUpdate(old, candidate *oauth2.Token) *oauth
 	return nil
 }
 
-// refresh refreshes the token for the given OAuthArgument, storing the new
-// token in the cache.
+// updateHostKey gives t to the host key of a profile's login if that entry
+// still holds the refresh token t replaced. Login also stores a profile's
+// token under its host key for older Go SDKs. A device code refresh token is
+// single-use, so a command reading the host key would otherwise send the
+// replaced token and the server would revoke the login. The host key only
+// mirrors the profile, so a refresh through the host key leaves profiles
+// alone.
+func (a *PersistentAuth) updateHostKey(old, t *oauth2.Token) {
+	h, ok := a.oAuthArgument.(interface{ GetHostCacheKey() string })
+	if !ok {
+		return
+	}
+	hostKey := h.GetHostCacheKey()
+	if hostKey == a.oAuthArgument.GetCacheKey() {
+		return
+	}
+	e, err := a.store.Lookup(hostKey)
+	if err != nil || e.Token == nil || e.Token.RefreshToken != old.RefreshToken {
+		return
+	}
+	if err := a.store.Put(hostKey, storage.Entry{Token: t}); err != nil {
+		log.Debugf(a.ctx, "token refresh: updating host key %s: %v", hostKey, err)
+	}
+}
+
+// refresh refreshes the token for the given OAuthArgument and stores the new
+// token under GetCacheKey(). See updateHostKey for the profile's host key.
 //
 // This read-refresh-write sequence is not coordinated across processes.
 // Because the CLI is stateless, two separate CLI invocations can load the same
@@ -483,6 +521,7 @@ func (a *PersistentAuth) refresh(oldToken *oauth2.Token) (*oauth2.Token, error) 
 		}
 		return nil, fmt.Errorf("cache update: %w", err)
 	}
+	a.updateHostKey(oldToken, t)
 	return t, nil
 }
 
@@ -657,7 +696,7 @@ func (a *PersistentAuth) oauth2Config(ctx context.Context) (*oauth2.Config, erro
 	if err != nil {
 		return nil, fmt.Errorf("fetching OAuth endpoints: %w", err)
 	}
-	authURL, err := appendResources(endpoints.AuthorizationEndpoint, a.resources)
+	authURL, err := a.appendAuthorizationParams(endpoints.AuthorizationEndpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -674,12 +713,13 @@ func (a *PersistentAuth) oauth2Config(ctx context.Context) (*oauth2.Config, erro
 	}, nil
 }
 
-// appendResources adds RFC 8707 `resource` indicators to an authorization
-// endpoint URL, preserving any query parameters the endpoint already carries.
+// appendAuthorizationParams adds group assumption and RFC 8707 `resource`
+// indicators to an authorization endpoint URL, preserving unrelated query
+// parameters. A supplied group replaces any existing assume_group values.
 // The oauth2 library appends its own parameters (client_id, PKCE, etc.) after
 // these when it builds the final authorization URL.
-func appendResources(authURL string, resources []string) (string, error) {
-	if len(resources) == 0 {
+func (a *PersistentAuth) appendAuthorizationParams(authURL string) (string, error) {
+	if a.groupID == "" && len(a.resources) == 0 {
 		return authURL, nil
 	}
 	u, err := url.Parse(authURL)
@@ -687,7 +727,10 @@ func appendResources(authURL string, resources []string) (string, error) {
 		return "", fmt.Errorf("parsing authorization endpoint: %w", err)
 	}
 	q := u.Query()
-	for _, r := range resources {
+	if a.groupID != "" {
+		q.Set("assume_group", a.groupID)
+	}
+	for _, r := range a.resources {
 		q.Add("resource", r)
 	}
 	u.RawQuery = q.Encode()

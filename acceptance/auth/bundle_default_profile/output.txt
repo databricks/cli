@@ -1,7 +1,7 @@
 
 === Bundle without workspace.host: default_profile is honored
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '{host: .workspace.host, profile: .workspace.profile}'
 {
   "host": null,
   "profile": "default-target"
@@ -9,7 +9,7 @@
 
 === --profile overrides default_profile (negative case)
 
->>> musterr [CLI] bundle validate -p other -o json
+>>> musterr [CLI] bundle validate -p other -o json | jq '{host: .workspace.host, profile: .workspace.profile}'
 Warn: [hostmetadata] failed to fetch host metadata for https://other.test, will skip for 1m0s
 Error: Get "https://other.test/api/2.0/preview/scim/v2/Me": (redacted)
 
@@ -20,7 +20,7 @@ Error: Get "https://other.test/api/2.0/preview/scim/v2/Me": (redacted)
 
 === Bundle with workspace.host: default_profile is NOT applied
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '{host: .workspace.host, profile: .workspace.profile}'
 {
   "host": "[DATABRICKS_URL]",
   "profile": null
@@ -28,7 +28,7 @@ Error: Get "https://other.test/api/2.0/preview/scim/v2/Me": (redacted)
 
 === Bundle with workspace.profile: pinned profile wins over default_profile
 
->>> musterr [CLI] bundle validate -o json
+>>> musterr [CLI] bundle validate -o json | jq '{host: .workspace.host, profile: .workspace.profile}'
 Error: Get "https://other.test/api/2.0/preview/scim/v2/Me": (redacted)
 
 {

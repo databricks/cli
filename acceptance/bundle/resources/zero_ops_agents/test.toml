@@ -1,0 +1,8 @@
+Ignore = [
+    ".databricks",
+]
+
+# Deployment history has no "zero_ops_agents." resource-key prefix, so enabling
+# deployment history warns on every deploy. See dmsResourceTypes in
+# libs/testserver/bundledeployments.go, which mirrors the service's allowlist.
+EnvMatrixExclude.no_zero_ops_agent_dms = ["DMS=true"]

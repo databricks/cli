@@ -1,0 +1,53 @@
+
+>>> MSYS_NO_PATHCONV=1 [CLI] experiments get-by-name /Shared/training
+{
+  "experiment": {
+    "artifact_location": "dbfs:/databricks/mlflow-tracking/[ID]",
+    "experiment_id": "[ID]",
+    "lifecycle_stage": "active",
+    "name": "/Shared/training",
+    "tags": [
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.experiment.sourceName",
+        "value": "/Shared/training"
+      },
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.ownerEmail",
+        "value": "[USERNAME]"
+      },
+      {
+        "key": "mlflow.experimentType",
+        "value": "MLFLOW_EXPERIMENT"
+      }
+    ]
+  }
+}
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] experiments get-by-name /Shared/missing
+Error: Experiment /Shared/missing not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/get-by-name",
+  "q": {
+    "experiment_name": "/Shared/training"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/get-by-name",
+  "q": {
+    "experiment_name": "/Shared/missing"
+  }
+}

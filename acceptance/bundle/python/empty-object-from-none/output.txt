@@ -14,6 +14,7 @@ null
 {"name":"pipeline_run_as","run_as":{"service_principal_name":"sp-123"},"continuous":null,"trigger":null}
 
 === Same code with the current wheel: plan
+Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
 
 === Same code with the current wheel: deploy
 Resources: 0 created, 0 changed, 0 deleted, 6 unchanged

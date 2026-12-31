@@ -1,0 +1,19 @@
+
+=== The error tells the user to pass --force
+
+>>> musterr [CLI] pipelines deploy
+Error: not on the right Git branch:
+  expected according to configuration: release
+  actual: main
+To deploy from this branch anyway, use --force. Note that this may push unexpected code to the target.
+
+
+=== pipelines deploy --force gets past the check
+
+>>> [CLI] pipelines deploy --force
+Bundle "test-pipeline-git-branch" path: /Workspace/Users/[USERNAME]/.bundle/test-pipeline-git-branch/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-git-branch/default/files...
+Created pipelines.my_pipeline
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+View your pipeline my_pipeline here: [DATABRICKS_URL]/pipelines/[UUID]?w=[WORKSPACE_ID]

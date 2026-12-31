@@ -1,0 +1,53 @@
+# The backend fills error_messages and warning_messages when it validates a network. In
+# each, the first type is one the classic SDK's enum lists and the second is one the enum
+# doesn't list.
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/networks/network-1"
+Response.Body = '''
+{
+  "network_id": "network-1",
+  "network_name": "network",
+  "account_id": "abc-123",
+  "vpc_id": "vpc-1",
+  "subnet_ids": ["subnet-1", "subnet-2"],
+  "security_group_ids": ["sg-1"],
+  "vpc_status": "BROKEN",
+  "error_messages": [
+    {"error_type": "subnet", "error_message": "Subnet subnet-1 has no route to the internet."},
+    {"error_type": "routeTable", "error_message": "Route table rtb-1 has no route for subnet-2."}
+  ],
+  "warning_messages": [
+    {"warning_type": "securityGroup", "warning_message": "Security group sg-1 allows all egress."},
+    {"warning_type": "vpcEndpoint", "warning_message": "VPC endpoint vpce-1 has no private DNS."}
+  ],
+  "creation_time": 1600000000000
+}
+'''
+
+# A Google Cloud network holds its VPC and subnet in gcp_network_info, which sdk-go holds
+# as the member of a oneof.
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/networks/network-gcp"
+Response.Body = '''
+{
+  "network_id": "network-gcp",
+  "network_name": "gcp-network",
+  "account_id": "abc-123",
+  "gcp_network_info": {
+    "network_project_id": "project-1",
+    "vpc_id": "vpc-gcp",
+    "subnet_id": "subnet-gcp",
+    "subnet_region": "us-central1",
+    "pod_ip_range_name": "pods",
+    "service_ip_range_name": "services"
+  },
+  "vpc_status": "VALID",
+  "creation_time": 1600000000000
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/networks/missing"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Network missing does not exist."}'
+Response.Headers = { "Content-Type" = ["application/json"] }

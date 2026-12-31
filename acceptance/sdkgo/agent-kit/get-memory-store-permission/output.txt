@@ -1,0 +1,56 @@
+
+>>> [CLI] agent-kit get-memory-store-permission "memory-stores/preferences"
+{
+  "permission": "WRITE",
+  "principal": {
+    "name": "[USERNAME]",
+    "principal_type": "USER"
+  }
+}
+
+>>> as-test-sp [CLI] agent-kit get-memory-store-permission "memory-stores/preferences"
+{
+  "permission": "PERMISSION_LEVEL_UNSPECIFIED",
+  "principal": {
+    "name": "[UUID]",
+    "principal_type": "SERVICE_PRINCIPAL"
+  }
+}
+
+=== After granting read access to the service principal
+
+>>> as-test-sp [CLI] agent-kit get-memory-store-permission "memory-stores/preferences"
+{
+  "permission": "READ",
+  "principal": {
+    "name": "[UUID]",
+    "principal_type": "SERVICE_PRINCIPAL"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/permissions/self"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/permissions/self"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/permissions:grant",
+  "body": {
+    "permission": "READ",
+    "principal": {
+      "name": "[UUID]",
+      "principal_type": "SERVICE_PRINCIPAL"
+    }
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/permissions/self"
+}

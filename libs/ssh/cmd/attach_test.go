@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func runAlive(context.Context) error { return nil }
+func runAlive(context.Context) (string, error) { return "", nil }
 
 func TestAttachOptions(t *testing.T) {
 	opts, err := attachOptions("dogfood", AttachOptions{ConnectionName: "air-ssh-1a2b", Check: runAlive, Timeout: time.Hour, IDE: "vscode"})

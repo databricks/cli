@@ -1,0 +1,23 @@
+PIPELINE_ID=$($CLI pipelines create --json '{"name": "permissions"}' | jq -r .pipeline_id)
+rm -f "$OUT_REQUESTS"
+
+title "permissions that were never set"
+trace $CLI pipelines get-permissions $PIPELINE_ID
+trace print_requests.py --get //permissions/pipelines
+
+$CLI pipelines set-permissions $PIPELINE_ID --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"group_name": "users", "permission_level": "CAN_VIEW"}, {"service_principal_name": "11111111-2222-4333-8444-555555555555", "permission_level": "CAN_RUN"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "an entry for a user, a group and a service principal"
+trace $CLI pipelines get-permissions $PIPELINE_ID
+
+# Dogfood gives a user who isn't an admin a 404 here; a service principal wasn't probed.
+title "a pipeline that doesn't exist, from a service principal that isn't an admin"
+trace musterr as-test-sp $CLI pipelines get-permissions missing-pipeline
+
+# The service principal neither created the pipeline nor has an entry in its ACL.
+title "a pipeline that exists, from a service principal that can't manage it"
+trace musterr as-test-sp $CLI pipelines get-permissions $PIPELINE_ID
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/pipelines

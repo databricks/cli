@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
+
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/utils"
@@ -11,6 +13,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 )
+
+const sqlWarehouseWaitTimeout = 20 * time.Minute
 
 // SqlWarehouseState is the state type for SqlWarehouse resources. It extends sql.CreateWarehouseRequest
 // with lifecycle settings.
@@ -118,13 +122,38 @@ func (r *ResourceSqlWarehouse) DoRead(ctx context.Context, id string) (*SqlWareh
 	return remote, nil
 }
 
-// DoCreate creates the warehouse and returns its id.
+// DoCreate creates the warehouse. With lifecycle.started set, it waits for the warehouse to start,
+// as warehouses start on creation, and stops it if lifecycle.started=false.
 func (r *ResourceSqlWarehouse) DoCreate(ctx context.Context, config *SqlWarehouseState) (string, *SqlWarehouseRemote, error) {
 	waiter, err := r.client.Warehouses.Create(ctx, config.CreateWarehouseRequest)
 	if err != nil {
 		return "", nil, err
 	}
-	return waiter.Id, nil, nil
+	if config.Lifecycle == nil || config.Lifecycle.Started == nil {
+		return waiter.Id, nil, nil
+	}
+
+	Progress(ctx, waiter.Id, config, "waiting for it to start")
+	// Each phase is safe to repeat, so a transient error repeats it, as it did when they ran after
+	// the create. The stop has its own: repeating the wait for RUNNING after it would fail.
+	_, _, err = WaitCapped(ctx, "its creation", func(ctx context.Context) (struct{}, error) {
+		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*sql.GetWarehouseResponse, error) {
+			return r.client.Warehouses.WaitGetWarehouseRunning(ctx, waiter.Id, sqlWarehouseWaitTimeout, nil)
+		})
+		if err != nil || *config.Lifecycle.Started {
+			return struct{}{}, err
+		}
+		Progress(ctx, waiter.Id, config, "stopping it")
+		return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+			stopWaiter, err := r.client.Warehouses.Stop(ctx, sql.StopRequest{Id: waiter.Id})
+			if err != nil {
+				return struct{}{}, err
+			}
+			_, err = stopWaiter.GetWithTimeout(sqlWarehouseWaitTimeout)
+			return struct{}{}, err
+		})
+	})
+	return waiter.Id, nil, err
 }
 
 // hasWarehouseChanges reports whether the plan entry contains any Update changes
@@ -181,58 +210,29 @@ func (r *ResourceSqlWarehouse) DoUpdate(ctx context.Context, id string, config *
 		// stale pre-plan state.
 		alreadyRunning = true
 	}
+	var err error
 	if desiredStarted && !alreadyRunning {
-		// lifecycle.started=true: fire Start; WaitAfterUpdate polls for RUNNING.
-		_, err := r.client.Warehouses.Start(ctx, sql.StartRequest{Id: id})
-		return nil, err
+		_, err = r.client.Warehouses.Start(ctx, sql.StartRequest{Id: id})
 	} else if !desiredStarted && alreadyRunning {
-		// lifecycle.started=false: fire Stop; WaitAfterUpdate polls for STOPPED.
-		_, err := r.client.Warehouses.Stop(ctx, sql.StopRequest{Id: id})
-		return nil, err
+		_, err = r.client.Warehouses.Stop(ctx, sql.StopRequest{Id: id})
 	}
-
-	return nil, nil
-}
-
-// WaitAfterUpdate waits for the warehouse to reach the desired lifecycle state after DoUpdate.
-func (r *ResourceSqlWarehouse) WaitAfterUpdate(ctx context.Context, id string, config *SqlWarehouseState, _ *PlanEntry) (*SqlWarehouseRemote, error) {
-	if config.Lifecycle == nil || config.Lifecycle.Started == nil {
-		return nil, nil
-	}
-
-	if *config.Lifecycle.Started {
-		_, err := r.client.Warehouses.WaitGetWarehouseRunning(ctx, id, 20*time.Minute, nil)
-		return nil, err
-	}
-
-	_, err := r.client.Warehouses.WaitGetWarehouseStopped(ctx, id, 20*time.Minute, nil)
-	return nil, err
-}
-
-// WaitAfterCreate waits for the warehouse to be ready, then stops it if lifecycle.started=false.
-// Warehouses are created in a starting state; WaitGetWarehouseRunning waits for them to be RUNNING.
-func (r *ResourceSqlWarehouse) WaitAfterCreate(ctx context.Context, id string, config *SqlWarehouseState) (*SqlWarehouseRemote, error) {
-	if config.Lifecycle == nil || config.Lifecycle.Started == nil {
-		return nil, nil
-	}
-
-	// Always wait for RUNNING first: warehouses start asynchronously.
-	_, err := r.client.Warehouses.WaitGetWarehouseRunning(ctx, id, 20*time.Minute, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	if !*config.Lifecycle.Started {
-		// started=false: stop the warehouse after it reaches RUNNING.
-		stopWaiter, err := r.client.Warehouses.Stop(ctx, sql.StopRequest{Id: id})
-		if err != nil {
-			return nil, err
-		}
-		_, err = stopWaiter.Get()
-		return nil, err
-	}
-
-	return nil, nil
+	// Waits even when no Start or Stop was sent: the warehouse may still be starting or stopping.
+	// The update is applied: a failed wait must not send it again.
+	Progress(ctx, id, config, "waiting for it to reach its lifecycle state")
+	_, _, err = WaitCapped(ctx, "its update", func(ctx context.Context) (struct{}, error) {
+		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*sql.GetWarehouseResponse, error) {
+			if desiredStarted {
+				return r.client.Warehouses.WaitGetWarehouseRunning(ctx, id, sqlWarehouseWaitTimeout, nil)
+			}
+			return r.client.Warehouses.WaitGetWarehouseStopped(ctx, id, sqlWarehouseWaitTimeout, nil)
+		})
+		return struct{}{}, err
+	})
+	return nil, err
 }
 
 func (r *ResourceSqlWarehouse) DoDelete(ctx context.Context, oldID string, _ *SqlWarehouseState) error {

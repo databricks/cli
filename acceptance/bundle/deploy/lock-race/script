@@ -72,4 +72,4 @@ jq -c '{IsForced, User}' LOG.lock
 python3 check_race.py LOG.lock LOG.debug.* -- $losers
 
 title "the winner released the lock"
-musterr trace MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK
+trace musterr MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK

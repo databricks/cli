@@ -1,0 +1,23 @@
+
+>>> [CLI] bundle validate -t dev
+Name: test-bundle
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+
+Validation OK!
+
+>>> [CLI] bundle validate -o json -t dev | jq .variables
+{
+  "name_suffix": {
+    "default": {
+      "key": "value",
+      "number": 1
+    },
+    "value": {
+      "key": "value",
+      "number": 1
+    }
+  }
+}

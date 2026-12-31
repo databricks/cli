@@ -6,7 +6,7 @@ resources:
     endpoint1:
       name: test-endpoint-[UNIQUE_NAME]
 
->>> [CLI] serving-endpoints create test-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints create "test-endpoint-[UNIQUE_NAME]" | jq '{name, permission_level, route_optimized, state}'
 {
   "name": "test-endpoint-[UNIQUE_NAME]",
   "permission_level": "CAN_MANAGE",
@@ -17,7 +17,7 @@ resources:
   }
 }
 
->>> [CLI] serving-endpoints get test-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get "test-endpoint-[UNIQUE_NAME]" | jq '{name, permission_level, route_optimized, state}'
 {
   "name": "test-endpoint-[UNIQUE_NAME]",
   "permission_level": "CAN_MANAGE",
@@ -28,7 +28,7 @@ resources:
   }
 }
 
->>> [CLI] bundle deployment bind endpoint1 test-endpoint-[UNIQUE_NAME]
+>>> [CLI] bundle deployment bind endpoint1 "test-endpoint-[UNIQUE_NAME]"
 Successfully bound model_serving_endpoint with an id 'test-endpoint-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -38,7 +38,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] serving-endpoints get test-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get "test-endpoint-[UNIQUE_NAME]" | jq '{name, permission_level, route_optimized, state}'
 {
   "name": "test-endpoint-[UNIQUE_NAME]",
   "permission_level": "CAN_MANAGE",
@@ -56,7 +56,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
->>> [CLI] serving-endpoints get test-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get "test-endpoint-[UNIQUE_NAME]" | jq '{name, permission_level, route_optimized, state}'
 {
   "name": "test-endpoint-[UNIQUE_NAME]",
   "permission_level": "CAN_MANAGE",
@@ -67,4 +67,4 @@ Destroy: 0 deleted
   }
 }
 
->>> [CLI] serving-endpoints delete test-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints delete "test-endpoint-[UNIQUE_NAME]"

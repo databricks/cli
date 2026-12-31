@@ -1,0 +1,28 @@
+bundle:
+  name: zip-library-$UNIQUE_NAME
+
+# The redeploy step turns this on, so the upload directory keeps the first archive.
+#SKIP_CLEANUP#experimental:
+#SKIP_CLEANUP#  skip_artifact_cleanup: true
+
+# The archive is delivered as a library; don't also sync it as a bundle file.
+sync:
+  exclude:
+    - dist
+
+resources:
+  jobs:
+    job:
+      name: zip-library-$UNIQUE_NAME
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            # pip installs a source distribution from a .zip as it does from a .tar.gz.
+            dependencies:
+              - ./dist/mypkg-0.1.0.zip
+      tasks:
+        - task_key: main
+          environment_key: default
+          spark_python_task:
+            python_file: ./main.py

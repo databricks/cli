@@ -11,7 +11,7 @@ First snapshot path: /Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAP
 
 === Add permissions and redeploy
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 2 to add, 1 to change, 0 to delete, 0 unchanged" > LOG.plan
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
 

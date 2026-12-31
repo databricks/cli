@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui spinner --duration 5s
+>>> ptytest --svg -- [CLI] selftest tui spinner --duration 5s <<'TAPE'
 --- snapshot: initializing (100x20) ---
 [SPINNER] Initializing...
 --- end snapshot ---

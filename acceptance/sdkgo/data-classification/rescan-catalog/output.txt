@@ -1,0 +1,22 @@
+
+>>> [CLI] data-classification rescan-catalog catalogs/main
+{}
+
+=== classification is disabled
+
+>>> musterr [CLI] data-classification rescan-catalog catalogs/main
+Error: Data classification is not enabled for catalog main.
+
+=== Recorded requests
+
+>>> print_requests.py --get //rescan
+{
+  "method": "POST",
+  "path": "/api/data-classification/v1/catalogs/main/rescan",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/data-classification/v1/catalogs/main/rescan",
+  "body": {}
+}

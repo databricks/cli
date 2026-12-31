@@ -65,13 +65,18 @@ func TestRunDecodedKeysExitsOnDoubleCtrlC(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(out.String(), `key="ctrl+c"`))
 }
 
+// openInput returns stdin that stays open, so only a quit can end the program.
+// It is an io.Pipe, not an os.Pipe: bubbletea can't cancel its read of a pipe
+// on Windows, and closing an os.Pipe there waits for that read, which hangs the
+// test. Closing the io.Pipe writer ends the read with EOF on every OS.
+func openInput(t *testing.T) io.Reader {
+	r, w := io.Pipe()
+	t.Cleanup(func() { _ = w.Close() })
+	return r
+}
+
 func TestRunDecodedKeysReturnsOnSignal(t *testing.T) {
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		_ = r.Close()
-		_ = w.Close()
-	})
+	r := openInput(t)
 
 	signals := make(chan os.Signal, 1)
 	signals <- syscall.SIGTERM
@@ -80,12 +85,7 @@ func TestRunDecodedKeysReturnsOnSignal(t *testing.T) {
 }
 
 func TestRunDecodedKeysReturnsOnTimeout(t *testing.T) {
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		_ = r.Close()
-		_ = w.Close()
-	})
+	r := openInput(t)
 
 	// The timer fires before Run starts, so this checks that an early quit
 	// is not dropped.

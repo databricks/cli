@@ -37,6 +37,9 @@ const indexNameSyncFailed = "vs_index_sync_failed"
 type fakeVectorSearchIndex struct {
 	vectorsearch.VectorIndex
 	EndpointUuid string `json:"-"`
+
+	rows  map[string]map[string]any
+	pages map[string]vectorsearch.QueryVectorIndexResponse
 }
 
 func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
@@ -51,40 +54,23 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 	}
 
 	if !isValidIndexName(createReq.Name) {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "Invalid index name. Must specify the full index name <catalog>.<schema>.<table>. Only alphanumerics and underscores are allowed.",
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"Invalid index name. Must specify the full index name <catalog>.<schema>.<table>. Only alphanumerics and underscores are allowed.")
 	}
 
 	if _, exists := s.VectorSearchIndexes[createReq.Name]; exists {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body:       map[string]string{"error_code": "RESOURCE_ALREADY_EXISTS", "message": fmt.Sprintf("Vector search index with name %s already exists", createReq.Name)},
-		}
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Vector search index with name %s already exists", createReq.Name))
 	}
 	if s.VectorSearchIndexesPendingDeletion[createReq.Name] > 0 {
 		s.VectorSearchIndexesPendingDeletion[createReq.Name]--
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    fmt.Sprintf("Index %s is currently pending deletion. Operations on the index are not permitted while the index is being deleted.", createReq.Name),
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("Index %s is currently pending deletion. Operations on the index are not permitted while the index is being deleted.", createReq.Name))
 	}
 	endpoint, exists := s.VectorSearchEndpoints[createReq.EndpointName]
 	if !exists {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Vector search endpoint %s not found", createReq.EndpointName),
-			},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Vector search endpoint %s not found", createReq.EndpointName))
 	}
 
 	// The backend assigns index_subtype when the request omits it (HYBRID by default)
@@ -110,10 +96,11 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 		PrimaryKey:            createReq.PrimaryKey,
 		DeltaSyncIndexSpec:    remapDeltaSyncSpec(createReq.DeltaSyncIndexSpec),
 		DirectAccessIndexSpec: createReq.DirectAccessIndexSpec,
-		Status: &vectorsearch.VectorIndexStatus{
-			Ready: true,
-		},
+		// Ready from the first read after the create (see MapGetSettled).
+		Status:       &vectorsearch.VectorIndexStatus{},
 		EndpointUuid: endpoint.Id,
+		rows:         make(map[string]map[string]any),
+		pages:        make(map[string]vectorsearch.QueryVectorIndexResponse),
 	}
 	if strings.Contains(createReq.Name, indexNameSyncFailed) {
 		index.Status = &vectorsearch.VectorIndexStatus{
@@ -133,6 +120,26 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 	}
 }
 
+func (s *FakeWorkspace) vectorSearchIndexesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	endpoint := req.URL.Query().Get("endpoint_name")
+	var indexes []vectorsearch.MiniVectorIndex
+	for _, index := range listChildren(s.VectorSearchIndexes, "") {
+		if index.EndpointName == endpoint {
+			indexes = append(indexes, vectorsearch.MiniVectorIndex{
+				Name:         index.Name,
+				EndpointName: index.EndpointName,
+				Creator:      index.Creator,
+				PrimaryKey:   index.PrimaryKey,
+				IndexType:    index.IndexType,
+				IndexSubtype: index.IndexSubtype,
+			})
+		}
+	}
+	return Response{Body: vectorsearch.ListVectorIndexesResponse{VectorIndexes: indexes}}
+}
+
 // VectorSearchIndexDelete removes the index and, for the pending-deletion test
 // name, records that the next CREATE for the same name must still be rejected.
 // The real backend releases the name only after the index has already stopped
@@ -145,6 +152,8 @@ func (s *FakeWorkspace) VectorSearchIndexDelete(indexName string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.VectorSearchIndexes, indexName)
+	// The index is a table in UC, which drops its grants with it.
+	delete(s.Grants, grantsKey("table", indexName))
 	if strings.Contains(indexName, indexNamePendingDeletion) {
 		s.VectorSearchIndexesPendingDeletion[indexName] = 1
 	}

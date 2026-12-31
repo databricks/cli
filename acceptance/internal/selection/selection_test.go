@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -275,6 +276,18 @@ func TestFromDiffInvariantTestToml(t *testing.T) {
 	assert.Empty(t, result.Tests())
 }
 
+func TestFromDiffInvariantDocs(t *testing.T) {
+	// A file beside the suites is shared by all of them, but a doc there or in a suite runs in none.
+	result := fromDiff(t, diffLines("M\tacceptance/bundle/invariant/workers/worker.py"), 10)
+	assert.Equal(t, map[string][]string{"bundle/invariant/jobs": nil, "bundle/invariant/apps": nil}, result.Tests())
+
+	result = fromDiff(t, diffLines(
+		"M\tacceptance/bundle/invariant/DESIGN.md",
+		"A\tacceptance/bundle/invariant/jobs/README.md",
+	), 10)
+	assert.Empty(t, result.Tests())
+}
+
 func TestFromDiffSkipsConfigNotInMatrix(t *testing.T) {
 	// An invariant dir that does not run the changed config would be selected with every
 	// variant skipped, spending the limit on a test that runs nothing.
@@ -285,7 +298,7 @@ func TestFromDiffSkipsConfigNotInMatrix(t *testing.T) {
 	} {
 		require.NoError(t, os.MkdirAll(filepath.Join(root, dir), 0o755))
 		contents := "EnvMatrix.INPUT_CONFIG = " + configs + "\n"
-		require.NoError(t, os.WriteFile(filepath.Join(root, dir, "out.test.toml"), []byte(contents), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(root, dir, "test.toml"), []byte(contents), 0o644))
 	}
 
 	diff := diffLines("M\tacceptance/bundle/invariant/configs/job.yml.tmpl")
@@ -456,12 +469,8 @@ func TestFromDiffAgreesWithTestmask(t *testing.T) {
 	}
 	// The harness finds the tests and loads their test.toml files from the acceptance directory.
 	t.Chdir(filepath.Join(repo, "acceptance"))
-	found, err := selection.FindTestDirs(".")
+	dirs, err := selection.AllTestDirs(".")
 	require.NoError(t, err)
-	dirs := map[string]bool{}
-	for _, dir := range found {
-		dirs[dir] = true
-	}
 	fixtures := map[string]internal.Fixture{}
 	for name, sources := range shared.Fixtures {
 		fixtures[name] = internal.Fixture{Sources: sources}
@@ -570,4 +579,95 @@ func runSelectionGit(t *testing.T, args ...string) string {
 	out, err := exec.Command("git", args...).CombinedOutput()
 	require.NoError(t, err, "git %v: %s", args, out)
 	return string(out)
+}
+
+func TestFromDiffFixtureNarrowsInvariantTests(t *testing.T) {
+	// The invariant tests subscribe for the configs that use the fixture: those configs are
+	// the variants a change to it selects, unless the test's own script uses it as well.
+	root := t.TempDir()
+	matrix := "EnvMatrix.INPUT_CONFIG = [\"job.yml.tmpl\", \"py.yml.tmpl\"]\n"
+	for path, contents := range map[string]string{
+		"bundle/invariant/test.toml":                   "Fixtures.wheel = true\n",
+		"bundle/invariant/configs/job.yml.tmpl":        "",
+		"bundle/invariant/configs/py.yml.tmpl":         "",
+		"bundle/invariant/configs/py.yml.tmpl-init.sh": "uv pip install \"$DATABRICKS_BUNDLES_WHEEL\"\n",
+		"bundle/invariant/no_drift/script":             "",
+		"bundle/invariant/no_drift/test.toml":          matrix,
+		"bundle/invariant/bitmap/script":               "python -m x < $DATABRICKS_BUNDLES_WHEEL\n",
+		"bundle/invariant/bitmap/test.toml":            matrix,
+		"bundle/invariant/job_only/script":             "",
+		"bundle/invariant/job_only/test.toml":          "EnvMatrix.INPUT_CONFIG = [\"job.yml.tmpl\"]\n",
+	} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, path), []byte(contents), 0o644))
+	}
+	dirs := map[string]bool{"bundle/invariant/no_drift": true, "bundle/invariant/bitmap": true, "bundle/invariant/job_only": true}
+	diff := diffLines("M\tpython/databricks/bundles/core.py")
+
+	wheel := internal.Fixture{Sources: []string{"python/databricks/"}, Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`)}
+	result := selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, map[string][]string{
+		"bundle/invariant/no_drift": {"INPUT_CONFIG=py.yml.tmpl"},
+		"bundle/invariant/bitmap":   nil,
+	}, result.Tests())
+
+	// Each variant scores for what selected it: the changed config as a change, the config
+	// that uses the fixture as a subscription.
+	both := diffLines("M\tpython/databricks/bundles/core.py", "M\tacceptance/bundle/invariant/configs/job.yml.tmpl")
+	result = selection.FromDiff(root, both, map[string]bool{"bundle/invariant/no_drift": true}, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, []selection.Test{
+		{Dir: "bundle/invariant/no_drift", Filter: "INPUT_CONFIG=job.yml.tmpl", Score: 5},
+		{Dir: "bundle/invariant/no_drift", Filter: "INPUT_CONFIG=py.yml.tmpl", Score: 2},
+	}, result.Selected)
+
+	// A script.prepare above the tests that uses the fixture runs with every variant.
+	require.NoError(t, os.WriteFile(filepath.Join(root, "bundle/invariant/script.prepare"), []byte("ls $DATABRICKS_BUNDLES_WHEEL\n"), 0o644))
+	result = selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, map[string][]string{
+		"bundle/invariant/no_drift": nil,
+		"bundle/invariant/bitmap":   nil,
+		"bundle/invariant/job_only": nil,
+	}, result.Tests())
+	require.NoError(t, os.Remove(filepath.Join(root, "bundle/invariant/script.prepare")))
+
+	// Without a pattern to tell which configs use it, every variant runs.
+	wheel.Uses = nil
+	result = selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, map[string][]string{
+		"bundle/invariant/no_drift": nil,
+		"bundle/invariant/bitmap":   nil,
+		"bundle/invariant/job_only": nil,
+	}, result.Tests())
+}
+
+func TestResultKeep(t *testing.T) {
+	// The limit applies after the tests a run skips are dropped, which don't count as cut.
+	result := selection.Result{Selected: []selection.Test{
+		{Dir: "a", Score: 5}, {Dir: "local", Score: 5}, {Dir: "b", Filter: "X=1", Score: 2}, {Dir: "b", Filter: "X=2", Score: 2}, {Dir: "c", Score: 1},
+	}, Limit: math.MaxInt}
+	kept := result.Keep(func(dir string) bool { return dir != "local" }, 3)
+	assert.Equal(t, selection.Result{Selected: []selection.Test{
+		{Dir: "a", Score: 5}, {Dir: "b", Filter: "X=1", Score: 2}, {Dir: "b", Filter: "X=2", Score: 2},
+	}, Dropped: 1, Limit: 3}, kept)
+}
+
+func TestVariantsOfInvariantSuite(t *testing.T) {
+	// TestInvariant materializes nothing, so a suite's variants come from its test.toml files,
+	// merged as the harness merges them, with the exclusions applied. A stale out.test.toml
+	// is not read.
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"bundle/test.toml":                       "EnvMatrix.DMS = [\"\", \"true\"]\n",
+		"bundle/invariant/test.toml":             "EnvMatrix.INPUT_CONFIG = [\"a.yml.tmpl\", \"b.yml.tmpl\"]\n",
+		"bundle/invariant/migrate/test.toml":     "EnvMatrix.DMS = [\"\"]\nEnvMatrixExclude.no_b = [\"INPUT_CONFIG=b.yml.tmpl\"]\n",
+		"bundle/invariant/migrate/out.test.toml": "EnvMatrix.INPUT_CONFIG = [\"c.yml.tmpl\"]\n",
+		"bundle/invariant/no_drift/test.toml":    "EnvMatrix.READPLAN = [\"\"]\n",
+		"bundle/invariant/configs/a.yml.tmpl":    "",
+	})
+	assert.Equal(t, [][]string{{"DMS=", "INPUT_CONFIG=a.yml.tmpl"}}, selection.Variants(root, "bundle/invariant/migrate"))
+	assert.Len(t, selection.Variants(root, "bundle/invariant/no_drift"), 4)
+
+	dirs, err := selection.FindInvariantDirs(root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bundle/invariant/migrate", "bundle/invariant/no_drift"}, dirs)
 }

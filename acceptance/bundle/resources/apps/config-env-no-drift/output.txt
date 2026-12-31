@@ -11,7 +11,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The Apps API returns deployment env vars with their name only
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan."resources.apps.myapp".remote_state.config.env'
 [
   {
     "name": "GREETING"
@@ -23,10 +23,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Re-plan is clean: value and value_from are input-only and must not drift
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan."resources.apps.myapp".changes // {} | with_entries(select(.key | startswith("config.env")))'
 {
   "config.env[0].value": {
     "action": "skip",
@@ -44,15 +44,15 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A local change to an env value still plans an update
 
->>> update_file.py databricks.yml value: hello value: goodbye
+>>> update_file.py databricks.yml "value: hello" "value: goodbye"
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged"
 update apps.myapp
   ~ config.env[0].value: "hello" → "goodbye"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan."resources.apps.myapp".changes // {} | with_entries(select(.key | startswith("config.env")))'
 {
   "config.env[0].value": {
     "action": "update",
@@ -76,7 +76,7 @@ Updated apps.myapp
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

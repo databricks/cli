@@ -3,8 +3,7 @@
 
 === a whole activation link, which names no API, as on dogfood
 
->>> musterr [CLI] recipient-activation get-activation-url-info [DATABRICKS_URL]/delta_sharing/retrieve_config.html?[ACTIVATION_TOKEN]
-Error: No API found for 'GET /unity-catalog/public/data_sharing_activation_info/http:/[DATABRICKS_HOST]/delta_sharing/retrieve_config.html'
+>>> musterr [CLI] recipient-activation get-activation-url-info "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[ACTIVATION_TOKEN]" &> out.link.[SDK].txt
 
 === a token that names no activation link
 
@@ -13,19 +12,4 @@ Error: Activation nonce not found. The activation link you used is invalid or ha
 
 === Recorded requests
 
->>> print_requests.py --get //data_sharing_activation_info
-{
-  "method": "GET",
-  "path": "/api/2.1/unity-catalog/public/data_sharing_activation_info/[ACTIVATION_TOKEN]"
-}
-{
-  "method": "GET",
-  "path": "/api/2.1/unity-catalog/public/data_sharing_activation_info/http:/[DATABRICKS_HOST]/delta_sharing/retrieve_config.html",
-  "q": {
-    "[ACTIVATION_TOKEN]?": ""
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.1/unity-catalog/public/data_sharing_activation_info/unknown-token"
-}
+>>> print_requests.py --get //data_sharing_activation_info &> out.requests.[SDK].txt

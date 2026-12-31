@@ -96,6 +96,7 @@ var prefixedNameFields = []string{
 	"resources.jobs.*.name",
 	"resources.pipelines.*.name",
 	"resources.dashboards.*.display_name",
+	"resources.zero_ops_agents.*.display_name",
 }
 
 // stripNamePrefix strips the configured name prefix from name field values

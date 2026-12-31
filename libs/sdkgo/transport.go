@@ -5,11 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -19,7 +17,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
-	"github.com/databricks/databricks-sdk-go/logger"
 	"github.com/databricks/databricks-sdk-go/version"
 )
 
@@ -55,10 +52,9 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 		otherHostBase = httptransport.NewDefault(cfg.InsecureSkipVerify)
 	}
 	return &http.Client{Transport: transport{
-		api:               httpclient.NewApiClient(clientCfg),
-		otherHosts:        otherHostTransport(otherHostBase, clientCfg.HTTPTimeout),
-		host:              host,
-		maskAuthorization: cfg.DebugHeaders,
+		api:        httpclient.NewApiClient(clientCfg),
+		otherHosts: otherHostTransport(otherHostBase, clientCfg.HTTPTimeout),
+		host:       host,
 	}}, nil
 }
 
@@ -92,15 +88,20 @@ type exchange struct {
 	// classic client sends request data on these methods as a query, so copyRequest sets it.
 	queryMethodBody []byte
 
+	// asksForJSON reports whether request asks for JSON or names no media type, as sdk-go's
+	// requests do unless they stream a download. The classic client asks for JSON, as a
+	// classic call does, and reads the response in full.
+	asksForJSON bool
+
 	// sent reports whether the classic client handed a request to its transport.
 	sent bool
 
 	// response is the response to the classic client's latest attempt.
 	response *http.Response
 
-	// errorBody holds the body of response as the classic client read it, when response has
-	// an error status.
-	errorBody bytes.Buffer
+	// body holds the body of response as the classic client read it, when request asks for
+	// JSON or response has an error status.
+	body bytes.Buffer
 }
 
 type exchangeKey struct{}
@@ -118,39 +119,56 @@ type transport struct {
 
 	// host is the config's host, the only one the classic client sends requests to.
 	host *url.URL
-
-	// maskAuthorization reports whether the debug log shows request headers, whose
-	// credentials the classic client logs unmasked.
-	maskAuthorization bool
 }
 
 func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clearDecodeError(req.Context())
 	// The classic client sends a request to the config's host with the config's credentials
 	// whatever its URL, so a request to another host goes out as sdk-go built it.
 	if req.URL.Scheme != t.host.Scheme || req.URL.Host != t.host.Host {
 		return t.otherHosts.RoundTrip(req)
 	}
 
-	ex := &exchange{request: req}
+	accept := req.Header.Get("Accept")
+	ex := &exchange{request: req, asksForJSON: accept == "" || accept == "application/json"}
 	opts, err := requestOptions(ex)
 	if err != nil {
 		return nil, err
 	}
 	ctx := context.WithValue(req.Context(), exchangeKey{}, ex)
-	if t.maskAuthorization {
-		ctx = logger.NewContext(ctx, maskingLogger{Logger: logger.Get(ctx)})
-	}
-	// The classic client reads a JSON response in full before it returns, so sdk-go gets the
-	// body the classic client hands back: a reader over the bytes it read, or the unread stream.
+	// The classic client sets the Contents of responded to the body without reading it, once
+	// it got a response that it doesn't turn into an error, so any error after that is the
+	// decode's below. As responded isn't a raw target, such as an io.ReadCloser, the classic
+	// client also asks for JSON when the request names no media type.
+	var responded struct{ Contents io.ReadCloser }
+	opts = append(opts, httpclient.WithResponseUnmarshal(&responded))
+	// The classic client decodes the response to a request for JSON, as it decodes that of a
+	// classic call, to make the classic error for a body that isn't JSON; sdk-go then decodes
+	// the bytes it read. Any other response it hands back undecoded: the unread stream, or a
+	// reader over the bytes of a JSON response.
 	var body io.ReadCloser
-	opts = append(opts, httpclient.WithResponseUnmarshal(&body))
-	err = t.api.Do(ctx, req.Method, req.URL.String(), opts...)
+	if ex.asksForJSON {
+		opts = append(opts, httpclient.WithResponseUnmarshal(new(json.RawMessage)))
+	} else {
+		opts = append(opts, httpclient.WithResponseUnmarshal(&body))
+	}
+	// A classic call passes a path, so the classic client's request leaves its Host empty,
+	// which the classic request log shows.
+	err = t.api.Do(ctx, req.Method, req.URL.RequestURI(), opts...)
 	// The classic client's transport closes a stream it sends, but no one closes one it never
 	// sends, as when waiting for the rate limit fails.
 	if ex.stream != nil && !ex.sent {
 		_ = ex.stream.Close()
 	}
-	if err == nil {
+	// Only sdk-go knows whether the call reads the body, so it also gets a body that the
+	// classic client failed to decode, such as that of a delete, which neither SDK reads.
+	if err == nil || responded.Contents != nil {
+		if err != nil {
+			keepDecodeError(ctx, err, ex.body.Bytes())
+		}
+		if ex.asksForJSON {
+			body = io.NopCloser(bytes.NewReader(ex.body.Bytes()))
+		}
 		ex.response.Body = body
 		return ex.response, nil
 	}
@@ -160,7 +178,7 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if _, ok := errors.AsType[*apierr.APIError](err); ok && ex.response != nil && ex.response.StatusCode >= http.StatusBadRequest {
 		// The classic client reads an error body it streams without closing it.
 		_ = ex.response.Body.Close()
-		ex.response.Body = io.NopCloser(bytes.NewReader(ex.errorBody.Bytes()))
+		ex.response.Body = io.NopCloser(bytes.NewReader(ex.body.Bytes()))
 		return ex.response, nil
 	}
 
@@ -194,6 +212,74 @@ func UnwrapTransportError(err error) error {
 		return tErr.err
 	}
 	return err
+}
+
+type decodeErrorKey struct{}
+
+// decodeErrorSlot holds the classic client's error decoding the body of the latest request
+// that transport got on a context, or nil when it had none.
+type decodeErrorSlot struct {
+	mu  sync.Mutex
+	err error
+
+	// syntax is the error of json.Unmarshal on that body. It depends only on the bytes, as
+	// Unmarshal checks the whole input before decoding it, so sdk-go's decode of the same
+	// body fails with an equal one.
+	syntax json.SyntaxError
+}
+
+// withDecodeErrorSlot returns ctx with a slot for the classic decode error, which
+// ReplaceDecodeError puts in place of sdk-go's own.
+func withDecodeErrorSlot(ctx context.Context) context.Context {
+	return context.WithValue(ctx, decodeErrorKey{}, &decodeErrorSlot{})
+}
+
+// clearDecodeError empties the slot of ctx, when ctx has one.
+func clearDecodeError(ctx context.Context) {
+	if slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot); ok {
+		slot.mu.Lock()
+		defer slot.mu.Unlock()
+		slot.err = nil
+	}
+}
+
+// keepDecodeError puts err, the classic client's error decoding body, in the slot of ctx,
+// when ctx has one.
+func keepDecodeError(ctx context.Context, err error, body []byte) {
+	slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot)
+	if !ok {
+		return
+	}
+	syntax, ok := errors.AsType[*json.SyntaxError](json.Unmarshal(body, new(json.RawMessage)))
+	if !ok {
+		return
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	slot.err = err
+	slot.syntax = *syntax
+}
+
+// ReplaceDecodeError returns the classic decode error in the slot of ctx in place of err
+// when err is sdk-go's error decoding the same body, which lacks the classic error's
+// bug-report prompt and request log. Any other error comes back as is, as does a wrapper.
+// root.Execute calls it on every command's error.
+func ReplaceDecodeError(ctx context.Context, err error) error {
+	// sdk-go wraps the error of json.Unmarshal once (decodeJSONResponse in genhelper.go).
+	syntax, ok := errors.Unwrap(err).(*json.SyntaxError) //nolint:errorlint // Only sdk-go's own wrapper.
+	if !ok {
+		return err
+	}
+	slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot)
+	if !ok {
+		return err
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	if slot.err == nil || *syntax != slot.syntax {
+		return err
+	}
+	return slot.err
 }
 
 // requestOptions hands the body of ex's request to the classic client. A JSON body, which
@@ -265,12 +351,6 @@ func copyRequest(r *http.Request) error {
 			r.Header.Add(key, value)
 		}
 	}
-	// Classic calls ask for JSON unless they stream a download, as sdk-go's downloads ask for
-	// a stream. The classic client reads a response to a request for JSON in full and shows it
-	// in its debug log.
-	if r.Header.Get("Accept") == "" {
-		r.Header.Set("Accept", "application/json")
-	}
 	return nil
 }
 
@@ -288,14 +368,15 @@ func (t sendTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// the request for this attempt alone and logs its headers after sending it.
 	req.Header.Set("User-Agent", userAgent(req.Header.Get("User-Agent"), ex.request.Header.Get("User-Agent")))
 	ex.response = nil
-	ex.errorBody.Reset()
+	ex.body.Reset()
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode >= http.StatusBadRequest {
-		// The classic client reads an error body to make an error of it; keep a copy for sdk-go.
-		resp.Body = readCloser{Reader: io.TeeReader(resp.Body, &ex.errorBody), Closer: resp.Body}
+	if ex.asksForJSON || resp.StatusCode >= http.StatusBadRequest {
+		// The classic client reads the body in full, to decode it or to make an error of it;
+		// keep a copy for sdk-go.
+		resp.Body = readCloser{Reader: io.TeeReader(resp.Body, &ex.body), Closer: resp.Body}
 	}
 	ex.response = resp
 	return resp, nil
@@ -325,20 +406,4 @@ func userAgent(classic, modular string) string {
 		return classic
 	}
 	return strings.Join(slices.Replace(segments, i, i+1, sdk...), " ")
-}
-
-// authorizationLine matches a request header line of the classic debug log that holds
-// credentials, the headers the classic log masks when it masks any.
-var authorizationLine = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`(?mi)^(> \* (?:Authorization|X-Databricks-Azure-Sp-Management-Token|X-Databricks-Gcp-Sa-Access-Token): ).*$`)
-})
-
-// maskingLogger is a classic SDK logger that masks the credentials in the request headers
-// of the debug log, which the classic client logs unmasked when it logs headers.
-type maskingLogger struct {
-	logger.Logger
-}
-
-func (l maskingLogger) Debugf(ctx context.Context, format string, v ...any) {
-	l.Logger.Debugf(ctx, "%s", authorizationLine().ReplaceAllString(fmt.Sprintf(format, v...), "${1}REDACTED"))
 }

@@ -1,0 +1,8 @@
+setup_link
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge get-asset-link "$LINK"
+trace musterr $CLI knowledge get-asset-link "$CATEGORY/asset-links/$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge

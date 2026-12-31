@@ -21,7 +21,7 @@ databricks-test
 >>> agent_cli_calls
 (no agent CLI ran)
 
->>> jq -c {plugins, skills_only_agents} [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
+>>> jq -c '{plugins, skills_only_agents}' "[TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json"
 {"plugins":null,"skills_only_agents":null}
 
 === the next version updates the installation: no agent CLI runs, the recorded plugin is not updated
@@ -34,7 +34,7 @@ databricks-test
 >>> agent_cli_calls
 (no agent CLI ran)
 
->>> jq -c .plugins [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
+>>> jq -c '.plugins' "[TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json"
 {"claude-code":{"marketplace":"databricks-agent-skills","plugin":"databricks","scope":"user","version":"0.2.6"}}
 
 >>> [CLI] aitools auto-install enable

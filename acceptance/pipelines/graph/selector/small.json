@@ -1,0 +1,12 @@
+{"graph_elements": [
+{"identifier": "main.s.raw", "dataset": {"dataset_type": "STREAMING_TABLE"}},
+{"identifier": "main.s.raw", "flow": {"output_dataset": "main.s.raw"}},
+{"identifier": "main.s.clean", "dataset": {"dataset_type": "STREAMING_TABLE"}},
+{"identifier": "main.s.clean", "flow": {"input_datasets": ["main.s.raw"], "output_dataset": "main.s.clean"}},
+{"identifier": "main.s.stats", "dataset": {"dataset_type": "MATERIALIZED_VIEW"}},
+{"identifier": "main.s.stats", "flow": {"input_datasets": ["main.s.raw"], "output_dataset": "main.s.stats"}},
+{"identifier": "main.s.report", "dataset": {"dataset_type": "MATERIALIZED_VIEW"}},
+{"identifier": "main.s.report", "flow": {"input_datasets": ["main.s.clean", "main.s.stats"], "output_dataset": "main.s.report"}},
+{"identifier": "alerts", "sink": {"format": "kafka"}},
+{"identifier": "to_alerts", "flow": {"input_datasets": ["main.s.clean"], "output_sink": "alerts"}}
+]}

@@ -104,10 +104,16 @@ func (*App) ResourceDescription() ResourceDescription {
 }
 
 func (a *App) InitializeURL(baseURL url.URL) {
-	if a.ModifiedStatus == "" || a.ModifiedStatus == ModifiedStatusCreated {
+	// ID is the deployed app's name, set from the deployment state.
+	if a.ID == "" {
 		return
 	}
-	a.URL = workspaceurls.ResourceURL(baseURL, "apps", a.GetName())
+	a.URL = workspaceurls.ResourceURL(baseURL, "apps", a.ID)
+}
+
+// GetURL returns App.URL: it shadows BaseResource.URL, which InitializeURL does not set.
+func (a *App) GetURL() (string, bool) {
+	return a.URL, true
 }
 
 func (a *App) GetName() string {

@@ -35,12 +35,12 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
   }
 }
 
->>> [CLI] registered-models get main.test-schema-renamed-[UNIQUE_NAME].mymodel
+>>> [CLI] registered-models get "main.test-schema-renamed-[UNIQUE_NAME].mymodel" | jq '{full_name}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mymodel"
 }
 
->>> [CLI] secrets-uc get-secret main.test-schema-renamed-[UNIQUE_NAME].mysecret
+>>> [CLI] secrets-uc get-secret "main.test-schema-renamed-[UNIQUE_NAME].mysecret" | jq '{full_name}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mysecret"
 }

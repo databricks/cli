@@ -1,0 +1,11 @@
+create_run
+$CLI experiments delete-experiment "$EXP"
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments restore-experiment "$EXP"
+trace $CLI experiments get-experiment "$EXP" |
+    gron.py | grep -F 'json.experiment.lifecycle_stage ='
+trace $CLI experiments get-run "$RUN" | run_stage
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

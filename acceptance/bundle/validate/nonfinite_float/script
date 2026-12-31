@@ -1,0 +1,13 @@
+# YAML .inf and .nan have no JSON form: here .inf is an unused variable default and .nan is in a job field.
+trace musterr $CLI bundle validate
+trace musterr $CLI bundle validate -o json
+trace musterr $CLI bundle summary -o json
+trace musterr $CLI bundle plan
+rm -rf .databricks
+
+cd from_variable
+trace musterr $CLI bundle validate
+trace musterr $CLI bundle validate -o json
+trace musterr $CLI bundle summary -o json
+trace musterr $CLI bundle plan
+rm -rf .databricks

@@ -1,0 +1,2 @@
+# Makes the CLI treat the test workspace as an Azure one.
+Env.DATABRICKS_CLOUD = "Azure"

@@ -1,0 +1,28 @@
+
+>>> [CLI] agent-kit revoke-memory-store-permission "memory-stores/preferences" \
+    --json "{"principal":{"name":"reader@example.test","principal_type":"USER"}}"
+{}
+[
+  {
+    "name": "writer@example.test",
+    "permission": "WRITE"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/permissions:revoke",
+  "body": {
+    "principal": {
+      "name": "reader@example.test",
+      "principal_type": "USER"
+    }
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/permissions"
+}

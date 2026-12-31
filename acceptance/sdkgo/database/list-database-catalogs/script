@@ -1,0 +1,9 @@
+rm -f "$OUT_REQUESTS"
+
+# The API documents this command as unimplemented, so each call fails.
+trace musterr $CLI database list-database-catalogs orders
+trace musterr $CLI database list-database-catalogs orders --page-size 1 -o json
+trace musterr $CLI database list-database-catalogs orders --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //database

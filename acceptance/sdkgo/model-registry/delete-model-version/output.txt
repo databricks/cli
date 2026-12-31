@@ -1,0 +1,30 @@
+
+>>> [CLI] model-registry delete-model-version forecast 1
+
+>>> musterr [CLI] model-registry delete-model-version forecast 1
+Error: Model version not found: forecast version 1
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/model-versions/delete",
+  "q": {
+    "name": "forecast",
+    "version": "1"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/model-versions/delete",
+  "q": {
+    "name": "forecast",
+    "version": "1"
+  }
+}
+
+>>> [CLI] model-registry get-latest-versions forecast | jq '[.[].version]'
+[
+  "2"
+]

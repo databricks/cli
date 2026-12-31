@@ -4,7 +4,7 @@ Automatic installation of Databricks AI tools is enabled.
 
 === the first install fails part-way: an HTTP 500 on the last skill's file
 
->>> [CLI] current-user me
+>>> [CLI] current-user me > /dev/null
 
 >>> cursor_skills
 databricks-a
@@ -23,7 +23,7 @@ databricks-b
 
 === the user can still remove what the failed install left
 
->>> [CLI] aitools uninstall --scope=global
+>>> [CLI] aitools uninstall --scope=global || uninstall_code=$?
 Uninstalled 2 skills.
 uninstall exit code: 0
 

@@ -1,0 +1,83 @@
+
+=== The server is submitted on the requested pool
+
+>>> print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
+
+>>> print_requests.py --keep //api/2.2/jobs/runs/submit
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/submit",
+  "body": {
+    "environments": [
+      {
+        "environment_key": "ssh_tunnel_serverless",
+        "spec": {
+          "environment_version": "4"
+        }
+      }
+    ],
+    "run_name": "ssh-server-bootstrap-pool-test",
+    "tasks": [
+      {
+        "compute": {
+          "accelerator_pool_id": "gpu-pool-1",
+          "hardware_accelerator": "GPU_1xA10"
+        },
+        "environment_key": "ssh_tunnel_serverless",
+        "notebook_task": {
+          "base_parameters": {
+            "accelerator": "GPU_1xA10",
+            "acceleratorPoolId": "gpu-pool-1",
+            "authorizedKeySecretName": "client-public-key",
+            "baseEnvironment": "",
+            "environmentVersion": "4",
+            "jobRunId": "{{job.run_id}}",
+            "keepDetachedProcesses": "false",
+            "maxClients": "10",
+            "secretScopeName": "[USERNAME]-pool-test-ssh-tunnel-keys",
+            "serverTimeout": "24h0m0s",
+            "serverless": "true",
+            "sessionId": "pool-test",
+            "shutdownDelay": "10m0s",
+            "usagePolicyId": "",
+            "version": "[CLI_VERSION]"
+          },
+          "notebook_path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/pool-test/ssh-server-bootstrap"
+        },
+        "task_key": "start_ssh_server",
+        "timeout_seconds": 86400
+      }
+    ],
+    "timeout_seconds": 86400
+  }
+}
+
+>>> print_requests.py --get --summary //api/2.2/jobs/runs/get
+GET /api/2.2/jobs/runs/get run_id=[RUN_ID]
+GET /api/2.2/jobs/runs/get run_id=[RUN_ID]
+
+=== The same pool reuses the running server: no new job
+
+>>> print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
+
+>>> print_requests.py //api/2.2/jobs/runs/submit
+
+=== A different pool on the same name is refused
+
+>>> musterr [CLI] ssh connect --name pool-test --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-2 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Connecting to pool-test...
+Error: failed to ensure that ssh server is running: the running SSH server cannot serve the requested environment: the server for connection "pool-test" was started with accelerator pool "gpu-pool-1", but accelerator pool "gpu-pool-2" was requested. Connect with a different --name to start a server on the requested pool, or connect without --accelerator-pool-id to use the running server
+
+=== A running server that did not record its pool is refused
+
+>>> musterr [CLI] ssh connect --name pool-legacy --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Connecting to pool-legacy...
+Error: failed to ensure that ssh server is running: the running SSH server cannot serve the requested environment: the server for connection "pool-legacy" did not record a confirmed accelerator pool, so it cannot be verified as accelerator pool "gpu-pool-1". Connect with a different --name to start a server on the requested pool, or connect without --accelerator-pool-id to use the running server
+
+=== A pool needs serverless GPU compute
+
+>>> musterr [CLI] ssh connect --name pool-cpu --accelerator-pool-id=gpu-pool-1 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Error: --accelerator-pool-id can only be used with serverless GPU compute (--name and --accelerator=GPU_<type>)
+
+>>> musterr [CLI] ssh connect --cluster=[TEST_DEFAULT_CLUSTER_ID] --accelerator-pool-id=gpu-pool-1 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Error: --accelerator-pool-id can only be used with serverless GPU compute (--name and --accelerator=GPU_<type>)

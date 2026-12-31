@@ -1,1 +1,0 @@
-Badness = "A cluster policy permission that names no principal passes bundle validate, and deploy fails only when the workspace rejects it ('Principal name not defined (400 INVALID_PARAMETER_VALUE)'), after the policy itself was created. Expected: bundle validate rejects the permission, as it does for secret scopes ('secret scope permission principal is required')."

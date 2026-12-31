@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/vfs"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -121,6 +123,25 @@ func TestFileListNestedRoot(t *testing.T) {
 	require.Equal(t, []string{"keep.go"}, relativePaths(fileList))
 }
 
+// TestFileListExcludeAppliesToIncludedIgnoredFiles pins that an exclude also drops a
+// gitignored file that an include selects: excludes win over includes.
+func TestFileListExcludeAppliesToIncludedIgnoredFiles(t *testing.T) {
+	ctx := t.Context()
+
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, ".gitignore"), "dist/\n")
+	testutil.Touch(t, dir, "main.py")
+	testutil.Touch(t, dir, "dist", "app.whl")
+	testutil.Touch(t, dir, "dist", "build.log")
+	root := vfs.MustNew(dir)
+
+	l, err := NewFileList(ctx, root, root, []string{"."}, []string{"dist/*"}, []string{"*.log"})
+	require.NoError(t, err)
+	files, err := l.Files(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{".gitignore", "dist/app.whl", "main.py"}, relativePaths(files))
+}
+
 // TestFileListEmptyPathsIsNop pins that empty paths select no files: callers
 // that want the whole root must say so with ["."]. There is no implicit default.
 func TestFileListEmptyPathsIsNop(t *testing.T) {
@@ -134,4 +155,50 @@ func TestFileListEmptyPathsIsNop(t *testing.T) {
 	files, err := l.Files(ctx)
 	require.NoError(t, err)
 	require.Empty(t, files)
+}
+
+// Excludes apply to every listed file, including files under a sync path that is a
+// symlink. Before, excludes were listed by walking the root, which does not follow
+// symlinks, so these files were uploaded despite matching an exclude.
+func TestFileListExcludesUnderSymlinkedPath(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Touch(t, dir, "shared", "a.log")
+	testutil.Touch(t, dir, "shared", "a.py")
+	testutil.Touch(t, dir, "shared", "sub", "c.log")
+	testutil.Touch(t, dir, "b.log")
+	if err := os.Symlink("shared", filepath.Join(dir, "link")); err != nil {
+		t.Skipf("cannot create symlink: %s", err)
+	}
+	if err := os.Symlink("b.log", filepath.Join(dir, "linkfile.log")); err != nil {
+		t.Skipf("cannot create symlink: %s", err)
+	}
+	root := vfs.MustNew(dir)
+
+	for _, tc := range []struct {
+		paths   []string
+		exclude []string
+		want    []string
+	}{
+		{
+			paths:   []string{"link", "linkfile.log"},
+			exclude: []string{"*.log"},
+			want:    []string{"link/a.py"},
+		},
+		{
+			paths:   []string{"link/sub"},
+			exclude: []string{"*.log"},
+			want:    []string{},
+		},
+		{
+			paths:   []string{"link"},
+			exclude: []string{"link"},
+			want:    []string{},
+		},
+	} {
+		l, err := NewFileList(t.Context(), root, root, tc.paths, nil, tc.exclude)
+		require.NoError(t, err)
+		files, err := l.Files(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, relativePaths(files), tc.paths)
+	}
 }

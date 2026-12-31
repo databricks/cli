@@ -1,0 +1,32 @@
+
+>>> [CLI] tag-policies get-tag-policy region
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Sales region",
+  "id": "[UUID]",
+  "tag_key": "region",
+  "update_time": "[TIMESTAMP]",
+  "values": [
+    {
+      "name": "east"
+    },
+    {
+      "name": "west"
+    }
+  ]
+}
+
+>>> musterr [CLI] tag-policies get-tag-policy Region
+Error: Tag policy not found: Region
+
+=== Recorded requests
+
+>>> print_requests.py --get //tag-policies
+{
+  "method": "GET",
+  "path": "/api/2.1/tag-policies/region"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/tag-policies/Region"
+}

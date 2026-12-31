@@ -1,0 +1,15 @@
+Cloud = false
+EnvMatrix.READPLAN = ["", "1"]
+EnvMatrix.DMS = ["false", "true"]
+EnvVaryOutput = "DMS"
+RecordRequests = true
+
+Ignore = [
+    "databricks.yml",
+    "seed_grants.rendered.json",
+    "plan.json",
+]
+
+[[Repls]]
+Old = " --plan plan.json"
+New = ""

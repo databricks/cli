@@ -1,3 +1,5 @@
+require_etag: true
+
 provided_id_fields:
   # genie_agent_id is the leaf of the server-derived resource name
   # (agents/{genie_agent_id}), which is what the resource is fetched by. It is
@@ -8,6 +10,8 @@ stable_output_fields:
   # name ("agents/{genie_agent_id}") is derived from the immutable ID, so it does
   # not change on an in-place update; see the stable_output_fields doc in config.go.
   - field: name
+  # Assigned by the backend at creation and kept on update.
+  - field: create_time
 
 ignore_remote_changes:
   # name is derived server-side from genie_agent_id and is not user input, so it

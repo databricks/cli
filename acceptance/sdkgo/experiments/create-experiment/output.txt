@@ -1,0 +1,37 @@
+
+>>> [CLI] experiments create-experiment --json '{
+  "name":"/Shared/training",
+  "artifact_location":"dbfs:/training",
+  "tags":[{"key":"team","value":"search"}]
+}'
+{
+  "experiment_id": "[ID]"
+}
+
+>>> musterr [CLI] experiments create-experiment --json '{"name":"/Shared/training"}'
+Error: Experiment already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/create",
+  "body": {
+    "artifact_location": "dbfs:/training",
+    "name": "/Shared/training",
+    "tags": [
+      {
+        "key": "team",
+        "value": "search"
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/create",
+  "body": {
+    "name": "/Shared/training"
+  }
+}

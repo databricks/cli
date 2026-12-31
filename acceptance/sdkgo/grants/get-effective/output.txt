@@ -1,0 +1,31 @@
+
+>>> [CLI] grants get-effective table main.default.trips --principal someone@example.com --max-results 10
+{
+  "privilege_assignments": [
+    {
+      "principal": "someone@example.com",
+      "privileges": [
+        {
+          "inherited_from_name": "main",
+          "inherited_from_type": "CATALOG",
+          "privilege": "SELECT"
+        },
+        {
+          "privilege": "MODIFY"
+        }
+      ]
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/effective-permissions
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-permissions/table/main.default.trips",
+  "q": {
+    "max_results": "10",
+    "principal": "someone@example.com"
+  }
+}

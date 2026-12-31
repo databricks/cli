@@ -24,11 +24,13 @@ func deployCommand() *cobra.Command {
 		Args:  root.NoArgs,
 	}
 
+	var force bool
 	var forceLock bool
 	var failOnActiveRuns bool
 	var autoApprove bool
 	var verbose bool
 	var quiet int
+	cmd.Flags().BoolVar(&force, "force", false, "Force-override Git branch validation and overwrite remote modifications of dashboards, Genie agents and the last deployment.")
 	cmd.Flags().BoolVar(&forceLock, "force-lock", false, "Force acquisition of deployment lock.")
 	cmd.Flags().BoolVar(&failOnActiveRuns, "fail-on-active-runs", false, "Fail if there are running pipelines in the deployment.")
 	cmd.Flags().BoolVar(&autoApprove, "auto-approve", false, "Skip interactive approvals that might be required for deployment.")
@@ -40,6 +42,7 @@ func deployCommand() *cobra.Command {
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{
 			InitFunc: func(b *bundle.Bundle) {
+				b.Config.Bundle.Force = force
 				utils.SetForceLock(cmd, b, forceLock)
 				b.AutoApprove = autoApprove
 				b.Quiet = bundle.QuietLevel(quiet)
@@ -74,10 +77,10 @@ func deployCommand() *cobra.Command {
 		for _, group := range b.Config.Resources.AllResources() {
 			for _, resourceKey := range slices.Sorted(maps.Keys(group.Resources)) {
 				resource := group.Resources[resourceKey]
-				// Skip resource types that never have a URL; otherwise we'd print
+				// Skip unsupported resources and unavailable URLs; otherwise we'd print
 				// "View your <resource> here:" with a blank URL.
 				url, supported := resource.GetURL()
-				if !supported {
+				if !supported || url == "" {
 					continue
 				}
 				cmdio.LogString(ctx, fmt.Sprintf("View your %s %s here: %s", resource.ResourceDescription().SingularName, resourceKey, url))

@@ -1,0 +1,24 @@
+
+>>> [CLI] bundle validate
+Name: dotted-package-names
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/dotted-package-names/default
+
+Validation OK!
+
+>>> [CLI] bundle deploy
+Bundle "dotted-package-names" path: /Workspace/Users/[USERNAME]/.bundle/dotted-package-names/default
+Uploading wheels/my.lib-0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dotted-package-names/default/files...
+Created jobs.test_job
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //api/2.2/jobs/create | gron.py | grep dependencies
+json.body.environments[0].spec.dependencies[0] = "ruamel.yaml";
+json.body.environments[0].spec.dependencies[1] = "zope.interface==6.0";
+json.body.environments[0].spec.dependencies[2] = "requests>=2.0; python_version >= '3.8'";
+json.body.environments[0].spec.dependencies[3] = "requests>=2.0, <3.0";
+json.body.environments[0].spec.dependencies[4] = "/Workspace/Users/[USERNAME]/.bundle/dotted-package-names/default/artifacts/.internal/my.lib-0.1-py3-none-any.whl";

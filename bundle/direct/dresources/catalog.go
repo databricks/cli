@@ -2,9 +2,7 @@ package dresources
 
 import (
 	"context"
-	"fmt"
 	"slices"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/utils"
@@ -67,43 +65,27 @@ func (r *ResourceCatalog) DoRead(ctx context.Context, id string) (*catalog.Catal
 }
 
 func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (string, *catalog.CatalogInfo, error) {
-	create := func(ctx context.Context) (*catalog.CatalogInfo, error) {
-		return r.client.Catalogs.Create(ctx, config.CreateCatalog)
-	}
-	start := time.Now()
-	response, err := create(ctx)
+	response, err := r.client.Catalogs.Create(ctx, config.CreateCatalog)
 	if err != nil {
-		// The name is chosen by the bundle and unique in the metastore.
-		response, err = recoverCreate(ctx, createRecovery[catalog.CatalogInfo, *catalog.CatalogInfo]{
-			name:  "catalog " + config.Name,
-			start: start,
-			get: func(ctx context.Context) (*catalog.CatalogInfo, error) {
-				return r.client.Catalogs.GetByName(ctx, config.Name)
-			},
-			createTime:    func(found *catalog.CatalogInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.CatalogInfo) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.CatalogInfo],
-			create: repeatCreate(create),
-		}, err)
-	}
-	if err != nil || response == nil {
 		return "", nil, err
 	}
 	if config.IsolationMode == "" {
 		return response.Name, response, nil
 	}
 
-	// UC only accepts isolation_mode on update, so a configured value takes a second call.
+	// UC only accepts isolation_mode on update, so a configured value takes a second call. The
+	// catalog is recorded without it first, so a failed or killed call leaves only it to set.
+	created := response
+	partial := *config
+	partial.IsolationMode = ""
+	Progress(ctx, created.Name, &partial, "setting isolation_mode")
 	response, err = r.client.Catalogs.Update(ctx, catalog.UpdateCatalog{
 		Comment:                      "",
 		CustomMaxRetentionHours:      0,
 		EnablePredictiveOptimization: "",
 		IsolationMode:                config.IsolationMode,
 		ManagedEncryptionSettings:    nil,
-		Name:                         response.Name,
+		Name:                         created.Name,
 		NewName:                      "",
 		Options:                      nil,
 		Owner:                        "",
@@ -111,9 +93,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 		ForceSendFields:              nil,
 	})
 	if err != nil {
-		// The catalog exists but is not in state, so the next deploy fails with "already
-		// exists"; name the cause here since the caller only knows a create failed.
-		return "", nil, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err)
+		return "", nil, err
 	}
 	return response.Name, response, nil
 }

@@ -1,0 +1,23 @@
+$CLI warehouses create --name setup --cluster-size 2X-Small --max-num-clusters 1 --no-wait > LOG.warehouse
+ID=$(jq -r .id LOG.warehouse)
+$CLI warehouses set-permissions $ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "update keeps the entries that it doesn't name"
+trace $CLI warehouses update-permissions $ID --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"service_principal_name": "11111111-2222-4333-8444-555555555555", "permission_level": "CAN_MONITOR"}]}'
+
+title "update replaces the entry of a principal that it names"
+trace $CLI warehouses update-permissions $ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}'
+
+title "without --json, it sends an empty body"
+trace $CLI warehouses update-permissions $ID
+
+title "an unknown field in --json warns"
+trace $CLI warehouses update-permissions $ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}], "not_a_field": true}'
+
+# A well-formed ID: the API rejects a malformed one with a 400 before it looks it up.
+title "a warehouse that doesn't exist"
+trace musterr $CLI warehouses update-permissions 0123456789abcdef --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
+
+title "Recorded requests"
+trace print_requests.py //permissions/warehouses

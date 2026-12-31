@@ -1,5 +1,5 @@
 
->>> [CLI] apps create test-app-already-exists
+>>> [CLI] apps create test-app-already-exists | tee app.json.tmp
 {
   "active_deployment": {
     "deployment_id": "[APP_DEPLOYMENT_ID]",
@@ -18,6 +18,8 @@
     "message": "App compute is active.",
     "state": "ACTIVE"
   },
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
   "default_source_code_path": "/Workspace/Users/[USERNAME]/test-app-already-exists",
   "forward_user_access_token": true,
   "id": "1000",
@@ -31,12 +33,12 @@
 >>> musterr [CLI] bundle deploy
 Bundle "test-app-already-exists" path: /Workspace/Users/[USERNAME]/.bundle/test-app-already-exists/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-app-already-exists/default/files...
-Error: cannot create resources.apps.myapp: An app with the same name already exists: test-app-already-exists (409 RESOURCE_ALREADY_EXISTS)
+Error: cannot create resources.apps.myapp: Failed to create app test-app-already-exists. An app with the same name already exists. (409 ALREADY_EXISTS)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/apps?no_compute=true
 HTTP Status: 409 Conflict
-API error_code: RESOURCE_ALREADY_EXISTS
-API message: An app with the same name already exists: test-app-already-exists
+API error_code: ALREADY_EXISTS
+API message: Failed to create app test-app-already-exists. An app with the same name already exists.
 
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

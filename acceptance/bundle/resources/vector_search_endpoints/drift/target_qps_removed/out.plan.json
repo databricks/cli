@@ -1,0 +1,8 @@
+{
+  "plan": {
+    "resources.vector_search_endpoints.my_endpoint": {
+      "action": "skip",
+      "changes": null
+    }
+  }
+}

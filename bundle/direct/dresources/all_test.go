@@ -39,6 +39,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,6 +97,10 @@ var testConfig map[string]any = map[string]any{
 		SchemaName:  "myschema",
 		Name:        "myvolume",
 		Comment:     "Test volume",
+	},
+
+	"cluster_policies": &resources.ClusterPolicy{
+		Name: "my-cluster-policy",
 	},
 
 	"database_instances": &resources.DatabaseInstance{
@@ -355,7 +360,7 @@ var testConfig map[string]any = map[string]any{
 		Title:           "my-genie-space",
 		WarehouseId:     "test-warehouse-id",
 		ParentPath:      "/Workspace/Users/user@example.com",
-		SerializedSpace: "{}",
+		SerializedSpace: `{"version":2}`,
 	},
 
 	"genie_agents": &resources.GenieAgent{
@@ -384,6 +389,33 @@ var testConfig map[string]any = map[string]any{
 				},
 			},
 		},
+	},
+
+	"zero_ops_agents": &resources.ZeroOpsAgent{
+		ZeroOpsAgentId: "my-zero-ops-agent",
+		DisplayName:    "my-zero-ops-agent",
+		Description:    "Test ZeroOps agent",
+		AutomaticMaintenance: &zeroops.ZeroOpsAgentAutomaticMaintenance{
+			Mode: zeroops.ZeroOpsAgentAutomaticMaintenanceModeNoAutomaticMaintenance,
+		},
+		RunAs:       &zeroops.ExecutionIdentity{UserName: testserver.TestUser.UserName},
+		PauseStatus: zeroops.ZeroOpsAgentPauseStatusPaused,
+		Scope: &zeroops.ZeroOpsAgentScope{
+			Include: []zeroops.IncludeAssetSelector{
+				{JobId: "123"},
+				{Tag: &zeroops.TagSelector{Key: "team", Value: "data"}},
+				{Owner: &zeroops.OwnerSelector{UserName: "owner@example.com"}},
+				{RunAs: &zeroops.RunAsSelector{UserName: "runner@example.com"}},
+				{AllAccessible: &zeroops.AllAccessibleSelector{ResourceTypes: []zeroops.AllAccessibleSelectorResourceType{zeroops.AllAccessibleSelectorResourceTypeJob}}},
+				{Schema: "main.default"},
+			},
+			Exclude: []zeroops.ExcludeAssetSelector{{JobId: "456"}},
+		},
+		CustomInstructionsPath: "/Workspace/Users/user@example.com/instructions.md",
+		Notifications: []zeroops.EventSubscription{{
+			EventType: zeroops.NotificationEventTypeZeroOpsNewInsight,
+			Receivers: []zeroops.Receiver{{DestinationId: "11111111-1111-4111-8111-111111111111"}},
+		}},
 	},
 
 	"vector_search_endpoints": &resources.VectorSearchEndpoint{
@@ -726,6 +758,27 @@ var testDeps = map[string]prepareWorkspace{
 			ObjectID: "/genie/" + strings.TrimPrefix(resp.Name, "agents/"),
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
+				UserName: "user@example.com",
+			}},
+		}, nil
+	},
+
+	"zero_ops_agents.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		resp, err := client.ZeroOps.CreateZeroOpsAgent(ctx, zeroops.CreateZeroOpsAgentRequest{
+			ZeroOpsAgent: zeroops.ZeroOpsAgent{
+				DisplayName:          "zero-ops-agent-permissions",
+				AutomaticMaintenance: &zeroops.ZeroOpsAgentAutomaticMaintenance{Mode: zeroops.ZeroOpsAgentAutomaticMaintenanceModeNoAutomaticMaintenance},
+				RunAs:                &zeroops.ExecutionIdentity{UserName: testserver.TestUser.UserName},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return &PermissionsState{
+			ObjectID: "/zero-ops-agents/" + strings.TrimPrefix(resp.Name, resources.ZeroOpsAgentNamePrefix),
+			EmbeddedSlice: []StatePermission{{
+				Level:    "CAN_MANAGE_INSIGHTS",
 				UserName: "user@example.com",
 			}},
 		}, nil
@@ -1151,6 +1204,11 @@ func TestAll(t *testing.T) {
 	require.Len(t, m, len(SupportedResources))
 }
 
+func TestRequireEtagRequiresEtagReader(t *testing.T) {
+	_, err := NewAdapter((*ResourceJob)(nil), "dashboards", nil)
+	assert.EqualError(t, err, "require_etag: DoReadEtag method not found")
+}
+
 // testIgnoreFilter encapsulates the logic for filtering fields based on ignore_remote_changes config.
 type testIgnoreFilter struct {
 	ignoreFields   map[string]bool
@@ -1300,7 +1358,8 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	require.Error(t, err)
 	// TODO: if errors.Is(err, databricks.ErrResourceDoesNotExist) {... }
 
-	createdID, remoteStateFromCreate, err := adapter.DoCreate(ctx, newState)
+	createPending := false
+	createdID, remoteStateFromCreate, err := adapter.DoCreate(WithPending(ctx, &createPending), newState)
 	require.NoError(t, err, "DoCreate failed state=%v", newState)
 	require.NotEmpty(t, createdID, "ID returned from DoCreate was empty")
 
@@ -1326,21 +1385,15 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			"unexpected differences between remappedState and remappedRemoteStateFromCreate")
 	}
 
-	remoteStateFromWaitCreate, err := adapter.WaitAfterCreate(ctx, createdID, newState)
-	require.NoError(t, err)
-	if remoteStateFromWaitCreate != nil {
-		// Re-read after the wait: the earlier remote can be stale for resources
-		// whose state settles while WaitAfterCreate blocks (e.g. job_runs).
-		remote, err = adapter.DoRead(ctx, createdID)
-		require.NoError(t, err)
-		require.Equal(t, remote, remoteStateFromWaitCreate)
-
+	if createPending {
+		remote = settleForTest(t, ctx, adapter, createdID)
 		remappedState, err = adapter.RemapState(remote)
 		require.NoError(t, err)
 	}
 
 	if adapter.HasDoUpdate() {
-		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
+		updatePending := false
+		remoteStateFromUpdate, err := adapter.DoUpdate(WithPending(ctx, &updatePending), createdID, newState, &deployplan.PlanEntry{RemoteState: remote})
 		require.NoError(t, err, "DoUpdate failed")
 		if remoteStateFromUpdate != nil {
 			remappedStateFromUpdate, err := adapter.RemapState(remoteStateFromUpdate)
@@ -1359,13 +1412,8 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			remappedState = remappedStateFromUpdate
 		}
 
-		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
-		require.NoError(t, err)
-		if remoteStateFromWaitUpdate != nil {
-			remappedStateFromWaitUpdate, err := adapter.RemapState(remoteStateFromWaitUpdate)
-			require.NoError(t, err)
-			ignoreFilter.requireEqual(t, remappedState, remappedStateFromWaitUpdate,
-				"unexpected differences between remappedState and remappedStateFromWaitUpdate")
+		if updatePending {
+			settleForTest(t, ctx, adapter, createdID)
 		}
 	}
 
@@ -1422,7 +1470,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	// sits in DELETING state for up to ~20 minutes before the record is removed.
 	// A GET on the DELETING app returns the app, not 404 -- the testserver
 	// mirrors that in libs/testserver/apps.go. DoRead therefore still succeeds
-	// here; the planner treats this transient state as gone via ResourceApp.IsGone
+	// here; the planner treats this transient state as gone via ResourceApp.Status
 	// so delete/destroy stay idempotent (acceptance/bundle/invariant/{delete,destroy}_idempotent).
 	deleteLeavesDeleting := group == "apps"
 
@@ -1431,14 +1479,17 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	case deleteIsNoop:
 		require.NoError(t, err)
 		// The resource genuinely still exists, so it must not report as gone.
-		assert.False(t, adapter.IsGone(remoteAfterDelete))
+		status, _ := adapter.Status(ctx, remoteAfterDelete)
+		assert.NotEqual(t, StatusDeleting, status)
 	case deleteLeavesDeleting:
 		require.NoError(t, err)
 		require.NotNil(t, remoteAfterDelete)
-		// IsGone lets the planner short-circuit the second delete on this
+		// StatusDeleting lets the planner short-circuit the second delete on this
 		// transient DELETING state; this is what keeps the delete/destroy
 		// invariant tests idempotent, so assert the contract directly.
-		assert.True(t, adapter.IsGone(remoteAfterDelete))
+		status, err := adapter.Status(ctx, remoteAfterDelete)
+		require.NoError(t, err)
+		assert.Equal(t, StatusDeleting, status)
 	default:
 		require.Error(t, err)
 		require.Nil(t, remoteAfterDelete)
@@ -1500,12 +1551,19 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	for _, p := range cfg.BackendDefaults {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "BackendDefaults: %s", p.Field)
 	}
+	for _, p := range cfg.NormalizeSlash {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeSlash: %s", p.Field)
+	}
+	for _, p := range cfg.NormalizeCase {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeCase: %s", p.Field)
+	}
 	// stable_output_fields must be valid paths in RemoteType: the reference
 	// resolver reads their value from the remote cache. The backend owns the
 	// value, but the field may or may not also appear in StateType, so we only
 	// require presence in RemoteType.
 	for _, p := range cfg.StableOutputFields {
 		assert.NoError(t, structaccess.ValidatePattern(remoteType, p.Field), "StableOutputFields %s: must be a valid RemoteType path", p.Field)
+		assert.NotEqual(t, cfg.InternalIDField, p.Field.String(), "StableOutputFields %s: the internal_id_field is stable already", p.Field)
 	}
 }
 
@@ -1726,4 +1784,95 @@ func TestPermissionIDFieldsStable(t *testing.T) {
 				"%s is not in the config; declare it under stable_output_fields in configs/%s.yml", idField, parentType)
 		})
 	}
+}
+
+// TestNoAnonymousPointerEmbedsInStateAndRemote is bundle/config's TestNoAnonymousPointerEmbeds
+// for the state and remote types, which structaccess reads too.
+func TestNoAnonymousPointerEmbedsInStateAndRemote(t *testing.T) {
+	var offenders []string
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		for _, typ := range []reflect.Type{adapter.StateType(), adapter.RemoteType()} {
+			found, err := structwalk.PointerEmbeds(typ)
+			require.NoError(t, err)
+			for _, f := range found {
+				offenders = append(offenders, resourceType+": "+typ.String()+": "+f)
+			}
+		}
+	}
+	slices.Sort(offenders)
+	assert.Empty(t, offenders, "embed by value instead")
+}
+
+// creationFieldNames are the names the APIs give fields they set once at creation.
+var creationFieldNames = []string{
+	"create_time",
+	"created_at",
+	"created_at_timestamp",
+	"created_by",
+	"created_time",
+	"creation_time",
+	"creation_timestamp",
+	"creator",
+	"creator_name",
+	"creator_user_name",
+	"uid",
+}
+
+// ownIDFields are remote-only fields holding the resource's own ID. Other
+// fields with these names (a pipeline's cluster_id) can change on update.
+var ownIDFields = map[string]string{
+	"cluster_policies": "policy_id",
+	"clusters":         "cluster_id",
+	"experiments":      "experiment_id",
+	"instance_pools":   "instance_pool_id",
+	"jobs":             "job_id",
+	"pipelines":        "pipeline_id",
+}
+
+// A reference to a backend-set creation field of a resource updated in place
+// must resolve at plan time; delayed, it plans a no-op update or a recreate of
+// every dependent that the deploy only lowers once the value is known. Only
+// top-level fields are checked: a nested object can be a sub-entity the update
+// replaces (an app's active_deployment), so nested fields of the resource's own
+// details (model_serving_endpoints.endpoint_details) are declared by hand.
+func TestCreationFieldsStable(t *testing.T) {
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		if !adapter.HasDoUpdate() {
+			continue
+		}
+
+		names := creationFieldNames
+		if idField, ok := ownIDFields[resourceType]; ok {
+			names = append(slices.Clone(names), idField)
+		}
+		for _, name := range names {
+			path := structpath.MustParsePath(name)
+			if structaccess.ValidatePath(adapter.RemoteType(), path) != nil {
+				continue
+			}
+			assert.True(t, adapter.FieldIsStableOutput(path),
+				"%s.%s is set by the backend at creation; declare it under stable_output_fields in configs/%s.yml", resourceType, name, resourceType)
+		}
+	}
+}
+
+// settleForTest reads the resource until its Status leaves StatusPending, as the framework's wait does.
+func settleForTest(t *testing.T, ctx context.Context, adapter *Adapter, id string) any {
+	t.Helper()
+	for range 10 {
+		remote, err := adapter.DoRead(ctx, id)
+		require.NoError(t, err)
+		status, err := adapter.Status(ctx, remote)
+		require.NoError(t, err)
+		if status != StatusPending {
+			require.Equal(t, StatusReady, status)
+			return remote
+		}
+	}
+	t.Fatalf("%s did not settle after 10 reads", id)
+	return nil
 }

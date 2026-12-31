@@ -1,5 +1,5 @@
 
->>> BUNDLE_VAR_b=def [CLI] bundle validate -o json
+>>> BUNDLE_VAR_b=def [CLI] bundle validate -o json | jq .resources.jobs.one.name
 "abc def"
 
 >>> musterr [CLI] bundle validate

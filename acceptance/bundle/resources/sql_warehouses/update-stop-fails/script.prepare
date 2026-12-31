@@ -1,0 +1,4 @@
+# warehouse_fields is the allow-list of warehouse fields this test asserts on.
+warehouse_fields() {
+    jq '{auto_stop_mins, state}'
+}

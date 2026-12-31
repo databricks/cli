@@ -7,15 +7,16 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -636,52 +637,9 @@ func bundleEnvironmentDeps(ctx context.Context, cfg *runConfig) (version string,
 }
 
 // bundleResourceKey is the job resource key for an experiment name: the name
-// itself. quoteJobKey quotes it in the emitted YAML when it would otherwise load
-// as a non-string scalar.
+// itself. The saver quotes it when it would otherwise load as a non-string scalar.
 func bundleResourceKey(name string) string {
 	return name
-}
-
-// quoteJobKey rewrites the emitted job resource key as a quoted YAML key when the
-// name would otherwise load as a non-string scalar. yamlsaver emits map keys
-// unquoted, and the bundle loader rejects a key that types as something other than
-// a string ("12345" -> !!int, "true" -> !!bool) with "invalid key tag". The other
-// keys convert emits are fixed schema field names, except the user-chosen keys under
-// a `variables` map (bundle variables and jobs_api env var names such as TRUE), which
-// the saver's `variables` style already quotes.
-func quoteJobKey(bundlePath, key string) error {
-	if !yamlKeyNeedsQuoting(key) {
-		return nil
-	}
-	data, err := os.ReadFile(bundlePath)
-	if err != nil {
-		return err
-	}
-	// The key is emitted by buildBundleValue at a known depth under resources.jobs,
-	// so the indented "<key>:" line is unambiguous.
-	old := []byte("\n    " + key + ":\n")
-	updated := bytes.Replace(data, old, []byte("\n    \""+key+"\":\n"), 1)
-	if bytes.Equal(data, updated) {
-		return fmt.Errorf("could not quote job key %q in %s", key, bundlePath)
-	}
-	return os.WriteFile(bundlePath, updated, 0o600)
-}
-
-// yamlKeyNeedsQuoting reports whether an unquoted YAML key would load as a
-// non-string scalar. experiment_name allows only [alphanumeric, -, _], so the
-// cases are numbers and the bool/null words.
-func yamlKeyNeedsQuoting(key string) bool {
-	switch strings.ToLower(key) {
-	case "true", "false", "null", "yes", "no", "on", "off", "~":
-		return true
-	}
-	if _, err := strconv.ParseFloat(key, 64); err == nil {
-		return true
-	}
-	if _, err := strconv.ParseInt(key, 0, 64); err == nil {
-		return true
-	}
-	return false
 }
 
 // buildPermissionsValue maps run-config permissions to DABs job permissions
@@ -834,7 +792,8 @@ func writeBundle(ctx context.Context, cfg *runConfig, configPath, dir string, fo
 	}
 	bundlePath := filepath.Join(dir, bundleFileName)
 	// Quote everything under the variables maps (bundle variables and jobs_api env
-	// vars): an unquoted "null" or "TRUE" would no longer load as the string it was.
+	// vars). The saver already quotes a value YAML would read as another type ("null",
+	// "TRUE"); this keeps every value quoted, as convert-to-dabs has always written them.
 	saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
 		"variables": yaml.DoubleQuotedStyle,
 	})
@@ -847,9 +806,6 @@ func writeBundle(ctx context.Context, cfg *runConfig, configPath, dir string, fo
 		force = true
 	}
 	if err := saver.SaveAsYAML(root, bundlePath, force); err != nil {
-		return nil, err
-	}
-	if err := quoteJobKey(bundlePath, bundleResourceKey(cfg.ExperimentName)); err != nil {
 		return nil, err
 	}
 	written := []string{bundleFileName}
@@ -904,19 +860,8 @@ func printConvertNextSteps(ctx context.Context, dir string, written []string, jo
 	// Name this binary rather than a bare "databricks": ai_runtime_task is only
 	// understood by a CLI carrying it, and an older one on PATH drops the field with
 	// just a warning, deploying a job with no AI task at all.
-	self := cliInvocation()
-
-	// The bundle is written next to the input YAML by default, so a cd step is only
-	// worth printing when the user has to leave the current directory.
-	var steps []string
-	if dir != "." {
-		steps = append(steps, "cd "+dir)
-	}
-	steps = append(steps,
-		self+" bundle validate",
-		self+" bundle deploy",
-		self+" bundle run "+jobKey+" --no-wait",
-	)
+	self := cliInvocation(dir != ".")
+	steps := convertNextSteps(runtime.GOOS, dir, self, jobKey)
 
 	cmdio.LogString(ctx, "")
 	cmdio.LogString(ctx, "To deploy and run this workload as a bundle:")
@@ -943,16 +888,95 @@ func retryDefaultsNote(cfg *runConfig) string {
 	return fmt.Sprintf("Note: the YAML does not set max_retries, so the job uses the `air run` default\n(max_retries: %d, retry_on_timeout: %t). Edit databricks.yml to change it.", defaultMaxRetries, defaultMaxRetries > 0)
 }
 
-// cliInvocation is how the user should spell this binary in a follow-up command.
-// A path-qualified argv[0] (./dbcli, ../dbcli) is kept as typed so copy-paste works
-// from the same cwd; a bare name resolved via PATH is reported as "databricks".
-func cliInvocation() string {
-	arg0 := os.Args[0]
-	if arg0 == "" {
+// convertNextSteps are the commands that deploy and run the bundle in dir, with the CLI spelled
+// self. The bundle is written next to the input YAML by default, so a cd step is only worth
+// printing when the user has to leave the current directory; dir is quoted for goos's shell when
+// it can be.
+func convertNextSteps(goos, dir, self, jobKey string) []string {
+	var steps []string
+	if dir != "." {
+		quoted, ok := shellquote.Arg(goos, dir)
+		if !ok {
+			quoted = dir
+		}
+		steps = append(steps, "cd "+quoted)
+	}
+	return append(steps,
+		self+" bundle validate",
+		self+" bundle deploy",
+		self+" bundle run "+jobKey+" --no-wait",
+	)
+}
+
+// cliArg0 is argv[0]: the path or name the shell ran this binary by, which PowerShell expands to a
+// full path. Tests set it, since the test binary's own path would otherwise show up in every hint.
+var cliArg0 = invokedAs()
+
+// invokedAs is argv[0], or "" for an empty argv, which then spells the CLI "databricks".
+func invokedAs() string {
+	if len(os.Args) == 0 {
+		return ""
+	}
+	return os.Args[0]
+}
+
+// cliInvocation is how the user should spell this binary in a follow-up command, quoted for
+// pasting into this platform's shell. A path the shell can't run as printed is still named as
+// typed: the next steps need this build, not whichever databricks is on PATH. When the steps
+// leave the current directory, a relative path is made absolute, since it no longer resolves. It
+// is joined to the working directory as written, so a ".." after a symlink resolves as the OS
+// resolves it.
+func cliInvocation(leavesCwd bool) string {
+	arg0 := cliArg0
+	if leavesCwd && relativeCLIPath(runtime.GOOS, arg0) {
+		if abs, err := mcpconfig.AbsoluteAsWritten(arg0); err == nil {
+			arg0 = abs
+		}
+	}
+	return spellCLI(runtime.GOOS, arg0, exec.LookPath)
+}
+
+// spellCLI is cliInvocationFor, except that an argv[0] that is the databricks found on PATH is
+// spelled "databricks": a shell such as PowerShell passes a PATH command's full path as argv[0].
+func spellCLI(goos, arg0 string, lookPath func(string) (string, error)) string {
+	if found, err := lookPath("databricks"); err == nil && sameFile(found, arg0) {
 		return "databricks"
 	}
-	if arg0 == filepath.Base(arg0) {
-		return "databricks"
+	spelled, _ := cliInvocationFor(goos, arg0)
+	return spelled
+}
+
+// sameFile reports whether paths a and b name the same file, through any symlinks.
+func sameFile(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
 	}
-	return arg0
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
+}
+
+// cliPathSeparators are the characters that make argv[0] a path on goos rather than a name the
+// shell looked up on PATH.
+func cliPathSeparators(goos string) string {
+	if goos == "windows" {
+		return `/\:`
+	}
+	return "/"
+}
+
+// cliInvocationFor spells arg0 for a follow-up command on goos, and reports whether the shell runs
+// it as printed. A path-qualified argv[0] (./dbcli, ../dbcli, .\dbcli.exe) is kept as typed; a
+// bare name resolved via PATH is reported as "databricks". A path no quoting keeps literal, or on
+// Windows one that needs quotes, is returned as typed and not runnable: PowerShell runs a quoted
+// program name only after `&`, which cmd.exe reads as a separator.
+func cliInvocationFor(goos, arg0 string) (string, bool) {
+	if !strings.ContainsAny(arg0, cliPathSeparators(goos)) {
+		return "databricks", true
+	}
+	quoted, ok := shellquote.Arg(goos, arg0)
+	if !ok || (goos == "windows" && quoted != arg0) {
+		return arg0, false
+	}
+	return quoted, true
 }
