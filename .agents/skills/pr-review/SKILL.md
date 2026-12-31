@@ -448,6 +448,37 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      since Actions echoes each step's script and `env:` and Task echoes each
      command. If the new path prints nothing, ask in the review body how it
      was verified.
+     Run the changed acceptance tests with
+     `GOTOOLCHAIN=goX.Y.Z ./task local-select`: the harness selects the
+     changed tests and variants itself, names them in its
+     `Selected N changed tests` line and runs them with `-v`. It selects at
+     most 50 tests by default and counts the rest only as `K not selected`
+     in that line, so unless it says `0 not selected`, rerun with a higher
+     `DATABRICKS_TEST_SELECT_CHANGED`.
+     To rerun one test, take its patterns from
+     `go run ./acceptance/internal/selection/cmd` (it has the same limit,
+     set with `-limit`), which anchors every element and prints one or more
+     per changed test, each as a score and a full pattern rooted at
+     `^TestAccept$` or `^TestInvariant$`: drop the score and run
+     `GOTOOLCHAIN=goX.Y.Z go test ./acceptance -run '<pattern>' -v`.
+     Don't write the pattern by hand: Go matches each part between `/`
+     outside parentheses against one level of the test name, so
+     `TestAccept/(a/b|c/d)` matches `(a/b|c/d)` against `a` alone, and that
+     or a misspelled dir selects nothing and still exits 0.
+     Before trusting the run, check each changed dir's own lines: a
+     `--- PASS: TestAccept/<dir> (` line, and for a dir with a non-empty
+     EnvMatrix list at least one variant `--- PASS` line. A suite under
+     `bundle/invariant/` runs as `TestInvariant/<suite>`, and one with an
+     EnvMatrix prints only its variant lines. `TestInvariant` runs every
+     changed suite with no limit and doesn't list them in the
+     `Selected N changed tests` line.
+     The harness makes a variant only where the selection covers it and no
+     `EnvMatrixExclude` drops it, and it skips a selected dir with none,
+     so a missing line is a miss. A `--- FAIL` under
+     the dir fails it. A `--- SKIP` line is not a run. A bare
+     `--- PASS: TestAccept` is printed even when every directory was filtered
+     out, and the `Summary (dirs)` line counts skips as runs, so neither
+     proves that a change ran.
    - A red check is not always a failing test. Open the failed job's log
      (`gh run view --job <id> --log-failed`) before calling CI red or green.
      `lint` also runs `task fmt`, so yamlfmt can fail there, for example on
