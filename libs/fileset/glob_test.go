@@ -200,11 +200,13 @@ func TestGlobMatcher(t *testing.T) {
 	}
 }
 
-// A negation that leaves the root selects and unselects nothing inside it. path.Clean
-// used to cancel the "!" with the first "..", which made "!../../a" the positive "a".
+// A negation that names the root or leaves it selects and unselects nothing inside it.
+// path.Clean used to cancel the "!" with the first "..", which made "!../../a" the
+// positive "a". It also clamps a ".." at a leading "/", which would make "!/../../*"
+// the "!/*" that unselects every path.
 func TestGlobNegationOutsideRoot(t *testing.T) {
 	root := vfs.MustNew("./testdata")
-	for _, negation := range []string{"!../a", "!../../a", "!./../../a", "!../../*"} {
+	for _, negation := range []string{"!../a", "!../../a", "!./../../a", "!../../*", "!/", "!/.", "!/../*", "!/../../*", "!/../../dir1/a"} {
 		patterns := []string{"dir1/*", negation}
 
 		// As sync.include: only the files that "dir1/*" selects are listed.

@@ -38,12 +38,23 @@ func cleanPatterns(patterns []string) []string {
 	for k, p := range patterns {
 		// path.Clean reads a leading "!" as part of the first segment, so a ".." after
 		// it would cancel the negation: "!../../x" would become the positive "x".
-		p, negated := strings.CutPrefix(p, "!")
-		p = path.Clean(p)
-		if negated {
-			p = "!" + p
+		if p, negated := strings.CutPrefix(p, "!"); negated {
+			cleaned[k] = "!" + cleanNegated(p)
+		} else {
+			cleaned[k] = path.Clean(p)
 		}
-		cleaned[k] = p
 	}
 	return cleaned
+}
+
+// cleanNegated cleans a negated pattern without its "!". path.Clean clamps a ".."
+// at a leading "/", so "/" and "/../../*" would clean to "/" and "/*", which unselect
+// every path. A rooted pattern that names the root or leaves it keeps no "/" instead:
+// "." and "../../*" match nothing.
+func cleanNegated(p string) string {
+	cleaned := path.Clean(strings.TrimLeft(p, "/"))
+	if !strings.HasPrefix(p, "/") || cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return cleaned
+	}
+	return "/" + cleaned
 }
