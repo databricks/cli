@@ -425,6 +425,60 @@ func (r *invariantRunner) newUniqueName() string {
 	return ciUniqueName(r.bundleNamePrefix, strings.ToLower(strings.Trim(base32.StdEncoding.EncodeToString(id[:]), "=")))
 }
 
+// variantTimeout returns a variant's timeout: the config's, scaled on CI, and on cloud at least
+// cloudTimeout (invariantCloudTimeoutEnv) if set. That one isn't scaled: a run sets its go test
+// -timeout with it. An unsampled by-hand run deploys once per step or cut, which takes longer than
+// TimeoutCloud for configs such as apps.
+func variantTimeout(cfg internal.TestConfig, goos string, isCloud, onCI bool, cloudTimeout string) (time.Duration, error) {
+	timeout := cfg.Timeout
+	if goos == "windows" {
+		if isCloud {
+			timeout = max(timeout, cfg.TimeoutWindows, cfg.TimeoutCloud)
+		} else {
+			timeout = max(timeout, cfg.TimeoutWindows)
+		}
+	} else if isCloud {
+		timeout = max(timeout, cfg.TimeoutCloud)
+	}
+	if onCI {
+		timeout = time.Duration(float64(timeout) * cfg.TimeoutCIMultiplier)
+	}
+	if isCloud && cloudTimeout != "" {
+		d, err := time.ParseDuration(cloudTimeout)
+		if err != nil {
+			return 0, fmt.Errorf("%s=%q: %w", invariantCloudTimeoutEnv, cloudTimeout, err)
+		}
+		timeout = max(timeout, d)
+	}
+	return timeout, nil
+}
+
+func TestVariantTimeout(t *testing.T) {
+	cfg := internal.TestConfig{Timeout: 10 * time.Minute, TimeoutCloud: 25 * time.Minute, TimeoutCIMultiplier: 2}
+	for _, c := range []struct {
+		name         string
+		isCloud      bool
+		onCI         bool
+		cloudTimeout string
+		want         time.Duration
+	}{
+		{"local", false, false, "3h", 10 * time.Minute},
+		{"cloud", true, false, "", 25 * time.Minute},
+		{"cloud on CI is scaled", true, true, "", 50 * time.Minute},
+		{"the setting raises it", true, false, "3h", 3 * time.Hour},
+		{"the setting is not scaled", true, true, "3h", 3 * time.Hour},
+		{"the setting never shortens it", true, true, "1m", 50 * time.Minute},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := variantTimeout(cfg, "linux", c.isCloud, c.onCI, c.cloudTimeout)
+			require.NoError(t, err)
+			assert.Equal(t, c.want, got)
+		})
+	}
+	_, err := variantTimeout(cfg, "linux", true, false, "3 hours")
+	assert.ErrorContains(t, err, invariantCloudTimeoutEnv)
+}
+
 // runVariantOnce runs a variant once. In fault mode it returns the request faults of the run,
 // with planned injected if not nil.
 func (r *invariantRunner) runVariantOnce(
@@ -436,19 +490,8 @@ func (r *invariantRunner) runVariantOnce(
 ) *internal.FaultRun {
 	t.Helper()
 
-	timeout := cfg.Timeout
-	if runtime.GOOS == "windows" {
-		if r.isCloud {
-			timeout = max(timeout, cfg.TimeoutWindows, cfg.TimeoutCloud)
-		} else {
-			timeout = max(timeout, cfg.TimeoutWindows)
-		}
-	} else if r.isCloud {
-		timeout = max(timeout, cfg.TimeoutCloud)
-	}
-	if IsRunningOnCI {
-		timeout = time.Duration(float64(timeout) * cfg.TimeoutCIMultiplier)
-	}
+	timeout, err := variantTimeout(cfg, runtime.GOOS, r.isCloud, IsRunningOnCI, os.Getenv(invariantCloudTimeoutEnv))
+	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 

@@ -145,6 +145,8 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 		return nil, diags.Extend(targetDiags)
 	}
 
+	v = dropNullSections(v)
+
 	// Rewrite configuration tree where necessary.
 	v, err = rewriteShorthands(v)
 	if err != nil {
@@ -652,6 +654,29 @@ func NonFiniteFloatErrors(v dyn.Value) diag.Diagnostics {
 		return nil
 	})
 	return diags
+}
+
+// nullableSections are the top-level sections that mutators and include checks read as maps. A null one,
+// such as a "resources:" key with everything under it commented out, fails them with
+// "expected a map ..., found nil"; it is dropped on load to mean the same as an absent one.
+var nullableSections = []string{"resources", "targets", "workspace"}
+
+func dropNullSections(v dyn.Value) dyn.Value {
+	m, ok := v.AsMap()
+	if !ok {
+		return v
+	}
+	var pairs []dyn.Pair
+	for _, pair := range m.Pairs() {
+		if pair.Value.Kind() == dyn.KindNil && slices.Contains(nullableSections, pair.Key.MustString()) {
+			continue
+		}
+		pairs = append(pairs, pair)
+	}
+	if len(pairs) == m.Len() {
+		return v
+	}
+	return dyn.NewValue(dyn.NewMappingFromPairs(pairs), v.Locations())
 }
 
 // rewriteShorthands performs lightweight rewriting of the configuration

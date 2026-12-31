@@ -1,0 +1,6 @@
+# An empty resource key from Python is rejected at validate, as YAML keys are,
+# also when YAML defines resources of the same type.
+trace musterr uv run $UV_ARGS -q $CLI bundle validate
+trace musterr uv run $UV_ARGS -q $CLI bundle plan
+
+rm -fr .databricks __pycache__

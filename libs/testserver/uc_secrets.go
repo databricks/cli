@@ -198,6 +198,8 @@ func (s *FakeWorkspace) SecretsUcDeleteSecret(req Request) Response {
 	}
 
 	delete(s.UCSecrets, fullName)
+	// UC drops a securable's grants with it, so a recreated secret starts without them.
+	delete(s.Grants, grantsKey("secret", fullName))
 
 	return Response{}
 }

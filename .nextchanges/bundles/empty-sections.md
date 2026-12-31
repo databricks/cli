@@ -1,0 +1,1 @@
+* Accept an empty `resources` or `workspace` section, an empty `targets` section in an included file, and an empty task-type block such as `notebook_task` in a job with `git_source`, for example one with everything under it commented out, instead of failing every bundle command with `expected a map ..., found nil`. ([#9726](https://github.com/databricks/cli/pull/9726))

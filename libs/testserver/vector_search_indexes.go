@@ -152,6 +152,8 @@ func (s *FakeWorkspace) VectorSearchIndexDelete(indexName string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.VectorSearchIndexes, indexName)
+	// The index is a table in UC, which drops its grants with it.
+	delete(s.Grants, grantsKey("table", indexName))
 	if strings.Contains(indexName, indexNamePendingDeletion) {
 		s.VectorSearchIndexesPendingDeletion[indexName] = 1
 	}

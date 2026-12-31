@@ -1,9 +1,28 @@
 title "Bind a cluster that matches the config and is autoscaling right now"
 trace $CLI bundle deployment bind my_cluster 1126-000000-resizing --auto-approve
 
-title "Plan reports lifecycle.started as not set"
+title "Plan reports no changes: a resizing cluster is started"
 trace $CLI bundle plan
 
-title "Deploy tries to start the cluster and fails"
-trace musterr $CLI bundle deploy
+title "Deploy succeeds and sends no clusters/start"
+trace $CLI bundle deploy
+trace print_requests.py //clusters
+
+title "A change to another field edits the resizing cluster and sends no clusters/start"
+trace update_file.py databricks.yml "autotermination_minutes: 60" "autotermination_minutes: 90"
+rm -f "$OUT_REQUESTS"
+# The stub keeps the cluster in RESIZING: the wait for it to be started after the edit returns at once.
+# A timeout on that wait's read (the second GET; the first is the plan's) is retried, not returned.
+fault.py "GET /api/2.1/clusters/get" 408 1 1
+trace $CLI bundle deploy
+trace print_requests.py //clusters
+
+title "With started=false, plan and deploy terminate the resizing cluster"
+# The stub still reports 60, so set it back to keep this plan to lifecycle.started.
+update_file.py databricks.yml "autotermination_minutes: 90" "autotermination_minutes: 60"
+trace update_file.py databricks.yml "started: true" "started: false"
+trace $CLI bundle plan
+rm -f "$OUT_REQUESTS"
+# The stub keeps the cluster in RESIZING, so deploy does not wait for it to terminate.
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 $CLI bundle deploy
 trace print_requests.py //clusters

@@ -265,9 +265,11 @@ func (s *FakeWorkspace) ServingEndpointCreate(req Request) Response {
 		RouteOptimized:       createReq.RouteOptimized,
 		Tags:                 createReq.Tags,
 		TelemetryConfig:      applyTelemetryConfig(s, nil, createReq.TelemetryConfig),
-		// Settled by the first read after the create, as an update is (see ServingEndpointGet).
+		// With a config, settled by the first read after the create, as an update is (see
+		// ServingEndpointGet). Without one there is nothing to apply: AWS reports it NOT_UPDATING at
+		// once (seen 2026-12-30).
 		State: &serving.EndpointState{
-			ConfigUpdate: serving.EndpointStateConfigUpdateInProgress,
+			ConfigUpdate: createConfigUpdate(createReq.Config),
 			Ready:        serving.EndpointStateReadyNotReady,
 		},
 		// Force-send Description so an empty value serializes as "", matching the
@@ -310,6 +312,13 @@ func (s *FakeWorkspace) ServingEndpointGet(name string) Response {
 	}
 
 	return Response{Body: endpoint}
+}
+
+func createConfigUpdate(config *serving.EndpointCoreConfigInput) serving.EndpointStateConfigUpdate {
+	if config == nil {
+		return serving.EndpointStateConfigUpdateNotUpdating
+	}
+	return serving.EndpointStateConfigUpdateInProgress
 }
 
 // endpointUpdating reports whether a config update is in progress.

@@ -1,0 +1,2 @@
+title "An include that fails to load keeps the includes loaded before it"
+trace musterr $CLI bundle validate -o json | jq .resources

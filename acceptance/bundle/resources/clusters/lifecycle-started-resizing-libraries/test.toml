@@ -1,0 +1,40 @@
+# Local only: a test cannot hold a real cluster in RESIZING.
+Cloud = false
+RecordRequests = true
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+
+Ignore = [".databricks"]
+
+# The fake server does not model RESIZING, so the cluster is stubbed and the test binds it.
+[[Server]]
+Pattern = "GET /api/2.1/clusters/get"
+Response.Body = '''{
+  "cluster_id": "1126-000000-resizing",
+  "cluster_name": "my-cluster",
+  "spark_version": "15.4.x-scala2.12",
+  "node_type_id": "i3.xlarge",
+  "driver_node_type_id": "i3.xlarge",
+  "autotermination_minutes": 60,
+  "autoscale": {"min_workers": 1, "max_workers": 4},
+  "state": "RESIZING"
+}'''
+
+# The removed library makes the plan reconcile the libraries, which reinstalls wanted==1.0; the
+# stub keeps reporting it as FAILED, so the wait after the install sees the failure.
+[[Server]]
+Pattern = "GET /api/2.0/libraries/cluster-status"
+Response.Body = '''{
+  "cluster_id": "1126-000000-resizing",
+  "library_statuses": [
+    {"library": {"pypi": {"package": "wanted==1.0"}}, "status": "FAILED", "messages": ["no matching distribution"]},
+    {"library": {"pypi": {"package": "removed==1.0"}}, "status": "INSTALLED"}
+  ]
+}'''
+
+[[Server]]
+Pattern = "POST /api/2.0/libraries/install"
+Response.Body = '{}'
+
+[[Server]]
+Pattern = "POST /api/2.0/libraries/uninstall"
+Response.Body = '{}'

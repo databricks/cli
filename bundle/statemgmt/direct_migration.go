@@ -116,7 +116,8 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	b.DeploymentBundle.StateDB.OpenWithData(localDirectPath, data)
 
 	// Announce the migration only once the conversion and plan check succeeded.
-	cmdio.LogString(ctx, "Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).")
+	// The URL ends the line: terminals take punctuation right after it as part of the link.
+	cmdio.LogString(ctx, "Migrating your bundle to direct deployment engine, see https://github.com/databricks/cli/issues/6765")
 	return nil
 }
 
