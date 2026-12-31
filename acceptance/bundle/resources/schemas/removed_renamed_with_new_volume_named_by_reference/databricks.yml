@@ -1,0 +1,16 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas: # REMOVE_SCHEMA
+    schema1: # REMOVE_SCHEMA
+      catalog_name: main # REMOVE_SCHEMA
+      name: test-schema # REMOVE_SCHEMA
+  jobs: # ADD_VOLUME
+    etl: # ADD_VOLUME
+      name: etl # ADD_VOLUME
+  volumes: # ADD_VOLUME
+    volume1: # ADD_VOLUME
+      catalog_name: main # ADD_VOLUME
+      schema_name: test-schema-renamed # ADD_VOLUME
+      name: vol_${resources.jobs.etl.id} # ADD_VOLUME

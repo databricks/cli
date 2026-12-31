@@ -1691,9 +1691,11 @@ func (b *DeploymentBundle) keepManagedFoundTargets(ctx context.Context, plan *de
 		// inParent: its type lives in a UC parent (ParentIDFields, MovesWithParent), so a parent's
 		// delete takes it along.
 		inParent bool
-		// names are the resolved values of its ID fields in the config: a full name, or a parent
-		// such as a service's schemas/main.s. A reference not resolved yet names another live
-		// entry, which is matched by its own IDs.
+		// parents are the parents its config puts it in: its ParentIDFields joined (main.s), or a
+		// parent field such as a service's schemas/main.s.
+		parents []string
+		// names are the literal starts of its full names in the config (a feature spec's name), up
+		// to a reference not resolved yet.
 		names []string
 	}
 	var live []liveEntry
@@ -1720,14 +1722,32 @@ func (b *DeploymentBundle) keepManagedFoundTargets(ctx context.Context, plan *de
 			}
 		}
 		if ok && l.inParent {
-			for _, rule := range cfg.ProvidedIDRules() {
+			fieldValue := func(rule dresources.FieldRule) string {
 				field, isKey := rule.Field.StringKey()
 				if !isKey {
-					continue
+					return ""
 				}
 				value, err := structaccess.GetByString(sv.Value, field)
-				if name, isString := value.(string); err == nil && isString && name != "" && !strings.Contains(name, "${") {
-					l.names = append(l.names, strings.TrimPrefix(name, "schemas/"))
+				if text, isString := value.(string); err == nil && isString {
+					return text
+				}
+				return ""
+			}
+			var parentParts []string
+			for _, rule := range cfg.ParentIDFields {
+				parentParts = append(parentParts, fieldValue(rule))
+			}
+			if parent := strings.Join(parentParts, "."); len(parentParts) > 0 && !slices.Contains(parentParts, "") && !strings.Contains(parent, "${") {
+				l.parents = append(l.parents, parent)
+			}
+			for _, rule := range cfg.ProvidedIDFields {
+				value := fieldValue(rule)
+				if parent, isParent := strings.CutPrefix(value, "schemas/"); isParent {
+					if !strings.Contains(parent, "${") {
+						l.parents = append(l.parents, parent)
+					}
+				} else if literal, _, _ := strings.Cut(value, "${"); literal != "" {
+					l.names = append(l.names, literal)
 				}
 			}
 		}
@@ -1752,9 +1772,12 @@ func (b *DeploymentBundle) keepManagedFoundTargets(ctx context.Context, plan *de
 			}) {
 				return true
 			}
-			// The config puts it in the found ID.
-			return slices.ContainsFunc(l.names, func(name string) bool {
-				return strings.EqualFold(name, found) || hasFoldPrefix(name, found+".")
+			// The config puts it in the found ID: a parent equal to it or inside it, or a full name
+			// inside it (one equal to it names a sibling).
+			return slices.ContainsFunc(l.parents, func(parent string) bool {
+				return strings.EqualFold(parent, found) || hasFoldPrefix(parent, found+".")
+			}) || slices.ContainsFunc(l.names, func(name string) bool {
+				return hasFoldPrefix(name, found+".")
 			})
 		})
 		if idx < 0 {

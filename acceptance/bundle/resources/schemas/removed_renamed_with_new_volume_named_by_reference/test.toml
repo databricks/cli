@@ -1,0 +1,7 @@
+# Local only: the plan is enough to show which deletes it sends.
+Cloud = false
+
+Ignore = [
+    ".databricks",
+    ".gitignore",
+]

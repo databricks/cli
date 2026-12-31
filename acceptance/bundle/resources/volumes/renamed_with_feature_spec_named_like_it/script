@@ -1,0 +1,10 @@
+title "Deploy a schema with a volume and a feature spec in it, and rename the volume out of band to the spec's name"
+trace $CLI bundle deploy
+trace $CLI volumes update "main.test-schema.myvolume" --new-name myvolume2 | volume_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Remove the volume from the config: the spec only shares its full name, so deploy deletes the volume at its new name"
+grep -v REMOVE_VOLUME databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
+trace musterr $CLI volumes read "main.test-schema.myvolume2"

@@ -1,0 +1,27 @@
+
+=== Deploy a schema, and rename it out of band
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created schemas.schema1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+{
+  "full_name": "main.test-schema-renamed",
+  "schema_id": "[UUID]"
+}
+
+=== Remove the schema from the config, and add a volume in it whose name waits on a new job
+
+=== The plan finds the schema at its new name, and the config puts the new volume in it, so it plans no delete for the schema
+
+>>> [CLI] bundle plan
+Warning: resources.schemas.schema1: found at id="main.test-schema-renamed" after a rename outside the bundle, but volumes.volume1 manages it or is in it, so no delete is sent for it, and its entry is dropped from the deployment state. A resource the rename moved there is no longer at its recorded ID: to keep managing it, run 'bundle deployment bind' for it.
+
+create jobs.etl
+create volumes.volume1
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
