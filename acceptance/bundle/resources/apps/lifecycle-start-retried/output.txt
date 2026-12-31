@@ -17,7 +17,7 @@ Updated apps.mykey
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
-=== start was sent twice; the second was rejected because the compute was already ACTIVE
+=== start was sent twice; the second was rejected because the compute was already STARTING
 
 >>> print_requests.py //apps '^//api/2.0/bundle' --del-body url
 {

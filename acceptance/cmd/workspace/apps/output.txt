@@ -62,8 +62,8 @@
   },
   "compute_size": "MEDIUM",
   "compute_status": {
-    "message": "App compute is starting.",
-    "state": "STARTING"
+    "message": "App compute is active.",
+    "state": "ACTIVE"
   },
   "create_time": "[TIMESTAMP]",
   "creator": "[USERNAME]",

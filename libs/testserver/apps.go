@@ -250,9 +250,9 @@ func (s *FakeWorkspace) AppsStart(_ Request, name string) Response {
 		return Response{StatusCode: 404}
 	}
 
-	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateActive {
+	if app.ComputeStatus != nil && (app.ComputeStatus.State == apps.ComputeStateActive || app.ComputeStatus.State == apps.ComputeStateStarting) {
 		return apiError(400, "BAD_REQUEST",
-			fmt.Sprintf("Cannot start app %s as its compute is in ACTIVE state. App compute needs to be STOPPED to start.", name))
+			fmt.Sprintf("Cannot start app %s as its compute is in %s state. App compute needs to be STOPPED to start.", name, app.ComputeStatus.State))
 	}
 
 	app.ComputeStatus = appComputeStarting()
@@ -416,7 +416,9 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 
 	defer s.LockUnlock()()
 
-	if name != "" {
+	// An update keeps the compute running; only a create starts it.
+	creating := name == ""
+	if !creating {
 		existing, ok := s.Apps[name]
 		if !ok {
 			return Response{
@@ -481,7 +483,14 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 			State:   "RUNNING",
 			Message: "Application is running.",
 		}
-		app.ComputeStatus = appComputeStarting()
+		if creating {
+			app.ComputeStatus = appComputeStarting()
+		} else {
+			app.ComputeStatus = &apps.ComputeStatus{
+				State:   apps.ComputeStateActive,
+				Message: "App compute is active.",
+			}
+		}
 
 		// Simulate the apps platform side effect: when an app is created, it is deployed with the default source code path.
 		deployment := apps.AppDeployment{

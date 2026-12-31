@@ -23,8 +23,8 @@ func (c *replayClient) status(method, path, body string) (int, string) {
 	return resp.StatusCode, string(data)
 }
 
-// A compute that a create or start just brought up refuses an update, deployment or delete until
-// a read sees it ACTIVE.
+// A compute that a create or start just brought up refuses an update, deployment, delete or
+// another start until a read sees it ACTIVE.
 func TestAppsRefuseWhileComputeStarting(t *testing.T) {
 	for _, start := range []bool{false, true} {
 		c := newReplayClient(t, newReplayServer(t))
@@ -35,10 +35,36 @@ func TestAppsRefuseWhileComputeStarting(t *testing.T) {
 			c.call("POST", "/api/2.0/apps", `{"name": "a"}`)
 		}
 
-		for _, req := range []struct{ method, path, body, message string }{
-			{"POST", "/api/2.0/apps/a/update", `{"app": {"description": "x"}, "update_mask": "description"}`, "Cannot update app a as its compute is in STARTING state."},
-			{"POST", "/api/2.0/apps/a/deployments", `{}`, "Cannot deploy app a as it is not in RUNNING state: it is still starting."},
-			{"DELETE", "/api/2.0/apps/a", "", "Cannot delete app a as it is not terminal with state STARTING,"},
+		for _, req := range []struct {
+			method  string
+			path    string
+			body    string
+			message string
+		}{
+			{
+				method:  "POST",
+				path:    "/api/2.0/apps/a/update",
+				body:    `{"app": {"description": "x"}, "update_mask": "description"}`,
+				message: "Cannot update app a as its compute is in STARTING state.",
+			},
+			{
+				method:  "POST",
+				path:    "/api/2.0/apps/a/deployments",
+				body:    `{}`,
+				message: "Cannot deploy app a as it is not in RUNNING state: it is still starting.",
+			},
+			{
+				method:  "DELETE",
+				path:    "/api/2.0/apps/a",
+				body:    "",
+				message: "Cannot delete app a as it is not terminal with state STARTING,",
+			},
+			{
+				method:  "POST",
+				path:    "/api/2.0/apps/a/start",
+				body:    "",
+				message: "Cannot start app a as its compute is in STARTING state.",
+			},
 		} {
 			code, body := c.status(req.method, req.path, req.body)
 			assert.Equal(t, http.StatusBadRequest, code, req.path)
@@ -50,4 +76,14 @@ func TestAppsRefuseWhileComputeStarting(t *testing.T) {
 		c.call("POST", "/api/2.0/apps/a/deployments", `{}`)
 		c.call("DELETE", "/api/2.0/apps/a", "")
 	}
+}
+
+// An update keeps the compute running, so it does not refuse what follows.
+func TestAppsUpdateKeepsComputeActive(t *testing.T) {
+	c := newReplayClient(t, newReplayServer(t))
+	c.call("POST", "/api/2.0/apps", `{"name": "a"}`)
+	c.call("GET", "/api/2.0/apps/a", "")
+	c.call("PATCH", "/api/2.0/apps/a", `{"name": "a", "description": "x"}`)
+	assert.Equal(t, "ACTIVE", c.call("GET", "/api/2.0/apps/a", "")["compute_status"].(map[string]any)["state"])
+	c.call("POST", "/api/2.0/apps/a/deployments", `{}`)
 }
