@@ -228,8 +228,8 @@ def git(root, *args):
     """Return the stdout of ``git <args>`` run in ``root``, or ``None`` if it fails.
 
     ``git`` runs in ``root`` so the repo being validated is queried even when
-    ``--root`` differs from the process CWD. Its output is UTF-8 whatever the
-    platform's locale, which matters for paths."""
+    ``--root`` differs from the process CWD. Its output is read as UTF-8 whatever
+    the platform's locale, so a commit subject never fails to decode."""
     try:
         result = subprocess.run(
             ["git", *args], capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=10, cwd=root
@@ -265,19 +265,23 @@ def fragment_on_base(path, base_ref, root):
     that only moves or copies a fragment carries its exact content. Those already
     live on the base branch and carry their own PR link, so they are not attributed
     to the current PR, as on main, where ``--follow`` also credits an exact copy to
-    the PR that wrote it. The base is the commit HEAD was built on, the newer of its
-    merge bases with the remote-tracking ``origin/<base_ref>`` (CI's checkout) and a
-    local branch ``<base_ref>``, so neither a stale ref nor one that moved on since
-    decides. Best-effort: any git failure returns ``False``, attributing the fragment
-    to the current PR as before."""
+    the PR that wrote it. The path is looked up at the tips of the remote-tracking
+    ``origin/<base_ref>`` (CI's checkout) and a local branch ``<base_ref>``, so a
+    stacked branch not yet restacked onto its lower PR's squash-merge still finds
+    that PR's fragment. The content is looked up in the commit HEAD was built on, the
+    newer of its merge bases with those refs, so neither a stale ref nor one that
+    moved on since vouches for it. Best-effort: any git failure returns ``False``,
+    attributing the fragment to the current PR as before."""
     rel = path.relative_to(root).as_posix()
-    base = newest_merge_base(root, f"origin/{base_ref}", base_ref)
-    if base is None:
-        return False
+    refs = (f"origin/{base_ref}", base_ref)
+    if any(git(root, "cat-file", "-e", f"{ref}:{rel}") is not None for ref in refs):
+        return True
+    base = newest_merge_base(root, *refs)
     blob = (git(root, "hash-object", "--", rel) or "").strip()
+    if base is None or not blob:
+        return False
     for item in (git(root, "ls-tree", "-r", "-z", base, "--", CHANGELOG_DIR) or "").split("\0"):
-        meta, _, old = item.partition("\t")
-        if old == rel or (blob and meta.endswith(f" {blob}")):
+        if item.partition("\t")[0].endswith(f" {blob}"):
             return True
     return False
 

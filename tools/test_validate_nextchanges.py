@@ -67,10 +67,16 @@ class TestPrAttribution(unittest.TestCase):
         return [message for _, message in found]
 
     def problems_on_pr(self, branch="pr", base="main"):
-        """CI on PR #9: HEAD is the merge of the PR's branch into its base."""
+        """CI on PR #9: HEAD is the merge of the PR's branch into its base, which exists
+        only as origin/<base>, as in CI's checkout."""
         self.git("checkout", "-q", "--detach", base)
         self.git("merge", "-q", "--no-ff", "--no-edit", branch)
-        return self.problems("9", base)
+        self.git("update-ref", f"refs/remotes/origin/{base}", base)
+        self.git("branch", "-q", "-D", base)
+        problems = self.problems("9", base)
+        self.git("branch", "-q", base, f"origin/{base}")
+        self.git("update-ref", "-d", f"refs/remotes/origin/{base}")
+        return problems
 
     def problems_after_squash(self):
         """CI on main once PR #9 squash-merged."""
@@ -131,6 +137,27 @@ class TestPrAttribution(unittest.TestCase):
         self.write("cli/upper.md", entry("Upper change", 9))
         self.commit("Upper change")
         self.assertEqual(self.problems_on_pr("upper", "pr"), [])
+
+    def test_stacked_pr_rewording_the_lower_prs_entry_at_a_name_git_quotes(self):
+        self.write("cli/café.md", entry("Lower change", 7))
+        self.commit("Lower change")
+        self.git("checkout", "-q", "-b", "upper")
+        self.write("cli/café.md", entry("Better lower change", 7))
+        self.commit("Reword the lower change")
+        self.assertEqual(self.problems_on_pr("upper", "pr"), [])
+
+    def test_stacked_pr_keeps_the_lower_prs_entry_once_it_squash_merged(self):
+        self.write("cli/lower.md", entry("Lower change", 7))
+        self.commit("Lower change")
+        self.git("checkout", "-q", "-b", "upper")
+        self.write("cli/upper.md", entry("Upper change", 9))
+        self.commit("Upper change")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--squash", "pr")
+        self.commit("Lower change (#7)")
+        self.git("checkout", "-q", "upper")
+        self.assertEqual(self.problems("9", "main"), [])
+        self.assertEqual(self.problems_on_pr("upper", "main"), [])
 
     def test_stacked_pr_keeps_an_entry_the_lower_pr_moved_and_reworded(self):
         self.move("bundles/entry.md")
