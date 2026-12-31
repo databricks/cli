@@ -334,7 +334,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      on the clean tree and expect a pass. A clean run cannot tell a rule
      that is on from one that never fires.
    - For a depguard entry, add a file the entry should reject, at a path its
-     `files` globs match. Then run only depguard, from the repo root:
+     `files` globs match. An added `!` exclusion rejects nothing, so put
+     its probe just outside it (a subdirectory of a `*.go` glob) and
+     expect a report. Then run only depguard, from the repo root:
      ```bash
      go tool -modfile=tools/go.mod golangci-lint run \
        --allow-parallel-runners --enable-only depguard ./...
@@ -346,10 +348,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      the probe can end the run before the ban is reported.
    - For a linter version bump, run the old and new versions on the same tree
      with `//nolint` directives removed, and diff the findings. Use
-     `task --force lint-go-root` or `task --force lint-python`, since Task
-     does not hash the pin and would skip the rerun. A green run shows no
-     new findings, not that the old ones are still reported. Probe the
-     rules that take patterns, such as depguard lists and revive excludes.
+     `task --force lint-go-root` and `task --force lint-go-tools`, or
+     `task --force lint-python`, since Task does not hash the pin and
+     would skip the rerun. A green run shows no new findings, not that the
+     old ones are still reported. Probe the rules that take patterns, such
+     as depguard lists and revive excludes.
    - When the change adds a branch, guard or wrapped return, or a new
      mechanism (batching, a lookup by index), break each one in turn in a
      scratch copy and rerun the package and the nearest acceptance
