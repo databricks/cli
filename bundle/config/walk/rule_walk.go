@@ -3,15 +3,13 @@ package walk
 import (
 	"reflect"
 	"sync"
-	"unsafe"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/structs/structinfo"
 )
 
 // ruleWalk walks the configuration structs by the cached [structinfo.Type] of each struct:
-// a field is reached by adding an offset to the address of its struct, and only the
-// fields that lead to something the rule looks at are visited.
+// only the fields that lead to something the rule looks at are visited.
 type ruleWalk struct {
 	arena
 
@@ -81,21 +79,21 @@ var rootInfo = sync.OnceValue(func() *structinfo.Type { return structinfo.For(re
 func Required(root *config.Root, missing func(n *Node, field string)) {
 	e := &ruleWalk{rule: 0, missing: missing}
 	n := e.root(RootWithReferences(root))
-	e.strct(rootInfo(), n, unsafe.Pointer(root))
+	e.strct(rootInfo(), n, reflect.ValueOf(root).Elem())
 }
 
 // Enums calls enum for each value of an enum field that is not empty.
 func Enums(root *config.Root, enum func(n *Node, s string, valid []string)) {
 	e := &ruleWalk{rule: 1, enum: enum}
 	n := e.root(Root(root))
-	e.strct(rootInfo(), n, unsafe.Pointer(root))
+	e.strct(rootInfo(), n, reflect.ValueOf(root).Elem())
 }
 
-// strct walks the struct t at p, which is nil for a node without fields (a forced nil
-// value or a pure reference).
-func (e *ruleWalk) strct(t *structinfo.Type, n *Node, p unsafe.Pointer) {
+// strct walks the struct value v, which is invalid for a node without fields (a forced
+// nil value or a pure reference).
+func (e *ruleWalk) strct(t *structinfo.Type, n *Node, v reflect.Value) {
 	if e.rule == 0 {
-		if p == nil {
+		if !v.IsValid() {
 			for _, i := range t.Required {
 				e.missing(n, t.Fields[i].Key)
 			}
@@ -103,47 +101,44 @@ func (e *ruleWalk) strct(t *structinfo.Type, n *Node, p unsafe.Pointer) {
 		}
 		for _, i := range t.Required {
 			f := &t.Fields[i]
-			if !e.present(t, n, p, f) {
+			if !e.present(t, n, v, f) {
 				e.missing(n, f.Key)
 			}
 		}
-	} else if p == nil {
+	} else if !v.IsValid() {
 		return
 	}
 	ops := t.Walk[e.rule]
 	for i := range ops {
-		// Targets and environments are merged into the root.
 		if t == rootInfo() {
 			if k := t.Fields[ops[i].Idx].Key; k == "targets" || k == "environments" {
 				continue
 			}
 		}
-		e.field(t, n, p, &ops[i])
+		e.field(t, n, v, &ops[i])
 	}
 }
 
-// present reports whether the required field f of the struct at p counts as set.
+// present reports whether the required field f of the struct value v counts as set.
 // Presence comes from the value and ForceSendFields, and for a scalar without omitempty,
 // from its locations (it was written): a scalar
 // or a struct is set if it is not zero or is in ForceSendFields; a pointer, slice, map
 // or interface if it is not nil. A value that cannot hold a string can also be replaced
 // by a pure reference.
-func (e *ruleWalk) present(t *structinfo.Type, n *Node, p unsafe.Pointer, f *structinfo.Field) bool {
-	fp := f.Loc.Resolve(p)
-	if fp == nil {
+func (e *ruleWalk) present(t *structinfo.Type, n *Node, v reflect.Value, f *structinfo.Field) bool {
+	fv := structinfo.FieldByIndex(v, f.Index)
+	if !fv.IsValid() {
 		return false
 	}
 	switch f.Kind {
 	case structinfo.KindString:
-		return *(*string)(fp) != "" || t.Forced(p, f) || writtenZero(n, f)
+		return fv.String() != "" || t.Forced(v, f) || writtenZero(n, f)
 	case structinfo.KindPtr, structinfo.KindSlice, structinfo.KindMap, structinfo.KindInterface:
-		return !isNil(f.Kind, fp) || n.IsRef(f.Key)
+		return !fv.IsNil() || n.IsRef(f.Key)
 	case structinfo.KindStruct:
-		// A struct whose fields are only references is zero, but set, and so is a written
-		// empty struct (e.g. `clients: {}`).
-		return !isZero(f, fp) || t.Forced(p, f) || n.HasRefs(f.Key) || n.Written(f.Key)
+		return !fv.IsZero() || t.Forced(v, f) || n.HasRefs(f.Key) || n.Written(f.Key)
 	default:
-		return !isZero(f, fp) || t.Forced(p, f) || n.IsRef(f.Key) || writtenZero(n, f)
+		return !fv.IsZero() || t.Forced(v, f) || n.IsRef(f.Key) || writtenZero(n, f)
 	}
 }
 
@@ -156,132 +151,84 @@ func writtenZero(n *Node, f *structinfo.Field) bool {
 	return f.Required && len(n.locs.Key(f.Key).Get()) > 0
 }
 
-func isNil(k structinfo.Kind, p unsafe.Pointer) bool {
-	// A slice, map, interface or pointer is nil if its first word is.
-	return *(*unsafe.Pointer)(p) == nil
-}
-
-func isZero(f *structinfo.Field, p unsafe.Pointer) bool {
-	if f.Kind == structinfo.KindBool {
-		return !*(*bool)(p)
-	}
-	return reflect.NewAt(f.Typ, p).Elem().IsZero()
-}
-
-type sliceHeader struct {
-	data unsafe.Pointer
-	len  int
-}
-
-// field visits the field of the struct t at p that the walk entry op describes.
-func (e *ruleWalk) field(t *structinfo.Type, n *Node, p unsafe.Pointer, op *structinfo.Op) {
-	var fp unsafe.Pointer
-	if op.Slow {
-		fp = t.Fields[op.Idx].Loc.Resolve(p)
-		if fp == nil {
-			return
-		}
-	} else {
-		fp = unsafe.Add(p, op.Offset)
+// field visits the field of the struct value v that the walk entry op describes.
+func (e *ruleWalk) field(t *structinfo.Type, n *Node, v reflect.Value, op *structinfo.Op) {
+	f := &t.Fields[op.Idx]
+	fv := structinfo.FieldByIndex(v, f.Index)
+	if !fv.IsValid() {
+		return
 	}
 	ft := op.Elem
 	switch {
 	case op.Kind == structinfo.KindPtr:
-		if q := *(*unsafe.Pointer)(fp); q != nil {
-			c := e.child(n, t.Fields[op.Idx].Key)
-			e.strct(ft.Elem, c, q)
+		if !fv.IsNil() {
+			c := e.child(n, f.Key)
+			e.strct(ft.Elem, c, fv.Elem())
 			e.pop()
-		} else if e.rule == 0 && n.IsRef(t.Fields[op.Idx].Key) {
-			// A value replaced by a pure reference is a node without fields. A null value
-			// (e.g. "schedule: null") is a nil pointer that is not sent, so its fields are
-			// not checked.
-			c := e.child(n, t.Fields[op.Idx].Key)
-			e.strct(ft.Elem, c, nil)
+		} else if e.rule == 0 && n.IsRef(f.Key) {
+			c := e.child(n, f.Key)
+			e.strct(ft.Elem, c, reflect.Value{})
 			e.pop()
 		}
 	case op.Enum:
-		// A written "" of an enum without omitempty is sent, so it is checked too.
-		if s := *(*string)(fp); s != "" || t.ForcedOp(p, op) || writtenZero(n, &t.Fields[op.Idx]) {
-			c := e.child(n, t.Fields[op.Idx].Key)
+		if s := fv.String(); s != "" || t.Forced(v, f) || writtenZero(n, f) {
+			c := e.child(n, f.Key)
 			e.enum(c, s, ft.Enum)
 			e.pop()
 		}
 	case op.Kind == structinfo.KindStruct:
-		f := &t.Fields[op.Idx]
-		// A zero struct has nothing to report to the enum rule.
-		if e.rule == 1 || !isZero(f, fp) || t.ForcedOp(p, op) || n.HasRefs(f.Key) || n.Written(f.Key) {
+		if e.rule == 1 || !fv.IsZero() || t.Forced(v, f) || n.HasRefs(f.Key) || n.Written(f.Key) {
 			c := e.child(n, f.Key)
-			e.strct(ft, c, fp)
+			e.strct(ft, c, fv)
 			e.pop()
 		}
 	case op.Kind == structinfo.KindSlice:
-		if (*sliceHeader)(fp).len > 0 {
-			c := e.child(n, t.Fields[op.Idx].Key)
-			e.container(ft, c, fp)
+		if fv.Len() > 0 {
+			c := e.child(n, f.Key)
+			e.container(ft, c, fv)
 			e.pop()
 		}
 	case op.Kind == structinfo.KindMap:
-		// An empty map has no elements to visit.
-		if *(*unsafe.Pointer)(fp) != nil {
-			c := e.child(n, t.Fields[op.Idx].Key)
-			e.container(ft, c, fp)
+		if !fv.IsNil() {
+			c := e.child(n, f.Key)
+			e.container(ft, c, fv)
 			e.pop()
 		}
 	}
 }
 
-// container visits the elements of the slice or map t at p, whose node is c.
-func (e *ruleWalk) container(t *structinfo.Type, c *Node, p unsafe.Pointer) {
+// container visits the elements of the slice or map value v, whose node is c.
+func (e *ruleWalk) container(t *structinfo.Type, c *Node, v reflect.Value) {
 	if t.Kind == structinfo.KindSlice {
-		h := (*sliceHeader)(p)
-		for i := range h.len {
+		for i := range v.Len() {
 			el := e.elemNode(c, i)
-			e.elem(t.Elem, el, unsafe.Add(h.data, uintptr(i)*t.Elem.Size))
+			e.elem(t.Elem, el, v.Index(i))
 			e.pop()
 		}
 		return
 	}
-	if t.MapKind == structinfo.MapStringPtr {
-		for k, q := range *(*map[string]unsafe.Pointer)(p) {
-			if k == "" {
-				continue
-			}
-			el := e.child(c, k)
-			e.elem(t.Elem, el, unsafe.Pointer(&q))
-			e.pop()
-		}
-		return
-	}
-	it := reflect.NewAt(t.Typ, p).Elem().MapRange()
+	it := v.MapRange()
 	for it.Next() {
 		k := it.Key().String()
 		if k == "" {
 			continue
 		}
 		el := e.child(c, k)
-		v := it.Value()
-		if t.Elem.Kind == structinfo.KindPtr {
-			q := v.UnsafePointer()
-			e.elem(t.Elem, el, unsafe.Pointer(&q))
-		} else {
-			cp := reflect.New(t.Elem.Typ)
-			cp.Elem().Set(v)
-			e.elem(t.Elem, el, cp.UnsafePointer())
-		}
+		e.elem(t.Elem, el, it.Value())
 		e.pop()
 	}
 }
 
-// elem visits the element of type t at p, whose node is el.
-func (e *ruleWalk) elem(t *structinfo.Type, el *Node, p unsafe.Pointer) {
+// elem visits the element value v of type t, whose node is el.
+func (e *ruleWalk) elem(t *structinfo.Type, el *Node, v reflect.Value) {
 	switch {
 	case t.Enum != nil:
-		e.enum(el, *(*string)(p), t.Enum)
+		e.enum(el, v.String(), t.Enum)
 	case t.Kind == structinfo.KindPtr:
-		e.strct(t.Elem, el, *(*unsafe.Pointer)(p))
+		e.strct(t.Elem, el, v.Elem())
 	case t.Kind == structinfo.KindStruct:
-		e.strct(t, el, p)
+		e.strct(t, el, v)
 	case t.Kind == structinfo.KindSlice || t.Kind == structinfo.KindMap:
-		e.container(t, el, p)
+		e.container(t, el, v)
 	}
 }

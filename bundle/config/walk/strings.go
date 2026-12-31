@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"unsafe"
 
 	"github.com/databricks/cli/libs/structs/structinfo"
 
@@ -40,20 +39,20 @@ type StringFunc func(n *Node, s string) (string, bool)
 // paying for the traversal once. Phase ordering limits which ones can be combined.
 func Strings(root *config.Root, mode Mode, fn StringFunc) {
 	c := &stringsWalk{mode: mode, fn: fn}
-	c.strct(rootInfo(), c.root(RootWithReferences(root)), unsafe.Pointer(root))
+	c.strct(rootInfo(), c.root(RootWithReferences(root)), reflect.ValueOf(root).Elem())
 }
 
 // StringsWithoutResources is [Strings] for the configuration outside "resources".
 func StringsWithoutResources(root *config.Root, mode Mode, fn StringFunc) {
 	c := &stringsWalk{mode: mode, fn: fn, skipResources: true}
-	c.strct(rootInfo(), c.root(RootWithReferences(root)), unsafe.Pointer(root))
+	c.strct(rootInfo(), c.root(RootWithReferences(root)), reflect.ValueOf(root).Elem())
 }
 
 // ResourceStrings is [Strings] for "resources" only.
 func ResourceStrings(root *config.Root, mode Mode, fn StringFunc) {
 	c := &stringsWalk{mode: mode, fn: fn}
 	n := rootWithReferencesUnder(root, structpath.NewStringKey(nil, "resources"))
-	c.strct(resourcesInfo(), c.child(&n, "resources"), unsafe.Pointer(&root.Resources))
+	c.strct(resourcesInfo(), c.child(&n, "resources"), reflect.ValueOf(&root.Resources).Elem())
 }
 
 // ResourceStringsOf is [Strings] for the resource name of type typ.
@@ -77,7 +76,7 @@ func VariableLookupStrings(root *config.Root, mode Mode, fn StringFunc) {
 		}
 		ch := vn.Child(k)
 		ln := ch.Child("lookup")
-		c.strct(lookupInfo(), c.root(ln), unsafe.Pointer(v.Lookup))
+		c.strct(lookupInfo(), c.root(ln), reflect.ValueOf(v.Lookup).Elem())
 		c.pop()
 	}
 }

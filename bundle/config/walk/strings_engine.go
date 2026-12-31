@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"unsafe"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/variable"
@@ -17,40 +16,42 @@ var (
 	lookupInfo    = sync.OnceValue(func() *structinfo.Type { return structinfo.For(reflect.TypeFor[variable.Lookup]()) })
 )
 
-// strct visits the strings of the struct t at p, in field order. A value replaced by a
+// ruleStrings is the index of the strings rule in structinfo.Type.Walk.
+const ruleStrings = 2
+
+var stringType = reflect.TypeFor[string]()
+
+// ifaceOf returns the interface value v (settable) as the *any that [stringsWalk.any] takes.
+func ifaceOf(v reflect.Value) *any {
+	return v.Addr().Interface().(*any)
+}
+
+// strct visits the strings of the struct value v, in field order. A value replaced by a
 // pure reference hides what is below it; the reference itself is in
 // config.Root.References.
-func (c *stringsWalk) strct(t *structinfo.Type, n *Node, p unsafe.Pointer) {
+func (c *stringsWalk) strct(t *structinfo.Type, n *Node, v reflect.Value) {
 	if n.isRef() {
 		return
 	}
 	ops := t.Walk[ruleStrings]
 	for i := range ops {
-		c.field(t, n, p, &ops[i])
+		c.field(t, n, v, &ops[i])
 	}
 }
 
-// ruleStrings is the index of the strings rule in structinfo.Type.Walk.
-const ruleStrings = 2
-
-// field visits the strings of the field that op describes in the struct t at p.
-func (c *stringsWalk) field(t *structinfo.Type, n *Node, p unsafe.Pointer, op *structinfo.Op) {
+// field visits the field of the struct value v that op describes.
+func (c *stringsWalk) field(t *structinfo.Type, n *Node, v reflect.Value, op *structinfo.Op) {
 	if t == rootInfo() && c.skipResources && op.Key == "resources" {
 		return
 	}
-	var fp unsafe.Pointer
-	if op.Slow {
-		fp = t.Fields[op.Idx].Loc.Resolve(p)
-		if fp == nil {
-			return
-		}
-	} else {
-		fp = unsafe.Add(p, op.Offset)
+	f := &t.Fields[op.Idx]
+	fv := structinfo.FieldByIndex(v, f.Index)
+	if !fv.IsValid() {
+		return
 	}
 	if op.Kind == structinfo.KindString {
-		// The common case: a string field.
-		s := *(*string)(fp)
-		if c.mode == EmptyFields && s == "" && !op.NoOmitEmpty && t.ForcedOp(p, op) {
+		s := fv.String()
+		if c.mode == EmptyFields && s == "" && !op.NoOmitEmpty && t.Forced(v, f) {
 			ch := c.child(n, op.Key)
 			c.fn(ch, "")
 			c.pop()
@@ -58,41 +59,38 @@ func (c *stringsWalk) field(t *structinfo.Type, n *Node, p unsafe.Pointer, op *s
 		if c.match(s) {
 			ch := c.child(n, op.Key)
 			if r, ok := c.fn(ch, s); ok {
-				*(*string)(fp) = r
+				fv.SetString(r)
 			}
 			c.pop()
 		}
 		return
 	}
 	if op.Kind != structinfo.KindInterface && n.IsRef(op.Key) {
-		// A field replaced by a pure reference hides what is below it.
 		return
 	}
 	if c.mode == EmptyFields {
-		c.emptyField(t, n, p, op, fp)
+		c.emptyField(t, n, v, op, fv)
 	}
-	c.visit(op.Elem, n, op.Key, fp)
+	c.visit(op.Elem, n, op.Key, fv)
 }
 
-// emptyField visits the field in mode EmptyFields if it holds an empty string that is
-// present: a forced string, a non-nil pointer to a string, or an interface. Fields
-// without omitempty are skipped: their zero value is always sent.
-func (c *stringsWalk) emptyField(t *structinfo.Type, n *Node, p unsafe.Pointer, op *structinfo.Op, fp unsafe.Pointer) {
+// emptyField visits the field value fv of the struct value v.
+func (c *stringsWalk) emptyField(t *structinfo.Type, n *Node, v reflect.Value, op *structinfo.Op, fv reflect.Value) {
 	if op.NoOmitEmpty {
 		return
 	}
 	switch {
 	case op.Kind == structinfo.KindString:
-		if *(*string)(fp) != "" || !t.ForcedOp(p, op) {
+		if fv.String() != "" || !t.Forced(v, &t.Fields[op.Idx]) {
 			return
 		}
 	case op.Kind == structinfo.KindPtr && op.Elem.Elem.Kind == structinfo.KindString:
-		q := *(*unsafe.Pointer)(fp)
-		if q == nil || *(*string)(q) != "" {
+		if fv.IsNil() || fv.Elem().String() != "" {
 			return
 		}
 	case op.Kind == structinfo.KindInterface:
-		if s, ok := (*(*any)(fp)).(string); !ok || s != "" {
+		e := fv.Elem()
+		if e.Kind() != reflect.String || e.Type() != stringType || e.String() != "" {
 			return
 		}
 	default:
@@ -103,193 +101,168 @@ func (c *stringsWalk) emptyField(t *structinfo.Type, n *Node, p unsafe.Pointer, 
 	c.pop()
 }
 
-// visit visits the strings of the value of type t at p, the field or key k of n.
-func (c *stringsWalk) visit(t *structinfo.Type, n *Node, k string, p unsafe.Pointer) {
+// visit visits the value v of type t, the field or key k of n.
+func (c *stringsWalk) visit(t *structinfo.Type, n *Node, k string, v reflect.Value) {
 	switch t.Kind {
 	case structinfo.KindString:
-		if s := *(*string)(p); c.match(s) {
+		if s := v.String(); c.match(s) {
 			ch := c.child(n, k)
 			if r, ok := c.fn(ch, s); ok {
-				*(*string)(p) = r
+				v.SetString(r)
 			}
 			c.pop()
 		}
 	case structinfo.KindInterface:
-		if a := (*any)(p); *a != nil {
+		if !v.IsNil() {
 			ch := c.child(n, k)
-			c.any(ch, a)
+			c.any(ch, ifaceOf(v))
 			c.pop()
 		}
 	case structinfo.KindPtr:
-		if q := *(*unsafe.Pointer)(p); q != nil {
+		if !v.IsNil() {
 			if t.Elem.Kind == structinfo.KindStruct {
 				ch := c.child(n, k)
-				c.strct(t.Elem, ch, q)
+				c.strct(t.Elem, ch, v.Elem())
 				c.pop()
 			} else {
-				c.visit(t.Elem, n, k, q)
+				c.visit(t.Elem, n, k, v.Elem())
 			}
 		}
 	case structinfo.KindStruct:
 		ch := c.child(n, k)
-		c.strct(t, ch, p)
+		c.strct(t, ch, v)
 		c.pop()
 	case structinfo.KindSlice:
-		h := (*sliceHeader)(p)
-		if h.len == 0 {
+		if v.Len() == 0 {
 			return
 		}
 		cn := c.child(n, k)
-		for i := range h.len {
-			c.elem(t.Elem, cn, i, unsafe.Add(h.data, uintptr(i)*t.Elem.Size))
+		for i := range v.Len() {
+			c.elem(t.Elem, cn, i, v.Index(i))
 		}
 		c.pop()
 	case structinfo.KindMap:
-		c.mapValue(t, n, k, p)
+		c.mapValue(t, n, k, v)
 	default:
 	}
 }
 
-// elem is [stringsWalk.visit] for the element i of a slice.
-func (c *stringsWalk) elem(t *structinfo.Type, cn *Node, i int, p unsafe.Pointer) {
+// elem visits the element i of a slice, whose value is v.
+func (c *stringsWalk) elem(t *structinfo.Type, cn *Node, i int, v reflect.Value) {
 	ch := c.elemNode(cn, i)
-	// The element node is the node of the value: visit it in place.
 	switch t.Kind {
 	case structinfo.KindString:
-		if s := *(*string)(p); c.match(s) {
+		if s := v.String(); c.match(s) {
 			if r, ok := c.fn(ch, s); ok {
-				*(*string)(p) = r
+				v.SetString(r)
 			}
 		}
 	case structinfo.KindInterface:
-		if a := (*any)(p); *a != nil {
-			c.any(ch, a)
+		if !v.IsNil() {
+			c.any(ch, ifaceOf(v))
 		}
 	case structinfo.KindPtr:
-		if q := *(*unsafe.Pointer)(p); q != nil {
-			c.target(t.Elem, ch, q)
+		if !v.IsNil() {
+			c.target(t.Elem, ch, v.Elem())
 		}
 	default:
-		c.target(t, ch, p)
+		c.target(t, ch, v)
 	}
 	c.pop()
 }
 
-// target visits the strings of the value of type t at p whose node n is already made.
-func (c *stringsWalk) target(t *structinfo.Type, n *Node, p unsafe.Pointer) {
+// target visits the value v of type t, whose node n is already made.
+func (c *stringsWalk) target(t *structinfo.Type, n *Node, v reflect.Value) {
 	switch t.Kind {
 	case structinfo.KindStruct:
-		c.strct(t, n, p)
+		c.strct(t, n, v)
 	case structinfo.KindString:
-		if s := *(*string)(p); c.match(s) {
+		if s := v.String(); c.match(s) {
 			if r, ok := c.fn(n, s); ok {
-				*(*string)(p) = r
+				v.SetString(r)
 			}
 		}
 	case structinfo.KindInterface:
-		if a := (*any)(p); *a != nil {
-			c.any(n, a)
+		if !v.IsNil() {
+			c.any(n, ifaceOf(v))
 		}
 	case structinfo.KindPtr:
-		if q := *(*unsafe.Pointer)(p); q != nil {
-			c.target(t.Elem, n, q)
+		if !v.IsNil() {
+			c.target(t.Elem, n, v.Elem())
 		}
 	case structinfo.KindSlice:
-		h := (*sliceHeader)(p)
-		for i := range h.len {
-			c.elem(t.Elem, n, i, unsafe.Add(h.data, uintptr(i)*t.Elem.Size))
+		for i := range v.Len() {
+			c.elem(t.Elem, n, i, v.Index(i))
 		}
 	case structinfo.KindMap:
-		c.mapElems(t, n, p)
+		c.mapElems(t, n, v)
 	default:
 	}
 }
 
-// mapValue visits the map t at p, the field or key k of n, in the order of its keys.
-func (c *stringsWalk) mapValue(t *structinfo.Type, n *Node, k string, p unsafe.Pointer) {
-	if *(*unsafe.Pointer)(p) == nil {
+// mapValue visits the map value v, the field or key k of n.
+func (c *stringsWalk) mapValue(t *structinfo.Type, n *Node, k string, v reflect.Value) {
+	if v.IsNil() {
 		return
 	}
 	cn := c.child(n, k)
-	c.mapElems(t, cn, p)
+	c.mapElems(t, cn, v)
 	c.pop()
 }
 
-// mapElems visits the elements of the map t at p, whose node is cn.
-func (c *stringsWalk) mapElems(t *structinfo.Type, cn *Node, p unsafe.Pointer) {
-	switch t.MapKind {
-	case structinfo.MapStringPtr:
-		m := *(*map[string]unsafe.Pointer)(p)
-		for _, k := range sortedKeys(m) {
-			if q := m[k]; q != nil {
-				ch := c.child(cn, k)
-				c.target(t.Elem.Elem, ch, q)
-				c.pop()
-			}
-		}
-		return
-	case structinfo.MapStringString:
-		m := *(*map[string]string)(p)
-		for _, k := range sortedKeys(m) {
-			if s := m[k]; c.match(s) {
-				ch := c.child(cn, k)
-				if r, ok := c.fn(ch, s); ok {
-					m[k] = r
-				}
-				c.pop()
-			}
-		}
-		return
-	case structinfo.MapOther:
-	}
-	m := reflect.NewAt(t.Typ, p).Elem()
-	if m.Len() == 0 {
+// mapElems visits the map value v, whose node is cn. The keys are
+// visited in sorted order.
+func (c *stringsWalk) mapElems(t *structinfo.Type, cn *Node, v reflect.Value) {
+	if v.Len() == 0 {
 		return
 	}
-	keys := m.MapKeys()
+	keys := v.MapKeys()
 	slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
 	et := t.Elem
 	for _, key := range keys {
 		ch := c.child(cn, key.String())
+		mv := v.MapIndex(key)
 		switch et.Kind {
 		case structinfo.KindPtr:
 			// The pointer is not changed: visit what it points to.
-			if q := m.MapIndex(key).UnsafePointer(); q != nil {
-				c.target(et.Elem, ch, q)
+			if !mv.IsNil() {
+				c.target(et.Elem, ch, mv.Elem())
 			}
 		case structinfo.KindString:
 			// Map values are not addressable: write the replacement back.
-			if s := m.MapIndex(key).String(); c.match(s) {
+			if s := mv.String(); c.match(s) {
 				if r, ok := c.fn(ch, s); ok {
-					m.SetMapIndex(key, reflect.ValueOf(r).Convert(et.Typ))
+					v.SetMapIndex(key, reflect.ValueOf(r).Convert(et.Typ))
 				}
 			}
 		default:
-			cp := reflect.New(et.Typ)
-			cp.Elem().Set(m.MapIndex(key))
-			c.target(et, ch, cp.UnsafePointer())
-			m.SetMapIndex(key, cp.Elem())
+			cp := reflect.New(et.Typ).Elem()
+			cp.Set(mv)
+			c.target(et, ch, cp)
+			v.SetMapIndex(key, cp)
 		}
 		c.pop()
 	}
 }
 
-// resource visits the strings of the resource name of type typ, whose node rn is the
-// node of "resources".
+// resource visits the strings of the resource name of type typ, whose node rn is the node
+// of "resources". A name that is not in the configuration visits nothing: the callers pass names
+// that exist.
 func (c *stringsWalk) resource(rn *Node, r *config.Resources, typ, name string) {
+	rv := reflect.ValueOf(r).Elem()
 	for i := range resourcesInfo().Fields {
 		f := &resourcesInfo().Fields[i]
 		if f.Key != typ {
 			continue
 		}
-		m := reflect.NewAt(f.Typ, f.Loc.Resolve(unsafe.Pointer(r))).Elem()
-		q := m.MapIndex(reflect.ValueOf(name).Convert(f.Typ.Key())).UnsafePointer()
-		if q == nil || f.Type.Elem.Elem.Has&structinfo.RuleStrings == 0 {
+		m := structinfo.FieldByIndex(rv, f.Index)
+		q := m.MapIndex(reflect.ValueOf(name).Convert(f.Typ.Key()))
+		if !q.IsValid() || q.IsNil() || f.Type.Elem.Elem.Has&structinfo.RuleStrings == 0 {
 			return
 		}
 		ch := rn.Child(typ)
 		en := ch.Child(name)
-		c.strct(f.Type.Elem.Elem, c.root(en), q)
+		c.strct(f.Type.Elem.Elem, c.root(en), q.Elem())
 		return
 	}
 }

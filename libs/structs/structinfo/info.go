@@ -1,13 +1,11 @@
 // Package structinfo holds cached, per-type information about the configuration structs
-// (field locations, kinds, required fields, enums) so that walks do not use reflection per
-// value: a field is reached by adding an offset to the address of its struct.
+// (field index paths, kinds, required fields, enums, ForceSendFields) so that walks visit
+// only the fields that have something to do for them.
 package structinfo
 
 import (
 	"reflect"
-	"slices"
 	"sync"
-	"unsafe"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
@@ -27,20 +25,6 @@ const (
 	KindMap
 )
 
-// MapKind classifies a map by the layout of its keys and values.
-type MapKind uint8
-
-const (
-	// MapOther is any other map: use reflection.
-	MapOther MapKind = iota
-	// MapStringString is a map with string keys and string values (of any named string
-	// types): it can be read as map[string]string.
-	MapStringString
-	// MapStringPtr is a map with string keys and pointer values: it can be read as
-	// map[string]unsafe.Pointer.
-	MapStringPtr
-)
-
 // Rules that a type can have something to do for, as a bit set.
 const (
 	RuleRequired uint8 = 1 << iota
@@ -50,61 +34,24 @@ const (
 	numRules = 3
 )
 
-// Step is one hop of a path to a field through a struct embedded by pointer.
-type Step struct {
-	Offset uintptr
-	Deref  bool // the value at Offset is a pointer to the next struct
-}
-
-// Loc locates a field in a struct: Offset from the struct's address, or, if a pointer
-// embed is on the way, Steps.
-type Loc struct {
-	Offset uintptr
-	Steps  []Step
-}
-
-// Resolve returns the address of the field in the struct at base, or nil if a pointer
-// embed on the way is nil.
-func (l *Loc) Resolve(base unsafe.Pointer) unsafe.Pointer {
-	if l.Steps == nil {
-		return unsafe.Add(base, l.Offset)
-	}
-	p := base
-	for _, s := range l.Steps {
-		p = unsafe.Add(p, s.Offset)
-		if s.Deref {
-			p = *(*unsafe.Pointer)(p)
-			if p == nil {
-				return nil
-			}
-		}
-	}
-	return p
-}
-
 // Op is a field to visit by a walk, in the compact form the walk loop reads.
 type Op struct {
-	Key    string
-	Offset uintptr
-	Elem   *Type // the type of the field
-	Idx    uint16
-	FSF    int16 // index in Type.FSFs, or -1
-	// FSFOffset is the offset of the governing ForceSendFields if it is directly in the
-	// struct (FSFDirect).
-	FSFOffset uintptr
-	FSFDirect bool
-	Kind      Kind
-	Slow      bool // the field is behind a pointer embed: use Fields[Idx].Loc
-	Enum      bool // the field's type is an enum
+	Key  string
+	Elem *Type // the type of the field
+	Idx  uint16
+	FSF  int16 // index in Type.FSFs, or -1
+	Kind Kind
+	Enum bool // the field's type is an enum
 	// NoOmitEmpty is set for a field without omitempty: its zero value is always sent.
 	NoOmitEmpty bool
 }
 
 // Field is a JSON field of a struct, with embedded structs flattened.
 type Field struct {
-	Key      string
-	GoName   string
-	Loc      Loc
+	Key    string
+	GoName string
+	// Index is the index path of the field for [FieldByIndex].
+	Index    []int
 	Kind     Kind
 	Required bool // no omitempty
 	// Hidden is set for internal and read-only fields: the validators skip them and what
@@ -121,17 +68,14 @@ type Type struct {
 	Kind   Kind
 	Size   uintptr
 	Fields []Field
-	FSFs   []Loc // ForceSendFields slices, referenced by Field.FSF
-	Elem   *Type // pointer target, slice or map element
-	Enum   []string
-	// MapKind tells how a map can be read without reflection.
-	MapKind MapKind
-
+	// FSFs holds the index path of each ForceSendFields slice, referenced by Field.FSF.
+	FSFs [][]int
+	Elem *Type // pointer target, slice or map element
+	Enum []string
 	// Has is the set of rules (Rule* bits) with something to do at or below the type.
 	Has uint8
 	// Walk[r] lists the fields that need visiting for rule r: the field has something to
-	// do itself, or the type below it has. Each entry is small and they are contiguous,
-	// so that a walk reads one cache line per few fields.
+	// do itself, or the type below it has.
 	Walk [numRules][]Op
 	// Required lists the indices of the required Fields.
 	Required []uint16
@@ -192,15 +136,6 @@ func build(typ reflect.Type) *Type {
 	switch typ.Kind() {
 	case reflect.Pointer, reflect.Slice, reflect.Map:
 		t.Elem = build(typ.Elem())
-		if typ.Kind() == reflect.Map && typ.Key().Kind() == reflect.String {
-			switch t.Elem.Kind {
-			case KindString:
-				t.MapKind = MapStringString
-			case KindPtr:
-				t.MapKind = MapStringPtr
-			default:
-			}
-		}
 	case reflect.String:
 		t.Enum = enumValues(typ)
 	case reflect.Struct:
@@ -240,41 +175,16 @@ func enumValues(typ reflect.Type) []string {
 	return res
 }
 
-// locate returns the location of the field with the index path in typ.
-func locate(typ reflect.Type, index []int) Loc {
-	var steps []Step
-	deref := false
-	t := typ
-	var off uintptr
-	for i, x := range index {
-		if i > 0 && t.Kind() == reflect.Pointer {
-			steps = append(steps, Step{Offset: off, Deref: true})
-			off = 0
-			t = t.Elem()
-			deref = true
-		}
-		f := t.Field(x)
-		off += f.Offset
-		t = f.Type
-	}
-	if !deref {
-		return Loc{Offset: off}
-	}
-	return Loc{Steps: append(steps, Step{Offset: off})}
-}
-
 func buildStruct(t *Type) {
 	info := StructOf(t.Typ)
-	for _, g := range info.ForceSendGroups {
-		t.FSFs = append(t.FSFs, locate(t.Typ, g))
-	}
+	t.FSFs = info.ForceSendGroups
 	for _, fi := range info.List {
 		sf := t.Typ.FieldByIndex(fi.Index)
 		f := Field{
 			Hidden:   fi.Hidden,
 			Key:      fi.Key,
 			GoName:   fi.GolangName,
-			Loc:      locate(t.Typ, fi.Index),
+			Index:    fi.Index,
 			Kind:     kindOf(sf.Type.Kind()),
 			Required: fi.ForceEmpty,
 			Typ:      sf.Type,
@@ -348,45 +258,31 @@ func finish(ts []*Type) {
 					continue
 				}
 				if f.Type.Has&bit != 0 {
-					op := Op{
+					t.Walk[r] = append(t.Walk[r], Op{
 						Key: f.Key, NoOmitEmpty: f.Required,
-						Offset: f.Loc.Offset, Elem: f.Type, Idx: uint16(i), FSF: int16(f.FSF),
-						Kind: f.Kind, Slow: f.Loc.Steps != nil, Enum: f.Type.Enum != nil,
-					}
-					if f.FSF >= 0 && t.FSFs[f.FSF].Steps == nil {
-						op.FSFOffset, op.FSFDirect = t.FSFs[f.FSF].Offset, true
-					}
-					t.Walk[r] = append(t.Walk[r], op)
+						Elem: f.Type, Idx: uint16(i), FSF: int16(f.FSF),
+						Kind: f.Kind, Enum: f.Type.Enum != nil,
+					})
 				}
 			}
 		}
 	}
 }
 
-// ForcedOp is [Type.Forced] for a walk entry.
-func (t *Type) ForcedOp(p unsafe.Pointer, op *Op) bool {
-	if op.FSF < 0 {
-		return false
-	}
-	if op.FSFDirect && len(*(*[]string)(unsafe.Add(p, op.FSFOffset))) == 0 {
-		return false
-	}
-	return t.Forced(p, &t.Fields[op.Idx])
-}
-
-// Forced reports whether the Go field name is listed in the ForceSendFields governing f
-// in the struct at p.
-func (t *Type) Forced(p unsafe.Pointer, f *Field) bool {
+// Forced reports whether the Go field name of f is listed in the ForceSendFields that
+// governs f, in the struct value v of type t.
+func (t *Type) Forced(v reflect.Value, f *Field) bool {
 	if f.FSF < 0 {
 		return false
 	}
-	fp := t.FSFs[f.FSF].Resolve(p)
-	if fp == nil {
+	fsf := FieldByIndex(v, t.FSFs[f.FSF])
+	if !fsf.IsValid() {
 		return false
 	}
-	fsf := *(*[]string)(fp)
-	if len(fsf) == 0 {
-		return false
+	for i := range fsf.Len() {
+		if fsf.Index(i).String() == f.GoName {
+			return true
+		}
 	}
-	return slices.Contains(fsf, f.GoName)
+	return false
 }
