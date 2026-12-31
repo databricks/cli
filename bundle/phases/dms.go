@@ -312,7 +312,7 @@ func versionGitInfo(b *bundle.Bundle) *bundledeployments.GitInfo {
 		OriginUrl: git.OriginURL,
 	}
 	// Outside a Git repository BundleRootPath is relative to the sync root, not to a repository.
-	// A path the service would reject is left out, so the deploy does not fail over it.
+	// A path over the service's length limit is left out rather than failing the request.
 	if b.InGitRepo != nil && *b.InGitRepo && utf8.RuneCountInString(git.BundleRootPath) <= maxGitBundleRootPathChars {
 		gitInfo.BundleRootPath = git.BundleRootPath
 	}

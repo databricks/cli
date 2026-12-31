@@ -90,12 +90,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === The version returns the git_info it was created with
 
->>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1" | jq -S '.git_info'
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1" | jq '.git_info | {origin_url, branch, commit, bundle_root_path}'
 {
+  "origin_url": "https://github.com/databricks/bundle-examples.git",
   "branch": "main",
-  "bundle_root_path": ".",
   "commit": "[COMMIT]",
-  "origin_url": "https://github.com/databricks/bundle-examples.git"
+  "bundle_root_path": "."
 }
 
 === The service lists the deployed job
