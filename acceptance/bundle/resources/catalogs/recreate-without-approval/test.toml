@@ -1,0 +1,5 @@
+Badness = "A change that recreates a catalog (here a new storage_root) deletes it with every schema, table and volume in it, without a prompt or --auto-approve. Deploy should require approval, as it does for a schema, a volume or a pipeline. (https://github.com/databricks/cli/issues/9776, OSS-830)"
+
+# Local only: setting storage_root on a real workspace needs an external location the test
+# environments don't provide. The approval check runs on the client, so the local run shows it.
+Cloud = false
