@@ -104,9 +104,12 @@ func sweepSubtest(v Variant, plan interruptedPlan) {
 	sweepNamed(v, plan, v.UniqueName())
 }
 
-// sweepNamed deletes whatever of the types in plan has marker in its name. A leftover fails the test.
+// sweepNamed deletes whatever of the types in plan has marker in its name, then runs the config's
+// cleanup hook, which on cloud waits for it: the features sweep finds a feature through the
+// schema the init hook made, which the cleanup hook drops. A leftover fails the test.
 func sweepNamed(v Variant, plan interruptedPlan, marker string) {
 	t := v.T()
+	defer v.WithoutDeadline().Cleanup(false)
 	// Not nil, which Sweep takes for every type: a plan without resources leaves the bundle's files.
 	types := make([]string, 0, len(plan.Plan))
 	for key := range plan.Plan {
