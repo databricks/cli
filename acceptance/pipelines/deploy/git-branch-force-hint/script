@@ -4,7 +4,7 @@ git-repo-init
 title "The error tells the user to pass --force"
 trace musterr $CLI pipelines deploy
 
-title "pipelines deploy does not have that flag"
-trace musterr $CLI pipelines deploy --force
+title "pipelines deploy --force gets past the check"
+trace $CLI pipelines deploy --force
 
 rm -fr .git
