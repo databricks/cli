@@ -142,6 +142,18 @@ Error: resources.vector_search_indexes.idx: its new name main.s2.idx is under ma
 Error: resources.vector_search_indexes.idx: its new name main.S2.idx is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name
 
 
+=== So is a new index there: the waiting rename moves it after the create
+
+>>> update_file.py databricks.yml 'comment: ${resources.vector_search_indexes.idx.name}' 'comment: ${resources.vector_search_indexes.fresh.name}'
+
+>>> update_file.py databricks.yml "main.S2.idx" 'main.${resources.schemas.s1.name}.idx'
+
+>>> update_file.py databricks.yml "embedding_dimension: 256" "embedding_dimension: 512"
+
+>>> musterr [CLI] bundle plan
+Error: resources.vector_search_indexes.fresh: its new name main.S2.fresh is under main.s2, which renaming schemas.s1 moves to main.s5; reference schemas.s1 in its name
+
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.schemas.s1

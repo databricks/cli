@@ -75,3 +75,21 @@ trace update_file.py databricks.yml "name: s3" 'name: s2
       comment: ${resources.schemas.s1.name}'
 trace update_file.py databricks.yml "main.s2.idx" "main.S2.idx"
 trace musterr $CLI bundle plan
+
+title "So is a new index there: the waiting rename moves it after the create"
+trace update_file.py databricks.yml 'comment: ${resources.vector_search_indexes.idx.name}' 'comment: ${resources.vector_search_indexes.fresh.name}'
+trace update_file.py databricks.yml "main.S2.idx" 'main.${resources.schemas.s1.name}.idx'
+trace update_file.py databricks.yml "embedding_dimension: 256" "embedding_dimension: 512"
+cat >> databricks.yml <<'YAML'
+    fresh:
+      name: main.S2.fresh
+      endpoint_name: ${resources.vector_search_endpoints.ep.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768
+YAML
+trace musterr $CLI bundle plan

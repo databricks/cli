@@ -1481,7 +1481,8 @@ func (b *DeploymentBundle) checkFullNamesFollowRenames(plan *deployplan.Plan, re
 			if err != nil {
 				return err
 			}
-			if msg := checkNotVacated(name, vacated); msg != "" {
+			_, blocked := splitWaitingRenames(plan, key, renames, vacated)
+			if msg := checkNotVacated(name, blocked); msg != "" {
 				errs = append(errs, key+": "+msg)
 			}
 			continue
@@ -1490,22 +1491,9 @@ func (b *DeploymentBundle) checkFullNamesFollowRenames(plan *deployplan.Plan, re
 		if !ok {
 			continue
 		}
-		// A rename that waits for a recreated resource applies after it deleted the old one, and
-		// after it created the new one: it moves the new one too, even to an ID another rename
-		// takes over.
 		moving, blocked := renames, vacated
 		if entry.Action == deployplan.Recreate {
-			moving = nil
-			var waiting []idRename
-			for _, r := range renames {
-				switch {
-				case !waitsFor(plan, r.key, key):
-					moving = append(moving, r)
-				case !strings.EqualFold(r.old, r.new):
-					waiting = append(waiting, r)
-				}
-			}
-			blocked = slices.Concat(vacated, waiting)
+			moving, blocked = splitWaitingRenames(plan, key, renames, vacated)
 		}
 		if msg := checkFullNameFollowsRenames(adapter, entry, dbentry.ID, moving, renames, blocked); msg != "" {
 			errs = append(errs, key+": "+msg)
@@ -1515,6 +1503,22 @@ func (b *DeploymentBundle) checkFullNamesFollowRenames(plan *deployplan.Plan, re
 		return nil
 	}
 	return errors.New(strings.Join(errs, "\n"))
+}
+
+// splitWaitingRenames returns the renames that apply before key is created, and the old IDs it may
+// not be created under: vacated, and those of the renames that wait for it. A waiting rename applies
+// after the create and moves the new resource, even to an ID another rename takes over.
+func splitWaitingRenames(plan *deployplan.Plan, key string, renames, vacated []idRename) (moving, blocked []idRename) {
+	var waiting []idRename
+	for _, r := range renames {
+		switch {
+		case !waitsFor(plan, r.key, key):
+			moving = append(moving, r)
+		case !strings.EqualFold(r.old, r.new):
+			waiting = append(waiting, r)
+		}
+	}
+	return moving, slices.Concat(vacated, waiting)
 }
 
 // checkFullNameFollowsRenames returns why checkFullNamesFollowRenames refuses entry, whose state
