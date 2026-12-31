@@ -137,7 +137,7 @@ func (b *DeploymentBundle) movingParent(state map[string]dstate.ResourceEntry, r
 	for _, parent := range renamed {
 		// UC names are case-insensitive, and a resource re-keyed after a rename keeps the case
 		// of the config while its parent's ID is the backend's lowercased name.
-		if strings.HasPrefix(strings.ToLower(entry.ID), strings.ToLower(state[parent].ID)+".") {
+		if _, under := (idRename{old: state[parent].ID}).move(entry.ID); under {
 			return parent, nil
 		}
 	}

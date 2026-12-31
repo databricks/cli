@@ -1,17 +1,17 @@
 bundle:
-  name: vs-index-catalog-rename
+  name: vs-index-catalog-rename-$UNIQUE_NAME
 
 resources:
   catalogs:
     my_catalog:
-      name: mycatalog
+      name: mycatalog_$UNIQUE_NAME
   schemas:
     my_schema:
       catalog_name: ${resources.catalogs.my_catalog.name}
       name: myschema
   vector_search_endpoints:
     my_endpoint:
-      name: vs-endpoint
+      name: vs-endpoint-$UNIQUE_NAME
       endpoint_type: STANDARD
   vector_search_indexes:
     my_index:

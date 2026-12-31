@@ -1,3 +1,5 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
 cleanup() {
     trace $CLI bundle destroy --auto-approve
 }
@@ -20,7 +22,7 @@ trace $CLI bundle deploy --auto-approve
 trace read_state.py vector_search_indexes my_index id
 trace read_state.py vector_search_indexes in_default id
 trace read_state.py vector_search_indexes by_catalog_id id
-trace $CLI vector-search-indexes get-index mycatalog3.myschema3.vs_index | index_dimension
+trace $CLI vector-search-indexes get-index "mycatalog3_${UNIQUE_NAME}.myschema3.vs_index" | index_dimension
 trace $CLI bundle plan
 
 title "A name that references the catalog but keeps the old schema name is refused: the schema's rename moves it"
