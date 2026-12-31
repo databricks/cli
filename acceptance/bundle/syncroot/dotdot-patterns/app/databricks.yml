@@ -15,6 +15,7 @@ sync:
     - scratch.txt
     - /top.txt
     - ./local.txt
+    - /gen/cache/
     - ${var.legacy}
 
 variables:

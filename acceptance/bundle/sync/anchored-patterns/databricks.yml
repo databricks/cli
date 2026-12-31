@@ -4,9 +4,11 @@ bundle:
 # In .gitignore syntax a leading slash anchors a pattern to the root
 # (/my_folder/ matches my_folder/ but not nested/my_folder/), and a trailing
 # slash matches only directories (/logs/ does not match the file logs).
+# /gen/cache/ matches gen/cache/ but not nested/gen/cache/.
 sync:
   include:
     - /my_folder/
   exclude:
     - /data/
     - /logs/
+    - /gen/cache/

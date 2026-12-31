@@ -110,7 +110,7 @@ func TestRewriteSyncPathsNegated(t *testing.T) {
 	require.NoError(t, diags.Error())
 
 	assert.Equal(t, []string{"!a/foo"}, b.Config.Sync.Include)
-	assert.Equal(t, []string{"!a/b/bar"}, b.Config.Sync.Exclude)
+	assert.Equal(t, []string{"!/a/b/bar"}, b.Config.Sync.Exclude)
 }
 
 func TestRewriteSyncPathsErrorPaths(t *testing.T) {

@@ -243,6 +243,22 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			atBundleRoot: "/a.txt",
 			atParentRoot: "/app/a.txt",
 		},
+		// go-gitignore matches "build/output" at any depth, so it needs the leading slash too.
+		{
+			pattern:      "/build/output/",
+			atBundleRoot: "/build/output",
+			atParentRoot: "/app/build/output",
+		},
+		{
+			pattern:      "./build/output",
+			atBundleRoot: "/build/output",
+			atParentRoot: "/app/build/output",
+		},
+		{
+			pattern:      "!/build/output",
+			atBundleRoot: "!/build/output",
+			atParentRoot: "!/app/build/output",
+		},
 		{
 			pattern:      "!/keep.csv",
 			atBundleRoot: "!/keep.csv",
@@ -293,19 +309,33 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 	}
 
 	for _, tc := range tcases {
-		got := rewriteSyncPatterns(t, []string{"."}, tc.pattern)
+		got := rewriteSyncPatterns(t, "databricks.yml", []string{"."}, tc.pattern)
 		assert.Equal(t, []string{tc.atBundleRoot}, got.Include, tc.pattern)
 		assert.Equal(t, []string{tc.atBundleRoot}, got.Exclude, tc.pattern)
 
-		got = rewriteSyncPatterns(t, []string{".", "../shared"}, tc.pattern)
+		got = rewriteSyncPatterns(t, "databricks.yml", []string{".", "../shared"}, tc.pattern)
 		assert.Equal(t, []string{tc.atParentRoot}, got.Include, tc.pattern)
 		assert.Equal(t, []string{tc.atParentRoot}, got.Exclude, tc.pattern)
 	}
 }
 
+// An anchored pattern in an included file is anchored to that file's directory.
+func TestSyncInferRoot_AfterRewriteSyncPathsInIncludedFile(t *testing.T) {
+	for _, pattern := range []string{"/foo", "./foo"} {
+		got := rewriteSyncPatterns(t, "resources/sync.yml", []string{"."}, pattern)
+		assert.Equal(t, []string{"/resources/foo"}, got.Include, pattern)
+		assert.Equal(t, []string{"/resources/foo"}, got.Exclude, pattern)
+
+		got = rewriteSyncPatterns(t, "resources/sync.yml", []string{".", "../shared"}, pattern)
+		assert.Equal(t, []string{"/app/resources/foo"}, got.Include, pattern)
+		assert.Equal(t, []string{"/app/resources/foo"}, got.Exclude, pattern)
+	}
+}
+
 // rewriteSyncPatterns runs RewriteSyncPaths and SyncInferRoot, like the initialize
-// phase does, on a bundle whose databricks.yml has pattern in sync.include and sync.exclude.
-func rewriteSyncPatterns(t *testing.T, paths []string, pattern string) config.Sync {
+// phase does, on a bundle whose databricks.yml has paths in sync.paths and whose file
+// (relative to the bundle root) has pattern in sync.include and sync.exclude.
+func rewriteSyncPatterns(t *testing.T, file string, paths []string, pattern string) config.Sync {
 	b := &bundle.Bundle{
 		BundleRootPath: "/tmp/some/app",
 		Config: config.Root{
@@ -317,6 +347,8 @@ func rewriteSyncPatterns(t *testing.T, paths []string, pattern string) config.Sy
 		},
 	}
 	bundletest.SetLocation(b, "sync", []diag.Location{{File: "/tmp/some/app/databricks.yml"}})
+	bundletest.SetLocation(b, "sync.include", []diag.Location{{File: filepath.Join("/tmp/some/app", file)}})
+	bundletest.SetLocation(b, "sync.exclude", []diag.Location{{File: filepath.Join("/tmp/some/app", file)}})
 	diags := bundle.ApplySeq(t.Context(), b, mutator.RewriteSyncPaths(), mutator.SyncInferRoot())
 	require.NoError(t, diags.Error())
 	return b.Config.Sync
