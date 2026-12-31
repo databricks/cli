@@ -122,8 +122,10 @@ and `//spec:arg`, which the name and the comments replace; an unknown directive;
 do the same; a parameter the function does not use (other than `_`); and a parameter without a
 comment that is neither a context name below nor a let or an effect.
 
-A rule on a field runs where the field's parents exist: below a map, once for every entry, in the
-order of the keys. A diagnostic without locations gets those of its first path. An error ends the
+A rule on a field runs where the field's parents exist: below a map, once for every entry, in any
+order, unless a rule in the loop may end the stage in it (returns an error, merges or waits for an
+effect): then in the order of the keys. A stage returns its diagnostics in the order of their first
+path. A diagnostic without locations gets those of its first path. An error ends the
 run after the rule that reported it, as an error of a mutator does.
 
 `<path>` is a configuration path (`workspace.root_path`, `resources.jobs.*.deployment`,

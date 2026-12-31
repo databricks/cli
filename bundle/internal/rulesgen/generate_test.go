@@ -359,6 +359,20 @@ func TestRewriteOfAResourceFieldRunsBeforeItsDefault(t *testing.T) {
 	}, stageOf(string(src)))
 }
 
+// A loop of checks runs over the entries in any order: the stage sorts its diagnostics. A loop with
+// a rule that may end the stage in the middle of the loop runs in the order of the keys.
+func TestLoopOrderOnlyWhereTheStageMayEndInIt(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "r.go",
+		check("checkJobName", `return diag.Errorf("%s", name)`, "name string, // resources.jobs.*.name")+
+			"func rewritePipelineName(\n\tname string, // resources.pipelines.*.name\n) (\n\tout string, // resources.pipelines.*.name\n\tdiags diag.Diagnostics,\n) {\n\treturn name, nil\n}\n\n")
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), "for k0 := range r.Resources.Jobs {")
+	assert.Contains(t, string(src), "for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {")
+	assert.Contains(t, string(src), "defer func() { sortDiagnostics(diags) }()")
+}
+
 // A function a rule names is a let if it returns no error: it is computed once, before the rule.
 // A comment on the parameter reads the field, not the function.
 func TestFunctionNamedByAParameterIsALet(t *testing.T) {

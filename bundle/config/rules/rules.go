@@ -7,6 +7,7 @@
 package rules
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"sync"
@@ -62,6 +63,38 @@ func placeAtEffective(r *config.Root, p *structpath.PathNode, diags diag.Diagnos
 		}
 	}
 	return diags
+}
+
+// sortDiagnostics orders the diagnostics of a stage by the path they are placed at, and puts those
+// at no path last, keeping the order of those at the same path, or at none. The rules of a stage run over the entries of a map
+// in any order, so without it the order of the diagnostics would change from run to run.
+func sortDiagnostics(diags diag.Diagnostics) {
+	if len(diags) < 2 {
+		return
+	}
+	type keyed struct {
+		key string
+		d   diag.Diagnostic
+	}
+	all := make([]keyed, len(diags))
+	for i, d := range diags {
+		all[i].d = d
+		if len(d.Paths) > 0 && d.Paths[0] != nil {
+			all[i].key = d.Paths[0].String()
+		}
+	}
+	slices.SortStableFunc(all, func(a, b keyed) int {
+		switch {
+		case a.key == "" && b.key != "":
+			return 1
+		case a.key != "" && b.key == "":
+			return -1
+		}
+		return cmp.Compare(a.key, b.key)
+	})
+	for i := range all {
+		diags[i] = all[i].d
+	}
 }
 
 func located(r *config.Root, diags diag.Diagnostics) diag.Diagnostics {

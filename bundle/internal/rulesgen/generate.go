@@ -954,9 +954,11 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 		// ends the run after all it reports. A table of warnings has no error.
 		lastOfRule := i < len(order)-1 && !slices.ContainsFunc(order[i+1:], func(o *node) bool { return o.rule == n.rule })
 		check := n.rule.kind == kindCheck && lastOfRule && n.rule.table != tableDeprecated && n.rule.table != tableNoref && n.rule.table != tableUnresolved
-		// ordered: the rule's results depend on the order of the entries: it reports, fails, merges
-		// or waits for an effect.
-		ordered := n.rule.kind == kindCheck || n.rule.second == "diag.Diagnostics" || n.rule.table == tableMerge ||
+		// ordered: the rule may end the stage in the middle of a loop, so which entries ran before
+		// depends on their order: it returns an error, merges or waits for an effect. A check does
+		// not: an entry it fails skips the rest of its rules, and the stage ends after the loop; the
+		// diagnostics are sorted at the end of the stage.
+		ordered := n.rule.second == "diag.Diagnostics" || n.rule.third != "" || n.rule.table == tableMerge ||
 			slices.ContainsFunc(n.args, func(b binding) bool { return b.effect != "" || b.inline != nil })
 		out[i] = emitted{units: units, text: text, check: check, wrote: g.wrote, ordered: ordered}
 	}
@@ -1093,7 +1095,7 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 	if doc == "" {
 		doc = "runs only the rules that compute what //spec:entry " + fn + " names, and those they need."
 	}
-	line(w, "\n%s\nfunc %s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", wrapComment(fn+" "+doc+" Each rule runs after the values it reads."), fn)
+	line(w, "\n%s\nfunc %s(ctx context.Context, b *bundle.Bundle) (diags diag.Diagnostics) {\ndefer func() { sortDiagnostics(diags) }()", wrapComment(fn+" "+doc+" Each rule runs after the values it reads; its diagnostics come in the order of their paths."), fn)
 	if usesRoot {
 		line(w, "r := &b.Config")
 	}

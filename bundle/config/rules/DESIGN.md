@@ -98,10 +98,13 @@ rules that compute its targets.
 
 Within a stage, consecutive rules on the entries of the same map or list share one loop over it,
 and of the rules that may run next the generator takes one that shares the loops of the rule
-before it. A rule reads only the entry it runs on, so this changes no value: diagnostics come in the
-order of the entries instead of the rules. An error of a check still keeps later rules from seeing
-an entry that failed it: in a shared loop they run only while there is no error, and the stage ends
-once the loop does.
+before it. A rule reads only the entry it runs on, so this changes no value. An error of a check
+still keeps later rules from seeing an entry that failed it: in a shared loop they skip that entry,
+and the stage ends once the loop does. So a loop of checks runs over the entries in any order, and
+each stage sorts its diagnostics by their first path, stably, which keeps the output the same from
+run to run. Only a loop with a rule that may end the stage in it (one that returns an error, a
+merge, or a rule waiting for an effect) keeps the order of the keys, so that the entries before the
+error are always the same.
 
 ## Rules and the SDK
 

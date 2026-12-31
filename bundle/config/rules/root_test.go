@@ -517,3 +517,24 @@ func TestSyncPathOutsideTheFilesystemIsAnError(t *testing.T) {
 	assert.Equal(t, "/tmp/some/dir/databricks.yml:0:0", diags[1].Locations[0].String())
 	assert.Equal(t, "sync.paths[2]", diags[1].Paths[0].String())
 }
+
+// The diagnostics of a stage come in the order of their paths, then those at no path; those at the
+// same path, or at none, keep their order.
+func TestSortDiagnostics(t *testing.T) {
+	at := func(key string) []*structpath.PathNode {
+		return []*structpath.PathNode{structpath.NewPath(nil, "resources", "jobs", key)}
+	}
+	diags := diag.Diagnostics{
+		{Summary: "b1", Paths: at("b")},
+		{Summary: "none1"},
+		{Summary: "a1", Paths: at("a")},
+		{Summary: "b2", Paths: at("b")},
+		{Summary: "none2"},
+	}
+	sortDiagnostics(diags)
+	var got []string
+	for _, d := range diags {
+		got = append(got, d.Summary)
+	}
+	assert.Equal(t, []string{"a1", "b1", "b2", "none1", "none2"}, got)
+}
