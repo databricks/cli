@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/dyn"
@@ -208,11 +207,11 @@ func isSet(v any) bool {
 func holdsLocalLibrary(v dyn.Value) bool {
 	isLocal := func(v dyn.Value) bool {
 		s, ok := v.AsString()
-		return ok && config.IsLibraryLocal(s)
+		return ok && libraries.IsLibraryLocal(s)
 	}
 	isDepLocal := func(v dyn.Value) bool {
 		s, ok := v.AsString()
-		return ok && config.IsEnvironmentDependencyLocal(s)
+		return ok && libraries.IsEnvironmentDependencyLocal(s)
 	}
 	seq, _ := v.AsSequence()
 	return isLocal(v) || slices.ContainsFunc(seq, func(lib dyn.Value) bool {

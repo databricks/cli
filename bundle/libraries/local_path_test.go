@@ -1,4 +1,4 @@
-package config
+package libraries
 
 import (
 	"testing"
@@ -469,39 +469,6 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 
 	for i, tc := range testCases {
 		require.Equalf(t, tc.expected, IsEnvironmentDependencyLocal(tc.path), "failed case: %d, path: %s", i, tc.path)
-	}
-}
-
-func TestNeedsLocalDependencyPrefix(t *testing.T) {
-	tests := []struct {
-		dep  string
-		want bool
-	}{
-		{
-			dep:  "my.pkg",
-			want: true,
-		},
-		{
-			dep:  "pkg; python_version >= '3.8'",
-			want: true,
-		},
-		{
-			dep: "mypkg",
-		},
-		{
-			dep: "my.whl",
-		},
-		{
-			dep: "org.example:lib:1.0",
-		},
-		{
-			dep: "dir/my.pkg",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.dep, func(t *testing.T) {
-			assert.Equal(t, tt.want, NeedsLocalDependencyPrefix(tt.dep))
-		})
 	}
 }
 

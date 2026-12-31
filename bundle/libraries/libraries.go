@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
@@ -38,7 +37,7 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 			continue
 		}
 
-		if slices.ContainsFunc(e.Spec.Dependencies, config.IsEnvironmentDependencyLocal) {
+		if slices.ContainsFunc(e.Spec.Dependencies, IsEnvironmentDependencyLocal) {
 			return true
 		}
 	}
@@ -72,7 +71,7 @@ func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
 // or egg there is not built by setup.py, so it does not start the implicit build.
 func hasLocalWheel(task jobs.Task) bool {
 	return slices.ContainsFunc(task.Libraries, func(l compute.Library) bool {
-		return l.Whl != "" && config.IsLibraryLocal(l.Whl)
+		return l.Whl != "" && IsLibraryLocal(l.Whl)
 	})
 }
 
@@ -108,7 +107,7 @@ func IsTaskWithLocalLibraries(task jobs.Task) bool {
 		if err != nil {
 			continue
 		}
-		if config.IsLibraryLocal(p) {
+		if IsLibraryLocal(p) {
 			return true
 		}
 	}

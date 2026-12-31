@@ -1,4 +1,4 @@
-package config
+package libraries
 
 import (
 	"fmt"
@@ -90,12 +90,6 @@ func IsEnvironmentDependencyLocal(dep string) bool {
 
 	dep = strings.TrimSpace(dep)
 	return !isPackage(dep) && !isMavenCoordinate(dep) && !isRequirement(dep)
-}
-
-// NeedsLocalDependencyPrefix reports whether an expanded local dependency needs
-// "./" to avoid being interpreted as a requirement under the newer rules.
-func NeedsLocalDependencyPrefix(dep string) bool {
-	return isRequirement(dep) && !isPackage(dep) && !isMavenCoordinate(dep)
 }
 
 // requirementNamePattern is a PEP 508 distribution name, such as ruamel.yaml.

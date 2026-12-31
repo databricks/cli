@@ -167,15 +167,15 @@ func localLibraryFile(b *bundle.Bundle, value string) (string, string) {
 func collectLocalLibraries(b *bundle.Bundle) (map[string][]LocationToUpdate, error) {
 	libs := make(map[string]([]LocationToUpdate))
 
-	for _, lp := range config.LibraryUploadPatterns {
+	for _, lp := range patterns {
 		err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-			return dyn.MapByPattern(v, lp.Pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			return dyn.MapByPattern(v, lp.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 				source, ok := v.AsString()
 				if !ok {
 					return v, fmt.Errorf("expected string, got %s", v.Kind())
 				}
 
-				if !lp.IsLocal(source) {
+				if !lp.isLocal(source) {
 					return v, nil
 				}
 

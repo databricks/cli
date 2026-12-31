@@ -14,6 +14,28 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
+type libraryPattern struct {
+	pattern dyn.Pattern
+	isLocal func(string) bool
+}
+
+var patterns = []libraryPattern{
+	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
+	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
+	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
+	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
+	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
+	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
+	{envDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
+	{pipelineEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
+	{pipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
+	// The AI Runtime task's code_source_path is a local archive (typically an
+	// artifact-built .tar.gz) that must be uploaded and referenced by its remote
+	// path, exactly like a wheel or jar library.
+	{aiRuntimeCodeSourcePattern, IsLibraryLocal},
+	{forEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
+}
+
 // CheckSameNameUploads rejects the libraries that the upload would write to the same
 // remote path. The build checks the same right after it chooses the files; the deploy
 // checks again before it cleans up the remote directory, because a predeploy script, or
