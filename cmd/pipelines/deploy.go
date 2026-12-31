@@ -30,7 +30,7 @@ func deployCommand() *cobra.Command {
 	var autoApprove bool
 	var verbose bool
 	var quiet int
-	cmd.Flags().BoolVar(&force, "force", false, "Force-override Git branch validation.")
+	cmd.Flags().BoolVar(&force, "force", false, "Force-override Git branch validation and overwrite remote modifications of dashboards, Genie agents and the last deployment.")
 	cmd.Flags().BoolVar(&forceLock, "force-lock", false, "Force acquisition of deployment lock.")
 	cmd.Flags().BoolVar(&failOnActiveRuns, "fail-on-active-runs", false, "Fail if there are running pipelines in the deployment.")
 	cmd.Flags().BoolVar(&autoApprove, "auto-approve", false, "Skip interactive approvals that might be required for deployment.")
