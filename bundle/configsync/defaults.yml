@@ -70,8 +70,6 @@ resources:
         values: [SINGLE_USER]
       - field: job_clusters[*].new_cluster.data_security_mode
         values: [SINGLE_USER]
-      - field: tasks[*].for_each_task.task.new_cluster.data_security_mode
-        values: [SINGLE_USER]
 
       # The backend computes it, but an explicit false set in the UI is the user's and is kept.
       - field: tasks[*].for_each_task.task.new_cluster.enable_elastic_disk
