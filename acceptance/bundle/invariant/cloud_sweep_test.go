@@ -269,6 +269,8 @@ func (v *hookVariant) Cleanup(deployed bool)                    { v.onCleanup() 
 func (v *hookVariant) RunCLI(...string) (string, string, error) { return "", "", nil }
 
 func TestSweepNamedSweepsBeforeTheCleanupHook(t *testing.T) {
+	// A canary batch exports the dry run, which would make the sweep only list.
+	t.Setenv(CloudDryRunEnv, "false")
 	var deleted []string
 	store := map[string][]SweptObject{
 		"materialization_sets": {{ID: "set1", Name: "main.feat_inv1x.f"}},
