@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/migrate"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
@@ -306,6 +307,43 @@ func TestResolveFieldRefNullReferenceFieldNotInTerraform(t *testing.T) {
 
 			value, _, err := migrate.ResolveFieldRef(t.Context(), state, "jobs", "dst", fieldPath, tc.template, "")
 			assert.ErrorIs(t, err, migrate.ErrFieldNotDeployed, "value %#v", value)
+		})
+	}
+}
+
+// A malformed reference fails the migration with a safe message that names the failure, without the
+// reference itself, so telemetry tells the three apart.
+func TestResolveFieldRefMalformedReferenceSafeError(t *testing.T) {
+	const methodA = "jobs.%s field %s: method A: %q: key not found; method B: "
+	tests := []struct {
+		name     string
+		template string
+		wantSafe string
+	}{
+		{
+			name:     "unparsable path",
+			template: "${resources.jobs.src.tasks[99999999999999999999999].x}",
+			wantSafe: methodA + "cannot parse reference path %q: %w",
+		},
+		{
+			name:     "too short",
+			template: "${resources.jobs.src}",
+			wantSafe: methodA + "unexpected reference format (too short): %q",
+		},
+		{
+			name:     "not a resource",
+			template: "${var.foo.bar.baz}",
+			wantSafe: methodA + "unexpected reference format (expected resources.*): %q",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fieldPath, err := structpath.ParsePath("description")
+			require.NoError(t, err)
+
+			_, _, err = migrate.ResolveFieldRef(t.Context(), testState(), "jobs", "dst", fieldPath, tc.template, "")
+			require.Error(t, err)
+			assert.Equal(t, tc.wantSafe, safeerr.SafeError(err), err.Error())
 		})
 	}
 }
