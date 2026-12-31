@@ -903,23 +903,44 @@ func TestAppDoUpdate_DeploysOnceComputeLeavesStarting(t *testing.T) {
 	assert.Equal(t, 3, deploys)
 }
 
-// In a space an unset compute_type is a micro app, not PROVISIONED, so removing an explicit
-// PROVISIONED still recreates the app. The acceptance tests' workspaces have no spaces.
-func TestAppOverrideChangeDesc_ComputeTypeInSpaceStillRecreates(t *testing.T) {
-	path := structpath.MustParsePath("compute_type")
-	change := &ChangeDesc{
-		Old:    apps.AppComputeTypeProvisioned,
-		Remote: apps.AppComputeTypeProvisioned,
-		Action: deployplan.Recreate,
-		Reason: "immutable",
+// Neither case runs in the acceptance tests: the test server returns compute_type, which
+// older workspaces drop, and their workspaces have no spaces.
+func TestAppOverrideChangeDesc_ComputeType(t *testing.T) {
+	tests := []struct {
+		name       string
+		change     ChangeDesc
+		space      string
+		wantAction deployplan.ActionType
+		wantReason string
+	}{
+		{
+			// An older workspace drops compute_type, so an app deployed with PROVISIONED
+			// reads back without it.
+			name:       "PROVISIONED on a workspace that drops it",
+			change:     ChangeDesc{Old: apps.AppComputeTypeProvisioned, New: apps.AppComputeTypeProvisioned},
+			wantAction: deployplan.Skip,
+			wantReason: deployplan.ReasonBackendDefault,
+		},
+		{
+			// In a space an unset compute_type is a micro app, not PROVISIONED.
+			name:       "PROVISIONED removed in a space",
+			change:     ChangeDesc{Old: apps.AppComputeTypeProvisioned, Remote: apps.AppComputeTypeProvisioned},
+			space:      "my-space",
+			wantAction: deployplan.Recreate,
+			wantReason: "immutable",
+		},
 	}
-	remote := &AppRemote{
-		Name:        "app",
-		Space:       "my-space",
-		ComputeType: apps.AppComputeTypeProvisioned,
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := structpath.MustParsePath("compute_type")
+			change := tt.change
+			change.Action = deployplan.Recreate
+			change.Reason = "immutable"
+			remote := &AppRemote{Name: "app", Space: tt.space}
 
-	require.NoError(t, (&ResourceApp{}).OverrideChangeDesc(t.Context(), path, change, remote))
-	assert.Equal(t, deployplan.Recreate, change.Action)
-	assert.Equal(t, "immutable", change.Reason)
+			require.NoError(t, (&ResourceApp{}).OverrideChangeDesc(t.Context(), path, &change, remote))
+			assert.Equal(t, tt.wantAction, change.Action)
+			assert.Equal(t, tt.wantReason, change.Reason)
+		})
+	}
 }
