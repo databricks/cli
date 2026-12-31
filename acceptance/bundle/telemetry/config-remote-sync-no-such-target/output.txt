@@ -36,7 +36,7 @@ Error: dev: no such target. Available targets: prod, renamed
 
 {
   "status": "failed",
-  "error": "AlreadyPrinted",
+  "error": "dev: no such target. Available targets: prod, renamed",
   "files": null,
   "changes": {}
 }
@@ -46,7 +46,7 @@ Error: typo: no such target. Available targets: prod, renamed
 
 {
   "status": "failed",
-  "error": "AlreadyPrinted",
+  "error": "typo: no such target. Available targets: prod, renamed",
   "files": null,
   "changes": {}
 }
@@ -56,7 +56,7 @@ Error: failed to load [TEST_TMP_DIR]/databricks.yml: yaml: line 17: did not find
 
 {
   "status": "failed",
-  "error": "AlreadyPrinted",
+  "error": "failed to load [TEST_TMP_DIR]/databricks.yml: yaml: line 17: did not find expected node content",
   "files": null,
   "changes": {}
 }

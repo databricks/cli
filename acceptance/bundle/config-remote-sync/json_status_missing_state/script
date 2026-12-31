@@ -6,3 +6,10 @@ envsubst < databricks.yml.tmpl > databricks.yml
 # (status: failed) with exit 0, not as a hard CLI failure.
 title "Terraform removal is reported in JSON with exit 0"
 $CLI bundle config-remote-sync -o json
+
+# bundle.engine is rejected during initialize, as a printed diagnostic: the payload carries its
+# summary and detail.
+title "Terraform pinned in bundle.engine is reported in JSON with its detail"
+{ echo "bundle:"; echo "  engine: terraform"; tail -n +2 databricks.yml; } > databricks.yml.new
+mv databricks.yml.new databricks.yml
+DATABRICKS_BUNDLE_ENGINE= $CLI bundle config-remote-sync -o json

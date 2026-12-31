@@ -32,9 +32,10 @@ type LogDiagData struct {
 	Collect   bool
 	Collected []diag.Diagnostic
 
-	// Summary, ID and first location (relative to Root) of the first error
+	// Summary, detail, ID and first location (relative to Root) of the first error
 	// diagnostic logged, if any.
 	FirstErrorSummary  string
+	FirstErrorDetail   string
 	FirstErrorID       diag.ID
 	FirstErrorLocation diag.Location
 }
@@ -140,6 +141,16 @@ func GetFirstErrorSummary(ctx context.Context) string {
 	return val.FirstErrorSummary
 }
 
+// GetFirstErrorDetail returns the detail of the first error diagnostic logged,
+// or an empty string if no errors have been logged or the first one has none.
+func GetFirstErrorDetail(ctx context.Context) string {
+	val := read(ctx)
+	val.mu.Lock()
+	defer val.mu.Unlock()
+
+	return val.FirstErrorDetail
+}
+
 // GetFirstErrorID returns the ID of the first error diagnostic logged, or an
 // empty ID if no errors have been logged or the first one has no ID.
 func GetFirstErrorID(ctx context.Context) diag.ID {
@@ -177,6 +188,7 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 		val.Errors += 1
 		if val.FirstErrorSummary == "" {
 			val.FirstErrorSummary = d.Summary
+			val.FirstErrorDetail = d.Detail
 			val.FirstErrorID = d.ID
 			if len(d.Locations) > 0 {
 				val.FirstErrorLocation = d.Locations[0]

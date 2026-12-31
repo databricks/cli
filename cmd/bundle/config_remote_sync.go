@@ -215,10 +215,15 @@ Examples:
 		target := cmp.Or(cmd.Flag("target").Value.String(), cmd.Flag("environment").Value.String())
 		cmd.SetContext(configsync.WithProfileAuth(cmd.Context(), b, cmd.Flag("profile").Value.String(), target))
 
-		// The diagnostics are already on stderr; record the first one instead of the sentinel.
+		// The diagnostics are already on stderr; report the first one instead of the sentinel.
 		if errors.Is(err, root.ErrAlreadyPrinted) {
 			summary := logdiag.GetFirstErrorSummary(cmd.Context())
 			stats.ErrorMessage = telemetry.ScrubErrorMessage(summary)
+			message := summary
+			if detail := logdiag.GetFirstErrorDetail(cmd.Context()); detail != "" {
+				message += "\n\n" + detail
+			}
+			err = &printedError{message: message}
 			// The caller selected resources deployed to a target the config no longer has:
 			// it was renamed or removed since the last deploy, so like a removed resource
 			// there is nothing to sync into until the next deploy. The state is read only
@@ -226,7 +231,6 @@ Examples:
 			// skipped too; a malformed selector still fails.
 			if len(selectIDs) > 0 && configsync.ValidateResourceSelectors(selectIDs) == nil && logdiag.GetFirstErrorID(cmd.Context()) == diag.NoSuchTarget {
 				stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryTargetNotInConfig
-				err = &printedError{summary: summary}
 			}
 		}
 
@@ -237,10 +241,10 @@ Examples:
 }
 
 // printedError reports a diagnostic already printed to stderr: JSON output carries its
-// summary instead of the sentinel, and the root command still does not print it again.
-type printedError struct{ summary string }
+// message instead of the sentinel, and the root command still does not print it again.
+type printedError struct{ message string }
 
-func (e *printedError) Error() string { return e.summary }
+func (e *printedError) Error() string { return e.message }
 
 func (e *printedError) Unwrap() error { return root.ErrAlreadyPrinted }
 
