@@ -70,6 +70,10 @@ type DeploymentBundle struct {
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).
 	refTypes sync.Map
 
+	// keptRemote maps a resource key to a *sync.Map of the remote-only fields its update keeps,
+	// to the value references to them resolved with at plan time (see PlanEntry.KeptRemote).
+	keptRemote sync.Map
+
 	// DeployDurations maps a resource key to the time.Duration its operation took.
 	// Only completed operations are recorded; state-only deletes are excluded.
 	// Apply runs nodes in parallel, hence the sync.Map.

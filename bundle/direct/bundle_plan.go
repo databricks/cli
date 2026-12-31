@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
@@ -748,6 +749,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			return nil, err
 		}
 	}
+
+	// After the filter, which may drop the target (recordKeptRemote skips it then).
+	b.recordKeptRemote(plan)
 
 	for _, entry := range plan.Plan {
 		if entry.Action == deployplan.Skip {
@@ -2231,10 +2235,33 @@ func (b *DeploymentBundle) updateKeepsRemoteField(targetResourceKey string, adap
 	}
 	managesPermissions := b.Plan.HasEntry(targetResourceKey + ".permissions")
 	keeps, err := adapter.KeepsRemoteFieldOnUpdate(fieldPath, newState, remoteState, managesPermissions)
-	if err != nil {
-		return false, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
+	if err != nil || !keeps {
+		return false, err
 	}
-	return keeps, nil
+	value, err := structaccess.Get(remoteState, fieldPath)
+	if err != nil {
+		return false, err
+	}
+	fields, _ := b.keptRemote.LoadOrStore(targetResourceKey, &sync.Map{})
+	fields.(*sync.Map).Store(fieldPath.String(), value)
+	return true, nil
+}
+
+// recordKeptRemote copies the fields the plan took as kept by an update (see
+// updateKeepsRemoteField) into their entries, for the apply to check.
+func (b *DeploymentBundle) recordKeptRemote(plan *deployplan.Plan) {
+	b.keptRemote.Range(func(key, fields any) bool {
+		entry := plan.Plan[key.(string)]
+		if entry == nil {
+			return true
+		}
+		entry.KeptRemote = map[string]any{}
+		fields.(*sync.Map).Range(func(field, value any) bool {
+			entry.KeptRemote[field.(string)] = value
+			return true
+		})
+		return true
+	})
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.

@@ -1,0 +1,25 @@
+bundle:
+  name: remote-only-ref-stale-plan
+
+resources:
+  jobs:
+    # No run_as and no permissions in the bundle: an update keeps its run_as_user_name.
+    other:
+      name: other-job
+      description: first
+
+    my_job:
+      name: my-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test
+
+  job_runs:
+    # job_parameters recreate the run: the plan resolves p to the current value, and q's
+    # change plans a new run with it.
+    run_as_ref:
+      job_id: ${resources.jobs.my_job.id}
+      job_parameters:
+        p: ${resources.jobs.other.run_as_user_name}
+        q: first

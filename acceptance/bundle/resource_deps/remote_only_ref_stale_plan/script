@@ -1,0 +1,29 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS" plan.json
+}
+trap cleanup EXIT
+
+actions() {
+    $CLI bundle plan -o json | jq -c '.plan | to_entries | map({(.key): .value.action}) | add'
+}
+
+title "Initial deployment"
+trace $CLI bundle deploy
+other_id=$(read_id.py other)
+rm -f "$OUT_REQUESTS"
+
+title "The saved plan updates other and recreates run_as_ref with run_as_user_name resolved"
+update_file.py databricks.yml "description: first" "description: second"
+update_file.py databricks.yml "q: first" "q: second"
+$CLI bundle plan -o json > plan.json
+trace jq -c '.plan["resources.jobs.other"] | {action, kept_remote}' plan.json
+trace jq -c '.plan["resources.job_runs.run_as_ref"] | {action, job_parameters: .new_state.value.job_parameters}' plan.json
+
+title "run_as changes outside the bundle before the deploy: the saved plan fails, and run_as_ref does not run the job with the old value"
+trace $CLI jobs update --json '{"job_id": '$other_id', "new_settings": {"run_as": {"service_principal_name": "11111111-2222-3333-4444-555555555555"}}}'
+trace musterr $CLI bundle deploy --plan plan.json
+trace print_requests.py --summary --sort //jobs/reset //jobs/run-now
+
+title "A new plan recreates run_as_ref with the new value"
+trace actions

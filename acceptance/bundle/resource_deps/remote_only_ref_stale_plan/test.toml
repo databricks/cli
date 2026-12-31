@@ -1,0 +1,5 @@
+# run_as changes outside the bundle to a service principal only the test server accepts.
+Cloud = false
+
+# A job run prints its run ID and URL, in any order among the deploy lines; they go to the log.
+SuppressLines.run_output = '^Output from '

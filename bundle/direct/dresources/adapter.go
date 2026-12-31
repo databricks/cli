@@ -140,7 +140,8 @@ type IResource interface {
 	// remoteState at plan time instead of after the update. managesPermissions says the plan has a
 	// permissions node for the resource, whatever its action: that node may not be planned yet, and
 	// the permissions it sets may change the owner. Return false when unsure: a true that does not
-	// hold leaves dependents with a stale value.
+	// hold leaves dependents with a stale value. Only a scalar field may be kept: the deploy checks it
+	// against a saved plan's value by its JSON encoding (see PlanEntry.KeptRemote).
 	// Example: func (*ResourceJob) KeepsRemoteFieldOnUpdate(path *structpath.PathNode, newState *jobs.JobSettings, remoteState *JobRemote, managesPermissions bool) bool
 	KeepsRemoteFieldOnUpdate(path *structpath.PathNode, newState, remoteState any, managesPermissions bool) bool
 }

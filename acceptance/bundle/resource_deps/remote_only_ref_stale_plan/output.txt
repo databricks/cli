@@ -1,0 +1,50 @@
+
+=== Initial deployment
+
+>>> [CLI] bundle deploy
+Bundle "remote-only-ref-stale-plan" path: /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-stale-plan/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-stale-plan/default/files...
+Created job_runs.run_as_ref
+Created jobs.my_job
+Created jobs.other
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The saved plan updates other and recreates run_as_ref with run_as_user_name resolved
+
+>>> jq -c '.plan["resources.jobs.other"] | {action, kept_remote}' plan.json
+{"action":"update","kept_remote":{"run_as_user_name":"[USERNAME]"}}
+
+>>> jq -c '.plan["resources.job_runs.run_as_ref"] | {action, job_parameters: .new_state.value.job_parameters}' plan.json
+{"action":"recreate","job_parameters":{"p":"[USERNAME]","q":"second"}}
+
+=== run_as changes outside the bundle before the deploy: the saved plan fails, and run_as_ref does not run the job with the old value
+
+>>> [CLI] jobs update --json '{"job_id": '[OTHER_ID]', "new_settings": {"run_as": {"service_principal_name": "[UUID]"}}}'
+
+>>> musterr [CLI] bundle deploy --plan plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-stale-plan/default/files...
+Updated jobs.other
+Error: resources.jobs.other: run_as_user_name is "[UUID]" after the update, but the plan resolved references to it as "[USERNAME]", which it expected the update to keep; its dependents are not deployed. Run the deploy again to plan them with the new value
+
+Error: cannot recreate resources.job_runs.run_as_ref: dependency failed: resources.jobs.other
+
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 1 failed
+
+>>> print_requests.py --summary --sort //jobs/reset //jobs/run-now
+POST /api/2.2/jobs/reset
+
+=== A new plan recreates run_as_ref with the new value
+
+>>> actions
+{"resources.job_runs.run_as_ref":"recreate","resources.jobs.my_job":"skip","resources.jobs.other":"skip"}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+  delete resources.jobs.other
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-stale-plan/default
+
+Destroy: 2 deleted
