@@ -213,11 +213,13 @@ def infer_expected_pr(path, fallback_pr, base_ref, root):
     imposed (see ``fragment_on_base``). Requires full git history (the workflow
     checks out with ``fetch-depth: 0``); best-effort, so any git failure falls back
     rather than erroring."""
-    pr = squash_pr_that_added(path, root)
+    pr = squash_pr(subject_that_added(path, root))
     if pr:
         # -M100% follows only byte-identical renames: --follow also considers copies,
         # so a looser threshold would attribute a new fragment to a similar existing one.
-        return squash_pr_that_added(path, root, "--follow", "-M100%") or pr
+        # An add it reaches that names no PR (a direct push) imposes none, as on the PR.
+        followed = subject_that_added(path, root, "--follow", "-M100%")
+        return squash_pr(followed) if followed else pr
     if base_ref and fragment_on_base(path, base_ref, root):
         return None
     return fallback_pr
@@ -239,12 +241,30 @@ def git(root, *args):
     return result.stdout if result.returncode == 0 else None
 
 
-def squash_pr_that_added(path, root, *follow):
-    """Return the PR whose squash-merge last added the fragment at ``path``, or
-    ``None`` when that commit is not a squash-merge (its subject names no ``(#N)``)."""
-    subject = git(root, "log", "-1", *follow, "--diff-filter=A", "--format=%s", "--", str(path))
+def subject_that_added(path, root, *follow):
+    """Return the subject of the commit that last added the fragment at ``path``, or
+    ``None`` if git fails."""
+    return git(root, "log", "-1", *follow, "--diff-filter=A", "--format=%s", "--", str(path))
+
+
+def squash_pr(subject):
+    """Return the PR a squash-merge's ``subject`` ends with (``(#N)``), or ``None``.
+
+    >>> squash_pr("Fix a thing (#5)")
+    '5'
+    >>> squash_pr("Fix a thing")
+    """
     m = re.search(r"\(#(\d+)\)\s*$", (subject or "").strip())
     return m.group(1) if m else None
+
+
+def exists_exactly(path):
+    """Whether ``path`` exists under this exact name; ``exists()`` also finds it after a
+    case-only rename on a case-insensitive filesystem (macOS, Windows)."""
+    try:
+        return path.name in os.listdir(path.parent)
+    except OSError:
+        return False
 
 
 def fragment_on_base(path, base_ref, root):
@@ -253,18 +273,29 @@ def fragment_on_base(path, base_ref, root):
     A stacked PR inherits the fragments of the PRs below it, at the same path; a PR
     that only moves a fragment carries its exact content from a base path the
     working tree no longer has. Those already live on the base branch and carry
-    their own PR link, so they are not attributed to the current PR. A copy whose
-    source is still there is a new fragment. The base is looked up as the
-    remote-tracking ``origin/<base_ref>`` (CI's checkout) and as a local branch
-    ``<base_ref>``. Best-effort: any git failure returns ``False``, attributing the
-    fragment to the current PR as before."""
+    their own PR link, so they are not attributed to the current PR. Moves pair one
+    to one: a copy whose source is still there is a new fragment, and so is every
+    new path holding a content when they outnumber the base paths it left. The base
+    is looked up as the remote-tracking ``origin/<base_ref>`` (CI's checkout) and as
+    a local branch ``<base_ref>``. Best-effort: any git failure returns ``False``,
+    attributing the fragment to the current PR as before."""
     rel = path.relative_to(root).as_posix()
     blob = (git(root, "hash-object", "--", rel) or "").strip()
     for ref in (f"origin/{base_ref}", base_ref):
+        base = {}
         for item in (git(root, "ls-tree", "-r", "-z", ref, "--", CHANGELOG_DIR) or "").split("\0"):
             meta, _, old = item.partition("\t")
-            if old == rel or (blob and meta.endswith(f" {blob}") and not (root / old).exists()):
-                return True
+            if old:
+                base[old] = meta.rpartition(" ")[2]
+        if rel in base:
+            return True
+        left = sum(b == blob and not exists_exactly(root / old) for old, b in base.items())
+        if not (blob and left):
+            continue
+        new = [p.relative_to(root).as_posix() for p in fragment_paths(root / CHANGELOG_DIR)]
+        hashes = git(root, "hash-object", "--", *(p for p in new if p not in base))
+        if hashes is not None and hashes.split().count(blob) <= left:
+            return True
     return False
 
 

@@ -85,6 +85,28 @@ class TestPrAttribution(unittest.TestCase):
     def test_rename_to_a_name_git_quotes(self):
         self.assert_move_keeps_the_pr_that_added_the_entry("cli/café.md")
 
+    def test_case_only_rename(self):
+        self.assert_move_keeps_the_pr_that_added_the_entry("cli/Entry.md")
+
+    def test_move_of_an_entry_added_without_a_pr(self):
+        self.git("checkout", "-q", "main")
+        self.write("cli/direct.md", entry("Add a direct thing", 4))
+        self.commit("Add a direct thing")
+        self.git("checkout", "-q", "-B", "pr")
+        self.git("mv", f"{v.CHANGELOG_DIR}/cli/direct.md", f"{v.CHANGELOG_DIR}/cli/renamed.md")
+        self.commit("Rename the direct entry")
+        self.assertEqual(self.problems_on_pr(), [])
+        self.assertEqual(self.problems_after_squash(), [])
+
+    def test_move_into_two_copies_needs_the_moving_pr(self):
+        self.git("rm", "-q", f"{v.CHANGELOG_DIR}/cli/entry.md")
+        self.write("bundles/one.md", entry("Add a thing", 5))
+        self.write("bundles/two.md", entry("Add a thing", 5))
+        self.commit("Move the entry into two copies")
+        self.assertEqual(
+            self.problems_on_pr(), ["trailing PR link #5 must include the PR that added this fragment (#9)"] * 2
+        )
+
     def test_unstaged_move_keeps_the_pr_that_added_the_entry(self):
         (self.root / v.CHANGELOG_DIR / "bundles").mkdir()
         (self.root / v.CHANGELOG_DIR / "cli/entry.md").rename(self.root / v.CHANGELOG_DIR / "bundles/entry.md")
