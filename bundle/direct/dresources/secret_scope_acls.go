@@ -33,6 +33,10 @@ func (*ResourceSecretScopeAcls) PrepareState(s *SecretScopeAclsState) *SecretSco
 	return s
 }
 
+// NormalizeResolvedState keeps the highest level for each principal, as collapsePermissions
+// does on the configuration. The duplicates left for it are one name listed under more than one
+// of user_name, group_name and service_principal_name, and a reference that resolves to a name
+// already listed.
 func (*ResourceSecretScopeAcls) NormalizeResolvedState(state *SecretScopeAclsState, _ []deployplan.DependsOnEntry) *SecretScopeAclsState {
 	levels := resources.SecretScopePermissionLevel("").Values()
 	indices := make(map[string]int, len(state.Acls))
