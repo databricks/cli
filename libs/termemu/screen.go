@@ -156,8 +156,8 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 		rawLog:    o.rawLog,
 		lfMapping: o.lfMapping,
 	}
-	// cvt reports every mode it sets or resets, and on RIS each mode but IRM, so
-	// the screen follows insert mode, autowrap and left-right margin mode through
+	// cvt reports each mode a program sets or resets, and RIS reports autowrap and
+	// left-right margin mode, so the screen follows those and insert mode through
 	// the callbacks rather than parsing the mode parameters.
 	s.autoWrap = true
 	emu.SetCallbacks(cvt.Callbacks{
