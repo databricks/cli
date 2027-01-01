@@ -1,0 +1,3 @@
+Badness = "With presets.name_prefix (or mode: development), jobs, schemas and registered models get the prefix but UC secrets keep their name: every developer who deploys a secret in a shared schema writes the same main.shared.my_secret. Expected the secret name to get the prefix, normalized as for registered models (dev_[USERNAME]_my_secret), or a recorded decision that it must not, as for volumes (https://github.com/databricks/cli/issues/9792, OSS-833)."
+RecordRequests = true
+Ignore = [".databricks"]

@@ -1,0 +1,39 @@
+bundle:
+  name: test-bundle
+
+variables:
+  secret_value:
+    description: passed at deploy time
+
+resources:
+  jobs:
+    my_job:
+      name: my_job
+  schemas:
+    my_schema:
+      catalog_name: main
+      name: my_schema
+  registered_models:
+    my_model:
+      catalog_name: main
+      schema_name: shared
+      name: my_model
+  secrets:
+    # In a schema the bundle does not manage, as in the report: every developer
+    # deploys to the same main.shared.my_secret.
+    shared_schema:
+      catalog_name: main
+      schema_name: shared
+      name: my_secret
+      value: ${var.secret_value}
+    # In the bundle's own schema, which is prefixed, so each developer gets their own.
+    bundle_schema:
+      catalog_name: main
+      schema_name: ${resources.schemas.my_schema.name}
+      name: my_secret
+      value: ${var.secret_value}
+
+targets:
+  dev:
+    default: true
+    mode: development
