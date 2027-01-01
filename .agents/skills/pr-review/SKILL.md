@@ -803,12 +803,20 @@ short list if there are several.
 6. Decide which threads stay open. A thread is open while its point still
    holds at TARGET and nobody has answered it. A reply with a reason the
    maintainers accepted answers it, and so does a commit that fixes it, with
-   or without a reply. Bot threads count like any other, and any open
-   thread that is a nit gets no step 5 follow-up and is not repeated. A
-   point that only an earlier review's body makes has no thread, so it
-   cannot be an open thread. Do not repeat it inline. Name it in one body
-   line when it still holds at TARGET, is not a nit, and the description
-   does not already answer it.
+   or without a reply. Check a claimed fix before counting it:
+   - The commit a "Fixed in <sha>" reply names is on the PR:
+     `git merge-base --is-ancestor <sha> "$TARGET"`. After a squash or a
+     force-push it may not be; then find the change at `TARGET` instead.
+   - The fix covers every path the ask named, not only the first one.
+   - A test the reply or the commit names fails when you revert the fix in
+     a scratch copy. When you say a test still passes with the fix
+     reverted, name the tests you ran.
+   Bot threads count like any other, and any open thread that is a nit
+   gets no step 5 follow-up and is not repeated. A point that only an
+   earlier review's body makes has no thread, so it cannot be an open
+   thread. Do not repeat it inline. Name it in one body line when it still
+   holds at TARGET, is not a nit, and the description does not already
+   answer it.
 
 ## 5. Output
 
