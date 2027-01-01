@@ -156,9 +156,10 @@ func TestTerminateRun_SucceededLeafAfterAFailedTaskIsSuccessWithFailures(t *test
 // A task skipped because its upstream failed is a leaf that did not succeed, so the run fails.
 func TestTerminateRun_SkippedLeafFailsTheRun(t *testing.T) {
 	skipped := upstreamFailedState
+	// The job lists the skipped task first; the run still names the task that failed.
 	run := jobs.Run{Tasks: []jobs.RunTask{
-		terminatedTask("first", jobs.RunResultStateFailed),
 		dependsOn(jobs.RunTask{TaskKey: "leaf", State: &skipped}, "first"),
+		terminatedTask("first", jobs.RunResultStateFailed),
 	}}
 
 	terminateRun(&run)
@@ -195,6 +196,15 @@ func TestTasksInRunOrder_KeepsACycleInJobOrder(t *testing.T) {
 	}
 
 	assert.Equal(t, []string{"a", "b"}, keys)
+}
+
+func TestTasksInRunOrder_KeepsTasksWithADuplicateKey(t *testing.T) {
+	tasks := []jobs.Task{
+		{TaskKey: "a"},
+		{TaskKey: "a"},
+	}
+
+	assert.Len(t, tasksInRunOrder(tasks), 2)
 }
 
 func TestNewTaskFailure_ReportsTheExceptionAndTheTraceback(t *testing.T) {
@@ -262,7 +272,6 @@ func TestJobsRunNow_RepeatedTokenReturnsTheSameRun(t *testing.T) {
 	assert.Len(t, workspace.JobRuns, 1)
 }
 
-// Requests without a token are never deduped (`bundle run`, `jobs run-now`).
 func TestJobsRunNow_ListsTasksInJobOrder(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	jobID := createJob(t, workspace,
@@ -280,6 +289,7 @@ func TestJobsRunNow_ListsTasksInJobOrder(t *testing.T) {
 	assert.Equal(t, "first", run.Tasks[1].TaskKey)
 }
 
+// Requests without a token are never deduped (`bundle run`, `jobs run-now`).
 func TestJobsRunNow_WithoutATokenIsNeverDeduped(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	jobID := createJob(t, workspace, jobs.Task{TaskKey: "main"})

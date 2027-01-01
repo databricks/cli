@@ -26,18 +26,18 @@ Run URL: [RUN_URL]
 
 === the run's tasks: fail_task failed, skipped_task did not run, leaf_task succeeded
 
->>> jq -c '.[0].tasks | map({task_key, state: .state.life_cycle_state, result_state: .state.result_state, state_message: (.state.state_message // "")}) | unique' LOG.runs.json
+>>> task_states < LOG.runs.json
 [{"task_key":"fail_task","state":"TERMINATED","result_state":"FAILED","state_message":"Workload failed, see run output for details"},{"task_key":"leaf_task","state":"TERMINATED","result_state":"SUCCESS","state_message":""},{"task_key":"skipped_task","state":"SKIPPED","result_state":"UPSTREAM_FAILED","state_message":"An upstream task failed."}]
 
 === jobs get-run-output has the leaf task's output that bundle run did not print
 
->>> [CLI] jobs get-run-output "[LEAF_TASK_RUN_ID]" | jq -r '.notebook_output.result'
-leaf done
+>>> [CLI] jobs get-run-output "[LEAF_TASK_RUN_ID]" | gron.py | grep '^json.notebook_output.result '
+json.notebook_output.result = "leaf done";
 
 === and reports the skipped task as an error
 
->>> [CLI] jobs get-run-output "[SKIPPED_TASK_RUN_ID]" | jq -r '.error'
-Run result unavailable: The task was skipped because not all its dependencies were executed and succeeded.
+>>> [CLI] jobs get-run-output "[SKIPPED_TASK_RUN_ID]" | gron.py | grep '^json.error '
+json.error = "Run result unavailable: The task was skipped because not all its dependencies were executed and succeeded.";
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

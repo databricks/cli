@@ -1295,24 +1295,27 @@ func sparkVersionToPython(task jobs.Task) string {
 // keeping the job's order otherwise, so a task can see how its upstream tasks ended.
 func tasksInRunOrder(tasks []jobs.Task) []jobs.Task {
 	ordered := make([]jobs.Task, 0, len(tasks))
-	placed := map[string]bool{}
+	// Tracked by index: this server stores jobs with duplicate task keys.
+	placed := make([]bool, len(tasks))
+	done := map[string]bool{}
 	for len(ordered) < len(tasks) {
 		progressed := false
-		for _, t := range tasks {
-			if placed[t.TaskKey] || slices.ContainsFunc(t.DependsOn, func(dep jobs.TaskDependency) bool { return !placed[dep.TaskKey] }) {
+		for i, t := range tasks {
+			if placed[i] || slices.ContainsFunc(t.DependsOn, func(dep jobs.TaskDependency) bool { return !done[dep.TaskKey] }) {
 				continue
 			}
 			ordered = append(ordered, t)
-			placed[t.TaskKey] = true
+			placed[i] = true
+			done[t.TaskKey] = true
 			progressed = true
 		}
 		if !progressed {
 			// A cycle or a dependency on a task the job doesn't have, which the Jobs API rejects
 			// but this server stores: run the rest in job order.
-			for _, t := range tasks {
-				if !placed[t.TaskKey] {
+			for i, t := range tasks {
+				if !placed[i] {
 					ordered = append(ordered, t)
-					placed[t.TaskKey] = true
+					placed[i] = true
 				}
 			}
 		}
@@ -1344,9 +1347,11 @@ func upstreamFailed(task jobs.Task, results map[string]jobs.RunResultState) bool
 }
 
 // terminateRun completes the run, rolling task outcomes up into the run-level
-// state the way the Jobs API does: one failed task fails the whole run, and the
-// run reports INTERNAL_ERROR in the deprecated life_cycle_state even though its
-// tasks are TERMINATED (status.state is TERMINATED with RUN_EXECUTION_ERROR).
+// state the way the Jobs API does: the leaf tasks decide the outcome. When they all
+// succeed, failed tasks upstream only downgrade the run to SUCCESS_WITH_FAILURES.
+// Otherwise the run fails and reports INTERNAL_ERROR in the deprecated
+// life_cycle_state even though its tasks are TERMINATED (status.state is
+// TERMINATED with RUN_EXECUTION_ERROR).
 func terminateRun(run *jobs.Run) {
 	for i := range run.Tasks {
 		// Tasks that were never executed (jobs/runs/submit) are still running.
@@ -1362,8 +1367,6 @@ func terminateRun(run *jobs.Run) {
 		ResultState:    jobs.RunResultStateSuccess,
 	}
 
-	// The leaf tasks decide the outcome: when they all succeed, failures upstream
-	// (e.g. before a run_if: ALL_DONE task) only downgrade it to SUCCESS_WITH_FAILURES.
 	hasDownstream := map[string]bool{}
 	for _, task := range run.Tasks {
 		for _, dep := range task.DependsOn {
@@ -1390,7 +1393,8 @@ func terminateRun(run *jobs.Run) {
 	}
 
 	for _, task := range run.Tasks {
-		if task.State.ResultState != jobs.RunResultStateSuccess {
+		// A skipped task never ran: name the task that failed, wherever the job lists it.
+		if task.State.ResultState != jobs.RunResultStateSuccess && task.State.LifeCycleState != jobs.RunLifeCycleStateSkipped {
 			run.State.LifeCycleState = jobs.RunLifeCycleStateInternalError
 			run.State.ResultState = task.State.ResultState
 			run.State.StateMessage = fmt.Sprintf("Task %s failed with message: %s.", task.TaskKey, taskFailureMessage)
