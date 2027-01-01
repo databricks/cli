@@ -133,6 +133,80 @@ func TestTerminateRun_FailedTaskFailsTheRun(t *testing.T) {
 	assert.Equal(t, "Task second failed with message: Workload failed, see run output for details.", run.State.StateMessage)
 }
 
+func dependsOn(task jobs.RunTask, upstream ...string) jobs.RunTask {
+	for _, key := range upstream {
+		task.DependsOn = append(task.DependsOn, jobs.TaskDependency{TaskKey: key})
+	}
+	return task
+}
+
+func TestTerminateRun_SucceededLeafAfterAFailedTaskIsSuccessWithFailures(t *testing.T) {
+	run := jobs.Run{Tasks: []jobs.RunTask{
+		terminatedTask("first", jobs.RunResultStateFailed),
+		dependsOn(terminatedTask("leaf", jobs.RunResultStateSuccess), "first"),
+	}}
+
+	terminateRun(&run)
+
+	assert.Equal(t, jobs.RunLifeCycleStateTerminated, run.State.LifeCycleState)
+	assert.Equal(t, jobs.RunResultStateSuccessWithFailures, run.State.ResultState)
+	assert.Equal(t, "The job run succeeded with 1 failed task", run.State.StateMessage)
+}
+
+// A task skipped because its upstream failed is a leaf that did not succeed, so the run fails.
+func TestTerminateRun_SkippedLeafFailsTheRun(t *testing.T) {
+	skipped := upstreamFailedState
+	// The job lists the skipped task first; the run still names the task that failed.
+	run := jobs.Run{Tasks: []jobs.RunTask{
+		dependsOn(jobs.RunTask{TaskKey: "leaf", State: &skipped}, "first"),
+		terminatedTask("first", jobs.RunResultStateFailed),
+	}}
+
+	terminateRun(&run)
+
+	assert.Equal(t, jobs.RunResultStateFailed, run.State.ResultState)
+	assert.Equal(t, "Task first failed with message: Workload failed, see run output for details.", run.State.StateMessage)
+}
+
+func TestTasksInRunOrder_PutsUpstreamTasksFirst(t *testing.T) {
+	tasks := []jobs.Task{
+		{TaskKey: "c", DependsOn: []jobs.TaskDependency{{TaskKey: "b"}}},
+		{TaskKey: "a"},
+		{TaskKey: "b", DependsOn: []jobs.TaskDependency{{TaskKey: "a"}}},
+		{TaskKey: "d"},
+	}
+
+	var keys []string
+	for _, task := range tasksInRunOrder(tasks) {
+		keys = append(keys, task.TaskKey)
+	}
+
+	assert.Equal(t, []string{"a", "b", "d", "c"}, keys)
+}
+
+func TestTasksInRunOrder_KeepsACycleInJobOrder(t *testing.T) {
+	tasks := []jobs.Task{
+		{TaskKey: "a", DependsOn: []jobs.TaskDependency{{TaskKey: "b"}}},
+		{TaskKey: "b", DependsOn: []jobs.TaskDependency{{TaskKey: "a"}}},
+	}
+
+	var keys []string
+	for _, task := range tasksInRunOrder(tasks) {
+		keys = append(keys, task.TaskKey)
+	}
+
+	assert.Equal(t, []string{"a", "b"}, keys)
+}
+
+func TestTasksInRunOrder_KeepsTasksWithADuplicateKey(t *testing.T) {
+	tasks := []jobs.Task{
+		{TaskKey: "a"},
+		{TaskKey: "a"},
+	}
+
+	assert.Len(t, tasksInRunOrder(tasks), 2)
+}
+
 func TestNewTaskFailure_ReportsTheExceptionAndTheTraceback(t *testing.T) {
 	output := "Traceback (most recent call last):\n  File \"fail.py\", line 1\nRuntimeError: intentional failure\n"
 
@@ -196,6 +270,23 @@ func TestJobsRunNow_RepeatedTokenReturnsTheSameRun(t *testing.T) {
 
 	assert.Equal(t, first, second)
 	assert.Len(t, workspace.JobRuns, 1)
+}
+
+func TestJobsRunNow_ListsTasksInJobOrder(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	jobID := createJob(t, workspace,
+		jobs.Task{TaskKey: "second", DependsOn: []jobs.TaskDependency{{TaskKey: "first"}}},
+		jobs.Task{TaskKey: "first"},
+	)
+
+	runID := runNow(t, workspace, jobs.RunNow{JobId: jobID}).Body.(jobs.RunNowResponse).RunId
+
+	run := getRun(t, workspace, runID)
+	require.Len(t, run.Tasks, 2)
+	assert.Equal(t, "second", run.Tasks[0].TaskKey)
+	require.Len(t, run.Tasks[0].DependsOn, 1)
+	assert.Equal(t, "first", run.Tasks[0].DependsOn[0].TaskKey)
+	assert.Equal(t, "first", run.Tasks[1].TaskKey)
 }
 
 // Requests without a token are never deduped (`bundle run`, `jobs run-now`).

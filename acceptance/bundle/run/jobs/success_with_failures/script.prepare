@@ -1,0 +1,6 @@
+# The key and state of each task of the job's latest run, from jobs list-runs --expand-tasks.
+# Serverless retries a failed task once, so a task can appear twice; unique keeps one.
+# The test server leaves out an empty state_message, which the Jobs API sends.
+task_states() {
+    jq -c '.[0].tasks | map({task_key, state: .state.life_cycle_state, result_state: .state.result_state, state_message: (.state.state_message // "")}) | unique'
+}
