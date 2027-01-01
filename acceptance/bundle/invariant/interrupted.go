@@ -207,9 +207,7 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 		t.Cleanup(func() {
 			// A failure skips the destroy below, which also removes the bundle's files and state.
 			if t.Failed() {
-				w := v.WithoutDeadline()
-				_, _, _ = w.RunCLI("bundle", "destroy", "--auto-approve")
-				w.Cleanup(false)
+				_, _, _ = v.WithoutDeadline().RunCLI("bundle", "destroy", "--auto-approve")
 			}
 			sweepSubtest(v, referencePlan)
 		})
@@ -261,10 +259,12 @@ func deployAndNote(v Variant, e *end) {
 }
 
 // destroy destroys the bundle and runs the config's cleanup hook. The harness runs that hook only
-// in the variant's last workspace.
+// in the variant's last workspace. On cloud the sweep that follows runs the hook (sweepNamed).
 func destroy(v Variant) {
 	v.MustCLI("bundle", "destroy", "--auto-approve")
-	v.Cleanup(false)
+	if !v.Cloud() {
+		v.Cleanup(false)
+	}
 }
 
 // useNewBundle switches the variant to a new, empty workspace and renders the bundle again, which

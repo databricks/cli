@@ -55,14 +55,12 @@ func (b *cloudBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 		if !t.Failed() {
 			stdout, stderr, err := w.RunCLI("bundle", "destroy", "--auto-approve")
 			if err == nil {
-				w.Cleanup(false)
 				return
 			}
 			t.Errorf("bundle destroy failed:\n%s%s", stdout, stderr)
 		}
 		// The crashed deploy may still hold the lock.
 		_, _, _ = w.RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
-		w.Cleanup(false)
 	})
 	if b.second != nil {
 		deployAndNote(v, got)

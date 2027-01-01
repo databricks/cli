@@ -31,10 +31,9 @@ type Input struct {
 // commands that just want plain trimmed input.
 type CollectOptions struct {
 	// Cleaner is applied to each raw SQL after read (and before the empty
-	// check). The default is strings.TrimSpace; aitools passes a richer
-	// cleaner that strips SQL comments and surrounding quotes. Postgres
-	// passes the default because its multi-statement scanner needs comments
-	// preserved.
+	// check). The default is strings.TrimSpace; aitools passes a cleaner
+	// that also removes surrounding quotes and empties input that is only
+	// "--" comments. Postgres passes the default.
 	Cleaner func(string) string
 }
 

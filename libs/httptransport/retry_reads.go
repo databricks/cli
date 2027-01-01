@@ -143,6 +143,15 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 		return base.RoundTrip(r)
 	}
 	start := time.Now()
+	// The pauses below count toward the HTTP timeout. On the fake clock they take no real time, except
+	// under an SDK waiter, which times its polls on real timers that fake pauses don't advance: a read
+	// outside every fake time limit may be under one, and the SDK marks its waiters' reads. The CLI's
+	// copies of those waiters poll with retry.Poll, on the fake clock throughout.
+	pauseCtx := r.Context()
+	if retry.OnFakeClock(pauseCtx) && (!retry.HasFakeLimit(pauseCtx) || (fromSDKWaiter(r) && !retry.InPoll(pauseCtx))) {
+		pauseCtx = retry.WithRealClock(pauseCtx)
+	}
+	pauseCtx, budget := retry.StartDeadline(pauseCtx, t.httpTimeout())
 	// The SDK extends its inactivity timeout only on reads of the body that RoundTrip returns,
 	// so reading ahead stops well before the timeout and hands the rest of the body over.
 	readAheadUntil := start.Add(t.httpTimeout() / 2)
@@ -175,11 +184,11 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 		pause := retry.Interval(ctx, readRetryPauses[attempt])
 		// The next attempt likely takes as long as this one.
 		next := pause + time.Since(attemptStart)
-		if outlastsDeadline(ctx, next) || time.Since(start)+next >= t.httpTimeout() {
+		if outlastsDeadline(ctx, next) || next >= budget.Remaining() {
 			return resp, nil
 		}
 		resp.Body.Close()
-		if err := retry.PauseFor(ctx, failure, pause); err != nil {
+		if err := retry.PauseFor(pauseCtx, failure, pause); err != nil {
 			return nil, err
 		}
 		attemptReq, err = replay(r)
@@ -187,6 +196,12 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 	}
+}
+
+// fromSDKWaiter reports whether r is a read of an SDK waiter, which adds sdk-feature/long-running to
+// the User-Agent of its requests.
+func fromSDKWaiter(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("User-Agent"), "sdk-feature/long-running")
 }
 
 // isDeletedAnswer reports whether the 404 resp says the target of the delete r is gone, rather than
@@ -333,8 +348,8 @@ const DefaultHTTPTimeout = 60 * time.Second
 // outlastsDeadline reports whether ctx would expire within d, in which case the caller is better
 // served by the failed answer now than by a deadline error later.
 func outlastsDeadline(ctx context.Context, d time.Duration) bool {
-	deadline, ok := ctx.Deadline()
-	return ok && time.Until(deadline) <= d
+	left, ok := retry.TimeLeft(ctx)
+	return ok && left <= d
 }
 
 // isRetriableRead reports whether r can be sent again as is: a GET or HEAD without a body, since a

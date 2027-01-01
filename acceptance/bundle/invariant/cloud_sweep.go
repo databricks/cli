@@ -73,11 +73,14 @@ type sweeper struct {
 // SweepOrder lists the types with a sweeper, children first: a job before the cluster policy it
 // uses, a volume before its schema, a schema before its catalog, the bundle's files last.
 var SweepOrder = []string{
+	"zero_ops_agents",
 	"jobs",
 	"pipelines",
 	"apps",
 	"dashboards",
 	"model_serving_endpoints",
+	"vector_search_indexes",
+	"vector_search_endpoints",
 	"clusters",
 	"instance_pools",
 	"cluster_policies",
@@ -85,9 +88,14 @@ var SweepOrder = []string{
 	"experiments",
 	"models",
 	"registered_models",
+	"model_provider_services",
+	"secrets",
 	"volumes",
+	"materialization_sets",
+	"features",
 	"schemas",
 	"catalogs",
+	"postgres_projects",
 	"secret_scopes",
 	BundleFilesType,
 }
@@ -136,12 +144,39 @@ var cloudSweepers = map[string]sweeper{
 		remove: deletePath("/api/2.1/unity-catalog/volumes/"),
 	},
 	"schemas": {
-		list:   listPaged("/api/2.1/unity-catalog/schemas", "schemas", "name", "full_name", url.Values{"catalog_name": {"main"}}),
+		list:   listMainSchemas,
 		remove: deleteForce("/api/2.1/unity-catalog/schemas/"),
 	},
 	"catalogs": {
 		list:   listPaged("/api/2.1/unity-catalog/catalogs", "catalogs", "name", "name", nil),
 		remove: deleteForce("/api/2.1/unity-catalog/catalogs/"),
+	},
+	// A config may leave the agent's id to the backend, so the marker is only in its display name.
+	"zero_ops_agents": {
+		list:   listPaged("/api/zero-ops/v1/agents", "zero_ops_agents", "display_name", "name", nil),
+		remove: deleteName("/api/zero-ops/v1/", nil),
+	},
+	"vector_search_indexes": {list: listVectorSearchIndexes, remove: deletePath("/api/2.0/vector-search/indexes/")},
+	"vector_search_endpoints": {
+		list:   listPaged("/api/2.0/vector-search/endpoints", "endpoints", "name", "name", nil),
+		remove: deletePath("/api/2.0/vector-search/endpoints/"),
+	},
+	"model_provider_services": {
+		list:   listPaged("/api/2.1/unity-catalog/model-provider-services", "model_provider_services", "name", "name", url.Values{"parent": {"schemas/main.default"}}),
+		remove: deleteName("/api/2.1/unity-catalog/", nil),
+	},
+	"secrets": {
+		list:   listPaged("/api/2.1/unity-catalog/secrets", "secrets", "name", "full_name", ucDefaultSchema),
+		remove: deletePath("/api/2.1/unity-catalog/secrets/"),
+	},
+	// Deleting a set deletes its materialized features and the jobs they run (AWS, 2026-12).
+	"materialization_sets": {list: listMaterializationSets, remove: deletePath("/api/2.0/feature-engineering/materialization-sets/")},
+	"features":             {list: listFeatures, remove: deletePath("/api/2.0/feature-engineering/features/")},
+	// A deleted project is only soft-deleted for 7 days, which keeps its id taken: a create of the
+	// same id fails until a delete with purge (AWS, 2026-12). The list shows it with show_deleted.
+	"postgres_projects": {
+		list:   listPaged("/api/2.0/postgres/projects", "projects", "name", "name", url.Values{"show_deleted": {"true"}, "page_size": {"100"}}),
+		remove: deleteName("/api/2.0/postgres/", url.Values{"purge": {"true"}}),
 	},
 	"secret_scopes": {
 		list:   listPaged("/api/2.0/secrets/scopes/list", "scopes", "name", "name", nil),
@@ -150,39 +185,50 @@ var cloudSweepers = map[string]sweeper{
 	BundleFilesType: {list: listBundleFiles, remove: removeWorkspacePath},
 }
 
+// sweptWith names, for a type that goes with another, that type: a postgres snapshot schedule is a
+// setting of a branch, which a project's purge deletes, and a feature spec is a UC function, which
+// a schema's force delete drops (AWS, 2026-12). The configs put their feature specs in a schema
+// of their own, named after the variant.
+var sweptWith = map[string]string{
+	"feature_specs":               "schemas",
+	"postgres_snapshot_schedules": "postgres_projects",
+}
+
+// sweeperType returns the type whose sweeper deletes typ's objects.
+func sweeperType(typ string) string {
+	if parent, ok := sweptWith[typ]; ok {
+		return parent
+	}
+	return typ
+}
+
 // CloudSkipped names, for each resource type without a sweeper, why. A config that has one doesn't
 // run on cloud (cloudUnsweepable).
 var CloudSkipped = map[string]string{
-	"alerts":                       "no sweeper yet",
-	"data_quality_monitors":        "no sweeper yet",
-	"database_catalogs":            "no sweeper yet",
-	"database_instances":           "no sweeper yet",
-	"external_locations":           "no sweeper yet",
-	"feature_specs":                "no sweeper yet",
-	"features":                     "no sweeper yet",
-	"genie_agents":                 "no sweeper yet",
-	"genie_spaces":                 "no sweeper yet",
+	"alerts":                "no sweeper yet",
+	"data_quality_monitors": "no sweeper yet",
+	"database_catalogs":     "no sweeper yet",
+	"database_instances":    "no sweeper yet",
+	"external_locations":    "no sweeper yet",
+	// A trashed space or agent is no longer listed, and has no purge: a second delete does nothing,
+	// purge=true is refused, and it has no workspace object to delete (AWS, 2026-12).
+	"genie_agents":                 "a delete only trashes it, with no purge",
+	"genie_spaces":                 "a delete only trashes it, with no purge",
 	"internal_immutable_snapshots": "an internal upload of the bundle's files that no config creates",
-	"job_runs":                     "no sweeper yet",
-	"materialization_sets":         "no sweeper yet",
-	"mcp_services":                 "no sweeper yet",
-	"model_provider_services":      "no sweeper yet",
-	"model_services":               "no sweeper yet",
-	"postgres_branches":            "no sweeper yet",
-	"postgres_catalogs":            "no sweeper yet",
-	"postgres_data_apis":           "no sweeper yet",
-	"postgres_databases":           "no sweeper yet",
-	"postgres_endpoints":           "no sweeper yet",
-	"postgres_projects":            "no sweeper yet",
-	"postgres_roles":               "no sweeper yet",
-	"postgres_snapshot_schedules":  "no sweeper yet",
-	"postgres_synced_tables":       "no sweeper yet",
-	"quality_monitors":             "no sweeper yet",
-	"secrets":                      "no sweeper yet",
-	"synced_database_tables":       "no sweeper yet",
-	"vector_search_endpoints":      "no sweeper yet",
-	"vector_search_indexes":        "no sweeper yet",
-	"zero_ops_agents":              "no sweeper yet",
+	// jobs/delete leaves the job's runs, an active one running, and nothing lists the runs of a
+	// deleted job (AWS, 2026-12). The bundle's destroy deletes the job and leaves the run by design.
+	"job_runs":               "nothing lists a run once its job is deleted, which the destroy does first",
+	"mcp_services":           "no sweeper yet",
+	"model_services":         "no sweeper yet",
+	"postgres_branches":      "no sweeper yet",
+	"postgres_catalogs":      "no sweeper yet",
+	"postgres_data_apis":     "no sweeper yet",
+	"postgres_databases":     "no sweeper yet",
+	"postgres_endpoints":     "no sweeper yet",
+	"postgres_roles":         "no sweeper yet",
+	"postgres_synced_tables": "no sweeper yet",
+	"quality_monitors":       "no sweeper yet",
+	"synced_database_tables": "no sweeper yet",
 }
 
 // SweepCounts is how many matching objects of each type a sweep found before it deleted and after.

@@ -46,7 +46,7 @@ func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr
 	if !isAmbiguousEtagWriteError(ctx, updateErr) {
 		return zero, false
 	}
-	ctx, cancel := context.WithTimeout(ctx, etagRecoveryTimeout)
+	ctx, cancel := retry.WithTimeout(ctx, etagRecoveryTimeout)
 	defer cancel()
 	for {
 		remote, err := read(ctx)
@@ -63,12 +63,8 @@ func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr
 		if etag != originalEtag && !converging(remote) {
 			return zero, false
 		}
-		timer := time.NewTimer(retry.Interval(ctx, 500*time.Millisecond))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if retry.Sleep(ctx, retry.Interval(ctx, 500*time.Millisecond)) != nil {
 			return zero, false
-		case <-timer.C:
 		}
 	}
 }

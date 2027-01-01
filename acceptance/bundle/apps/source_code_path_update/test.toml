@@ -5,7 +5,7 @@ RecordRequests = false
 # This regression is in the direct engine only (the bug is in InitForApply
 # which is only called for bundle deploy --plan on the direct engine).
 
-Ignore = [".databricks", "databricks.yml", "databricks.yml.bak", "plan.json", "LOG.*"]
+Ignore = [".databricks", "databricks.yml", "databricks.yml.bak", "plan.json"]
 
 # Apps can take longer to start up and deploy on cloud.
 TimeoutCloud = "10m"

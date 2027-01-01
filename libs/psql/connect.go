@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
+
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/execv"
 )
@@ -92,10 +94,8 @@ func connectWithRetry(ctx context.Context, args, env []string, retryConfig Retry
 		if attempt > 0 {
 			cmdio.LogString(ctx, fmt.Sprintf("Connection attempt %d/%d failed, retrying in %v...", attempt, maxRetries, delay))
 
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(delay):
+			if err := retry.Sleep(ctx, delay); err != nil {
+				return err
 			}
 
 			delay = min(time.Duration(float64(delay)*retryConfig.BackoffFactor), retryConfig.MaxDelay)

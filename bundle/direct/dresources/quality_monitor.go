@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -122,8 +121,8 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 	// wait short. The backend then decides, with the 409 if the monitor is still pending.
 	if timeout := qualityMonitorUpdateWait(ctx); timeout > 0 && plannedPending(entry) {
 		_, err := r.waitWhilePending(ctx, id, timeout)
-		// retries.Poll also reports an interrupted deploy as timed out; that one must stop.
-		if _, timedOut := errors.AsType[*retries.ErrTimedOut](err); timedOut && timeout < qualityMonitorReadyTimeout && ctx.Err() == nil {
+		// retry.Poll also reports an interrupted deploy as timed out; that one must stop.
+		if retry.IsTimedOut(err) && timeout < qualityMonitorReadyTimeout && ctx.Err() == nil {
 			log.Warnf(ctx, "Stopped waiting for quality monitor %s after %s (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT); updating it while it is still pending", id, timeout)
 		} else if err != nil {
 			return nil, err
@@ -176,9 +175,9 @@ func plannedPending(entry *PlanEntry) bool {
 // with a transient error, keeps the poll going until it times out. Retries around a wait that
 // returned no error don't start a new one: they find the monitor active on the first read.
 func (r *ResourceQualityMonitor) waitWhilePending(ctx context.Context, id string, timeout time.Duration) (*catalog.MonitorInfo, error) {
-	pollCtx, cancel := context.WithTimeout(ctx, timeout)
+	pollCtx, cancel := retry.WithTimeout(ctx, timeout)
 	defer cancel()
-	return retries.Poll(pollCtx, timeout, func() (*catalog.MonitorInfo, *retries.Err) {
+	return retry.Poll(pollCtx, timeout, func(context.Context) (*catalog.MonitorInfo, *retries.Err) {
 		info, err := r.DoRead(pollCtx, id)
 		if err != nil && (pollCtx.Err() != nil || retry.IsTransientRead(ctx, err)) {
 			return nil, retries.Continues(err.Error())

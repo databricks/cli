@@ -37,7 +37,6 @@ r["tasks"].append({
         "num_workers": 1,
         "enable_elastic_disk": True,
         "data_security_mode": "SINGLE_USER",
-        "single_user_name": "${CURRENT_USER_NAME}",
     },
     **defaults,
 })
@@ -54,8 +53,7 @@ r["tasks"].append({
                 "num_workers": 1,
                 "enable_elastic_disk": True,
                 "data_security_mode": "SINGLE_USER",
-                "single_user_name": "${CURRENT_USER_NAME}",
-            },
+                    },
             **defaults,
         },
     },

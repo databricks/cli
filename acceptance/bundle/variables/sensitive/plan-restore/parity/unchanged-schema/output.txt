@@ -1,0 +1,40 @@
+
+=== a reference to the name of an unchanged schema: deploy --plan is refused before any upload or create
+
+>>> [CLI] bundle deploy --select schemas.s | contains.py '!escaped-'
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
+
+>>> musterr [CLI] bundle deploy --plan .databricks/plan-schema.json | contains.py '!escaped-'
+Error: resource resources.secrets.sec: sensitive field value references ${resources.schemas.s.name}, which deploy --plan cannot resolve; run 'bundle deploy' without --plan
+
+
+=== a plain deploy sends the name
+
+>>> [CLI] bundle destroy --auto-approve | contains.py '!escaped-'
+The following resources will be deleted:
+  delete resources.schemas.s
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 1 deleted
+
+>>> [CLI] bundle deploy --select schemas.s | contains.py '!escaped-'
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
+
+>>> [CLI] bundle deploy | contains.py '!escaped-'
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+{"name":"sec","value":"MySchema"}

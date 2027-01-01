@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	pipelineDevelopmentDeprecatedSummary = `The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.`
+	pipelineDevelopmentDeprecatedSummary = `The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes`
 
 	pipelineDevelopmentIgnoredSummary = `The "development: false" set by a Python mutator is ignored when running the pipeline. "bundle run" uses development mode from "mode: development" instead.`
 	pipelineDevelopmentIgnoredDetail  = `To run this pipeline in production, set "presets.pipelines_development: false" on the target.`

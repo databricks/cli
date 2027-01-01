@@ -161,8 +161,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		notFoundReads:  0,
 	}
 	// An app can stay DELETING for up to ~20 minutes (see Status).
-	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
-	app, err := retrier.Run(ctx, c.attempt)
+	app, err := retry.Run(ctx, computeSettleTimeout, retry.Continues, c.attempt)
 	if err != nil {
 		return "", nil, err
 	}
@@ -442,7 +441,7 @@ func (r *ResourceApp) doUpdate(ctx context.Context, id string, config *AppState,
 			alreadyStarted = !isComputeStopped(settled)
 		}
 
-		response, err := updateWaiter.Get()
+		response, err := retry.Wait(ctx, appdeploy.UpdateTimeout, "update of app "+id, retry.SDKPoll(updateWaiter.Poll), nil)
 		if err != nil {
 			return err
 		}
@@ -514,7 +513,7 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 			if err != nil {
 				return err
 			}
-			if _, err = stopWaiter.Get(); err != nil {
+			if _, err = appdeploy.WaitStopped(ctx, stopWaiter, appdeploy.StopTimeout, nil); err != nil {
 				return err
 			}
 		}
@@ -707,19 +706,22 @@ func isComputeTransitional(app *apps.App) bool {
 	}
 }
 
-// waitForComputeToSettle polls the app until its compute leaves a transitional state.
+// waitForComputeToSettle polls the app until its compute leaves a transitional state. It polls
+// again after a transient read error, see retry.Wait.
 func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (*apps.App, error) {
-	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
-	return retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
-		app, err := r.client.Apps.GetByName(ctx, name)
-		if err != nil {
-			return nil, retries.Halt(err)
-		}
-		if isComputeTransitional(app) {
-			return nil, retries.Continues(fmt.Sprintf("app compute is %s", app.ComputeStatus.State))
-		}
-		return app, nil
-	})
+	return retry.Wait(ctx, computeSettleTimeout, "app "+name, func(ctx context.Context, timeout time.Duration, polled func(*apps.App)) (*apps.App, error) {
+		return retry.Run(ctx, timeout, retry.Continues, func(ctx context.Context) (*apps.App, error) {
+			app, err := r.client.Apps.GetByName(ctx, name)
+			if err != nil {
+				return nil, retries.Halt(err)
+			}
+			polled(app)
+			if isComputeTransitional(app) {
+				return nil, retries.Continues(fmt.Sprintf("app compute is %s", app.ComputeStatus.State))
+			}
+			return app, nil
+		})
+	}, nil)
 }
 
 // Status reports a DELETING app, which a delete treats as already deleted. The Apps DELETE is
@@ -769,8 +771,7 @@ func (*ResourceApp) StateWithoutApply(state *AppState) *AppState {
 // Ideally this should be done in Go SDK but currently only ACTIVE is marked as terminal state
 // so this would need to be addressed by Apps service team first in their proto.
 func (r *ResourceApp) waitForApp(ctx context.Context, w *databricks.WorkspaceClient, name string) (*AppRemote, error) {
-	retrier := retries.New[apps.App](retries.WithTimeout(-1), retries.WithRetryFunc(shouldRetry))
-	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
+	app, err := retry.Run(ctx, -1, retry.Continues, func(ctx context.Context) (*apps.App, error) {
 		app, err := w.Apps.GetByName(ctx, name)
 		if err != nil {
 			return nil, retries.Halt(err)

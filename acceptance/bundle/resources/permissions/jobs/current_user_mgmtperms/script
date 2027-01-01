@@ -1,0 +1,12 @@
+# One job per case, so the cases share one deploy.
+trace $CLI bundle validate -o json | jq '.resources.jobs | map_values(.permissions)'
+$CLI bundle plan -o json | plan_filter.py > out.plan.json
+
+rm "$OUT_REQUESTS"
+trace $CLI bundle deploy
+replace_ids.py
+# The jobs deploy in parallel, so their requests are sorted by the replaced job ids.
+print_requests.py //permissions --oneline | sort_lines.py --repl > out.requests.deploy.json
+
+trace $CLI bundle destroy --auto-approve
+print_requests.py //permissions > out.requests.destroy.json

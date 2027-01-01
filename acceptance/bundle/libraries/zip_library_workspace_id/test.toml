@@ -1,0 +1,4 @@
+RecordRequests = true
+Cloud = false
+IncludeRequestHeaders = ["X-Databricks-Workspace-Id"]
+Ignore = [".databricks", "dist"]

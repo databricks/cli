@@ -1,0 +1,16 @@
+SECRETS=('!escaped-' '!cli-credential')
+title "plain deploy"
+trace $CLI bundle deploy --var api_token=cli-credential | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/plain.json
+
+title "a saved plan restores the values a plain deploy sends"
+trace $CLI bundle destroy --auto-approve --var api_token=cli-credential | contains.py "${SECRETS[@]}"
+$CLI bundle plan -o json --var api_token=cli-credential | contains.py "${SECRETS[@]}" > .databricks/plan.json
+trace jq -S '.plan | map_values(.new_state)' .databricks/plan.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan.json --var api_token=cli-credential | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/saved.json
+
+title "create requests of the plain deploy and the saved plan match"
+diff .databricks/plain.json .databricks/saved.json
+jq -c '{name, value}' .databricks/saved.json

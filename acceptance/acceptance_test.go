@@ -1164,6 +1164,9 @@ func runTestOnce(t *testing.T,
 		// slows tests down. On cloud the real pause gives a failing backend time to recover. A
 		// test's Env, applied below, can still set its own.
 		cmd.Env = append(cmd.Env, retry.IntervalMsVariable+"=100")
+		// The CLI's polls between reads of the fake server cost no wall time either; a timeout
+		// still ends after as many reads as on the real clock.
+		cmd.Env = append(cmd.Env, retry.FakeClockVariable+"=1")
 	}
 
 	// Before the test's Env, so that the test can override an export or refer to it. Set in

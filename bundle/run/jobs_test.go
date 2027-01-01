@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/url"
@@ -100,6 +101,33 @@ func TestJobRunnerCancel(t *testing.T) {
 
 	err := runner.Cancel(t.Context(), CancelOptions{})
 	require.NoError(t, err)
+}
+
+func TestJobRunnerCancelPollsInTheCLIOnTheFakeClock(t *testing.T) {
+	job := &resources.Job{ID: "123"}
+	b := &bundle.Bundle{Config: config.Root{Resources: config.Resources{Jobs: map[string]*resources.Job{"test_job": job}}}}
+	runner := jobRunner{key: "test", bundle: b, job: job}
+	m := mocks.NewMockWorkspaceClient(t)
+	b.SetWorkpaceClient(m.WorkspaceClient)
+
+	jobApi := m.GetMockJobsAPI()
+	jobApi.EXPECT().ListRunsAll(mock.Anything, mock.Anything).Return([]jobs.BaseRun{{RunId: 1}}, nil)
+	// The SDK waiter's timer is real, so the wait must not go through it.
+	sdkWait := &jobs.WaitGetRunJobTerminatedOrSkipped[struct{}]{
+		RunId: 1,
+		Poll: func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
+			t.Fatal("SDK waiter used on the fake clock")
+			return nil, nil
+		},
+	}
+	jobApi.EXPECT().CancelRun(mock.Anything, jobs.CancelRun{RunId: 1}).Return(sdkWait, nil)
+	jobApi.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).Return(&jobs.Run{
+		RunId: 1,
+		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated},
+	}, nil)
+
+	ctx := env.Set(t.Context(), retry.FakeClockVariable, "1")
+	require.NoError(t, runner.Cancel(ctx, CancelOptions{}))
 }
 
 func TestJobRunnerCancelNoWait(t *testing.T) {
@@ -424,7 +452,7 @@ func TestWaitForRunRetries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var timeouts []time.Duration
 			progress := 0
-			run, err := waitForRun(ctx, fakeWaiter(tc.errs, tc.progressBeforeFailure, &timeouts), func(*jobs.Run) { progress++ }, jobRunTimeout)
+			run, err := waitForRun(ctx, fakeWaiter(tc.errs, tc.progressBeforeFailure, &timeouts), nil, func(*jobs.Run) { progress++ }, jobRunTimeout)
 			require.Len(t, timeouts, tc.wantPolls)
 			// Restarted waits get only what is left of the first one's timeout.
 			for i := 1; i < len(timeouts); i++ {
@@ -446,7 +474,7 @@ func TestWaitForRunWithoutProgressCallback(t *testing.T) {
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	var timeouts []time.Duration
 	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
-	_, err := waitForRun(ctx, fakeWaiter([]error{eof}, map[int]bool{0: true}, &timeouts), nil, jobRunTimeout)
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof}, map[int]bool{0: true}, &timeouts), nil, nil, jobRunTimeout)
 	require.NoError(t, err)
 	assert.Len(t, timeouts, 2)
 }
@@ -457,7 +485,7 @@ func TestWaitForRunStopsAtDeadline(t *testing.T) {
 
 	var timeouts []time.Duration
 	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
-	_, err := waitForRun(ctx, fakeWaiter([]error{eof, eof}, nil, &timeouts), nil, 10*time.Millisecond)
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof, eof}, nil, &timeouts), nil, nil, 10*time.Millisecond)
 	assert.Len(t, timeouts, 1)
 	assert.EqualError(t, err, "timed out after 10ms waiting for run 1")
 }
@@ -468,4 +496,21 @@ func isRunNowOfJob(jobID int64) func(jobs.RunNow) bool {
 	return func(req jobs.RunNow) bool {
 		return req.JobId == jobID && req.IdempotencyToken != ""
 	}
+}
+
+func TestWaitForRunDeadlineCountsFakePauses(t *testing.T) {
+	ctx := env.Set(env.Set(t.Context(), retry.FakeClockVariable, "1"), retry.IntervalMsVariable, "1000")
+	// Each wait sees progress, polls for 4s and then loses the connection; with the 1s retry pause,
+	// two of them fill the 10s.
+	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
+	waits := 0
+	poll := func(ctx context.Context, _ time.Duration, onProgress func(*jobs.Run)) (*jobs.Run, error) {
+		waits++
+		onProgress(&jobs.Run{RunId: 1})
+		require.NoError(t, retry.Sleep(ctx, 4*time.Second))
+		return nil, eof
+	}
+	_, err := waitForRun(ctx, fakeWaiter(nil, nil, &[]time.Duration{}), poll, func(*jobs.Run) {}, 10*time.Second)
+	assert.EqualError(t, err, "timed out after 10s waiting for run 1")
+	assert.Equal(t, 2, waits)
 }

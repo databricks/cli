@@ -1,0 +1,105 @@
+
+>>> [CLI] bundle validate -o json | jq '.resources.jobs | map_values(.permissions)'
+{
+  "current_can_manage": [
+    {
+      "level": "CAN_VIEW",
+      "user_name": "viewer@example.com"
+    },
+    {
+      "group_name": "data-team",
+      "level": "CAN_MANAGE"
+    },
+    {
+      "level": "CAN_MANAGE",
+      "service_principal_name": "[UUID]"
+    },
+    {
+      "level": "IS_OWNER",
+      "user_name": "[USERNAME]"
+    }
+  ],
+  "current_is_owner": [
+    {
+      "level": "IS_OWNER",
+      "user_name": "[USERNAME]"
+    }
+  ],
+  "empty_list": null,
+  "other_can_manage": [
+    {
+      "level": "CAN_VIEW",
+      "user_name": "viewer@example.com"
+    },
+    {
+      "group_name": "data-team",
+      "level": "CAN_MANAGE"
+    },
+    {
+      "level": "CAN_MANAGE",
+      "service_principal_name": "[UUID]"
+    },
+    {
+      "level": "IS_OWNER",
+      "user_name": "[USERNAME]"
+    }
+  ],
+  "other_is_owner": [
+    {
+      "level": "IS_OWNER",
+      "user_name": "other_user@databricks.com"
+    },
+    {
+      "level": "CAN_MANAGE",
+      "user_name": "[USERNAME]"
+    }
+  ],
+  "viewers": [
+    {
+      "level": "CAN_VIEW",
+      "user_name": "viewer@example.com"
+    },
+    {
+      "group_name": "data-team",
+      "level": "CAN_VIEW"
+    },
+    {
+      "level": "CAN_VIEW",
+      "service_principal_name": "[UUID]"
+    },
+    {
+      "level": "IS_OWNER",
+      "user_name": "[USERNAME]"
+    }
+  ]
+}
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.current_can_manage
+Created jobs.current_can_manage.permissions
+Created jobs.current_is_owner
+Created jobs.current_is_owner.permissions
+Created jobs.empty_list
+Created jobs.other_can_manage
+Created jobs.other_can_manage.permissions
+Created jobs.other_is_owner
+Created jobs.other_is_owner.permissions
+Created jobs.viewers
+Created jobs.viewers.permissions
+Files: 2 uploaded, 0 deleted
+Resources: 11 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.current_can_manage
+  delete resources.jobs.current_is_owner
+  delete resources.jobs.empty_list
+  delete resources.jobs.other_can_manage
+  delete resources.jobs.other_is_owner
+  delete resources.jobs.viewers
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 6 deleted

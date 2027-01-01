@@ -7,7 +7,7 @@ import (
 
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/databricks/cli/libs/retry"
 )
 
 type resourceMaxWaitType struct{}
@@ -63,7 +63,7 @@ func WaitCapped[T any](ctx context.Context, description string, wait func(contex
 		return result, false, nil
 	}
 
-	waitCtx, cancel := context.WithTimeout(ctx, maxWait)
+	waitCtx, cancel := retry.WithTimeout(ctx, maxWait)
 	defer cancel()
 
 	result, err = wait(waitCtx)
@@ -81,12 +81,9 @@ func WaitCapped[T any](ctx context.Context, description string, wait func(contex
 }
 
 // isWaitTimeout reports whether err is a wait that ran out of time rather than a resource
-// that failed. Two shapes reach here: retries.Poll reports a deadline as ErrTimedOut wrapping
+// that failed. Two shapes reach here: a poll reports a deadline as a timed-out error wrapping
 // the last poll message, while retry.With returns a bare context error when the deadline lands
 // while it sleeps between transient-error retries.
 func isWaitTimeout(err error) bool {
-	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {
-		return true
-	}
-	return errors.Is(err, context.DeadlineExceeded)
+	return retry.IsTimedOut(err) || errors.Is(err, context.DeadlineExceeded)
 }

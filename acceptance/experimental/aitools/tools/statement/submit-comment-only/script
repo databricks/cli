@@ -1,0 +1,9 @@
+# comment.sql is one "--" comment that a trailing backslash continues onto the
+# next line, so the warehouse would see no statement. It is rejected before any
+# request, so no statement ID comes back.
+trace musterr $CLI experimental aitools tools statement submit --file comment.sql
+
+title "requests"
+# print_requests.py hides the config lookup made while building the client.
+if [ -f "$OUT_REQUESTS" ]; then reqs=$(print_requests.py --summary); fi
+echo "${reqs:-no requests}"

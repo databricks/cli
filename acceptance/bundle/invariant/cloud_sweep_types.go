@@ -7,11 +7,15 @@ import (
 	"maps"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 var ucDefaultSchema = url.Values{"catalog_name": {"main"}, "schema_name": {"default"}}
+
+// listMainSchemas lists the schemas of the main catalog, where the configs create theirs.
+var listMainSchemas = listPaged("/api/2.1/unity-catalog/schemas", "schemas", "name", "full_name", url.Values{"catalog_name": {"main"}})
 
 // listPaged returns a list sweeper for an endpoint that returns its objects under field, each with
 // its name in nameField and what to delete it by in idField, following next_page_token.
@@ -110,6 +114,65 @@ func removeDashboard(ctx context.Context, api SweepAPI, o SweptObject) error {
 		return err
 	}
 	return api.Do(ctx, "POST", "/api/2.0/workspace/delete", nil, map[string]any{"path": trashed.Path}, nil)
+}
+
+// listFeatures lists the features in the schemas of main whose name has substr: the configs create
+// a schema of their own for a feature and its source table, and the features list takes a schema.
+func listFeatures(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
+	schemas, err := listMainSchemas(ctx, api, substr)
+	if err != nil {
+		return nil, err
+	}
+	var found []SweptObject
+	for _, schema := range schemas {
+		features, err := listPaged("/api/2.0/feature-engineering/features", "features", "full_name", "full_name", url.Values{"catalog_name": {"main"}, "schema_name": {schema.Name}})(ctx, api, substr)
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, features...)
+	}
+	return found, nil
+}
+
+// listMaterializationSets lists the sets with a member whose feature listFeatures finds: a set has
+// no name of its own. A set is listed once, however many of its members match. The list refuses a
+// call without feature_name, and a page_size above 200 (AWS, 2026-12).
+func listMaterializationSets(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
+	features, err := listFeatures(ctx, api, substr)
+	if err != nil {
+		return nil, err
+	}
+	var found []SweptObject
+	for _, feature := range features {
+		members, err := listPaged("/api/2.0/feature-engineering/materialized-features", "materialized_features", "feature_name", "materialization_set_id", url.Values{"feature_name": {feature.ID}, "page_size": {"200"}})(ctx, api, "")
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range members {
+			if !slices.ContainsFunc(found, func(o SweptObject) bool { return o.ID == m.ID }) {
+				found = append(found, m)
+			}
+		}
+	}
+	return found, nil
+}
+
+// listVectorSearchIndexes lists the indexes of the endpoints whose name has substr: the indexes
+// list takes an endpoint, and the configs put an index on an endpoint of their own.
+func listVectorSearchIndexes(ctx context.Context, api SweepAPI, substr string) ([]SweptObject, error) {
+	endpoints, err := listPaged("/api/2.0/vector-search/endpoints", "endpoints", "name", "name", nil)(ctx, api, substr)
+	if err != nil {
+		return nil, err
+	}
+	var found []SweptObject
+	for _, endpoint := range endpoints {
+		indexes, err := listPaged("/api/2.0/vector-search/indexes", "vector_indexes", "name", "name", url.Values{"endpoint_name": {endpoint.Name}})(ctx, api, substr)
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, indexes...)
+	}
+	return found, nil
 }
 
 // listExperiments filters on the server. The experiments search pages by page_token.
@@ -220,6 +283,14 @@ func postID(endpoint, field string, numeric bool) func(context.Context, SweepAPI
 func deletePath(prefix string) func(context.Context, SweepAPI, SweptObject) error {
 	return func(ctx context.Context, api SweepAPI, o SweptObject) error {
 		return api.Do(ctx, "DELETE", prefix+url.PathEscape(o.ID), nil, nil, nil)
+	}
+}
+
+// deleteName returns a remove that deletes an object by its resource name, such as
+// agents/{zero_ops_agent_id}, under prefix: the name's slashes are part of the path.
+func deleteName(prefix string, query url.Values) func(context.Context, SweepAPI, SweptObject) error {
+	return func(ctx context.Context, api SweepAPI, o SweptObject) error {
+		return api.Do(ctx, "DELETE", prefix+o.ID, query, nil, nil)
 	}
 }
 

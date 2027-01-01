@@ -307,7 +307,7 @@ var (
 // of band, and with purge_on_delete it removes that project for good. The busy wait makes that
 // window minutes instead of seconds.
 func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state *PostgresProjectState) error {
-	deadline := time.Now().Add(projectBusyTimeout)
+	ctx, deadline := retry.StartDeadline(ctx, projectBusyTimeout)
 	for retried := false; ; retried = true {
 		waiter, err := r.client.Postgres.DeleteProject(ctx, postgres.DeleteProjectRequest{
 			Name:            id,
@@ -326,13 +326,13 @@ func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state
 		// A repeat after the deadline would outlast projectBusyTimeout, so give up instead. The
 		// check is repeated after the pause, which can take longer than asked (or be negative
 		// under DATABRICKS_BUNDLE_RETRY_INTERVAL_MS).
-		if !isProjectBusy(err) || !time.Now().Add(pause).Before(deadline) {
+		if !isProjectBusy(err) || pause >= deadline.Remaining() {
 			return err
 		}
 		if pauseErr := retry.PauseFor(ctx, err, pause); pauseErr != nil {
 			return pauseErr
 		}
-		if !time.Now().Before(deadline) {
+		if deadline.Passed() {
 			return err
 		}
 	}

@@ -32,14 +32,86 @@ func TestCleanSQL(t *testing.T) {
 		in   string
 		out  string
 	}{
-		{"plain", "SELECT 1", "SELECT 1"},
-		{"double quoted", `"SELECT 1"`, "SELECT 1"},
-		{"single quoted", `'SELECT 1'`, "SELECT 1"},
-		{"strips comments", "-- comment\nSELECT 1", "SELECT 1"},
-		{"strips empty lines", "\n\nSELECT 1\n\n", "SELECT 1"},
-		{"multiline", "SELECT\n  1\nFROM\n  dual", "SELECT\n1\nFROM\ndual"},
-		{"empty", "", ""},
-		{"only comments", "-- comment\n-- another", ""},
+		{
+			name: "plain",
+			in:   "SELECT 1",
+			out:  "SELECT 1",
+		},
+		{
+			name: "double quoted",
+			in:   `"SELECT 1"`,
+			out:  "SELECT 1",
+		},
+		{
+			name: "single quoted",
+			in:   `' SELECT 1 '`,
+			out:  "SELECT 1",
+		},
+		{
+			name: "lone quote",
+			in:   `'`,
+			out:  `'`,
+		},
+		{
+			name: "surrounding blank lines trimmed",
+			in:   "\n\nSELECT 1\n\n",
+			out:  "SELECT 1",
+		},
+		{
+			name: "comments and indentation kept",
+			in:   "-- comment\nSELECT\n  1 -- one\n\nFROM\n  dual",
+			out:  "-- comment\nSELECT\n  1 -- one\n\nFROM\n  dual",
+		},
+		{
+			name: "multiline literal kept",
+			in:   "SELECT 'first\n-- second\n\n    third' AS v",
+			out:  "SELECT 'first\n-- second\n\n    third' AS v",
+		},
+		{
+			name: "empty",
+			in:   "",
+			out:  "",
+		},
+		{
+			name: "only comments",
+			in:   "-- comment\r\n\n  \n  -- another",
+			out:  "",
+		},
+		{
+			name: "bare cr ends comment",
+			in:   "-- note\rSELECT 1",
+			out:  "-- note\rSELECT 1",
+		},
+		{
+			name: "comment continued by backslash is only comments",
+			in:   "-- note \\\nSELECT 1",
+			out:  "",
+		},
+		{
+			name: "comment continued over two lines",
+			in:   "-- a \\\nb \\\nc\n",
+			out:  "",
+		},
+		{
+			name: "continued comment ends before sql",
+			in:   "-- a \\\nb\nSELECT 1",
+			out:  "-- a \\\nb\nSELECT 1",
+		},
+		{
+			name: "crlf after backslash ends comment",
+			in:   "-- note \\\r\nSELECT 1",
+			out:  "-- note \\\r\nSELECT 1",
+		},
+		{
+			name: "cr after backslash ends comment",
+			in:   "-- note \\\rSELECT 1",
+			out:  "-- note \\\rSELECT 1",
+		},
+		{
+			name: "space after backslash ends comment",
+			in:   "-- note \\ \nSELECT 1",
+			out:  "-- note \\ \nSELECT 1",
+		},
 	}
 
 	for _, tc := range tests {
@@ -318,7 +390,7 @@ func TestResolveSQLsFromFileFlagWithComments(t *testing.T) {
 	cmd := newTestCmd()
 	result, err := resolveSQLs(cmdio.MockDiscard(t.Context()), cmd, nil, []string{path})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"SELECT 1"}, result)
+	assert.Equal(t, []string{"-- header comment\nSELECT 1\n-- trailing"}, result)
 }
 
 func TestResolveSQLsMixedFileAndPositional(t *testing.T) {

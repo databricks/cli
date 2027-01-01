@@ -2,6 +2,7 @@ package generate
 
 import (
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -47,6 +48,8 @@ func TestDashboard_ErrorOnLegacyDashboard(t *testing.T) {
 	diags := logdiag.FlushCollected(ctx)
 	require.Len(t, diags, 1)
 	assert.Equal(t, "dashboard \"legacy dashboard\" is a legacy dashboard", diags[0].Summary)
+	// Terminals take punctuation right after a URL as part of the link.
+	assert.True(t, strings.HasSuffix(diags[0].Detail, "https://docs.databricks.com/en/dashboards/clone-legacy-to-aibi.html"))
 }
 
 func TestDashboard_LookupFlagsAreMutuallyExclusive(t *testing.T) {

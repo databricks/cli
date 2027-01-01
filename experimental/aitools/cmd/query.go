@@ -215,11 +215,10 @@ multi-query mode, the same parameter set is applied to every statement.`,
 }
 
 // resolveSQLs collects SQL statements from --file paths, positional args, and
-// stdin via sqlcli.Collect, then runs each through cleanSQL (the warehouse
-// statement API doesn't care about line comments, so we strip them up front
-// to normalize the wire payload). Returns just the SQL strings so the rest of
-// this command's flow stays unchanged; the Source labels sqlcli adds are
-// dropped on the floor (this command surfaces statement_id, not source).
+// stdin via sqlcli.Collect, then runs each through cleanSQL. Returns just the
+// SQL strings so the rest of this command's flow stays unchanged; the Source
+// labels sqlcli adds are dropped on the floor (this command surfaces
+// statement_id, not source).
 func resolveSQLs(ctx context.Context, cmd *cobra.Command, args, filePaths []string) ([]string, error) {
 	inputs, err := sqlcli.Collect(ctx, cmd.InOrStdin(), args, filePaths, sqlcli.CollectOptions{Cleaner: cleanSQL})
 	if err != nil {
@@ -382,22 +381,50 @@ func presentQueryError(err error) error {
 	}
 }
 
-// cleanSQL removes surrounding quotes, empty lines, and SQL comments.
+// cleanSQL trims the statement and removes quotes wrapped around all of it.
+// Comments, blank lines and indentation go to the warehouse as written: it
+// parses them itself, and rewriting lines changed multi-line string literals
+// (https://github.com/databricks/cli/issues/9318). A statement of only "--"
+// comments and blank lines becomes empty, so Collect rejects it before any
+// request is sent.
 func cleanSQL(s string) string {
 	s = strings.TrimSpace(s)
-	if (strings.HasPrefix(s, `"`) && strings.HasSuffix(s, `"`)) ||
-		(strings.HasPrefix(s, `'`) && strings.HasSuffix(s, `'`)) {
-		s = s[1 : len(s)-1]
+	if len(s) >= 2 && ((strings.HasPrefix(s, `"`) && strings.HasSuffix(s, `"`)) ||
+		(strings.HasPrefix(s, `'`) && strings.HasSuffix(s, `'`))) {
+		s = strings.TrimSpace(s[1 : len(s)-1])
 	}
+	if isOnlyLineComments(s) {
+		return ""
+	}
+	return s
+}
 
-	var lines []string
-	for line := range strings.SplitSeq(s, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "--") {
-			continue
+// isOnlyLineComments reports whether every line of s is blank or part of a
+// "--" comment. It follows the warehouse's lexer: a bare CR ends a comment,
+// and a backslash right before an LF continues it onto the next line.
+func isOnlyLineComments(s string) bool {
+	continued := false
+	for rest := s; rest != ""; {
+		end, sep := len(rest), ""
+		if i := strings.IndexAny(rest, "\r\n"); i >= 0 {
+			end, sep = i, rest[i:i+1]
+			if strings.HasPrefix(rest[i:], "\r\n") {
+				sep = "\r\n"
+			}
 		}
-		lines = append(lines, line)
-	}
+		line := rest[:end]
+		rest = rest[end+len(sep):]
 
-	return strings.Join(lines, "\n")
+		if !continued {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" {
+				continue
+			}
+			if !strings.HasPrefix(trimmed, "--") {
+				return false
+			}
+		}
+		continued = strings.HasSuffix(line, `\`) && sep == "\n"
+	}
+	return true
 }

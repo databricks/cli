@@ -451,29 +451,47 @@ func TestTelemetryUploadHintOnlyWithFailingAuthIsBounded(t *testing.T) {
 	assert.Equal(t, int32(0), calls.Load())
 }
 
-// While a timed-out upload's goroutine may still use the config, a second
-// upload on the same logger does not touch it.
+// While an abandoned upload's goroutine (timed out or canceled) may still use
+// the config, a second upload on the same logger does not touch it.
 func TestTelemetryUploadSkipsWhileEarlierUploadRuns(t *testing.T) {
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 
+	ctx := WithNewLogger(t.Context())
+	ctx = env.Set(ctx, timeoutEnvVar, longUploadTimeout)
+	Log(ctx, protos.DatabricksCliLog{CliTestEvent: &protos.CliTestEvent{Name: protos.DummyCliEnumValue1}})
+
+	// The first Upload is canceled from inside the token source, so its auth goroutine is blocked there when it
+	// returns. A short upload timeout instead can fire before the request reaches the auth visitor on a slow runner,
+	// and then no goroutine is left running for the second Upload to wait for.
+	firstCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	ts := auth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+		cancel()
 		<-release
 		return nil, errors.New("token endpoint unavailable")
 	})
-
-	ctx := WithNewLogger(t.Context())
-	ctx = env.Set(ctx, timeoutEnvVar, "0.1")
-	Log(ctx, protos.DatabricksCliLog{CliTestEvent: &protos.CliTestEvent{Name: protos.DummyCliEnumValue1}})
-	ctx = cmdctx.SetConfigUsed(ctx, &config.Config{
+	cfg := &config.Config{
 		Host:        server.URL,
 		Credentials: config.NewTokenSourceStrategy("blocking", ts),
-	})
+	}
+	firstCtx = cmdctx.SetConfigUsed(firstCtx, cfg)
+	ctx = cmdctx.SetConfigUsed(ctx, cfg)
 
-	assertUploadTimesOut(t, ctx)
-	err := Upload(ctx, protos.ExecutionContext{})
+	errc := make(chan error, 1)
+	go func() { errc <- Upload(firstCtx, protos.ExecutionContext{}) }()
+	select {
+	case err := <-errc:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(uploadWatchdog):
+		t.Fatal("Upload did not return after its context was canceled")
+	}
+
+	// Without the skip, this Upload waits on the SDK config lock that the first Upload's authentication holds; the short
+	// timeout makes that fail fast.
+	err := Upload(env.Set(ctx, timeoutEnvVar, "0.1"), protos.ExecutionContext{})
 	assert.ErrorContains(t, err, "a previous telemetry upload is still running")
 }
 

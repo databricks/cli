@@ -7,7 +7,7 @@
 
 >>> [CLI] bundle plan
 Warn: migration to direct: resource jobs.dst_new field tags: deployed value <nil> differs from the referenced value map[team:analytics]; using the deployed value
-Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine, see https://github.com/databricks/cli/issues/6765
 update jobs.dst_new
   + tags: {team: "analytics"}
 
@@ -16,7 +16,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 === Plan with dst's failure emails referring to src's whole list
 
 >>> [CLI] bundle plan
-Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine, see https://github.com/databricks/cli/issues/6765
 update jobs.dst_new
   + tags: {team: "analytics"} (remote: not set)
 
@@ -26,7 +26,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy
 Warn: migration to direct: resource jobs.dst_new field tags: deployed value <nil> differs from the referenced value map[team:analytics]; using the deployed value
-Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine, see https://github.com/databricks/cli/issues/6765
 Bundle "migrate-whole-map-ref" path: /Workspace/Users/[USERNAME]/.bundle/migrate-whole-map-ref/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-whole-map-ref/default/files...
 Migrated 3 resources to direct deployment engine.

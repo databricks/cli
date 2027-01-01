@@ -1,11 +1,13 @@
 package retry
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -14,7 +16,9 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -127,7 +131,9 @@ func TestWithDoesNotRetryWhenCheckFails(t *testing.T) {
 }
 
 func TestWithStopsOnContextCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(env.Set(t.Context(), IntervalMsVariable, "3600000"))
+	var logs bytes.Buffer
+	ctx := log.NewContext(t.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: log.LevelDebug})))
+	ctx, cancel := context.WithCancel(env.Set(ctx, IntervalMsVariable, "3600000"))
 	calls := 0
 	_, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
 		calls++
@@ -136,6 +142,7 @@ func TestWithStopsOnContextCancel(t *testing.T) {
 	})
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, 1, calls)
+	assert.NotContains(t, logs.String(), "retrying after")
 }
 
 func TestRetryMessage(t *testing.T) {
@@ -226,6 +233,14 @@ func TestIsTransientReadCoversACutOffBody(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "terminal state whose status message quotes a lost connection",
+			err:  errors.New("failed to reach SUCCEEDED, got FAILED: fetching source: http2: client connection lost"),
+		},
+		{
+			name: "terminal state whose status message quotes a stream reset",
+			err:  errors.New("failed to reach ACTIVE, got ERROR: stream error: stream ID 5; INTERNAL_ERROR"),
+		},
+		{
 			name: "canceled by the caller",
 			err:  &net.OpError{Op: "read", Net: "tcp", Err: context.Canceled},
 		},
@@ -264,4 +279,94 @@ func TestWithPauseWaitsTheGivenPause(t *testing.T) {
 	elapsed := time.Since(start)
 	assert.GreaterOrEqual(t, elapsed, MaxRetries*10*time.Millisecond)
 	assert.Less(t, elapsed, DefaultInterval)
+}
+
+// pollOnce is an SDK waiter's Poll that reads state once per call: it halts with err, after
+// calling back with the state if it was read.
+func pollOnce(ctx context.Context, calls *int, read bool, err error) func(time.Duration, func(*string)) (*string, error) {
+	return func(timeout time.Duration, callback func(*string)) (*string, error) {
+		return retries.Poll(ctx, timeout, func() (*string, *retries.Err) {
+			*calls++
+			if *calls > 1 {
+				done := "done"
+				return &done, nil
+			}
+			if read {
+				state := "FAILED"
+				callback(&state)
+			}
+			return nil, retries.Halt(err)
+		})
+	}
+}
+
+func TestWaitRetriesFailedReadOnly(t *testing.T) {
+	ctx := env.Set(t.Context(), IntervalMsVariable, "1")
+	connLost := errors.New("http2: client connection lost")
+	for _, tc := range []struct {
+		name      string
+		read      bool
+		err       error
+		wantCalls int
+	}{
+		{
+			name:      "connection lost while reading the body",
+			err:       fmt.Errorf("response body: %w", connLost),
+			wantCalls: 2,
+		},
+		{
+			name:      "connection lost before the response",
+			err:       &url.Error{Op: "Get", URL: "https://example.test/api/2.0/apps/a", Err: connLost},
+			wantCalls: 2,
+		},
+		{
+			// The SDK waiter's own error for a terminal state, whose status message quotes a
+			// transport error.
+			name:      "terminal state quoting a transport error",
+			read:      true,
+			err:       errors.New("failed to reach SUCCEEDED, got FAILED: fetching source: http2: client connection lost"),
+			wantCalls: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			_, err := Wait(ctx, time.Minute, "deployment d1", SDKPoll(pollOnce(ctx, &calls, tc.read, tc.err)), nil)
+			assert.Equal(t, tc.wantCalls, calls)
+			if tc.wantCalls == 1 {
+				assert.ErrorIs(t, err, tc.err)
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
+}
+
+func TestWaitThatGaveUpIsNotTransient(t *testing.T) {
+	ctx := env.Set(t.Context(), IntervalMsVariable, "1")
+	connLost := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/apps/a", Err: errors.New("http2: client connection lost")}
+	require.True(t, IsTransient(ctx, connLost))
+	calls := 0
+	_, err := Wait(ctx, time.Minute, "app a", func(context.Context, time.Duration, func(*string)) (*string, error) {
+		calls++
+		return nil, connLost
+	}, nil)
+	assert.Equal(t, MaxRetries+1, calls)
+	assert.ErrorIs(t, err, ErrWaitGaveUp)
+	assert.ErrorIs(t, err, connLost)
+	assert.Equal(t, connLost.Error(), err.Error())
+	// A caller that repeats the operation on these would send the write that started the wait again.
+	assert.False(t, IsTransient(ctx, err))
+	assert.False(t, IsTransientRead(ctx, err))
+}
+
+func TestWaitPausesNoLongerThanTheDeadline(t *testing.T) {
+	// The pause between polls is an hour, the whole wait 50ms.
+	ctx := env.Set(t.Context(), IntervalMsVariable, "3600000")
+	eof := fmt.Errorf("response body: %w", io.ErrUnexpectedEOF)
+	start := time.Now()
+	_, err := Wait(ctx, 50*time.Millisecond, "app a", func(context.Context, time.Duration, func(*string)) (*string, error) {
+		return nil, eof
+	}, nil)
+	assert.EqualError(t, err, "timed out after 50ms waiting for app a")
+	assert.Less(t, time.Since(start), 10*time.Second)
 }

@@ -1,0 +1,63 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+# bundle run reads the stopped app once, starts it and polls it until the compute is ACTIVE,
+# then deploys the code and polls the deployment. Cut the body of the first poll of each and of
+# the two attempts the transport repeats it with, so the waits themselves see the error.
+fault.py "GET /api/2.0/apps/*" truncate 1 3
+fault.py "GET /api/2.0/apps/*/deployments/*" truncate 0 3
+
+title "bundle run succeeds, though a poll of the app and of its deployment failed"
+trace $CLI bundle run mykey
+
+title "each wait polled again after its failed poll"
+trace print_requests.py --get //apps '^//api/2.0/bundle' --del-body url
+trace $CLI apps get myapp | gron.py | grep compute_status.state
+rm -f "$OUT_REQUESTS"
+
+# The app is ACTIVE while the config says started: false, so the deploy reads it for the plan,
+# stops it and polls it until the compute is STOPPED. Cut the first poll as above.
+fault.py "GET /api/2.0/apps/*" truncate 1 3
+
+title "bundle deploy stops the app, though a poll of it failed"
+trace $CLI bundle deploy
+trace print_requests.py --get //apps '^//api/2.0/bundle' --del-body url
+trace $CLI apps get myapp | gron.py | grep compute_status.state
+rm -f "$OUT_REQUESTS"
+
+# A description change updates the app and polls the update until it succeeds. Cut the first
+# poll as above.
+fault.py "GET /api/2.0/apps/*/update" truncate 0 3
+
+title "bundle deploy updates the app, though a poll of the update failed"
+trace update_file.py databricks.yml my_app_description my_app_description_2
+trace $CLI bundle deploy
+trace print_requests.py --get //apps '^//api/2.0/bundle' --del-body url
+trace $CLI apps get myapp | gron.py | grep description
+rm -f "$OUT_REQUESTS"
+
+# Every poll of the next update fails, past the transport's retries and the wait's. The deploy
+# fails, and does not send the update again: it was accepted, and only its outcome is unknown.
+fault.py "GET /api/2.0/apps/*/update" 500 0 20
+
+title "bundle deploy fails when every poll of the update fails, and sends the update once"
+trace update_file.py databricks.yml my_app_description_2 my_app_description_3
+trace musterr $CLI bundle deploy
+trace print_requests.py --get //apps/myapp/update --oneline
+rm -f "$OUT_REQUESTS"
+
+# A new app with started: true is deployed right after its create. Every poll of that deployment
+# fails; the create retries its reads itself, so three cut bodies end the wait. The deploy fails,
+# and does not send the deployment again.
+fault.py "GET /api/2.0/apps/myapp2/deployments/*" truncate 0 3
+
+title "bundle deploy fails when every poll of a new app's deployment fails, and deploys it once"
+trace update_file.py databricks.yml '#ADD#' ''
+trace musterr $CLI bundle deploy
+trace print_requests.py //apps/myapp2/deployments --oneline

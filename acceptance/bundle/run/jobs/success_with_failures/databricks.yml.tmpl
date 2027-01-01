@@ -1,0 +1,30 @@
+bundle:
+  name: success-with-failures-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  jobs:
+    my_job:
+      name: success-with-failures-$UNIQUE_NAME
+      tasks:
+        - task_key: fail_task
+          notebook_task:
+            notebook_path: ./fail.py
+
+        # The default run_if (ALL_SUCCESS) skips this task once fail_task has failed.
+        - task_key: skipped_task
+          depends_on:
+            - task_key: fail_task
+          notebook_task:
+            notebook_path: ./leaf.py
+
+        # The only leaf task runs whatever its upstream tasks did and succeeds, so the
+        # run ends SUCCESS_WITH_FAILURES rather than FAILED.
+        - task_key: leaf_task
+          depends_on:
+            - task_key: skipped_task
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: ./leaf.py
