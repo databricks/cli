@@ -12,7 +12,7 @@ print_digest() {
 }
 
 title "The first app deployment fails"
-# appdeploy.Deploy sends the deployment again after a failure, so both attempts fail.
+# appdeploy.Deploy sends the deployment again after the API rejects it (a 4xx), so both attempts fail.
 fault.py "POST /api/2.0/apps/*/deployments" 400 0 2
 trace musterr $CLI bundle deploy
 trace print_app_requests

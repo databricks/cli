@@ -489,7 +489,7 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 	if desiredStarted {
 		// lifecycle.started=true: ensure the app compute is running and deploy the latest code.
 		if !alreadyStarted {
-			startedApp, err := appdeploy.Start(ctx, r.client, id, nil)
+			startedApp, err := r.start(ctx, id)
 			if err != nil {
 				return err
 			}
@@ -518,6 +518,18 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 	}
 
 	return nil
+}
+
+// start starts the app compute. A start sent again after the first one was applied is rejected,
+// and appdeploy.Start then reads the compute instead, so it is repeated here on a transient error,
+// unless the caller repeats the whole operation (the update, see retry.WritesRetriedByCaller).
+func (r *ResourceApp) start(ctx context.Context, id string) (*apps.App, error) {
+	if retry.WritesRetriedByCaller(ctx) {
+		return appdeploy.Start(ctx, r.client, id, nil)
+	}
+	return retry.With(ctx, retry.IsTransientRead, func(context.Context) (*apps.App, error) {
+		return appdeploy.Start(ctx, r.client, id, nil)
+	})
 }
 
 // hasAppChanges reports whether the plan entry contains any Update changes
@@ -739,9 +751,9 @@ func (*ResourceApp) Status(_ context.Context, remote *AppRemote) (ResourceStatus
 	return StatusReady, nil
 }
 
-// waitAfterCreate waits for the new app and then starts or deploys it. Only the wait is repeated
-// after a transient error: the start and deployment requests are not reads, and a deployment
-// request whose response was lost would start another deployment if sent again.
+// waitAfterCreate waits for the new app and then starts or deploys it. The wait and the start are
+// repeated after a transient error, the deployment only after a confirmed rejection (see
+// appdeploy.Deploy): one whose response was lost would start another deployment if sent again.
 func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*AppRemote, error) {
 	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*AppRemote, error) {
 		return r.waitForApp(ctx, r.client, config.Name)

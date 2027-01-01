@@ -6,9 +6,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# --unique: appdeploy.Deploy retries POST .../deployments after waiting when the first
-# attempt fails (e.g. a deployment is already in progress right after start), so on
-# cloud the same request is occasionally recorded twice.
+# --unique: appdeploy.Deploy retries POST .../deployments after waiting when the API
+# rejects the first attempt (e.g. a deployment is already in progress right after start),
+# so on cloud the same request is occasionally recorded twice.
 
 title "Deploy with started=true: app created with compute running"
 trace $CLI bundle deploy

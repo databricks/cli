@@ -68,6 +68,19 @@ func TestWriteMayHaveApplied(t *testing.T) {
 			statuses: []int{http.StatusConflict},
 		},
 		{
+			// The SDK retries it; the timeout may have come after the backend applied it.
+			name:     "a 400 that says it timed out",
+			method:   http.MethodPost,
+			statuses: []int{statusTimedOutBadRequest, http.StatusConflict},
+			want:     true,
+		},
+		{
+			// The SDK retries it too, but the backend was not ready to apply it.
+			name:     "a 400 for a workspace without worker environments",
+			method:   http.MethodPost,
+			statuses: []int{statusTransientBadRequest, http.StatusConflict},
+		},
+		{
 			name:     "read RetryReads leaves to the SDK",
 			method:   http.MethodGet,
 			path:     "/.well-known/databricks-config",

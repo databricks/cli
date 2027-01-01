@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/vfs"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/stretchr/testify/assert"
@@ -209,14 +211,14 @@ func TestAppDeployWithDeploymentInProgress(t *testing.T) {
 		},
 	}
 
-	// First deployment fails
+	// The first deployment is rejected, as the API does while another one is in progress
 	appApi.EXPECT().Deploy(mock.Anything, apps.CreateAppDeploymentRequest{
 		AppName: "my_app",
 		AppDeployment: apps.AppDeployment{
 			Mode:           apps.AppDeploymentModeSnapshot,
 			SourceCodePath: "/Workspace/Users/foo@bar.test/files/my_app",
 		},
-	}).Return(nil, errors.New("deployment in progress")).Once()
+	}).Return(nil, &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "Cannot deploy app my_app as there is an active deployment in progress."}).Once()
 
 	// After first deployment fails, we should get the app and wait for the deployment to complete
 	appApi.EXPECT().Get(mock.Anything, apps.GetAppRequest{

@@ -7,9 +7,11 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 	sdkapps "github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -255,6 +257,86 @@ func TestWaitsRetryLostConnection(t *testing.T) {
 			require.NoError(t, tt.wait(w))
 			assert.True(t, transport.dropped)
 			assert.Equal(t, max(tt.wantGets, 1), gets)
+		})
+	}
+}
+
+// scriptedDeployments answers the deployment requests of app myapp in order: a response from
+// answers, or, once they run out, a deployment that succeeded. It counts the requests.
+func scriptedDeployments(t *testing.T, answers ...testserver.Response) (*databricks.WorkspaceClient, *int) {
+	server := testserver.New(t)
+	posts := 0
+	server.Handle("POST", "/api/2.0/apps/{name}/deployments", func(req testserver.Request) any {
+		posts++
+		if posts <= len(answers) {
+			return answers[posts-1]
+		}
+		return sdkapps.AppDeployment{DeploymentId: "d2", Status: &sdkapps.AppDeploymentStatus{State: sdkapps.AppDeploymentStateSucceeded}}
+	})
+	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+		return sdkapps.App{Name: "myapp"}
+	})
+	server.Handle("GET", "/api/2.0/apps/{name}/deployments/{deployment_id}", deploymentIn(sdkapps.AppDeploymentStateSucceeded))
+	// As bundle clients are, so that Deploy sees the attempts the SDK repeats on its own.
+	cfg := &databricks.Config{Host: server.URL, Token: "testtoken"}
+	httptransport.RetryReads((*config.Config)(cfg))
+	w, err := databricks.NewWorkspaceClient(cfg)
+	require.NoError(t, err)
+	return w, &posts
+}
+
+var (
+	deploymentInProgress = testserver.Response{
+		StatusCode: http.StatusBadRequest,
+		Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "Cannot deploy app myapp as there is an active deployment in progress."},
+	}
+	deploymentInternalError = testserver.Response{
+		StatusCode: http.StatusInternalServerError,
+		Body:       map[string]string{"error_code": "INTERNAL_ERROR", "message": "Injected fault"},
+	}
+	// The SDK repeats a request answered with this, and it may come after the request was applied.
+	deploymentTimedOut = testserver.Response{
+		StatusCode: http.StatusBadRequest,
+		Body:       map[string]string{"error_code": "INVALID_STATE", "message": "Timed out after 30s"},
+	}
+	appNotFound = testserver.Response{
+		StatusCode: http.StatusNotFound,
+		Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "App myapp does not exist."},
+	}
+)
+
+// Deploy sends the request again only after a confirmed rejection. Every other failure may have
+// started a deployment, so it is marked as one the caller must not repeat, such as the update that
+// apply repeats on a 500 (see retry.IsTransient).
+func TestDeploy_SendsAgainOnlyAfterARejection(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		answers        []testserver.Response
+		wantPosts      int
+		wantErr        bool
+		wantRepeatable bool
+	}{
+		{name: "rejected, then deployed", answers: []testserver.Response{deploymentInProgress}, wantPosts: 2},
+		{name: "rejected, then a 500 on the resend", answers: []testserver.Response{deploymentInProgress, deploymentInternalError}, wantPosts: 2, wantErr: true},
+		{name: "a 500", answers: []testserver.Response{deploymentInternalError}, wantPosts: 1, wantErr: true},
+		{name: "timed out, then the SDK's repeat rejected", answers: []testserver.Response{deploymentTimedOut, deploymentInProgress}, wantPosts: 2, wantErr: true},
+		{name: "rejected twice", answers: []testserver.Response{deploymentInProgress, deploymentInProgress}, wantPosts: 2, wantErr: true, wantRepeatable: true},
+		{name: "rejected as missing twice", answers: []testserver.Response{appNotFound, appNotFound}, wantPosts: 2, wantErr: true, wantRepeatable: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(cmdio.MockDiscard(t.Context()), retry.IntervalMsVariable, "1")
+			w, posts := scriptedDeployments(t, tc.answers...)
+			err := Deploy(ctx, w, "myapp", sdkapps.AppDeployment{SourceCodePath: "/Workspace/app"})
+			assert.Equal(t, tc.wantPosts, *posts)
+			if !tc.wantErr {
+				assert.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			assert.Equal(t, !tc.wantRepeatable, errors.Is(err, retry.ErrNotRepeatable))
+			if !tc.wantRepeatable {
+				assert.False(t, retry.IsTransient(ctx, err))
+			}
 		})
 	}
 }

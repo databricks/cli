@@ -443,3 +443,15 @@ func TestNotRepeatable(t *testing.T) {
 	assert.False(t, IsTransientRead(ctx, fmt.Errorf("deploying: %w", err)))
 	assert.NoError(t, NotRepeatable(nil))
 }
+
+// With does not repeat an error marked NotRepeatable, even when check accepts it.
+func TestWithDoesNotRepeatNotRepeatable(t *testing.T) {
+	ctx := env.Set(t.Context(), IntervalMsVariable, "1")
+	calls := 0
+	_, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
+		calls++
+		return 0, fmt.Errorf("deploying: %w", NotRepeatable(errors.New("started a deployment")))
+	})
+	assert.ErrorIs(t, err, ErrNotRepeatable)
+	assert.Equal(t, 1, calls)
+}

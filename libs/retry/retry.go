@@ -211,7 +211,7 @@ func hasTransportLink(err error) bool {
 // such as waiting for the resource, keep the transport's retries. So may a read that wants the
 // transport's short retries of a 500 on every attempt, such as iamutil.GetCurrentUser. A write that
 // With repeats marks that context with [WithWritesRetried], so that the transport does not also
-// repeat its writes.
+// repeat its writes. An error marked [ErrNotRepeatable] is never repeated, whatever check says.
 func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
 	return WithPause(ctx, DefaultInterval, check, fn)
 }
@@ -222,7 +222,7 @@ func WithPause[T any](ctx context.Context, pause time.Duration, check func(conte
 	fnCtx := context.WithValue(ctx, retriedByCallerKey{}, true)
 	for attempt := 0; ; attempt++ {
 		result, err := fn(fnCtx)
-		if err == nil || attempt >= MaxRetries || !check(ctx, err) {
+		if err == nil || attempt >= MaxRetries || errors.Is(err, ErrNotRepeatable) || !check(ctx, err) {
 			return result, err
 		}
 		// A call cut off by ctx, such as a parallel upload after another one failed, is not retried
@@ -372,8 +372,8 @@ func (e *waitGaveUpError) Is(target error) bool {
 
 // ErrNotRepeatable matches, with errors.Is, the error of an operation that sent a write which may
 // have been applied, such as a Wait that gave up or one that NotRepeatable marks. IsTransient and
-// IsTransientRead reject it, so a caller that retries the whole operation on those does not send
-// the write again.
+// IsTransientRead reject it and With does not repeat it, so a caller that retries the whole
+// operation does not send the write again.
 var ErrNotRepeatable = errors.New("not repeatable")
 
 // NotRepeatable marks err, from a write that may have been applied, as ErrNotRepeatable. Its text
