@@ -1,0 +1,9 @@
+# Local only: the failed poll is staged by injecting a fault into the testserver.
+Cloud = false
+RecordRequests = true
+Ignore = [".databricks", "databricks.yml"]
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+
+[[Repls]]
+Old = '/deployments/[0-9a-z-]+'
+New = '/deployments/[DEPLOYMENT_ID]'

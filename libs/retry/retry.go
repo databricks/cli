@@ -53,6 +53,9 @@ func Interval(ctx context.Context, d time.Duration) time.Duration {
 // The SDK retries 504s matching its allTransientErrors patterns (e.g. "deadline exceeded");
 // this covers the remaining 504s like TEMPORARILY_UNAVAILABLE.
 func IsTransient(ctx context.Context, err error) bool {
+	if errors.Is(err, ErrWaitGaveUp) {
+		return false
+	}
 	if isInactivityTimeout(err) || isConnectionLost(err) {
 		return true
 	}
@@ -116,6 +119,9 @@ var transientReadMessages = []string{"REFUSED_STREAM", "unexpected EOF"}
 // url errors. It also covers a response body cut off mid-read (isCutBody), which the SDK returns
 // outside any *url.Error.
 func IsTransientRead(ctx context.Context, err error) bool {
+	if errors.Is(err, ErrWaitGaveUp) {
+		return false
+	}
 	if IsTransient(ctx, err) || isCutBody(err) {
 		return true
 	}
@@ -132,7 +138,8 @@ func IsTransientRead(ctx context.Context, err error) bool {
 // dropped (see isConnectionLost). libs/httptransport.RetryReads retries these for reads outside
 // retry.With, and the SDK returns them as "response body: <error>". Beyond the dropped connection,
 // it matches what libs/hostmetadata treats as a closed connection. The http2 errors are matched by
-// message, as httptransport.IsStreamError does, since net/http bundles the http2 types.
+// message, since net/http bundles the http2 types: the message of one link of the chain, unlike
+// httptransport.IsStreamError, which matches a substring of the whole message.
 func isCutBody(err error) bool {
 	if err == nil {
 		return false
@@ -149,12 +156,31 @@ func isCutBody(err error) bool {
 	if _, ok := errors.AsType[*apierr.APIError](err); ok {
 		return false
 	}
-	msg := err.Error()
-	if errors.Is(err, io.ErrUnexpectedEOF) || strings.Contains(msg, "stream error: stream ID ") || strings.HasSuffix(msg, connectionLostMessage) {
+	if errors.Is(err, io.ErrUnexpectedEOF) || hasTransportLink(err) {
 		return true
 	}
 	opErr, ok := errors.AsType[*net.OpError](err)
 	return ok && opErr.Op == "read"
+}
+
+// hasTransportLink reports whether a link of err's chain is itself an HTTP/2 stream reset or a
+// connection the health check dropped. A message that only quotes one, such as the status message
+// of a terminal state in an SDK waiter's "failed to reach X, got FAILED: <message>", is not a
+// failed read.
+func hasTransportLink(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	if msg == connectionLostMessage || strings.HasPrefix(msg, "stream error: stream ID ") {
+		return true
+	}
+	// Each link is checked on its own, so the walk asserts the unwrap methods of err itself
+	// instead of searching the chain with errors.As.
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		return slices.ContainsFunc(joined.Unwrap(), hasTransportLink)
+	}
+	return hasTransportLink(errors.Unwrap(err))
 }
 
 // With retries fn while check returns true for the error, up to MaxRetries times.
@@ -244,6 +270,82 @@ func DeleteWith(ctx context.Context, check func(context.Context, error) bool, is
 	})
 	return err
 }
+
+// Wait runs poll, an SDK waiter's Poll (see SDKPoll) or one that pauses with Sleep on the context
+// it is given, which reads a resource until it reaches its target state, calling onProgress (if
+// set) on every poll, and starts it again when it fails with an error
+// IsTransientRead accepts. The SDK waiters give up on the first failed GET, so a dropped
+// connection (unexpected EOF, http2: client connection lost) would fail the command while the
+// resource goes on; polling again only reads it. A wait can take hours, so the retry budget
+// counts consecutive failures: it starts over once a poll succeeds. Restarts, and the pauses
+// before them, get what is left of timeout; what names the resource in the error once none is left.
+//
+// Wait sits on top of libs/httptransport.RetryReads: poll sends its GETs with the context the
+// waiter was built with, which Wait cannot mark. Unless that context comes from With, the
+// transport still repeats a cut-off body twice within each poll, on its 1s and 2s pauses, before
+// Wait sees it. A connection lost before the response reaches Wait at once, since neither the SDK
+// nor the transport repeats it.
+//
+// When the polls keep failing, the error Wait returns is not transient for IsTransient and
+// IsTransientRead (see [ErrWaitGaveUp]), so a caller that retries the whole operation on those
+// does not send the write that started the wait again.
+func Wait[T any](ctx context.Context, timeout time.Duration, what string, poll func(context.Context, time.Duration, func(*T)) (*T, error), onProgress func(*T)) (*T, error) {
+	ctx, deadline := StartDeadline(ctx, timeout)
+	// The first poll gets all of timeout, as the SDK waiter's Get would.
+	remaining := timeout
+	failures := 0
+	for {
+		if remaining <= 0 {
+			// The SDK reads a timeout of 0 as its 20-minute default and a negative one as no timeout.
+			return nil, fmt.Errorf("timed out after %s waiting for %s", timeout, what)
+		}
+		polled := false
+		result, err := poll(ctx, remaining, func(v *T) {
+			polled = true
+			if onProgress != nil {
+				onProgress(v)
+			}
+		})
+		if err == nil || !IsTransientRead(ctx, err) {
+			return result, err
+		}
+		if polled {
+			failures = 0
+		}
+		failures++
+		if failures > MaxRetries {
+			return nil, &waitGaveUpError{err: err}
+		}
+		if err := PauseFor(ctx, err, min(interval(ctx), deadline.Remaining())); err != nil {
+			return nil, err
+		}
+		remaining = deadline.Remaining()
+	}
+}
+
+// SDKPoll adapts an SDK waiter's Poll, which takes no context and times its pauses itself, to Wait.
+func SDKPoll[T any](poll func(time.Duration, func(*T)) (*T, error)) func(context.Context, time.Duration, func(*T)) (*T, error) {
+	return func(_ context.Context, timeout time.Duration, callback func(*T)) (*T, error) {
+		return poll(timeout, callback)
+	}
+}
+
+// ErrWaitGaveUp matches, with errors.Is, the error of a Wait whose polls kept failing with
+// transient read errors.
+var ErrWaitGaveUp = errors.New("gave up polling")
+
+// waitGaveUpError is the last poll error of a Wait that gave up. Its text is that error's, and it
+// unwraps to it, but IsTransient and IsTransientRead reject it: the operation that started the
+// wait was accepted, and repeating it would send its write again.
+type waitGaveUpError struct {
+	err error
+}
+
+func (e *waitGaveUpError) Error() string { return e.err.Error() }
+
+func (e *waitGaveUpError) Unwrap() error { return e.err }
+
+func (e *waitGaveUpError) Is(target error) bool { return target == ErrWaitGaveUp }
 
 // Pause reports that the call that failed with err is retried and waits out the pause between
 // attempts, for callers that run their own retry loop. It returns ctx.Err() if ctx is done first.

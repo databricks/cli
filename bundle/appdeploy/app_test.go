@@ -1,9 +1,12 @@
 package appdeploy
 
 import (
+	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -135,4 +138,123 @@ func TestStart_RejectedStartReadFailureIsTransient(t *testing.T) {
 	require.ErrorContains(t, err, "Cannot start app test-app")
 	require.ErrorContains(t, err, "boom")
 	assert.True(t, retry.IsTransient(t.Context(), err))
+}
+
+// dropOnce fails one GET of path, after letting skip of them through, the way a connection closed
+// by the HTTP/2 health check fails, and sends every other request to the test server.
+type dropOnce struct {
+	path    string
+	skip    int
+	dropped bool
+}
+
+func (d *dropOnce) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method == http.MethodGet && r.URL.Path == d.path && !d.dropped {
+		if d.skip == 0 {
+			d.dropped = true
+			return nil, errors.New("http2: client connection lost")
+		}
+		d.skip--
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// One dropped connection while polling the app or its deployment must not fail the wait: the
+// SDK waiters give up on the first failed GET.
+// acceptance/bundle/run/app-wait-retried covers a cut-off body; this stages the
+// "http2: client connection lost" error seen on cloud, which fault.py cannot.
+func TestWaitsRetryLostConnection(t *testing.T) {
+	ctx := env.Set(cmdio.MockDiscard(t.Context()), retry.IntervalMsVariable, "1")
+	tests := []struct {
+		name string
+		path string
+		// skip is the number of GETs of path that go through before one is dropped.
+		skip int
+		// rejectStart answers the start with a 400, as for a compute that is already starting.
+		rejectStart bool
+		// starting serves the app as STARTING until it was read this many times.
+		starting int
+		// wantGets is the number of GETs the server answered.
+		wantGets int
+		wait     func(w *databricks.WorkspaceClient) error
+	}{
+		{
+			name: "start",
+			path: "/api/2.0/apps/test-app",
+			wait: func(w *databricks.WorkspaceClient) error {
+				_, err := Start(ctx, w, "test-app", nil)
+				return err
+			},
+		},
+		{
+			// The read after the rejection sees STARTING, so Start waits for ACTIVE instead.
+			name:        "start rejected while starting",
+			path:        "/api/2.0/apps/test-app",
+			skip:        1,
+			rejectStart: true,
+			starting:    1,
+			wantGets:    2,
+			wait: func(w *databricks.WorkspaceClient) error {
+				_, err := Start(ctx, w, "test-app", nil)
+				return err
+			},
+		},
+		{
+			name: "deployment already in progress",
+			path: "/api/2.0/apps/test-app/deployments/d1",
+			wait: func(w *databricks.WorkspaceClient) error {
+				return WaitForDeploymentToComplete(ctx, w, &sdkapps.App{
+					Name: "test-app",
+					ActiveDeployment: &sdkapps.AppDeployment{
+						DeploymentId: "d1",
+						Status:       &sdkapps.AppDeploymentStatus{State: sdkapps.AppDeploymentStateInProgress},
+					},
+				})
+			},
+		},
+		{
+			name: "deploy",
+			path: "/api/2.0/apps/test-app/deployments/d1",
+			wait: func(w *databricks.WorkspaceClient) error {
+				return Deploy(ctx, w, "test-app", sdkapps.AppDeployment{})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := testserver.New(t)
+			gets := 0
+			server.Handle("POST", "/api/2.0/apps/{name}/start", func(req testserver.Request) any {
+				if tt.rejectStart {
+					return testserver.Response{
+						StatusCode: 400,
+						Body:       map[string]string{"error_code": "BAD_REQUEST", "message": "Cannot start app test-app as its compute is in STARTING state."},
+					}
+				}
+				return sdkapps.App{Name: req.Vars["name"], ComputeStatus: &sdkapps.ComputeStatus{State: sdkapps.ComputeStateStarting}}
+			})
+			server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+				gets++
+				state := sdkapps.ComputeStateActive
+				if gets <= tt.starting {
+					state = sdkapps.ComputeStateStarting
+				}
+				return sdkapps.App{Name: req.Vars["name"], ComputeStatus: &sdkapps.ComputeStatus{State: state}}
+			})
+			server.Handle("POST", "/api/2.0/apps/{name}/deployments", func(req testserver.Request) any {
+				return sdkapps.AppDeployment{DeploymentId: "d1", Status: &sdkapps.AppDeploymentStatus{State: sdkapps.AppDeploymentStateInProgress}}
+			})
+			server.Handle("GET", "/api/2.0/apps/{name}/deployments/{deployment_id}", func(req testserver.Request) any {
+				gets++
+				return sdkapps.AppDeployment{DeploymentId: req.Vars["deployment_id"], Status: &sdkapps.AppDeploymentStatus{State: sdkapps.AppDeploymentStateSucceeded}}
+			})
+			transport := &dropOnce{path: tt.path, skip: tt.skip}
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken", HTTPTransport: transport})
+			require.NoError(t, err)
+
+			require.NoError(t, tt.wait(w))
+			assert.True(t, transport.dropped)
+			assert.Equal(t, max(tt.wantGets, 1), gets)
+		})
+	}
 }

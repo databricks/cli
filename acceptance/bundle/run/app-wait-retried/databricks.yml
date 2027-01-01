@@ -1,0 +1,17 @@
+bundle:
+  name: app-wait-retried
+
+resources:
+  apps:
+    #ADD#mykey2:
+    #ADD#  name: myapp2
+    #ADD#  description: my_app2_description
+    #ADD#  source_code_path: ./app2
+    #ADD#  lifecycle:
+    #ADD#    started: true
+    mykey:
+      name: myapp
+      description: my_app_description
+      source_code_path: ./app
+      lifecycle:
+        started: false

@@ -1,0 +1,1 @@
+* `bundle run` no longer polls a job run until the timeout when the run ended in a failed state whose status message mentions a dropped connection. ([#9799](https://github.com/databricks/cli/pull/9799))

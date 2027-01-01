@@ -233,47 +233,13 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 }
 
 // waitForRun waits for the run to terminate or be skipped, calling onProgress (if set) on every
-// poll. The SDK waiter gives up on the first failed GET jobs/runs/get, so a dropped connection
-// (unexpected EOF, http2: client connection lost) would fail the command while the run goes on.
-// Polling again only reads the run, so the wait is restarted on the errors IsTransientRead
-// accepts; the SDK does not retry those itself. A run can take hours, so the retry budget counts
-// consecutive failures: it starts over once a poll succeeds. Restarts share one deadline.
+// poll. Unlike the SDK waiter, it polls again after a transient read error, see retry.Wait.
 // A non-nil poll replaces the waiter's Poll.
 func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R], poll runPoller, onProgress func(*jobs.Run), timeout time.Duration) (*jobs.Run, error) {
-	ctx, deadline := retry.StartDeadline(ctx, timeout)
 	if poll == nil {
-		poll = func(_ context.Context, left time.Duration, callback func(*jobs.Run)) (*jobs.Run, error) {
-			return waiter.Poll(left, callback)
-		}
+		poll = retry.SDKPoll(waiter.Poll)
 	}
-	failures := 0
-	for {
-		remaining := deadline.Remaining()
-		if remaining <= 0 {
-			// The SDK reads a timeout of 0 as its 20-minute default and a negative one as no timeout.
-			return nil, fmt.Errorf("timed out after %s waiting for run %d", timeout, waiter.RunId)
-		}
-		polled := false
-		run, err := poll(ctx, remaining, func(run *jobs.Run) {
-			polled = true
-			if onProgress != nil {
-				onProgress(run)
-			}
-		})
-		if err == nil || !retry.IsTransientRead(ctx, err) {
-			return run, err
-		}
-		if polled {
-			failures = 0
-		}
-		failures++
-		if failures > retry.MaxRetries {
-			return nil, err
-		}
-		if err := retry.Pause(ctx, err); err != nil {
-			return nil, err
-		}
-	}
+	return retry.Wait(ctx, timeout, fmt.Sprintf("run %d", waiter.RunId), poll, onProgress)
 }
 
 func (r *jobRunner) convertPythonParams(opts *Options) error {

@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,6 +17,8 @@ import (
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/apps"
@@ -343,4 +346,45 @@ func TestStopAppTimeout(t *testing.T) {
 	err := r.Cancel(ctx, CancelOptions{Timeout: time.Hour})
 	require.NoError(t, err)
 	assert.Equal(t, time.Hour, got)
+}
+
+func TestStopAppRetriesLostConnection(t *testing.T) {
+	ctx, b, mwc := setupBundle(t)
+	ctx = env.Set(ctx, retry.IntervalMsVariable, "1")
+	connLost := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/apps/my_app", Err: errors.New("http2: client connection lost")}
+	polls := 0
+	mwc.GetMockAppsAPI().EXPECT().Stop(mock.Anything, apps.StopAppRequest{
+		Name: "my_app",
+	}).Return(&apps.WaitGetAppStopped[apps.App]{
+		Name: "my_app",
+		Poll: func(_ time.Duration, _ func(*apps.App)) (*apps.App, error) {
+			polls++
+			if polls == 1 {
+				return nil, connLost
+			}
+			return &apps.App{Name: "my_app"}, nil
+		},
+	}, nil)
+
+	r := appRunner{
+		key:    "my_app",
+		bundle: b,
+		app:    b.Config.Resources.Apps["my_app"],
+	}
+
+	require.NoError(t, r.Cancel(ctx, CancelOptions{}))
+	assert.Equal(t, 2, polls)
+}
+
+// An app found STARTING is waited for before the deploy; a dropped poll of that wait must not
+// fail the run.
+func TestAppRunStartingAppRetriesLostConnection(t *testing.T) {
+	r := setupTestApp(t, apps.ApplicationStateUnavailable, apps.ComputeStateStarting)
+	r.ctx = env.Set(r.ctx, retry.IntervalMsVariable, "1")
+	connLost := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/apps/my_app", Err: errors.New("http2: client connection lost")}
+	appsApi := r.m.GetMockAppsAPI()
+	appsApi.EXPECT().WaitGetAppActive(mock.Anything, "my_app", mock.Anything, mock.Anything).Return(nil, connLost).Once()
+	appsApi.EXPECT().WaitGetAppActive(mock.Anything, "my_app", mock.Anything, mock.Anything).Return(&apps.App{Name: "my_app"}, nil).Once()
+
+	r.run(t)
 }
