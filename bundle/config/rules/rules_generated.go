@@ -1986,7 +1986,7 @@ func Final(ctx context.Context, b *bundle.Bundle) (diags diag.Diagnostics) {
 	for k0 := range r.Resources.Pipelines {
 		if e0 := r.Resources.Pipelines[k0]; e0 != nil {
 			if p := structpath.NewPath(nil, "resources", "pipelines", k0, "development"); isWritten(r, p) {
-				diags = diags.Extend(placeAt(r, p, diag.Diagnostics{{Severity: diag.Warning, Summary: "development is deprecated", Detail: "Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes."}}))
+				diags = diags.Extend(placeAt(r, p, diag.Diagnostics{{Severity: diag.Warning, Summary: "development is deprecated", Detail: "Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes"}}))
 			}
 			// check resources.pipelines.*.development: checkPythonDevelopmentFalse
 			if d := checkPythonDevelopmentFalse(e0.CreatePipeline.Development, e0.CreatePipeline.Development, deref(r.Presets.PipelinesDevelopment)); len(d) > 0 {

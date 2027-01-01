@@ -47,8 +47,6 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		ctx,
 		b,
 
-		validate.SingleNodeCluster(),
-
 		// Record on_value_change expressions before variable resolution replaces them.
 		mutator.SnapshotJobRunValueTriggers(),
 
@@ -75,6 +73,13 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// The rules that read nothing outside the resource they write, such as the fixups of cluster
 		// specs and of served models.
 		bundle.RulesStep("rules.NormalizeResources", rules.NormalizeResources),
+
+		// Reads (dynamic): resources.{clusters,jobs,pipelines}.** (cluster specs)
+		// Warns about num_workers: 0 on a cluster that is not configured as single-node.
+		// Runs after the merges in rules.NormalizeResources, so a target override that sets only
+		// num_workers is checked together with the policy_id of the cluster it overrides, and before
+		// rules.InitializeResources, which defaults num_workers to 0 on job clusters that leave it unset.
+		validate.SingleNodeCluster(),
 	)
 }
 

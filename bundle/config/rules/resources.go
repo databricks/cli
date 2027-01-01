@@ -236,7 +236,7 @@ func servedModelToServedEntity(model serving.ServedModelInput) serving.ServedEnt
 	}
 }
 
-//spec:deprecated resources.pipelines.*.development Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
+//spec:deprecated resources.pipelines.*.development Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
 
 // The preset overwrites YAML values with true, so a false here was set by a Python mutator after
 // the preset ran. "bundle run" still sends development: true.

@@ -113,9 +113,11 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
       development: true'
 
 >>> [CLI] bundle deploy
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
+Warning: development is deprecated
   at resources.pipelines.bar.development
   in databricks.yml:18:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
 
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-no-drift-[UNIQUE_NAME]/default/files...
 Updated pipelines.bar
@@ -209,9 +211,11 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 ]
 
 >>> [CLI] bundle summary -o json | jq '.bundle.deployment | {deployment_id, latest_version_id}'
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
+Warning: development is deprecated
   at resources.pipelines.bar.development
   in databricks.yml:18:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
 
 {
   "deployment_id": "[DEPLOYMENT_ID]",
@@ -221,9 +225,11 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
 === The plan shows the updated pipeline at serial 2 with the deployment_history feature
 
 >>> [CLI] bundle plan "$@" -o json | jq 'del(.plan)'
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
+Warning: development is deprecated
   at resources.pipelines.bar.development
   in databricks.yml:18:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
 
 {
   "plan_version": [PLAN_VERSION],
@@ -236,9 +242,11 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
 }
 
 >>> [CLI] bundle plan "$@"
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
+Warning: development is deprecated
   at resources.pipelines.bar.development
   in databricks.yml:18:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
 
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
@@ -303,8 +311,10 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 === Plan again: no residual drift, and the version stamps are ignored
 
 >>> [CLI] bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged"
-Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
+Warning: development is deprecated
   at resources.pipelines.bar.development
   in databricks.yml:18:20
+
+Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes
 
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
