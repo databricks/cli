@@ -310,6 +310,41 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			atBundleRoot: "!../../x",
 			atParentRoot: "!../x",
 		},
+		// The slash in the middle anchors "../top.txt" too. Under the parent root, the
+		// join cleans it away, so it gets a leading slash instead of matching at any depth.
+		{
+			pattern:      "../top.txt",
+			atBundleRoot: "../top.txt",
+			atParentRoot: "/top.txt",
+		},
+		{
+			pattern:      "!../top.txt",
+			atBundleRoot: "!../top.txt",
+			atParentRoot: "!/top.txt",
+		},
+		{
+			pattern:      "../*.md",
+			atBundleRoot: "../*.md",
+			atParentRoot: "/*.md",
+		},
+		// "../.." and "../**" get no slash under the parent root: libs/fileset would
+		// clean "/.." to "/", which matches every path, and go-gitignore matches no
+		// relative path with a leading "/**".
+		{
+			pattern:      "../..",
+			atBundleRoot: "../..",
+			atParentRoot: "..",
+		},
+		{
+			pattern:      "../**",
+			atBundleRoot: "../**",
+			atParentRoot: "**",
+		},
+		{
+			pattern:      "/../**",
+			atBundleRoot: "../**",
+			atParentRoot: "**",
+		},
 		// The bundle root itself matches nothing at the default sync root, as before:
 		// libs/fileset would clean "/." to "/", which matches every path. Under the
 		// parent root, "/app" matches every file in the bundle folder.

@@ -132,20 +132,7 @@ func rebasePattern(rel, pattern string) string {
 	// A leading "!" negates the pattern, so it must stay in front.
 	pattern, negated := strings.CutPrefix(pattern, "!")
 
-	switch {
-	case strings.HasPrefix(pattern, "/"):
-		// A leading slash anchors the pattern to the bundle root, but filepath.Join drops it.
-		pattern = filepath.ToSlash(filepath.Join(rel, pattern))
-		// A pattern that leaves the sync root, such as "/../x" at the bundle root, gets
-		// no slash: libs/fileset cleans "/../x" to "/x", which matches inside the sync
-		// root. "../x" matches nothing.
-		// The sync root itself, which "/" and "./" at the bundle root become, gets no
-		// slash either: libs/fileset would clean "/." to "/", which matches every path,
-		// while "." matches nothing.
-		if pattern != "." && pattern != ".." && !strings.HasPrefix(pattern, "../") {
-			pattern = "/" + pattern
-		}
-	case rel != "." && !strings.Contains(pattern, "/") && !dynvar.ContainsVariableReference(pattern):
+	if rel != "." && !strings.Contains(pattern, "/") && !dynvar.ContainsVariableReference(pattern) {
 		// A pattern without a slash matches at any depth. Joining it with rel
 		// would anchor it to rel, so match it at any depth below rel instead.
 		// The leading slash roots it: go-gitignore leaves "rel/**/name"
@@ -154,8 +141,22 @@ func rebasePattern(rel, pattern string) string {
 		// Variables resolve after this mutator and may hold a slash, so a
 		// pattern with a reference keeps the plain join.
 		pattern = "/" + filepath.ToSlash(filepath.Join(rel, "**", pattern))
-	default:
-		pattern = filepath.ToSlash(filepath.Join(rel, pattern))
+	} else {
+		joined := filepath.ToSlash(filepath.Join(rel, pattern))
+		// A pattern that leaves the sync root, such as "/../x" at the bundle root, gets
+		// no slash: libs/fileset cleans "/../x" to "/x", which matches inside the sync
+		// root. "../x" matches nothing.
+		// The sync root itself, which "/" and "./" at the bundle root become, gets no
+		// slash either: libs/fileset would clean "/." to "/", which matches every path,
+		// while "." matches nothing.
+		if joined == "." || joined == ".." || strings.HasPrefix(joined, "../") {
+			pattern = joined
+		} else {
+			// filepath.Join drops a leading slash, and it cleans away the slash that
+			// anchors "../x" when the sync root is the bundle root's parent: "app" and
+			// "../x" give "x", which matches at any depth.
+			pattern = keepAnchor(pattern, joined)
+		}
 	}
 
 	if negated {

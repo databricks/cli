@@ -16,6 +16,7 @@ sync:
     - /top.txt
     - ./local.txt
     - /gen/cache/
+    - ../notes.md
     - ${var.legacy}
 
 variables:
