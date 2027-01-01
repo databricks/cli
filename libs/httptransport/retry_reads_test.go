@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
+	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -599,5 +600,56 @@ func TestRetryReadsStopsBeforeFakeDeadline(t *testing.T) {
 		require.NoError(t, err, "timeout %s", tc.timeout)
 		assert.Equal(t, 500, status, "timeout %s", tc.timeout)
 		assert.Len(t, *received, tc.reads, "timeout %s", tc.timeout)
+	}
+}
+
+func TestRetryReadsUnderSDKWaiterPauseForRealInsideFakeLimits(t *testing.T) {
+	// A fake limit around an SDK waiter, such as the direct engine's wait cap, doesn't put the
+	// waiter's read retries on the fake clock; the CLI's own copies of the waiters stay on it.
+	ctx, cancel := retry.WithTimeout(env.Set(env.Set(t.Context(), retry.FakeClockVariable, "1"), retry.IntervalMsVariable, "200"), time.Hour)
+	defer cancel()
+	for _, tc := range []struct {
+		name      string
+		userAgent string
+		inPoll    bool
+		real      bool
+	}{
+		{name: "SDK waiter", userAgent: "databricks-sdk-go/0.218.0 sdk-feature/long-running", real: true},
+		{name: "other read", userAgent: "databricks-sdk-go/0.218.0", real: false},
+		{name: "CLI copy of a waiter", userAgent: "databricks-sdk-go/0.218.0 sdk-feature/long-running", inPoll: true, real: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, received := scriptedTransport(t, statuses(500, 200)...)
+			cfg := &config.Config{HTTPTransport: base, HTTPTimeoutSeconds: 60}
+			RetryReads(cfg)
+			send := func(ctx context.Context) time.Duration {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.test/api/2.0/x", nil)
+				require.NoError(t, err)
+				req.Header.Set("Accept", "application/json")
+				req.Header.Set("User-Agent", tc.userAgent)
+				start := time.Now()
+				resp, err := cfg.HTTPTransport.RoundTrip(req)
+				require.NoError(t, err)
+				resp.Body.Close()
+				assert.Equal(t, 200, resp.StatusCode)
+				return time.Since(start)
+			}
+			var elapsed time.Duration
+			if tc.inPoll {
+				_, err := retry.Poll(ctx, time.Hour, func(ctx context.Context) (*struct{}, *retries.Err) {
+					elapsed = send(ctx)
+					return &struct{}{}, nil
+				})
+				require.NoError(t, err)
+			} else {
+				elapsed = send(ctx)
+			}
+			assert.Len(t, *received, 2)
+			if tc.real {
+				assert.GreaterOrEqual(t, elapsed, 200*time.Millisecond)
+			} else {
+				assert.Less(t, elapsed, 200*time.Millisecond)
+			}
+		})
 	}
 }

@@ -148,6 +148,17 @@ func HasFakeLimit(ctx context.Context) bool {
 	return budgetFrom(ctx) != nil
 }
 
+// InPoll reports whether ctx is that of a Poll callback on the fake clock, whose pauses count
+// toward the poll's timeout.
+func InPoll(ctx context.Context) bool {
+	for b := budgetFrom(ctx); b != nil; b = b.parent {
+		if b.alsoSpends != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // WithRealClock returns ctx with Sleep and the time limits under it back on the real clock.
 func WithRealClock(ctx context.Context) context.Context {
 	return env.Set(ctx, FakeClockVariable, "false")

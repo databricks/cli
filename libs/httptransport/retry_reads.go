@@ -144,9 +144,11 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	start := time.Now()
 	// The pauses below count toward the HTTP timeout. On the fake clock they take no real time, except
-	// outside every fake time limit: an SDK waiter may be timing the read on a real timer.
+	// under an SDK waiter, which times its polls on real timers that fake pauses don't advance: a read
+	// outside every fake time limit may be under one, and the SDK marks its waiters' reads. The CLI's
+	// copies of those waiters poll with retry.Poll, on the fake clock throughout.
 	pauseCtx := r.Context()
-	if retry.OnFakeClock(pauseCtx) && !retry.HasFakeLimit(pauseCtx) {
+	if retry.OnFakeClock(pauseCtx) && (!retry.HasFakeLimit(pauseCtx) || (fromSDKWaiter(r) && !retry.InPoll(pauseCtx))) {
 		pauseCtx = retry.WithRealClock(pauseCtx)
 	}
 	pauseCtx, budget := retry.StartDeadline(pauseCtx, t.httpTimeout())
@@ -194,6 +196,12 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 	}
+}
+
+// fromSDKWaiter reports whether r is a read of an SDK waiter, which adds sdk-feature/long-running to
+// the User-Agent of its requests.
+func fromSDKWaiter(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("User-Agent"), "sdk-feature/long-running")
 }
 
 // isDeletedAnswer reports whether the 404 resp says the target of the delete r is gone, rather than
