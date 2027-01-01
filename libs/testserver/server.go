@@ -834,10 +834,11 @@ func (s *Server) writeTruncatedResponse(w http.ResponseWriter, request *Request,
 		s.t.Errorf("truncate fault on %s %s: the response has no body to cut", request.Method, request.URL.Path)
 	}
 	maps.Copy(w.Header(), resp.Headers)
-	// Promise one byte more than the whole body and send half of it: net/http closes a
-	// connection whose handler wrote less than its Content-Length, so the client reads
-	// "unexpected EOF".
-	w.Header().Set("Content-Length", strconv.Itoa(len(resp.Body)+1))
+	// Promise the whole body and send half of it: net/http closes a connection whose handler wrote
+	// less than its Content-Length, so the client reads "unexpected EOF". The Content-Length is the
+	// real one, as when a real connection breaks mid-body, so that a client can resume the rest with
+	// a Range request; an empty body promises one byte, so that it is cut off too.
+	w.Header().Set("Content-Length", strconv.Itoa(max(len(resp.Body), 1)))
 
 	w.WriteHeader(resp.StatusCode)
 

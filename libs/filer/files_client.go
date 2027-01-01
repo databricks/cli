@@ -554,7 +554,7 @@ func (w *FilesClient) Read(ctx context.Context, name string) (io.ReadCloser, err
 
 	// Return early on success.
 	if err == nil {
-		return resp.Contents, nil
+		return newResumingBody(ctx, w, absPath, resp), nil
 	}
 	return nil, w.readError(ctx, name, absPath, err)
 }

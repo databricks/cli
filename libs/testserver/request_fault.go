@@ -422,9 +422,10 @@ func ResetConnection(w http.ResponseWriter) error {
 	return conn.Close()
 }
 
-// WriteTruncated sends a response with status and headers and the first half of body, promising
-// one byte more than body, and closes the connection, so the client reads "unexpected EOF" in the
-// body.
+// WriteTruncated sends a response with status and headers and the first half of body, and closes
+// the connection, so the client reads "unexpected EOF" in the body. Its Content-Length is that of
+// the whole body, as when a real connection breaks mid-body, so that a client can resume the rest
+// with a Range request; an empty body promises one byte, so that it is cut off too.
 func WriteTruncated(w http.ResponseWriter, status int, headers http.Header, body []byte) error {
 	conn, err := hijack(w)
 	if err != nil {
@@ -441,7 +442,7 @@ func WriteTruncated(w http.ResponseWriter, status int, headers http.Header, body
 			fmt.Fprintf(&head, "%s: %s\r\n", key, value)
 		}
 	}
-	head.WriteString("Content-Length: " + strconv.Itoa(len(body)+1) + "\r\n\r\n")
+	head.WriteString("Content-Length: " + strconv.Itoa(max(len(body), 1)) + "\r\n\r\n")
 	_, err = conn.Write(append([]byte(head.String()), body[:len(body)/2]...))
 	return err
 }
