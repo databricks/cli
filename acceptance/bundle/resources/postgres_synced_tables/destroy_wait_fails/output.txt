@@ -46,6 +46,13 @@ This action will result in the deletion of the following UC schemas. Any underly
 >>> print_requests.py --method DELETE --oneline //api
 {"method": "DELETE", "path": "/api/2.0/postgres/synced_tables/lakebase_test_dc.public.trips_synced"}
 
+=== A resumed wait that fails again says how to stop waiting
+
+>>> musterr [CLI] bundle destroy --auto-approve 2>&1 | grep 'cannot delete resources.postgres_synced_tables'
+Error: cannot delete resources.postgres_synced_tables.my_table: resuming its deletion (to stop waiting and drop it from the state, run again with DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0): waiting after deleting id=synced_tables/lakebase_test_dc.public.trips_synced: Fault injected by test. (403 PERMISSION_DENIED)
+
+>>> print_requests.py --method DELETE --oneline //api
+
 === The next destroy waits for it again without a second delete, also when the plan cannot read it
 
 >>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 [CLI] bundle destroy --auto-approve

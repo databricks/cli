@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	bundleenv "github.com/databricks/cli/bundle/env"
+
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
@@ -782,8 +784,13 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState, oldID string, entry *deployplan.PlanEntry) error {
 	if entry.Settling {
 		// An earlier delete went through and the plan found the resource still there (see
-		// dstate.ResourceEntry.DeletionPending): only its wait is left.
-		return d.waitDeletedThenDrop(ctx, db, oldID)
+		// dstate.ResourceEntry.DeletionPending): only its wait is left. Every later deploy and
+		// destroy resumes a wait that keeps failing, and unbind cannot drop a key that is no
+		// longer in the config, so the error says how to stop waiting.
+		if err := d.waitDeletedThenDrop(ctx, db, oldID); err != nil {
+			return fmt.Errorf("resuming its deletion (to stop waiting and drop it from the state, run again with %s=0): %w", bundleenv.ResourceMaxWaitVariable, err)
+		}
+		return nil
 	}
 
 	oldState, err := d.loadPersistedState(db)
