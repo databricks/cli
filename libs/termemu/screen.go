@@ -53,9 +53,10 @@ type Screen struct {
 	// boundary is the generation at the last frame boundary, see markBoundary.
 	boundary uint64
 
-	// insert, autoWrap and wrapPending mirror the cvt state that insert mode
-	// needs, see modeChanged and openCells. leftRightMargins mirrors the mode
-	// that makes CSI s set the margins, see registerWrapHandlers.
+	// insert, autoWrap and wrapPending mirror the cvt state that commitCluster
+	// needs to place a grapheme, see modeChanged and commitCluster.
+	// leftRightMargins mirrors the mode that makes CSI s set the margins, see
+	// registerWrapHandlers.
 	insert           bool
 	autoWrap         bool
 	wrapPending      bool
@@ -770,26 +771,22 @@ func clearsWrapPending(before escState, tok []byte) bool {
 // so cvt still runs its own. RIS and entering the alternate screen clear the copy
 // in NewScreen.
 func (s *Screen) registerWrapHandlers() {
-	clearWrap := func() bool {
-		s.wrapPending = false
-		return false
-	}
-	s.emu.RegisterEscHandler('D', clearWrap)
+	s.emu.RegisterEscHandler('D', s.clearWrap)
 	// The tabs CHT and CBT move the cursor too, but cvt keeps the wrap for them.
 	for _, final := range "ABCDEFGHX`adef" {
-		s.emu.RegisterCsiHandler(int(final), func(ansi.Params) bool { return clearWrap() })
+		s.emu.RegisterCsiHandler(int(final), func(ansi.Params) bool { return s.clearWrap() })
 	}
 	s.emu.RegisterCsiHandler('K', func(params ansi.Params) bool {
 		// EL 0 erases with ECH, which clears the wrap; EL 1 and EL 2 keep it.
 		if n, _, _ := params.Param(0, 0); n == 0 {
-			clearWrap()
+			s.clearWrap()
 		}
 		return false
 	})
 	// DECSTBM and DECSLRM home the cursor, unless cvt rejects their margins.
 	s.emu.RegisterCsiHandler('r', func(params ansi.Params) bool {
 		if top, bottom := marginParams(params, s.rows); top < bottom {
-			clearWrap()
+			s.clearWrap()
 		}
 		return false
 	})
@@ -797,10 +794,17 @@ func (s *Screen) registerWrapHandlers() {
 		// CSI s is DECSLRM only in left-right margin mode; otherwise it saves the
 		// cursor and keeps the wrap.
 		if left, right := marginParams(params, s.cols); s.leftRightMargins && left < right {
-			clearWrap()
+			s.clearWrap()
 		}
 		return false
 	})
+}
+
+// clearWrap clears the screen's copy of the pending wrap. It returns false, so
+// cvt still runs its own handler.
+func (s *Screen) clearWrap() bool {
+	s.wrapPending = false
+	return false
 }
 
 // marginParams reads the two margins of DECSTBM or DECSLRM as cvt does: the

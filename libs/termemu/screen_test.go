@@ -1001,7 +1001,7 @@ func TestScreenWrapCopyFollowsCvt(t *testing.T) {
 		"\x1b[X", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D", "\x1b[E", "\x1b[F", "\x1b[G",
 		"\x1b[1;4H", "\x1b[I", "\x1b[Z", "\x1b[`", "\x1b[a", "\x1b[d", "\x1b[e", "\x1b[f",
 		"\x1b[r", "\x1b[s", "\x1b[u", "\x1b[?69h\x1b[1;4s", "\x1b[?1049h", "\x9b1K", "\x9bK",
-		"\x1b]0;title\a", "\x1b_apc\x1b\\", "\x1b[3;3r", "\x1b[?69h\x1b[3;2s",
+		"\x1b]0;title\a", "\x1b_apc\x1b\\", "\x1b[3;3r", "\x1b[?69h\x1b[3;2s", "\x1b[?69h\x1b[2;2s",
 	}
 	edges := []struct{ row, next string }{
 		{
