@@ -15,6 +15,7 @@ import (
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -264,4 +265,30 @@ func TestWithPauseWaitsTheGivenPause(t *testing.T) {
 	elapsed := time.Since(start)
 	assert.GreaterOrEqual(t, elapsed, MaxRetries*10*time.Millisecond)
 	assert.Less(t, elapsed, DefaultInterval)
+}
+
+func TestPollWithIntervalOverrideTimesOutAsTheSDKDoes(t *testing.T) {
+	ctx := env.Set(t.Context(), IntervalMsVariable, "1")
+	polls := 0
+	_, err := Poll(ctx, 20*time.Millisecond, func() (*struct{}, *retries.Err) {
+		polls++
+		return nil, retries.Continues("still pending")
+	})
+	// WaitCapped tells a wait that ran out of time from a failed resource by this type.
+	_, timedOut := errors.AsType[*retries.ErrTimedOut](err)
+	assert.True(t, timedOut)
+	assert.EqualError(t, err, "timed out: still pending")
+	// The SDK's first pause is over a second, so without the override there is only one poll.
+	assert.Greater(t, polls, 1)
+}
+
+func TestPollWithZeroIntervalOverrideKeepsTheSDKPause(t *testing.T) {
+	ctx := env.Set(t.Context(), IntervalMsVariable, "0")
+	polls := 0
+	_, err := Poll(ctx, 20*time.Millisecond, func() (*struct{}, *retries.Err) {
+		polls++
+		return nil, retries.Continues("still pending")
+	})
+	assert.EqualError(t, err, "timed out: still pending")
+	assert.Equal(t, 1, polls)
 }

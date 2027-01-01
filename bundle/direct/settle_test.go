@@ -385,3 +385,23 @@ func TestCreateBacksOffAfterANameRelease(t *testing.T) {
 		assert.Equal(t, 3, r.creates)
 	})
 }
+
+// With the retry-interval override that the acceptance runners set for local runs, settle pauses
+// that long between polls instead of the SDK's backoff of a second and more.
+func TestSettlePausesTheRetryIntervalOverride(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+		r := &scriptedResource{reads: []string{"pending", "ready"}}
+		adapter, err := dresources.NewAdapter(r, "fake", nil)
+		require.NoError(t, err)
+		d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+		start := time.Now()
+		_, waited, err := d.settle(ctx, "id", &emptyIDState{Name: "pending"}, "its creation")
+		require.NoError(t, err)
+		assert.True(t, waited)
+		assert.Equal(t, 2, r.count)
+		// The known pending state is the first poll, checked without a read, so two reads follow two pauses.
+		assert.Equal(t, 2*time.Millisecond, time.Since(start))
+	})
+}
