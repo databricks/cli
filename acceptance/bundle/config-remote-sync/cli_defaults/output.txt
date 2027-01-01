@@ -3,9 +3,10 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Created jobs.job1
 Created jobs.job2
 Created jobs.job3
+Created jobs.job4
 Created pipelines.pipeline1
 Files: 2 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Modify jobs
 Change max_concurrent_runs, name, change default tag
@@ -19,8 +20,9 @@ Change edition and channel
 Sync is incomplete: some remote changes were skipped.
 Left some changes to resources.jobs.job2 unapplied, listed below with their reasons.
 Left some changes to resources.jobs.job3 unapplied, listed below with their reasons.
+Left some changes to resources.jobs.job4 unapplied, listed below with their reasons.
 Left some changes to resources.pipelines.pipeline1 unapplied, listed below with their reasons.
-Detected changes in 4 resource(s):
+Detected changes in 5 resource(s):
 
 Resource: resources.jobs.job1
   max_concurrent_runs: add
@@ -32,6 +34,10 @@ Resource: resources.jobs.job2
   max_concurrent_runs: skip (a preset of the target sets the field on deploy)
 
 Resource: resources.jobs.job3
+  max_concurrent_runs: skip (a preset of the target sets the field on deploy)
+
+Resource: resources.jobs.job4
+  description: skip (another change to the resource is left unapplied)
   max_concurrent_runs: skip (a preset of the target sets the field on deploy)
 
 Resource: resources.pipelines.pipeline1
@@ -46,13 +52,13 @@ Resource: resources.pipelines.pipeline1
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -13,4 +13,5 @@
+@@ -32,4 +32,5 @@
            interval: 1
            unit: DAYS
 +        pause_status: UNPAUSED
        tasks:
          - task_key: main
-@@ -22,4 +23,8 @@
+@@ -41,4 +42,8 @@
              num_workers: 1
 
 +      tags:
@@ -61,7 +67,7 @@ Resource: resources.pipelines.pipeline1
 +      name: Custom Job Name
      job2:
        tasks:
-@@ -50,2 +55,4 @@
+@@ -69,2 +74,4 @@
          - notebook:
              path: /Users/{{workspace_user_name}}/notebook
 +      channel: PREVIEW
@@ -72,6 +78,7 @@ The following resources will be deleted:
   delete resources.jobs.job1
   delete resources.jobs.job2
   delete resources.jobs.job3
+  delete resources.jobs.job4
   delete resources.pipelines.pipeline1
 
 This action will result in the deletion of the following Lakeflow Spark Declarative Pipelines along with the
@@ -80,4 +87,4 @@ Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascad
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 4 deleted
+Destroy: 5 deleted

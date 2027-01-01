@@ -40,11 +40,26 @@ resources:
             node_type_id: $NODE_TYPE_ID
             num_workers: 1
 
+    # No max_concurrent_runs, and the default target's override, which prod shares, sets
+    # another field: the 0 is added at the top level.
+    anchored_default_job:
+      name: test-anchored-default-job-$UNIQUE_NAME
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
 targets:
   default:
     default: true
     resources:
       jobs:
+        anchored_default_job: &anchored_default_override
+          description: override description
         split_job: &split_override
           max_concurrent_runs: 3
         # Shared with prod through an anchor.
@@ -79,3 +94,4 @@ targets:
       jobs:
         shared_job: *shared_job
         split_job: *split_override
+        anchored_default_job: *anchored_default_override

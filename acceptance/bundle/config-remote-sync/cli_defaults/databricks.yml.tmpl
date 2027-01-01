@@ -3,7 +3,26 @@ bundle:
 
 targets:
   default:
+    default: true
     mode: development
+    resources:
+      jobs:
+        # Shared with other through an anchor.
+        job4: &job4
+          description: anchored description
+          max_concurrent_runs: 2
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster:
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 1
+  other:
+    resources:
+      jobs:
+        job4: *job4
 
 resources:
   jobs:

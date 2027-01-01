@@ -453,9 +453,20 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				continue
 			}
 
+			// A kept zero was a removal, which was left unapplied through a shared mapping; writing
+			// it anywhere along the path, such as into a task cluster an anchor shares, would set
+			// it for whoever else uses the mapping too. Left unapplied there for any reason, it
+			// holds back the resource's other changes as the removal did. A field the config
+			// does not declare is added, which writtenDestinations checks.
+			zeroShared := configChange.keptZero && resolved.leaf.Location().File != "" &&
+				sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations)
+
 			// A preset would turn the written zero into its own value on the next deploy, so the
 			// file would say one thing and the workspace another.
 			if configChange.keptZero && presetOverridesZero(b, resourceKey, fieldPath) {
+				if zeroShared {
+					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
+				}
 				leaveUnapplied(ctx, configChange, fullPath, "a preset of the target sets the field on deploy")
 				skipped++
 				continue
@@ -469,10 +480,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// whoever else uses the mapping, such as another target.
 				skipReason = "the mapping it would be removed from is shared through a YAML anchor"
 			}
-			if skipReason == "" && configChange.keptZero && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
-				// A kept zero was a removal, which was left unapplied through a shared mapping;
-				// writing it anywhere along the path, such as into a task cluster an anchor
-				// shares, would set it for whoever else uses the mapping too.
+			if skipReason == "" && zeroShared {
 				skipReason = "the mapping it would be written to is shared through a YAML anchor"
 			}
 			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
@@ -480,8 +488,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				skipReason = "the list or its element is shared through a YAML anchor"
 			}
 			if skipReason != "" {
-				// A kept zero holds back the resource's other changes as the removal did.
-				if (configChange.Operation == OperationRemove || configChange.keptZero) && len(resolved.steps) == 0 && routesToOverride(destinations) {
+				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) || zeroShared {
 					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
 				}
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)

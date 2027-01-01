@@ -13,6 +13,7 @@ default_job_id="$(read_id.py default_job)"
 shared_job_id="$(read_id.py shared_job)"
 cluster_job_id="$(read_id.py cluster_job)"
 split_job_id="$(read_id.py split_job)"
+anchored_default_job_id="$(read_id.py anchored_default_job)"
 
 title "Set max_concurrent_runs to 0 remotely, also where the config leaves it to the CLI default"
 edit_resource.py jobs $job_id <<EOF2
@@ -33,11 +34,16 @@ edit_resource.py jobs $split_job_id <<EOF2
 r["max_concurrent_runs"] = 0
 r["description"] = "changed in the UI"
 EOF2
-# Task b shares task a's cluster mapping, so a's 0 is not written.
+# Task b shares task a's cluster mapping, so a's 0 is not written, and neither is the
+# job's other change.
 edit_resource.py jobs $cluster_job_id <<EOF2
+r["description"] = "changed in the UI"
 for t in r["tasks"]:
     if t["task_key"] == "a":
         t["new_cluster"]["num_workers"] = 0
+EOF2
+edit_resource.py jobs $anchored_default_job_id <<EOF2
+r["max_concurrent_runs"] = 0
 EOF2
 
 title "Sync"
@@ -50,4 +56,5 @@ title "Redeploy and read back"
 trace $CLI bundle deploy
 trace $CLI jobs get $job_id | gron.py | grep max_concurrent_runs
 trace $CLI jobs get $default_job_id | gron.py | grep max_concurrent_runs
+trace $CLI jobs get $anchored_default_job_id | gron.py | grep max_concurrent_runs
 trace $CLI bundle plan
