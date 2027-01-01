@@ -709,14 +709,15 @@ func leavesZeroUnapplied(changes ResourceChanges, removedPaths []*structpath.Pat
 }
 
 // resourceShared reports whether a YAML anchor shares the resource's mapping, or one it is
-// written through, at the top level or in the target's override.
+// written through, in a block that defines the resource: the top level or the target's
+// override.
 func resourceShared(docs sourceDocs, blocks *blockResolver, resourcePath *structpath.PathNode, resourceFile string) bool {
 	path := (*structpath.PatternNode)(resourcePath)
 	if blocks == nil {
 		return resourceFile != "" && docs.aliased(resourceFile, path.String())
 	}
 	for block := range blocks.blocks {
-		if docs.aliased(block.file, blocks.candidatePath(block, path)) {
+		if blocks.defines(block, path) && docs.aliased(block.file, blocks.candidatePath(block, path)) {
 			return true
 		}
 	}

@@ -2,7 +2,7 @@ bundle:
   name: test-bundle-$UNIQUE_NAME
 
 targets:
-  default:
+  default: &default_target
     default: true
     mode: development
     resources:
@@ -45,6 +45,11 @@ targets:
         job5: *job5
       pipelines:
         pipeline2: *pipeline2
+
+  # Merges the default target, whose override does not write job3.
+  merged:
+    <<: *default_target
+    default: false
 
 resources:
   jobs:

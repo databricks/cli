@@ -38,6 +38,7 @@ r["max_concurrent_runs"] = 0
 EOF
 edit_resource.py jobs $job3_id <<EOF
 r["max_concurrent_runs"] = 0
+r["description"] = "changed in the UI"
 EOF
 # The other target shares job4's mapping, so its description is not written either.
 edit_resource.py jobs $job4_id <<EOF
