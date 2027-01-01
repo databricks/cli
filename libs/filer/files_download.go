@@ -31,7 +31,8 @@ const downloadEngineEnvVar = "DATABRICKS_FILES_DOWNLOAD_ENGINE"
 // DATABRICKS_FILES_DOWNLOAD_ENGINE is set to true.
 //
 // Reads through [Filer.Read] (fs cat, remote-to-remote copies, a bundle's
-// state and lock files) keep the single GET: the engine tries every endpoint
+// state and lock files) keep the single GET, resumed only after a break (see
+// resumingBody): the engine tries every endpoint
 // before it reports a missing file, which added a median 0.65 s per probe in
 // a running process and 2.2 s in a fresh CLI process, and a streamed read
 // gains nothing from parallel ranges (kartik-test, 2026-12-03).
