@@ -552,6 +552,7 @@ func (w *FilesClient) Read(ctx context.Context, name string) (io.ReadCloser, err
 
 	resp, err := w.client.DownloadFile(ctx, files.DownloadFileRequest{FilePath: &absPath}, w.readRetry())
 
+	// Return early on success.
 	if err == nil {
 		return newResumingBody(ctx, w, absPath, resp), nil
 	}

@@ -2,9 +2,11 @@ package filer
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -37,6 +39,10 @@ type readAnswer struct {
 	// lastModified, if set, replaces the file's Last-Modified, as for a file
 	// rewritten by a server that ignores If-Unmodified-Since.
 	lastModified string
+	// arrived, if set, is closed when the GET arrives, and the answer then waits
+	// for release to be closed.
+	arrived chan struct{}
+	release chan struct{}
 }
 
 // readGet is a GET the fake file server got.
@@ -63,6 +69,10 @@ func newReadServer(t *testing.T, data string, answers ...readAnswer) (*FilesClie
 		}
 		mu.Unlock()
 
+		if a.arrived != nil {
+			close(a.arrived)
+			<-a.release
+		}
 		if a.status != 0 {
 			w.WriteHeader(a.status)
 			return
@@ -105,14 +115,56 @@ func newReadServer(t *testing.T, data string, answers ...readAnswer) (*FilesClie
 	}
 }
 
+// readAllOf reads the file to its end, and once more after an error, which
+// must be the same.
 func readAllOf(t *testing.T, f *FilesClient) (string, error) {
 	t.Helper()
 	r, err := f.Read(t.Context(), "file")
 	require.NoError(t, err)
 	defer r.Close()
 	data, err := io.ReadAll(r)
+	if err != nil {
+		n, again := r.Read(make([]byte, 1))
+		assert.Zero(t, n)
+		assert.Equal(t, err, again, "a read after a failed one fails the same way")
+	}
 	return string(data), err
 }
+
+// failingReader fails every read with err.
+type failingReader struct{ err error }
+
+func (e failingReader) Read([]byte) (int, error) { return 0, e.err }
+
+// breakBody makes the body of r break with err after n more bytes, in the same
+// Read as the last of them if together.
+func breakBody(r io.ReadCloser, n int64, err error, together bool) {
+	b := r.(*resumingBody)
+	reader := io.MultiReader(io.LimitReader(b.body, n), failingReader{err})
+	if together {
+		reader = &bytesThenError{r: io.LimitReader(b.body, n), err: err}
+	}
+	b.body = struct {
+		io.Reader
+		io.Closer
+	}{reader, b.body}
+}
+
+// bytesThenError returns the last bytes of r in the same Read as err.
+type bytesThenError struct {
+	r   io.Reader
+	err error
+}
+
+func (b *bytesThenError) Read(p []byte) (int, error) {
+	n, err := io.ReadFull(b.r, p)
+	if err == io.EOF || err == io.ErrUnexpectedEOF {
+		return n, b.err
+	}
+	return n, err
+}
+
+var errStreamReset = errors.New("stream error: stream ID 1; INTERNAL_ERROR; received from peer")
 
 func TestFilesClientReadResumesCutBody(t *testing.T) {
 	const data = "0123456789abcdefghij"
@@ -140,12 +192,7 @@ func TestFilesClientReadResumesResetStream(t *testing.T) {
 	r, err := f.Read(t.Context(), "file")
 	require.NoError(t, err)
 	defer r.Close()
-	b := r.(*resumingBody)
-	reset := errors.New("stream error: stream ID 1; INTERNAL_ERROR; received from peer")
-	b.body = struct {
-		io.Reader
-		io.Closer
-	}{io.MultiReader(io.LimitReader(b.body, 7), errorBody{reset}), b.body}
+	breakBody(r, 7, errStreamReset, false)
 
 	got, err := io.ReadAll(r)
 	require.NoError(t, err)
@@ -220,6 +267,15 @@ func TestFilesClientReadDoesNotResume(t *testing.T) {
 			wantErr: "unexpected EOF; resuming the read failed: read /Volumes/main/schema/vol/file: Files API returned HTTP 403 Forbidden",
 			wantGet: 2,
 		},
+		{
+			name: "the resume fails with a status its caller maps",
+			answers: []readAnswer{
+				{cut: true, cutAfter: 7},
+				{status: http.StatusConflict},
+			},
+			wantErr: "unexpected EOF; resuming the read failed: read /Volumes/main/schema/vol/file: Files API returned HTTP 409 Conflict",
+			wantGet: 2,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, gets := newReadServer(t, data, tc.answers...)
@@ -227,7 +283,11 @@ func TestFilesClientReadDoesNotResume(t *testing.T) {
 			got, err := readAllOf(t, f)
 			assert.EqualError(t, err, tc.wantErr)
 			assert.Equal(t, data[:7], got, "no byte is read twice or from another version")
-			assert.Len(t, gets(), tc.wantGet)
+			assert.Len(t, gets(), tc.wantGet, "a read after a failed one sends nothing")
+			// The resume's status is not the file's: a 409 would make a copy take
+			// the file for an existing one and skip it.
+			assert.Equal(t, -1, httpStatus(err))
+			assert.NotErrorIs(t, err, fs.ErrExist)
 		})
 	}
 }
@@ -244,4 +304,93 @@ func TestFilesClientReadStopsResumingAConnectionThatKeepsBreaking(t *testing.T) 
 	assert.EqualError(t, err, "unexpected EOF")
 	assert.Equal(t, data[:readMaxResumes+1], got)
 	assert.Len(t, gets(), readMaxResumes+1)
+}
+
+func TestFilesClientReadBreaks(t *testing.T) {
+	const data = "0123456789abcdefghij"
+	for _, tc := range []struct {
+		name     string
+		after    int64
+		together bool
+		wantGets int
+	}{
+		{
+			name:     "after the last byte",
+			after:    int64(len(data)),
+			wantGets: 1,
+		},
+		{
+			name:     "after the last byte, in the same read",
+			after:    int64(len(data)),
+			together: true,
+			wantGets: 1,
+		},
+		{
+			name:     "mid-body, in the same read as the bytes",
+			after:    7,
+			together: true,
+			wantGets: 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, gets := newReadServer(t, data)
+			r, err := f.Read(t.Context(), "file")
+			require.NoError(t, err)
+			defer r.Close()
+			breakBody(r, tc.after, errStreamReset, tc.together)
+
+			got, err := io.ReadAll(r)
+			require.NoError(t, err)
+			assert.Equal(t, data, string(got))
+			assert.Len(t, gets(), tc.wantGets)
+		})
+	}
+}
+
+func TestFilesClientReadCanceledKeepsTheBreakError(t *testing.T) {
+	const data = "0123456789abcdefghij"
+	f, gets := newReadServer(t, data)
+	ctx, cancel := context.WithCancel(t.Context())
+	r, err := f.Read(ctx, "file")
+	require.NoError(t, err)
+	defer r.Close()
+	breakBody(r, 7, errStreamReset, false)
+	cancel()
+
+	got, err := io.ReadAll(r)
+	assert.Equal(t, errStreamReset, err)
+	assert.Equal(t, data[:7], string(got))
+	assert.Len(t, gets(), 1, "no resume is sent")
+}
+
+// A streamed copy can close the source while its read resumes, when the upload
+// ends early: the resumed body is closed and not read.
+func TestFilesClientReadClosedDuringResume(t *testing.T) {
+	const data = "0123456789abcdefghij"
+	arrived, release := make(chan struct{}), make(chan struct{})
+	f, gets := newReadServer(t, data,
+		readAnswer{cut: true, cutAfter: 7},
+		readAnswer{arrived: arrived, release: release},
+	)
+	r, err := f.Read(t.Context(), "file")
+	require.NoError(t, err)
+
+	type result struct {
+		got string
+		err error
+	}
+	done := make(chan result)
+	go func() {
+		got, err := io.ReadAll(r)
+		done <- result{string(got), err}
+	}()
+	<-arrived
+	require.NoError(t, r.Close())
+	close(release)
+
+	res := <-done
+	assert.EqualError(t, res.err, "unexpected EOF")
+	assert.Equal(t, data[:7], res.got)
+	assert.Len(t, gets(), 2)
+	assert.True(t, r.(*resumingBody).isClosed())
 }

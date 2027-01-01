@@ -37,10 +37,18 @@ trace print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //
 
 title "fs cat resumes a read whose connection broke mid-body"
 # The GET's body is cut off halfway. The rest comes from a Range GET, guarded by
-# the file's Last-Modified; print_requests.py keeps it (no --drop-resumes).
+# the file's Last-Modified.
 fault.py "GET /api/2.0/fs/files/**" truncate 0 1
 trace $CLI fs cat ${DIR}/small.txt
 trace print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+
+title "A copy between Volume paths fails, not skips, when the resume of its read fails"
+# The resume gets a 409, which must not read as an existing target. A rule that
+# names a host is checked first, so the cut comes first and the 409 next.
+fault.py --host workspace "GET /api/2.0/fs/files/**" truncate 0 1
+fault.py "GET /api/2.0/fs/files/**" 409 0 1 ALREADY_EXISTS
+trace musterr $CLI fs cp ${DIR}/small.txt ${DIR}/copy.txt
+trace print_requests.py --get //api/2.0/fs/files --oneline
 
 title "A download that fails on every endpoint leaves no local file"
 fault.py "GET /testserver/presigned-download/**" 403 0 1 PERMISSION_DENIED

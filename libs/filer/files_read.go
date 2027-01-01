@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
@@ -24,8 +25,8 @@ const readMaxResumes = 10
 // caller. When the connection breaks mid-body (an HTTP/2 stream reset, a
 // connection cut early), it asks for the rest of the file with a Range GET
 // guarded by If-Unmodified-Since, as the files/v2 download engine does for
-// DownloadTo. The transport can't repeat such a read itself: it buffers only
-// small bodies, and this one may be read slowly by a pipe (fs cat).
+// DownloadTo. Nothing else repeats a cut download: the SDK returns the body as
+// it comes, and the transport retries only the JSON bodies it reads ahead.
 //
 // Like the engine, it doesn't notice a file rewritten within the same second
 // as its first GET: If-Unmodified-Since has one-second resolution.
@@ -39,10 +40,16 @@ type resumingBody struct {
 	lastModified string
 	size         int64
 
+	// mu guards body and closed: Close can come from another goroutine while a
+	// Read resumes, as when a streamed copy's upload ends early.
+	mu     sync.Mutex
 	body   io.ReadCloser
+	closed bool
+
+	// err is the error of a resume that failed, which every later Read returns.
+	err    error
 	offset int64
-	// stalled counts the resumes since a read last returned bytes, resumes
-	// all of them.
+	// stalled counts the resumes since a read last returned bytes.
 	stalled int
 	resumes int
 }
@@ -65,8 +72,14 @@ func newResumingBody(ctx context.Context, client *FilesClient, absPath string, r
 }
 
 func (b *resumingBody) Read(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
+	}
 	for {
-		n, err := b.body.Read(p)
+		b.mu.Lock()
+		body := b.body
+		b.mu.Unlock()
+		n, err := body.Read(p)
 		b.offset += int64(n)
 		if n > 0 {
 			b.stalled = 0
@@ -78,8 +91,9 @@ func (b *resumingBody) Read(p []byte) (int, error) {
 		if b.offset == b.size {
 			return n, io.EOF
 		}
+		_ = body.Close()
 		if rerr := b.resume(err); rerr != nil {
-			b.body = errorBody{rerr}
+			b.err = rerr
 			return n, rerr
 		}
 		// Read from the new body rather than return no bytes and no error.
@@ -90,10 +104,12 @@ func (b *resumingBody) Read(p []byte) (int, error) {
 }
 
 // resume replaces the broken body with the rest of the file from the current
-// offset. It returns breakErr, with the reason, when it can't.
+// offset. It returns breakErr, with the reason, when it can't. Only breakErr is
+// wrapped: a caller must not take the resume's status for the file's (a 409
+// would read as an existing file), and a caller that retries a whole read on a
+// cut body (retry.IsTransientRead) still sees one.
 func (b *resumingBody) resume(breakErr error) error {
-	_ = b.body.Close()
-	if b.lastModified == "" || b.size < 0 || b.stalled >= readMaxResumesWithoutProgress || b.resumes >= readMaxResumes || b.ctx.Err() != nil {
+	if b.lastModified == "" || b.size < 0 || b.stalled >= readMaxResumesWithoutProgress || b.resumes >= readMaxResumes || b.ctx.Err() != nil || b.isClosed() {
 		return breakErr
 	}
 	b.stalled++
@@ -106,14 +122,11 @@ func (b *resumingBody) resume(breakErr error) error {
 		Range:             &rng,
 		IfUnmodifiedSince: &b.lastModified,
 	}, b.client.readRetry())
-	// Only breakErr is wrapped: callers that retry a whole read on a cut body
-	// (retry.IsTransientRead) don't take the resume's API error as the server's
-	// answer.
 	if httpStatus(err) == http.StatusPreconditionFailed {
 		return fmt.Errorf("%w; the file changed before the read could resume", breakErr)
 	}
 	if err != nil {
-		return fmt.Errorf("%w; resuming the read failed: %w", breakErr, describeFilesError(err, "read", b.absPath))
+		return fmt.Errorf("%w; resuming the read failed: %s", breakErr, describeFilesError(err, "read", b.absPath).Error())
 	}
 	// A server that ignores Range answers with the whole file, and one that
 	// ignores If-Unmodified-Since with another version of it: neither must be
@@ -127,17 +140,26 @@ func (b *resumingBody) resume(breakErr error) error {
 		_ = resp.Contents.Close()
 		return fmt.Errorf("%w; the file changed before the read could resume", breakErr)
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		// Closed while the resume was on its way.
+		_ = resp.Contents.Close()
+		return breakErr
+	}
 	b.body = resp.Contents
 	return nil
 }
 
-func (b *resumingBody) Close() error {
-	return b.body.Close()
+func (b *resumingBody) isClosed() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.closed
 }
 
-// errorBody replaces the body of a read whose resume failed, so that later
-// reads fail the same way.
-type errorBody struct{ err error }
-
-func (e errorBody) Read([]byte) (int, error) { return 0, e.err }
-func (e errorBody) Close() error             { return nil }
+func (b *resumingBody) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closed = true
+	return b.body.Close()
+}
