@@ -9,7 +9,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/experimental/aitools/lib/middlewares"
@@ -216,11 +215,10 @@ multi-query mode, the same parameter set is applied to every statement.`,
 }
 
 // resolveSQLs collects SQL statements from --file paths, positional args, and
-// stdin via sqlcli.Collect, then runs each through cleanSQL (the warehouse
-// statement API doesn't care about full-line comments, so we strip them up
-// front to normalize the wire payload). Returns just the SQL strings so the rest of
-// this command's flow stays unchanged; the Source labels sqlcli adds are
-// dropped on the floor (this command surfaces statement_id, not source).
+// stdin via sqlcli.Collect, then runs each through cleanSQL. Returns just the
+// SQL strings so the rest of this command's flow stays unchanged; the Source
+// labels sqlcli adds are dropped on the floor (this command surfaces
+// statement_id, not source).
 func resolveSQLs(ctx context.Context, cmd *cobra.Command, args, filePaths []string) ([]string, error) {
 	inputs, err := sqlcli.Collect(ctx, cmd.InOrStdin(), args, filePaths, sqlcli.CollectOptions{Cleaner: cleanSQL})
 	if err != nil {
@@ -383,173 +381,33 @@ func presentQueryError(err error) error {
 	}
 }
 
-// cleanSQL removes surrounding quotes, empty lines, and full-line "--"
-// comments (with the lines a trailing backslash continues them onto), and
-// trims each line. Text inside a quoted literal, a quoted identifier or a
-// $tag$ body is kept as written, line endings included, even where it spans
-// lines that look empty, indented or commented
-// (https://github.com/databricks/cli/issues/9318). Outside them, CRLF becomes
-// LF unless that would continue a "--" comment.
+// cleanSQL trims the statement and removes quotes wrapped around all of it.
+// Comments, blank lines and indentation go to the warehouse as written: it
+// parses them itself, and rewriting lines changed multi-line string literals
+// (https://github.com/databricks/cli/issues/9318). A statement of only "--"
+// comments and blank lines becomes empty, so Collect rejects it before any
+// request is sent.
 func cleanSQL(s string) string {
 	s = strings.TrimSpace(s)
 	if len(s) >= 2 && ((strings.HasPrefix(s, `"`) && strings.HasSuffix(s, `"`)) ||
 		(strings.HasPrefix(s, `'`) && strings.HasSuffix(s, `'`))) {
-		s = s[1 : len(s)-1]
+		s = strings.TrimSpace(s[1 : len(s)-1])
 	}
-
-	var scanner sqlQuoteScanner
-	var out strings.Builder
-	wrote := false
-	pendingSep := ""
-	// droppingComment: the "--" comment that the current line continues began
-	// on a dropped line, so its continuation lines are dropped too.
-	droppingComment := false
-	for rest := s; rest != ""; {
-		line, sep := splitSQLLine(rest)
-		rest = rest[len(line)+len(sep):]
-
-		startsQuoted := scanner.quote != 0
-		startsInComment := scanner.commentDepth > 0
-		startsInLineComment := scanner.lineComment
-		scanner.scanLine(line)
-		endsQuoted := scanner.quote != 0
-		endsInLineComment := scanner.lineComment
-		// Databricks SQL continues a "--" comment onto the next line when a
-		// backslash directly precedes an LF; CRLF or CR ends it.
-		endsWithBackslash := endsInLineComment && strings.HasSuffix(line, `\`)
-		scanner.lineComment = endsWithBackslash && sep == "\n"
-
-		if !startsQuoted {
-			line = strings.TrimLeftFunc(line, unicode.IsSpace)
-		}
-		if !endsQuoted {
-			trimmed := strings.TrimRightFunc(line, unicode.IsSpace)
-			// Trimming "-- x \ " would make the comment swallow the next line.
-			if !endsInLineComment || !strings.HasSuffix(trimmed, `\`) {
-				line = trimmed
-			}
-		}
-
-		// Inside a block comment, a "--" line can hold the closing */.
-		drop := !startsQuoted && (line == "" || (!startsInComment && strings.HasPrefix(line, "--")))
-		if startsInLineComment {
-			drop = droppingComment
-		}
-		droppingComment = drop && scanner.lineComment
-		if drop {
-			continue
-		}
-
-		if wrote {
-			out.WriteString(pendingSep)
-		}
-		out.WriteString(line)
-		wrote = true
-		pendingSep = sep
-		// An LF after "-- x \" would continue the comment that CRLF ends.
-		if sep == "\r\n" && !endsQuoted && !endsWithBackslash {
-			pendingSep = "\n"
-		}
+	if isOnlyLineComments(s) {
+		return ""
 	}
-
-	return out.String()
+	return s
 }
 
-// splitSQLLine returns the first line of s and the line ending after it: LF,
-// CRLF, a bare CR (which also ends a "--" comment), or "" at the end of s.
-func splitSQLLine(s string) (line, sep string) {
-	i := strings.IndexAny(s, "\r\n")
-	if i < 0 {
-		return s, ""
-	}
-	if strings.HasPrefix(s[i:], "\r\n") {
-		return s[:i], "\r\n"
-	}
-	return s[:i], s[i : i+1]
-}
-
-// sqlQuoteScanner tracks, line by line, whether Databricks SQL text is inside a
-// quoted string, a quoted identifier, a $tag$ body or a comment, so cleanSQL
-// knows which lines it may trim or drop. Comments are tracked so that quotes
-// in them don't count, "--" lines in a block comment are kept, and a "--"
-// comment continued onto the next line is dropped or kept as a whole.
-// Double-quoted text is scanned as a string with backslash escapes, also where
-// ANSI mode makes it an identifier.
-type sqlQuoteScanner struct {
-	// quote is the open quote character (', ", ` or $ for a $tag$ body), or 0
-	// outside quotes.
-	quote byte
-	// dollarCloser closes the open $tag$ body ("$$" for $$).
-	dollarCloser string
-	// raw is set inside a raw string literal (r'...'), where a backslash
-	// doesn't escape the quote.
-	raw bool
-	// commentDepth counts open /* */ comments; Databricks SQL nests them.
-	commentDepth int
-	// lineComment is set when the scanned text ends inside a "--" comment;
-	// cleanSQL clears it at a line end that doesn't continue the comment.
-	lineComment bool
-}
-
-func (sc *sqlQuoteScanner) scanLine(line string) {
-	if sc.lineComment {
-		return
-	}
-	for i := 0; i < len(line); i++ {
-		c := line[i]
-		var next byte
-		if i+1 < len(line) {
-			next = line[i+1]
-		}
-		switch {
-		case sc.quote == '$':
-			if c == '$' && strings.HasPrefix(line[i:], sc.dollarCloser) {
-				sc.quote = 0
-				i += len(sc.dollarCloser) - 1
-			}
-		case sc.quote != 0:
-			if c == '\\' && sc.quote != '`' && !sc.raw {
-				i++
-			} else if c == sc.quote {
-				sc.quote = 0
-			}
-		case sc.commentDepth > 0:
-			if c == '*' && next == '/' {
-				sc.commentDepth--
-				i++
-			} else if c == '/' && next == '*' {
-				sc.commentDepth++
-				i++
-			}
-		case c == '-' && next == '-':
-			sc.lineComment = true
-			return
-		case c == '/' && next == '*':
-			sc.commentDepth++
-			i++
-		case c == '$':
-			if tag, after := sqlcli.ReadDollarTag(line, i, len(line)); after > i {
-				sc.quote = '$'
-				sc.dollarCloser = "$" + tag + "$"
-				i = after - 1
-			}
-		case c == '\'' || c == '"' || c == '`':
-			sc.quote = c
-			sc.raw = isRawStringPrefix(line[:i])
+// isOnlyLineComments reports whether every line of s is blank or a "--"
+// comment. A bare CR ends a "--" comment for the warehouse, so it ends a line
+// here too.
+func isOnlyLineComments(s string) bool {
+	for _, line := range strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "--") {
+			return false
 		}
 	}
-}
-
-// isRawStringPrefix reports whether the text before a quote ends with the r or
-// R of a raw string literal, and not with a word such as OR.
-func isRawStringPrefix(before string) bool {
-	n := len(before)
-	if n == 0 || (before[n-1] != 'r' && before[n-1] != 'R') {
-		return false
-	}
-	if n == 1 {
-		return true
-	}
-	p := before[n-2]
-	return p != '_' && !unicode.IsLetter(rune(p)) && !unicode.IsDigit(rune(p))
+	return true
 }

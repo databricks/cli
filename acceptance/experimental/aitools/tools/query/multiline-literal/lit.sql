@@ -1,4 +1,4 @@
--- a comment outside the literal is still dropped
+-- this comment outside the literal is sent too
 SELECT 'first
 -- second
 

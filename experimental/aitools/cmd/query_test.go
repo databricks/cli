@@ -32,53 +32,20 @@ func TestCleanSQL(t *testing.T) {
 		in   string
 		out  string
 	}{
-		{"plain", "SELECT 1", "SELECT 1"},
-		{"double quoted", `"SELECT 1"`, "SELECT 1"},
-		{"single quoted", `'SELECT 1'`, "SELECT 1"},
-		{"strips comments", "-- comment\nSELECT 1", "SELECT 1"},
-		{"strips empty lines", "\n\nSELECT 1\n\n", "SELECT 1"},
-		{"multiline", "SELECT\n  1\nFROM\n  dual", "SELECT\n1\nFROM\ndual"},
-		{"empty", "", ""},
-		{"only comments", "-- comment\n-- another", ""},
 		{
-			name: "multiline literal kept",
-			in:   "SELECT 'first\n-- second\n\n    third ' AS v",
-			out:  "SELECT 'first\n-- second\n\n    third ' AS v",
+			name: "plain",
+			in:   "SELECT 1",
+			out:  "SELECT 1",
 		},
 		{
-			name: "double quoted literal kept",
-			in:   "SELECT \"a\n  -- b\" AS v\n  -- c",
-			out:  "SELECT \"a\n  -- b\" AS v",
+			name: "double quoted",
+			in:   `"SELECT 1"`,
+			out:  "SELECT 1",
 		},
 		{
-			name: "escaped quote",
-			in:   "SELECT 'it\\'s\n  -- x' AS v",
-			out:  "SELECT 'it\\'s\n  -- x' AS v",
-		},
-		{
-			name: "doubled quote",
-			in:   "SELECT 'a''\n  -- b' AS v",
-			out:  "SELECT 'a''\n  -- b' AS v",
-		},
-		{
-			name: "escaped backslash ends literal",
-			in:   "SELECT 'a\\\\'\n  -- c\nFROM t",
-			out:  "SELECT 'a\\\\'\nFROM t",
-		},
-		{
-			name: "raw string",
-			in:   "SELECT r'C:\\'\n  -- c\nFROM t",
-			out:  "SELECT r'C:\\'\nFROM t",
-		},
-		{
-			name: "backtick identifier",
-			in:   "SELECT 1 AS `it's`\n  -- c\nFROM t",
-			out:  "SELECT 1 AS `it's`\nFROM t",
-		},
-		{
-			name: "quote in line comment",
-			in:   "SELECT 1 -- it's\n  -- c\nFROM t",
-			out:  "SELECT 1 -- it's\nFROM t",
+			name: "single quoted",
+			in:   `' SELECT 1 '`,
+			out:  "SELECT 1",
 		},
 		{
 			name: "lone quote",
@@ -86,124 +53,34 @@ func TestCleanSQL(t *testing.T) {
 			out:  `'`,
 		},
 		{
-			name: "blank line in block comment",
-			in:   "/* a\n\n*/\nSELECT 1",
-			out:  "/* a\n*/\nSELECT 1",
-		},
-		{
-			name: "crlf literal",
-			in:   "SELECT 'a\r\n  -- b\r\n' AS v\r\n  -- c\r\nFROM t\r\n",
-			out:  "SELECT 'a\r\n  -- b\r\n' AS v\nFROM t",
-		},
-		{
-			name: "dash line closes block comment",
-			in:   "/* header\n-- ---- */\nSELECT 1",
-			out:  "/* header\n-- ---- */\nSELECT 1",
-		},
-		{
-			name: "dollar body",
-			in:   "CREATE FUNCTION f() RETURNS INT LANGUAGE PYTHON AS $$\ndef g():\n    # it's $1\n    return 1\n\nreturn g()\n$$\n  -- c",
-			out:  "CREATE FUNCTION f() RETURNS INT LANGUAGE PYTHON AS $$\ndef g():\n    # it's $1\n    return 1\n\nreturn g()\n$$",
-		},
-		{
-			name: "keyword before quote is not raw",
-			in:   "SELECT 1 WHERE a OR'it\\'s' = b\n  -- c\nFROM t",
-			out:  "SELECT 1 WHERE a OR'it\\'s' = b\nFROM t",
-		},
-		{
-			name: "quote in nested block comment",
-			in:   "SELECT /* a /* b */ it's\n */ 1\n  -- c\nFROM t",
-			out:  "SELECT /* a /* b */ it's\n*/ 1\nFROM t",
-		},
-		{
-			name: "trailing space in literal kept",
-			in:   "SELECT 'a   \nb' AS v",
-			out:  "SELECT 'a   \nb' AS v",
-		},
-		{
-			name: "backslash in backtick identifier",
-			in:   "SELECT 1 AS `a\\`\n  -- c\nFROM t",
-			out:  "SELECT 1 AS `a\\`\nFROM t",
-		},
-		{
-			name: "raw string at line start",
-			in:   "SELECT\nr'C:\\'\n  -- c\nFROM t",
-			out:  "SELECT\nr'C:\\'\nFROM t",
-		},
-		{
-			name: "bare cr ends full-line comment",
-			in:   "-- note\rSELECT 1",
+			name: "surrounding blank lines trimmed",
+			in:   "\n\nSELECT 1\n\n",
 			out:  "SELECT 1",
 		},
 		{
-			name: "bare cr ends inline comment",
-			in:   "SELECT 1 AS a -- it's\r, 'x\n  -- y' AS b",
-			out:  "SELECT 1 AS a -- it's\r, 'x\n  -- y' AS b",
+			name: "comments and indentation kept",
+			in:   "-- comment\nSELECT\n  1 -- one\n\nFROM\n  dual",
+			out:  "-- comment\nSELECT\n  1 -- one\n\nFROM\n  dual",
 		},
 		{
-			name: "bare cr in literal kept",
-			in:   "SELECT 'a\r  b' AS v",
-			out:  "SELECT 'a\r  b' AS v",
+			name: "multiline literal kept",
+			in:   "SELECT 'first\n-- second\n\n    third' AS v",
+			out:  "SELECT 'first\n-- second\n\n    third' AS v",
 		},
 		{
-			name: "continued full-line comment dropped",
-			in:   "SELECT 1 AS a,\n-- note \\\n  3 AS c,\n  2 AS b",
-			out:  "SELECT 1 AS a,\n2 AS b",
+			name: "empty",
+			in:   "",
+			out:  "",
 		},
 		{
-			name: "continued inline comment kept",
-			in:   "SELECT 1 AS a -- note \\\n  it's\n  , 'x\n  -- y' AS b",
-			out:  "SELECT 1 AS a -- note \\\nit's\n, 'x\n  -- y' AS b",
+			name: "only comments",
+			in:   "-- comment\r\n\n  -- another",
+			out:  "",
 		},
 		{
-			name: "crlf after backslash ends comment",
-			in:   "SELECT 1 AS a -- note \\\r\n, 2 AS b",
-			out:  "SELECT 1 AS a -- note \\\r\n, 2 AS b",
-		},
-		{
-			name: "crlf after backslash ends full-line comment",
-			in:   "SELECT 1 AS a,\r\n-- note \\\r\n2 AS b",
-			out:  "SELECT 1 AS a,\n2 AS b",
-		},
-		{
-			name: "space after backslash kept",
-			in:   "SELECT 1 AS a -- note \\ \n, 2 AS b",
-			out:  "SELECT 1 AS a -- note \\ \n, 2 AS b",
-		},
-		{
-			name: "tagged dollar body",
-			in:   "CREATE FUNCTION f() RETURNS STRING LANGUAGE PYTHON AS $py$\n    # it's $$\n    return 'x'\n$py$\n  -- c",
-			out:  "CREATE FUNCTION f() RETURNS STRING LANGUAGE PYTHON AS $py$\n    # it's $$\n    return 'x'\n$py$",
-		},
-		{
-			name: "continued inline comment keeps blank line",
-			in:   "SELECT 1 AS a -- note \\\n\n, 2 AS b",
-			out:  "SELECT 1 AS a -- note \\\n\n, 2 AS b",
-		},
-		{
-			name: "continued inline comment keeps dash line",
-			in:   "SELECT 1 AS a -- note \\\n-- more\n, 2 AS b",
-			out:  "SELECT 1 AS a -- note \\\n-- more\n, 2 AS b",
-		},
-		{
-			name: "backslash outside comment trimmed",
-			in:   "SELECT 1 \\  \nFROM t",
-			out:  "SELECT 1 \\\nFROM t",
-		},
-		{
-			name: "dollar without tag",
-			in:   "SELECT ${x} AS v\n  -- it's\nFROM t",
-			out:  "SELECT ${x} AS v\nFROM t",
-		},
-		{
-			name: "backslash outside comment does not continue",
-			in:   "SELECT 1 \\\n  -- c\nFROM t",
-			out:  "SELECT 1 \\\nFROM t",
-		},
-		{
-			name: "backslash in literal does not continue",
-			in:   "SELECT 'a\\\n  -- b' AS v\n  -- c\nFROM t",
-			out:  "SELECT 'a\\\n  -- b' AS v\nFROM t",
+			name: "bare cr ends comment",
+			in:   "-- note\rSELECT 1",
+			out:  "-- note\rSELECT 1",
 		},
 	}
 
@@ -211,26 +88,6 @@ func TestCleanSQL(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.out, cleanSQL(tc.in))
 		})
-	}
-}
-
-func TestIsRawStringPrefix(t *testing.T) {
-	tests := []struct {
-		before string
-		want   bool
-	}{
-		{before: "", want: false},
-		{before: "r", want: true},
-		{before: "R", want: true},
-		{before: "x = r", want: true},
-		{before: "(R", want: true},
-		{before: "x", want: false},
-		{before: "a OR", want: false},
-		{before: "col_r", want: false},
-		{before: "c1r", want: false},
-	}
-	for _, tc := range tests {
-		assert.Equal(t, tc.want, isRawStringPrefix(tc.before), "before=%q", tc.before)
 	}
 }
 
@@ -503,7 +360,7 @@ func TestResolveSQLsFromFileFlagWithComments(t *testing.T) {
 	cmd := newTestCmd()
 	result, err := resolveSQLs(cmdio.MockDiscard(t.Context()), cmd, nil, []string{path})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"SELECT 1"}, result)
+	assert.Equal(t, []string{"-- header comment\nSELECT 1\n-- trailing"}, result)
 }
 
 func TestResolveSQLsMixedFileAndPositional(t *testing.T) {

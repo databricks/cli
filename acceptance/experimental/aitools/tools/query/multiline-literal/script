@@ -1,4 +1,4 @@
-# lit.sql has a string literal whose lines start with "--", are empty, or are indented: they are sent as written.
+# lit.sql has a comment and a string literal whose lines start with "--", are empty, or are indented: all of it is sent as written.
 trace $CLI experimental aitools tools query --output json --file lit.sql
 
 title "statement on the wire"

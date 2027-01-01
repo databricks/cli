@@ -9,4 +9,4 @@
 === statement on the wire
 
 >>> print_requests.py //api/2.0/sql/statements | gron.py | grep body.statement
-json.body.statement = "SELECT 'first\n-- second\n\n    third' AS v";
+json.body.statement = "-- this comment outside the literal is sent too\nSELECT 'first\n-- second\n\n    third' AS v";
