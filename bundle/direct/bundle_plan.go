@@ -705,7 +705,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	if err := b.orderDeletesBeforeRenames(plan, renames); err != nil {
 		return nil, err
 	}
-	// addParentMoves and orderDeletesBeforeRenames add edges after the check above.
+	if err := b.orderCreatesAfterTakeovers(plan, renames); err != nil {
+		return nil, err
+	}
+	// addParentMoves and the two orderings add edges after the check above.
 	if len(renames) > 0 {
 		g, err := makeGraph(plan)
 		if err != nil {
@@ -1710,6 +1713,53 @@ func (b *DeploymentBundle) orderDeletesBeforeRenames(plan *deployplan.Plan, rena
 		}
 	}
 	return nil
+}
+
+// orderCreatesAfterTakeovers makes a created or recreated resource with full-name ID fields whose new
+// name is under the ID a rename in the plan moves a parent to depend on that rename, so that it is
+// created in that parent. A literal that matches the parent's name exactly records that dependency
+// already; one that differs in case records none, and created first it would land in the parent the
+// name belonged to before. A plan where that rename waits for the resource is refused.
+func (b *DeploymentBundle) orderCreatesAfterTakeovers(plan *deployplan.Plan, renames []idRename) error {
+	var errs []string
+	for _, key := range slices.Sorted(maps.Keys(plan.Plan)) {
+		entry := plan.Plan[key]
+		if entry.Action != deployplan.Create && entry.Action != deployplan.Recreate {
+			continue
+		}
+		adapter, err := b.getAdapterForKey(key)
+		if err != nil {
+			return err
+		}
+		if len(adapter.ResourceConfig().FullNameIDFields) == 0 {
+			continue
+		}
+		name, err := b.createdFullName(adapter, key, renames)
+		if err != nil {
+			return err
+		}
+		for _, r := range renames {
+			if strings.EqualFold(r.old, r.new) {
+				continue
+			}
+			if _, under := (idRename{old: r.new}).move(name); !under {
+				continue
+			}
+			if waitsFor(plan, r.key, key) {
+				parent := strings.TrimPrefix(r.key, "resources.")
+				errs = append(errs, fmt.Sprintf("%s: its new name %s is under %s, which renaming %s gives that name only after this is created; deploy the rename and this change separately",
+					key, name, r.new, parent))
+				break
+			}
+			if !slices.ContainsFunc(entry.DependsOn, func(d deployplan.DependsOnEntry) bool { return d.Node == r.key }) {
+				entry.DependsOn = append(entry.DependsOn, deployplan.DependsOnEntry{Node: r.key})
+			}
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(errs, "\n"))
 }
 
 // isFullNameIDField reports whether path is one of the resource's full-name ID fields (see
