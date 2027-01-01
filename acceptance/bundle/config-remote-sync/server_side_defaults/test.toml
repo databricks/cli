@@ -1,3 +1,5 @@
+Badness = "The saved for_each task 'loop' keeps data_security_mode: SINGLE_USER for its cluster, which the same sync drops for the top-level cluster_task. bundle/configsync/defaults.yml lists data_security_mode (values: [SINGLE_USER]) for tasks[*].new_cluster and job_clusters[*].new_cluster but not for tasks[*].for_each_task.task.new_cluster. Expected: the same rule at every job cluster location, so a cluster added in the UI saves the same fields whether or not it is inside a for_each task."
+
 # Local only: the remote edits fill in by hand the values the backend sets on its own.
 RecordRequests = false
 Ignore = [".databricks", "databricks.yml", "databricks.yml.backup"]
