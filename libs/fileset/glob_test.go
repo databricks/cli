@@ -206,7 +206,7 @@ func TestGlobMatcher(t *testing.T) {
 // the "!/*" that unselects every path.
 func TestGlobNegationOutsideRoot(t *testing.T) {
 	root := vfs.MustNew("./testdata")
-	for _, negation := range []string{"!../a", "!../../a", "!./../../a", "!../../*", "!/", "!/.", "!/../*", "!/../../*", "!/../../dir1/a"} {
+	for _, negation := range []string{"!../a", "!../../a", "!./../a", "!./../../a", "!../../*", "!/", "!/.", "!./", "!/../*", "!/../../*", "!/../../dir1/a"} {
 		patterns := []string{"dir1/*", negation}
 
 		// As sync.include: only the files that "dir1/*" selects are listed.
@@ -225,6 +225,20 @@ func TestGlobNegationOutsideRoot(t *testing.T) {
 			assert.False(t, m.Matches(p), "%s: %s", negation, p)
 		}
 	}
+}
+
+// A negation that starts with "./" is rooted like one that starts with "/". path.Clean
+// would turn "!./config.yaml" into "!config.yaml", which unselects it at any depth.
+func TestGlobNegationRooted(t *testing.T) {
+	for _, negation := range []string{"!./config.yaml", "!/config.yaml"} {
+		m := NewGlobMatcher([]string{"*", negation})
+		assert.False(t, m.Matches("config.yaml"), negation)
+		assert.True(t, m.Matches("sub/config.yaml"), negation)
+	}
+
+	m := NewGlobMatcher([]string{"*", "!config.yaml"})
+	assert.False(t, m.Matches("config.yaml"))
+	assert.False(t, m.Matches("sub/config.yaml"))
 }
 
 // patternCanMatchUnder mirrors how go-gitignore anchors and compiles patterns. Check that

@@ -47,13 +47,15 @@ func cleanPatterns(patterns []string) []string {
 	return cleaned
 }
 
-// cleanNegated cleans a negated pattern without its "!". path.Clean clamps a ".."
-// at a leading "/", so "/" and "/../../*" would clean to "/" and "/*", which unselect
-// every path. A rooted pattern that names the root or leaves it keeps no "/" instead:
-// "." and "../../*" match nothing.
+// cleanNegated cleans a negated pattern without its "!". A pattern that starts with "/"
+// or "./" is rooted, and it keeps a leading "/": path.Clean would turn "./x" into "x",
+// which go-gitignore matches at any depth. A rooted pattern that names the root or
+// leaves it keeps no "/": path.Clean keeps "/" as "/" and clamps the ".." in "/../../*"
+// to give "/*", both of which unselect every path, while "." and "../../*" match nothing.
 func cleanNegated(p string) string {
 	cleaned := path.Clean(strings.TrimLeft(p, "/"))
-	if !strings.HasPrefix(p, "/") || cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+	rooted := strings.HasPrefix(p, "/") || strings.HasPrefix(p, "./")
+	if !rooted || cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
 		return cleaned
 	}
 	return "/" + cleaned
