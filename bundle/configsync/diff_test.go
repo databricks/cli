@@ -333,6 +333,33 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			// Aligned element by element, a keeps the 0 the UI set, as a top-level field does.
+			name:        "served entity's min_provisioned_concurrency set to 0 in the UI while another one is added",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "min_provisioned_concurrency": 4, "burst_scaling_enabled": true},
+				},
+				Remote: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "min_provisioned_concurrency": 0},
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "min_provisioned_concurrency": int64(0)},
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+				},
+				elements: []elementChange{
+					{path: "config.served_entities[0].min_provisioned_concurrency", change: &ConfigChangeDesc{Operation: OperationReplace, Value: int64(0), keptZero: true}},
+					{path: "config.served_entities[1]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"}}},
+				},
+			},
+		},
+		{
 			// Renaming a to c would give c the input-only fields the config sets for a.
 			name:        "served entities replaced in the UI by one with another name",
 			resourceKey: "resources.model_serving_endpoints.my_endpoint",

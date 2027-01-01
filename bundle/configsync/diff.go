@@ -197,14 +197,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 // API did. A zero that is a pinned backend default, such as timeout_seconds: 0, means the same
 // as no value, so it is still removed.
 func keepRemoteZero(change *ConfigChangeDesc, resourceKey, path string, changeDesc *deployplan.ChangeDesc, remoteState any, gitSource bool) error {
-	if change.Operation != OperationRemove || changeDesc.Remote == nil {
-		return nil
-	}
-	remote := reflect.ValueOf(changeDesc.Remote)
-	switch remote.Kind() {
-	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
-	default:
+	if change.Operation != OperationRemove || !isZeroScalar(changeDesc.Remote) {
 		return nil
 	}
 	node, err := structpath.ParsePath(path)
@@ -215,6 +208,25 @@ func keepRemoteZero(change *ConfigChangeDesc, resourceKey, path string, changeDe
 	if value, _ := structaccess.Get(remoteState, node); value == nil {
 		return nil
 	}
+	return keepZero(change, resourceKey, node, changeDesc.Remote, gitSource)
+}
+
+// isZeroScalar reports whether v is a bool or number set to false or 0.
+func isZeroScalar(v any) bool {
+	value := reflect.ValueOf(v)
+	switch value.Kind() {
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
+		return value.IsZero()
+	default:
+		return false
+	}
+}
+
+// keepZero turns the removal change at path into remote, a bool or number the remote sets to
+// false or 0, unless that zero is a pinned backend default.
+func keepZero(change *ConfigChangeDesc, resourceKey string, node *structpath.PathNode, remoteValue any, gitSource bool) error {
+	remote := reflect.ValueOf(remoteValue)
 	// Behind a pointer, normalizeValue keeps the zero and converts it as it does other values.
 	ptr := reflect.New(remote.Type())
 	ptr.Elem().Set(remote)
