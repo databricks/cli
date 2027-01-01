@@ -2107,18 +2107,7 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	}
 
 	if fieldPathS == "id" {
-		if targetEntry.KeepsID() {
-			if targetEntry.Import {
-				return targetEntry.ID, nil
-			}
-			id := b.StateDB.GetResourceID(targetResourceKey)
-			if id == "" {
-				return nil, errors.New("internal error: no db entry")
-			}
-			return id, nil
-		}
-		// id may change after deployment, this needs to be done later
-		return nil, errDelayed
+		return lookupID(targetEntry, &b.StateDB, targetResourceKey)
 	}
 
 	if targetEntry.NewState == nil {
@@ -2318,7 +2307,7 @@ func buildPlannedStateForGraph(adapter *dresources.Adapter, resourceKey string, 
 	// Note, we're extracting references in input config but resolving them in newState.Config which is PrepareState(inputConfig)
 	// This means input and state must be compatible: input can have more fields, but existing fields should not be moved
 	// This means one cannot refer to fields not present in state (e.g. ${resources.jobs.foo.permissions})
-	refs, err := extractReferences(root.Value(), resourceKey, adapter.StateType())
+	refs, err := extractReferences(root, resourceKey, adapter.StateType())
 	if err != nil {
 		return nil, fmt.Errorf("failed to read references from config for %s: %w", resourceKey, err)
 	}
@@ -2347,7 +2336,7 @@ func buildPlannedState(adapter *dresources.Adapter, resourceKey string, inputCon
 		if err != nil {
 			continue
 		}
-		if s, _ := raw.(string); dynvar.ContainsVariableReference(s) && state.Refs[path.String()] == "" {
+		if s, _ := raw.(string); structvar.ContainsVariableReference(s) && state.Refs[path.String()] == "" {
 			return nil, fmt.Errorf("sensitive field %s of %s holds a reference that is not resolved", path, resourceKey)
 		}
 	}
@@ -2456,16 +2445,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			}
 		}
 
-		// Note, we're extracting references in input config but resolving them in newState.Config which is PrepareState(inputConfig)
-		// This means input and state must be compatible: input can have more fields, but existing fields should not be moved
-		// This means one cannot refer to fields not present in state (e.g. ${resources.jobs.foo.permissions})
-
-		refs, err := extractReferences(configRoot, node, adapter.StateType())
-		if err != nil {
-			return nil, fmt.Errorf("failed to read references from config for %s: %w", node, err)
-		}
-
-		maps.Copy(refs, inputStructVar.Refs)
+		refs := state.Refs
 
 		var dependsOn []deployplan.DependsOnEntry
 		for _, reference := range refs {

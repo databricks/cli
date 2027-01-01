@@ -233,7 +233,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 		}
 	}
 
-	// strconv's and convertNumeric's errors include the input. A string may be sensitive, so its
+	// strconv's and ConvertNumeric's errors include the input. A string may be sensitive, so its
 	// conversion failures are reported without it.
 	if valueType.Kind() == reflect.String {
 		str := valueVal.String()
@@ -243,13 +243,21 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("cannot parse value as %s: %w", targetType.Kind(), errors.Unwrap(err))
 			}
-			return ConvertNumeric(reflect.ValueOf(val), targetType)
+			converted, err := ConvertNumeric(reflect.ValueOf(val), targetType)
+			if err != nil {
+				return reflect.Value{}, fmt.Errorf("value overflows %s", targetType.Kind())
+			}
+			return converted, nil
 		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 			val, err := strconv.ParseUint(str, 10, 64)
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("cannot parse value as %s: %w", targetType.Kind(), errors.Unwrap(err))
 			}
-			return ConvertNumeric(reflect.ValueOf(val), targetType)
+			converted, err := ConvertNumeric(reflect.ValueOf(val), targetType)
+			if err != nil {
+				return reflect.Value{}, fmt.Errorf("value overflows %s", targetType.Kind())
+			}
+			return converted, nil
 		case reflect.Float32, reflect.Float64:
 			val, err := strconv.ParseFloat(str, 64)
 			if err != nil {

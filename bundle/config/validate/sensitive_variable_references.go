@@ -41,13 +41,13 @@ type variableReference struct {
 
 // fieldReference is an unresolved reference to the resource field target, found in value at path.
 type fieldReference struct {
-	path   dyn.Path
-	target dyn.Path
-	value  dyn.Value
+	path   *structpath.PathNode
+	target *structpath.PathNode
+	value  structvar.View
 }
 
 func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
-	refs := variableReferences(b.Config.View())
+	refs, fieldRefs := unresolvedReferences(b.Config.View())
 
 	inferSensitiveVariables(b, refs)
 
@@ -75,15 +75,16 @@ A variable is sensitive when it is marked with "sensitive: true" or used as the 
 			Detail: fmt.Sprintf(`The field "%s" is sensitive, so its value must not appear in plain text, but "%s" refers to it.
 A sensitive resource field can only be referenced from a sensitive resource field or from the definition of a sensitive variable.`, r.target, r.path),
 			Locations: r.value.Locations(),
-			Paths:     dyn.ToStructPaths(r.path),
+			Paths:     []*structpath.PathNode{r.path},
 		})
 	}
 	return diags
 }
 
-// variableReferences collects the unresolved variable references in the config.
-func variableReferences(root structvar.View) []variableReference {
+// unresolvedReferences collects the unresolved variable and resource field references in the config.
+func unresolvedReferences(root structvar.View) ([]variableReference, []fieldReference) {
 	var refs []variableReference
+	var fieldRefs []fieldReference
 	_ = structvar.Walk(root, func(p *structpath.PathNode, v structvar.View) error {
 		// Target overrides are merged into the root before this runs; walking them
 		// too would report the same reference twice and flag targets not being deployed.
@@ -107,11 +108,11 @@ func variableReferences(root structvar.View) []variableReference {
 			return nil
 		}
 		for _, r := range ref.References() {
-			name, ok := reftable.VariableName(r)
-			if !ok {
-				continue
+			if name, ok := reftable.VariableName(r); ok {
+				refs = append(refs, variableReference{path: p, name: name, value: v})
+			} else if target, ok := referencedField(r); ok {
+				fieldRefs = append(fieldRefs, fieldReference{path: p, target: target, value: v})
 			}
-			refs = append(refs, variableReference{path: p, name: name, value: v})
 		}
 		return nil
 	})
@@ -154,6 +155,15 @@ func SensitiveVariables(root structvar.View) map[string]bool {
 func isSensitiveVariable(b *bundle.Bundle, name string) bool {
 	v, ok := b.Config.Variables[name]
 	return ok && v != nil && config.IsExplicitlyEnabled(v.Sensitive)
+}
+
+// referencedField returns the resource field a reference like "resources.secrets.s.value" points to.
+func referencedField(ref string) (*structpath.PathNode, bool) {
+	p, err := structpath.ParsePath(ref)
+	if err != nil || p.Len() < 1 || p.KeyAt(0) != "resources" {
+		return nil, false
+	}
+	return p, true
 }
 
 // IsSensitiveLocation reports whether a value at path p may hold a secret: it is part
