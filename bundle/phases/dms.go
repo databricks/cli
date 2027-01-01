@@ -148,7 +148,7 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 		// The update only refreshes descriptive metadata. Failing on it would leave the deploy with
 		// no version, or with DMS state no deploy at all, for as long as the service rejects it.
 		if err != nil {
-			log.Warnf(ctx, "Could not update the deployment's metadata (%s); resources deploy as configured, but the deployment history keeps the previous values: %s", mask, err)
+			log.Warnf(ctx, "Could not update the deployment's metadata (%s); the deploy continues, but the deployment record keeps the previous values until a later deploy updates them: %s", mask, err)
 		}
 	}
 

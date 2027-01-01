@@ -162,7 +162,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/files...
-Warn: Could not update the deployment's metadata (deployment_mode); resources deploy as configured, but the deployment history keeps the previous values: deployment_mode is not a recognized value
+Warn: Could not update the deployment's metadata (deployment_mode); the deploy continues, but the deployment record keeps the previous values until a later deploy updates them: deployment_mode is not a recognized value
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
@@ -242,7 +242,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-clear-mode-[UNIQUE_NAME]/dev/files...
-Warn: Could not update the deployment's metadata (deployment_mode); resources deploy as configured, but the deployment history keeps the previous values: deployment_mode is not a recognized value
+Warn: Could not update the deployment's metadata (deployment_mode); the deploy continues, but the deployment record keeps the previous values until a later deploy updates them: deployment_mode is not a recognized value
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
