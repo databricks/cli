@@ -189,7 +189,7 @@ func TestSensitiveResourceFieldReferences(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			b := sensitiveVariablesBundle()
-			b.Config.Resources.Secrets["t"] = &resources.Secret{Secret: catalog.Secret{Name: "t", Value: "placeholder"}}
+			b.Config.Resources.Secrets["t"] = &resources.Secret{Name: "t", Value: "placeholder"}
 			require.NoError(t, b.Config.Set(structpath.MustParsePath(tc.path), tc.value))
 
 			diags := SensitiveVariableReferences().Apply(t.Context(), b)
