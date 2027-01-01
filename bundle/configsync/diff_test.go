@@ -1582,21 +1582,13 @@ func TestConvertPlanChangeKeepsPolicyGatedAdditions(t *testing.T) {
 }
 
 // A bool or number the remote sets to false or 0 is written back as that value, since removing
-// it would let the backend default come back. The change alone holds only the zero, so the
-// remote object tells a field the API returned from one it left out. A zero that is a pinned
-// default, such as timeout_seconds: 0, is still removed.
+// it would let the backend default come back. The planner reports no remote value for a field
+// the API left out, so a zero in Remote is one it returned. A zero that is a pinned default,
+// such as timeout_seconds: 0, is still removed.
 func TestExtractChangesKeepsZeroTheRemoteSets(t *testing.T) {
-	remote := &dresources.JobRemote{
-		Tasks: []jobs.Task{{
-			TaskKey:         "main",
-			NewCluster:      &compute.ClusterSpec{ForceSendFields: []string{"NumWorkers"}},
-			ForceSendFields: []string{"DisableAutoOptimization"},
-		}},
-		ForceSendFields: []string{"MaxConcurrentRuns", "TimeoutSeconds"},
-	}
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
 		"resources.jobs.my_job": {
-			RemoteState: remote,
+			RemoteState: &dresources.JobRemote{},
 			Changes: deployplan.Changes{
 				"max_concurrent_runs":                              {Action: deployplan.Update, Old: 5, New: 5, Remote: 0},
 				"tasks[task_key='main'].new_cluster.num_workers":   {Action: deployplan.Update, Old: 2, New: 2, Remote: 0},
