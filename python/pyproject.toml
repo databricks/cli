@@ -25,9 +25,11 @@ dev = [
   "pytest==9.0.3",
   "typing_extensions==4.12.2",
 ]
+# Sphinx 9.2 is the first release that allows a docutils without known
+# vulnerabilities (0.23.1+), and it needs Python 3.13, so the docs build on 3.13.
 docs = [
-  "alabaster==1.0.0",
-  "sphinx==8.0.2",
+  "alabaster==1.0.0; python_version >= '3.13'",
+  "sphinx==9.2.0; python_version >= '3.13'",
 ]
 
 [tool.uv]
