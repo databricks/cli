@@ -1,0 +1,6 @@
+
+>>> musterr [CLI] experimental aitools tools statement submit --file comment.sql
+Error: --file "comment.sql" is empty
+
+=== requests
+no requests

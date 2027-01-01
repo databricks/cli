@@ -1,0 +1,7 @@
+# comment.sql is one "--" comment that a trailing backslash continues onto the
+# next line, so the warehouse would see no statement. It is rejected before any
+# request, also when the batch has another statement.
+trace musterr $CLI experimental aitools tools query --output json --file comment.sql "SELECT 2"
+
+title "requests"
+if [ -e out.requests.txt ]; then print_requests.py --summary; else echo "no requests"; fi

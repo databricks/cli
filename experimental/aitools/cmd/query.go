@@ -399,15 +399,32 @@ func cleanSQL(s string) string {
 	return s
 }
 
-// isOnlyLineComments reports whether every line of s is blank or a "--"
-// comment. A bare CR ends a "--" comment for the warehouse, so it ends a line
-// here too.
+// isOnlyLineComments reports whether every line of s is blank or part of a
+// "--" comment. It follows the warehouse's lexer: a bare CR ends a comment,
+// and a backslash right before an LF continues it onto the next line.
 func isOnlyLineComments(s string) bool {
-	for _, line := range strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' }) {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "--") {
-			return false
+	continued := false
+	for rest := s; rest != ""; {
+		end, sep := len(rest), ""
+		if i := strings.IndexAny(rest, "\r\n"); i >= 0 {
+			end, sep = i, rest[i:i+1]
+			if strings.HasPrefix(rest[i:], "\r\n") {
+				sep = "\r\n"
+			}
 		}
+		line := rest[:end]
+		rest = rest[end+len(sep):]
+
+		if !continued {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" {
+				continue
+			}
+			if !strings.HasPrefix(trimmed, "--") {
+				return false
+			}
+		}
+		continued = strings.HasSuffix(line, `\`) && sep == "\n"
 	}
 	return true
 }

@@ -74,13 +74,43 @@ func TestCleanSQL(t *testing.T) {
 		},
 		{
 			name: "only comments",
-			in:   "-- comment\r\n\n  -- another",
+			in:   "-- comment\r\n\n  \n  -- another",
 			out:  "",
 		},
 		{
 			name: "bare cr ends comment",
 			in:   "-- note\rSELECT 1",
 			out:  "-- note\rSELECT 1",
+		},
+		{
+			name: "comment continued by backslash is only comments",
+			in:   "-- note \\\nSELECT 1",
+			out:  "",
+		},
+		{
+			name: "comment continued over two lines",
+			in:   "-- a \\\nb \\\nc\n",
+			out:  "",
+		},
+		{
+			name: "continued comment ends before sql",
+			in:   "-- a \\\nb\nSELECT 1",
+			out:  "-- a \\\nb\nSELECT 1",
+		},
+		{
+			name: "crlf after backslash ends comment",
+			in:   "-- note \\\r\nSELECT 1",
+			out:  "-- note \\\r\nSELECT 1",
+		},
+		{
+			name: "cr after backslash ends comment",
+			in:   "-- note \\\rSELECT 1",
+			out:  "-- note \\\rSELECT 1",
+		},
+		{
+			name: "space after backslash ends comment",
+			in:   "-- note \\ \nSELECT 1",
+			out:  "-- note \\ \nSELECT 1",
 		},
 	}
 

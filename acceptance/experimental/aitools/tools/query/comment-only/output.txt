@@ -1,0 +1,6 @@
+
+>>> musterr [CLI] experimental aitools tools query --output json --file comment.sql "SELECT 2"
+Error: --file "comment.sql" is empty
+
+=== requests
+no requests
