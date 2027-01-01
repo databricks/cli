@@ -237,9 +237,7 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 // A non-nil poll replaces the waiter's Poll.
 func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R], poll runPoller, onProgress func(*jobs.Run), timeout time.Duration) (*jobs.Run, error) {
 	if poll == nil {
-		poll = func(_ context.Context, left time.Duration, callback func(*jobs.Run)) (*jobs.Run, error) {
-			return waiter.Poll(left, callback)
-		}
+		poll = retry.SDKPoll(waiter.Poll)
 	}
 	return retry.Wait(ctx, timeout, fmt.Sprintf("run %d", waiter.RunId), poll, onProgress)
 }
