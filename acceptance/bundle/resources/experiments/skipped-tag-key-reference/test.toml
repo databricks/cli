@@ -1,0 +1,2 @@
+Badness = '''Experiment tag changes are ignored (configs/experiments.yml, as in ../basic; #8353 and #8354 propose applying them): neither saved plan adds the tag keyed by new_job's ID to experiments.e (counted unchanged; the second plan's entry is skip), so the reader gets the configured v-<new_job's ID>, a tag the experiment never holds. Both deploys should also update the experiment with that tag (the entry an update, "2 changed"); the reader's values are then right.'''
+Cloud = false

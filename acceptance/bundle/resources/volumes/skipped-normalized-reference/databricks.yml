@@ -1,0 +1,20 @@
+bundle:
+  name: skipped-normalized-reference
+
+resources:
+  schemas:
+    schema1:
+      catalog_name: main
+      name: MySCHEMA_skipped
+
+  volumes:
+    vol1:
+      catalog_name: main
+      schema_name: ${resources.schemas.schema1.name}
+      name: myvolume
+      volume_type: MANAGED
+
+  jobs:
+    reader:
+      name: reader
+      description: "schema is ${resources.volumes.vol1.schema_name}"

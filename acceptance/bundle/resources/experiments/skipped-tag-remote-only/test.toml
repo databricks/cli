@@ -1,0 +1,2 @@
+Badness = '''Experiment tag changes are ignored (configs/experiments.yml, as in ../basic; #8353 and #8354 propose applying them): the plan does not update experiments.e, which keeps system=remote-only and owner=initial, and the reader keeps "tag is initial". The plan should drop the system tag and set owner to new_job's ID, and the reader should then get "tag is <new_job's ID>".'''
+Cloud = false
