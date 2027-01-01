@@ -1603,8 +1603,8 @@ func TestExtractChangesKeepsZeroTheRemoteSets(t *testing.T) {
 				"tasks[task_key='main'].disable_auto_optimization": {Action: deployplan.Update, Old: true, New: true, Remote: false},
 				// Returned by the remote, but 0 is the pinned default.
 				"timeout_seconds": {Action: deployplan.Update, Old: 60, New: 60, Remote: 0},
-				// The remote leaves it out: it reads back as zero and is removed.
-				"tasks[task_key='main'].max_retries": {Action: deployplan.Update, Old: 3, New: 3, Remote: 0},
+				// The remote leaves it out, so the planner reports no remote value, and it is removed.
+				"tasks[task_key='main'].max_retries": {Action: deployplan.Update, Old: 3, New: 3, Remote: nil},
 				// An empty string is removed whether the remote returns it or not.
 				"description": {Action: deployplan.Update, Old: "d", New: "d", Remote: ""},
 			},

@@ -439,7 +439,9 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// it unapplied; a later run can pick up the first, while the second stays
 				// skipped until the configuration changes.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
-				if errors.Is(err, errTopLevelStillApplies) {
+				// A kept zero left where no single block can take it, such as a value an anchor
+				// shares, holds back the rest as it does through a shared mapping.
+				if errors.Is(err, errTopLevelStillApplies) || configChange.keptZero {
 					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
 				}
 				skipped++
@@ -731,8 +733,16 @@ func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved
 			file = resourceFile
 		}
 		writePath, altWritePath := writeAddress(blocks, destination.block, target, path)
+		// As in writtenDestinations: where the target's override supplies the key, a write
+		// to the top-level copy would not take effect, so it goes to the override.
+		_, addressesKey := path.StringKey()
+		shadowed := addressesKey && operation == OperationReplace && (destination.block == nil || !destination.block.override) &&
+			blocks != nil && blocks.overrideSupplies(resolved)
+		if shadowed && destination.block != nil && len(resolved.steps) == 0 {
+			altWritePath = targetPrefixedPath(target, path)
+		}
 		if altWritePath != "" {
-			if landing := docs.landing(file, writePath, altWritePath); landing != "" {
+			if landing := docs.landing(file, writePath, altWritePath, shadowed); landing != "" {
 				writePath, altWritePath = landing, ""
 			}
 		}

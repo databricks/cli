@@ -15,6 +15,8 @@ cluster_job_id="$(read_id.py cluster_job)"
 split_job_id="$(read_id.py split_job)"
 anchored_default_job_id="$(read_id.py anchored_default_job)"
 merged_job_id="$(read_id.py merged_job)"
+anchored_value_job_id="$(read_id.py anchored_value_job)"
+shadowed_job_id="$(read_id.py shadowed_job)"
 
 title "Set max_concurrent_runs to 0 remotely, also where the config leaves it to the CLI default"
 edit_resource.py jobs $job_id <<EOF2
@@ -49,6 +51,15 @@ EOF2
 edit_resource.py jobs $merged_job_id <<EOF2
 r["max_concurrent_runs"] = 0
 r["name"] = r["name"] + "-renamed"
+EOF2
+# Neither job's 0 is written, so neither is its description.
+edit_resource.py jobs $anchored_value_job_id <<EOF2
+r["max_concurrent_runs"] = 0
+r["description"] = "changed in the UI"
+EOF2
+edit_resource.py jobs $shadowed_job_id <<EOF2
+r["max_concurrent_runs"] = 0
+r["description"] = "changed in the UI"
 EOF2
 
 title "Sync"

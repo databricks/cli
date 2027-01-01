@@ -15,7 +15,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -57,7 +56,7 @@ type ConfigChangeDesc struct {
 	// would put that path in place of the local one, so ResolveChanges leaves it unapplied.
 	holdsRebuiltLibrary bool
 
-	// keptZero marks a removal keepRemoteZero turned into the remote's false or 0. ResolveChanges
+	// keptZero marks a removal convertPlanChange turned into the remote's false or 0. ResolveChanges
 	// leaves it unapplied where a target preset would override the written zero on deploy, and
 	// in a mapping a YAML anchor shares, as it does the removal; in the latter, it holds back
 	// the resource's other changes.
@@ -158,10 +157,6 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
 				if change != nil {
-					err = keepRemoteZero(change, resourceKey, path, changeDesc, entry.RemoteState, gitSource)
-					if err != nil {
-						return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
-					}
 					// Old is the deployed state here.
 					change.remoteUnchanged = structdiff.IsEqual(changeDesc.Old, changeDesc.Remote)
 					resourceChanges[path] = change
@@ -189,27 +184,6 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 
 	slices.SortStableFunc(skipped, func(a, b SkippedChange) int { return strings.Compare(a.ResourceKey, b.ResourceKey) })
 	return changes, skipped, nil
-}
-
-// keepRemoteZero turns a removal of a bool or number the remote sets to false or 0 into that
-// value, for example max_concurrent_runs: 0 set in the UI. Removing the field instead would let
-// the backend default come back on the next deploy. The change holds only the zero, which
-// cannot tell set from unset, so the remote object decides: it returns the field only when the
-// API did. A zero that is a pinned backend default, such as timeout_seconds: 0, means the same
-// as no value, so it is still removed.
-func keepRemoteZero(change *ConfigChangeDesc, resourceKey, path string, changeDesc *deployplan.ChangeDesc, remoteState any, gitSource bool) error {
-	if change.Operation != OperationRemove || !isZeroScalar(changeDesc.Remote) {
-		return nil
-	}
-	node, err := structpath.ParsePath(path)
-	if err != nil {
-		return err
-	}
-	// A path the remote object cannot resolve counts as left out.
-	if value, _ := structaccess.Get(remoteState, node); value == nil {
-		return nil
-	}
-	return keepZero(change, resourceKey, node, changeDesc.Remote, gitSource)
 }
 
 // isZeroScalar reports whether v is a bool or number set to false or 0.
@@ -326,6 +300,19 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
 	change.dropsConfigOnlyFields = dropsConfigOnlyFields || (elements == nil && unwritableAppEnv(resourceKey, path, change.Value))
 	change.elements = elements
+	// A removal of a bool or number the remote sets to false or 0, such as max_concurrent_runs: 0
+	// set in the UI, keeps the zero: removing the field would let the backend default come back on
+	// the next deploy. Remote holds a zero only where the API returned it, since the planner drops
+	// a zero the API left out.
+	if change.Operation == OperationRemove && isZeroScalar(synced.Remote) {
+		node, err := structpath.ParsePath(path)
+		if err != nil {
+			return nil, err
+		}
+		if err := keepZero(change, resourceKey, node, synced.Remote, gitSource); err != nil {
+			return nil, err
+		}
+	}
 	return change, nil
 }
 

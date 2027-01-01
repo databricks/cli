@@ -70,11 +70,48 @@ resources:
       <<: *base_job
       name: test-merged-job-$UNIQUE_NAME
 
+    # timeout_seconds shares max_concurrent_runs' value through an anchor.
+    anchored_value_job:
+      name: test-anchored-value-job-$UNIQUE_NAME
+      description: top-level description
+      max_concurrent_runs: &runs 2
+      timeout_seconds: *runs
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+    # The default target's override, which prod shares, wins max_concurrent_runs through a
+    # merge key.
+    shadowed_job:
+      name: test-shadowed-job-$UNIQUE_NAME
+      description: top-level description
+      max_concurrent_runs: 5
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
 targets:
+  staging:
+    resources:
+      jobs:
+        shadowed_job: &shadowed_base
+          max_concurrent_runs: 3
   default:
     default: true
     resources:
       jobs:
+        shadowed_job: &shadowed_override
+          <<: *shadowed_base
         merged_job: &merged_override
           description: override description
         anchored_default_job: &anchored_default_override
@@ -115,3 +152,4 @@ targets:
         split_job: *split_override
         anchored_default_job: *anchored_default_override
         merged_job: *merged_override
+        shadowed_job: *shadowed_override

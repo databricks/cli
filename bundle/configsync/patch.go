@@ -360,19 +360,19 @@ func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool)
 
 // landing returns which of writePath and altWritePath a write to the key goes to: where the
 // file writes the key, else where written adds it, such as next to a merge key that supplies
-// it. It returns "" when neither can take it.
-func (d sourceDocs) landing(file, writePath, altWritePath string) string {
+// it. Shadowed, as in written, rules out writePath. It returns "" when neither can take it.
+func (d sourceDocs) landing(file, writePath, altWritePath string, shadowed bool) string {
 	doc := d.doc(file)
 	if doc == nil {
 		return ""
 	}
-	if key, _ := keyWrittenAt(doc.Content[0], writePath); key {
+	if key, _ := keyWrittenAt(doc.Content[0], writePath); key && !shadowed {
 		return writePath
 	}
 	if key, _ := keyWrittenAt(doc.Content[0], altWritePath); key {
 		return altWritePath
 	}
-	_, addPath := d.written(file, writePath, altWritePath, false)
+	_, addPath := d.written(file, writePath, altWritePath, shadowed)
 	return addPath
 }
 

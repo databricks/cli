@@ -304,10 +304,6 @@ func editElement(resourceKey string, path *structpath.PathNode, config, remote a
 	namePath := structpath.NewStringKey(path, "name").String()
 	err := diffNormalized(path, config, remote, func(path *structpath.PathNode, config, remote any) error {
 		change, err := convertPlanChange(resourceKey, path.String(), &deployplan.ChangeDesc{Action: deployplan.Update, Old: config, New: config, Remote: remote}, owner, namePrefix, gitSource)
-		// remote is normalized, which keeps a zero only where the remote sets it.
-		if err == nil && change != nil && change.Operation == OperationRemove && isZeroScalar(remote) {
-			err = keepZero(change, resourceKey, path, remote, gitSource)
-		}
 		if change != nil && change.Operation == OperationReplace && path.String() == namePath {
 			edits.renamed = true
 		}
