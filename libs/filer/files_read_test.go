@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/sdk-go/core/ops"
 	"github.com/stretchr/testify/assert"
@@ -217,7 +218,7 @@ func TestFilesClientReadDoesNotResume(t *testing.T) {
 				{cut: true, cutAfter: 7},
 				{status: http.StatusPreconditionFailed},
 			},
-			wantErr: "unexpected EOF; the file changed before the read could resume",
+			wantErr: "the file changed before the read could resume: unexpected EOF",
 			wantGet: 2,
 		},
 		{
@@ -226,7 +227,7 @@ func TestFilesClientReadDoesNotResume(t *testing.T) {
 				{cut: true, cutAfter: 7},
 				{ignoreRange: true},
 			},
-			wantErr: "unexpected EOF; resuming the read at byte 7 did not return the remaining 13 bytes",
+			wantErr: "resuming the read at byte 7 did not return the remaining 13 bytes: unexpected EOF",
 			wantGet: 2,
 		},
 		{
@@ -255,7 +256,7 @@ func TestFilesClientReadDoesNotResume(t *testing.T) {
 				{cut: true, cutAfter: 7},
 				{lastModified: "Thu, 31 Dec 2026 10:00:01 GMT"},
 			},
-			wantErr: "unexpected EOF; the file changed before the read could resume",
+			wantErr: "the file changed before the read could resume: unexpected EOF",
 			wantGet: 2,
 		},
 		{
@@ -264,7 +265,7 @@ func TestFilesClientReadDoesNotResume(t *testing.T) {
 				{cut: true, cutAfter: 7},
 				{status: http.StatusForbidden},
 			},
-			wantErr: "unexpected EOF; resuming the read failed: read /Volumes/main/schema/vol/file: Files API returned HTTP 403 Forbidden",
+			wantErr: "resuming the read failed (read /Volumes/main/schema/vol/file: Files API returned HTTP 403 Forbidden): unexpected EOF",
 			wantGet: 2,
 		},
 		{
@@ -273,7 +274,7 @@ func TestFilesClientReadDoesNotResume(t *testing.T) {
 				{cut: true, cutAfter: 7},
 				{status: http.StatusConflict},
 			},
-			wantErr: "unexpected EOF; resuming the read failed: read /Volumes/main/schema/vol/file: Files API returned HTTP 409 Conflict",
+			wantErr: "resuming the read failed (read /Volumes/main/schema/vol/file: Files API returned HTTP 409 Conflict): unexpected EOF",
 			wantGet: 2,
 		},
 	} {
@@ -288,6 +289,8 @@ func TestFilesClientReadDoesNotResume(t *testing.T) {
 			// the file for an existing one and skip it.
 			assert.Equal(t, -1, httpStatus(err))
 			assert.NotErrorIs(t, err, fs.ErrExist)
+			// A caller that retries a whole read on a cut body still does.
+			assert.True(t, retry.IsTransientRead(t.Context(), err))
 		})
 	}
 }
@@ -393,4 +396,53 @@ func TestFilesClientReadClosedDuringResume(t *testing.T) {
 	assert.Equal(t, data[:7], res.got)
 	assert.Len(t, gets(), 2)
 	assert.True(t, r.(*resumingBody).isClosed())
+}
+
+// A connection that the HTTP/2 health check drops is matched by the end of the
+// error message, so a failed resume keeps it there.
+func TestFilesClientReadFailedResumeKeepsALostConnectionTransient(t *testing.T) {
+	const data = "0123456789abcdefghij"
+	f, gets := newReadServer(t, data, readAnswer{}, readAnswer{status: http.StatusForbidden})
+	r, err := f.Read(t.Context(), "file")
+	require.NoError(t, err)
+	defer r.Close()
+	lost := fmt.Errorf("response body: %w", errors.New("http2: client connection lost"))
+	require.True(t, retry.IsTransientRead(t.Context(), lost))
+	breakBody(r, 7, lost, false)
+
+	_, err = io.ReadAll(r)
+	assert.EqualError(t, err, "resuming the read failed (read /Volumes/main/schema/vol/file: Files API returned HTTP 403 Forbidden): response body: http2: client connection lost")
+	assert.ErrorIs(t, err, lost)
+	assert.True(t, retry.IsTransientRead(t.Context(), err))
+	assert.Len(t, gets(), 2)
+}
+
+// closeThenFail closes the body, as another goroutine would, and then reports
+// that the connection broke.
+type closeThenFail struct {
+	r   io.Closer
+	err error
+}
+
+func (c closeThenFail) Read([]byte) (int, error) {
+	_ = c.r.Close()
+	return 0, c.err
+}
+
+// A Close that lands before the read reports its break sends no resume.
+func TestFilesClientReadClosedBeforeTheBreak(t *testing.T) {
+	const data = "0123456789abcdefghij"
+	f, gets := newReadServer(t, data)
+	r, err := f.Read(t.Context(), "file")
+	require.NoError(t, err)
+	b := r.(*resumingBody)
+	b.body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(io.LimitReader(b.body, 7), closeThenFail{r, errStreamReset}), b.body}
+
+	got, err := io.ReadAll(r)
+	assert.Equal(t, errStreamReset, err)
+	assert.Equal(t, data[:7], string(got))
+	assert.Len(t, gets(), 1, "no resume is sent")
 }

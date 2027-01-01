@@ -104,10 +104,11 @@ func (b *resumingBody) Read(p []byte) (int, error) {
 }
 
 // resume replaces the broken body with the rest of the file from the current
-// offset. It returns breakErr, with the reason, when it can't. Only breakErr is
-// wrapped: a caller must not take the resume's status for the file's (a 409
-// would read as an existing file), and a caller that retries a whole read on a
-// cut body (retry.IsTransientRead) still sees one.
+// offset. It returns breakErr, with the reason in front, when it can't. Only
+// breakErr is wrapped, and its message stays last: a caller must not take the
+// resume's status for the file's (a 409 would read as an existing file), and a
+// caller that retries a whole read on a cut body (retry.IsTransientRead, which
+// matches a lost connection by the end of the message) still sees one.
 func (b *resumingBody) resume(breakErr error) error {
 	if b.lastModified == "" || b.size < 0 || b.stalled >= readMaxResumesWithoutProgress || b.resumes >= readMaxResumes || b.ctx.Err() != nil || b.isClosed() {
 		return breakErr
@@ -123,10 +124,10 @@ func (b *resumingBody) resume(breakErr error) error {
 		IfUnmodifiedSince: &b.lastModified,
 	}, b.client.readRetry())
 	if httpStatus(err) == http.StatusPreconditionFailed {
-		return fmt.Errorf("%w; the file changed before the read could resume", breakErr)
+		return fmt.Errorf("the file changed before the read could resume: %w", breakErr)
 	}
 	if err != nil {
-		return fmt.Errorf("%w; resuming the read failed: %s", breakErr, describeFilesError(err, "read", b.absPath).Error())
+		return fmt.Errorf("resuming the read failed (%s): %w", describeFilesError(err, "read", b.absPath).Error(), breakErr)
 	}
 	// A server that ignores Range answers with the whole file, and one that
 	// ignores If-Unmodified-Since with another version of it: neither must be
@@ -134,11 +135,11 @@ func (b *resumingBody) resume(breakErr error) error {
 	want := b.size - b.offset
 	if resp.ContentLength == nil || *resp.ContentLength != want {
 		_ = resp.Contents.Close()
-		return fmt.Errorf("%w; resuming the read at byte %d did not return the remaining %d bytes", breakErr, b.offset, want)
+		return fmt.Errorf("resuming the read at byte %d did not return the remaining %d bytes: %w", b.offset, want, breakErr)
 	}
 	if resp.LastModified == nil || *resp.LastModified != b.lastModified {
 		_ = resp.Contents.Close()
-		return fmt.Errorf("%w; the file changed before the read could resume", breakErr)
+		return fmt.Errorf("the file changed before the read could resume: %w", breakErr)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
