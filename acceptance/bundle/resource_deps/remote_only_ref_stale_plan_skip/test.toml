@@ -1,0 +1,7 @@
+Badness = "The saved plan resolves ${resources.jobs.other.run_as_user_name} from the remote state of other, which it skips, and the deploy applies that value after run_as changed outside the bundle: job_runs.run_as_ref runs the job with the old user, and pipelines.storage_ref and jobs.desc_ref are updated with it. The next deploy then recreates the pipeline and runs the job again. A value a saved plan read from a skipped resource's remote state is not checked at deploy. The deploy should fail the resources that used it, as it does when the plan updates the job (../remote_only_ref_stale_plan), so the next plan applies the new value once."
+
+# run_as changes outside the bundle to a service principal only the test server accepts.
+Cloud = false
+
+# A job run prints its run ID and URL, in any order among the deploy lines; they go to the log.
+SuppressLines.run_output = '^Output from '
