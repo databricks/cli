@@ -27,11 +27,26 @@ resources:
             node_type_id: $NODE_TYPE_ID
             num_workers: 1
 
+    # Defined at the top level and in the default target's override, which prod shares.
+    split_job:
+      name: test-split-job-$UNIQUE_NAME
+      description: top-level description
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
 targets:
   default:
     default: true
     resources:
       jobs:
+        split_job: &split_override
+          max_concurrent_runs: 3
         # Shared with prod through an anchor.
         shared_job: &shared_job
           name: test-shared-job-$UNIQUE_NAME
@@ -44,7 +59,23 @@ targets:
                 spark_version: $DEFAULT_SPARK_VERSION
                 node_type_id: $NODE_TYPE_ID
                 num_workers: 1
+        # Both tasks share one cluster mapping through an anchor.
+        cluster_job:
+          name: test-cluster-job-$UNIQUE_NAME
+          tasks:
+            - task_key: a
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster: &shared_cluster
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 2
+            - task_key: b
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster: *shared_cluster
   prod:
     resources:
       jobs:
         shared_job: *shared_job
+        split_job: *split_override
