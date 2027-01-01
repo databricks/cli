@@ -539,46 +539,73 @@ func TestAppDoDelete_WaitFailureKeepsTheBadRequest(t *testing.T) {
 	assert.Equal(t, 1, deletes)
 }
 
-// dropFirstGet fails the first GET of path the way a connection closed by the HTTP/2 health
-// check fails, and sends every other request to base.
-type dropFirstGet struct {
+// dropGets fails every other GET of path, starting with the first, up to drops of them, the way
+// a connection closed by the HTTP/2 health check fails, and sends every other request to base.
+type dropGets struct {
 	base    http.RoundTripper
 	path    string
-	dropped bool
+	drops   int
+	seen    int
+	dropped int
 }
 
-func (d *dropFirstGet) RoundTrip(r *http.Request) (*http.Response, error) {
-	if r.Method == http.MethodGet && r.URL.Path == d.path && !d.dropped {
-		d.dropped = true
-		return nil, errors.New("http2: client connection lost")
+func (d *dropGets) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method == http.MethodGet && r.URL.Path == d.path {
+		i := d.seen
+		d.seen++
+		if i%2 == 0 && d.dropped < d.drops {
+			d.dropped++
+			return nil, errors.New("http2: client connection lost")
+		}
 	}
 	return d.base.RoundTrip(r)
 }
 
-// One dropped poll while waiting for a busy compute to settle must not fail the delete.
+// Dropped polls while waiting for a busy compute to settle must not fail the delete. Each
+// successful read starts the retry budget over, so more drops than it allows in a row still pass
+// when reads succeed in between.
 func TestAppDoDelete_SettleWaitRetriesLostConnection(t *testing.T) {
-	t.Setenv(retry.IntervalMsVariable, "1")
-	server := testserver.New(t)
-	compute := fakeAppCompute{settled: new(apps.ComputeStateActive)}
-	compute.register(t, server)
-	deletes := 0
-	server.Handle("DELETE", "/api/2.0/apps/{name}", func(req testserver.Request) any {
-		deletes++
-		if deletes == 1 {
-			return appBadRequest(appComputeUpdatingDeleteMessage)
-		}
-		return apps.App{Name: req.Vars["name"]}
-	})
-	testserver.AddDefaultHandlers(server)
-	transport := &dropFirstGet{base: http.DefaultTransport, path: "/api/2.0/apps/test-app"}
-	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken", HTTPTransport: transport})
-	require.NoError(t, err)
-	r := (&ResourceApp{}).New(client)
+	tests := []struct {
+		name         string
+		transitional []apps.ComputeState
+		drops        int
+	}{
+		{
+			name:  "one dropped poll",
+			drops: 1,
+		},
+		{
+			name:         "dropped polls between successful reads",
+			transitional: []apps.ComputeState{apps.ComputeStateUpdating, apps.ComputeStateUpdating, apps.ComputeStateUpdating},
+			drops:        retry.MaxRetries + 2,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), retry.FakeClockVariable, "1")
+			server := testserver.New(t)
+			compute := fakeAppCompute{transitional: tc.transitional, settled: new(apps.ComputeStateActive)}
+			compute.register(t, server)
+			deletes := 0
+			server.Handle("DELETE", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+				deletes++
+				if deletes == 1 {
+					return appBadRequest(appComputeUpdatingDeleteMessage)
+				}
+				return apps.App{Name: req.Vars["name"]}
+			})
+			testserver.AddDefaultHandlers(server)
+			transport := &dropGets{base: http.DefaultTransport, path: "/api/2.0/apps/test-app", drops: tc.drops}
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken", HTTPTransport: transport})
+			require.NoError(t, err)
+			r := (&ResourceApp{}).New(client)
 
-	require.NoError(t, r.DoDelete(t.Context(), "test-app", nil))
-	assert.True(t, transport.dropped)
-	assert.Equal(t, 2, deletes)
-	assert.Equal(t, 1, compute.gets)
+			require.NoError(t, r.DoDelete(ctx, "test-app", nil))
+			assert.Equal(t, tc.drops, transport.dropped)
+			assert.Equal(t, 2, deletes)
+			assert.Equal(t, len(tc.transitional)+1, compute.gets)
+		})
+	}
 }
 
 func TestAppDoUpdate_RetriesWhileComputeSettles(t *testing.T) {
