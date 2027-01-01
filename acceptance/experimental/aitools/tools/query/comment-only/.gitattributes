@@ -1,0 +1,3 @@
+# comment.sql ends its "--" line in a backslash before LF; a Windows \r would
+# end the comment there and turn SELECT 1 into a statement.
+*.sql text eol=lf
