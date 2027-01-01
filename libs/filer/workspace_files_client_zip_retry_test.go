@@ -46,9 +46,11 @@ func TestWorkspaceFilesClientWriteZipNotFoundRequests(t *testing.T) {
 		parentStatus error
 		parentExists bool
 		// The folders mkdirs is called for, in order.
-		mkdirs  []string
-		uploads int
-		wantErr string
+		mkdirs []string
+		// The folder whose mkdirs fails, if any.
+		mkdirsFails string
+		uploads     int
+		wantErr     string
 	}{
 		{
 			name:         "missing parent without overwrite: create it, upload once more",
@@ -100,6 +102,25 @@ func TestWorkspaceFilesClientWriteZipNotFoundRequests(t *testing.T) {
 			uploads: 3,
 			wantErr: "unable to import /dir/fixtures.zip",
 		},
+		{
+			name:        "failed mkdirs of the parent: the error, no retry",
+			archive:     []string{"cases/one.json"},
+			mode:        []WriteMode{CreateParentDirectories, OverwriteIfExists},
+			mkdirs:      []string{parent},
+			mkdirsFails: parent,
+			uploads:     1,
+			wantErr:     "unable to mkdir to write file /dir/fixtures.zip: mkdirs failed",
+		},
+		{
+			name:    "failed mkdirs of an entry folder: the error, no more mkdirs or uploads",
+			archive: []string{"cases/one.json", "a/b/c.txt"},
+			mode:    []WriteMode{CreateParentDirectories, OverwriteIfExists},
+			// /dir/cases comes after /dir/a/b and is not created.
+			mkdirs:      []string{parent, "/dir/a/b"},
+			mkdirsFails: "/dir/a/b",
+			uploads:     2,
+			wantErr:     "unable to mkdir to write file /dir/fixtures.zip: mkdirs failed",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -115,6 +136,9 @@ func TestWorkspaceFilesClientWriteZipNotFoundRequests(t *testing.T) {
 			for _, dir := range tc.mkdirs {
 				api.EXPECT().MkdirsByPath(mock.Anything, dir).RunAndReturn(func(_ context.Context, dir string) error {
 					calls = append(calls, dir)
+					if dir == tc.mkdirsFails {
+						return &apierr.APIError{StatusCode: http.StatusInternalServerError, ErrorCode: "INTERNAL_ERROR", Message: "mkdirs failed"}
+					}
 					return nil
 				}).Once()
 			}
