@@ -41,7 +41,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> musterr [CLI] bundle deploy --plan tmp.plan_v2.json
-Error: plan version mismatch: plan has version 2 (generated with CLI "[CLI_VERSION]"), but current version is 4
+Error: plan version mismatch: plan has version 2 (generated with CLI "[CLI_VERSION]"), but current version is 5
 
 
 >>> [CLI] bundle destroy --auto-approve

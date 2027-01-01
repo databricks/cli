@@ -100,8 +100,9 @@ func secretRoot(t *testing.T, value string, withCatalog bool, variables map[stri
 }
 
 // Secrets currently override value changes before state-only classification. Construct one to
-// protect the persistence path if a sensitive field is classified as state-only.
-func TestStateOnlySensitiveValueIsRedactedAndRestored(t *testing.T) {
+// protect the persistence path if a sensitive field is classified as state-only. A state-only update
+// sends nothing, so a saved plan keeps the redacted value and needs none in the config.
+func TestStateOnlySensitiveValueIsRedactedAndNotRestored(t *testing.T) {
 	adapter := secretAdapter(t)
 	const key = "resources.secrets.s"
 	const id = "main.default.s"
@@ -133,12 +134,12 @@ func TestStateOnlySensitiveValueIsRedactedAndRestored(t *testing.T) {
 	assert.NotContains(t, string(data), secretLiteral)
 	var saved deployplan.Plan
 	require.NoError(t, json.Unmarshal(data, &saved))
-	states, errs := restoreSavedPlanStates(secretRoot(t, secretLiteral, false, nil), &saved, func(string) (*dresources.Adapter, error) {
+	states, errs := restoreSavedPlanStates(secretRoot(t, "", false, nil), &saved, func(string) (*dresources.Adapter, error) {
 		return adapter, nil
 	})
 	require.Empty(t, errs)
 	restored := states[key].Value.(*catalog.Secret)
-	require.Equal(t, secretLiteral, restored.Value)
+	require.Equal(t, deployplan.RedactedValue, restored.Value)
 
 	path := filepath.Join(t.TempDir(), "resources.json")
 	seedDeploymentState(t, path, key, id, &catalog.Secret{Name: "s", Comment: "keep"}, nil)
@@ -464,4 +465,42 @@ func TestRestoreReportsBadPlanValuesPerResource(t *testing.T) {
 	require.Len(t, errs, 2)
 	assert.Contains(t, errs[0].Error(), "loading plan entry resources.jobs.j")
 	assert.Contains(t, errs[1].Error(), "loading remote state for resources.jobs.j2")
+}
+
+func TestRefsForDisplayShowsOnlyReferencesOfSensitiveFields(t *testing.T) {
+	refs := map[string]string{
+		"value": "pw-${resources.jobs.a.name}-${resources.jobs.b.id}",
+		"owner": "owner-${resources.jobs.a.id}",
+	}
+	assert.Equal(t, map[string]string{
+		"value": "${resources.jobs.a.name}, ${resources.jobs.b.id}",
+		"owner": "owner-${resources.jobs.a.id}",
+	}, refsForDisplay(secretAdapter(t), refs))
+	assert.Equal(t, "pw-${resources.jobs.a.name}-${resources.jobs.b.id}", refs["value"])
+}
+
+func TestRedactPlanEntryDropsCredentialTemplates(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	ref := "${resources.experiments.e.tags[0].value}"
+
+	secret := &deployplan.PlanEntry{RemoteValueRefs: []deployplan.RemoteValueRef{
+		{Field: "value", Ref: ref, Template: "pw-" + ref},
+		{Field: "comment", Ref: ref, Template: "c-" + ref},
+	}}
+	require.NoError(t, redactPlanEntry(adapters["secrets"], secret))
+	assert.Equal(t, []deployplan.RemoteValueRef{
+		{Field: "value", Ref: ref},
+		{Field: "comment", Ref: ref, Template: "c-" + ref},
+	}, secret.RemoteValueRefs)
+
+	job := &deployplan.PlanEntry{RemoteValueRefs: []deployplan.RemoteValueRef{
+		{Field: "job_clusters[0].new_cluster.docker_image.basic_auth.password", Ref: ref, Template: "pw-" + ref},
+		{Field: "name", Ref: ref, Template: "job-" + ref},
+	}}
+	require.NoError(t, redactPlanEntry(adapters["jobs"], job))
+	assert.Equal(t, []deployplan.RemoteValueRef{
+		{Field: "job_clusters[0].new_cluster.docker_image.basic_auth.password", Ref: ref},
+		{Field: "name", Ref: ref, Template: "job-" + ref},
+	}, job.RemoteValueRefs)
 }

@@ -122,10 +122,12 @@ func (b *DeploymentBundle) planRemoteStates(plan *deployplan.Plan) (map[string]a
 }
 
 // restoreSavedPlanStates returns the typed state that apply deploys for each plan entry with a new state, with
-// the sensitive fields the plan redacted restored from root (cleared for a skipped entry, which sends nothing). Every problem is returned, one per resource.
+// the sensitive fields the plan redacted restored from root, unless the entry sends nothing (a skip or a
+// state-only update). Every problem is returned, one per resource.
 // Only a value the configuration sets is restored: a sensitive field that still holds a reference after
 // initialize is refused, since deploy --plan does not deploy the other resources or run the build (see
-// restoreSensitiveFields). An unchanged resource has no new state in the plan, so nothing is restored for it.
+// restoreSensitiveFields). An unchanged resource has new state in the plan only while it holds an unresolved
+// reference.
 func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor func(string) (*dresources.Adapter, error)) (map[string]*structvar.StructVar, []error) {
 	states := make(map[string]*structvar.StructVar)
 	var errs []error
@@ -146,13 +148,11 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		}
 		// The references are the plan entry's own map. Resolving them at apply must not change the plan.
 		sv.Refs = maps.Clone(sv.Refs)
-		if entry.Action == deployplan.Skip {
-			// A skipped resource sends nothing, so its sensitive fields need no value and are not checked
-			// against the config. They are cleared so no dependent reads the redaction placeholder.
-			if err := zeroSensitiveFields(adapter, sv.Value); err != nil {
-				errs = append(errs, fmt.Errorf("loading plan entry %s: %w", resourceKey, err))
-				continue
-			}
+		if entry.Action == deployplan.Skip || entry.StateOnly {
+			// Neither sends the resource, so its sensitive fields need no value and are not checked against
+			// the config; they keep the redacted value (recorded state zeroes them). No dependent reads them:
+			// validation allows a reference to a sensitive field only in another sensitive field, which
+			// restoreSensitiveFields refuses.
 			states[resourceKey] = sv
 			continue
 		}
@@ -165,7 +165,8 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 	return states, errs
 }
 
-// hasNewState reports whether a plan entry carries a new state. An unchanged resource has none.
+// hasNewState reports whether a plan entry carries a new state. An unchanged resource has one only while it
+// holds an unresolved reference.
 func hasNewState(entry *deployplan.PlanEntry) bool {
 	return entry.NewState != nil && len(entry.NewState.Value) > 0
 }
@@ -2551,9 +2552,7 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 		}
 		origin, isRemote := b.remoteOriginOf(targetPath)
 		if !isRemote {
-			// A sensitive value is not substituted: templates go into the plan. The reference stays in the
-			// template, which any value then fits.
-			if str, err := structaccess.ConvertToString(value); err == nil && !isSensitiveReference(targetPath) {
+			if str, err := structaccess.ConvertToString(value); err == nil {
 				configuredValues[ref] = str
 			}
 			return
@@ -2589,11 +2588,6 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 		// template, so a configuration change to that field shows in this one's template too. With no template
 		// that can be read back, every value fits.
 		template, ok := substituteTemplate(configuredRefs[field], configuredValues, remoteTemplates)
-		if isSensitiveField(adapter, field) {
-			// The template holds the field's configured text (a secret value set from a variable that embeds a
-			// reference), and it goes into the plan. Updating such a field never recreates the resource.
-			template, ok = "", false
-		}
 		if ok && !dynvar.IsPureVariableReference(template) {
 			for i := range refs {
 				refs[i].Template = template

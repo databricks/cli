@@ -20,15 +20,16 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-// currentPlanVersion is the version of plans this CLI writes. Version 4 plans have every sensitive value
-// redacted, and only a CLI that restores them from the config can apply them; they also keep new_state for a
-// skipped entry that still holds a reference, which apply resolves. Older CLIs refuse them.
-const currentPlanVersion = 4
+// currentPlanVersion is the version of plans this CLI writes. Version 5 plans keep new_state for a skipped entry
+// that still holds a reference, which apply resolves, and record remote_value_refs; older CLIs refuse them.
+// Version 4 plans have every sensitive value redacted, and only a CLI that restores them from the config can
+// apply them.
+const currentPlanVersion = 5
 
 // oldestReadablePlanVersion is the oldest plan version still loaded. A version 3 plan may hold a sensitive
-// value in plain text or as the redaction marker; apply replaces either with the value from the config. It has
-// no skipped entry with new_state, and its references to skipped resources resolve from their remote state as
-// before. Version 2 plans may hold the removed resize action.
+// value in plain text or as the redaction marker; apply replaces either with the value from the config. Version
+// 3 and 4 plans have no skipped entry with new_state, and their references to skipped resources resolve from
+// their remote state as before. Version 2 plans may hold the removed resize action.
 const oldestReadablePlanVersion = 3
 
 type Plan struct {

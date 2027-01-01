@@ -47,13 +47,6 @@ func isSensitiveField(adapter *dresources.Adapter, field string) bool {
 	return err == nil && isSensitivePath(adapter.ResourceConfig().SensitiveFields, path)
 }
 
-// isSensitiveReference reports whether a reference path ("resources.secrets.s.value") points at a sensitive
-// field of its resource.
-func isSensitiveReference(path *structpath.PathNode) bool {
-	resourceKey, fieldPath := splitResourcePath(path)
-	return isSensitivePath(dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).SensitiveFields, fieldPath)
-}
-
 // redactSensitiveFields replaces (or zeros) scalar fields in s (a pointer to a typed struct)
 // that the adapter marks as sensitive. replacement is what to set the field to; pass
 // deployplan.RedactedValue for plan output display, or "" for state-file storage.
@@ -136,10 +129,20 @@ func withoutSensitiveRefs(rules []dresources.FieldRule, refs map[string]string) 
 	return out, nil
 }
 
-// redactPlanEntry redacts new_state, remote_state and changes of a plan entry. It runs once planning
-// is done: the plan must not be serialized before this, and apply reads the unredacted cache, not
-// new_state, so nothing after this point re-serializes the values into the entry.
+// redactPlanEntry redacts new_state, remote_state and changes of a plan entry, and the templates of its
+// credentials' remote value references. It runs once planning is done: the plan must not be serialized
+// before this, and apply reads the unredacted cache, not new_state, so nothing after this point
+// re-serializes the values into the entry.
 func redactPlanEntry(adapter *dresources.Adapter, entry *deployplan.PlanEntry) error {
+	// A credential's template is its configured text (a secret value set from a variable that embeds a
+	// reference). Without it every deployed value fits.
+	for i := range entry.RemoteValueRefs {
+		field := entry.RemoteValueRefs[i].Field
+		if isSensitiveField(adapter, field) || deployplan.IsPlaintextCredential(field) {
+			entry.RemoteValueRefs[i].Template = ""
+		}
+	}
+
 	if len(adapter.GetSensitiveFields()) == 0 {
 		return nil
 	}
@@ -277,6 +280,18 @@ func checkSensitiveRefTargets(root *config.Root, resourceKey string, path *struc
 		}
 	}
 	return nil
+}
+
+// refsForDisplay returns a copy of refs in which a sensitive field shows only its references: the rest of its
+// text can be part of the secret.
+func refsForDisplay(adapter *dresources.Adapter, refs map[string]string) map[string]string {
+	out := maps.Clone(refs)
+	for key, template := range refs {
+		if isSensitiveField(adapter, key) {
+			out[key] = referencesOf(template)
+		}
+	}
+	return out
 }
 
 // referencesOf returns the references in template, each as "${...}", separated by commas.
