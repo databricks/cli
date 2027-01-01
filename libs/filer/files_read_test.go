@@ -1,6 +1,7 @@
 package filer
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -33,6 +34,9 @@ type readAnswer struct {
 	ignoreRange bool
 	// noLastModified leaves out the Last-Modified header.
 	noLastModified bool
+	// lastModified, if set, replaces the file's Last-Modified, as for a file
+	// rewritten by a server that ignores If-Unmodified-Since.
+	lastModified string
 }
 
 // readGet is a GET the fake file server got.
@@ -72,7 +76,7 @@ func newReadServer(t *testing.T, data string, answers ...readAnswer) (*FilesClie
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		if !a.noLastModified {
-			w.Header().Set("Last-Modified", readTestLastModified)
+			w.Header().Set("Last-Modified", cmp.Or(a.lastModified, readTestLastModified))
 		}
 		w.WriteHeader(status)
 		if a.cut {
@@ -198,14 +202,46 @@ func TestFilesClientReadDoesNotResume(t *testing.T) {
 			wantErr: "unexpected EOF",
 			wantGet: 1 + readMaxResumesWithoutProgress,
 		},
+		{
+			name: "the file changed and the server ignores If-Unmodified-Since",
+			answers: []readAnswer{
+				{cut: true, cutAfter: 7},
+				{lastModified: "Thu, 31 Dec 2026 10:00:01 GMT"},
+			},
+			wantErr: "unexpected EOF; the file changed before the read could resume",
+			wantGet: 2,
+		},
+		{
+			name: "the resume fails",
+			answers: []readAnswer{
+				{cut: true, cutAfter: 7},
+				{status: http.StatusForbidden},
+			},
+			wantErr: "unexpected EOF; resuming the read failed: read /Volumes/main/schema/vol/file: Files API returned HTTP 403 Forbidden",
+			wantGet: 2,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, gets := newReadServer(t, data, tc.answers...)
 
 			got, err := readAllOf(t, f)
 			assert.EqualError(t, err, tc.wantErr)
-			assert.Equal(t, data[:7], got, "no byte is read twice")
+			assert.Equal(t, data[:7], got, "no byte is read twice or from another version")
 			assert.Len(t, gets(), tc.wantGet)
 		})
 	}
+}
+
+func TestFilesClientReadStopsResumingAConnectionThatKeepsBreaking(t *testing.T) {
+	const data = "0123456789abcdefghij"
+	var answers []readAnswer
+	for range readMaxResumes + 1 {
+		answers = append(answers, readAnswer{cut: true, cutAfter: 1})
+	}
+	f, gets := newReadServer(t, data, answers...)
+
+	got, err := readAllOf(t, f)
+	assert.EqualError(t, err, "unexpected EOF")
+	assert.Equal(t, data[:readMaxResumes+1], got)
+	assert.Len(t, gets(), readMaxResumes+1)
 }

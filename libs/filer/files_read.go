@@ -16,6 +16,10 @@ import (
 // byte fails instead of looping.
 const readMaxResumesWithoutProgress = 3
 
+// readMaxResumes caps all the resumes of a read, so that a connection that
+// keeps breaking after a few bytes fails instead of sending a GET per chunk.
+const readMaxResumes = 10
+
 // resumingBody is the body of a file that [FilesClient.Read] streams to its
 // caller. When the connection breaks mid-body (an HTTP/2 stream reset, a
 // connection cut early), it asks for the rest of the file with a Range GET
@@ -37,8 +41,10 @@ type resumingBody struct {
 
 	body   io.ReadCloser
 	offset int64
-	// stalled counts the resumes since a read last returned bytes.
+	// stalled counts the resumes since a read last returned bytes, resumes
+	// all of them.
 	stalled int
+	resumes int
 }
 
 func newResumingBody(ctx context.Context, client *FilesClient, absPath string, resp *files.DownloadFileResponse) *resumingBody {
@@ -59,33 +65,39 @@ func newResumingBody(ctx context.Context, client *FilesClient, absPath string, r
 }
 
 func (b *resumingBody) Read(p []byte) (int, error) {
-	n, err := b.body.Read(p)
-	b.offset += int64(n)
-	if n > 0 {
-		b.stalled = 0
+	for {
+		n, err := b.body.Read(p)
+		b.offset += int64(n)
+		if n > 0 {
+			b.stalled = 0
+		}
+		if err == nil || err == io.EOF || !retry.IsTransientRead(b.ctx, err) {
+			return n, err
+		}
+		// The connection broke after the last byte, before the stream ended.
+		if b.offset == b.size {
+			return n, io.EOF
+		}
+		if rerr := b.resume(err); rerr != nil {
+			b.body = errorBody{rerr}
+			return n, rerr
+		}
+		// Read from the new body rather than return no bytes and no error.
+		if n > 0 {
+			return n, nil
+		}
 	}
-	if err == nil || err == io.EOF || !retry.IsTransientRead(b.ctx, err) {
-		return n, err
-	}
-	// The connection broke after the last byte, before the stream ended.
-	if b.offset == b.size {
-		return n, io.EOF
-	}
-	if rerr := b.resume(err); rerr != nil {
-		b.body = errorBody{rerr}
-		return n, rerr
-	}
-	return n, nil
 }
 
 // resume replaces the broken body with the rest of the file from the current
 // offset. It returns breakErr, with the reason, when it can't.
 func (b *resumingBody) resume(breakErr error) error {
 	_ = b.body.Close()
-	if b.lastModified == "" || b.size < 0 || b.stalled >= readMaxResumesWithoutProgress || b.ctx.Err() != nil {
+	if b.lastModified == "" || b.size < 0 || b.stalled >= readMaxResumesWithoutProgress || b.resumes >= readMaxResumes || b.ctx.Err() != nil {
 		return breakErr
 	}
 	b.stalled++
+	b.resumes++
 	log.Debugf(b.ctx, "resuming the read of %s at byte %d of %d after: %v", b.absPath, b.offset, b.size, breakErr)
 
 	rng := fmt.Sprintf("bytes=%d-", b.offset)
@@ -94,17 +106,26 @@ func (b *resumingBody) resume(breakErr error) error {
 		Range:             &rng,
 		IfUnmodifiedSince: &b.lastModified,
 	}, b.client.readRetry())
+	// Only breakErr is wrapped: callers that retry a whole read on a cut body
+	// (retry.IsTransientRead) don't take the resume's API error as the server's
+	// answer.
 	if httpStatus(err) == http.StatusPreconditionFailed {
 		return fmt.Errorf("%w; the file changed before the read could resume", breakErr)
 	}
 	if err != nil {
-		return fmt.Errorf("%w; resuming the read failed: %w", breakErr, err)
+		return fmt.Errorf("%w; resuming the read failed: %w", breakErr, describeFilesError(err, "read", b.absPath))
 	}
-	// A server that ignores Range answers with the whole file, which must not
-	// be appended to the part already read.
-	if want := b.size - b.offset; resp.ContentLength == nil || *resp.ContentLength != want {
+	// A server that ignores Range answers with the whole file, and one that
+	// ignores If-Unmodified-Since with another version of it: neither must be
+	// appended to the part already read.
+	want := b.size - b.offset
+	if resp.ContentLength == nil || *resp.ContentLength != want {
 		_ = resp.Contents.Close()
 		return fmt.Errorf("%w; resuming the read at byte %d did not return the remaining %d bytes", breakErr, b.offset, want)
+	}
+	if resp.LastModified == nil || *resp.LastModified != b.lastModified {
+		_ = resp.Contents.Close()
+		return fmt.Errorf("%w; the file changed before the read could resume", breakErr)
 	}
 	b.body = resp.Contents
 	return nil
