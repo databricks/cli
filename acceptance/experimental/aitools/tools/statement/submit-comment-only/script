@@ -4,4 +4,6 @@
 trace musterr $CLI experimental aitools tools statement submit --file comment.sql
 
 title "requests"
-if [ -e out.requests.txt ]; then print_requests.py --summary; else echo "no requests"; fi
+# print_requests.py hides the config lookup made while building the client.
+if [ -f "$OUT_REQUESTS" ]; then reqs=$(print_requests.py --summary); fi
+echo "${reqs:-no requests}"
