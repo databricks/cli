@@ -20,7 +20,7 @@ resources:
       name: my_model
   secrets:
     # In a schema the bundle does not manage, as in the report: every developer
-    # deploys to the same main.shared.my_secret.
+    # targets the same main.shared.my_secret, and all but the first get 409 ALREADY_EXISTS.
     shared_schema:
       catalog_name: main
       schema_name: shared
