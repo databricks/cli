@@ -1,0 +1,20 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev/files...
+Created jobs.my_job
+Created registered_models.my_model
+Created schemas.my_schema
+Created secrets.bundle_schema
+Created secrets.shared_schema
+Files: 1 uploaded, 0 deleted
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Names sent in the create requests
+
+>>> print_requests.py --sort --method POST //jobs/create //unity-catalog | jq -c '{path, catalog_name: .body.catalog_name, schema_name: .body.schema_name, name: .body.name}'
+{"path":"/api/2.1/unity-catalog/models","catalog_name":"main","schema_name":"shared","name":"dev_[USERNAME]_my_model"}
+{"path":"/api/2.1/unity-catalog/schemas","catalog_name":"main","schema_name":null,"name":"dev_[USERNAME]_my_schema"}
+{"path":"/api/2.1/unity-catalog/secrets","catalog_name":"main","schema_name":"dev_[USERNAME]_my_schema","name":"my_secret"}
+{"path":"/api/2.1/unity-catalog/secrets","catalog_name":"main","schema_name":"shared","name":"my_secret"}
+{"path":"/api/2.2/jobs/create","catalog_name":null,"schema_name":null,"name":"[dev [USERNAME]] my_job"}

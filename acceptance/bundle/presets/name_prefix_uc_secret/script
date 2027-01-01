@@ -1,0 +1,8 @@
+# See the Badness note in test.toml: the job, schema and registered model are created
+# with the development-mode prefix, the UC secrets with the name as written.
+export BUNDLE_VAR_secret_value=not-a-real-secret
+
+trace $CLI bundle deploy
+
+title "Names sent in the create requests"
+trace print_requests.py --sort --method POST //jobs/create //unity-catalog | jq -c '{path, catalog_name: .body.catalog_name, schema_name: .body.schema_name, name: .body.name}'
