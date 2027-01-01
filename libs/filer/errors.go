@@ -2,7 +2,9 @@ package filer
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
+	"path"
 )
 
 // fileAlreadyExistsError is returned when attempting to write a file at a path
@@ -47,6 +49,17 @@ func (err noSuchDirectoryError) Error() string {
 
 func (err noSuchDirectoryError) Is(other error) bool {
 	return other == fs.ErrNotExist
+}
+
+// zipEntryFolderError is returned when the workspace extracts an uploaded .zip into
+// its existing parent folder and can't find the folder of one of its entries.
+type zipEntryFolderError struct {
+	path string
+}
+
+func (err zipEntryFolderError) Error() string {
+	return fmt.Sprintf("unable to import %s: the workspace extracts a .zip into %s and could not find the folder of one of its entries; "+
+		"add a directory entry for each folder to the archive", err.path, path.Dir(err.path))
 }
 
 // notADirectory is returned when attempting to read a directory (ReadDir)
