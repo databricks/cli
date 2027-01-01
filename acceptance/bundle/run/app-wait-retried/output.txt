@@ -1,0 +1,210 @@
+
+>>> [CLI] bundle deploy
+Bundle "app-wait-retried" path: /Workspace/Users/[USERNAME]/.bundle/app-wait-retried/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-wait-retried/default/files...
+Created apps.mykey
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== bundle run succeeds, though a poll of the app and of its deployment failed
+
+>>> [CLI] bundle run mykey
+✓ Getting the status of the app myapp
+✓ App is in UNAVAILABLE state
+✓ App compute is in STOPPED state
+✓ Starting the app myapp
+✓ App is starting...
+✓ App is started!
+✓ Deployment succeeded
+You can access the app at myapp-123.cloud.databricksapps.com
+
+=== each wait polled again after its failed poll
+
+>>> print_requests.py --get //apps '^//api/2.0/bundle' --del-body url
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/myapp/start",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/myapp/deployments",
+  "body": {
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/app-wait-retried/default/files/app"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp/deployments/[DEPLOYMENT_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp/deployments/[DEPLOYMENT_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp/deployments/[DEPLOYMENT_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp/deployments/[DEPLOYMENT_ID]"
+}
+
+>>> [CLI] apps get myapp | gron.py | grep compute_status.state
+json.compute_status.state = "ACTIVE";
+
+=== bundle deploy stops the app, though a poll of it failed
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-wait-retried/default/files...
+Updated apps.mykey
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //apps '^//api/2.0/bundle' --del-body url
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/myapp/stop",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+
+>>> [CLI] apps get myapp | gron.py | grep compute_status.state
+json.compute_status.state = "STOPPED";
+
+=== bundle deploy updates the app, though a poll of the update failed
+
+>>> update_file.py databricks.yml my_app_description my_app_description_2
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-wait-retried/default/files...
+Updated apps.mykey
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //apps '^//api/2.0/bundle' --del-body url
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/myapp/update",
+  "body": {
+    "app": {
+      "description": "my_app_description_2",
+      "name": "myapp"
+    },
+    "update_mask": "description,budget_policy_id,usage_policy_id,resources,git_repository,telemetry_export_destinations"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp/update"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp/update"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp/update"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/myapp/update"
+}
+
+>>> [CLI] apps get myapp | gron.py | grep description
+json.description = "my_app_description_2";
+
+=== bundle deploy fails when every poll of the update fails, and sends the update once
+
+>>> update_file.py databricks.yml my_app_description_2 my_app_description_3
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-wait-retried/default/files...
+Error: cannot update resources.apps.mykey: updating id=myapp: Fault injected by test. (500 INJECTED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/apps/myapp/update?
+HTTP Status: 500 Internal Server Error
+API error_code: INJECTED
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py --get //apps/myapp/update --oneline
+{"method": "POST", "path": "/api/2.0/apps/myapp/update", "body": {"app": {"description": "my_app_description_3", "name": "myapp"}, "update_mask": "description,budget_policy_id,usage_policy_id,resources,git_repository,telemetry_export_destinations"}}
+{"method": "GET", "path": "/api/2.0/apps/myapp/update"}
+{"method": "GET", "path": "/api/2.0/apps/myapp/update"}
+{"method": "GET", "path": "/api/2.0/apps/myapp/update"}
+{"method": "GET", "path": "/api/2.0/apps/myapp/update"}
+{"method": "GET", "path": "/api/2.0/apps/myapp/update"}
+{"method": "GET", "path": "/api/2.0/apps/myapp/update"}
+{"method": "GET", "path": "/api/2.0/apps/myapp/update"}
+{"method": "GET", "path": "/api/2.0/apps/myapp/update"}
+{"method": "GET", "path": "/api/2.0/apps/myapp/update"}
+
+=== bundle deploy fails when every poll of a new app's deployment fails, and deploys it once
+
+>>> update_file.py databricks.yml '#ADD#' ''
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-wait-retried/default/files...
+Error: created resources.apps.mykey2, but deploying it failed: response body: unexpected EOF
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
+
+>>> print_requests.py //apps/myapp2/deployments --oneline
+{"method": "POST", "path": "/api/2.0/apps/myapp2/deployments", "body": {"mode": "SNAPSHOT", "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/app-wait-retried/default/files/app2"}}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.mykey
+  delete resources.apps.mykey2
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/app-wait-retried/default
+
+Destroy: 2 deleted

@@ -78,7 +78,7 @@ func (a *appRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 
 	// If the app is starting, we need to wait for it to be active before we can deploy it.
 	if isAppComputeStarting(createdApp) {
-		_, err := w.Apps.WaitGetAppActive(ctx, app.Name, appdeploy.StartTimeout, nil)
+		_, err := appdeploy.WaitActive(ctx, w, app.Name, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -152,17 +152,12 @@ func (a *appRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 		return err
 	}
 
-	wait = wait.OnProgress(func(p *apps.App) {
+	_, err = appdeploy.WaitStopped(ctx, wait, opts.waitTimeout(appdeploy.StopTimeout), func(p *apps.App) {
 		if p.AppStatus == nil {
 			return
 		}
 		logProgress(ctx, p.AppStatus.Message)
 	})
-	if opts.Timeout > 0 {
-		_, err = wait.GetWithTimeout(opts.Timeout)
-	} else {
-		_, err = wait.Get()
-	}
 	if err != nil {
 		return err
 	}

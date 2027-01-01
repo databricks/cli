@@ -539,6 +539,48 @@ func TestAppDoDelete_WaitFailureKeepsTheBadRequest(t *testing.T) {
 	assert.Equal(t, 1, deletes)
 }
 
+// dropFirstGet fails the first GET of path the way a connection closed by the HTTP/2 health
+// check fails, and sends every other request to base.
+type dropFirstGet struct {
+	base    http.RoundTripper
+	path    string
+	dropped bool
+}
+
+func (d *dropFirstGet) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method == http.MethodGet && r.URL.Path == d.path && !d.dropped {
+		d.dropped = true
+		return nil, errors.New("http2: client connection lost")
+	}
+	return d.base.RoundTrip(r)
+}
+
+// One dropped poll while waiting for a busy compute to settle must not fail the delete.
+func TestAppDoDelete_SettleWaitRetriesLostConnection(t *testing.T) {
+	t.Setenv(retry.IntervalMsVariable, "1")
+	server := testserver.New(t)
+	compute := fakeAppCompute{settled: new(apps.ComputeStateActive)}
+	compute.register(t, server)
+	deletes := 0
+	server.Handle("DELETE", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+		deletes++
+		if deletes == 1 {
+			return appBadRequest(appComputeUpdatingDeleteMessage)
+		}
+		return apps.App{Name: req.Vars["name"]}
+	})
+	testserver.AddDefaultHandlers(server)
+	transport := &dropFirstGet{base: http.DefaultTransport, path: "/api/2.0/apps/test-app"}
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken", HTTPTransport: transport})
+	require.NoError(t, err)
+	r := (&ResourceApp{}).New(client)
+
+	require.NoError(t, r.DoDelete(t.Context(), "test-app", nil))
+	assert.True(t, transport.dropped)
+	assert.Equal(t, 2, deletes)
+	assert.Equal(t, 1, compute.gets)
+}
+
 func TestAppDoUpdate_RetriesWhileComputeSettles(t *testing.T) {
 	tests := []struct {
 		name string

@@ -441,7 +441,7 @@ func (r *ResourceApp) doUpdate(ctx context.Context, id string, config *AppState,
 			alreadyStarted = !isComputeStopped(settled)
 		}
 
-		response, err := updateWaiter.Get()
+		response, err := retry.Wait(ctx, appdeploy.UpdateTimeout, "update of app "+id, retry.SDKPoll(updateWaiter.Poll), nil)
 		if err != nil {
 			return err
 		}
@@ -513,7 +513,7 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 			if err != nil {
 				return err
 			}
-			if _, err = stopWaiter.Get(); err != nil {
+			if _, err = appdeploy.WaitStopped(ctx, stopWaiter, appdeploy.StopTimeout, nil); err != nil {
 				return err
 			}
 		}
@@ -706,18 +706,22 @@ func isComputeTransitional(app *apps.App) bool {
 	}
 }
 
-// waitForComputeToSettle polls the app until its compute leaves a transitional state.
+// waitForComputeToSettle polls the app until its compute leaves a transitional state. It polls
+// again after a transient read error, see retry.Wait.
 func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (*apps.App, error) {
-	return retry.Run(ctx, computeSettleTimeout, retry.Continues, func(ctx context.Context) (*apps.App, error) {
-		app, err := r.client.Apps.GetByName(ctx, name)
-		if err != nil {
-			return nil, retries.Halt(err)
-		}
-		if isComputeTransitional(app) {
-			return nil, retries.Continues(fmt.Sprintf("app compute is %s", app.ComputeStatus.State))
-		}
-		return app, nil
-	})
+	return retry.Wait(ctx, computeSettleTimeout, "app "+name, func(ctx context.Context, timeout time.Duration, polled func(*apps.App)) (*apps.App, error) {
+		return retry.Run(ctx, timeout, retry.Continues, func(ctx context.Context) (*apps.App, error) {
+			app, err := r.client.Apps.GetByName(ctx, name)
+			if err != nil {
+				return nil, retries.Halt(err)
+			}
+			polled(app)
+			if isComputeTransitional(app) {
+				return nil, retries.Continues(fmt.Sprintf("app compute is %s", app.ComputeStatus.State))
+			}
+			return app, nil
+		})
+	}, nil)
 }
 
 // Status reports a DELETING app, which a delete treats as already deleted. The Apps DELETE is

@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	sdkapps "github.com/databricks/databricks-sdk-go/service/apps"
@@ -17,6 +18,29 @@ import (
 
 // StartTimeout matches the SDK's default wait for Apps.Start.
 const StartTimeout = 20 * time.Minute
+
+// StopTimeout matches the SDK's default wait for Apps.Stop.
+const StopTimeout = 20 * time.Minute
+
+// UpdateTimeout matches the SDK's default wait for Apps.CreateUpdate.
+const UpdateTimeout = 20 * time.Minute
+
+// deploymentTimeout matches the SDK's default wait for Apps.Deploy.
+const deploymentTimeout = 20 * time.Minute
+
+// The waits below poll again after a transient read error, unlike the SDK waiters; see retry.Wait.
+
+// WaitActive waits for the app compute to become active, calling onProgress (if set) on every poll.
+func WaitActive(ctx context.Context, w *databricks.WorkspaceClient, appName string, onProgress func(*sdkapps.App)) (*sdkapps.App, error) {
+	return retry.Wait(ctx, StartTimeout, "app "+appName, retry.SDKPoll(func(timeout time.Duration, callback func(*sdkapps.App)) (*sdkapps.App, error) {
+		return w.Apps.WaitGetAppActive(ctx, appName, timeout, callback)
+	}), onProgress)
+}
+
+// WaitStopped waits up to timeout for the stop that wait tracks, calling onProgress (if set) on every poll.
+func WaitStopped(ctx context.Context, wait *sdkapps.WaitGetAppStopped[sdkapps.App], timeout time.Duration, onProgress func(*sdkapps.App)) (*sdkapps.App, error) {
+	return retry.Wait(ctx, timeout, "app "+wait.Name, retry.SDKPoll(wait.Poll), onProgress)
+}
 
 func logProgress(ctx context.Context, msg string) {
 	if msg == "" {
@@ -96,7 +120,9 @@ func isInProgress(d *sdkapps.AppDeployment) bool {
 // not an error, see WaitForDeploymentToComplete.
 func waitForDeployment(ctx context.Context, w *databricks.WorkspaceClient, appName, deploymentID string) (bool, error) {
 	var last *sdkapps.AppDeployment
-	_, err := w.Apps.WaitGetDeploymentAppSucceeded(ctx, appName, deploymentID, 20*time.Minute, func(d *sdkapps.AppDeployment) {
+	_, err := retry.Wait(ctx, deploymentTimeout, "deployment "+deploymentID, retry.SDKPoll(func(timeout time.Duration, callback func(*sdkapps.AppDeployment)) (*sdkapps.AppDeployment, error) {
+		return w.Apps.WaitGetDeploymentAppSucceeded(ctx, appName, deploymentID, timeout, callback)
+	}), func(d *sdkapps.AppDeployment) {
 		last = d
 	})
 	if err != nil && last != nil && last.Status != nil && last.Status.State == sdkapps.AppDeploymentStateFailed {
@@ -117,7 +143,7 @@ func waitForDeployment(ctx context.Context, w *databricks.WorkspaceClient, appNa
 func Start(ctx context.Context, w *databricks.WorkspaceClient, appName string, onProgress func(*sdkapps.App)) (*sdkapps.App, error) {
 	wait, err := w.Apps.Start(ctx, sdkapps.StartAppRequest{Name: appName})
 	if err == nil {
-		return wait.OnProgress(onProgress).Get()
+		return retry.Wait(ctx, StartTimeout, "app "+appName, retry.SDKPoll(wait.Poll), onProgress)
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	if !ok || apiErr.StatusCode != http.StatusBadRequest {
@@ -138,7 +164,7 @@ func Start(ctx context.Context, w *databricks.WorkspaceClient, appName string, o
 		return app, nil
 	case sdkapps.ComputeStateStarting:
 		log.Debugf(ctx, "app %s compute is already starting, waiting for it instead: %s", appName, err)
-		return w.Apps.WaitGetAppActive(ctx, appName, StartTimeout, onProgress)
+		return WaitActive(ctx, w, appName, onProgress)
 	default:
 		return nil, err
 	}
@@ -170,11 +196,11 @@ func Deploy(ctx context.Context, w *databricks.WorkspaceClient, appName string, 
 		}
 	}
 
-	_, err = wait.OnProgress(func(ad *sdkapps.AppDeployment) {
+	_, err = retry.Wait(ctx, deploymentTimeout, "deployment "+wait.DeploymentId, retry.SDKPoll(wait.Poll), func(ad *sdkapps.AppDeployment) {
 		if ad.Status == nil {
 			return
 		}
 		logProgress(ctx, ad.Status.Message)
-	}).Get()
+	})
 	return err
 }
