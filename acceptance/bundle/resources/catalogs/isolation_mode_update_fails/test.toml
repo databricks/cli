@@ -1,4 +1,4 @@
-Badness = "The storage_root recreate under --auto-approve prints no warning before it deletes the catalog with everything in it. A schema recreate prints \"This action will result in the deletion or recreation of the following UC schemas...\" with the action list even with --auto-approve; a catalog recreate should print the same for catalogs. (https://github.com/databricks/cli/issues/9776, OSS-830)"
+Badness = "catalogs have no approval entry, so the storage_root recreate deletes the catalog and everything in it without listing it, and without --auto-approve it would not ask either. A schema recreate prints \"This action will result in the deletion or recreation of the following UC schemas...\" with the action list even under --auto-approve; a catalog recreate should print the same for catalogs and prompt unless --auto-approve is set. (https://github.com/databricks/cli/issues/9776, OSS-830)"
 
 # Local only: the failure is injected by the test server.
 Cloud = false
