@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -38,6 +39,19 @@ func isSensitivePath(rules []dresources.FieldRule, path *structpath.PathNode) bo
 		}
 	}
 	return false
+}
+
+// isSensitiveField reports whether the adapter marks the field, given as a path string, as sensitive.
+func isSensitiveField(adapter *dresources.Adapter, field string) bool {
+	path, err := structpath.ParsePath(field)
+	return err == nil && isSensitivePath(adapter.ResourceConfig().SensitiveFields, path)
+}
+
+// isSensitiveReference reports whether a reference path ("resources.secrets.s.value") points at a sensitive
+// field of its resource.
+func isSensitiveReference(path *structpath.PathNode) bool {
+	resourceKey, fieldPath := splitResourcePath(path)
+	return isSensitivePath(dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).SensitiveFields, fieldPath)
 }
 
 // redactSensitiveFields replaces (or zeros) scalar fields in s (a pointer to a typed struct)
@@ -230,7 +244,8 @@ func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, pla
 		if err := checkSensitiveRefTargets(root, resourceKey, path, ref); err != nil {
 			return err
 		}
-		errs = append(errs, fmt.Errorf("resource %s: sensitive field %s references %s, which deploy --plan cannot resolve; run 'bundle deploy' without --plan", resourceKey, path, ref))
+		// Only the references are named: the rest of the field's text can be part of the secret.
+		errs = append(errs, fmt.Errorf("resource %s: sensitive field %s references %s, which deploy --plan cannot resolve; run 'bundle deploy' without --plan", resourceKey, path, referencesOf(ref)))
 	}
 	return errors.Join(errs...)
 }
@@ -262,6 +277,19 @@ func checkSensitiveRefTargets(root *config.Root, resourceKey string, path *struc
 		}
 	}
 	return nil
+}
+
+// referencesOf returns the references in template, each as "${...}", separated by commas.
+func referencesOf(template string) string {
+	r, ok := dynvar.NewRef(dyn.V(template))
+	if !ok {
+		return ""
+	}
+	var refs []string
+	for _, path := range r.References() {
+		refs = append(refs, "${"+path+"}")
+	}
+	return strings.Join(refs, ", ")
 }
 
 // isZeroValue reports whether a field of a saved plan's state holds no value.
