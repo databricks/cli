@@ -457,23 +457,50 @@ func TestTelemetryUploadSkipsWhileEarlierUploadRuns(t *testing.T) {
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 
+	// The first Upload is stopped only once its auth goroutine is blocked in the token source. A short upload timeout
+	// instead can fire before the request reaches the auth visitor on a slow runner, and then no goroutine is left
+	// running for the second Upload to wait for.
+	entered := make(chan struct{}, 1)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	ts := auth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
 		<-release
 		return nil, errors.New("token endpoint unavailable")
 	})
 
 	ctx := WithNewLogger(t.Context())
-	ctx = env.Set(ctx, timeoutEnvVar, "0.1")
+	ctx = env.Set(ctx, timeoutEnvVar, longUploadTimeout)
 	Log(ctx, protos.DatabricksCliLog{CliTestEvent: &protos.CliTestEvent{Name: protos.DummyCliEnumValue1}})
 	ctx = cmdctx.SetConfigUsed(ctx, &config.Config{
 		Host:        server.URL,
 		Credentials: config.NewTokenSourceStrategy("blocking", ts),
 	})
 
-	assertUploadTimesOut(t, ctx)
-	err := Upload(ctx, protos.ExecutionContext{})
+	firstCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errc := make(chan error, 1)
+	go func() { errc <- Upload(firstCtx, protos.ExecutionContext{}) }()
+	select {
+	case <-entered:
+	case err := <-errc:
+		t.Fatalf("Upload returned before reaching the token source: %v", err)
+	case <-time.After(uploadWatchdog):
+		t.Fatal("Upload did not reach the token source")
+	}
+	cancel()
+	select {
+	case err := <-errc:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(uploadWatchdog):
+		t.Fatal("Upload did not return after its context was canceled")
+	}
+
+	// Without the skip, this Upload blocks in the token source too; the short timeout makes that fail fast.
+	err := Upload(env.Set(ctx, timeoutEnvVar, "0.1"), protos.ExecutionContext{})
 	assert.ErrorContains(t, err, "a previous telemetry upload is still running")
 }
 
