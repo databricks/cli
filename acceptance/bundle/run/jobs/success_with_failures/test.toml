@@ -5,8 +5,6 @@ CloudSlow = true
 # DMS records deployment history; it doesn't touch what bundle run prints, so one cloud run is enough.
 EnvMatrix.DMS = [""]
 
-Badness = "bundle run prints no task output when the job run ends SUCCESS_WITH_FAILURES: stdout is empty, so -o json is not valid JSON, while jobs get-run-output has leaf_task's output. Expected: the task outputs, as for a SUCCESS run (https://github.com/databricks/cli/issues/9779, OSS-831)"
-
 Ignore = ["databricks.yml"]
 
 # The host and the workspace selector in the run URL differ per workspace and cloud.

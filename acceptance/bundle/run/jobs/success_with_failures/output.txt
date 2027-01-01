@@ -6,15 +6,22 @@ Created jobs.my_job
 Files: 4 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== a run that ends SUCCESS_WITH_FAILURES prints no task output
+=== a run that ends SUCCESS_WITH_FAILURES prints task output
 
 >>> [CLI] bundle run my_job
 Run URL: [RUN_URL]
 
 [TIMESTAMP] "success-with-failures-[UNIQUE_NAME]" RUNNING
 [TIMESTAMP] "success-with-failures-[UNIQUE_NAME]" TERMINATED SUCCESS_WITH_FAILURES The job run succeeded with 2 failed tasks
+Output:
+=======
+Task fail_task:
 
-=== and with -o json stdout is empty, which is not valid JSON
+=======
+Task leaf_task:
+leaf done
+
+=== and with -o json stdout is a JSON document with the task outputs
 
 >>> [CLI] bundle run my_job -o json > out.run.json
 Run URL: [RUN_URL]
@@ -23,13 +30,29 @@ Run URL: [RUN_URL]
 [TIMESTAMP] "success-with-failures-[UNIQUE_NAME]" TERMINATED SUCCESS_WITH_FAILURES The job run succeeded with 2 failed tasks
 
 >>> cat out.run.json
+{
+  "task_outputs": [
+    {
+      "TaskKey": "fail_task",
+      "Output": {},
+      "EndTime": 0
+    },
+    {
+      "TaskKey": "leaf_task",
+      "Output": {
+        "result": "leaf done"
+      },
+      "EndTime": 0
+    }
+  ]
+}
 
 === the run's tasks: fail_task failed, skipped_task did not run, leaf_task succeeded
 
 >>> task_states < LOG.runs.json
 [{"task_key":"fail_task","state":"TERMINATED","result_state":"FAILED","state_message":"Workload failed, see run output for details"},{"task_key":"leaf_task","state":"TERMINATED","result_state":"SUCCESS","state_message":""},{"task_key":"skipped_task","state":"SKIPPED","result_state":"UPSTREAM_FAILED","state_message":"An upstream task failed."}]
 
-=== jobs get-run-output has the leaf task's output that bundle run did not print
+=== jobs get-run-output has the leaf task's output
 
 >>> [CLI] jobs get-run-output "[LEAF_TASK_RUN_ID]" | gron.py | grep '^json.notebook_output.result '
 json.notebook_output.result = "leaf done";

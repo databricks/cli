@@ -514,3 +514,29 @@ func TestWaitForRunDeadlineCountsFakePauses(t *testing.T) {
 	assert.EqualError(t, err, "timed out after 10s waiting for run 1")
 	assert.Equal(t, 2, waits)
 }
+
+func TestJobRunnerRunSuccessWithFailuresFetchesOutput(t *testing.T) {
+	job := &resources.Job{ID: "123"}
+	b := &bundle.Bundle{Config: config.Root{Resources: config.Resources{Jobs: map[string]*resources.Job{"test_job": job}}}}
+	runner := jobRunner{key: "test", bundle: b, job: job}
+	m := mocks.NewMockWorkspaceClient(t)
+	b.SetWorkpaceClient(m.WorkspaceClient)
+	ctx := cmdio.MockDiscard(t.Context())
+	jobApi := m.GetMockJobsAPI()
+	mockWait := &jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{
+		RunId: 456,
+		Poll: func(d time.Duration, f func(*jobs.Run)) (*jobs.Run, error) {
+			return &jobs.Run{State: &jobs.RunState{
+				LifeCycleState: jobs.RunLifeCycleStateTerminated,
+				ResultState:    jobs.RunResultStateSuccessWithFailures,
+			}}, nil
+		},
+	}
+	jobApi.EXPECT().RunNow(mock.Anything, mock.MatchedBy(isRunNowOfJob(123))).Return(mockWait, nil)
+	// Output must be fetched like for SUCCESS, otherwise bundle run prints nothing.
+	jobApi.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 456}).Return(&jobs.Run{RunId: 456}, nil)
+
+	out, err := runner.Run(ctx, &Options{})
+	require.NoError(t, err)
+	require.NotNil(t, out)
+}

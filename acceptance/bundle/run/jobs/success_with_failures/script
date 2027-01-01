@@ -8,10 +8,10 @@ trap cleanup EXIT
 trace $CLI bundle deploy
 replace_ids.py
 
-title "a run that ends SUCCESS_WITH_FAILURES prints no task output"
+title "a run that ends SUCCESS_WITH_FAILURES prints task output"
 trace $CLI bundle run my_job
 
-title "and with -o json stdout is empty, which is not valid JSON"
+title "and with -o json stdout is a JSON document with the task outputs"
 trace $CLI bundle run my_job -o json > out.run.json
 trace cat out.run.json
 
@@ -19,7 +19,7 @@ title "the run's tasks: fail_task failed, skipped_task did not run, leaf_task su
 $CLI jobs list-runs --job-id $(read_id.py my_job) --expand-tasks -o json > LOG.runs.json
 trace task_states < LOG.runs.json
 
-title "jobs get-run-output has the leaf task's output that bundle run did not print"
+title "jobs get-run-output has the leaf task's output"
 leaf_run_id=$(jq -r '.[0].tasks[] | select(.task_key == "leaf_task") | .run_id' LOG.runs.json)
 add_repl "$leaf_run_id" LEAF_TASK_RUN_ID
 trace $CLI jobs get-run-output "$leaf_run_id" | gron.py | grep '^json.notebook_output.result '

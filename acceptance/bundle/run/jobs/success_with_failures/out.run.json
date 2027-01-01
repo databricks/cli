@@ -1,0 +1,16 @@
+{
+  "task_outputs": [
+    {
+      "TaskKey": "fail_task",
+      "Output": {},
+      "EndTime": 0
+    },
+    {
+      "TaskKey": "leaf_task",
+      "Output": {
+        "result": "leaf done"
+      },
+      "EndTime": 0
+    }
+  ]
+}

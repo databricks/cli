@@ -215,8 +215,10 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 		log.Infof(ctx, "Run has failed!")
 		return nil, fmt.Errorf("run failed: %s", run.State.StateMessage)
 
-	// The task completed successfully.
-	case jobs.RunResultStateSuccess:
+	// The task completed successfully. SUCCESS_WITH_FAILURES means some tasks
+	// failed but the leaf tasks succeeded; fetch output the same way so task
+	// output is not dropped (and -o json stays valid JSON).
+	case jobs.RunResultStateSuccess, jobs.RunResultStateSuccessWithFailures:
 		log.Infof(ctx, "Run has completed successfully!")
 		return output.GetJobOutput(ctx, r.bundle.WorkspaceClient(ctx), waiter.RunId)
 
