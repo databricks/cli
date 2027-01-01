@@ -89,7 +89,7 @@
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
   Warn: Could not update the deployment's metadata (display_name); this deploy keeps the previous values: Fault injected by test.
-  Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=9
+  Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=7
   Updated pipelines.bar
   Files: 6 uploaded, 0 deleted
   Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
@@ -110,7 +110,7 @@
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
   Warn: Could not update the deployment's metadata (display_name); this deploy keeps the previous values: Fault injected by test.
-  Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=11
+  Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=9
   Updated jobs.foo
   Updated pipelines.bar
   Files: 2 uploaded, 0 deleted

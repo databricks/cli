@@ -1,0 +1,2 @@
+Cloud = false
+Badness = "The state records the configured name after the bind (as on main), so the plan shows only the comment change and the deploy updates main.original in place. The plan should show the rename of name to renamed, the deploy should rename the schema, and schemas get main.renamed should find it."

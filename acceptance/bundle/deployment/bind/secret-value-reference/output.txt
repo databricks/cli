@@ -1,0 +1,24 @@
+
+=== Deploy the schema and the secret, then unbind the secret
+
+>>> [CLI] bundle deploy --auto-approve
+Bundle "bind-secret-value-reference" path: /Workspace/Users/[USERNAME]/.bundle/bind-secret-value-reference/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-secret-value-reference/default/files...
+Created schemas.schema1
+Created secrets.secret1
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deployment unbind secret1
+
+=== Bind it back: the reference in its value does not stop the bind
+
+>>> [CLI] bundle deployment bind secret1 main.default.mysecret --auto-approve
+Successfully bound secret with an id 'main.default.mysecret'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> jq '.state | keys' .databricks/bundle/default/resources.json
+[
+  "resources.schemas.schema1",
+  "resources.secrets.secret1"
+]

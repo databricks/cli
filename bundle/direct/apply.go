@@ -53,8 +53,15 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	oldID := db.GetResourceID(d.ResourceKey)
+	// Only an adoption or a bind's state-only update addresses a resource the state does not have
+	// yet. Any other entry whose resource left the state since planning (an unbind) is refused.
+	recordsBound := actionType == deployplan.Update && planEntry.StateOnly && !planEntry.ChangesID && planEntry.ID != ""
+	if oldID == "" && !recordsBound && !planEntry.Import {
+		return errors.New("state entry not found")
+	}
 	if planEntry.ID != "" {
-		// The plan found the resource through adoption or at its renamed ID.
+		// The entry carries the ID to address: where adoption found the resource, where a rename moved
+		// it, or the ID a bind records it at.
 		oldID = planEntry.ID
 	}
 	if oldID == "" {
@@ -717,9 +724,12 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 }
 
 // RecordState saves the resource's state at its ID without a backend call, for a state-only update
-// (see PlanEntry.StateOnly). Three cases, which differ in what they keep:
-//   - An adoption of a resource that already matches the config, or a saved state that lacks an
-//     internal ID or holds a stale one (see staleInternalID). newState, the config-derived state,
+// (see PlanEntry.StateOnly). Four cases, which differ in what they keep:
+//   - The state has no entry for the resource (or a legacy one with an empty ID), which a bind
+//     records, or the entry adopts a resource
+//     that already matches the config. newState, the config-derived state, is saved (for a bind as
+//     StateWithoutApply gives it), with the internal ID from the remote state.
+//   - The saved state lacks an internal ID or holds a stale one (see staleInternalID). newState
 //     is saved and the ID is recorded from the remote state.
 //   - The backend already has changes the saved state lacks (ChangeDesc.StateOnly), as after an
 //     update that applied but was not recorded. The saved state is kept with those changes copied
@@ -734,13 +744,17 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	}
 
 	state := persisted
-	stale := false
-	if d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
+	// A legacy entry with an empty ID holds no state of the resource, which a bind records as for a
+	// missing entry.
+	entry, ok := db.GetResourceEntry(d.ResourceKey)
+	saved := ok && entry.ID != ""
+	fromConfig := !saved
+	if saved && d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
 		remote, err := d.Adapter.RemapState(planEntry.RemoteState)
 		if err != nil {
 			return fmt.Errorf("remapping remote state id=%s: %w", id, err)
 		}
-		stale, err = staleInternalID(d.Adapter, persisted, remote)
+		fromConfig, err = staleInternalID(d.Adapter, persisted, remote)
 		if err != nil {
 			return fmt.Errorf("checking internal id id=%s: %w", id, err)
 		}
@@ -749,13 +763,20 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	var planRemote any
 	// An adoption has no owned state to keep, only at most a pending observation.
 	switch {
-	case stale || planEntry.Import:
+	case fromConfig || planEntry.Import:
 		state = newState
 		planRemote = planEntry.RemoteState
 	case planEntry.Changes.IsStateOnly():
 		state, err = recordStateOnlyChanges(persisted, newState, planEntry.Changes)
 		if err != nil {
 			return fmt.Errorf("recording changes the backend has id=%s: %w", id, err)
+		}
+	}
+	if !saved && !planEntry.Import {
+		// A bind records the resource without deploying it.
+		state, err = d.Adapter.StateWithoutApply(state)
+		if err != nil {
+			return fmt.Errorf("preparing state id=%s: %w", id, err)
 		}
 	}
 

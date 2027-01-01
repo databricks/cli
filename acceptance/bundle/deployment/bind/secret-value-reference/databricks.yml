@@ -1,0 +1,15 @@
+bundle:
+  name: bind-secret-value-reference
+
+resources:
+  schemas:
+    schema1:
+      catalog_name: main
+      name: myschema
+  secrets:
+    secret1:
+      catalog_name: main
+      schema_name: default
+      name: mysecret
+      # A reference in a sensitive field, which a saved plan refuses.
+      value: ${resources.schemas.schema1.id}

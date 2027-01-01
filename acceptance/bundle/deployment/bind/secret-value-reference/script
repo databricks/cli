@@ -1,0 +1,7 @@
+title "Deploy the schema and the secret, then unbind the secret"
+trace $CLI bundle deploy --auto-approve
+trace $CLI bundle deployment unbind secret1
+
+title "Bind it back: the reference in its value does not stop the bind"
+trace $CLI bundle deployment bind secret1 main.default.mysecret --auto-approve
+trace jq '.state | keys' .databricks/bundle/default/resources.json
