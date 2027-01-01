@@ -1,1 +1,2 @@
-Badness = "A ${resources.apps.<app>.service_principal_client_id} reference in a secret scope's permissions is not resolved: deploy sends the literal string as the ACL principal, so the app's service principal gets no READ on the scope, and the next plan reports no change. The principal should be the app's service principal client id, as references in other resources' permissions resolve. (https://github.com/databricks/cli/issues/8282, OSS-743)"
+# Runs on cloud: the backend must accept the app service principal client id as an ACL principal.
+Cloud = true

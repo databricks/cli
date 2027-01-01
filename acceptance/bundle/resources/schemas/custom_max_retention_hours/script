@@ -16,7 +16,7 @@ trace print_requests.py //unity-catalog/schemas
 trace $CLI bundle plan
 
 title "Set the retention window out of band"
-MSYS_NO_PATHCONV=1 trace $CLI api patch "/api/2.1/unity-catalog/schemas/$SCHEMA" --json '{"custom_max_retention_hours":240}' | jq '{full_name, custom_max_retention_hours}'
+trace MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.1/unity-catalog/schemas/$SCHEMA" --json '{"custom_max_retention_hours":240}' | jq '{full_name, custom_max_retention_hours}'
 print_requests.py //unity-catalog/schemas &> LOG.out_of_band_requests
 
 title "The config does not manage the retention window, so the plan leaves it alone"
@@ -31,7 +31,7 @@ trace $CLI bundle plan
 
 title "UC rejects a retention window below the metastore's minimum"
 trace update_file.py databricks.yml '#RETENTION#' ''
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace print_requests.py //unity-catalog/schemas
 
 title "Declaring custom_max_retention_hours sets it"

@@ -1,7 +1,7 @@
 
 === Whole plan: remote_state and the deployment stamp are dropped from every entry
 
->>> plan_filter.py
+>>> plan_filter.py < plan.json
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "0.0.0-dev",
@@ -37,7 +37,7 @@
 
 === One entry
 
->>> plan_filter.py resources.jobs.foo
+>>> plan_filter.py resources.jobs.foo < plan.json
 {
   "action": "update",
   "new_state": {
@@ -57,13 +57,13 @@
 
 === A missing entry is an error, not an empty golden
 
->>> musterr plan_filter.py resources.jobs.missing
+>>> musterr plan_filter.py resources.jobs.missing < plan.json
 plan_filter.py: no plan entry 'resources.jobs.missing'; entries: ['resources.jobs.bar', 'resources.jobs.foo']
 
 === Input that is not a plan is an error
 
->>> musterr plan_filter.py
+>>> musterr plan_filter.py <<< '{"summary": {}}'
 plan_filter.py: input is not a plan: no 'plan' object
 
->>> musterr plan_filter.py
+>>> musterr plan_filter.py < /dev/null
 plan_filter.py: input is not JSON (Expecting value: line 1 column 1 (char 0)): ''

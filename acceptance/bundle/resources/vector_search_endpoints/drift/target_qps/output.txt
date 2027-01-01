@@ -10,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Simulate remote drift: change target_qps to 5 outside the bundle
 
->>> [CLI] vector-search-endpoints patch-endpoint vs-endpoint-[UNIQUE_NAME] --target-qps 5
+>>> [CLI] vector-search-endpoints patch-endpoint "vs-endpoint-[UNIQUE_NAME]" --target-qps 5
 {
   "creation_timestamp": [UNIX_TIME_MILLIS][0],
   "creator": "[USERNAME]",
@@ -29,7 +29,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan detects drift and proposes update
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged"
 update vector_search_endpoints.my_endpoint
   ~ target_qps: 1 (remote: 5)
 
@@ -43,7 +43,7 @@ Updated vector_search_endpoints.my_endpoint
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //vector-search/endpoints
+>>> print_requests.py '//vector-search/endpoints'
 {
   "method": "PATCH",
   "path": "/api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]",
@@ -52,7 +52,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]" | jq '{name, endpoint_type}'
 {
   "name": "vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STANDARD"

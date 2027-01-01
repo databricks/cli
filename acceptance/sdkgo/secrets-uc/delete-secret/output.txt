@@ -1,0 +1,17 @@
+
+>>> [CLI] secrets-uc delete-secret main.default.key
+
+>>> musterr [CLI] secrets-uc delete-secret main.default.key
+Error: Secret 'main.default.key' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/secrets
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/secrets/main.default.key"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/secrets/main.default.key"
+}

@@ -5,8 +5,8 @@ resources:
   catalogs:
     foo:
       name: test-catalog-$UNIQUE_NAME
-      comment: This is a test catalog # CAN_REMOVE
+      comment: This is a test catalog # CAN_REMOVE # CHANGE_TO: Changed catalog comment
       grants:
         - principal: account users
           privileges:
-            - USE_CATALOG
+            - USE_CATALOG # ADD: - CREATE_SCHEMA

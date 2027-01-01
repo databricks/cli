@@ -1,0 +1,26 @@
+cleanup() {
+    uv run $UV_ARGS -q $CLI bundle destroy --auto-approve >> LOG.cleanup 2>&1 || true
+}
+trap cleanup EXIT
+
+title "Python typed and dict declarations preserve external triggers through validation and create"
+trace uv run $UV_ARGS -q $CLI bundle validate -o json | jq '.resources.materialization_sets.set1'
+trace uv run $UV_ARGS -q $CLI bundle deploy
+uv run $UV_ARGS -q python "$TESTROOT/bin/replace_ids.py"
+trace print_requests.py //feature-engineering/materialization-sets
+
+title "An unchanged Python external-trigger set deploys without a write"
+trace uv run $UV_ARGS -q $CLI bundle deploy
+trace print_requests.py //feature-engineering/materialization-sets
+trace uv run $UV_ARGS -q $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+
+title "Python member removal preserves the remaining dict-authored external trigger in Update"
+grep -v REMOVE_FEATA resources.py > resources.updated.py && mv resources.updated.py resources.py
+trace uv run $UV_ARGS -q $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+trace uv run $UV_ARGS -q $CLI bundle deploy
+trace print_requests.py //feature-engineering/materialization-sets
+trace uv run $UV_ARGS -q $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+
+trace uv run $UV_ARGS -q $CLI bundle destroy --auto-approve
+trace print_requests.py //feature-engineering/materialization-sets
+trap - EXIT

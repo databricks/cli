@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui pager --items 200
+>>> ptytest --svg -- [CLI] selftest tui pager --items 200 <<'TAPE'
 --- snapshot: first-page (100x20) ---
 item-0032  TERMINATED
 item-0033  PENDING

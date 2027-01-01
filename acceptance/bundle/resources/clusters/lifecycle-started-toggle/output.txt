@@ -28,12 +28,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] clusters get [UUID]
+>>> [CLI] clusters get "[UUID]" | jq '.state'
 "TERMINATED"
 
 === Toggle started=false -> started=true: only Start should be called, no Edit
 
->>> update_file.py databricks.yml started: false started: true
+>>> update_file.py databricks.yml "started: false" "started: true"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -50,12 +50,12 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] clusters get [UUID]
+>>> [CLI] clusters get "[UUID]" | jq '.state'
 "RUNNING"
 
 === Toggle started=true -> started=false: only Stop should be called, no Edit
 
->>> update_file.py databricks.yml started: true started: false
+>>> update_file.py databricks.yml "started: true" "started: false"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -72,7 +72,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] clusters get [UUID]
+>>> [CLI] clusters get "[UUID]" | jq '.state'
 "TERMINATED"
 
 >>> [CLI] bundle destroy --auto-approve

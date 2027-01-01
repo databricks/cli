@@ -167,7 +167,8 @@ func (n *normalizer) object(schema string, src *jsonValue) (any, bool) {
 }
 
 // unknownField warns with the texts of unknownFieldWarning in libs/dyn/convert. Keep them
-// in sync; TestNormalizeMessageMatchesClassic compares the two.
+// in sync; TestNormalizeMessageMatchesClassic checks these against a golden the classic
+// path wrote, so a change on the classic side is not caught.
 func (n *normalizer) unknownField(s *Schema, elem *jsonField) {
 	d := diag.Diagnostic{
 		Severity:  diag.Warning,
@@ -210,8 +211,8 @@ func (n *normalizer) array(items JSONType, ref string, src *jsonValue) (any, boo
 
 	out := make([]any, 0, len(src.elems))
 	for i := range src.elems {
-		// The index counts the elements that are kept.
-		n.path = append(n.path, pathStep{index: len(out)})
+		// The index is the element's index as written, as in convert.Normalize.
+		n.path = append(n.path, pathStep{index: i})
 		v, ok := n.value(items, ref, &src.elems[i].value)
 		n.path = n.path[:len(n.path)-1]
 		// Skip the element if it cannot be normalized.

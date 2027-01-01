@@ -47,6 +47,7 @@ func newPalette(ctx context.Context, out io.Writer) (palette, io.Writer, bool) {
 // calls or formatting decisions.
 type runView struct {
 	runID        string
+	runName      string
 	dashboardURL string
 	// task is the selected AI runtime task's key, shown only when the run has
 	// several AI runtime tasks to tell apart.
@@ -66,6 +67,7 @@ type runView struct {
 	accelerators string
 	priority     string
 	environment  string
+	customImage  string
 }
 
 // renderRunText writes the styled single-run view: a training-config box, a
@@ -83,6 +85,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 
 	view := runView{
 		runID:        data.RunID,
+		runName:      data.RunName,
 		dashboardURL: data.DashboardURL,
 		task:         data.TaskDisplay,
 		status:       data.Status,
@@ -98,6 +101,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 		user:         data.UserDisplay,
 		accelerators: data.AcceleratorsDisplay,
 		environment:  data.EnvironmentDisplay,
+		customImage:  data.UnityCatalogImage,
 	}
 	if data.DisplayStatus != "" {
 		view.status = data.DisplayStatus
@@ -454,6 +458,9 @@ func renderFields(p palette, colorOn bool, v runView) string {
 	rows := []string{
 		field(p, "Run ID", link(colorOn, p.Blue, v.runID, v.dashboardURL)),
 	}
+	if runName := stripControl(v.runName); runName != "" {
+		rows = append(rows, field(p, "Job Run Name", p.N12.Render(runName)))
+	}
 	if v.task != "" {
 		rows = append(rows, field(p, "Task", p.N12.Render(stripControl(v.task))))
 	}
@@ -488,6 +495,9 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		rows = append(rows, field(p, "Priority", p.N12.Render(stripControl(v.priority))))
 	}
 	rows = append(rows, field(p, "Environment", p.N12.Render(v.environment)))
+	if image := stripControl(v.customImage); image != "" {
+		rows = append(rows, field(p, "Custom Image", p.N12.Render(image)))
+	}
 	return strings.Join(rows, "\n")
 }
 

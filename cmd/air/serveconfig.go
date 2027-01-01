@@ -81,9 +81,18 @@ type serveConfig struct {
 	UCModel      string  `yaml:"uc_model" help:"Unity Catalog model to serve a version of, as <catalog>.<schema>.<model>." required:"yes"`
 	Endpoint     string  `yaml:"endpoint_name" help:"Serving endpoint to serve the version on. It is created if it doesn't exist. An endpoint that serves one version of uc_model is updated to serve this version instead, on the compute in this file, or the compute it has if the file names none; air serve doesn't change an endpoint that serves anything else." required:"yes"`
 	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve. Leave it out to serve its newest READY version."`
+	// Only the command can differ at serve time: the environment and the task are
+	// the version's.
+	Engine *serveEngineConfig `yaml:"engine" help:"The model server of a version registered with engine, where it should differ from the one the version was registered with. Without engine, the endpoint starts the command the version was registered with."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
 	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, or with a compute block that sets nothing, an endpoint that serves one version of uc_model keeps the compute it has, and a new endpoint, or one serving nothing, gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
+}
+
+// serveEngineConfig is the `engine` block. A dry run's JSON plan reports it under the
+// same names.
+type serveEngineConfig struct {
+	Command *string `yaml:"command" json:"command,omitempty" shell:"yes" required:"yes" help:"Shell command that starts the model server on port 8080, in place of the command the version was registered with. It changes the command without registering the version again: it runs in the version's registered environment, from the same directory, and serves the same task. Only for a version registered with engine. The version keeps its registered command, which the endpoint starts again once air serve runs without engine.command. The endpoint stores the command in plain text, as its environment variable DATABRICKS_SERVING_CUSTOM_ENTRYPOINT_OVERRIDE, so anyone who can view the endpoint can read it: keep credentials out of it."`
 }
 
 // serveComputeConfig is the `compute` block. A dry run's JSON plan reports it under
@@ -123,10 +132,26 @@ func (c *serveConfig) validate() error {
 	if c.ModelVersion != nil && !modelVersionRe().MatchString(*c.ModelVersion) {
 		return fmt.Errorf("model_version must be a model version number such as 3, got %q", *c.ModelVersion)
 	}
+	if c.Engine != nil {
+		if err := c.Engine.validate(); err != nil {
+			return err
+		}
+	}
 	if c.Compute == nil {
 		return nil
 	}
 	return c.Compute.validate()
+}
+
+// validate checks the engine block, which is there only to set a command.
+func (e *serveEngineConfig) validate() error {
+	switch {
+	case e.Command == nil:
+		return errors.New("engine.command is required when engine is set: the shell command that starts the model server in place of the one the version was registered with; remove engine to serve the registered command")
+	case strings.TrimSpace(*e.Command) == "":
+		return errors.New("engine.command cannot be empty; remove engine to serve the command the version was registered with")
+	}
+	return nil
 }
 
 func (c *serveComputeConfig) validate() error {
@@ -329,6 +354,13 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 		compute = defaultComputeForKinds().forVersion(pkg)
 	}
 	described := fmt.Sprintf("version %s of %s", version, c.UCModel)
+	if c.Engine != nil {
+		// The server takes a command only in place of one the version already has.
+		if !pkg.command {
+			return servedEntity{}, fmt.Errorf("engine.command can't be set: %s wasn't registered with a command, so there is none to replace; leave engine out", described)
+		}
+		entity.Command = *c.Engine.Command
+	}
 	if pkg.dedicated {
 		if compute.GPU != nil {
 			return servedEntity{}, fmt.Errorf("compute.gpu can't be set: %s is a checkpoint registered without engine, which is served with dedicated inference; set compute.model_units, or leave compute out", described)
@@ -395,6 +427,12 @@ func serveSchema() configField {
         accelerator_type: GPU_1xA10
         min_replicas: 2
         max_replicas: 2
+
+  A version registered with engine, started by another command:
+    uc_model: main.serving.qwen30b_sglang
+    endpoint_name: qwen3-30b-sglang
+    engine:
+      command: python -m sglang.launch_server --model-path qwen3_30b_a3b --context-length 16384 --host 0.0.0.0 --port 8080
 
   A checkpoint registered without engine, on dedicated inference:
     uc_model: main.serving.gemma4

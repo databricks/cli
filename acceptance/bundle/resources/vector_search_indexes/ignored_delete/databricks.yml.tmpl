@@ -9,14 +9,14 @@ resources:
     my_endpoint:
       name: vs-endpoint-$UNIQUE_NAME
       endpoint_type: STANDARD
-  vector_search_indexes:
-    my_index:
-      name: main.default.vs_index_ignored_delete_$UNIQUE_NAME
-      endpoint_name: ${resources.vector_search_endpoints.my_endpoint.name}
-      primary_key: id
-      index_type: DIRECT_ACCESS
-      direct_access_index_spec:
-        schema_json: '{"id":"integer","vector":"array<float>"}'
-        embedding_vector_columns:
-          - name: vector
-            embedding_dimension: 768
+  vector_search_indexes: # REMOVE_INDEX
+    my_index: # REMOVE_INDEX
+      name: main.default.vs_index_ignored_delete_$UNIQUE_NAME # REMOVE_INDEX
+      endpoint_name: ${resources.vector_search_endpoints.my_endpoint.name} # REMOVE_INDEX
+      primary_key: id # REMOVE_INDEX
+      index_type: DIRECT_ACCESS # REMOVE_INDEX
+      direct_access_index_spec: # REMOVE_INDEX
+        schema_json: '{"id":"integer","vector":"array<float>"}' # REMOVE_INDEX
+        embedding_vector_columns: # REMOVE_INDEX
+          - name: vector # REMOVE_INDEX
+            embedding_dimension: 768 # REMOVE_INDEX

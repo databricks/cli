@@ -1,0 +1,47 @@
+trace $CLI bundle deploy
+
+agent=/api/zero-ops/v1/agents/sync-monitor
+sync_agent() {
+    cp databricks.yml before.yml
+    trace $CLI bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json | jq '{status, changes, skippedChanges}'
+    trace diff.py before.yml databricks.yml
+    rm before.yml
+}
+
+set_receiver() {
+    add_repl "$1" "$2"
+    $CLI api patch "$agent/notificationSubscription?update_mask=event_subscriptions" --json '{"event_subscriptions":[{"event_type":"ZERO_OPS_NEW_INSIGHT","receivers":[{"destination_id":"'"$1"'"}]}]}' >> LOG.update-subscription
+}
+
+title "Sync a renamed agent and execution identity"
+update=$($CLI api get "$agent" | jq '{
+    display_name: (.display_name | sub("monitor$"; "renamed")),
+    run_as: {service_principal_name: "33333333-3333-4333-8333-333333333333"}
+}')
+$CLI api patch "$agent?update_mask=display_name,run_as" --json "$update" > LOG.update-agent
+sync_agent
+trace $CLI bundle plan
+
+title "Report a failed subscription read without overwriting the file"
+cp databricks.yml .databricks/without-notifications.yml
+set_receiver 11111111-1111-4111-8111-111111111111 FIRST_DESTINATION
+fault.py "GET $agent/notificationSubscription" 403 0 1 PERMISSION_DENIED
+sync_agent
+
+title "Import a subscription added in the workspace"
+trace $CLI bundle plan
+sync_agent
+
+title "A second sync leaves the file unchanged"
+sync_agent
+
+title "Replace the receiver in the workspace"
+set_receiver 22222222-2222-4222-8222-222222222222 SECOND_DESTINATION
+sync_agent
+trace $CLI bundle deploy
+
+title "Removing the imported subscription clears the receivers"
+mv .databricks/without-notifications.yml databricks.yml
+trace $CLI bundle deploy
+trace MSYS_NO_PATHCONV=1 $CLI api get "$agent/notificationSubscription" | jq -e '.event_subscriptions | length == 0'
+trace $CLI bundle plan

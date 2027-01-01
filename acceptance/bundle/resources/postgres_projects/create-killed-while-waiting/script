@@ -1,0 +1,20 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The kill hits the first poll of the create's operation: the create was accepted, and the
+# project was recorded before the wait.
+kill_after.py "GET /api/2.0/postgres/projects/*/operations/*" 0 1
+
+title "The deploy is killed while it waits for the create's operation"
+trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace print_requests.py //postgres/projects
+
+# --force-lock: the killed deploy never released its lock.
+title "The next deploy finds the project recorded, so it creates nothing"
+trace $CLI bundle plan
+trace $CLI bundle deploy --force-lock
+trace print_requests.py //postgres/projects

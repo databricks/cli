@@ -1,0 +1,14 @@
+bundle:
+  name: test-bundle
+
+workspace:
+  root_path: /Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default
+
+resources:
+  zero_ops_agents:
+    agent1:
+      display_name: bound-agent
+      automatic_maintenance: {mode: NO_AUTOMATIC_MAINTENANCE}
+      description: Updated by the bundle
+      run_as:
+        user_name: $CURRENT_USER_NAME

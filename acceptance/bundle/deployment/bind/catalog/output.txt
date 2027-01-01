@@ -1,11 +1,11 @@
 
->>> [CLI] catalogs create test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs create "test-catalog-[UNIQUE_NAME]" | jq '{comment, name}'
 {
   "comment": null,
   "name": "test-catalog-[UNIQUE_NAME]"
 }
 
->>> [CLI] bundle deployment bind foo test-catalog-[UNIQUE_NAME] --auto-approve
+>>> [CLI] bundle deployment bind foo "test-catalog-[UNIQUE_NAME]" --auto-approve
 Successfully bound catalog with an id 'test-catalog-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -18,7 +18,7 @@ Updated catalogs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq '{comment, name}'
 {
   "comment": "This is a test catalog",
   "name": "test-catalog-[UNIQUE_NAME]"
@@ -37,7 +37,7 @@ Destroy: 0 deleted
 
 === Read the pre-defined catalog again (expecting it still exists): 
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq '{comment, name}'
 {
   "comment": "This is a test catalog",
   "name": "test-catalog-[UNIQUE_NAME]"
@@ -45,5 +45,5 @@ Destroy: 0 deleted
 
 === Test cleanup
 
->>> [CLI] catalogs delete test-catalog-[UNIQUE_NAME] --force
+>>> [CLI] catalogs delete "test-catalog-[UNIQUE_NAME]" --force
 0

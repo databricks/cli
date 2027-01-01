@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] bundle init
+>>> ptytest --svg -- [CLI] bundle init <<'TAPE'
 --- snapshot: picker (120x40) ---
 Search: █
 ? Template to use:
@@ -7,7 +7,7 @@ Search: █
   default-sql
   default-minimal
   default-scala
-↓ lakeflow-integrations
+↓ lakeflow-pipelines
 --- end snapshot ---
 --- snapshot: picker-down (120x40) ---
 Search: █
@@ -16,6 +16,6 @@ Search: █
   default-sql (The default SQL template for .sql files that run with Databricks SQL)
   default-minimal
   default-scala
-↓ lakeflow-integrations
+↓ lakeflow-pipelines
 --- end snapshot ---
 exit code: 1

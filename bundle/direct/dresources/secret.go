@@ -95,12 +95,10 @@ func (r *ResourceSecret) DoCreate(ctx context.Context, state *catalog.Secret) (s
 				})
 			},
 			createTime:    func(found *catalog.Secret) (time.Time, bool) { return sdkTime(found.CreateTime) },
-			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.Secret) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.Secret],
-			create: repeatCreate(create),
+			alreadyExists: IsAlreadyExists,
+			createdBy:     func(found *catalog.Secret) string { return found.CreatedBy },
+			use:           useFound[catalog.Secret],
+			create:        repeatCreate(create),
 		}, err)
 	}
 	if err != nil || response == nil {

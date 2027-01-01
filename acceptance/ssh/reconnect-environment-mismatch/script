@@ -21,6 +21,14 @@ $CLI workspace import "$TUNNEL_DIR/env-mismatch/metadata.json" --format AUTO --f
 echo '{"port":7772,"cluster_id":"1234-567890-serverless"}' >metadata.json
 $CLI workspace mkdirs "$TUNNEL_DIR/env-legacy"
 $CLI workspace import "$TUNNEL_DIR/env-legacy/metadata.json" --format AUTO --file metadata.json
+# Each server's connection stored its key pair, so ssh connect reads stand-in keys instead of
+# generating a 4096-bit RSA pair, which took most of this test's time.
+for name in env-mismatch env-legacy; do
+  SCOPE="$CURRENT_USER_NAME-$name-ssh-tunnel-keys"
+  $CLI secrets create-scope "$SCOPE"
+  $CLI secrets put-secret "$SCOPE" client-private-key --string-value "existing-private-key"
+  $CLI secrets put-secret "$SCOPE" client-public-key --string-value "existing-public-key"
+done
 # Drop the setup requests so the checks below only see what ssh connect sent.
 print_requests.py //api >/dev/null
 
@@ -36,6 +44,8 @@ trace musterr $CLI ssh connect --name env-legacy --accelerator=GPU_1xA10 --relea
 title "Reported error category"
 trace jq -r 'select(.path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.ssh_tunnel_event.error_category' "$OUT_REQUESTS"
 
-# No new server was started: the error came from the running server's metadata.
-title "Jobs submitted by ssh connect"
-trace print_requests.py //api/2.2/jobs/runs/submit
+# No new server was started: the error came from the running server's metadata. No key pair was
+# stored either: ssh connect read the seeded pair, where a wrong scope or key name would make it
+# generate and store a new one.
+title "Keys stored and jobs submitted by ssh connect"
+trace print_requests.py //api/2.0/secrets/put //api/2.2/jobs/runs/submit

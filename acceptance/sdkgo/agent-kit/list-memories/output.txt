@@ -1,0 +1,84 @@
+
+>>> MSYS_NO_PATHCONV=1 [CLI] agent-kit list-memories "memory-stores/preferences" alice \
+    --page-size 1 --path-prefix /drinks --view MANAGED_MEMORY_ENTRY_VIEW_BASIC
+[
+  {
+    "actor_id": "alice",
+    "create_time": "[TIMESTAMP]",
+    "name": "memory-stores/preferences/entries/tea",
+    "path": "/drinks/tea",
+    "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "actor_id": "alice",
+    "create_time": "[TIMESTAMP]",
+    "description": "Favorite tea",
+    "name": "memory-stores/preferences/entries/[UUID]",
+    "path": "/drinks/iced",
+    "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== An exact path also matches
+
+>>> MSYS_NO_PATHCONV=1 [CLI] agent-kit list-memories "memory-stores/preferences" alice \
+    --path-prefix /drinks/tea
+[
+  {
+    "actor_id": "alice",
+    "content": "Green tea",
+    "create_time": "[TIMESTAMP]",
+    "name": "memory-stores/preferences/entries/tea",
+    "path": "/drinks/tea",
+    "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== A relative prefix is invalid
+
+>>> musterr [CLI] agent-kit list-memories "memory-stores/preferences" alice --path-prefix drinks
+Error: Invalid path_prefix.
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries",
+  "q": {
+    "actor_id": "alice",
+    "page_size": "1",
+    "path_prefix": "/drinks",
+    "view": "MANAGED_MEMORY_ENTRY_VIEW_BASIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries",
+  "q": {
+    "actor_id": "alice",
+    "page_size": "1",
+    "page_token": "1",
+    "path_prefix": "/drinks",
+    "view": "MANAGED_MEMORY_ENTRY_VIEW_BASIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries",
+  "q": {
+    "actor_id": "alice",
+    "path_prefix": "/drinks/tea"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries",
+  "q": {
+    "actor_id": "alice",
+    "path_prefix": "drinks"
+  }
+}

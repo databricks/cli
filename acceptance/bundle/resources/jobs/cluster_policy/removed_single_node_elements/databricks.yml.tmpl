@@ -1,0 +1,42 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  cluster_policies:
+    # A legacy single-node policy: it fixes the single-node settings itself and leaves
+    # is_single_node unset, so the backend adds none of them.
+    my_policy:
+      name: test-policy-$UNIQUE_NAME
+      definition:
+        spark_version:
+          type: fixed
+          value: $DEFAULT_SPARK_VERSION
+        num_workers:
+          type: fixed
+          value: 0
+        spark_conf.spark.databricks.cluster.profile: # REMOVE_ELEMENT
+          type: fixed # REMOVE_ELEMENT
+          value: singleNode # REMOVE_ELEMENT
+        spark_conf.spark.master: # REMOVE_ELEMENT
+          type: fixed # REMOVE_ELEMENT
+          value: local[*] # REMOVE_ELEMENT
+        custom_tags.ResourceClass: # REMOVE_ELEMENT
+          type: fixed # REMOVE_ELEMENT
+          value: SingleNode # REMOVE_ELEMENT
+
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      job_clusters:
+        - job_cluster_key: job_cluster
+          new_cluster:
+            policy_id: ${resources.cluster_policies.my_policy.id}
+            node_type_id: $NODE_TYPE_ID
+      tasks:
+        - task_key: on_job_cluster
+          job_cluster_key: job_cluster
+          spark_python_task:
+            python_file: ./hello_world.py

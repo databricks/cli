@@ -9,6 +9,5 @@ trace $CLI compute-migrations approve-migration-translation $ID --etag $ETAG --a
 title "The translation is no longer in review"
 trace musterr $CLI compute-migrations approve-migration-translation $ID --json '{"additional_feedback": "Approve again."}'
 
-# KD-20: the request body also holds the path parameter migration_id.
 title "Recorded requests"
-trace print_requests.py //compute-migrations &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py //compute-migrations

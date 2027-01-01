@@ -50,7 +50,7 @@ RUNNING                   1m 25s
 
 === Run pipeline with JSON output
 
->>> [CLI] pipelines run -o json
+>>> [CLI] pipelines run -o json > out.run.json
 Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.

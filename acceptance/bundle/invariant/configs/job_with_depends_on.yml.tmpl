@@ -13,7 +13,7 @@ resources:
           depends_on:
             - task_key: main
           notebook_task:
-            notebook_path: /Shared/notebook
+            notebook_path: /Shared/notebook # CHANGE_TO: /Shared/notebook2
         - task_key: finalize
           depends_on:
             - task_key: process

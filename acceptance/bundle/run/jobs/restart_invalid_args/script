@@ -1,8 +1,6 @@
 trace $CLI bundle deploy
 
 # A run started with --no-wait stays active until something polls it.
-# The test server's runs/list ignores active_only, so the CLI also cancels the
-# earlier, finished runs (a no-op); --sort keeps those concurrent cancels in order.
 start_run() {
     RUN_ID=$($CLI jobs run-now $(read_id.py my_job) --no-wait | jq -r .run_id)
     add_repl.py $RUN_ID "$1" > /dev/null

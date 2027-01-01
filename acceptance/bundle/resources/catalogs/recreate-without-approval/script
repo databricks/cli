@@ -1,0 +1,25 @@
+cleanup() {
+  title "Test cleanup"
+  trace $CLI bundle destroy --auto-approve
+  rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "Add a schema with a volume to the catalog, outside the bundle"
+trace $CLI schemas create data mycatalog | jq "{full_name}"
+trace $CLI volumes create mycatalog data files MANAGED | jq "{full_name}"
+rm -f "$OUT_REQUESTS"
+
+title "Set storage_root, which forces a recreate"
+update_file.py databricks.yml "#ADD_STORAGE_ROOT#" ""
+trace $CLI bundle plan
+
+title "Deploy without --auto-approve: should fail as it does for a schema, but recreates the catalog"
+trace $CLI bundle deploy
+trace print_requests.py //unity-catalog/catalogs
+
+title "The schema and the volume are gone"
+trace musterr $CLI schemas get mycatalog.data
+trace musterr $CLI volumes read mycatalog.data.files

@@ -1,0 +1,33 @@
+
+>>> [CLI] postgres get-database "projects/proj-1/branches/production/databases/appdb"
+{
+  "create_time": "[TIMESTAMP]",
+  "database_id": "appdb",
+  "name": "projects/proj-1/branches/production/databases/appdb",
+  "parent": "projects/proj-1/branches/production",
+  "spec": {
+    "postgres_database": "appdb",
+    "role": "projects/proj-1/branches/production/roles/owner"
+  },
+  "status": {
+    "database_id": "appdb",
+    "postgres_database": "appdb",
+    "role": "projects/proj-1/branches/production/roles/owner"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] postgres get-database "projects/proj-1/branches/production/databases/missing"
+Error: database id not found [TraceId: [UUID]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/missing"
+}

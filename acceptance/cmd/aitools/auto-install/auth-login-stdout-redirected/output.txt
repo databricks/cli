@@ -1,7 +1,7 @@
 
 === control: all three streams are terminals, so the login asks
 
->>> ptytest --wait-timeout 20s -- [CLI] auth login --host [DATABRICKS_URL]
+>>> ptytest --wait-timeout 20s -- [CLI] auth login --host [DATABRICKS_URL] <<'TAPE'
 --- snapshot: consent-card (120x40) ---
 Databricks profile name [[LOOPBACK_PROFILE]]:
 Profile [LOOPBACK_PROFILE] was successfully saved
@@ -19,12 +19,12 @@ exit signal: SIGKILL
 
 === stdout is a file: the login saves the profile and asks nothing
 
->>> ptytest --wait-timeout 20s --stdout LOG.stdout --raw LOG.stdout-redirected -- [CLI] auth login --host [DATABRICKS_URL]
+>>> ptytest --wait-timeout 20s --stdout LOG.stdout --raw LOG.stdout-redirected -- [CLI] auth login --host [DATABRICKS_URL] <<'TAPE'
 exit code: 0
 
 >>> cat LOG.stdout
 
->>> cat [TEST_TMP_DIR]/home/.databrickscfg
+>>> cat "${USERPROFILE:-$HOME}/.databrickscfg"
 ; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
 [DEFAULT]
 

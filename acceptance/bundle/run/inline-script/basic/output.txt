@@ -1,19 +1,19 @@
 
->>> [CLI] bundle run -- echo hello, world
+>>> [CLI] bundle run -- echo "hello, world"
 hello, world
 
->>> [CLI] bundle run -- --help
+>>> musterr [CLI] bundle run -- --help
 Error: looking up "--help" failed: exec: "--help": executable file not found in PATH
 
->>> [CLI] bundle run -- bash -c exit 5
+>>> musterr [CLI] bundle run -- bash -c "exit 5"
 
 Exit code: 5
 
 >>> cat stderr.txt
 Hello
 
->>> [CLI] bundle run -- cat -
+>>> [CLI] bundle run -- cat - < abc.txt
 abc
 
->>> [CLI] bundle run -- printf hello
+>>> [CLI] bundle run -- printf "hello"
 hello<EOL>

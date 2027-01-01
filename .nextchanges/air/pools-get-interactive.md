@@ -1,1 +1,0 @@
-* `databricks air pools get` now opens an interactive table in a terminal, like `databricks air list`: the GPU Pools' summary above the workloads, links to each run and its MLflow run, `tab` to pick one GPU Pool, `i` and `L` for a job's details and logs, and `r` to reload. Piped output and `-o json` are unchanged. ([#9128](https://github.com/databricks/cli/pull/9128))

@@ -7,7 +7,7 @@ Env.DATABRICKS_CLI_TEST_PID = "1"
 [[Repls]]
 # macOS bash shows "Killed: 9" (with signal number), Linux shows "Killed"
 # Normalize the whole killed line to a placeholder
-Old = 'script: line \d+:\s+\d+ Killed(: 9)?\s+"\$@"'
+Old = 'script: line \d+:\s+\d+ Killed(: 9)?\s+"\$@"( 9>&-)?'
 New = '[PROCESS_KILLED]'
 
 [[Repls]]

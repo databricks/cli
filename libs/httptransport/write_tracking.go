@@ -58,3 +58,14 @@ func trackWrite(req *http.Request, resp *http.Response, err error) {
 		tracker.uncertain[key] = true
 	}
 }
+
+// writeTrackingTransport records the outcome of each write it sends for [WriteMayHaveApplied].
+type writeTrackingTransport struct {
+	base http.RoundTripper
+}
+
+func (t writeTrackingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	trackWrite(req, resp, err)
+	return resp, err
+}

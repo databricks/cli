@@ -19,7 +19,7 @@ Error: A new access token could not be retrieved because the refresh token is in
 Error: A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ databricks auth login --profile docker-test
 
->>> musterr [CLI] auth docker token
+>>> musterr [CLI] auth docker token <<< "[WORKSPACE_ID].container.us-west-2.localhost"
 Error: A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ databricks auth login --profile docker-test
 

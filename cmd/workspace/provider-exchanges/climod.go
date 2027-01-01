@@ -6,8 +6,9 @@ package provider_exchanges
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"marketplaces/v1.AddExchangeForListingRequest": {Fields: map[string]*sdkgo.Field{
@@ -50,7 +51,6 @@ var climodMapping = sdkgo.Mapping{
 		}},
 		"marketplaces/v1.UpdateExchangeRequest": {Fields: map[string]*sdkgo.Field{
 			"exchange": {Go: "Exchange", Pointer: true, Type: "object", Ref: "marketplaces/v1.Exchange"},
-			"id":       {Go: "Id", Pointer: true, Type: "string"},
 		}},
 	},
 	Enums: map[string]*sdkgo.Enum{

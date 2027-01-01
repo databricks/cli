@@ -1,0 +1,10 @@
+create_version
+$CLI model-registry set-model-tag forecast team retail
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry get-model forecast | tee LOG.get
+add_repl "$(jq -er .registered_model_databricks.id LOG.get)" MODEL_ID
+trace musterr $CLI model-registry get-model missing
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

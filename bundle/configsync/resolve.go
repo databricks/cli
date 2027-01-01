@@ -226,11 +226,13 @@ func adjustArrayIndex(path *structpath.PatternNode, scope string, operations map
 // A change that cannot be attributed to a single source location, whose ancestor
 // in the config is written as a variable reference, or that writes into one of
 // unresolvedLibraries, the library fields a failed build left with a local path,
+// or that DropRebuiltLibraries marks as holding a rebuilt library's deployed path,
 // is left unapplied rather than written to a guessed or non-existent location. Such a change is marked as skip in
 // configChanges and counted, and its resource is returned as a SkippedChange, so the caller can report it: the
 // command runs unattended, so a change that silently disappears looks identical to one that was written. A change
 // that would drop config-only fields is left out of the SkippedChanges, since ExtractChanges already reports it, and
-// so is one whose remote value is still the deployed one, since leaving it unapplied loses no remote edit.
+// so is one whose remote value is still the deployed one, since leaving it unapplied loses no remote edit, unless
+// DropRebuiltLibraries marks it.
 // preResolved is the merged config with ${...} references still literal, used to
 // detect variable-reference ancestors and to find fields a mutator cleared, which are
 // replaced where the file declares them.
@@ -248,11 +250,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	for _, resourceKey := range resourceKeys {
 		resourceChanges := configChanges[resourceKey]
 		resourceStart := len(result)
-		// Plan keys are unquoted; only the first two dots separate resource components.
-		var resourcePath *structpath.PathNode
-		for _, key := range strings.SplitN(resourceKey, ".", 3) {
-			resourcePath = structpath.NewStringKey(resourcePath, key)
-		}
+		resourcePath := resourceKeyPath(resourceKey)
 
 		fieldPaths := make([]string, 0, len(resourceChanges))
 		fieldPathsDepths := map[string]int{}
@@ -342,6 +340,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 			if configChange.dropsConfigOnlyFields {
 				leaveUnapplied(ctx, configChange, fullPath, errConfigOnlyFields.Error())
+				skipped++
+				continue
+			}
+			if configChange.holdsRebuiltLibrary {
+				leaveUnapplied(ctx, configChange, fullPath, rebuiltLibraryReason)
 				skipped++
 				continue
 			}
@@ -576,7 +579,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				}
 			}
 			// The next deploy sets the field again, so the remote removal is lost. An inherited
-			// run_as key on a job or alert is the exception, checked below once we know whether a
+			// run_as key is the exception, checked below once we know whether a
 			// replacement run_as key was written.
 			if removesDefault {
 				if isInheritedRunAsPath(resourceKey, fieldPath) {
@@ -625,6 +628,16 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	return result, skippedResources, skipped, nil
 }
 
+// resourceKeyPath returns the path of a plan resource key. Plan keys are unquoted; only the
+// first two dots separate resource components.
+func resourceKeyPath(resourceKey string) *structpath.PathNode {
+	var path *structpath.PathNode
+	for _, key := range strings.SplitN(resourceKey, ".", 3) {
+		path = structpath.NewStringKey(path, key)
+	}
+	return path
+}
+
 // routesToOverride reports whether a destination is in the target's override.
 func routesToOverride(destinations []routeDestination) bool {
 	return slices.ContainsFunc(destinations, func(d routeDestination) bool { return d.block != nil && d.block.override })
@@ -642,10 +655,10 @@ func removesThroughAlias(docs sourceDocs, blocks *blockResolver, destinations []
 }
 
 // isInheritedRunAsPath reports whether fieldPath is run_as or one of its keys on a resource type
-// that inherits bundle-level run_as (jobs and alerts; pipelines ignore remote run_as changes).
+// that inherits bundle-level run_as (pipelines ignore remote run_as changes).
 func isInheritedRunAsPath(resourceKey, fieldPath string) bool {
 	parts := strings.SplitN(resourceKey, ".", 3)
-	if len(parts) != 3 || parts[0] != "resources" || (parts[1] != "jobs" && parts[1] != "alerts") {
+	if len(parts) != 3 || parts[0] != "resources" || (parts[1] != "jobs" && parts[1] != "alerts" && parts[1] != "zero_ops_agents") {
 		return false
 	}
 	return fieldPath == runAsField || strings.HasPrefix(fieldPath, runAsField+".")
@@ -706,6 +719,8 @@ func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved
 const outsideConfigReason = "defined outside the YAML configuration, such as by Python code"
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
+
+const rebuiltLibraryReason = "libraries were changed in the workspace next to one the bundle builds, and writing the change would replace its local path"
 
 // touchesFields reports whether a change at path, a merged-index path, writes into one of
 // fields or replaces a value that contains one. Removing such a value writes nothing back,

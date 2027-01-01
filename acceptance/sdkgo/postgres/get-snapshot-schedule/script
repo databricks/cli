@@ -1,0 +1,12 @@
+create_pg_project
+$CLI postgres update-snapshot-schedule "$PG_BRANCH/snapshot-schedule" schedule \
+    --json '{"schedule": [{"daily_schedule": {"hour": 9}, "retention": "86400s"}]}' \
+    >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-snapshot-schedule "$PG_BRANCH/snapshot-schedule"
+trace musterr $CLI postgres get-snapshot-schedule \
+    projects/proj-1/branches/missing/snapshot-schedule
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

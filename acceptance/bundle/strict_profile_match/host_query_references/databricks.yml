@@ -1,0 +1,12 @@
+bundle:
+  name: probe
+
+targets:
+  t:
+    workspace:
+      host: $CUSTOM_HOST/?o=2222222222
+
+resources:
+  jobs:
+    j:
+      description: "host=${workspace.host} id=${workspace.workspace_id}"

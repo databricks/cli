@@ -1,0 +1,172 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created zero_ops_agents.agent1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //zero-ops
+{
+  "method": "POST",
+  "path": "/api/zero-ops/v1/agents",
+  "body": {
+    "automatic_maintenance": {
+      "mode": "BASIC_RETRY_ONLY"
+    },
+    "display_name": "my-agent",
+    "run_as": {
+      "user_name": "[USERNAME]"
+    },
+    "scope": {
+      "exclude": [
+        {
+          "job_id": "123"
+        },
+        {
+          "job_id": "456"
+        }
+      ],
+      "include": [
+        {
+          "owner": {
+            "resource_types": [
+              "JOB"
+            ],
+            "user_name": "someone@example.com"
+          }
+        },
+        {
+          "tag": {
+            "key": "team",
+            "resource_types": [
+              "JOB"
+            ],
+            "value": "analytics"
+          }
+        },
+        {
+          "run_as": {
+            "resource_types": [
+              "JOB"
+            ],
+            "user_name": "someone@example.com"
+          }
+        },
+        {
+          "all_accessible": {
+            "resource_types": [
+              "JOB"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
+
+=== An unchanged redeploy makes no writes
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //zero-ops
+
+=== Select all supported resource types
+
+>>> update_file.py databricks.yml '[JOB]' '[]'
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.agent1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //zero-ops
+{
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/[AGENT1_ID]",
+  "q": {
+    "update_mask": "automatic_maintenance,custom_instructions_path,description,display_name,pause_status,scope"
+  },
+  "body": {
+    "automatic_maintenance": {
+      "mode": "BASIC_RETRY_ONLY"
+    },
+    "display_name": "my-agent",
+    "scope": {
+      "exclude": [
+        {
+          "job_id": "123"
+        },
+        {
+          "job_id": "456"
+        }
+      ],
+      "include": [
+        {
+          "owner": {
+            "user_name": "someone@example.com"
+          }
+        },
+        {
+          "tag": {
+            "key": "team",
+            "value": "analytics"
+          }
+        },
+        {
+          "run_as": {
+            "user_name": "someone@example.com"
+          }
+        },
+        {
+          "all_accessible": {}
+        }
+      ]
+    }
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Clear an explicit pause status added in the workspace
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api patch "/api/zero-ops/v1/agents/[AGENT1_ID]?update_mask=pause_status" --json '{"pause_status":"UNPAUSED"}' | jq .pause_status
+"UNPAUSED"
+
+>>> [CLI] bundle plan
+update zero_ops_agents.agent1
+  - pause_status: (remote: "UNPAUSED")
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.agent1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> get_agent "[AGENT1_ID]" | jq 'has("pause_status")'
+false
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.zero_ops_agents.agent1
+
+This action will result in the deletion of the following ZeroOps agents.
+The agents and the insights they have produced are permanently lost:
+  delete resources.zero_ops_agents.agent1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

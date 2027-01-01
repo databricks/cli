@@ -1,2 +1,0 @@
-# Pins that a permission entry with several principals keeps only the user, silently dropping the service principal and group.
-trace $CLI bundle validate -o json | jq '.resources.jobs.my_job.permissions'

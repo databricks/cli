@@ -1,0 +1,9 @@
+setup_pg_database
+create_pg_cdf_config
+$CLI postgres create-cdf-config "$PG_DATABASE" main history archive >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres list-cdf-configs "$PG_DATABASE" --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

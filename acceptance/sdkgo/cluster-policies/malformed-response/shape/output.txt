@@ -1,0 +1,14 @@
+
+=== get returns an array at the default log level
+
+>>> musterr [CLI] cluster-policies "get a-policy"
+
+=== list returns an object in place of the policies array
+
+>>> musterr [CLI] cluster-policies "list"
+
+=== get with --debug
+
+=== get with --log-level info
+Info: start
+Info: failed execution

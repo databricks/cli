@@ -1,0 +1,22 @@
+
+>>> [CLI] bundle validate
+Name: genie-inline-ref-quotes
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/genie-inline-ref-quotes/default
+
+Validation OK!
+
+>>> [CLI] bundle plan
+create genie_spaces.g
+create schemas.gold
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== The space that deploy sends: from_variable is escaped, from_resource is not
+
+>>> [CLI] bundle plan -o json | jq -r '.plan["resources.genie_spaces.g"].new_state.value.serialized_space' > LOG.space.json
+{"config":{"sample_questions":[{"id":"from_variable","question":["the \"gold\" layer"]},{"id":"from_resource","question":["the "gold" layer"]}]},"version":1}
+
+=== It is not valid JSON

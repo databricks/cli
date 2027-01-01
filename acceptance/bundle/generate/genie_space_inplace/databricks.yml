@@ -1,9 +1,13 @@
 bundle:
   name: genie space update inplace
 
+variables:
+  warehouse:
+    description: required, so generate fails unless --var sets it
+
 resources:
   genie_spaces:
     test_genie_space:
       title: "test genie space"
-      warehouse_id: "my-warehouse-1234"
+      warehouse_id: ${var.warehouse}
       file_path: ./space.geniespace.json

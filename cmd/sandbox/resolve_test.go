@@ -7,10 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
+	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -263,5 +266,114 @@ func TestResolveLocalIDResourceName(t *testing.T) {
 	for _, name := range []string{"sandboxes/", "sandboxes/../other", "sandboxes/a/b", "sandboxes/a%2fb", "sandboxes/a?b"} {
 		_, err := resolveLocalID(ctx, "p", name)
 		assert.ErrorContains(t, err, "invalid sandbox ID")
+	}
+}
+
+func TestCheckCachedName(t *testing.T) {
+	tests := []struct {
+		name        string
+		cached      string
+		displayName string
+		wantErr     string
+	}{
+		{
+			name:        "unchanged",
+			cached:      "my-project",
+			displayName: "my-project",
+		},
+		{
+			name:        "cached as typed at create, server keeps the spaces",
+			cached:      "my project ",
+			displayName: "my project ",
+		},
+		{
+			name:        "cached trimmed by list, server keeps the spaces",
+			cached:      "my project",
+			displayName: " my project ",
+		},
+		{
+			name:        "renamed",
+			cached:      "my-project",
+			displayName: "old-project",
+			wantErr:     `which is now named "old-project"`,
+		},
+		{
+			name:    "name cleared",
+			cached:  "my-project",
+			wantErr: "which no longer has a name",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := stateCtx(t)
+			require.NoError(t, setSandboxes(ctx, "p", []cachedSandbox{{ID: "happy-panda-1234", Name: tc.cached}}))
+			sb := &sdk.Sandbox{Name: "sandboxes/happy-panda-1234", DisplayName: tc.displayName}
+			err := checkCachedName(ctx, "p", tc.cached, sb)
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+				assert.Equal(t, []cachedSandbox{{ID: "happy-panda-1234", Name: tc.cached}}, getSandboxes(ctx, "p"))
+				return
+			}
+			assert.ErrorContains(t, err, tc.wantErr)
+			assert.ErrorContains(t, err, "sandboxes/<id>")
+			// The stale name is cleared, so it no longer resolves to the sandbox.
+			assert.Equal(t, []cachedSandbox{{ID: "happy-panda-1234"}}, getSandboxes(ctx, "p"))
+		})
+	}
+}
+
+func TestCheckCachedNameRenamedToUncachedID(t *testing.T) {
+	// happy-panda-1234 was renamed to the ID of a sandbox the cache hasn't
+	// seen. After the refusal, that ID must still reach its own sandbox, so
+	// the server's name must not be cached for happy-panda-1234.
+	ctx, _ := stateCtx(t)
+	require.NoError(t, setSandboxes(ctx, "p", []cachedSandbox{{ID: "happy-panda-1234", Name: "my-project"}}))
+	sb := &sdk.Sandbox{Name: "sandboxes/happy-panda-1234", DisplayName: "sad-otter-5678"}
+	require.Error(t, checkCachedName(ctx, "p", "my-project", sb))
+
+	id, byName, err := resolveLocalIDByName(ctx, "p", "sad-otter-5678")
+	require.NoError(t, err)
+	assert.Equal(t, "sad-otter-5678", id)
+	assert.False(t, byName)
+}
+
+func TestCheckNameIsNotID(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	named := &sdk.Sandbox{Name: "sandboxes/other-sandbox-1"}
+
+	err := checkNameIsNotID(ctx, newLookupAPI(t, http.StatusOK), testSandboxID, named)
+	assert.EqualError(t, err, `"`+testSandboxID+`" is both the name of sandbox other-sandbox-1 and the ID of another sandbox — pass sandboxes/other-sandbox-1 or sandboxes/`+testSandboxID+` to say which one to delete`)
+
+	assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusNotFound), testSandboxID, named))
+
+	// Any other answer is inconclusive, so the delete stops.
+	for _, status := range []int{http.StatusBadRequest, http.StatusForbidden, http.StatusConflict} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			err := checkNameIsNotID(ctx, newLookupAPI(t, status), testSandboxID, named)
+			assert.ErrorContains(t, err, `failed to check whether "`+testSandboxID+`" is also a sandbox ID`)
+			assert.ErrorContains(t, err, `pass sandboxes/other-sandbox-1 to delete the sandbox named "`+testSandboxID+`"`)
+		})
+	}
+}
+
+func TestCheckNameIsNotIDSkipsNamesThatCannotBeIDs(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	named := &sdk.Sandbox{Name: "sandboxes/other-sandbox-1"}
+
+	// The lookup server fails the test on any request: the API accepts none
+	// of these as an ID, so they must not be looked up.
+	for _, name := range []string{"My_Project", "my_box", "1box", "box-", "my box", "team/box", "..", "box?x", "a" + strings.Repeat("b", 63), "abcdef12-3456-7890-abcd-ef1234567890"} {
+		t.Run(name, func(t *testing.T) {
+			assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusOK), name, named))
+		})
+	}
+}
+
+func TestCouldBeSandboxID(t *testing.T) {
+	for _, id := range []string{testSandboxID, "a", "abcdef1234567890abcdef1234567890", "a" + strings.Repeat("b", 62)} {
+		assert.True(t, couldBeSandboxID(id), id)
+	}
+	for _, id := range []string{"", "My_Project", "1box", "box-", "a" + strings.Repeat("b", 63), "abcdef12-3456-7890-abcd-ef1234567890"} {
+		assert.False(t, couldBeSandboxID(id), id)
 	}
 }

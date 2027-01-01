@@ -11,7 +11,18 @@ dms_plan() {
 # version_fields projects a DMS version to the fields these tests assert, for get-version and
 # complete-version output.
 version_fields() {
-    jq -S '{status, completion_reason}'
+    jq -S '{status, completion_reason} + (if .source then {source} else {} end)'
+}
+
+# deployment_fields projects a DMS deployment to the metadata these tests assert. A null
+# deployment_mode is kept: it is how the service reports a target with no mode.
+deployment_fields() {
+    jq -S '{deployment_mode, last_version_id, target_name}'
+}
+
+# job_deployment_fields projects a job to its name and the deployment it is stamped with.
+job_deployment_fields() {
+    jq -S '{name: .settings.name, deployment: .settings.deployment}'
 }
 
 deployment_history_telemetry() {

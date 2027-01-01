@@ -1,0 +1,10 @@
+$CLI domains create-domain sales --domain-id sales > LOG.sales
+$CLI domains create-domain orders --domain-id orders --parent-domain-id sales > LOG.orders
+rm -f "$OUT_REQUESTS"
+
+trace $CLI domains list-domains --page-size 1 -o json
+trace $CLI domains list-domains --parent-domain-id sales
+trace musterr $CLI domains list-domains --page-size 1001
+
+title "Recorded requests"
+trace print_requests.py --get //domains

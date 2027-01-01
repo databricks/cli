@@ -16,7 +16,8 @@
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_deployment-commands-[UNIQUE_NAME]/files...
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
-  Warn: Could not enable deployment history for this deploy: failed to update deployment: Fault injected by test.
+  Warn: Could not update the deployment's metadata (display_name); the deploy continues, but the deployment record keeps the previous values and a later deploy retries the update: Fault injected by test.
+  Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=2
   Updated jobs.foo
   Updated pipelines.bar
   Files: 3 uploaded, 0 deleted
@@ -87,7 +88,8 @@
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_deployment-commands-[UNIQUE_NAME]/files...
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
-  Warn: Could not enable deployment history for this deploy: failed to update deployment: Fault injected by test.
+  Warn: Could not update the deployment's metadata (display_name); the deploy continues, but the deployment record keeps the previous values and a later deploy retries the update: Fault injected by test.
+  Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=9
   Updated pipelines.bar
   Files: 6 uploaded, 0 deleted
   Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
@@ -107,7 +109,8 @@
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_deployment-commands-[UNIQUE_NAME]/files...
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
-  Warn: Could not enable deployment history for this deploy: failed to update deployment: Fault injected by test.
+  Warn: Could not update the deployment's metadata (display_name); the deploy continues, but the deployment record keeps the previous values and a later deploy retries the update: Fault injected by test.
+  Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=11
   Updated jobs.foo
   Updated pipelines.bar
   Files: 2 uploaded, 0 deleted

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '{a: .resources.pipelines.a_pipe.lifecycle.depends_on, b: .resources.pipelines.b_pipe.lifecycle.depends_on}'
 {
   "a": [
     {

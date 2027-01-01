@@ -1,0 +1,66 @@
+
+>>> [CLI] ip-access-lists update "[UUID]" --label remote --list-type BLOCK
+{
+  "label": "remote",
+  "list_type": "BLOCK",
+  "enabled": true,
+  "address_count": 2,
+  "ip_addresses": [
+    "192.0.2.0/24",
+    "198.51.100.7"
+  ]
+}
+
+>>> [CLI] ip-access-lists update "[UUID]" --json \
+    '{"enabled":false,"ip_addresses":["203.0.113.7"]}'
+{
+  "label": "remote",
+  "list_type": "BLOCK",
+  "enabled": false,
+  "address_count": 1,
+  "ip_addresses": [
+    "203.0.113.7"
+  ]
+}
+
+>>> musterr [CLI] ip-access-lists update "[UUID]" --json '{"ip_addresses":["bad-ip"]}'
+Error: Invalid IP address or CIDR: bad-ip
+
+=== Recorded requests
+
+>>> print_requests.py --get //ip-access-lists
+{
+  "method": "PATCH",
+  "path": "/api/2.0/ip-access-lists/[UUID]",
+  "body": {
+    "label": "remote",
+    "list_type": "BLOCK"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ip-access-lists/[UUID]"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/ip-access-lists/[UUID]",
+  "body": {
+    "enabled": false,
+    "ip_addresses": [
+      "203.0.113.7"
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ip-access-lists/[UUID]"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/ip-access-lists/[UUID]",
+  "body": {
+    "ip_addresses": [
+      "bad-ip"
+    ]
+  }
+}

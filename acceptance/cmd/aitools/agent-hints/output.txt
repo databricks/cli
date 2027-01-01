@@ -51,9 +51,9 @@ Databricks skills are not installed. To work with Databricks reliably, first run
 
 === Probes and errors do not add a skills notice
 
->>> DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-10 [CLI] current-user me
+>>> DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-10 [CLI] current-user me > LOG.current-user-me
 
->>> DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-7 [CLI] jobs get 123
+>>> musterr DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-7 [CLI] jobs get 123
 Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 Error: Job 123 does not exist.
 
@@ -63,7 +63,7 @@ Error: Job 123 does not exist.
 <claude-code-hint v="1" type="plugin" value="databricks@claude-plugins-official" />
 Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 
->>> CLAUDE_CODE_SESSION_ID=native-probes [CLI] current-user me
+>>> CLAUDE_CODE_SESSION_ID=native-probes [CLI] current-user me > LOG.native-user
 
 >>> CLAUDE_CODE_SESSION_ID=native-probes DATABRICKS_SKILLS_DIR=[TESTROOT]/cmd/skills/release [CLI] skills list
 <claude-code-hint v="1" type="plugin" value="databricks@claude-plugins-official" />

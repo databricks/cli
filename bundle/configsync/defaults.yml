@@ -16,12 +16,6 @@ resources:
       - field: deployment
         reason: auto
 
-      # The backend fills in a user name for a single-user cluster.
-      - field: tasks[*].new_cluster.single_user_name
-        reason: managed
-      - field: job_clusters[*].new_cluster.single_user_name
-        reason: managed
-
       # Deprecated field the backend computes.
       - field: tasks[*].new_cluster.enable_elastic_disk
         reason: managed
@@ -77,6 +71,10 @@ resources:
       - field: job_clusters[*].new_cluster.data_security_mode
         values: [SINGLE_USER]
 
+      # The backend computes it, but an explicit false set in the UI is the user's and is kept.
+      - field: tasks[*].for_each_task.task.new_cluster.enable_elastic_disk
+        values: [true]
+
   # Immutable storage paths: a change recreates the resource, so the UI cannot change them, and a
   # remote value that differs is the backend's own or predates an undeployed local edit. Deploy
   # must still see the difference, so the resource configs only list them in recreate_on_changes.
@@ -119,8 +117,9 @@ resources:
 
   clusters:
     ignore_remote_changes:
-      # As for job clusters: computed by the backend, and clusters.yml only skips them when the
-      # config does not set them.
+      # Computed by the backend, and clusters.yml only skips them when the config does not set
+      # them. Unlike the Jobs API, the Clusters API fills in single_user_name for a single-user
+      # cluster.
       - field: enable_elastic_disk
         reason: managed
       - field: single_user_name

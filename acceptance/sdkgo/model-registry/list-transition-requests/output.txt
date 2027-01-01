@@ -1,0 +1,60 @@
+
+>>> [CLI] model-registry list-transition-requests forecast 1
+[
+  {
+    "activity_type": "REQUESTED_TRANSITION",
+    "from_stage": "None",
+    "id": "[UUID][0]",
+    "to_stage": "Staging",
+    "user_id": "[USERNAME]"
+  },
+  {
+    "activity_type": "REQUESTED_TRANSITION",
+    "from_stage": "None",
+    "id": "[UUID][1]",
+    "to_stage": "Production",
+    "user_id": "[USERNAME]"
+  }
+]
+
+>>> [CLI] model-registry list-transition-requests forecast 2
+[
+  {
+    "activity_type": "REQUESTED_TRANSITION",
+    "from_stage": "None",
+    "id": "[UUID][2]",
+    "to_stage": "Archived",
+    "user_id": "[USERNAME]"
+  }
+]
+
+>>> musterr [CLI] model-registry list-transition-requests forecast 3
+Error: Model version not found: forecast version 3
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/transition-requests/list",
+  "q": {
+    "name": "forecast",
+    "version": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/transition-requests/list",
+  "q": {
+    "name": "forecast",
+    "version": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/transition-requests/list",
+  "q": {
+    "name": "forecast",
+    "version": "3"
+  }
+}

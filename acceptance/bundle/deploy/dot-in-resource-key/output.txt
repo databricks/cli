@@ -62,7 +62,7 @@ Rename the key. Renaming a deployed resource deletes it and creates it again und
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files/task.py
 print("v1")
 
->>> [CLI] jobs get [MY_JOB_ID]
+>>> [CLI] jobs get [MY_JOB_ID] | gron.py | grep -E 'settings\.(name|tasks\[0\]\.spark_python_task)'
 json.settings.name = "job v1";
 json.settings.tasks[0].spark_python_task.parameters[0] = "v1";
 json.settings.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files/task.py";

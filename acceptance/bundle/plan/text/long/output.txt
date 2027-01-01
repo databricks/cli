@@ -26,7 +26,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 === On a terminal the plan is laid out as when piped, whatever the width
 
->>> ptytest --svg -- [CLI] bundle plan
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
 --- snapshot: terminal (120x40) ---
 update jobs.my_job
   ~ description:

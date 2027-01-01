@@ -509,8 +509,10 @@ func TestClientExitsWhenServerCommandFails(t *testing.T) {
 	}()
 
 	select {
-	case <-done:
-		// Returned promptly after the server closed the connection — no hang.
+	case err := <-done:
+		// Returned promptly after the server closed the connection — no hang. The test is about
+		// the exit, not the error it reports.
+		t.Logf("RunClientProxy returned: %v", err)
 	case <-time.After(10 * time.Second):
 		t.Fatal("RunClientProxy hung after the server closed the connection")
 	}

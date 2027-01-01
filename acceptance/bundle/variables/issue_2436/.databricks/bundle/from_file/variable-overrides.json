@@ -1,0 +1,7 @@
+{
+  "job_tasks": [
+    {"task_key": "Task_One", "notebook_task": {"notebook_path": "/Shared/one"}},
+    {"task_key": "Task_Three", "notebook_task": {"notebook_path": "/Shared/three"}}
+  ],
+  "cluster": {"spark_version": "16.4.x-scala2.12", "num_workers": 2}
+}

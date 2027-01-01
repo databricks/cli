@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,8 @@ func TestMakeInteractive(t *testing.T) {
 		"FOO":                            "bar",
 		"DATABRICKS_AIR_SSH_SESSION_ID":  "air-ssh-0123456789abcdef",
 		"DATABRICKS_AIR_SSH_CLI_VERSION": "0.290.0",
+		// The launcher refuses a multi-node session without it.
+		"DATABRICKS_AIR_SSH_MULTI_NODE": "1",
 	}, cfg.EnvVariables)
 	// An interactive session is never retried.
 	assert.Equal(t, 0, *cfg.MaxRetries)
@@ -1306,6 +1309,27 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 	})
 }
 
+// A Ctrl-C at the node picker ends only the prompt, so ctx stays live. Nobody connected, so the run
+// is canceled and its scope deleted as for any interrupt, and the user is told.
+func TestRunSSHSessionInterruptedAtThePicker(t *testing.T) {
+	var calls sessionCalls
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &stdout, &stderr, cmdio.TestOptions{}))
+	w, tunnel := sessionFixture(t, &calls, fmt.Errorf("failed to connect: %w", cmdio.ErrCtrlC), true)
+
+	err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil))
+
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	assert.Equal(t, sessionCalls{
+		submitted:    []string{"42"},
+		canceled:     []string{"42"},
+		deleted:      []string{"scope-1"},
+		deletedLocal: []string{"air-ssh-0123456789abcdef"},
+		recorded:     []string{"scope-1=42"},
+	}, calls)
+	assert.Contains(t, stderr.String(), interruptedBeforeConnect)
+}
+
 func TestPrepareSSHServerOrder(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -1615,7 +1639,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 		NotConnected: func(error) bool { return true },
 	}
 
-	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode"})
+	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode", Node: 2})
 
 	// The attach uses the session and CLI version of the run.
 	assert.EqualError(t, err, "no session")
@@ -1623,6 +1647,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 	assert.Equal(t, "0.290.0", got.Version)
 	assert.True(t, got.Reconnect)
 	assert.Equal(t, "vscode", got.IDE)
+	assert.Equal(t, 2, got.Node)
 	// A failed reconnect leaves the run up for the next one.
 	assert.Empty(t, canceled)
 }
@@ -1801,7 +1826,12 @@ func TestReconnectRunHintsAfterASession(t *testing.T) {
 	// no idle delay, so the run was started with --time-limit.
 	assert.True(t, connected)
 	assert.Contains(t, out.String(), "The run stays up until its time limit. To stop it now: databricks air cancel 42")
-	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42\n")
+
+	// A reconnect to another node hints that node again.
+	out.Reset()
+	require.NoError(t, reconnectRun(ctx, w, tunnel, 42, SSHServer{Node: 2, IDE: "vscode"}))
+	assert.Contains(t, out.String(), "To reconnect, open the IDE again. For a terminal: databricks air ssh --run 42 --node 2")
 }
 
 // A reconnect, perhaps from another machine, removes that machine's copy of the session's files
@@ -1841,6 +1871,50 @@ func TestRunSSHSessionHintsReconnect(t *testing.T) {
 	assert.Contains(t, out.String(), "The run ends once no client has been connected for 10 minutes, or at its time limit. To stop it now: databricks air cancel 42")
 	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
 	assert.Empty(t, calls.canceled)
+}
+
+// After `air ssh --node 1`, the reconnect hint names the node, so the copied command reaches the
+// node the session was on rather than node 0.
+func TestRunSSHSessionHintsReconnectToTheNode(t *testing.T) {
+	var calls sessionCalls
+	w, tunnel := sessionFixture(t, &calls, nil, false)
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
+
+	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef", Node: 1}, submitting(&calls, nil)))
+
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42 --node 1")
+}
+
+// A node picked in the picker, like one passed with --node, is named in the reconnect hint, after
+// a first session and after a --run reconnect.
+func TestReconnectHintNamesThePickedNode(t *testing.T) {
+	pickTwo := func(context.Context, int) (int, error) { return 2, nil }
+	connectAndPick := func(_ context.Context, _ *databricks.WorkspaceClient, server SSHServer) error {
+		_, err := server.ChooseNode(t.Context(), 3)
+		return err
+	}
+
+	var calls sessionCalls
+	w, tunnel := sessionFixture(t, &calls, nil, false)
+	tunnel.Connect = connectAndPick
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
+	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef", ChooseNode: pickTwo}, submitting(&calls, nil)))
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42 --node 2")
+
+	rw := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), nil)
+	rtunnel := SSHTunnel{
+		Check:        func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect:      connectAndPick,
+		NotConnected: func(error) bool { return false },
+	}
+	out.Reset()
+	require.NoError(t, reconnectRun(ctx, rw, rtunnel, 42, SSHServer{ChooseNode: pickTwo}))
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42 --node 2")
 }
 
 // The first session sends the idle delay only without --time-limit, so its presence in the staged

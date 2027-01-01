@@ -35,7 +35,7 @@ Warning: unknown field: unknown_field_for_a_warning
 
 === Errors are shown at every level
 
->>> [CLI] bundle plan -qq
+>>> musterr [CLI] bundle plan -qq
 Warning: unknown field: unknown_field_for_a_warning
   at resources.jobs.etl
   in databricks.yml:11:7
@@ -43,7 +43,7 @@ Warning: unknown field: unknown_field_for_a_warning
 Error: reference does not exist: ${var.does_not_exist}
 
 
->>> [CLI] bundle plan -qqq
+>>> musterr [CLI] bundle plan -qqq
 Warning: unknown field: unknown_field_for_a_warning
   at resources.jobs.etl
   in databricks.yml:11:7
@@ -53,5 +53,5 @@ Error: reference does not exist: ${var.does_not_exist}
 
 === -v and -q together are rejected
 
->>> [CLI] bundle plan -v -q
+>>> musterr [CLI] bundle plan -v -q
 Error: --verbose and --quiet cannot be used together

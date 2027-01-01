@@ -1,0 +1,5 @@
+trace $CLI bundle validate -t dev
+trace $CLI bundle validate -t dev -o json | jq '.resources | {dashboard: .dashboards.my_dashboard.display_name, schema: .schemas.my_schema.name, warehouse: .sql_warehouses.my_warehouse.name}'
+
+title "Without a name prefix the missing dashboard and warehouse names are errors"
+trace musterr $CLI bundle validate -t prod

@@ -1,10 +1,10 @@
 
->>> [CLI] schemas create matset_[UNIQUE_NAME] main -o json
+>>> [CLI] schemas create "matset_[UNIQUE_NAME]" "main" -o json | jq '{full_name}'
 {
   "full_name": "main.matset_[UNIQUE_NAME]"
 }
 
->>> create_table.py main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
+>>> create_table.py "main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]"
 Created table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
 Inserted sample data into main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
 Table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME] is now visible (catalog_name=main)
@@ -22,7 +22,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === request never reaches the server
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 {
@@ -33,7 +33,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === and warns that every member is dropped and recomputed
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 Warn: planning resources.materialization_sets.set1: the member for feature "main.matset_[UNIQUE_NAME].immb_[UNIQUE_NAME]" is not in the deployed set, and members cannot be added to an existing set, so the whole set will be recreated: every member is dropped and recomputed
 
 >>> set_action
@@ -71,7 +71,7 @@ Recreated materialization_sets.set1
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 {
@@ -80,7 +80,7 @@ Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
 === Removing a member is still an update
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 {
@@ -97,7 +97,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 === featb's, reads as one member removed and another added, so it plans a recreate as well
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 Warn: planning resources.materialization_sets.set1: the member for feature "main.matset_[UNIQUE_NAME].immb_[UNIQUE_NAME]" is not in the deployed set, and members cannot be added to an existing set, so the whole set will be recreated: every member is dropped and recomputed
 
 >>> set_action
@@ -135,7 +135,7 @@ Recreated materialization_sets.set1
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 {
@@ -146,7 +146,7 @@ Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
 === well, and the deploy asks for approval before rebuilding the set
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 {
@@ -177,7 +177,7 @@ Recreated materialization_sets.set1
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 {

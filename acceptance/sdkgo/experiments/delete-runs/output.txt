@@ -1,0 +1,44 @@
+
+>>> [CLI] experiments delete-runs "[ID]" 1600000000000
+{
+  "runs_deleted": 0
+}
+
+>>> [CLI] experiments delete-runs "[ID]" 4102444800000 --max-runs 1
+{
+  "runs_deleted": 1
+}
+
+>>> [CLI] experiments delete-runs "[ID]" 4102444800000
+{
+  "runs_deleted": 1
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/databricks/runs/delete-runs",
+  "body": {
+    "experiment_id": "[ID]",
+    "max_timestamp_millis": 1600000000000
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/databricks/runs/delete-runs",
+  "body": {
+    "experiment_id": "[ID]",
+    "max_runs": 1,
+    "max_timestamp_millis": 4102444800000
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/databricks/runs/delete-runs",
+  "body": {
+    "experiment_id": "[ID]",
+    "max_timestamp_millis": 4102444800000
+  }
+}

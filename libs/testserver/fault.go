@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"testing"
 )
 
 // faultRuleKey identifies a rule: a rule replaces only the one for the same
@@ -48,6 +49,20 @@ type FaultRules struct {
 // NewFaultRules returns an empty FaultRules.
 func NewFaultRules() *FaultRules {
 	return &FaultRules{rules: make(map[faultRuleKey]*FaultRule)}
+}
+
+// HandleRegistration shares the fake server's fault endpoint with the recording proxy,
+// which serves only the workspace host and cannot cut an upstream response.
+func (fr *FaultRules) HandleRegistration(testingT testing.TB, request Request) EncodedResponse {
+	var options struct {
+		Truncate bool `json:"truncate"`
+	}
+	// The shared handler below reports invalid JSON.
+	if json.Unmarshal(request.Body, &options) == nil && options.Truncate {
+		return normalizeResponse(testingT, Response{StatusCode: 400, Body: map[string]string{"error": "the proxy does not support truncate faults"}}, false)
+	}
+	onlyWorkspaceHost := func(name string) bool { return name == WorkspaceHost }
+	return normalizeResponse(testingT, faultEndpointHandler(fr, onlyWorkspaceHost)(request), false)
 }
 
 // Set registers or replaces a fault rule for the given token and pattern.

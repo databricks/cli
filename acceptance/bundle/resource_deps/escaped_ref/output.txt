@@ -1,7 +1,7 @@
 
 === depends_on: only the real reference creates an edge
 
->>> jq .plan | map_values(.depends_on) plan.json
+>>> jq '.plan | map_values(.depends_on)' plan.json | nostamp
 {
   "resources.jobs.bar": null,
   "resources.jobs.foo": [

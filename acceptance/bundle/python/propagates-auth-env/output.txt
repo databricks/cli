@@ -1,5 +1,5 @@
 
->>> uv run [UV_ARGS] -q [CLI] bundle summary -o json
+>>> uv run [UV_ARGS] -q [CLI] bundle summary -o json | jq '{profile: .workspace.profile}'
 {
   "profile": "my-profile"
 }

@@ -1,6 +1,6 @@
 
->>> musterr [CLI] account storage list
-Error: template: command:1:94: executing "command" at <.RootBucketInfo.BucketName>: nil pointer evaluating *provisioning.RootBucketInfo.BucketName
+>>> [CLI] account storage list
+storage-1  storage  
 
 >>> [CLI] account storage list -o json
 [

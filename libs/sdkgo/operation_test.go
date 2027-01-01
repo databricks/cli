@@ -1,13 +1,16 @@
 package sdkgo
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/databricks/sdk-go/core/ops"
 	"github.com/databricks/sdk-go/options/internaloptions"
@@ -75,6 +78,59 @@ func TestWaitOperationReturnsTheOperationError(t *testing.T) {
 	wait := func(context.Context, ...lro.Option) error { return failed }
 	err := WaitOperationDone(operationContext(t), "delete-project", 0, wait)
 	assert.Equal(t, failed, err)
+}
+
+// rendered returns what render prints to stdout.
+func rendered(t *testing.T, render func(context.Context) error) string {
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(),
+		cmdio.NewTestIOWith(nil, &out, io.Discard, cmdio.TestOptions{}))
+	require.NoError(t, render(ctx))
+	return out.String()
+}
+
+// TestRenderOperationPrintsAsClassic checks that RenderOperation prints an sdk-go operation
+// as the legacy --no-wait prints the classic SDK's: its keys and its error's sorted, and its
+// metadata, response and error details in the order of the server's JSON.
+func TestRenderOperationPrintsAsClassic(t *testing.T) {
+	testCases := []struct {
+		name string
+		body string
+	}{
+		{
+			name: "a completed operation",
+			body: `{"name": "projects/p/operations/op", "metadata": {"z": 1, "a": 2},
+				"done": true, "response": {"uid": "u", "name": "projects/p"}}`,
+		},
+		{
+			name: "a failed operation",
+			body: `{"name": "projects/p/operations/op", "done": true,
+				"error": {"message": "project is being deleted", "error_code": "INVALID_STATE"}}`,
+		},
+		{
+			name: "a failed operation with details",
+			body: `{"name": "projects/p/operations/op", "done": true,
+				"error": {"message": "quota exceeded", "error_code": "RESOURCE_EXHAUSTED",
+					"details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo",
+						"reason": "QUOTA", "domain": "postgres", "metadata": {"z": "1", "a": "2"}}]}}`,
+		},
+		{
+			name: "a running operation",
+			body: `{"name": "projects/p/operations/op", "done": false}`,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var classic postgres.Operation
+			require.NoError(t, json.Unmarshal([]byte(tc.body), &classic))
+			var modular postgresv1.Operation
+			require.NoError(t, json.Unmarshal([]byte(tc.body), &modular))
+
+			want := rendered(t, func(ctx context.Context) error { return cmdio.Render(ctx, &classic) })
+			got := rendered(t, func(ctx context.Context) error { return RenderOperation(ctx, &modular) })
+			assert.Equal(t, want, got)
+		})
+	}
 }
 
 // errStillRunning stands in for the error with which the poll of an sdk-go operation

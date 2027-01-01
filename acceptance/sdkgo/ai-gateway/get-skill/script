@@ -1,0 +1,8 @@
+$CLI ai-gateway create-skill schemas/main.default reports \
+    --comment "Monthly reports" > LOG.skill
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-gateway get-skill skills/Main.Default.Reports
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/skills

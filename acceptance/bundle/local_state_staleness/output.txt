@@ -1,7 +1,7 @@
 
 === Step 1: Deploy bundle A
 
->>> [CLI] bundle deploy --force-lock --auto-approve
+>>> "[CLI]" bundle deploy --force-lock --auto-approve
 Bundle "local-state-staleness-test" path: /Workspace/Users/[USERNAME]/.bundle/local-state-staleness-test-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/local-state-staleness-test-[UNIQUE_NAME]/files...
 Created jobs.test_job
@@ -10,14 +10,14 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Step 2: Deploy bundle B
 
->>> [CLI] bundle deploy --force-lock --auto-approve
+>>> "[CLI]" bundle deploy --force-lock --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/local-state-staleness-test-[UNIQUE_NAME]/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Step 3: Deploy bundle A again (should use remote state)
 
->>> [CLI] bundle deploy --force-lock --auto-approve
+>>> "[CLI]" bundle deploy --force-lock --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/local-state-staleness-test-[UNIQUE_NAME]/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
@@ -30,7 +30,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Cleanup - destroy bundle A (bundle B does not have an active deployment)
 
->>> [CLI] bundle destroy --auto-approve
+>>> "[CLI]" bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.test_job
 
@@ -38,6 +38,6 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> rm -rf [TEST_TMP_DIR]/bundle_a
+>>> rm -rf "[TEST_TMP_DIR]/bundle_a"
 
->>> rm -rf [TEST_TMP_DIR]/bundle_b
+>>> rm -rf "[TEST_TMP_DIR]/bundle_b"

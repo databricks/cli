@@ -1,5 +1,5 @@
 
->>> [CLI] compute-migrations reject-migration-execution [UUID] Wait for the release freeze to end.
+>>> [CLI] compute-migrations reject-migration-execution [UUID] 'Wait for the release freeze to end.'
 {
   "asset_type": "JOB",
   "asset_uri": "jobs/123",
@@ -38,3 +38,12 @@
 }
 
 === Recorded requests
+
+>>> print_requests.py //compute-migrations
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]/rejectExecution",
+  "body": {
+    "rejection_reason": "Wait for the release freeze to end."
+  }
+}

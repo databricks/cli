@@ -1,0 +1,9 @@
+create_token() {
+    $CLI tokens create --comment "test token" --lifetime-seconds 3600 > LOG.create
+    ID=$(jq -r .token_info.token_id LOG.create)
+    rm -f "$OUT_REQUESTS"
+}
+
+token_fields() {
+    jq '.token_info | {comment, scopes} | with_entries(select(.value != null))'
+}

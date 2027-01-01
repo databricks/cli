@@ -1,0 +1,11 @@
+create_environment team CPU
+$CLI environments refresh-workspace-base-environment \
+    workspace-base-environments/team --no-wait > LOG.refresh
+OPERATION=$(jq -er .name LOG.refresh)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI environments get-operation "$OPERATION"
+trace musterr $CLI environments get-operation operations/missing
+
+title "Recorded requests"
+trace print_requests.py --get //environments

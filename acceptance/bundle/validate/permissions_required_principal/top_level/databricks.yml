@@ -1,0 +1,12 @@
+bundle:
+  name: test-bundle-top-level
+
+# Copied into the secret scope's permissions without a location of its own:
+# the error points at the scope.
+permissions:
+  - level: CAN_VIEW
+
+resources:
+  secret_scopes:
+    scope:
+      name: test-scope-top-level

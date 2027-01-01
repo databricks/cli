@@ -1,0 +1,74 @@
+
+>>> [CLI] serverless-compute-service create-compute-policy --display-name Jobs \
+    --json '{"allowed_compute_products": {"automated": {}}, "tags": {"team": "etl"}}'
+{
+  "allowed_compute_products": {
+    "automated": {}
+  },
+  "can_manage": true,
+  "can_use": true,
+  "compute_policy_id": "[UUID][0]",
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Jobs",
+  "tags": {
+    "team": "etl"
+  }
+}
+
+>>> [CLI] serverless-compute-service create-compute-policy --json '{
+    "display_name": "Database",
+    "allowed_compute_products": {
+        "lakebase": {"max_capacity_units_per_instance": 8}
+    }
+}'
+{
+  "allowed_compute_products": {
+    "lakebase": {
+      "max_capacity_units_per_instance": 8
+    }
+  },
+  "can_manage": true,
+  "can_use": true,
+  "compute_policy_id": "[UUID][1]",
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Database"
+}
+
+>>> musterr [CLI] serverless-compute-service create-compute-policy --display-name Empty
+Error: At least one compute product is required
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/compute
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/compute",
+  "body": {
+    "allowed_compute_products": {
+      "automated": {}
+    },
+    "display_name": "Jobs",
+    "tags": {
+      "team": "etl"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/compute",
+  "body": {
+    "allowed_compute_products": {
+      "lakebase": {
+        "max_capacity_units_per_instance": 8
+      }
+    },
+    "display_name": "Database"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/compute",
+  "body": {
+    "display_name": "Empty"
+  }
+}

@@ -1,6 +1,8 @@
 package structaccess
 
 import (
+	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -145,4 +147,17 @@ func TestConvertToString(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDecodeJSONAs(t *testing.T) {
+	got, err := DecodeJSONAs(reflect.TypeFor[map[string]string](), map[string]any{"team": "analytics"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"team": "analytics"}, got)
+
+	got, err = DecodeJSONAs(reflect.TypeFor[[]int64](), []any{json.Number("9007199254740993")})
+	require.NoError(t, err)
+	assert.Equal(t, []int64{9007199254740993}, got)
+
+	_, err = DecodeJSONAs(reflect.TypeFor[map[string]string](), []any{"a"})
+	assert.Error(t, err)
 }

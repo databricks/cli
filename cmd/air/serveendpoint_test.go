@@ -49,6 +49,9 @@ type fakeEndpoints struct {
 	// no reason, as a dedicated endpoint's update does.
 	failure     string
 	deployFails bool
+	// dropsVars makes every create and config update leave out the entities'
+	// environment variables, as a workspace does with a command it doesn't take.
+	dropsVars bool
 	// events is what the events read answers with, in the order given. eventsRaw, when
 	// set, is the body it answers with instead; eventsFail answers it with an error, and
 	// eventsDelay holds it back until the request is abandoned. eventReads counts the reads.
@@ -265,6 +268,11 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // deploy applies a create or config update of entities: they become the endpoint's
 // config, or, when failure is set, its pending config with the reason.
 func (f *fakeEndpoints) deploy(entities []observedEntity) {
+	if f.dropsVars {
+		for i := range entities {
+			entities[i].EnvironmentVars = nil
+		}
+	}
 	if f.failure == "" && !f.deployFails {
 		f.endpoint.Config = &endpointConfig{ServedEntities: entities}
 		f.endpoint.PendingConfig = nil
@@ -355,6 +363,7 @@ func observe(entity servedEntity) observedEntity {
 		MinProvisionedConcurrency: entity.Serving.MinConcurrency,
 		MaxProvisionedConcurrency: entity.Serving.MaxConcurrency,
 		ScaleToZeroEnabled:        entity.Serving.ScaleToZero,
+		EnvironmentVars:           entity.environmentVars(),
 	}
 }
 
@@ -1842,6 +1851,21 @@ func TestServesOnly(t *testing.T) {
 	withVars.EnvironmentVars = map[string]string{"HF_TOKEN": "{{secrets/llm/hf_token}}"}
 	assert.False(t, servesOnly([]observedEntity{withVars}, entity))
 
+	// Except the one that carries a command: an entity with a command is served only
+	// by an endpoint that starts that command, and one without only by an endpoint
+	// that starts the registered one.
+	started := testEntity("3")
+	started.Command = "python serve.py --context 4096"
+	assert.True(t, servesOnly([]observedEntity{observe(started)}, started))
+	assert.False(t, servesOnly([]observedEntity{observe(started)}, entity))
+	assert.False(t, servesOnly([]observedEntity{observe(entity)}, started))
+	changed := started
+	changed.Command = "python serve.py --context 8192"
+	assert.False(t, servesOnly([]observedEntity{observe(started)}, changed))
+	withBoth := observe(started)
+	withBoth.EnvironmentVars["HF_TOKEN"] = "{{secrets/llm/hf_token}}"
+	assert.False(t, servesOnly([]observedEntity{withBoth}, started))
+
 	// Where GPU APIs are off, the endpoint leaves out a CPU entity's workload type.
 	cpu := testEntity("3")
 	cpu.Serving.WorkloadType = "CPU"
@@ -1863,6 +1887,22 @@ func TestServesOnly(t *testing.T) {
 		observed(&other)
 		assert.False(t, servesOnly([]observedEntity{other}, entity), "%+v", other)
 	}
+}
+
+// The check after a create or update reports a command left out first. This one
+// covers an endpoint that didn't show what it took by then.
+func TestCheckServesReportsACommandLeftOut(t *testing.T) {
+	started := testEntity("3")
+	started.Command = "python serve.py --context 4096"
+
+	_, err := checkServes(endpointServing(testEntity("3"), readyState), started)
+	assert.ErrorContains(t, err, "endpoint qwen-chat took version 3 of main.models.qwen without engine.command: Model Serving left the command out")
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, codeInvalidArgs, code)
+	assert.False(t, retryable)
+
+	_, err = checkServes(endpointServing(testEntity("2"), readyState), started)
+	assert.ErrorContains(t, err, "endpoint qwen-chat was changed to serve version 2 of main.models.qwen while air serve waited for it")
 }
 
 func TestServesOnlyDedicated(t *testing.T) {

@@ -1,0 +1,11 @@
+bundle:
+  name: app-no-wait-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  apps:
+    my_app:
+      name: $UNIQUE_NAME
+      source_code_path: ./app

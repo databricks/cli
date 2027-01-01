@@ -1,0 +1,29 @@
+
+>>> [CLI] database get-synced-database-table main.public.items
+{
+  "database_instance_name": "orders",
+  "logical_database_name": "sales",
+  "name": "main.public.items",
+  "spec": {
+    "primary_key_columns": [
+      "id"
+    ],
+    "scheduling_policy": "TRIGGERED",
+    "source_table_full_name": "main.raw.items"
+  }
+}
+
+>>> musterr [CLI] database get-synced-database-table main.public.missing
+Error: Resource database.SyncedDatabaseTable not found: main.public.missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/synced_tables/main.public.items"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/synced_tables/main.public.missing"
+}

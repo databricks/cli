@@ -1,0 +1,53 @@
+
+>>> [CLI] shares share-permissions sales --max-results 1
+{
+  "next_page_token": "1",
+  "privilege_assignments": [
+    {
+      "principal": "buyer",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}
+
+>>> [CLI] shares share-permissions sales
+{
+  "privilege_assignments": [
+    {
+      "principal": "buyer",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "principal": "partner",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}
+
+>>> musterr [CLI] shares share-permissions missing
+Error: Share 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //shares
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/shares/sales/permissions",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/shares/sales/permissions"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/shares/missing/permissions"
+}

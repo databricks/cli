@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +26,8 @@ type ProxyServer struct {
 	t testing.TB
 
 	apiClient        *httpclient.ApiClient
+	faults           *testserver.FaultRules
+	requestFaults    *testserver.RequestFaults
 	RequestCallback  func(request *testserver.Request)
 	ResponseCallback func(request *testserver.Request, response *testserver.EncodedResponse)
 }
@@ -46,7 +48,9 @@ type ProxyServer struct {
 // environment; an explicit host and token point at a testserver instead.
 func New(t testing.TB, upstream *config.Config) *ProxyServer {
 	s := &ProxyServer{
-		t: t,
+		t:             t,
+		faults:        testserver.NewFaultRules(),
+		requestFaults: &testserver.RequestFaults{},
 	}
 
 	// The proxies of all tests share the transport's connection pool, so a dead connection
@@ -72,6 +76,13 @@ func New(t testing.TB, upstream *config.Config) *ProxyServer {
 	return s
 }
 
+// RequestFaults returns the request faults of the proxy's requests, the same as the fake server
+// keeps per test (testserver.Server.RequestFaults): a test sets a fault or an interceptor on them,
+// and a "-after" fault lets the request reach upstream before failing it.
+func (s *ProxyServer) RequestFaults() *testserver.RequestFaults {
+	return s.requestFaults
+}
+
 func (s *ProxyServer) reqBody(r testserver.Request) any {
 	// The SDK expects the query parameters to be specified in the "request body"
 	// argument for GET, DELETE, and HEAD requests in the .Do method.
@@ -91,6 +102,26 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	request := testserver.NewRequest(s.t, r, nil)
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
+	}
+	fault := s.faults.Check(request.Method, request.URL.Path, request.Token, request.Body)
+	if fault != nil && !fault.AfterHandler {
+		writeFault(s, w, &request, fault)
+		return
+	}
+	if request.Method == http.MethodPost && request.URL.Path == "/__testserver/fault" {
+		response := s.faults.HandleRegistration(s.t, request)
+		if fault != nil {
+			writeFault(s, w, &request, fault)
+		} else {
+			writeResponse(s, w, &request, &response)
+		}
+		return
+	}
+
+	kind, recorded := s.requestFaults.Next(request.Method, request.URL, r.Header, request.Body)
+	if kind != "" && !testserver.FaultRunsHandler(kind) {
+		s.writeRequestFault(w, &request, kind, nil)
+		return
 	}
 
 	headers := make(map[string]string)
@@ -139,6 +170,10 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	err := s.apiClient.Do(s.t.Context(), r.Method, r.URL.Path,
 		visitors...,
 	)
+	if fault != nil {
+		writeFault(s, w, &request, fault)
+		return
+	}
 
 	var encodedResponse *testserver.EncodedResponse
 
@@ -174,12 +209,14 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	if encodedResponse == nil && err != nil {
 		if _, ok := errors.AsType[*upstreamConnError](err); ok {
 			s.t.Logf("testproxy: upstream connection failed, resetting the client connection: %s", err)
+			s.requestFaults.Responded(recorded, testserver.EncodedResponse{})
 			s.notifyNoResponse(&request)
 			s.resetConnection(w)
 			return
 		}
 		if bodyErr, ok := errors.AsType[*upstreamBodyError](err); ok {
 			s.t.Logf("testproxy: upstream response body cut short, truncating the client response: %s", err)
+			s.requestFaults.Responded(recorded, testserver.EncodedResponse{})
 			s.notifyNoResponse(&request)
 			s.truncateResponse(w, bodyErr.status)
 			return
@@ -202,6 +239,12 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	s.requestFaults.Responded(recorded, *encodedResponse)
+	if kind != "" {
+		s.writeRequestFault(w, &request, kind, encodedResponse)
+		return
+	}
+
 	// Send response to client.
 	if len(responseHeaders) > 0 {
 		for k, v := range responseHeaders {
@@ -209,13 +252,49 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.WriteHeader(encodedResponse.StatusCode)
+	writeResponse(s, w, &request, encodedResponse)
+}
 
-	_, err = w.Write(encodedResponse.Body)
-	assert.NoError(s.t, err)
+func writeFault(proxy *ProxyServer, writer http.ResponseWriter, request *testserver.Request, fault *testserver.FaultRule) {
+	writeResponse(proxy, writer, request, &testserver.EncodedResponse{
+		StatusCode: fault.StatusCode,
+		Body:       []byte(fault.Body),
+		Headers:    http.Header{"Content-Type": {"application/json"}},
+	})
+}
 
-	if s.ResponseCallback != nil {
-		s.ResponseCallback(&request, encodedResponse)
+func writeResponse(proxy *ProxyServer, writer http.ResponseWriter, request *testserver.Request, response *testserver.EncodedResponse) {
+	maps.Copy(writer.Header(), response.Headers)
+	writer.WriteHeader(response.StatusCode)
+	_, err := writer.Write(response.Body)
+	assert.NoError(proxy.t, err)
+
+	if proxy.ResponseCallback != nil {
+		proxy.ResponseCallback(request, response)
+	}
+}
+
+// writeRequestFault answers request with the fault of the given kind instead of resp, the upstream
+// response for the kinds that forward the request first.
+func (s *ProxyServer) writeRequestFault(w http.ResponseWriter, request *testserver.Request, kind string, resp *testserver.EncodedResponse) {
+	switch kind {
+	case testserver.FaultReset, testserver.FaultResetLate:
+		s.notifyNoResponse(request)
+		s.resetConnection(w)
+	case testserver.FaultTruncatedLate:
+		s.notifyNoResponse(request)
+		// The client would read no body to find cut, so cut the connection instead, as the fake does.
+		// A successful upstream response reaches here as a 200, so only HEAD has no body.
+		if request.Method == http.MethodHead {
+			s.resetConnection(w)
+			return
+		}
+		if err := testserver.WriteTruncated(w, resp.StatusCode, http.Header{"Content-Type": {"application/json"}}, resp.Body); err != nil {
+			s.t.Errorf("testproxy: %s", err)
+		}
+	default:
+		response := testserver.FaultStatusResponse(kind)
+		writeResponse(s, w, request, &response)
 	}
 }
 
@@ -292,32 +371,15 @@ func (s *ProxyServer) notifyNoResponse(request *testserver.Request) {
 // resetConnection closes the client connection with RST, so the client reads
 // "connection reset by peer".
 func (s *ProxyServer) resetConnection(w http.ResponseWriter) {
-	conn := s.hijack(w)
-	if conn == nil {
-		return
+	if err := testserver.ResetConnection(w); err != nil {
+		s.t.Errorf("testproxy: %s", err)
 	}
-	_ = conn.SetLinger(0)
-	_ = conn.Close()
 }
 
 // truncateResponse promises a body with the upstream status and closes the connection before
 // sending it, so the client reads "unexpected EOF".
 func (s *ProxyServer) truncateResponse(w http.ResponseWriter, status int) {
-	conn := s.hijack(w)
-	if conn == nil {
-		return
+	if err := testserver.WriteTruncated(w, status, http.Header{"Content-Type": {"application/json"}}, nil); err != nil {
+		s.t.Errorf("testproxy: %s", err)
 	}
-	_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: 1\r\n\r\n", status, http.StatusText(status))
-	_ = conn.Close()
-}
-
-// hijack takes over the client connection. httptest serves plain HTTP/1.1 over TCP, so the
-// writer is always an http.Hijacker and the connection is always a *net.TCPConn.
-func (s *ProxyServer) hijack(w http.ResponseWriter) *net.TCPConn {
-	conn, _, err := w.(http.Hijacker).Hijack()
-	if err != nil {
-		s.t.Errorf("testproxy: hijack failed: %s", err)
-		return nil
-	}
-	return conn.(*net.TCPConn)
 }

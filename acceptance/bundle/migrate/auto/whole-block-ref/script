@@ -1,0 +1,16 @@
+export DATABRICKS_BUNDLE_ENGINE=
+
+title "Replay a prior terraform deployment of two jobs with the same schedule and task"
+trace replay_tfstate.py terraform-requests.json terraform.tfstate
+rm -f "$OUT_REQUESTS"
+
+title "Plan with dst's schedule referring to src's whole schedule block"
+trace musterr $CLI bundle plan
+rm -f "$OUT_REQUESTS"
+
+title "Plan with dst's tasks referring to src's whole list of tasks"
+update_file.py databricks.yml 'schedule: ${resources.jobs.src.schedule}' 'schedule: {quartz_cron_expression: "0 0 * * * ?", timezone_id: UTC}'
+grep -v REMOVE_TASKS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#ADD_TASKS_REF#' ''
+trace musterr $CLI bundle plan
+rm -f "$OUT_REQUESTS"

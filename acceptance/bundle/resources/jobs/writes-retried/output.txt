@@ -1,0 +1,125 @@
+
+=== A permissions create that keeps failing is sent three times
+
+>>> musterr deploy
+Bundle "jobs-writes-retried-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Warn: deploying resources.jobs.foo.permissions: retrying after 500 Internal Server Error from PUT /api/2.0/permissions/jobs/[JOB_ID]
+Warn: deploying resources.jobs.foo.permissions: retrying after 500 Internal Server Error from PUT /api/2.0/permissions/jobs/[JOB_ID]
+Error: cannot create resources.jobs.foo.permissions: Fault injected by test. (500 INTERNAL_ERROR)
+
+Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/jobs/[JOB_ID]
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> permission_puts
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+
+>>> deploy > /dev/null 2>&1
+
+=== A permissions update that keeps failing is sent three times
+
+>>> musterr deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Warn: deploying resources.jobs.foo.permissions: retrying after 500 Internal Server Error from PUT /api/2.0/permissions/jobs/[JOB_ID]
+Warn: deploying resources.jobs.foo.permissions: retrying after 500 Internal Server Error from PUT /api/2.0/permissions/jobs/[JOB_ID]
+Error: cannot update resources.jobs.foo.permissions: updating id=/jobs/[JOB_ID]: Fault injected by test. (500 INTERNAL_ERROR)
+
+Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/jobs/[JOB_ID]
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
+
+>>> permission_puts
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+
+>>> deploy > /dev/null 2>&1
+
+=== A job update whose response is cut off is repeated
+
+>>> deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Warn: deploying resources.jobs.foo: retrying after response body: unexpected EOF
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --get //jobs/reset --del-field headers --del-field body --oneline
+{"method": "POST", "path": "/api/2.2/jobs/reset"}
+{"method": "POST", "path": "/api/2.2/jobs/reset"}
+
+=== A lock release whose response is cut off is not repeated
+
+>>> deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py --get //workspace/delete --del-field headers --oneline | jq -c 'select(.body.path | endswith("deploy.lock")) | .body.path'
+"/Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/state/deploy.lock"
+
+=== A job delete that keeps failing is sent three times
+
+>>> musterr [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default
+
+Warn: destroying resources.jobs.foo: retrying after 500 Internal Server Error from POST /api/2.2/jobs/delete
+Warn: destroying resources.jobs.foo: retrying after 500 Internal Server Error from POST /api/2.2/jobs/delete
+Error: cannot delete resources.jobs.foo: deleting id=[JOB_ID]: Fault injected by test. (500 INTERNAL_ERROR)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/delete
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+
+Destroy: 0 deleted, 1 failed
+
+>>> print_requests.py --get //jobs/delete --del-field headers --del-field body --oneline
+{"method": "POST", "path": "/api/2.2/jobs/delete"}
+{"method": "POST", "path": "/api/2.2/jobs/delete"}
+{"method": "POST", "path": "/api/2.2/jobs/delete"}
+
+>>> [CLI] bundle destroy --auto-approve > /dev/null 2>&1
+
+=== A permissions create whose response is cut off is repeated
+
+>>> deploy
+Bundle "jobs-writes-retried-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Warn: deploying resources.jobs.foo.permissions: retrying after response body: unexpected EOF
+Created jobs.foo.permissions
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> permission_puts
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+
+=== A permissions update whose response is cut off is repeated
+
+>>> deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Warn: deploying resources.jobs.foo.permissions: retrying after response body: unexpected EOF
+Updated jobs.foo.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> permission_puts
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]

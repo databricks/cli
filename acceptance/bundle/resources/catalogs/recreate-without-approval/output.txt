@@ -1,0 +1,70 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created catalogs.my_catalog
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a schema with a volume to the catalog, outside the bundle
+
+>>> [CLI] schemas create data mycatalog | jq "{full_name}"
+{
+  "full_name": "mycatalog.data"
+}
+
+>>> [CLI] volumes create mycatalog data files MANAGED | jq "{full_name}"
+{
+  "full_name": "mycatalog.data.files"
+}
+
+=== Set storage_root, which forces a recreate
+
+>>> [CLI] bundle plan
+recreate catalogs.my_catalog
+  + storage_root: "s3://my-bucket/mycatalog" (forces recreate)
+
+Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+
+=== Deploy without --auto-approve: should fail as it does for a schema, but recreates the catalog
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Recreated catalogs.my_catalog
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/catalogs
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
+  "q": {
+    "force": "true"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "body": {
+    "name": "mycatalog",
+    "storage_root": "s3://my-bucket/mycatalog"
+  }
+}
+
+=== The schema and the volume are gone
+
+>>> musterr [CLI] schemas get mycatalog.data
+Error: Schema 'mycatalog.data' does not exist.
+
+>>> musterr [CLI] volumes read mycatalog.data.files
+Error: Volume 'mycatalog.data.files' does not exist.
+
+=== Test cleanup
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.my_catalog
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

@@ -32,7 +32,9 @@ SortLines.deploy_actions = '^(Created|Updated|Deleted|Recreated|Resized) \S+$|^(
 # test log instead. A test that injects errors deterministically and asserts the warning
 # sets SuppressLines.warn_retry = "".
 # Errors without an HTTP status (e.g. unexpected EOF on a read) produce a bare "retrying".
-SuppressLines.warn_retry = '^Warn: (.*: )?retrying( after |$)'
+# A command that logs before the CLI sets up its logger prints the warning in the format of
+# Go's default logger, "2006/01/02 15:04:05 WARN retrying after ...".
+SuppressLines.warn_retry = '^(Warn: (.*: )?|\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} WARN )retrying( after |$)'
 
 # Post-command hooks log at debug level whether they ran. Their lines depend on the build
 # (development builds skip auto-install silently) and on the CLI version, so --debug goldens
@@ -97,13 +99,22 @@ Order = 9
 Old = "deco-uc-prod-isolated-aws-us-east-1|metastore_azure_eastus2"
 New = "[METASTORE_NAME]"
 
-# Normalize plan_version so bumping it doesn't churn every recorded plan.
+# Normalize plan_version so bumping it doesn't churn every recorded plan. Version 3 is normalized too,
+# since a plan saved by an older CLI is still readable.
 [[Repls]]
 Old = '"plan_version": 3,'
 New = '"plan_version": [PLAN_VERSION],'
 
 [[Repls]]
+Old = '"plan_version": 4,'
+New = '"plan_version": [PLAN_VERSION],'
+
+[[Repls]]
 Old = 'json\.plan_version = 3;'
+New = 'json.plan_version = [PLAN_VERSION];'
+
+[[Repls]]
+Old = 'json\.plan_version = 4;'
 New = 'json.plan_version = [PLAN_VERSION];'
 
 # The lineage hash (libs/shortid) is not masked: fixture lineages hash to stable values, and

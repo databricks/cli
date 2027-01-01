@@ -1,5 +1,0 @@
-
->>> [CLI] bundle validate -o json
-[
-  "src/a/x.py"
-]

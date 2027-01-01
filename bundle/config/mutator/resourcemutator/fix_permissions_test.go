@@ -11,7 +11,9 @@ import (
 )
 
 func TestGetLevelScore(t *testing.T) {
-	assert.Equal(t, 17, resources.GetLevelScore("CAN_MANAGE"))
+	assert.Equal(t, 18, resources.GetLevelScore("CAN_MANAGE"))
+	assert.Less(t, resources.GetLevelScore("CAN_VIEW"), resources.GetLevelScore("CAN_MANAGE_INSIGHTS"))
+	assert.Less(t, resources.GetLevelScore("CAN_MANAGE_INSIGHTS"), resources.GetLevelScore("CAN_MANAGE"))
 	assert.Equal(t, 0, resources.GetLevelScore("UNKNOWN_PERMISSION"))
 	assert.Equal(t, resources.GetLevelScore("CAN_MANAGE"), resources.GetLevelScore("CAN_MANAGE_SOMETHING_ELSE"))
 	assert.Equal(t, resources.GetLevelScore("CAN_MANAGE_RUN"), resources.GetLevelScore("CAN_MANAGE_RUN1"))
@@ -32,6 +34,20 @@ func TestGetMaxLevel(t *testing.T) {
 	assert.Equal(t, "UNKNOWN_B", resources.GetMaxLevel("UNKNOWN_B", "UNKNOWN_A"))
 }
 
+func TestFixPermissionsZeroOpsAgentKeepsDeployerAccess(t *testing.T) {
+	const user = "deployer@example.com"
+	path := dyn.NewPath(dyn.Key("resources"), dyn.Key("zero_ops_agents"), dyn.Key("agent"), dyn.Key("permissions"))
+	permissions := dyn.V([]dyn.Value{
+		dyn.V(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE_INSIGHTS"), "user_name": dyn.V(user)}),
+	})
+
+	var diags diag.Diagnostics
+	result, err := processPermissions(user, &diags)(path, permissions)
+	require.NoError(t, err)
+	require.Empty(t, diags)
+	assert.Equal(t, []any{map[string]any{"level": "CAN_MANAGE", "user_name": user}}, result.AsAny())
+}
+
 func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
 	viewerLoc := []diag.Location{{File: "databricks.yml", Line: 10}}
 	managerLoc := []diag.Location{{File: "databricks.yml", Line: 14}}
@@ -39,12 +55,61 @@ func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
 	lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "group_name": dyn.V("users")}, viewerLoc)
 	higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "group_name": dyn.V("users")}, managerLoc)
 
-	result, err := useMaximumLevel(dyn.V([]dyn.Value{viewer, lower, higher}), "jobs")
-	require.NoError(t, err)
+	result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{viewer, lower, higher}))
+	require.Empty(t, diags)
 
 	permissions := result.MustSequence()
 	require.Len(t, permissions, 2)
 	assert.Equal(t, viewerLoc, permissions[0].Locations())
 	assert.Equal(t, managerLoc, permissions[1].Locations())
 	assert.Equal(t, "CAN_MANAGE", permissions[1].Get("level").MustString())
+}
+
+func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
+	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	tests := []struct {
+		name, firstKey, secondKey string
+		tie                       bool
+	}{
+		{
+			name:      "service principal has higher level",
+			firstKey:  "user_name",
+			secondKey: "service_principal_name",
+		},
+		{
+			name:      "user name has higher level",
+			firstKey:  "service_principal_name",
+			secondKey: "user_name",
+		},
+		{
+			name:      "first declaration wins a tie",
+			firstKey:  "user_name",
+			secondKey: "service_principal_name",
+			tie:       true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			firstLevel := "CAN_VIEW"
+			if tc.tie {
+				firstLevel = "CAN_MANAGE"
+			}
+			firstLoc := []diag.Location{{File: "first.yml", Line: 1}}
+			secondLoc := []diag.Location{{File: "second.yml", Line: 2}}
+			first := dyn.NewValue(map[string]dyn.Value{"level": dyn.V(firstLevel), tc.firstKey: dyn.V(principal)}, firstLoc)
+			second := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), tc.secondKey: dyn.V(principal)}, secondLoc)
+			result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{first, second}))
+			require.Empty(t, diags)
+			permissions := result.MustSequence()
+			require.Len(t, permissions, 1)
+			assert.Equal(t, "CAN_MANAGE", permissions[0].Get("level").MustString())
+			if tc.tie {
+				assert.Equal(t, principal, permissions[0].Get(tc.firstKey).MustString())
+				assert.Equal(t, firstLoc, permissions[0].Locations())
+			} else {
+				assert.Equal(t, principal, permissions[0].Get(tc.secondKey).MustString())
+				assert.Equal(t, secondLoc, permissions[0].Locations())
+			}
+		})
+	}
 }

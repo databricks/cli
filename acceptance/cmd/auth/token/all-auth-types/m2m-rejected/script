@@ -25,7 +25,7 @@ trace musterr $CLI auth token --profile m2m-auth-type --experimental-all-auth-ty
 rm ./home/.databrickscfg
 
 title "An ID token without an auth type: the error is reported, not the U2M error"
-DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_OIDC_TOKEN=test-id-token trace musterr $CLI auth token --experimental-all-auth-types
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_OIDC_TOKEN=test-id-token musterr $CLI auth token --experimental-all-auth-types
 
 title "Rejected client credentials don't fall back to the user's U2M login"
 mkdir -p ./home/.databricks
@@ -41,7 +41,7 @@ cat > ./home/.databricks/token-cache.json <<ENDCACHE
   }
 }
 ENDCACHE
-DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_CLIENT_SECRET=test-client-secret-value trace musterr $CLI auth token --experimental-all-auth-types 2>&1 | contains.py '!user-access-token' '!test-client-secret-value'
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_CLIENT_SECRET=test-client-secret-value musterr $CLI auth token --experimental-all-auth-types 2>&1 | contains.py '!user-access-token' '!test-client-secret-value'
 
 title "An Azure client secret with a U2M login: the chain tries the U2M login first, as for other commands"
-DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" ARM_CLIENT_ID=test-client-id ARM_CLIENT_SECRET=test-client-secret-value ARM_TENANT_ID=test-tenant trace $CLI auth token --experimental-all-auth-types --output text
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" ARM_CLIENT_ID=test-client-id ARM_CLIENT_SECRET=test-client-secret-value ARM_TENANT_ID=test-tenant $CLI auth token --experimental-all-auth-types --output text

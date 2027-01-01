@@ -1,1 +1,0 @@
-* Fix a panic in bundle-aware `databricks labs` commands run inside a bundle, and in account-level labs commands run on a terminal with auth from the environment and no `login.json`. Account-level labs commands now fail before launch when an environment variable would override the account profile picked at the prompt. ([#9156](https://github.com/databricks/cli/pull/9156))

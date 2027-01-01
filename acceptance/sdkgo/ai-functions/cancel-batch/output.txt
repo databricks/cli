@@ -6,3 +6,14 @@
 json.status = "CANCELLED";
 
 === Recorded requests
+
+>>> print_requests.py --get //ai-functions
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/batches/[BATCH_NAME]/cancel",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-functions/batches/[BATCH_NAME]"
+}

@@ -1,0 +1,78 @@
+
+>>> [CLI] external-lineage create-external-lineage-relationship --json '{
+  "source": {"external_metadata": {"name": "orders"}},
+  "target": {"table": {"name": "main.sales.orders"}},
+  "columns": [{"source": "id", "target": "order_id"}],
+  "properties": {"pipeline": "daily"}
+}'
+{
+  "columns": [
+    {
+      "source": "id",
+      "target": "order_id"
+    }
+  ],
+  "id": "[UUID]",
+  "properties": {
+    "pipeline": "daily"
+  },
+  "source": {
+    "external_metadata": {
+      "name": "orders"
+    }
+  },
+  "target": {
+    "table": {
+      "name": "main.sales.orders"
+    }
+  }
+}
+
+>>> musterr [CLI] external-lineage create-external-lineage-relationship --json "{"source":{"external_metadata":{"name":"orders"}},
+  "target":{"table":{"name":"main.sales.orders"}}}"
+Error: Relationship already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //external-lineage
+{
+  "method": "POST",
+  "path": "/api/2.0/lineage-tracking/external-lineage",
+  "body": {
+    "columns": [
+      {
+        "source": "id",
+        "target": "order_id"
+      }
+    ],
+    "properties": {
+      "pipeline": "daily"
+    },
+    "source": {
+      "external_metadata": {
+        "name": "orders"
+      }
+    },
+    "target": {
+      "table": {
+        "name": "main.sales.orders"
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lineage-tracking/external-lineage",
+  "body": {
+    "source": {
+      "external_metadata": {
+        "name": "orders"
+      }
+    },
+    "target": {
+      "table": {
+        "name": "main.sales.orders"
+      }
+    }
+  }
+}

@@ -1,3 +1,3 @@
 
->>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*,instructions"}
+>>> musterr "[CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*,instructions"}" 9>&2
 Error: invalid field mask: path "*" cannot be combined with other paths
