@@ -623,3 +623,29 @@ targets:
 	assert.Equal(t, OperationRemove, fieldChanges[0].Change.Operation)
 	assert.Equal(t, "targets.dev.resources.jobs.alias_job.notification_settings", fieldChanges[0].WritePath)
 }
+
+// TestResolveChanges_SelectedJSONWithSurrogatePair fences that resolving reads a .json
+// file as loading does: a surrogate pair escape elsewhere in the file still lets a
+// replace of a key the target overrides go to that override.
+func TestResolveChanges_SelectedJSONWithSurrogatePair(t *testing.T) {
+	for name, description := range map[string]string{"plain": "rocket", "surrogate pair": `\ud83d\ude80`} {
+		t.Run(name, func(t *testing.T) {
+			ctx := logdiag.InitContext(t.Context())
+			file := filepath.Join(t.TempDir(), "custom.json")
+			content := `{"bundle": {"name": "test"}, "resources": {"jobs": {"job": {"name": "Top", "description": "` + description + `"}}}, "targets": {"dev": {"resources": {"jobs": {"job": {"name": "Dev"}}}}}}`
+			require.NoError(t, os.WriteFile(file, []byte(content), 0o644))
+			b, err := bundle.Load(ctx, file)
+			require.NoError(t, err)
+			mutator.DefaultMutators(ctx, b)
+			bundle.ApplyContext(ctx, b, mutator.SelectTarget("dev"))
+			require.False(t, logdiag.HasError(ctx))
+
+			changes := Changes{"resources.jobs.job": ResourceChanges{"name": {Operation: OperationReplace, Value: "Renamed"}}}
+			preResolved, _ := LoadPreResolvedConfig(ctx, b)
+			fieldChanges, _, _, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+			require.NoError(t, err)
+			require.Len(t, fieldChanges, 1)
+			assert.Equal(t, "targets.dev.resources.jobs.job.name", fieldChanges[0].WritePath)
+		})
+	}
+}

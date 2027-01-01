@@ -347,12 +347,21 @@ func (d sourceDocs) doc(file string) *yaml.Node {
 	if !ok {
 		doc = &yaml.Node{}
 		content, err := os.ReadFile(file)
-		if err != nil || yaml.Unmarshal(content, doc) != nil || len(doc.Content) != 1 {
+		if err != nil || yaml.Unmarshal(loadedContent(file, content), doc) != nil || len(doc.Content) != 1 {
 			doc = nil
 		}
 		d[file] = doc
 	}
 	return doc
+}
+
+// loadedContent returns a file's content as config.LoadFromBytes parses it, so that the
+// surrogate pair escapes of a .json file, which the YAML parser rejects, read the same.
+func loadedContent(file string, content []byte) []byte {
+	if filepath.Ext(file) == ".json" {
+		return config.ReadableJSON(content)
+	}
+	return content
 }
 
 // written reports whether the key is written at either path, and the path whose mapping

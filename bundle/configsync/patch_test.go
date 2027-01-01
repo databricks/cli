@@ -1291,3 +1291,18 @@ targets:
 
 	assert.Empty(t, sourceDocs{}.addSkipReason(filepath.Join(t.TempDir(), "missing.yml"), "a.b", ""))
 }
+
+// TestSourceDocsReadJSONAsLoaded fences that a .json file is read as loading reads it:
+// a surrogate pair escape, which the YAML parser rejects, leaves the file readable.
+func TestSourceDocsReadJSONAsLoaded(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "custom.json")
+	require.NoError(t, os.WriteFile(file, []byte(`{"description": "\ud83d\ude80", "merged": {"b": 2}, "scalar": "x"}`), 0o644))
+
+	key, addPath := sourceDocs{}.written(file, "merged.a", "", false)
+	assert.False(t, key)
+	assert.Equal(t, "merged.a", addPath)
+	key, addPath = sourceDocs{}.written(file, "merged.b", "", true)
+	assert.False(t, key)
+	assert.Empty(t, addPath)
+	assert.Equal(t, "the file sets a parent of it to a scalar", sourceDocs{}.addSkipReason(file, "scalar.c", ""))
+}
