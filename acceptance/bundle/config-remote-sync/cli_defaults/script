@@ -12,7 +12,9 @@ job1_id="$(read_id.py job1)"
 job2_id="$(read_id.py job2)"
 job3_id="$(read_id.py job3)"
 job4_id="$(read_id.py job4)"
+job5_id="$(read_id.py job5)"
 pipeline1_id="$(read_id.py pipeline1)"
+pipeline2_id="$(read_id.py pipeline2)"
 
 title "Modify jobs"
 echo "Change max_concurrent_runs, name, change default tag"
@@ -42,6 +44,10 @@ edit_resource.py jobs $job4_id <<EOF
 r["max_concurrent_runs"] = 0
 r["description"] = "changed in the UI"
 EOF
+edit_resource.py jobs $job5_id <<EOF
+r["max_concurrent_runs"] = 0
+r["description"] = "changed in the UI"
+EOF
 
 # Disabled for now - queue removal test
 # echo
@@ -56,6 +62,12 @@ edit_resource.py pipelines $pipeline1_id <<EOF
 r["edition"] = "CORE"
 r["channel"] = "PREVIEW"
 # The development-mode preset sets development: true on deploy.
+r["development"] = False
+EOF
+
+# The other target shares pipeline2, so its edition is not written either.
+edit_resource.py pipelines $pipeline2_id <<EOF
+r["edition"] = "CORE"
 r["development"] = False
 EOF
 

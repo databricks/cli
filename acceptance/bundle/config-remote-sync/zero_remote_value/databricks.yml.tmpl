@@ -1,6 +1,14 @@
 bundle:
   name: test-bundle-$UNIQUE_NAME
 
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: $DEFAULT_SPARK_VERSION
+      node_type_id: $NODE_TYPE_ID
+      num_workers: 1
+
 resources:
   jobs:
     my_job:
@@ -100,6 +108,20 @@ resources:
             node_type_id: $NODE_TYPE_ID
             num_workers: 1
 
+    # The default target's override merges this job and so wins max_concurrent_runs; no other
+    # target shares the override, so the 0 is written there.
+    self_merged_job: &self_merged_top
+      name: test-self-merged-job-$UNIQUE_NAME
+      max_concurrent_runs: 5
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
 targets:
   staging:
     resources:
@@ -112,6 +134,30 @@ targets:
       jobs:
         shadowed_job: &shadowed_override
           <<: *shadowed_base
+        self_merged_job:
+          <<: *self_merged_top
+          description: override description
+        # Shared with prod, and leaves max_concurrent_runs to the CLI default.
+        shared_default_job: &shared_default_job
+          name: test-shared-default-job-$UNIQUE_NAME
+          description: anchored description
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster:
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 1
+        # Shared with prod, with its cluster from a variable.
+        variable_cluster_job: &variable_cluster_job
+          name: test-variable-cluster-job-$UNIQUE_NAME
+          description: anchored description
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster: ${var.cluster}
         merged_job: &merged_override
           description: override description
         anchored_default_job: &anchored_default_override
@@ -153,3 +199,5 @@ targets:
         anchored_default_job: *anchored_default_override
         merged_job: *merged_override
         shadowed_job: *shadowed_override
+        shared_default_job: *shared_default_job
+        variable_cluster_job: *variable_cluster_job

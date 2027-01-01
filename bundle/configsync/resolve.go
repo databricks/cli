@@ -633,7 +633,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
-		if slices.ContainsFunc(unwrittenRemovals, func(fieldPath string) bool { return !hasAncestor(fieldPath, removedPaths) }) {
+		// A kept zero left unapplied for any reason, such as a preset, in a resource an anchor
+		// shares would leave whoever shares it with the resource's other remote edits but not
+		// the zero, so they are held back too.
+		if slices.ContainsFunc(unwrittenRemovals, func(fieldPath string) bool { return !hasAncestor(fieldPath, removedPaths) }) ||
+			leavesZeroUnapplied(resourceChanges, removedPaths) && resourceShared(docs, blocks, resourcePath, b.Config.GetLocationOf(resourcePath).File) {
 			result = result[:resourceStart]
 			removedPaths = nil
 			for _, fieldPath := range slices.Sorted(maps.Keys(resourceChanges)) {
@@ -686,6 +690,37 @@ func isInheritedRunAsPath(resourceKey, fieldPath string) bool {
 		return false
 	}
 	return fieldPath == runAsField || strings.HasPrefix(fieldPath, runAsField+".")
+}
+
+// leavesZeroUnapplied reports whether a 0 or false the remote sets is left unapplied outside a
+// written removal, as a field or in a list element.
+func leavesZeroUnapplied(changes ResourceChanges, removedPaths []*structpath.PathNode) bool {
+	for fieldPath, change := range changes {
+		if change.keptZero && change.Operation == OperationSkip && !hasAncestor(fieldPath, removedPaths) {
+			return true
+		}
+		for _, element := range change.elements {
+			if element.change.keptZero && (element.change.Operation == OperationSkip || change.Operation == OperationSkip) && !hasAncestor(element.path, removedPaths) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// resourceShared reports whether a YAML anchor shares the resource's mapping, or one it is
+// written through, at the top level or in the target's override.
+func resourceShared(docs sourceDocs, blocks *blockResolver, resourcePath *structpath.PathNode, resourceFile string) bool {
+	path := (*structpath.PatternNode)(resourcePath)
+	if blocks == nil {
+		return resourceFile != "" && docs.aliased(resourceFile, path.String())
+	}
+	for block := range blocks.blocks {
+		if docs.aliased(block.file, blocks.candidatePath(block, path)) {
+			return true
+		}
+	}
+	return false
 }
 
 // leavesRemoteEditUnapplied reports whether a change left unapplied loses a remote edit that

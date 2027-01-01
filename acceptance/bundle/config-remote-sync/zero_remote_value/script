@@ -17,6 +17,9 @@ anchored_default_job_id="$(read_id.py anchored_default_job)"
 merged_job_id="$(read_id.py merged_job)"
 anchored_value_job_id="$(read_id.py anchored_value_job)"
 shadowed_job_id="$(read_id.py shadowed_job)"
+self_merged_job_id="$(read_id.py self_merged_job)"
+shared_default_job_id="$(read_id.py shared_default_job)"
+variable_cluster_job_id="$(read_id.py variable_cluster_job)"
 
 title "Set max_concurrent_runs to 0 remotely, also where the config leaves it to the CLI default"
 edit_resource.py jobs $job_id <<EOF2
@@ -61,6 +64,18 @@ edit_resource.py jobs $shadowed_job_id <<EOF2
 r["max_concurrent_runs"] = 0
 r["description"] = "changed in the UI"
 EOF2
+edit_resource.py jobs $self_merged_job_id <<EOF2
+r["max_concurrent_runs"] = 0
+EOF2
+# prod shares both jobs, so neither 0 is written, and neither is the job's description.
+edit_resource.py jobs $shared_default_job_id <<EOF2
+r["max_concurrent_runs"] = 0
+r["description"] = "changed in the UI"
+EOF2
+edit_resource.py jobs $variable_cluster_job_id <<EOF2
+r["description"] = "changed in the UI"
+r["tasks"][0]["new_cluster"]["num_workers"] = 0
+EOF2
 
 title "Sync"
 cp databricks.yml databricks.yml.backup
@@ -74,4 +89,5 @@ trace $CLI jobs get $job_id | gron.py | grep max_concurrent_runs
 trace $CLI jobs get $default_job_id | gron.py | grep max_concurrent_runs
 trace $CLI jobs get $anchored_default_job_id | gron.py | grep max_concurrent_runs
 trace $CLI jobs get $merged_job_id | gron.py | grep max_concurrent_runs
+trace $CLI jobs get $self_merged_job_id | gron.py | grep max_concurrent_runs
 trace $CLI bundle plan

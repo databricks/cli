@@ -19,10 +19,32 @@ targets:
                 spark_version: $DEFAULT_SPARK_VERSION
                 node_type_id: $NODE_TYPE_ID
                 num_workers: 1
+        # Shared with other, and leaves max_concurrent_runs to the CLI default.
+        job5: &job5
+          description: anchored description
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster:
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 1
+      pipelines:
+        # Shared with other through an anchor.
+        pipeline2: &pipeline2
+          name: test-pipeline2-$UNIQUE_NAME
+          edition: ADVANCED
+          libraries:
+            - notebook:
+                path: /Users/{{workspace_user_name}}/notebook
   other:
     resources:
       jobs:
         job4: *job4
+        job5: *job5
+      pipelines:
+        pipeline2: *pipeline2
 
 resources:
   jobs:
