@@ -53,11 +53,30 @@ resources:
             node_type_id: $NODE_TYPE_ID
             num_workers: 1
 
+    # Inherits max_concurrent_runs through a merge key, and the default target's override,
+    # which prod shares, sets another field: the 0 is written next to the merge key.
+    base_job: &base_job
+      name: test-base-job-$UNIQUE_NAME
+      max_concurrent_runs: 5
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+    merged_job:
+      <<: *base_job
+      name: test-merged-job-$UNIQUE_NAME
+
 targets:
   default:
     default: true
     resources:
       jobs:
+        merged_job: &merged_override
+          description: override description
         anchored_default_job: &anchored_default_override
           description: override description
         split_job: &split_override
@@ -95,3 +114,4 @@ targets:
         shared_job: *shared_job
         split_job: *split_override
         anchored_default_job: *anchored_default_override
+        merged_job: *merged_override

@@ -358,6 +358,24 @@ func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool)
 	return key || altKey, addPath
 }
 
+// landing returns which of writePath and altWritePath a write to the key goes to: where the
+// file writes the key, else where written adds it, such as next to a merge key that supplies
+// it. It returns "" when neither can take it.
+func (d sourceDocs) landing(file, writePath, altWritePath string) string {
+	doc := d.doc(file)
+	if doc == nil {
+		return ""
+	}
+	if key, _ := keyWrittenAt(doc.Content[0], writePath); key {
+		return writePath
+	}
+	if key, _ := keyWrittenAt(doc.Content[0], altWritePath); key {
+		return altWritePath
+	}
+	_, addPath := d.written(file, writePath, altWritePath, false)
+	return addPath
+}
+
 const sharedAddReason = "the mapping it would be added to is shared or inherited through a YAML anchor"
 
 // addSkipReason says why adding a key the file does not write, at writePath or

@@ -453,11 +453,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				continue
 			}
 
-			// A kept zero was a removal, which was left unapplied through a shared mapping; writing
-			// it anywhere along the path, such as into a task cluster an anchor shares, would set
-			// it for whoever else uses the mapping too. Left unapplied there for any reason, it
-			// holds back the resource's other changes as the removal did. A field the config
-			// does not declare is added, which writtenDestinations checks.
+			// Writing a kept zero anywhere along a shared path, such as into a task cluster an
+			// anchor shares, would set it for whoever else uses the mapping too. Left unapplied
+			// there for any reason, it holds back the resource's other changes, which a removal
+			// does only for a top-level field of the target's override. A field the config does
+			// not declare is added, which writtenDestinations checks.
 			zeroShared := configChange.keptZero && resolved.leaf.Location().File != "" &&
 				sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations)
 
@@ -731,6 +731,11 @@ func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved
 			file = resourceFile
 		}
 		writePath, altWritePath := writeAddress(blocks, destination.block, target, path)
+		if altWritePath != "" {
+			if landing := docs.landing(file, writePath, altWritePath); landing != "" {
+				writePath, altWritePath = landing, ""
+			}
+		}
 		if docs.aliased(file, writePath) || altWritePath != "" && docs.aliased(file, altWritePath) {
 			return true
 		}

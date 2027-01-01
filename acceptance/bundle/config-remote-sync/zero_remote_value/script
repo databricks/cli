@@ -14,6 +14,7 @@ shared_job_id="$(read_id.py shared_job)"
 cluster_job_id="$(read_id.py cluster_job)"
 split_job_id="$(read_id.py split_job)"
 anchored_default_job_id="$(read_id.py anchored_default_job)"
+merged_job_id="$(read_id.py merged_job)"
 
 title "Set max_concurrent_runs to 0 remotely, also where the config leaves it to the CLI default"
 edit_resource.py jobs $job_id <<EOF2
@@ -45,6 +46,10 @@ EOF2
 edit_resource.py jobs $anchored_default_job_id <<EOF2
 r["max_concurrent_runs"] = 0
 EOF2
+edit_resource.py jobs $merged_job_id <<EOF2
+r["max_concurrent_runs"] = 0
+r["name"] = r["name"] + "-renamed"
+EOF2
 
 title "Sync"
 cp databricks.yml databricks.yml.backup
@@ -57,4 +62,5 @@ trace $CLI bundle deploy
 trace $CLI jobs get $job_id | gron.py | grep max_concurrent_runs
 trace $CLI jobs get $default_job_id | gron.py | grep max_concurrent_runs
 trace $CLI jobs get $anchored_default_job_id | gron.py | grep max_concurrent_runs
+trace $CLI jobs get $merged_job_id | gron.py | grep max_concurrent_runs
 trace $CLI bundle plan

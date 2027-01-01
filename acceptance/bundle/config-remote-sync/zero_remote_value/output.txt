@@ -1,13 +1,15 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.anchored_default_job
+Created jobs.base_job
 Created jobs.cluster_job
 Created jobs.default_job
+Created jobs.merged_job
 Created jobs.my_job
 Created jobs.shared_job
 Created jobs.split_job
 Files: 2 uploaded, 0 deleted
-Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 
 === Set max_concurrent_runs to 0 remotely, also where the config leaves it to the CLI default
 
@@ -18,7 +20,7 @@ Sync is incomplete: some remote changes were skipped.
 Left some changes to resources.jobs.cluster_job unapplied, listed below with their reasons.
 Left some changes to resources.jobs.shared_job unapplied, listed below with their reasons.
 Left some changes to resources.jobs.split_job unapplied, listed below with their reasons.
-Detected changes in 6 resource(s):
+Detected changes in 7 resource(s):
 
 Resource: resources.jobs.anchored_default_job
   max_concurrent_runs: add
@@ -29,6 +31,10 @@ Resource: resources.jobs.cluster_job
 
 Resource: resources.jobs.default_job
   max_concurrent_runs: add
+
+Resource: resources.jobs.merged_job
+  max_concurrent_runs: add
+  name: replace
 
 Resource: resources.jobs.my_job
   max_concurrent_runs: replace
@@ -59,9 +65,17 @@ Resource: resources.jobs.split_job
 +      max_concurrent_runs: 0
      # Defined at the top level and in the default target's override, which prod shares.
      split_job:
-@@ -53,4 +54,5 @@
-             node_type_id: [NODE_TYPE_ID]
+@@ -54,4 +55,5 @@
              num_workers: 1
+
++      max_concurrent_runs: 0
+     # Inherits max_concurrent_runs through a merge key, and the default target's override,
+     # which prod shares, sets another field: the 0 is written next to the merge key.
+@@ -69,5 +71,6 @@
+     merged_job:
+       <<: *base_job
+-      name: test-merged-job-[UNIQUE_NAME]
++      name: test-merged-job-[UNIQUE_NAME]-renamed
 +      max_concurrent_runs: 0
 
  targets:
@@ -74,7 +88,7 @@ Updated jobs.cluster_job
 Updated jobs.shared_job
 Updated jobs.split_job
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 3 changed, 0 deleted, 3 unchanged
+Resources: 0 created, 3 changed, 0 deleted, 5 unchanged
 
 >>> [CLI] jobs get [MY_JOB_ID] | gron.py | grep max_concurrent_runs
 json.settings.max_concurrent_runs = 0;
@@ -85,18 +99,23 @@ json.settings.max_concurrent_runs = 0;
 >>> [CLI] jobs get [ANCHORED_DEFAULT_JOB_ID] | gron.py | grep max_concurrent_runs
 json.settings.max_concurrent_runs = 0;
 
+>>> [CLI] jobs get [MERGED_JOB_ID] | gron.py | grep max_concurrent_runs
+json.settings.max_concurrent_runs = 0;
+
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.anchored_default_job
+  delete resources.jobs.base_job
   delete resources.jobs.cluster_job
   delete resources.jobs.default_job
+  delete resources.jobs.merged_job
   delete resources.jobs.my_job
   delete resources.jobs.shared_job
   delete resources.jobs.split_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 6 deleted
+Destroy: 8 deleted
