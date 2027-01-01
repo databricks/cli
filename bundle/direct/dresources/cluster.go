@@ -359,7 +359,7 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 	if !resized && hasClusterSpecChanges(entry) {
 		// Same retry as in TF provider logic
 		// https://github.com/databricks/terraform-provider-databricks/blob/3eecd0f90cf99d7777e79a3d03c41f9b2aafb004/clusters/resource_cluster.go#L624
-		_, err := retries.Poll(ctx, clusterWaitTimeout, func() (*compute.WaitGetClusterRunning[struct{}], *retries.Err) {
+		_, err := retry.Poll(ctx, clusterWaitTimeout, func(ctx context.Context) (*compute.WaitGetClusterRunning[struct{}], *retries.Err) {
 			wait, err := r.client.Clusters.Edit(ctx, makeEditCluster(id, &config.ClusterSpec))
 			if err == nil {
 				return wait, nil
@@ -688,7 +688,7 @@ func (r *ResourceCluster) waitForInstall(ctx context.Context, id string, desired
 		desiredKeys[typ+"="+val] = struct{}{}
 	}
 
-	_, err = retries.Poll(ctx, librariesWaitTimeout, func() (*struct{}, *retries.Err) {
+	_, err = retry.Poll(ctx, librariesWaitTimeout, func(ctx context.Context) (*struct{}, *retries.Err) {
 		// A failed read is retried here: returning it would repeat the installs and edits before it.
 		statuses, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterLibraryStatuses, error) {
 			return r.client.Libraries.ClusterStatusByClusterId(ctx, id)

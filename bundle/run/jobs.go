@@ -188,7 +188,11 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 		return nil, nil
 	}
 
-	run, err := waitForRun(ctx, waiter, monitor.onProgress, jobRunTimeout)
+	var poll runPoller
+	if retry.OnFakeClock(ctx) {
+		poll = pollRunTerminatedOrSkipped(w.Jobs, waiter.RunId)
+	}
+	run, err := waitForRun(ctx, waiter, poll, monitor.onProgress, jobRunTimeout)
 	if err != nil {
 		r.logFailedTasks(ctx, waiter.RunId)
 	}
@@ -234,17 +238,23 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 // Polling again only reads the run, so the wait is restarted on the errors IsTransientRead
 // accepts; the SDK does not retry those itself. A run can take hours, so the retry budget counts
 // consecutive failures: it starts over once a poll succeeds. Restarts share one deadline.
-func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R], onProgress func(*jobs.Run), timeout time.Duration) (*jobs.Run, error) {
-	deadline := time.Now().Add(timeout)
+// A non-nil poll replaces the waiter's Poll.
+func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R], poll runPoller, onProgress func(*jobs.Run), timeout time.Duration) (*jobs.Run, error) {
+	ctx, deadline := retry.StartDeadline(ctx, timeout)
+	if poll == nil {
+		poll = func(_ context.Context, left time.Duration, callback func(*jobs.Run)) (*jobs.Run, error) {
+			return waiter.Poll(left, callback)
+		}
+	}
 	failures := 0
 	for {
-		remaining := time.Until(deadline)
+		remaining := deadline.Remaining()
 		if remaining <= 0 {
 			// The SDK reads a timeout of 0 as its 20-minute default and a negative one as no timeout.
 			return nil, fmt.Errorf("timed out after %s waiting for run %d", timeout, waiter.RunId)
 		}
 		polled := false
-		run, err := waiter.Poll(remaining, func(run *jobs.Run) {
+		run, err := poll(ctx, remaining, func(run *jobs.Run) {
 			polled = true
 			if onProgress != nil {
 				onProgress(run)
@@ -334,8 +344,12 @@ func (r *jobRunner) Cancel(ctx context.Context, opts CancelOptions) error {
 			if err != nil || opts.NoWait {
 				return err
 			}
+			var poll runPoller
+			if retry.OnFakeClock(errCtx) {
+				poll = pollRunTerminatedOrSkipped(w.Jobs, runId)
+			}
 			// Waits for the Terminated or Skipped state
-			_, err = waitForRun(errCtx, wait, nil, opts.waitTimeout(jobRunTimeout))
+			_, err = waitForRun(errCtx, wait, poll, nil, opts.waitTimeout(jobRunTimeout))
 			return err
 		})
 	}

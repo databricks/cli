@@ -29,6 +29,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
 	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -494,6 +495,7 @@ func WithWaitTimeout(parent context.Context, timeout time.Duration) (ctx context
 		return ctx, func() { cancel(nil) }
 	}
 	timer := time.AfterFunc(timeout, func() { cancel(ErrWaitTimeout) })
+	ctx = retry.WithSleepLimit(ctx, timeout, func() { cancel(ErrWaitTimeout) })
 	return ctx, func() {
 		timer.Stop()
 		cancel(nil)
@@ -541,10 +543,8 @@ func waitForTestUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipel
 		default:
 		}
 
-		select {
-		case <-ctx.Done():
+		if retry.Sleep(ctx, testPollInterval) != nil {
 			return "", context.Cause(ctx)
-		case <-time.After(testPollInterval):
 		}
 	}
 }

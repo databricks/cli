@@ -1,6 +1,7 @@
 package dresources
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -242,6 +243,12 @@ func deleteTestProject(t *testing.T, deletes []any) (int, error) {
 // deleteTestProjectWithPause is deleteTestProject with the given pause between busy attempts.
 func deleteTestProjectWithPause(t *testing.T, pause time.Duration, deletes []any) (int, error) {
 	t.Helper()
+	return deleteTestProjectIn(t, t.Context(), pause, deletes)
+}
+
+// deleteTestProjectIn is deleteTestProjectWithPause with DoDelete running in ctx.
+func deleteTestProjectIn(t *testing.T, ctx context.Context, pause time.Duration, deletes []any) (int, error) {
+	t.Helper()
 	setForTest(t, &projectBusyPause, pause)
 	server := testserver.New(t)
 	count := 0
@@ -262,7 +269,7 @@ func deleteTestProjectWithPause(t *testing.T, pause time.Duration, deletes []any
 	require.NoError(t, err)
 
 	r := (&ResourcePostgresProject{}).New(client)
-	err = r.DoDelete(t.Context(), testProjectName, &PostgresProjectState{})
+	err = r.DoDelete(ctx, testProjectName, &PostgresProjectState{})
 	return count, err
 }
 
@@ -322,4 +329,29 @@ func TestPostgresProjectDeleteDoesNotRetryOtherConflict(t *testing.T) {
 
 	require.ErrorContains(t, err, "conflict")
 	assert.Equal(t, 1, count)
+}
+
+func TestPostgresProjectDeleteRepeatsUntilFakeTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		timeout  time.Duration
+		attempts int
+	}{
+		{timeout: 10 * time.Second, attempts: 2}, // a second 5s pause would use the rest exactly
+		{timeout: 9 * time.Second, attempts: 2},  // a second pause would cross the timeout
+		{timeout: 11 * time.Second, attempts: 3}, // two pauses fit
+	} {
+		t.Run(tc.timeout.String(), func(t *testing.T) {
+			setForTest(t, &projectBusyTimeout, tc.timeout)
+			busy := make([]any, 10)
+			for i := range busy {
+				busy[i] = projectBusy
+			}
+			ctx := env.Set(t.Context(), retry.FakeClockVariable, "1")
+
+			count, err := deleteTestProjectIn(t, ctx, 5*time.Second, busy)
+
+			require.ErrorContains(t, err, "Another operation on this project is pending")
+			assert.Equal(t, tc.attempts, count)
+		})
+	}
 }

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
+
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -151,7 +153,7 @@ func (r *ResourceVectorSearchIndex) DoCreate(ctx context.Context, config *Vector
 // The API exposes no DELETING state to poll for instead; remove this once it
 // does, or once CREATE queues behind the pending delete rather than failing.
 func (r *ResourceVectorSearchIndex) createIndex(ctx context.Context, req vectorsearch.CreateVectorIndexRequest) (*vectorsearch.VectorIndex, error) {
-	return retries.Poll(ctx, pendingDeletionTimeout, func() (*vectorsearch.VectorIndex, *retries.Err) {
+	return retry.Poll(ctx, pendingDeletionTimeout, func(ctx context.Context) (*vectorsearch.VectorIndex, *retries.Err) {
 		index, err := r.client.VectorSearchIndexes.CreateIndex(ctx, req)
 		if err == nil {
 			return index, nil
@@ -223,7 +225,7 @@ func indexFailedError(id string, status *vectorsearch.VectorIndexStatus) error {
 // This does NOT on its own make a recreate safe: the name is released after the
 // index disappears from GET, so createIndex retries the CREATE for the rest.
 func (r *ResourceVectorSearchIndex) WaitAfterDelete(ctx context.Context, id string) error {
-	_, err := retries.Poll[struct{}](ctx, deleteIndexTimeout, func() (*struct{}, *retries.Err) {
+	_, err := retry.Poll[struct{}](ctx, deleteIndexTimeout, func(ctx context.Context) (*struct{}, *retries.Err) {
 		_, getErr := r.client.VectorSearchIndexes.GetIndexByIndexName(ctx, id)
 		if getErr != nil {
 			return nil, retries.Halt(getErr)

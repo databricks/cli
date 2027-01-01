@@ -226,16 +226,14 @@ func (r *ResourcePostgresBranch) useRecoveredBranch(ctx context.Context, branch 
 // branch it read. A timeout or a failed read ends the wait early with a warning; only a done
 // context is returned as an error.
 func waitBranchReady(ctx context.Context, client *databricks.WorkspaceClient, branch *postgres.Branch) (*postgres.Branch, error) {
-	deadline := time.Now().Add(branchReadyTimeout)
+	ctx, deadline := retry.StartDeadline(ctx, branchReadyTimeout)
 	for branchState(branch) == postgres.BranchStatusStateInit {
-		if !time.Now().Before(deadline) {
+		if deadline.Passed() {
 			log.Warnf(ctx, "branch %s is still initializing after %s", branch.Name, branchReadyTimeout)
 			break
 		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(branchReadyPollInterval):
+		if err := retry.Sleep(ctx, branchReadyPollInterval); err != nil {
+			return nil, err
 		}
 		next, err := readBranch(ctx, client, branch.Name)
 		if err != nil {

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/generate"
 	"github.com/databricks/cli/bundle/resources"
@@ -270,10 +272,8 @@ func waitForChanges(ctx context.Context, w *databricks.WorkspaceClient, dashboar
 			return nil
 		}
 
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(1 * time.Second):
+		if err := retry.Sleep(ctx, 1*time.Second); err != nil {
+			return err
 		}
 	}
 }

@@ -337,3 +337,31 @@ func TestRecoverEtagWriteRejectsInvalidRemoteBeforeMatching(t *testing.T) {
 		})
 	}
 }
+
+func TestRecoverEtagWriteReadsUntilFakeTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		intervalMs string
+		reads      int
+	}{
+		{intervalMs: "", reads: 20},    // twenty 500ms pauses use the 10s exactly
+		{intervalMs: "2500", reads: 4}, // the fourth pause uses the rest exactly
+		{intervalMs: "2400", reads: 5}, // four pauses fit, the fifth crosses the timeout
+		{intervalMs: "3000", reads: 4}, // the fourth pause crosses it
+	} {
+		ctx := env.Set(t.Context(), retry.FakeClockVariable, "1")
+		if tc.intervalMs != "" {
+			ctx = env.Set(ctx, retry.IntervalMsVariable, tc.intervalMs)
+		}
+		// Ends the loop if the timeout doesn't count the fake pauses.
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		reads := 0
+		remote, adopted := recoverEtagWrite(ctx, "etag-1", &apierr.APIError{StatusCode: http.StatusGatewayTimeout}, func(context.Context) (map[string]any, error) {
+			reads++
+			return recoveryRemote("etag-1", "old", "old"), nil
+		}, func(map[string]any) bool { return false }, func(map[string]any) bool { return false })
+		cancel()
+		assert.False(t, adopted, "interval %q", tc.intervalMs)
+		assert.Empty(t, remote, "interval %q", tc.intervalMs)
+		assert.Equal(t, tc.reads, reads, "interval %q", tc.intervalMs)
+	}
+}

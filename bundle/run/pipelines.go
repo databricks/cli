@@ -200,10 +200,8 @@ func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, p
 			return state, nil
 		}
 
-		select {
-		case <-ctx.Done():
-			return state, ctx.Err()
-		case <-time.After(time.Second):
+		if err := retry.Sleep(ctx, time.Second); err != nil {
+			return state, err
 		}
 	}
 }

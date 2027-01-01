@@ -9,9 +9,9 @@
 //     during the wait would leave the new resource untracked.
 //   - Only a resource with a Status method may call Pending.
 //
-// Waits are SDK waiters (WaitGet*, *AndWait, a waiter's Get and GetWithTimeout), retries.Poll and
-// Retrier.Run with a poll that continues without writing, functions named Wait*, and sleeps
-// (time.Sleep, time.After), which a hand-written poll makes between its reads. Reads are SDK Get*,
+// Waits are SDK waiters (WaitGet*, *AndWait, a waiter's Get and GetWithTimeout), retries.Poll,
+// Retrier.Run and their libs/retry equivalents with a poll that continues without writing,
+// functions named Wait*, and sleeps (time.Sleep, time.After, retry.Sleep), which a hand-written poll makes between its reads. Reads are SDK Get*,
 // List*, Read* and ClusterStatus* calls and DoRead. A call to a function of the package counts as
 // what that function and the functions passed to it do, and so does a call through a variable that
 // holds a function literal. The reads in create and etag recovery (recover*) decide whether a
@@ -48,6 +48,9 @@ const defaultPackage = "./bundle/direct/dresources"
 // sdkModule ends the SDK's import paths. Matching the end lets the tests use a stand-in SDK.
 const sdkModule = "/databricks-sdk-go"
 
+// cliRetryPackage is libs/retry, whose Poll, Run and Sleep put the waits on the fake clock in tests.
+const cliRetryPackage = "github.com/databricks/cli/libs/retry"
+
 // allowed lists the findings in defaultPackage that are known and not fixed yet, as
 // "<type>.<method>: <rule>", with why. An entry that no longer matches a finding is reported too,
 // so the list only shrinks.
@@ -68,10 +71,8 @@ var allowed = map[string]string{
 	"ResourcePostgresDatabase.DoCreate: ends with a wait":              "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresDatabase.DoUpdate: ends with a wait":              "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresBranch.DoCreate: waits before Progress":           "create recovery waits for a found branch to leave INIT before any Progress call; a deploy killed then leaves it untracked",
-	"ResourcePostgresEndpoint.DoCreate: ends with a read":              "the same poll returns after the GetEndpoint that finds the pending state clear",
 	"ResourcePostgresEndpoint.DoCreate: ends with a wait":              "polls GetEndpoint until its pending state clears; moving it to Pending needs a Status that follows the pending state",
 	"ResourcePostgresEndpoint.DoCreate: waits before Progress":         "create recovery polls a found endpoint until its pending state clears before any Progress call; a deploy killed then leaves it untracked",
-	"ResourcePostgresEndpoint.DoUpdate: ends with a read":              "the same poll returns after the GetEndpoint that finds the pending state clear",
 	"ResourcePostgresEndpoint.DoUpdate: ends with a wait":              "polls GetEndpoint until its pending state clears; moving it to Pending needs a Status that follows the pending state",
 	"ResourcePostgresProject.DoCreate: waits before Progress":          "create recovery waits for a found project to become ready before any Progress call; a deploy killed then leaves it untracked",
 	"ResourcePostgresProject.DoCreate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
@@ -667,8 +668,11 @@ func (c *checker) classifyFunc(fn *types.Func, call *ast.CallExpr) (kind, string
 		}
 		return none, ""
 	}
+	if path == cliRetryPackage && recv == "" && fn.Name() == "Sleep" {
+		return wait, name
+	}
 	switch {
-	case strings.HasSuffix(path, sdkModule+"/retries") && (fn.Name() == "Poll" || fn.Name() == "Run"):
+	case (strings.HasSuffix(path, sdkModule+"/retries") || path == cliRetryPackage) && (fn.Name() == "Poll" || fn.Name() == "Run"):
 		if call == nil {
 			return none, ""
 		}

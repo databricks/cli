@@ -62,7 +62,7 @@ func (d *DeploymentUnit) settle(ctx context.Context, id string, known any, descr
 	remoteState, waited, err = dresources.WaitCapped(dresources.WithResourceMaxWait(ctx, d.MaxWait), description, func(ctx context.Context) (any, error) {
 		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			var last any
-			_, err := retries.Poll(ctx, d.settleTimeout(), func() (*struct{}, *retries.Err) {
+			_, err := retry.Poll(ctx, d.settleTimeout(), func(ctx context.Context) (*struct{}, *retries.Err) {
 				remote := known
 				known = nil
 				if remote == nil {
@@ -97,7 +97,7 @@ func (d *DeploymentUnit) settle(ctx context.Context, id string, known any, descr
 // not cap it: a create that skipped it would only fail.
 func (d *DeploymentUnit) waitDeleted(ctx context.Context, id string) error {
 	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
-		_, err := retries.Poll(ctx, d.resourceSettleTimeout(), func() (*struct{}, *retries.Err) {
+		_, err := retry.Poll(ctx, d.resourceSettleTimeout(), func(ctx context.Context) (*struct{}, *retries.Err) {
 			remote, err := d.Adapter.DoRead(ctx, id)
 			if apierr.IsMissing(err) {
 				return &struct{}{}, nil
