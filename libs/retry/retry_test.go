@@ -429,3 +429,17 @@ func TestIsConnectionLost(t *testing.T) {
 	assert.False(t, IsConnectionLost(fmt.Errorf("response body: %w", io.ErrUnexpectedEOF)))
 	assert.False(t, IsConnectionLost(nil))
 }
+
+func TestNotRepeatable(t *testing.T) {
+	ctx := t.Context()
+	lost := &url.Error{Op: "Post", URL: "https://example.test/api/2.0/apps/a/deployments", Err: errors.New("http2: client connection lost")}
+	require.True(t, IsTransient(ctx, lost))
+	err := NotRepeatable(lost)
+	assert.ErrorIs(t, err, ErrNotRepeatable)
+	assert.ErrorIs(t, err, lost)
+	assert.Equal(t, lost.Error(), err.Error())
+	// A caller that repeats the operation on these would send the write again.
+	assert.False(t, IsTransient(ctx, err))
+	assert.False(t, IsTransientRead(ctx, fmt.Errorf("deploying: %w", err)))
+	assert.NoError(t, NotRepeatable(nil))
+}

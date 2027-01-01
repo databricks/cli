@@ -1,0 +1,31 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The new app is deployed right after its create. The handler applies the deployment request,
+# and its response is cut, so the deploy can't tell whether it was applied.
+fault.py "POST /api/2.0/apps/*/deployments" truncate 0 1
+
+title "the deploy fails without sending the deployment request again"
+trace musterr $CLI bundle deploy
+trace print_requests.py //apps/myapp/deployments --oneline
+
+title "the next deploy deploys the app"
+trace $CLI bundle deploy
+trace print_requests.py //apps/myapp/deployments --oneline
+
+# A source change deploys the app again as part of its update. The handler applies the
+# deployment request, and a 500 replaces its response. The update is repeated on a 500, and that
+# must not send the deployment request again.
+fault.py --after-handler "POST /api/2.0/apps/*/deployments" 500 0 1
+echo "# changed" >> app/app.py
+
+title "the update fails without sending the deployment request again"
+trace musterr $CLI bundle deploy
+trace print_requests.py //apps/myapp/deployments --oneline
+
+title "the next deploy deploys the app"
+trace $CLI bundle deploy
+trace print_requests.py //apps/myapp/deployments --oneline

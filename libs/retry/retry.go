@@ -54,7 +54,7 @@ func Interval(ctx context.Context, d time.Duration) time.Duration {
 // The SDK retries 504s matching its allTransientErrors patterns (e.g. "deadline exceeded");
 // this covers the remaining 504s like TEMPORARILY_UNAVAILABLE.
 func IsTransient(ctx context.Context, err error) bool {
-	if errors.Is(err, ErrWaitGaveUp) {
+	if errors.Is(err, ErrNotRepeatable) {
 		return false
 	}
 	if isInactivityTimeout(err) || isConnectionLost(err) {
@@ -128,7 +128,7 @@ const windowsConnectionReset = syscall.Errno(10054)
 // url errors. It also covers a response body cut off mid-read (isCutBody), which the SDK returns
 // outside any *url.Error.
 func IsTransientRead(ctx context.Context, err error) bool {
-	if errors.Is(err, ErrWaitGaveUp) {
+	if errors.Is(err, ErrNotRepeatable) {
 		return false
 	}
 	if IsTransient(ctx, err) || isCutBody(err) {
@@ -366,7 +366,34 @@ func (e *waitGaveUpError) Error() string { return e.err.Error() }
 
 func (e *waitGaveUpError) Unwrap() error { return e.err }
 
-func (e *waitGaveUpError) Is(target error) bool { return target == ErrWaitGaveUp }
+func (e *waitGaveUpError) Is(target error) bool {
+	return target == ErrWaitGaveUp || target == ErrNotRepeatable
+}
+
+// ErrNotRepeatable matches, with errors.Is, the error of an operation that sent a write which may
+// have been applied, such as a Wait that gave up or one that NotRepeatable marks. IsTransient and
+// IsTransientRead reject it, so a caller that retries the whole operation on those does not send
+// the write again.
+var ErrNotRepeatable = errors.New("not repeatable")
+
+// NotRepeatable marks err, from a write that may have been applied, as ErrNotRepeatable. Its text
+// is err's, and it unwraps to err.
+func NotRepeatable(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &notRepeatableError{err: err}
+}
+
+type notRepeatableError struct {
+	err error
+}
+
+func (e *notRepeatableError) Error() string { return e.err.Error() }
+
+func (e *notRepeatableError) Unwrap() error { return e.err }
+
+func (e *notRepeatableError) Is(target error) bool { return target == ErrNotRepeatable }
 
 // Pause reports that the call that failed with err is retried and waits out the pause between
 // attempts, for callers that run their own retry loop. It returns ctx.Err() if ctx is done first.

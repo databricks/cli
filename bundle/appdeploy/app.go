@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
@@ -170,13 +171,30 @@ func Start(ctx context.Context, w *databricks.WorkspaceClient, appName string, o
 	}
 }
 
+// deploymentMayHaveApplied reports whether the deployment request that failed with err, sent with
+// ctx from httptransport.WithWriteTracking, may have been applied: its own failure leaves that
+// unknown, or an attempt the SDK repeated on its own did.
+func deploymentMayHaveApplied(ctx context.Context, err error) bool {
+	return httptransport.IsUncertainWrite(ctx, err) || httptransport.WriteMayHaveApplied(ctx)
+}
+
 // Deploy deploys the app using the provided deployment request.
-// If another deployment is in progress, it waits for it to complete and retries.
+// If the request is rejected, for example because another deployment is in progress, it waits
+// for the app's deployments to complete and sends it once more. A request that may have been
+// applied is not sent again, by Deploy or by a caller that repeats the whole operation on a
+// transient error (see retry.NotRepeatable): it would start a second deployment. That covers a
+// failure that leaves it unknown whether the request was applied (httptransport.IsUncertainWrite),
+// such as a connection closed before the response, and a rejection of the SDK's own repeat of such
+// a request.
 func Deploy(ctx context.Context, w *databricks.WorkspaceClient, appName string, deployment sdkapps.AppDeployment) error {
+	ctx = httptransport.WithWriteTracking(ctx)
 	wait, err := w.Apps.Deploy(ctx, sdkapps.CreateAppDeploymentRequest{
 		AppName:       appName,
 		AppDeployment: deployment,
 	})
+	if err != nil && deploymentMayHaveApplied(ctx, err) {
+		return retry.NotRepeatable(err)
+	}
 	if err != nil {
 		existingApp, getErr := w.Apps.Get(ctx, sdkapps.GetAppRequest{Name: appName})
 		if getErr != nil {
@@ -191,6 +209,9 @@ func Deploy(ctx context.Context, w *databricks.WorkspaceClient, appName string, 
 			AppName:       appName,
 			AppDeployment: deployment,
 		})
+		if err != nil && deploymentMayHaveApplied(ctx, err) {
+			return retry.NotRepeatable(err)
+		}
 		if err != nil {
 			return err
 		}

@@ -1,0 +1,11 @@
+bundle:
+  name: deployment-response-lost
+
+resources:
+  apps:
+    mykey:
+      name: myapp
+      description: my_app_description
+      source_code_path: ./app
+      lifecycle:
+        started: true

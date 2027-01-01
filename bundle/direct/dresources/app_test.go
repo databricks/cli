@@ -6,16 +6,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"os"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
@@ -969,4 +973,135 @@ func TestAppDoUpdate_DeploysOnceComputeLeavesStarting(t *testing.T) {
 	assert.Equal(t, 0, compute.starts)
 	// appdeploy.Deploy repeats the deployment once on its own; the third follows the wait.
 	assert.Equal(t, 3, deploys)
+}
+
+// loseResponse sends every request to base and counts the deployment requests. For the first
+// times requests that lose accepts, it drops the response and returns err: the backend applied
+// the request, and the client learns nothing of it.
+type loseResponse struct {
+	base        http.RoundTripper
+	lose        func(*http.Request) bool
+	err         error
+	times       int
+	lost        int
+	deployments int
+}
+
+func isDeploymentRequest(r *http.Request) bool {
+	return r.Method == http.MethodPost && r.URL.Path == "/api/2.0/apps/test-app/deployments"
+}
+
+func (l *loseResponse) RoundTrip(r *http.Request) (*http.Response, error) {
+	if isDeploymentRequest(r) {
+		l.deployments++
+	}
+	resp, err := l.base.RoundTrip(r)
+	if err != nil || l.lost >= l.times || !l.lose(r) {
+		return resp, err
+	}
+	resp.Body.Close()
+	l.lost++
+	return nil, l.err
+}
+
+// A new app with started: true is deployed right after its create. A deployment request that
+// may have been applied is not sent again, by Deploy or by the retries of the wait for the new
+// app: each one starts another deployment. A failed read on the way is still retried.
+func TestAppDoCreate_DeploysOnce(t *testing.T) {
+	isAppRead := func(r *http.Request) bool {
+		return r.Method == http.MethodGet && r.URL.Path == "/api/2.0/apps/test-app"
+	}
+	windowsReset := &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("wsarecv", syscall.Errno(10054))}
+	tests := []struct {
+		name    string
+		lose    func(*http.Request) bool
+		err     error
+		times   int
+		wantErr bool
+	}{
+		{name: "deployment request closed before the response", lose: isDeploymentRequest, err: io.EOF, times: 1, wantErr: true},
+		{name: "deployment request reset on Windows", lose: isDeploymentRequest, err: windowsReset, times: 1, wantErr: true},
+		// Deploy returning the error must not repeat the wait for the new app, which deploys it.
+		{name: "every deployment request closed before the response", lose: isDeploymentRequest, err: io.EOF, times: 10, wantErr: true},
+		{name: "read of the new app closed before the response", lose: isAppRead, err: io.EOF, times: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			testserver.AddDefaultHandlers(server)
+			transport := &loseResponse{base: http.DefaultTransport, lose: tc.lose, err: tc.err, times: tc.times}
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken", HTTPTransport: transport})
+			require.NoError(t, err)
+			r := (&ResourceApp{}).New(client)
+			ctx := env.Set(cmdio.MockDiscard(t.Context()), retry.IntervalMsVariable, "1")
+			ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
+
+			_, _, err = r.DoCreate(ctx, &AppState{
+				Name: "test-app", SourceCodePath: "/Workspace/Users/tester@databricks.com/app",
+				Lifecycle: &StateLifecycle{Started: new(true)},
+			})
+			assert.Equal(t, 1, transport.deployments)
+			if tc.wantErr {
+				assert.ErrorIs(t, err, tc.err)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
+// sdkRepeatsDeployment applies the first deployment request and resets its connection, which the
+// SDK answers by sending the request again, and rejects that repeat because the deployment the
+// first one started is in progress.
+type sdkRepeatsDeployment struct {
+	base        http.RoundTripper
+	deployments int
+}
+
+func (s *sdkRepeatsDeployment) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !isDeploymentRequest(r) {
+		return s.base.RoundTrip(r)
+	}
+	s.deployments++
+	switch s.deployments {
+	case 1:
+		resp, err := s.base.RoundTrip(r)
+		if err != nil {
+			return nil, err
+		}
+		resp.Body.Close()
+		return nil, errors.New("read tcp 127.0.0.1:1->127.0.0.1:2: read: connection reset by peer")
+	case 2:
+		return &http.Response{
+			StatusCode: http.StatusBadRequest,
+			Header:     http.Header{"Content-Type": {"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"error_code": "INVALID_PARAMETER_VALUE", "message": "Cannot deploy app test-app as there is an active deployment in progress."}`)),
+			Request:    r,
+		}, nil
+	}
+	return s.base.RoundTrip(r)
+}
+
+// The rejection of the SDK's own repeat of a deployment request that may have been applied does
+// not make Deploy wait and send it again, and the error is not one a caller repeats.
+func TestAppDoCreate_DeploysOnceAfterSDKRepeat(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	transport := &sdkRepeatsDeployment{base: http.DefaultTransport}
+	cfg := &databricks.Config{Host: server.URL, Token: "testtoken", HTTPTransport: transport}
+	httptransport.RetryReads((*config.Config)(cfg))
+	client, err := databricks.NewWorkspaceClient(cfg)
+	require.NoError(t, err)
+	r := (&ResourceApp{}).New(client)
+	ctx := env.Set(cmdio.MockDiscard(t.Context()), retry.IntervalMsVariable, "1")
+	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
+
+	_, _, err = r.DoCreate(ctx, &AppState{
+		Name: "test-app", SourceCodePath: "/Workspace/Users/tester@databricks.com/app",
+		Lifecycle: &StateLifecycle{Started: new(true)},
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, retry.ErrNotRepeatable)
+	assert.False(t, retry.IsTransient(ctx, err))
+	assert.Equal(t, 2, transport.deployments)
 }

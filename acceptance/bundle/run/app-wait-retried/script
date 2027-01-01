@@ -53,9 +53,9 @@ trace print_requests.py --get //apps/myapp/update --oneline
 rm -f "$OUT_REQUESTS"
 
 # A new app with started: true is deployed right after its create. Every poll of that deployment
-# fails; the create retries its reads itself, so three cut bodies end the wait. The deploy fails,
-# and does not send the deployment again.
-fault.py "GET /api/2.0/apps/myapp2/deployments/*" truncate 0 3
+# fails, past the transport's retries and the wait's. The deploy fails, and does not send the
+# deployment again.
+fault.py "GET /api/2.0/apps/myapp2/deployments/*" truncate 0 20
 
 title "bundle deploy fails when every poll of a new app's deployment fails, and deploys it once"
 trace update_file.py databricks.yml '#ADD#' ''

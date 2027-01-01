@@ -186,9 +186,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 
 	Progress(ctx, app.Name, &partial, "deploying it")
 	remote, _, err := WaitCapped(ctx, "its creation", func(ctx context.Context) (*AppRemote, error) {
-		return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*AppRemote, error) {
-			return r.waitAfterCreate(ctx, config)
-		})
+		return r.waitAfterCreate(ctx, config)
 	})
 	return app.Name, remote, withMissingServicePrincipalHint(err, config.Name)
 }
@@ -741,8 +739,13 @@ func (*ResourceApp) Status(_ context.Context, remote *AppRemote) (ResourceStatus
 	return StatusReady, nil
 }
 
+// waitAfterCreate waits for the new app and then starts or deploys it. Only the wait is repeated
+// after a transient error: the start and deployment requests are not reads, and a deployment
+// request whose response was lost would start another deployment if sent again.
 func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*AppRemote, error) {
-	remote, err := r.waitForApp(ctx, r.client, config.Name)
+	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*AppRemote, error) {
+		return r.waitForApp(ctx, r.client, config.Name)
+	})
 	if err != nil {
 		return nil, err
 	}
