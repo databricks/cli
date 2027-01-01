@@ -327,6 +327,18 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			atBundleRoot: "../*.md",
 			atParentRoot: "/*.md",
 		},
+		// The join also cleans away the "../" when a slash is left, and go-gitignore
+		// matches "docs/README.md" at any depth, so it gets a leading slash too.
+		{
+			pattern:      "../docs/README.md",
+			atBundleRoot: "../docs/README.md",
+			atParentRoot: "/docs/README.md",
+		},
+		{
+			pattern:      "!../docs/README.md",
+			atBundleRoot: "!../docs/README.md",
+			atParentRoot: "!/docs/README.md",
+		},
 		// "../.." and "../**" get no slash under the parent root: libs/fileset would
 		// clean "/.." to "/", which matches every path, and go-gitignore matches no
 		// relative path with a leading "/**".
@@ -441,6 +453,18 @@ func TestSyncInferRoot_AfterRewriteSyncPathsInIncludedFile(t *testing.T) {
 			atBundleRoot: "/top.csv",
 			atParentRoot: "/app/top.csv",
 		},
+		{
+			pattern:      "../sub/x.txt",
+			atBundleRoot: "/sub/x.txt",
+			atParentRoot: "/app/sub/x.txt",
+		},
+		// From resources/, "../../x" leaves the bundle root, so its "../" adds no slash:
+		// it still matches nothing at the default sync root.
+		{
+			pattern:      "../../x",
+			atBundleRoot: "../x",
+			atParentRoot: "/x",
+		},
 	}
 
 	for _, tc := range tcases {
@@ -451,6 +475,42 @@ func TestSyncInferRoot_AfterRewriteSyncPathsInIncludedFile(t *testing.T) {
 		got = rewriteSyncPatterns(t, "resources/sync.yml", []string{".", "../shared"}, tc.pattern)
 		assert.Equal(t, []string{tc.atParentRoot}, got.Include, tc.pattern)
 		assert.Equal(t, []string{tc.atParentRoot}, got.Exclude, tc.pattern)
+	}
+}
+
+// With the sync root two levels above the bundle root, the join keeps a slash in
+// "../top.txt", and go-gitignore would match "some/top.txt" at any depth.
+func TestSyncInferRoot_AfterRewriteSyncPathsAtGrandparentRoot(t *testing.T) {
+	tcases := []struct {
+		pattern string
+		out     string
+	}{
+		{
+			pattern: "../top.txt",
+			out:     "/some/top.txt",
+		},
+		{
+			pattern: "./../top.txt",
+			out:     "/some/top.txt",
+		},
+		{
+			pattern: "!../top.txt",
+			out:     "!/some/top.txt",
+		},
+		{
+			pattern: "../../x",
+			out:     "/x",
+		},
+		{
+			pattern: "../../../x",
+			out:     "../x",
+		},
+	}
+
+	for _, tc := range tcases {
+		got := rewriteSyncPatterns(t, "databricks.yml", []string{".", "../../shared"}, tc.pattern)
+		assert.Equal(t, []string{tc.out}, got.Include, tc.pattern)
+		assert.Equal(t, []string{tc.out}, got.Exclude, tc.pattern)
 	}
 }
 

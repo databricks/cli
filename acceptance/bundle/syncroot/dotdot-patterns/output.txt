@@ -27,10 +27,11 @@ Warning: Pattern app/missing/** does not match any files
     "/app/local.txt",
     "/app/gen/cache",
     "/notes.md",
+    "/docs/README.md",
     "app/jobs/**"
   ],
   "include": [
-    "shared/*.py",
+    "/shared/*.py",
     "/app/**/*.csv"
   ],
   "paths": [
@@ -42,12 +43,13 @@ Warning: Pattern app/missing/** does not match any files
 >>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Files: 12 uploaded, 0 deleted
+Files: 13 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --summary --sort //files/ | contains.py "app/src/jobs/lookup.csv" "app/src/jobs/main.py" "shared/app/nested/scratch.txt" "app/src/top.txt" "app/src/local.txt" "app/src/gen/cache/nested.txt" "shared/app/gen/cache/shared.txt" "app/notes.md" "app/src/notes.md" "!prod.pem" "!app/src/jobs/scratch.txt" "!old.py" "!app/top.txt" "!app/local.txt" "!root.txt"
+>>> print_requests.py --summary --sort //files/ | contains.py "app/src/jobs/lookup.csv" "app/src/jobs/main.py" "shared/app/nested/scratch.txt" "app/src/top.txt" "app/src/local.txt" "app/src/gen/cache/nested.txt" "shared/app/gen/cache/shared.txt" "app/notes.md" "app/src/notes.md" "app/docs/README.md" "!prod.pem" "!app/src/jobs/scratch.txt" "!old.py" "!app/top.txt" "!app/local.txt" "!root.txt"
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/.gitignore overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/databricks.yml overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/docs/README.md overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/notes.md overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/src/gen/cache/nested.txt overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/src/jobs/lookup.csv overwrite=true

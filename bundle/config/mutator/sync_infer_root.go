@@ -149,12 +149,13 @@ func rebasePattern(rel, pattern string) string {
 		// The sync root itself, which "/" and "./" at the bundle root become, gets no
 		// slash either: libs/fileset would clean "/." to "/", which matches every path,
 		// while "." matches nothing.
-		if joined == "." || joined == ".." || strings.HasPrefix(joined, "../") {
+		if namesOrLeavesRoot(joined) {
 			pattern = joined
 		} else {
-			// filepath.Join drops a leading slash, and it cleans away the slash that
-			// anchors "../x" when the sync root is the bundle root's parent: "app" and
-			// "../x" give "x", which matches at any depth.
+			// filepath.Join drops a leading slash, and it cleans away the "../" that
+			// anchors "../x" when the sync root is above the bundle root: "app" and
+			// "../x" give "x", and "a/app" and "../x" give "a/x", both of which match
+			// at any depth.
 			pattern = keepAnchor(pattern, joined)
 		}
 	}

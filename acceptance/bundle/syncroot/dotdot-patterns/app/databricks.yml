@@ -17,6 +17,7 @@ sync:
     - ./local.txt
     - /gen/cache/
     - ../notes.md
+    - ../docs/README.md
     - ${var.legacy}
 
 variables:
