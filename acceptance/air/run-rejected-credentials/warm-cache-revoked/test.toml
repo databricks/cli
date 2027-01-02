@@ -1,6 +1,7 @@
-# A warm user-name cache skips the Me call, so a revoked credential is first
-# seen by config:validate. The fault rules below reject the next validate and
-# the next Me (the probe that tells a rejected credential from a missing permission).
+# A warm user-name cache skips the current-user read, so a revoked credential is
+# first seen by config:validate. The fault rules below reject the next validate and
+# the next current-user read (identity/me and its SCIM fallback: the probe that
+# tells a rejected credential from a missing permission).
 [[Server]]
 Pattern = "POST /api/2.0/ai-training/config:validate"
 Response.Body = '{}'

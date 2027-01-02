@@ -24,8 +24,10 @@ import (
 	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/stretchr/testify/assert"
@@ -987,12 +989,13 @@ func TestBuildMcpListAndRemoveAgreeAfterConfigMoved(t *testing.T) {
 // serviceStatus, and the credential with credentialStatus and credentialBody. Other API paths are NOT_FOUND.
 func listCheckServer(t *testing.T, serviceStatus, credentialStatus int, credentialBody string) *httptest.Server {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	const servicePath = "/api/2.1/unity-catalog/mcp-services/system.ai.github"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/2.0/preview/scim/v2/Me":
-			_, _ = w.Write([]byte(`{"userName":"user@example.test"}`))
+		case "/api/2.0/identity/me":
+			_, _ = w.Write([]byte(`{"user":{"user_id":1,"username":"user@example.test"}}`))
 		case servicePath:
 			if serviceStatus != http.StatusOK {
 				w.WriteHeader(serviceStatus)
@@ -1023,6 +1026,7 @@ func listCheckGitHub(t *testing.T, name, profileName, host, configFile string) m
 // checkedListServer runs buildMcpList and the --check tests, and returns the one server listed for the profile.
 func checkedListServer(t *testing.T) (mcpListServer, mcpListOutput) {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	out, err := buildMcpList(t.Context(), "")
 	require.NoError(t, err)
 	addChecks(t.Context(), &out)
@@ -1255,11 +1259,12 @@ func TestAddChecksReadsEachProfileFromItsOwnConfigFile(t *testing.T) {
 // service read calls beforeRead with the service name first, and each credential read is answered by credential.
 func multiServiceServer(t *testing.T, beforeRead func(service string), credential func(service string) (int, string)) *httptest.Server {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	const prefix = "/api/2.1/unity-catalog/mcp-services/"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
-			_, _ = w.Write([]byte(`{"userName":"user@example.test"}`))
+		if r.URL.Path == "/api/2.0/identity/me" {
+			_, _ = w.Write([]byte(`{"user":{"user_id":1,"username":"user@example.test"}}`))
 			return
 		}
 		rest, ok := strings.CutPrefix(r.URL.Path, prefix)
@@ -1505,8 +1510,8 @@ func TestAddChecksUsesTheRequirementTheServiceHasNow(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			switch r.URL.Path {
-			case "/api/2.0/preview/scim/v2/Me":
-				_, _ = w.Write([]byte(`{"userName":"user@example.test"}`))
+			case "/api/2.0/identity/me":
+				_, _ = w.Write([]byte(`{"user":{"user_id":1,"username":"user@example.test"}}`))
 			case "/api/2.1/unity-catalog/mcp-services/system.ai.github":
 				// The service has no source connection with an OAuth provider any more.
 				_, _ = w.Write([]byte(`{"name":"mcp-services/system.ai.github"}`))
@@ -1530,7 +1535,8 @@ func TestAddChecksUsesTheRequirementTheServiceHasNow(t *testing.T) {
 func TestAddChecksRejectedTokenFailsTheTokenCheck(t *testing.T) {
 	home := withHome(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
+		// The token check reads identity/me and falls back to SCIM /Me; both reject the token.
+		if r.URL.Path == "/api/2.0/identity/me" || r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error_code":"UNAUTHENTICATED","message":"Invalid access token."}`))
@@ -1549,6 +1555,34 @@ func TestAddChecksRejectedTokenFailsTheTokenCheck(t *testing.T) {
 	require.Len(t, out.Warnings, 1)
 	assert.True(t, strings.HasPrefix(out.Warnings[0], "profile logfood: "), out.Warnings[0])
 	assert.Contains(t, out.Warnings[0], "Run: databricks auth login --profile logfood")
+}
+
+// TestAddChecksReadsUserFromSCIMWhenIdentityMeNotEnabled checks that a workspace that does not serve identity/me yet
+// is still checked: the probe reads the user from SCIM /Me, as before identity/me, so the token is reported as ok.
+func TestAddChecksReadsUserFromSCIMWhenIdentityMeNotEnabled(t *testing.T) {
+	home := withHome(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/2.0/identity/me":
+			w.WriteHeader(http.StatusNotImplemented)
+			_, _ = w.Write([]byte(`{"error_code":"NOT_IMPLEMENTED","message":"identity/me is not available"}`))
+		case "/api/2.0/preview/scim/v2/Me":
+			_, _ = w.Write([]byte(`{"id":"1000012345","userName":"tester@databricks.com"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+	writeHomeConfig(t, home, "[logfood]\nhost = "+server.URL+"\nauth_type = pat\ntoken = dapi-logfood\n")
+	saveState(t, listCheckGitHub(t, "github-logfood", "logfood", server.URL, ""))
+
+	s, out := checkedListServer(t)
+	require.NotNil(t, s.Check)
+	assert.Equal(t, statusOK, s.Check.Token)
+	// Other warnings, such as the MCP service this fake does not list, are not about the probe.
+	assert.NotContains(t, strings.Join(out.Warnings, "\n"), "auth login")
+	assert.NotContains(t, strings.Join(out.Warnings, "\n"), "identity/me")
 }
 
 // TestAddChecksAuthWarningNamesPinnedConfigFile checks that the login command in the warning for a rejected token sets
@@ -1580,7 +1614,8 @@ func TestAddChecksAuthWarningNamesPinnedConfigFile(t *testing.T) {
 func TestAddChecksAuthWarningNamesFileTheShellNames(t *testing.T) {
 	home := withHome(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
+		// The token check reads identity/me and falls back to SCIM /Me; both reject the token.
+		if r.URL.Path == "/api/2.0/identity/me" || r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error_code":"UNAUTHENTICATED","message":"Invalid access token."}`))
@@ -1612,4 +1647,17 @@ func TestTokenStatusNetworkFailureIsUnknown(t *testing.T) {
 		Message:  `{"error":"invalid_grant"}`,
 	}})
 	assert.Equal(t, statusFailed, tokenStatus(refreshRefused))
+}
+
+func TestAddChecksAssumedGroupFallback(t *testing.T) {
+	home := withHome(t)
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	testserver.AddDefaultHandlers(server)
+	writeHomeConfig(t, home, "[group]\nhost = "+server.URL+"\nauth_type = pat\ntoken = "+testserver.AssumedGroupIdentityMeNotEnabledTokenPrefix+"-test\n")
+	saveState(t, listCheckGitHub(t, "github-group", "group", server.URL, ""))
+	s, out := checkedListServer(t)
+	require.NotNil(t, s.Check)
+	assert.Equal(t, statusOK, s.Check.Token)
+	assert.NotContains(t, strings.Join(out.Warnings, "\n"), "auth login")
 }

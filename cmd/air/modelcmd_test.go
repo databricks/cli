@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/spf13/cobra"
@@ -209,12 +210,13 @@ func TestModelErrorCode(t *testing.T) {
 // a 403 whose error_code is the number 403. With validLogin, the current-user
 // lookup succeeds, as for a caller whose login is fine.
 func refusingServer(t *testing.T, validLogin bool) *httptest.Server {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/.well-known/"):
 			w.WriteHeader(http.StatusNotFound)
-		case validLogin && strings.HasSuffix(r.URL.Path, "/scim/v2/Me"):
-			_, _ = w.Write([]byte(`{"userName": "someone@example.com"}`))
+		case validLogin && r.URL.Path == "/api/2.0/identity/me":
+			_, _ = w.Write([]byte(`{"user": {"user_id": "1", "username": "someone@example.com", "account_user_status": "ACTIVE"}}`))
 		default:
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte(`{"error_code": 403, "message": "Invalid access token."}`))

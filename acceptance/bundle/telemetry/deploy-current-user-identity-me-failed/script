@@ -1,0 +1,5 @@
+trace musterr $CLI bundle deploy
+
+# The deploy event is logged even though the deploy failed. The identity-me failure bit is
+# set; the fallback bits are absent because no read reached SCIM.
+print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.bundle_bitmap' | $CLI bundle bitmap decode | grep 'telemetry.current_user'

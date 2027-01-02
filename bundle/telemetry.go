@@ -26,10 +26,9 @@ import (
 // needs no tag, and must not be renamed once released, since that renames its bits.
 //
 // Not here: the has_<task_type> keys, which the bitmap already records as config
-// fields (resources.jobs.*.tasks[*].<type>_task), the local.cache.* keys,
-// which describe the local user cache rather than the bundle, and the
-// identity_me.* keys, which measure the identity API alongside the
-// current-user read. All are written to Metrics.BoolValues directly.
+// fields (resources.jobs.*.tasks[*].<type>_task), and the local.cache.* keys,
+// which describe the local user cache rather than the bundle. Both are written
+// to Metrics.BoolValues directly.
 type Telemetry struct {
 	PythonWheelWrapperIsSet     *bool   `metric:"python_wheel_wrapper_is_set"`
 	ArtifactDynamicVersionIsSet BoolSet `metric:"artifact_dynamic_version_is_set"`
@@ -174,6 +173,18 @@ type Telemetry struct {
 	// which writes the text "<nil>" into the string. This measures how many
 	// deploys a change of that text would affect.
 	EmbeddedReferenceToNull bool
+	// Which API served the current user on this deploy, recorded on every read of the
+	// current user. Both are set, so false means identity/me served it.
+	//   - current_user_from_scim_fallback: the user came from SCIM /Me, because identity/me
+	//     failed or is not enabled in the workspace.
+	//   - current_user_groups_from_scim_fallback: the groups came from the SCIM /Me response,
+	//     because identity/me failed or its parent-groups endpoint was not enabled. False when
+	//     the parent-groups endpoint served them, or when they could not be read.
+	CurrentUserFromSCIMFallback       *bool
+	CurrentUserGroupsFromSCIMFallback *bool
+	// CurrentUserIdentityMeFailed reports whether identity/me or its parent-groups read failed
+	// in this process, distinguishing failures from cached SCIM users.
+	CurrentUserIdentityMeFailed bool
 }
 
 // BoolValues returns the flags that have a metric tag as deploy-event entries, in

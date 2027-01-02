@@ -1,0 +1,27 @@
+
+=== Describe reports an assumed group with identity/me
+
+>>> [CLI] auth describe
+Host: [DATABRICKS_URL]
+Credentials authenticate as an assumed group.
+Authenticated with: pat
+-----
+Current configuration:
+  ✓ host: [DATABRICKS_URL] (from DATABRICKS_HOST environment variable)
+  ✓ workspace_id: [WORKSPACE_ID]
+  ✓ token: ******** (from DATABRICKS_TOKEN environment variable)
+  ✓ profile: default
+  ✓ databricks_cli_path: [CLI]
+  ✓ auth_type: pat
+  ✓ rate_limit: 1000000000 (from DATABRICKS_RATE_LIMIT environment variable)
+  ✓ cloud: AWS
+  ✓ discovery_url: [DATABRICKS_URL]/oidc/.well-known/oauth-authorization-server
+
+=== Describe marks an assumed group in JSON
+
+>>> [CLI] auth describe -o json | jq '{status, assumed_group, has_username: has("username")}'
+{
+  "status": "success",
+  "assumed_group": true,
+  "has_username": false
+}

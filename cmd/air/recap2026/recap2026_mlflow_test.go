@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/air/internal/airio"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -234,6 +235,7 @@ func savedConfig(name, runDir, acceleratorType string, count int, createdAt int6
 
 func recapWorkspaceWith(t *testing.T, f *fakeRecapMLflow, override func(*testserver.Server)) *databricks.WorkspaceClient {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	t.Setenv(airio.UserWorkspaceDirEnv, "")
 	server := testserver.New(t)
 	t.Cleanup(server.Close)

@@ -22,7 +22,19 @@ func ReportPossiblePermissionDenied(ctx context.Context, b *bundle.Bundle, path 
 	if iamutil.IsServicePrincipal(me) {
 		userName = me.DisplayName
 	}
-	canManageBundle, assistance := analyzeBundlePermissions(b)
+	canManageBundle, assistance, groupsUnknown := analyzeBundlePermissions(b)
+
+	if groupsUnknown {
+		return diag.Diagnostics{{
+			Summary: fmt.Sprintf("unable to deploy to %s as %s.\n"+
+				"The groups of the current user could not be read, so it is unknown whether one of their groups is listed under the permissions of this bundle.\n"+
+				"%s\n"+
+				"Please refer to https://docs.databricks.com/dev-tools/bundles/permissions.html for more on managing permissions.",
+				path, userName, assistance),
+			Severity: diag.Error,
+			ID:       diag.PathPermissionDenied,
+		}}
+	}
 
 	if !canManageBundle {
 		return diag.Diagnostics{{

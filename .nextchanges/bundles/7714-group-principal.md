@@ -1,0 +1,1 @@
+* Report a clearer error for unsupported assumed-group credentials in bundle commands. `bundle init` reports the same error for templates that look up the current user. ([#7714](https://github.com/databricks/cli/pull/7714))

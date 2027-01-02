@@ -1,0 +1,9 @@
+Ignore = [
+    "home"
+]
+
+# The caller is an assumed group and the workspace does not serve identity/me, so the
+# current-user read falls back to SCIM /Me, which rejects the group caller: describe has
+# no group name to show.
+IsAssumedGroup = true
+IdentityMeNotEnabled = true

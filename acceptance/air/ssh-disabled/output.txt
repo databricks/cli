@@ -11,5 +11,5 @@ Tip: use the --debug flag to see more details and a trace of this error:
 === only the config check reached the workspace
 
 >>> print_requests.py --get --summary //api
-GET /api/2.0/preview/scim/v2/Me attributes=userName
+GET /api/2.0/identity/me
 POST /api/2.0/ai-training/config:validate

@@ -1,0 +1,25 @@
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/preview/scim/v2/Groups --json "{\"displayName\": \"admins\", \"members\": [{\"value\": \"[USERID]\"}]}" > LOG.groups.admins
+
+>>> [CLI] bundle validate -o json | jq '.workspace.current_user.groups | map(.display)'
+[
+  "admins",
+  "users"
+]
+
+>>> print_requests.py --get //api/2.0/identity/me/transitive-parent-groups
+{
+  "method": "GET",
+  "path": "/api/2.0/identity/me/transitive-parent-groups"
+}
+
+>>> [CLI] bundle validate
+Name: workspace-local-groups
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/workspace-local-groups/default
+
+Validation OK!
+
+>>> print_requests.py --get //api/2.0/identity/me/transitive-parent-groups

@@ -11,7 +11,7 @@ Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 GET /.well-known/databricks-config -
 GET /api/2.0/identity/me -
-GET /api/2.0/preview/scim/v2/Me -
+GET /api/2.0/identity/me/transitive-parent-groups -
 GET /api/2.0/workspace/export -
 GET /api/2.0/workspace/export -
 GET /api/2.0/workspace/export -

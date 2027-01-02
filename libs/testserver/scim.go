@@ -120,7 +120,18 @@ func (s *FakeWorkspace) SCIMCreate(resourceType string, req Request) Response {
 	if _, ok := resource["applicationId"]; resourceType == "ServicePrincipals" && !ok {
 		resource["applicationId"] = s.nextUUID()
 	}
-	s.scimResources(resourceType)[resource["id"].(string)] = resource
+	id := resource["id"].(string)
+	s.scimResources(resourceType)[id] = resource
+	if resourceType == "Groups" {
+		// Acceptance tests can create groups containing the current identity.
+		members, _ := resource["members"].([]any)
+		for _, member := range members {
+			fields, _ := member.(map[string]any)
+			if fields["value"] == userForToken(req.Token).Id {
+				s.addMember(req.Token, id)
+			}
+		}
+	}
 	return Response{StatusCode: http.StatusCreated, Body: resource}
 }
 

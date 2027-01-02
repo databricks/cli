@@ -21,11 +21,11 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
 	sshcmd "github.com/databricks/cli/libs/ssh/cmd"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
@@ -645,7 +645,7 @@ func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID i
 	if !isAirRun(run) {
 		return "", "", false, fmt.Errorf("run %d is not an AI Runtime run", runID)
 	}
-	me, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
+	me, err := iamutil.GetUserPrincipal(ctx, w)
 	if err != nil {
 		return "", "", false, fmt.Errorf("failed to get current user: %w", err)
 	}

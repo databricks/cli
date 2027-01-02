@@ -56,7 +56,7 @@ func IsTransient(ctx context.Context, err error) bool {
 	if errors.Is(err, ErrWaitGaveUp) {
 		return false
 	}
-	if isInactivityTimeout(err) || isConnectionLost(err) {
+	if IsInactivityTimeout(err) || isConnectionLost(err) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
@@ -70,14 +70,14 @@ func IsTransient(ctx context.Context, err error) bool {
 	return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout
 }
 
-// isInactivityTimeout reports whether the SDK gave up on a request because the server sent nothing
+// IsInactivityTimeout reports whether the SDK gave up on a request because the server sent nothing
 // for HTTPTimeout ("request timed out after 1m30s of inactivity"). The SDK does not retry it. The
 // workspace files API stalls like this for a few minutes at a time; the server may or may not have
 // applied the request, which is the same uncertainty as a 504.
 //
 // We match the message because the SDK builds it with fmt.Errorf in httpclient/api_client.go
 // and exports no sentinel error or type for it.
-func isInactivityTimeout(err error) bool {
+func IsInactivityTimeout(err error) bool {
 	urlErr, ok := errors.AsType[*url.Error](err)
 	if !ok {
 		return false

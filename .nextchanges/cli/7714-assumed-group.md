@@ -1,0 +1,1 @@
+* Report a clearer error for assumed-group credentials when `psql`, `apps import`, `apps run-local`, or `sync` to a missing `/Repos/` path needs the current user. ([#7714](https://github.com/databricks/cli/pull/7714))

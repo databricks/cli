@@ -1,4 +1,4 @@
 title "the second launch with the same credential does not call Me"
 trace $CLI air run -f $TESTDIR/valid.yaml --dry-run -o json
 trace $CLI air run -f $TESTDIR/valid.yaml --dry-run -o json
-trace print_requests.py --get //api/2.0/preview/scim/v2/Me --oneline --sort
+trace print_requests.py --get //identity/me --oneline --sort

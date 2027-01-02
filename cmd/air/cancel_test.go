@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 
@@ -18,7 +19,6 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -227,6 +227,38 @@ func TestCancelByIDRejectsNonAirRunJSON(t *testing.T) {
 	assert.Contains(t, got.Data.Failed[0].Error, "not an AI Runtime run")
 }
 
+// --all matches runs by their creator, so it refuses to run when the credentials resolve
+// to a principal without a user name, whichever API answered: an empty filter would match
+// every active run the caller can see.
+func TestCancelAllRefusesEmptyUserName(t *testing.T) {
+	var cancelCalls, listCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/2.0/identity/me":
+			// identity/me answers a user without a username, so the read falls back to SCIM.
+			_, _ = w.Write([]byte(`{"user": {"user_id": "1", "username": "  ", "account_user_status": "ACTIVE"}}`))
+		case "/api/2.0/preview/scim/v2/Me":
+			_, _ = w.Write([]byte(`{"userName": ""}`))
+		case "/api/2.2/jobs/runs/cancel":
+			cancelCalls.Add(1)
+			_, _ = w.Write([]byte(`{}`))
+		case "/api/2.2/jobs/runs/list":
+			listCalls.Add(1)
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	err := runCancelAll(t, newTestWorkspaceClient(t, srv.URL), flags.OutputText, nil, &buf)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "without a user name")
+	assert.Zero(t, cancelCalls.Load(), "nothing is canceled")
+	assert.Zero(t, listCalls.Load(), "no runs are listed")
+}
+
 func TestCancelAllNoActiveRuns(t *testing.T) {
 	w := newTestWorkspaceClient(t, runsServer(t, runsListBody(t, "")).URL)
 	var buf bytes.Buffer
@@ -305,18 +337,22 @@ func TestCancelAllConfirmReadError(t *testing.T) {
 }
 
 func TestCancelAllMeError(t *testing.T) {
-	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(nil, errors.New("nope"))
+	// identity/me fails with a non-retriable 403.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error_code":"PERMISSION_DENIED","message":"nope"}`))
+	}))
+	t.Cleanup(srv.Close)
 
 	var buf bytes.Buffer
-	err := runCancelAll(t, m.WorkspaceClient, flags.OutputText, nil, &buf)
+	err := runCancelAll(t, newTestWorkspaceClient(t, srv.URL), flags.OutputText, nil, &buf)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to resolve current user")
 }
 
 func TestCancelAllListError(t *testing.T) {
-	// Me succeeds (default empty user), but listing active runs fails.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// The current user resolves, but listing active runs fails.
+	srv := httptest.NewServer(withAirIdentityMe(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/2.2/jobs/runs/list" {
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = w.Write([]byte(`{"error_code":"INTERNAL","message":"boom"}`))
@@ -369,7 +405,7 @@ func TestCancelAllCancelsAMultiTaskRunOnce(t *testing.T) {
 	single := airBaseRun(222, "me@example.com", "GPU_1xA10", 1, "/Users/me@example.com/exp-c")
 	list := runsListBody(t, "", multi, single)
 	var canceled []int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(withAirIdentityMe(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/2.2/jobs/runs/list":
 			_, _ = w.Write([]byte(list))

@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,14 +14,35 @@ import (
 
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
+
+// identityMeClient returns a mock workspace client whose config points at a server that answers
+// identity/me with user, so the current-user reads of the session cleanup succeed.
+func identityMeClient(t *testing.T, user string) *mocks.MockWorkspaceClient {
+	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/2.0/identity/me" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"user":{"user_id":"1","username":%q,"account_user_status":"ACTIVE"}}`, user)
+	}))
+	t.Cleanup(srv.Close)
+	m := mocks.NewMockWorkspaceClient(t)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, Token: "test-token"})
+	require.NoError(t, err)
+	m.WorkspaceClient.Config = w.Config
+	return m
+}
 
 func writeSessionFiles(t *testing.T, home, session string) []string {
 	var paths []string
@@ -49,9 +73,8 @@ func TestCleanupEndedSessions(t *testing.T) {
 	elsewhereFiles := writeSessionFiles(t, home, "air-ssh-elsewhere")
 	otherFiles := writeSessionFiles(t, home, "my-cluster")
 
-	m := mocks.NewMockWorkspaceClient(t)
 	// Once for the scopes, once for the ended session's workspace folder.
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: user}, nil).Twice()
+	m := identityMeClient(t, user)
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().ListScopesAll(mock.Anything).Return([]workspace.SecretScope{
 		{Name: user + "-air-ssh-ended-ssh-tunnel-keys"},
@@ -114,8 +137,7 @@ func TestCleanupEndedSessionsKeepsFilesOfAScopeItCannotDelete(t *testing.T) {
 	ctx := env.Set(t.Context(), env.HomeEnvVar(), home)
 	const user = "me@example.test"
 	files := writeSessionFiles(t, home, "air-ssh-ended")
-	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: user}, nil)
+	m := identityMeClient(t, user)
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().ListScopesAll(mock.Anything).Return([]workspace.SecretScope{{Name: user + "-air-ssh-ended-ssh-tunnel-keys"}}, nil)
 	secrets.EXPECT().ListSecretsAll(mock.Anything, mock.Anything).Return([]workspace.SecretMetadata{{Key: "run-id", LastUpdatedTimestamp: 1}}, nil)
@@ -134,8 +156,7 @@ func TestCleanupEndedSessionsDeletesNothingWithoutTheScopeList(t *testing.T) {
 	home := t.TempDir()
 	ctx := env.Set(t.Context(), env.HomeEnvVar(), home)
 	files := writeSessionFiles(t, home, "air-ssh-live")
-	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
+	m := identityMeClient(t, "me@example.test")
 	m.GetMockSecretsAPI().EXPECT().ListScopesAll(mock.Anything).Return(nil, errors.New("unavailable"))
 
 	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", time.Hour, func(context.Context, int64) bool { return true })
@@ -150,7 +171,7 @@ func TestCleanupEndedSessionsDeletesNothingWithoutTheScopeList(t *testing.T) {
 func TestDeleteSessionWorkspaceFolderRefusesAVersionThatIsNoVersion(t *testing.T) {
 	for _, version := range []string{"", "..", "../..", "0.300.0/../..", "latest"} {
 		t.Run(version, func(t *testing.T) {
-			// No Me or Delete expectation: either call fails the test.
+			// No current-user read or Delete expectation: either call fails the test.
 			m := mocks.NewMockWorkspaceClient(t)
 
 			deleteSessionWorkspaceFolder(t.Context(), m.WorkspaceClient, version, "air-ssh-1")

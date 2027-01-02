@@ -1,0 +1,1 @@
+* When `identity/me` serves the user, `current_user.groups` in `bundle validate` and `bundle summary` lists the transitive parent groups with only `value` and `display`, and is omitted when they cannot be read. ([#7714](https://github.com/databricks/cli/pull/7714))

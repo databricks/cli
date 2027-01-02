@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"uuid"
 
-	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -470,7 +470,11 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 // permissions API returns service principal grants under service_principal_name.
 // Call with s.mu held.
 func (s *FakeWorkspace) aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
-	acl.UserName, acl.ServicePrincipalName = iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
+	// A service principal named under user_name has its application ID, a UUID, there. The check
+	// matches iamutil.NormalizePrincipal but is inline: the iamutil tests use this package.
+	if _, err := uuid.Parse(acl.UserName); err == nil && acl.ServicePrincipalName == "" {
+		acl.UserName, acl.ServicePrincipalName = "", acl.UserName
+	}
 	display := acl.UserName
 	if display == "" {
 		display = s.servicePrincipalDisplayName(acl.ServicePrincipalName)

@@ -39,8 +39,6 @@ has_classic_job_compute false
 has_classic_job_compute false
 has_serverless_compute false
 has_serverless_compute false
-identity_me.ok true
-identity_me.ok true
 immutable_snapshot_used false
 immutable_snapshot_used false
 local.cache.attempt true

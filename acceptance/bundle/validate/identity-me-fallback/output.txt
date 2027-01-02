@@ -1,0 +1,7 @@
+
+>>> [CLI] bundle validate -o json --log-level debug 2>LOG.debug | jq -r '.workspace.current_user.userName'
+[USERNAME]
+
+>>> print_requests.py --get --keep //identity/me | contains.py 'current-user-api/identity-me' > /dev/null
+
+>>> print_requests.py --get //scim/v2/Me | contains.py 'current-user-api/scim-me-fallback' > /dev/null
