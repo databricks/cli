@@ -341,6 +341,34 @@ var marginWrapCases = []struct {
 	{"wrap under origin mode with a top margin", 4, 6, "\x1b[2;5r\x1b[?6h\x1b[1;1Habcd\x1b[4hX", "\nabcd\nX"},
 	{"wrap scrolls the margin under origin mode", 4, 6, "\x1b[2;5r\x1b[?6h\x1b[4;1Habcd\x1b[4hX", "\n\n\nabcd\nX"},
 	{"wide glyph shifted to the margin", 4, 2, "a世\x1b[1;2H\x1b[4hX", "aX世"},
+	{
+		name:   "NUL keeps the wrap after a wide glyph",
+		cols:   4,
+		rows:   3,
+		stream: "ab世\x00世x",
+		want:   "ab世\n世x",
+	},
+	{
+		name:   "a charset designation keeps the wrap after a wide glyph",
+		cols:   4,
+		rows:   3,
+		stream: "ab世\x1b(B世x",
+		want:   "ab世\n世x",
+	},
+	{
+		name:   "DECSCUSR keeps the wrap after a wide glyph",
+		cols:   4,
+		rows:   3,
+		stream: "ab世\x1b[2 q世x",
+		want:   "ab世\n世x",
+	},
+	{
+		name:   "NUL keeps the wrap after a full row",
+		cols:   4,
+		rows:   3,
+		stream: "abcd\x00xy",
+		want:   "abcd\nxy",
+	},
 }
 
 func TestChunkInvarianceMarginWrapCases(t *testing.T) {

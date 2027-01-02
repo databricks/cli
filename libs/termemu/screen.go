@@ -53,11 +53,14 @@ type Screen struct {
 	// boundary is the generation at the last frame boundary, see markBoundary.
 	boundary uint64
 
-	// insert, autoWrap and wrapPending mirror the cvt state that insert mode
-	// needs, see modeChanged and openCells.
-	insert      bool
-	autoWrap    bool
-	wrapPending bool
+	// insert, autoWrap and wrapPending mirror the cvt state that commitCluster
+	// needs to place a grapheme, see modeChanged and commitCluster.
+	// leftRightMargins mirrors the mode that makes CSI s set the margins, see
+	// registerWrapHandlers.
+	insert           bool
+	autoWrap         bool
+	wrapPending      bool
+	leftRightMargins bool
 
 	subs    map[int]func()
 	nextSub int
@@ -154,8 +157,9 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 		rawLog:    o.rawLog,
 		lfMapping: o.lfMapping,
 	}
-	// cvt reports every mode it sets or resets, so the screen follows insert mode
-	// and autowrap through the callbacks rather than parsing the mode parameters.
+	// cvt reports each mode a program sets or resets, and RIS reports autowrap and
+	// left-right margin mode, so the screen follows those and insert mode through
+	// the callbacks rather than parsing the mode parameters.
 	s.autoWrap = true
 	emu.SetCallbacks(cvt.Callbacks{
 		EnableMode:  func(m ansi.Mode) { s.modeChanged(m, true) },
@@ -175,6 +179,7 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 		s.insert, s.wrapPending, s.repeatChar = false, false, 0
 		return false
 	})
+	s.registerWrapHandlers()
 	go s.dispatch()
 	return s
 }
@@ -187,6 +192,8 @@ func (s *Screen) modeChanged(m ansi.Mode, on bool) {
 		s.insert = on
 	case ansi.ModeAutoWrap:
 		s.autoWrap = on
+	case ansi.ModeLeftRightMargin:
+		s.leftRightMargins = on
 	}
 }
 
@@ -407,7 +414,7 @@ func (s *Screen) commitTokens(buf []byte, tok escState) escState {
 					s.wrapPending = false
 					_, _ = s.emu.Write([]byte("\r\n"))
 				} else {
-					if !keepsWrapPending(before, tokBytes, next) {
+					if clearsWrapPending(before, tokBytes) {
 						s.wrapPending = false
 					}
 					_, _ = s.emu.Write(tokBytes)
@@ -630,8 +637,9 @@ func (s *Screen) flushHeld() {
 
 // commitCluster writes cluster to the emulator and returns the cell it landed
 // in, so a mark that arrives next can join it. The cluster lands where the cursor
-// is after the wrap the screen owes, so the cell is known without searching the
-// row: a search by content would match an earlier cell with the same text.
+// is after the wrap the screen owes, or with autowrap off where cvt moves a wide
+// glyph that does not fit, so the cell is known without searching the row: a
+// search by content would match an earlier cell with the same text.
 func (s *Screen) commitCluster(cluster []byte) lastCell {
 	_, width := ansi.FirstGraphemeCluster(cluster, ansi.GraphemeWidth)
 	if len(cluster) == 1 && cluster[0] >= 0x20 && cluster[0] < 0x7f {
@@ -646,11 +654,16 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 		s.openCells(width)
 	}
 	at := s.emu.CursorPosition()
+	if !s.autoWrap && at.X < s.cols && at.X+width > s.cols {
+		// cvt puts the glyph in the last cells of the row instead.
+		at.X = max(0, s.cols-width)
+	}
 	_, _ = s.emu.Write(cluster)
 	// A wrap is pending when the cluster's last column is the right margin, so a
-	// wide glyph that fills the last two columns leaves one too. cvt does not
-	// expose its pending wrap, so the screen keeps its own copy.
-	s.wrapPending = s.autoWrap && at.X+width-1 >= s.cols-1
+	// wide glyph that fills the last two columns leaves one too, and cvt counts a
+	// cluster of zero width as one column. cvt does not expose its pending wrap,
+	// so the screen keeps its own copy.
+	s.wrapPending = s.autoWrap && at.X+max(width, 1) >= s.cols
 	cell := s.emu.CellAt(at.X, at.Y)
 	if cell == nil || cell.Content != string(cluster) || cell.Width != width {
 		return lastCell{}
@@ -734,71 +747,75 @@ func (s *Screen) wrapLine() {
 	s.wrapPending = false
 }
 
-// keepsWrapPending reports whether cvt keeps a pending wrap when it handles
-// tok, which the decoder reads from before and leaves in after. cvt acts on an
-// escape sequence when its final byte arrives, so a token that leaves the
-// decoder mid-sequence keeps the state, and the token that finishes it decides.
-//
-// Only the sequences that cannot move the cursor keep the state. The rest clear
-// it, which is the wrong answer for a sequence cvt keeps but the screen does
-// not know about: the gap is listed in the README and pinned by a test.
-func keepsWrapPending(before escState, tok []byte, after escState) bool {
-	if len(tok) == 0 || after.state != ansi.NormalState {
-		return true
-	}
-	switch {
-	case before.state == ansi.StringState:
-		return true
-	case before.state == ansi.EscapeState:
-		// The ESC came in an earlier write. When the rest is a whole CSI, its final
-		// byte decides, as it does when the ESC arrives in the same write.
-		if tok[0] == '[' {
-			return keepsWrapCSI(tok[len(tok)-1])
-		}
-		return keepsWrapEsc(tok[0])
-	case before.state != ansi.NormalState:
-		return keepsWrapCSI(tok[len(tok)-1])
+// clearsWrapPending reports whether tok, which the decoder reads from before, is
+// one of the controls cvt clears a pending wrap on: BS, LF, VT, FF, CR and IND.
+// cvt takes no handler for a control, so the screen reads them here. The escape
+// sequences that clear it are the handlers registerWrapHandlers adds.
+func clearsWrapPending(before escState, tok []byte) bool {
+	if before.state != ansi.NormalState || len(tok) != 1 {
+		return false
 	}
 	switch tok[0] {
-	case ansi.ESC:
-		if len(tok) < 2 {
-			return false
-		}
-		switch tok[1] {
-		case '[':
-			return keepsWrapCSI(tok[len(tok)-1])
-		case ']', 'P', 'X', '^', '_':
-			return true
-		}
-		return keepsWrapEsc(tok[1])
-	case 0x9b:
-		return keepsWrapCSI(tok[len(tok)-1])
-	case 0x90, 0x98, 0x9d, 0x9e, 0x9f:
-		return true
-	case ansi.BEL, ansi.SO, ansi.SI:
+	case ansi.BS, ansi.LF, ansi.VT, ansi.FF, ansi.CR, ansi.IND:
 		return true
 	}
 	return false
 }
 
-// keepsWrapCSI reports whether a CSI sequence with the given final byte leaves
-// the pending wrap in place. These are the finals cvt leaves the cursor alone
-// for: SGR, mode set and reset (the alternate screen is handled by its callback),
-// the queries, the cell edits, and the line and scroll operations, which move
-// rows and not the cursor. EL is left out: cvt clears the wrap only for
-// parameter 0, and the screen cannot read the parameter across writes.
-func keepsWrapCSI(final byte) bool {
-	switch final {
-	case 'm', 'h', 'l', 'n', 'c', 'u', '@', 'P', 'J', 'L', 'M', 'S', 'T':
-		return true
+// registerWrapHandlers makes the screen clear its copy of the pending wrap on
+// the escape sequences cvt clears its own on: IND, and the CSI cursor moves,
+// ECH, EL 0, DECSTBM and DECSLRM. Every other sequence keeps it, one cvt does not
+// handle included. cvt finds a handler by the command's prefix, intermediate and
+// final byte, so DECSCUSR (CSI 2 SP q) runs none of these, and the EL handler
+// reads its parameter, so EL 1 and EL 2 keep the wrap. Each handler returns false,
+// so cvt still runs its own. RIS and entering the alternate screen clear the copy
+// in NewScreen.
+func (s *Screen) registerWrapHandlers() {
+	s.emu.RegisterEscHandler('D', s.clearWrap)
+	// The tabs CHT and CBT move the cursor too, but cvt keeps the wrap for them.
+	for _, final := range "ABCDEFGHX`adef" {
+		s.emu.RegisterCsiHandler(int(final), func(ansi.Params) bool { return s.clearWrap() })
 	}
+	s.emu.RegisterCsiHandler('K', func(params ansi.Params) bool {
+		// EL 0 erases with ECH, which clears the wrap; EL 1 and EL 2 keep it.
+		if n, _, _ := params.Param(0, 0); n == 0 {
+			s.clearWrap()
+		}
+		return false
+	})
+	// DECSTBM and DECSLRM home the cursor, unless cvt rejects their margins.
+	s.emu.RegisterCsiHandler('r', func(params ansi.Params) bool {
+		if top, bottom := marginParams(params, s.rows); top < bottom {
+			s.clearWrap()
+		}
+		return false
+	})
+	s.emu.RegisterCsiHandler('s', func(params ansi.Params) bool {
+		// CSI s is DECSLRM only in left-right margin mode; otherwise it saves the
+		// cursor and keeps the wrap.
+		if left, right := marginParams(params, s.cols); s.leftRightMargins && left < right {
+			s.clearWrap()
+		}
+		return false
+	})
+}
+
+// clearWrap clears the screen's copy of the pending wrap. It returns false, so
+// cvt still runs its own handler.
+func (s *Screen) clearWrap() bool {
+	s.wrapPending = false
 	return false
 }
 
-// keepsWrapEsc reports whether a single-character escape leaves the pending
-// wrap in place: DECSC, DECRC and reverse index.
-func keepsWrapEsc(c byte) bool {
-	return c == '7' || c == '8' || c == 'M'
+// marginParams reads the two margins of DECSTBM or DECSLRM as cvt does: the
+// first is at least 1, and a second that is missing or outside 1 to size is size.
+func marginParams(params ansi.Params, size int) (first, second int) {
+	first, _, _ = params.Param(0, 1)
+	second, _, _ = params.Param(1, size)
+	if second < 1 || second > size {
+		second = size
+	}
+	return max(first, 1), second
 }
 
 // extendLast appends to the last committed grapheme any leading bytes of buf

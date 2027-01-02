@@ -110,6 +110,18 @@ func TestPreviewOfRunAtMarginWrapsAsCommitDoes(t *testing.T) {
 	assert.True(t, atBoundary, "a run that ends a write outside every sequence is a boundary")
 }
 
+// cvt keeps the wrap pending after a wide glyph at the margin through a NUL, so
+// the glyph after the NUL wraps once, and the held x lands beside it rather than
+// a row further down.
+func TestPreviewOfRunAfterKeptWrapLandsOnTheWrappedRow(t *testing.T) {
+	s := NewScreen(4, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("ab世\x00世x"))
+	require.NoError(t, err)
+	preview, _ := s.Preview(false)
+	assert.Equal(t, "ab世\n世x", preview.Text())
+}
+
 // Preview reports the live generation and whether that generation is a boundary, from
 // one read.
 func TestPreviewReportsBoundaryOfLiveGeneration(t *testing.T) {
