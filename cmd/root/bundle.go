@@ -58,6 +58,20 @@ func targetFlagValue(cmd *cobra.Command) (string, bool) {
 	return "", false
 }
 
+// WorkspaceFlags returns the --target and --profile flags that cmd was run with, as unquoted flag
+// name and value pairs, so that a command printed for the user reaches the same workspace. A
+// target given with the deprecated --environment is returned as --target.
+func WorkspaceFlags(cmd *cobra.Command) []string {
+	var flags []string
+	if target, ok := targetFlagValue(cmd); ok {
+		flags = append(flags, "--target", target)
+	}
+	if profile, ok := profileFlagValue(cmd); ok {
+		flags = append(flags, "--profile", profile)
+	}
+	return flags
+}
+
 func getProfile(cmd *cobra.Command) (value string) {
 	// The command line flag takes precedence.
 	flag := cmd.Flag("profile")
