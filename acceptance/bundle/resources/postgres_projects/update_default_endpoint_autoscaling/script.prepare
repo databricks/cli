@@ -1,0 +1,10 @@
+project_repair_fields() {
+    jq '{uid, spec_fields: ((.spec // {}) | {enable_pg_native_login, default_endpoint_settings}
+            | with_entries(select(.value != null)) | keys),
+        spec: (.spec | {enable_pg_native_login, default_endpoint_settings:
+            (.default_endpoint_settings | if . == null then null else
+                {autoscaling_limit_min_cu, autoscaling_limit_max_cu, no_suspension, suspend_timeout_duration, pg_settings}
+                | with_entries(select(.value != null)) end)} | with_entries(select(.value != null))),
+        status: (.status | {enable_pg_native_login, default_endpoint_settings:
+            (.default_endpoint_settings | {autoscaling_limit_min_cu, autoscaling_limit_max_cu, suspend_timeout_duration})})}'
+}
