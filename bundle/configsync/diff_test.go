@@ -328,6 +328,33 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			// Aligned element by element, a keeps the 0 the UI set, as a top-level field does.
+			name:        "served entity's min_provisioned_concurrency set to 0 in the UI while another one is added",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "min_provisioned_concurrency": 4, "burst_scaling_enabled": true},
+				},
+				Remote: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "min_provisioned_concurrency": 0},
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "min_provisioned_concurrency": int64(0)},
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+				},
+				elements: []elementChange{
+					{path: "config.served_entities[0].min_provisioned_concurrency", change: &ConfigChangeDesc{Operation: OperationReplace, Value: int64(0), keptZero: true}},
+					{path: "config.served_entities[1]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"}}},
+				},
+			},
+		},
+		{
 			// Renaming a to c would give c the input-only fields the config sets for a.
 			name:        "served entities replaced in the UI by one with another name",
 			resourceKey: "resources.model_serving_endpoints.my_endpoint",
@@ -1547,4 +1574,38 @@ func TestConvertPlanChangeKeepsPolicyGatedAdditions(t *testing.T) {
 			assert.Equal(t, OperationAdd, got.Operation)
 		})
 	}
+}
+
+// A bool or number the remote sets to false or 0 is written back as that value, since removing
+// it would let the backend default come back. The planner reports no remote value for a field
+// the API left out, so a zero in Remote is one it returned. A zero that is a pinned default,
+// such as timeout_seconds: 0, is still removed.
+func TestExtractChangesKeepsZeroTheRemoteSets(t *testing.T) {
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.my_job": {
+			RemoteState: &dresources.JobRemote{},
+			Changes: deployplan.Changes{
+				"max_concurrent_runs":                              {Action: deployplan.Update, Old: 5, New: 5, Remote: 0},
+				"tasks[task_key='main'].new_cluster.num_workers":   {Action: deployplan.Update, Old: 2, New: 2, Remote: 0},
+				"tasks[task_key='main'].disable_auto_optimization": {Action: deployplan.Update, Old: true, New: true, Remote: false},
+				// Returned by the remote, but 0 is the pinned default.
+				"timeout_seconds": {Action: deployplan.Update, Old: 60, New: 60, Remote: 0},
+				// The remote leaves it out, so the planner reports no remote value, and it is removed.
+				"tasks[task_key='main'].max_retries": {Action: deployplan.Update, Old: 3, New: 3, Remote: nil},
+				// An empty string is removed whether the remote returns it or not.
+				"description": {Action: deployplan.Update, Old: "d", New: "d", Remote: ""},
+			},
+		},
+	}}
+
+	changes, _, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan)
+	require.NoError(t, err)
+	assert.Equal(t, ResourceChanges{
+		"max_concurrent_runs":                              {Operation: OperationReplace, Value: int64(0), keptZero: true},
+		"tasks[task_key='main'].new_cluster.num_workers":   {Operation: OperationReplace, Value: int64(0), keptZero: true},
+		"tasks[task_key='main'].disable_auto_optimization": {Operation: OperationReplace, Value: false, keptZero: true},
+		"timeout_seconds":                                  {Operation: OperationRemove},
+		"tasks[task_key='main'].max_retries":               {Operation: OperationRemove},
+		"description":                                      {Operation: OperationRemove},
+	}, changes["resources.jobs.my_job"])
 }

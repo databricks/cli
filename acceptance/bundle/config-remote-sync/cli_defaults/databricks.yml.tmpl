@@ -2,8 +2,54 @@ bundle:
   name: test-bundle-$UNIQUE_NAME
 
 targets:
-  default:
+  default: &default_target
+    default: true
     mode: development
+    resources:
+      jobs:
+        # Shared with other through an anchor.
+        job4: &job4
+          description: anchored description
+          max_concurrent_runs: 2
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster:
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 1
+        # Shared with other, and leaves max_concurrent_runs to the CLI default.
+        job5: &job5
+          description: anchored description
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster:
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 1
+      pipelines:
+        # Shared with other through an anchor.
+        pipeline2: &pipeline2
+          name: test-pipeline2-$UNIQUE_NAME
+          edition: ADVANCED
+          libraries:
+            - notebook:
+                path: /Users/{{workspace_user_name}}/notebook
+  other:
+    resources:
+      jobs:
+        job4: *job4
+        job5: *job5
+      pipelines:
+        pipeline2: *pipeline2
+
+  # Merges the default target, whose override does not write job3.
+  merged:
+    <<: *default_target
+    default: false
 
 resources:
   jobs:
@@ -22,6 +68,18 @@ resources:
             num_workers: 1
 
     job2:
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+    # max_concurrent_runs is set here, but the development-mode preset replaces a 0 with 4.
+    job3:
+      max_concurrent_runs: 5
       tasks:
         - task_key: main
           notebook_task:

@@ -1,0 +1,203 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: $DEFAULT_SPARK_VERSION
+      node_type_id: $NODE_TYPE_ID
+      num_workers: 1
+
+resources:
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      max_concurrent_runs: 5
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+    # No max_concurrent_runs: deploy sends the CLI default of 1.
+    default_job:
+      name: test-default-job-$UNIQUE_NAME
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+    # Defined at the top level and in the default target's override, which prod shares.
+    split_job:
+      name: test-split-job-$UNIQUE_NAME
+      description: top-level description
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+    # No max_concurrent_runs, and the default target's override, which prod shares, sets
+    # another field: the 0 is added at the top level.
+    anchored_default_job:
+      name: test-anchored-default-job-$UNIQUE_NAME
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+    # Inherits max_concurrent_runs through a merge key, and the default target's override,
+    # which prod shares, sets another field: the 0 is written next to the merge key.
+    base_job: &base_job
+      name: test-base-job-$UNIQUE_NAME
+      max_concurrent_runs: 5
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+    merged_job:
+      <<: *base_job
+      name: test-merged-job-$UNIQUE_NAME
+
+    # timeout_seconds shares max_concurrent_runs' value through an anchor.
+    anchored_value_job:
+      name: test-anchored-value-job-$UNIQUE_NAME
+      description: top-level description
+      max_concurrent_runs: &runs 2
+      timeout_seconds: *runs
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+    # The default target's override, which prod shares, wins max_concurrent_runs through a
+    # merge key.
+    shadowed_job:
+      name: test-shadowed-job-$UNIQUE_NAME
+      description: top-level description
+      max_concurrent_runs: 5
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+    # The default target's override merges this job and so wins max_concurrent_runs; no other
+    # target shares the override, so the 0 is written there.
+    self_merged_job: &self_merged_top
+      name: test-self-merged-job-$UNIQUE_NAME
+      max_concurrent_runs: 5
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+targets:
+  staging:
+    resources:
+      jobs:
+        shadowed_job: &shadowed_base
+          max_concurrent_runs: 3
+  default:
+    default: true
+    resources:
+      jobs:
+        shadowed_job: &shadowed_override
+          <<: *shadowed_base
+        self_merged_job:
+          <<: *self_merged_top
+          description: override description
+        # Shared with prod, and leaves max_concurrent_runs to the CLI default.
+        shared_default_job: &shared_default_job
+          name: test-shared-default-job-$UNIQUE_NAME
+          description: anchored description
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster:
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 1
+        # Shared with prod, with its cluster from a variable.
+        variable_cluster_job: &variable_cluster_job
+          name: test-variable-cluster-job-$UNIQUE_NAME
+          description: anchored description
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster: ${var.cluster}
+        merged_job: &merged_override
+          description: override description
+        anchored_default_job: &anchored_default_override
+          description: override description
+        split_job: &split_override
+          max_concurrent_runs: 3
+        # Shared with prod through an anchor.
+        shared_job: &shared_job
+          name: test-shared-job-$UNIQUE_NAME
+          max_concurrent_runs: 3
+          tasks:
+            - task_key: main
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster:
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 1
+        # Both tasks share one cluster mapping through an anchor.
+        cluster_job:
+          name: test-cluster-job-$UNIQUE_NAME
+          tasks:
+            - task_key: a
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster: &shared_cluster
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 2
+            - task_key: b
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+              new_cluster: *shared_cluster
+  prod:
+    resources:
+      jobs:
+        shared_job: *shared_job
+        split_job: *split_override
+        anchored_default_job: *anchored_default_override
+        merged_job: *merged_override
+        shadowed_job: *shadowed_override
+        shared_default_job: *shared_default_job
+        variable_cluster_job: *variable_cluster_job

@@ -439,7 +439,9 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// it unapplied; a later run can pick up the first, while the second stays
 				// skipped until the configuration changes.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
-				if errors.Is(err, errTopLevelStillApplies) {
+				// A kept zero left where no single block can take it, such as a value an anchor
+				// shares, holds back the rest as it does through a shared mapping.
+				if errors.Is(err, errTopLevelStillApplies) || configChange.keptZero {
 					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
 				}
 				skipped++
@@ -453,6 +455,25 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				continue
 			}
 
+			// Writing a kept zero anywhere along a shared path, such as into a task cluster an
+			// anchor shares, would set it for whoever else uses the mapping too. Left unapplied
+			// there for any reason, it holds back the resource's other changes, which a removal
+			// does only for a field of the target's override outside any list. A field the config
+			// does not declare is added, which writtenDestinations checks.
+			zeroShared := configChange.keptZero && resolved.leaf.Location().File != "" &&
+				sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations)
+
+			// A preset would turn the written zero into its own value on the next deploy, so the
+			// file would say one thing and the workspace another.
+			if configChange.keptZero && presetOverridesZero(b, resourceKey, fieldPath) {
+				if zeroShared {
+					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
+				}
+				leaveUnapplied(ctx, configChange, fullPath, "a preset of the target sets the field on deploy")
+				skipped++
+				continue
+			}
+
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
@@ -461,12 +482,15 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// whoever else uses the mapping, such as another target.
 				skipReason = "the mapping it would be removed from is shared through a YAML anchor"
 			}
+			if skipReason == "" && zeroShared {
+				skipReason = "the mapping it would be written to is shared through a YAML anchor"
+			}
 			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
 				// Editing it element by element would edit every resource that uses it.
 				skipReason = "the list or its element is shared through a YAML anchor"
 			}
 			if skipReason != "" {
-				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) {
+				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) || zeroShared {
 					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
 				}
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
@@ -609,7 +633,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
-		if slices.ContainsFunc(unwrittenRemovals, func(fieldPath string) bool { return !hasAncestor(fieldPath, removedPaths) }) {
+		// A kept zero left unapplied for any reason, such as a preset, in a resource an anchor
+		// shares would leave whoever shares it with the resource's other remote edits but not
+		// the zero, so they are held back too.
+		if slices.ContainsFunc(unwrittenRemovals, func(fieldPath string) bool { return !hasAncestor(fieldPath, removedPaths) }) ||
+			leavesZeroUnapplied(resourceChanges, removedPaths) && resourceShared(docs, blocks, resourcePath, b.Config.GetLocationOf(resourcePath).File) {
 			result = result[:resourceStart]
 			removedPaths = nil
 			for _, fieldPath := range slices.Sorted(maps.Keys(resourceChanges)) {
@@ -664,6 +692,38 @@ func isInheritedRunAsPath(resourceKey, fieldPath string) bool {
 	return fieldPath == runAsField || strings.HasPrefix(fieldPath, runAsField+".")
 }
 
+// leavesZeroUnapplied reports whether a 0 or false the remote sets is left unapplied outside a
+// written removal, as a field or in a list element.
+func leavesZeroUnapplied(changes ResourceChanges, removedPaths []*structpath.PathNode) bool {
+	for fieldPath, change := range changes {
+		if change.keptZero && change.Operation == OperationSkip && !hasAncestor(fieldPath, removedPaths) {
+			return true
+		}
+		for _, element := range change.elements {
+			if element.change.keptZero && (element.change.Operation == OperationSkip || change.Operation == OperationSkip) && !hasAncestor(element.path, removedPaths) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// resourceShared reports whether a YAML anchor shares the resource's mapping, or one it is
+// written through, in a block that defines the resource: the top level or the target's
+// override.
+func resourceShared(docs sourceDocs, blocks *blockResolver, resourcePath *structpath.PathNode, resourceFile string) bool {
+	path := (*structpath.PatternNode)(resourcePath)
+	if blocks == nil {
+		return resourceFile != "" && docs.aliased(resourceFile, path.String())
+	}
+	for block := range blocks.blocks {
+		if blocks.defines(block, path) && docs.aliased(block.file, blocks.candidatePath(block, path)) {
+			return true
+		}
+	}
+	return false
+}
+
 // leavesRemoteEditUnapplied reports whether a change left unapplied loses a remote edit that
 // ExtractChanges does not already report as config-only fields. A skipped change under a path
 // whose removal was written is deleted with its ancestor, so it does not count.
@@ -709,6 +769,19 @@ func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved
 			file = resourceFile
 		}
 		writePath, altWritePath := writeAddress(blocks, destination.block, target, path)
+		// As in writtenDestinations: where the target's override supplies the key, a write
+		// to the top-level copy would not take effect, so it goes to the override.
+		_, addressesKey := path.StringKey()
+		shadowed := addressesKey && operation == OperationReplace && (destination.block == nil || !destination.block.override) &&
+			blocks != nil && blocks.overrideSupplies(resolved)
+		if shadowed && destination.block != nil && len(resolved.steps) == 0 {
+			altWritePath = targetPrefixedPath(target, path)
+		}
+		if altWritePath != "" {
+			if landing := docs.landing(file, writePath, altWritePath, shadowed); landing != "" {
+				writePath, altWritePath = landing, ""
+			}
+		}
 		if docs.aliased(file, writePath) || altWritePath != "" && docs.aliased(file, altWritePath) {
 			return true
 		}

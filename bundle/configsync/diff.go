@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structdiff"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type OperationType string
@@ -54,6 +55,12 @@ type ConfigChangeDesc struct {
 	// in the workspace along with the deployed path of a library the build rebuilt. Writing it
 	// would put that path in place of the local one, so ResolveChanges leaves it unapplied.
 	holdsRebuiltLibrary bool
+
+	// keptZero marks a removal convertPlanChange turned into the remote's false or 0. ResolveChanges
+	// leaves it unapplied where a target preset would override the written zero on deploy, and
+	// in a mapping a YAML anchor shares, as it does the removal; in the latter, it holds back
+	// the resource's other changes.
+	keptZero bool
 
 	// elements writes a list replace as changes to its elements, which ResolveChanges applies
 	// all together or not at all.
@@ -179,6 +186,59 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 	return changes, skipped, nil
 }
 
+// isZeroScalar reports whether v is a bool or number set to false or 0.
+func isZeroScalar(v any) bool {
+	value := reflect.ValueOf(v)
+	switch value.Kind() {
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
+		return value.IsZero()
+	default:
+		return false
+	}
+}
+
+// keepZero turns the removal change at path into remote, a bool or number the remote sets to
+// false or 0, unless that zero is a pinned backend default.
+func keepZero(change *ConfigChangeDesc, resourceKey string, node *structpath.PathNode, remoteValue any, gitSource bool) error {
+	remote := reflect.ValueOf(remoteValue)
+	// Behind a pointer, normalizeValue keeps the zero and converts it as it does other values.
+	ptr := reflect.New(remote.Type())
+	ptr.Elem().Set(remote)
+	value, err := normalizeValue(ptr.Interface())
+	if err != nil {
+		return err
+	}
+	resourceType := config.GetResourceTypeFromKey(resourceKey)
+	for _, rc := range []*dresources.ResourceLifecycleConfig{
+		dresources.GetResourceConfig(resourceType),
+		dresources.GetGeneratedResourceConfig(resourceType),
+		syncRules(resourceType, gitSource),
+	} {
+		if isPinnedDefault(rc, node, value) {
+			return nil
+		}
+	}
+	change.Operation = OperationReplace
+	change.Value = value
+	change.keptZero = true
+	return nil
+}
+
+// presetOverridesZero reports whether a preset of the bundle's target replaces a false or 0 at
+// fieldPath on deploy: max_concurrent_runs under jobs_max_concurrent_runs, as in development
+// mode, and pipeline development under pipelines_development.
+func presetOverridesZero(b *bundle.Bundle, resourceKey, fieldPath string) bool {
+	presets := b.Config.Presets
+	switch config.GetResourceTypeFromKey(resourceKey) {
+	case "jobs":
+		return fieldPath == "max_concurrent_runs" && presets.JobsMaxConcurrentRuns != 0
+	case "pipelines":
+		return fieldPath == "development" && config.IsExplicitlyEnabled(presets.PipelinesDevelopment)
+	}
+	return false
+}
+
 // convertPlanChange converts a plan change at path in resourceKey, returning nil when there is
 // nothing to write back. owner is the principal the resource runs as by default, if it is a job,
 // and gitSource reports whether that job has git_source.
@@ -240,6 +300,19 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
 	change.dropsConfigOnlyFields = dropsConfigOnlyFields || (elements == nil && unwritableAppEnv(resourceKey, path, change.Value))
 	change.elements = elements
+	// A removal of a bool or number the remote sets to false or 0, such as max_concurrent_runs: 0
+	// set in the UI, keeps the zero: removing the field would let the backend default come back on
+	// the next deploy. Remote holds a zero only where the API returned it, since the planner drops
+	// a zero the API left out.
+	if change.Operation == OperationRemove && isZeroScalar(synced.Remote) {
+		node, err := structpath.ParsePath(path)
+		if err != nil {
+			return nil, err
+		}
+		if err := keepZero(change, resourceKey, node, synced.Remote, gitSource); err != nil {
+			return nil, err
+		}
+	}
 	return change, nil
 }
 
