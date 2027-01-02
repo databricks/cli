@@ -183,6 +183,10 @@ type Bundle struct {
 	// Target stores a snapshot of the Root.Bundle.Target configuration when it was selected by SelectTarget.
 	Target *config.Target `json:"target_config,omitempty" bundle:"internal"`
 
+	// LoadedTargets holds every target of the configuration, which SelectTarget drops once it has
+	// merged the selected one. Deploy reports the other targets to the deployment metadata service.
+	LoadedTargets *config.LoadedTargets `json:"-"`
+
 	// RootPathIsNameTargetScoped reports whether workspace.root_path ends in the bundle
 	// name and target. Recorded before variable resolution, so a path that only happens
 	// to end in those two segments does not count.

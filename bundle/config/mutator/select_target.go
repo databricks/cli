@@ -50,6 +50,12 @@ func (m *selectTarget) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 
 	diags := slices.Clone(b.TargetComputeIdWarnings[m.name])
 
+	b.LoadedTargets = &config.LoadedTargets{
+		BundleName: b.Config.Bundle.Name,
+		Workspace:  b.Config.Workspace,
+		Targets:    b.Config.Targets,
+	}
+
 	// Merge specified target into root configuration structure.
 	before := b.Config.Value()
 	variableValue, inlined := targetVariableValue(ctx, b, m.name, before)

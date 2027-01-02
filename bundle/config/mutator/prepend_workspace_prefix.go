@@ -33,13 +33,15 @@ func (m *prependWorkspacePrefix) Apply(ctx context.Context, b *bundle.Bundle) di
 		&w.StatePath,
 		&w.ResourcePath,
 	} {
-		*path = prependWorkspacePrefixTo(*path)
+		*path = PrependWorkspacePrefixTo(*path)
 	}
 
 	return nil
 }
 
-func prependWorkspacePrefixTo(path string) string {
+// PrependWorkspacePrefixTo returns path as PrependWorkspacePrefix sets it, for a path read from
+// configuration that the mutator has not run on.
+func PrependWorkspacePrefixTo(path string) string {
 	// Skip prefixing if the path does not start with /, it might be variable reference or smth else.
 	if !strings.HasPrefix(path, "/") {
 		return path

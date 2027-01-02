@@ -449,6 +449,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			stateMode = dstate.WritingDeploymentHistoryShadow
 		}
 
+		// A deploy that records history also records the bundle's other targets. ctx carries the
+		// lineage by now, which the lookups' requests need (see the enrollment check above).
+		if opts.Deploy && (stateMode == dstate.WritingDeploymentHistoryShadow || stateMode == dstate.WritingDeploymentHistoryOnly) {
+			b.DeploymentBundle.SiblingTargets = phases.LookUpSiblingTargets(ctx, b)
+		}
+
 		if needDirectState && stateMode == dstate.WritingDeploymentHistoryShadow {
 			if !cmdctx.HasWorkspaceClient(ctx) {
 				ctx = cmdctx.SetWorkspaceClient(ctx, b.WorkspaceClient(ctx))
@@ -463,7 +469,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 		if needDirectState && stateMode == dstate.WritingDeploymentHistoryOnly {
 			var err error
-			dmsDeploymentID, dmsDeployment, err = dms.FetchDeployment(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+			dmsDeploymentID, dmsDeployment, b.DeploymentBundle.StoredSiblingTargets, b.DeploymentBundle.SiblingTargetsRead, err = dms.FetchDeploymentWithSiblingTargets(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
 			if err != nil {
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
@@ -832,7 +838,7 @@ func OpenDirectStateForRead(ctx context.Context, b *bundle.Bundle, stateDesc *st
 
 // prepareDeploymentHistoryShadow reads version metadata, never resource state, from DMS.
 func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bundledeployments.Deployment, error) {
-	id, deployment, err := dms.FetchDeployment(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+	id, deployment, siblingTargets, siblingTargetsRead, err := dms.FetchDeploymentWithSiblingTargets(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
 	if err != nil {
 		return nil, err
 	}
@@ -840,6 +846,8 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 	if err != nil {
 		return nil, err
 	}
+	b.DeploymentBundle.StoredSiblingTargets = siblingTargets
+	b.DeploymentBundle.SiblingTargetsRead = siblingTargetsRead
 	db := &b.DeploymentBundle.StateDB
 	db.DeploymentID, db.VersionID = id, lastVersion
 	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {

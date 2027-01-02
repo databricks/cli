@@ -1,6 +1,8 @@
 package config
 
 import (
+	"cmp"
+
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -82,3 +84,29 @@ const (
 	// for production purposes.
 	Production Mode = "production"
 )
+
+// TargetHostAndWorkspaceID returns the host and workspace ID of target t, which
+// may be nil, normalized the same way authentication normalizes them. As in
+// MergeTargetOverrides, the target's values take precedence over the top-level
+// ones, except that an explicit empty value cannot be told apart from an unset
+// one, so it does not clear the top-level value.
+func TargetHostAndWorkspaceID(rootWorkspace *Workspace, t *Target) (string, string) {
+	w := Workspace{
+		Host:        rootWorkspace.Host,
+		WorkspaceID: rootWorkspace.WorkspaceID,
+	}
+	if t != nil && t.Workspace != nil {
+		w.Host = cmp.Or(t.Workspace.Host, w.Host)
+		w.WorkspaceID = cmp.Or(t.Workspace.WorkspaceID, w.WorkspaceID)
+	}
+	w.NormalizeHostURL()
+	return w.Host, w.WorkspaceID
+}
+
+// LoadedTargets holds the configuration's targets as loaded, with the top-level settings each
+// target overrides. SelectTarget keeps it before it merges the selected target and drops the rest.
+type LoadedTargets struct {
+	BundleName string
+	Workspace  Workspace
+	Targets    map[string]*Target
+}

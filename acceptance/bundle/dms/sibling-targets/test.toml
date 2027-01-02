@@ -1,0 +1,5 @@
+# The service stores sibling targets behind a flag that no workspace has on yet, so a real
+# workspace would reject every write; the local fake stores them. Set Cloud = true once the flag is
+# on in every region: a cloud run of this test is a condition for merging this feature.
+Cloud = false
+Litebox = false

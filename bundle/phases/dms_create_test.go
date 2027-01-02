@@ -37,9 +37,31 @@ func TestCreateDeploymentRetriesShortlyWhenHistoryIsNotAuthoritative(t *testing.
 	b.SetWorkpaceClient(w)
 
 	start := time.Now()
-	_, err = createDeployment(t.Context(), b, dms.Metadata{})
+	_, _, err = createDeployment(t.Context(), b, dms.Metadata{})
 	require.Error(t, err)
 	assert.Equal(t, 1+retry.MaxRetries, creates)
 	assert.Positive(t, lookups)
 	assert.Less(t, time.Since(start), retry.DefaultInterval)
+}
+
+// TestCreateDeploymentReportsARecoveredDeployment checks that a create rejected because the
+// deployment exists is reported as recovered, so its sibling targets are not treated as empty.
+func TestCreateDeploymentReportsARecoveredDeployment(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	const statePath = "/Workspace/x/state"
+	require.NoError(t, w.Workspace.MkdirsByPath(t.Context(), statePath))
+	b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{StatePath: statePath}}}
+	b.SetWorkpaceClient(w)
+
+	first, recovered, err := createDeployment(t.Context(), b, dms.Metadata{})
+	require.NoError(t, err)
+	assert.False(t, recovered)
+
+	second, recovered, err := createDeployment(t.Context(), b, dms.Metadata{})
+	require.NoError(t, err)
+	assert.True(t, recovered)
+	assert.Equal(t, first, second)
 }
