@@ -1684,7 +1684,7 @@ func notebookSourceName(notebookPath string, language workspace.Language) string
 // replace an object of another type. Overwrite never changes an object's type.
 type importConflicts struct {
 	// nameTaken is returned when a notebook's source name is taken by a file or directory.
-	nameTaken func(requestPath, name string) Response
+	nameTaken func(requestPath, name string, parentID int64) Response
 	// notebookTaken is returned when a file's path is an existing notebook's source name.
 	notebookTaken func(filePath string) Response
 	// notebookExists is returned when a notebook import without overwrite finds a
@@ -1704,9 +1704,9 @@ func workspaceImportNotebookExists(_, notebookPath string) Response {
 	return importAlreadyExists(notebookPath + " already exists. Please pass overwrite=true to overwrite it.")
 }
 
-func workspaceImportNameTaken(_, name string) Response {
+func workspaceImportNameTaken(_, name string, parentID int64) Response {
 	return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
-		fmt.Sprintf("Node named '%s' already exists", name))
+		fmt.Sprintf("A node with name '%s' already exists under parent %d", name, parentID))
 }
 
 func workspaceImportNotebookTaken(string) Response {
@@ -1745,11 +1745,11 @@ func importFileNotebookExists(requestPath, notebookPath string) Response {
 
 // importFileNameTaken wraps the notebook import error the way the legacy
 // endpoint does: in the message, without an error code.
-func importFileNameTaken(requestPath, name string) Response {
+func importFileNameTaken(requestPath, name string, parentID int64) Response {
 	return Response{
 		StatusCode: http.StatusBadRequest,
 		Body: map[string]string{
-			"message": fmt.Sprintf("Request failed for POST %s: RESOURCE_ALREADY_EXISTS: Node named '%s' already exists", requestPath, name),
+			"message": fmt.Sprintf("Request failed for POST %s: RESOURCE_ALREADY_EXISTS: A node with name '%s' already exists under parent %d", requestPath, name, parentID),
 		},
 	}
 }
@@ -1980,7 +1980,7 @@ func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []b
 	_, isFile := s.files[sourceName]
 	_, isDir := s.directories[sourceName]
 	if isFile || isDir {
-		return conflicts.nameTaken(requestPath, path.Base(sourceName))
+		return conflicts.nameTaken(requestPath, path.Base(sourceName), s.directories[path.Dir(sourceName)].ObjectId)
 	}
 
 	s.files[notebookPath] = FileEntry{

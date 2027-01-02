@@ -7,3 +7,8 @@ EnvMatrix.DMS = [""]
 
 # Keep Git Bash from rewriting the /Workspace paths.
 Env.MSYS_NO_PATHCONV = "1"
+
+# Older workspaces word a name conflict as "Node named 'x' already exists": print both as the newer wording.
+[[Repls]]
+Old = "(?:Node named|A node with name) '([^']+)' already exists(?: under parent [0-9]+)?"
+New = "A node with name '$1' already exists under parent [PARENT_ID]"
