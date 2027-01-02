@@ -93,7 +93,7 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 //   - The lookup and a repeated create are not atomic.
 //   - A deploy killed while waiting for a bound resource to settle leaves it untracked, and so does
 //     a refusal of what is in fact ours; 'bundle deployment bind' takes it.
-//   - A create rejected without having applied, or refused, drops a state entry at the name (see
+//   - A create rejected as existing without having applied, or refused, drops a state entry at the name (see
 //     dropStaleName); one that may have applied keeps it, and so does an entry that records an internal ID.
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
 	var newID string
@@ -183,10 +183,12 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		if p.id != "" {
 			return p.failed(err)
 		}
-		// A create that may have applied keeps the entry, unless the lookup refused what holds the
-		// name: the next plan reads the resource there, which may be the one this create made. A
-		// repeat after a lookup (recovered) follows an attempt that may have applied.
-		if dresources.IsNotUsed(err) || !httptransport.IsUncertainWrite(ctx, createErr) && !writeMayHaveApplied && recovered == 0 {
+		// Only a create rejected because the name is taken says another resource holds it; one rejected
+		// for another reason, such as a 403, says nothing about the entry. A create that may have
+		// applied keeps the entry, unless the lookup refused what holds the name: the next plan reads
+		// the resource there, which may be the one this create made. A repeat after a lookup
+		// (recovered) follows an attempt that may have applied.
+		if dresources.IsNotUsed(err) || dresources.IsAlreadyExists(createErr) && !writeMayHaveApplied && recovered == 0 {
 			err = d.dropStaleName(ctx, db, newState, err)
 		}
 		if p.err != nil {
@@ -413,10 +415,10 @@ func (d *DeploymentUnit) notTaken(ctx context.Context, db *dstate.DeploymentStat
 	return d.dropStaleName(ctx, db, newState, err)
 }
 
-// dropStaleName drops the state entry of a resource whose create failed, if it is recorded at the
-// name the create asked for (see name_field). The plan planned the create because the resource the
-// entry recorded was missing, so the entry is stale; and as the name is the ID, it would now point
-// at whatever holds the name, which the next deploy would update, or destroy delete. It returns
+// dropStaleName drops the state entry of a resource whose create was rejected because the name is
+// taken, or whose lookup refused what holds the name, if the entry is recorded at the name the
+// create asked for (see name_field). Something else holds the name, and as the name is the ID, the
+// entry would now point at it, which the next deploy would update, or destroy delete. It returns
 // createErr, the error the create fails with, saying how to manage the resource again in case it is
 // the bundle's after all: one the plan found missing by a temporary 404, or one renamed back.
 func (d *DeploymentUnit) dropStaleName(ctx context.Context, db *dstate.DeploymentState, newState any, createErr error) error {

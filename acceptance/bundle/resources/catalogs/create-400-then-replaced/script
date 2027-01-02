@@ -1,0 +1,46 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+CATALOG="cat_$UNIQUE_NAME"
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    $CLI catalogs delete "$CATALOG" --force >> LOG.cleanup 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# Leaves the bundle's state recording CATALOG, while a catalog the bundle didn't create holds the name.
+keep_entry_then_replace() {
+    trace $CLI bundle deploy
+    title "The catalog is deleted outside the bundle, and the create that replaces it is rejected with a 400"
+    trace $CLI catalogs delete "$CATALOG" --force
+    fault.py "POST /api/2.1/unity-catalog/catalogs" 400 0 1 INVALID_PARAMETER_VALUE
+    trace musterr $CLI bundle deploy
+    title "The entry stays: a 400 says nothing about what holds the name"
+    trace $CLI bundle summary -o json | jq .resources.catalogs.cat1.id
+    title "Outside the bundle, another catalog is created under the name"
+    trace $CLI catalogs create "$CATALOG" --comment "not the bundle's" | jq -r .comment
+    rm -f "$OUT_REQUESTS"
+}
+
+title "Destroy deletes the other catalog: the entry names it, and a catalog has no internal ID to tell it apart"
+keep_entry_then_replace
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+
+title "So does a deploy after the catalog is removed from the config"
+cp databricks.yml databricks.yml.orig
+keep_entry_then_replace
+trace update_file.py databricks.yml "  catalogs:
+    cat1:
+      name: cat_$UNIQUE_NAME" "  {}"
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
+mv databricks.yml.orig databricks.yml
+
+title "And a deploy that recreates the catalog for a change of an immutable field deletes it and creates the bundle's"
+keep_entry_then_replace
+trace update_file.py databricks.yml "name: cat_$UNIQUE_NAME" "name: cat_$UNIQUE_NAME
+      storage_root: s3://bucket/cat"
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog

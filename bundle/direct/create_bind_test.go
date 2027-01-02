@@ -147,6 +147,7 @@ func (*recoverBoundResource) Status(_ context.Context, remote *recoverBoundRemot
 func TestCreateRecoversByBinding(t *testing.T) {
 	gatewayTimeout := &apierr.APIError{StatusCode: 504, ErrorCode: "DEADLINE_EXCEEDED", Message: "gateway timeout"}
 	taken := &apierr.APIError{StatusCode: 409, ErrorCode: "ALREADY_EXISTS", Message: "taken"}
+	forbidden := &apierr.APIError{StatusCode: 403, ErrorCode: "PERMISSION_DENIED", Message: "forbidden"}
 	now := time.Now().UnixMilli()
 	for _, tt := range []struct {
 		name string
@@ -328,6 +329,17 @@ func TestCreateRecoversByBinding(t *testing.T) {
 			staleID:     true,
 			wantErr:     "taken",
 			wantCreates: 2,
+			wantSize:    1,
+		},
+		{
+			// A 403 says nothing about what holds the name: the plan may have missed the resource.
+			name:        "keeps the entry at the name when the create is rejected for another reason",
+			stored:      &recoverBoundRemote{Name: "foo", Size: 1, CreatedAt: now, CreatedBy: "me"},
+			steps:       []recoverCreateStep{{err: forbidden}},
+			size:        2,
+			staleID:     true,
+			wantErr:     "forbidden",
+			wantCreates: 1,
 			wantSize:    1,
 		},
 		{
