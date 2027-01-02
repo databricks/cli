@@ -36,8 +36,12 @@ func (a *AppSpec) GetFileName() string {
 func ReadAppSpecFile(config *Config) (*AppSpec, error) {
 	spec := &AppSpec{config: config}
 	for _, file := range config.AppSpecFiles {
-		// Read the yaml file
-		yamlFile, err := os.ReadFile(filepath.Join(config.AppPath, file))
+		// An absolute path (--entry-point) is used as is; filepath.Join would nest it under the app path.
+		path := filepath.Join(config.AppPath, file)
+		if filepath.IsAbs(file) {
+			path = file
+		}
+		yamlFile, err := os.ReadFile(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
