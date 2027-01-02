@@ -1,0 +1,54 @@
+# Recording and replay need the fake server, so CI cloud runs skip the suite; run it on cloud by
+# hand, with a bind per cut, through a proxy with INVARIANT_CLOUD_SUITES
+# (acceptance/invariant_test.go).
+Cloud = false
+# A fault would fail the reference deploy.
+FaultInjection = false
+Timeout = '20m'
+
+# Bind and the deployment history service: recording is in scope here, unlike the other crashed
+# suites, because bind publishes the committed binding to the service after it renames the state.
+EnvMatrix.DMS = ["", "true"]
+
+# The suites bind the one resource the config deploys; the configs here deploy exactly one
+# resource (its permissions or grants aside).
+EnvMatrix.INPUT_CONFIG = [
+    "job.yml.tmpl",
+    "pipeline.yml.tmpl",
+    "schema.yml.tmpl",
+    "sql_warehouse.yml.tmpl",
+    "cluster_policy.yml.tmpl",
+    "dashboard.yml.tmpl",
+    "secret_scope.yml.tmpl",
+]
+
+# SUBTEST is <node>/<event>, the event before the crash.
+
+# Bug (bundle/direct/bind temp-wal): the process died after bind saved a WAL line of its temp
+# state and before that cycle's Finalize removed it. The re-run of bind opens the temp state
+# without recovery, finds the stale WAL, and fails with "unexpected WAL file found"; every later
+# bind fails the same way until the hidden temp files under .databricks are removed by hand. Bind
+# removes the temp state on its error paths, but never its WAL.
+EnvMatrixExclude.bug_bind_temp_wal_blocks_retry = [
+  "SUBTEST=deploy/wal-create",
+  "SUBTEST=deploy/wal-header",
+  "SUBTEST=*/wal-1",
+  "SUBTEST=deploy/local-files-2",
+  "SUBTEST=deploy/wal-create-wal",
+  "SUBTEST=deploy/wal-header-wal",
+  "SUBTEST=*/wal-2",
+  "SUBTEST=deploy/local-files-3",
+]
+
+# Bug (bundle/direct/bind dms-unpublished): with deployment history on, the process died after
+# bind committed the binding (renamed the temp state) and before its operations reached the
+# service. The re-run of bind refuses with "Resource already managed" - it checks the local state,
+# which holds the binding - and never publishes to the service, whose Resources stay empty. The
+# next deploy reads the empty service state and plans a create of a second resource. The cuts are
+# the state commit and the version the bind created before its operations.
+EnvMatrixExclude.bug_bind_dms_committed_unpublished = [
+  "DMS=true",
+  "SUBTEST=deploy/local-files-4",
+  "SUBTEST=deploy/write-bundle-deployments-versions",
+]
+

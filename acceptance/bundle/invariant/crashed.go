@@ -324,6 +324,12 @@ func (tl *timeline) describe() string {
 // limit writes: the next write and every request after it fail, so that no state upload lets the
 // next deploy pull the finished state instead of recovering.
 func recordDeploy(v Variant, opts crashOptions, limit int) *timeline {
+	return recordCommand(v, opts, limit, "bundle", "deploy", "--auto-approve")
+}
+
+// recordCommand is recordDeploy for any state-modifying command, such as bind or unbind: it runs
+// args and returns the command's timeline, its writes, WAL changes and changes of .databricks.
+func recordCommand(v Variant, opts crashOptions, limit int, args ...string) *timeline {
 	t := v.T()
 	ws := opts.recording
 	r := &timelineRecorder{v: v, ws: ws, limit: limit}
@@ -337,9 +343,9 @@ func recordDeploy(v Variant, opts crashOptions, limit int) *timeline {
 	}
 	startFiles := snapshotLocalFiles(v)
 	if limit < 0 {
-		v.MustCLI("bundle", "deploy", "--auto-approve")
+		v.MustCLI(args...)
 	} else {
-		stdout, stderr, err := v.RunCLI("bundle", "deploy", "--auto-approve")
+		stdout, stderr, err := v.RunCLI(args...)
 		AssertNoPanicOrInternalError(t, stdout+stderr, err)
 	}
 	faults.SetInterceptor(nil)

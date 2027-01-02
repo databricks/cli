@@ -1,0 +1,40 @@
+# Recording and replay need the fake server, so CI cloud runs skip the suite; run it on cloud by
+# hand, with an unbind per cut, through a proxy with INVARIANT_CLOUD_SUITES
+# (acceptance/invariant_test.go).
+Cloud = false
+# A fault would fail the reference deploy.
+FaultInjection = false
+Timeout = '20m'
+
+# Unbind and the deployment history service: recording is in scope here, unlike the other crashed
+# suites, because unbind publishes the committed removal to the service after it saves the state.
+EnvMatrix.DMS = ["", "true"]
+
+# The suites unbind the one resource the config deploys; the configs here deploy exactly one
+# resource (its permissions or grants aside).
+EnvMatrix.INPUT_CONFIG = [
+    "job.yml.tmpl",
+    "pipeline.yml.tmpl",
+    "schema.yml.tmpl",
+    "sql_warehouse.yml.tmpl",
+    "cluster_policy.yml.tmpl",
+    "dashboard.yml.tmpl",
+    "secret_scope.yml.tmpl",
+]
+
+# SUBTEST is <node>/<event>, the event before the crash.
+
+# Bug (bundle/direct/unbind dms-unpublished): with deployment history on, the process died after
+# the unbind removed some or all entries of the resource from its state - at a WAL line, at the
+# state save, or after the version it created. The re-run of unbind removes what is left, but it
+# records only the entries the state still held: a removal the crashed unbind already committed,
+# wholly or in part, is never published. The service keeps listing the resource, and the next
+# deploy reads it back into the state, which undoes the unbind.
+EnvMatrixExclude.bug_unbind_dms_removal_unpublished = [
+  "DMS=true",
+  "SUBTEST=*/wal-1",
+  "SUBTEST=deploy/local-files-1",
+  "SUBTEST=deploy/wal-remove",
+  "SUBTEST=deploy/write-bundle-deployments-versions",
+  "SUBTEST=deploy/write-bundle-deployments-versions-operations-*",
+]

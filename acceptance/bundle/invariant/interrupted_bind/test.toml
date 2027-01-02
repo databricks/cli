@@ -1,0 +1,32 @@
+# Lasting backend errors need the fake server, so CI cloud runs skip the suite; run it on cloud by
+# hand, through a proxy with INVARIANT_CLOUD_SUITES (acceptance/invariant_test.go).
+Cloud = false
+# The suite fails requests itself; a fault run would change the reference command's requests.
+FaultInjection = false
+Timeout = '20m'
+
+EnvMatrix.DMS = ["", "true"]
+
+# The suite binds the one resource the config deploys; a subset of the crashed_bind configs, to
+# bound the cost of a step per request of the command.
+EnvMatrix.INPUT_CONFIG = [
+    "job.yml.tmpl",
+    "schema.yml.tmpl",
+    "sql_warehouse.yml.tmpl",
+]
+
+# SUBTEST is <step>/<before|after>.
+
+# Bug (bundle/direct/bind dms-unpublished, same as crashed_bind): with deployment history on, the
+# bind commits the binding and then publishes it to the service; a lasting error at the fetch, the
+# version or an operation loses the publication, and the re-run of bind refuses with "Resource
+# already managed" - it checks the local state, which holds the binding - and never republishes.
+# The service keeps no resource, and the next deploy reads the empty service state and plans a
+# create of a second resource. The steps after the operations pass: the service already holds the
+# binding.
+EnvMatrixExclude.bug_bind_dms_committed_unpublished = [
+  "DMS=true",
+  "SUBTEST=bundle-deployments/before",
+  "SUBTEST=bundle-deployments-versions/*",
+  "SUBTEST=bundle-deployments-versions-operations-*/*",
+]

@@ -1,0 +1,32 @@
+# Lasting backend errors need the fake server, so CI cloud runs skip the suite; run it on cloud by
+# hand, through a proxy with INVARIANT_CLOUD_SUITES (acceptance/invariant_test.go).
+Cloud = false
+# The suite fails requests itself; a fault run would change the reference command's requests.
+FaultInjection = false
+Timeout = '20m'
+
+EnvMatrix.DMS = ["", "true"]
+
+# The suite unbinds the one resource the config deploys; a subset of the crashed_unbind configs,
+# to bound the cost of a step per request of the command.
+EnvMatrix.INPUT_CONFIG = [
+    "job.yml.tmpl",
+    "schema.yml.tmpl",
+    "sql_warehouse.yml.tmpl",
+]
+
+# SUBTEST is <step>/<before|after>.
+
+# Bug (bundle/direct/unbind dms-unpublished, same as crashed_unbind): with deployment history on,
+# the unbind commits the removal to its state and then publishes it to the service; a lasting
+# error at the fetch, the version or an operation loses the publication, and the re-run of
+# unbind - which finds nothing left to remove - never republishes. The service keeps listing the
+# resource, and the next deploy reads it back into the state, which undoes the unbind. The steps
+# after the operations (the version completion and later) pass: the service already holds the
+# removal.
+EnvMatrixExclude.bug_unbind_dms_removal_unpublished = [
+  "DMS=true",
+  "SUBTEST=bundle-deployments/before",
+  "SUBTEST=bundle-deployments-versions/*",
+  "SUBTEST=bundle-deployments-versions-operations-*/*",
+]
