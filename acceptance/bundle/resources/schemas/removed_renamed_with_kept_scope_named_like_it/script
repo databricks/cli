@@ -1,0 +1,10 @@
+title "Deploy a schema and a secret scope named like a resource in the schema's new name, and rename the schema out of band"
+trace $CLI bundle deploy
+trace $CLI schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Remove the schema from the config: the scope is not in a schema, so deploy deletes the schema at its new name"
+grep -v REMOVE_SCHEMA databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
+trace musterr $CLI schemas get "main.test-schema-renamed"

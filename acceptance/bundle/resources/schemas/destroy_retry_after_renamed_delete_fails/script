@@ -1,0 +1,23 @@
+OLD_SCHEMA="main.test-schema"
+NEW_SCHEMA="main.test-schema-renamed"
+
+title "Deploy a schema with a registered model in it, and rename the schema out of band"
+trace $CLI bundle deploy
+trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-renamed" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Destroy finds the schema at its new name, but its delete fails"
+fault.py "DELETE /api/2.1/unity-catalog/schemas/*" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle destroy --auto-approve
+print_requests.py //unity-catalog &> LOG.destroy_requests
+
+title "Out of band, create another schema under the old name with a model of the same name"
+trace $CLI schemas create "test-schema" main | schema_fields
+trace $CLI registered-models create --catalog-name main --schema-name "test-schema" --name mymodel | registered_model_fields
+print_requests.py //unity-catalog &> LOG.oob_requests
+
+title "Destroy again: nothing at the old name is deleted"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace $CLI registered-models get "$OLD_SCHEMA.mymodel" | registered_model_fields
+trace musterr $CLI schemas get "$NEW_SCHEMA"

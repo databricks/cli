@@ -1,0 +1,27 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+title "Deploy two schemas, rename one out of band, remove it from the config, and save a plan that deletes it at its new name"
+trace $CLI bundle deploy
+trace $CLI schemas update "main.test-schema-${UNIQUE_NAME}" --new-name "test-schema-moved1-${UNIQUE_NAME}" | jq '{full_name}'
+grep -v REMOVE_SCHEMA databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+$CLI bundle plan -o json > tmp.plan.json
+
+title "Out of band, rename it again: applying the saved plan fails before the delete call"
+trace $CLI schemas update "main.test-schema-moved1-${UNIQUE_NAME}" --new-name "test-schema-moved2-${UNIQUE_NAME}" | jq '{full_name}'
+trace musterr $CLI bundle deploy --plan tmp.plan.json --auto-approve
+
+title "The failed operation records the error message, as for a failed delete call"
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-moved-delete-check-${UNIQUE_NAME}/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
+add_repl "$deployment_id" DEPLOYMENT_ID
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/2" -o json | jq -S 'map({resource_key, action_type, status, error_message})'
+
+title "The service keeps the schema at its recorded ID, not at the name where the plan found it"
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, resource_id})'
+
+title "A fresh deploy finds the schema at its second new name, and its delete there fails: that failure is recorded at the recorded ID too"
+trace fault.py "DELETE /api/2.1/unity-catalog/schemas/main.test-schema-moved2-${UNIQUE_NAME}" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy --auto-approve
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, resource_id})'
+
+# Drain any accumulated requests (plan, state reads) so the harness has nothing to diff.
+rm -f "$OUT_REQUESTS" tmp.plan.json

@@ -1,0 +1,74 @@
+
+=== Deploy a schema with a volume in it, and rename both out of band
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created schemas.schema1
+Created volumes.volume1
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+{
+  "full_name": "main.test-schema-renamed",
+  "schema_id": "[UUID][0]"
+}
+
+>>> [CLI] volumes update "main.test-schema-renamed.myvolume" --new-name myvolume2 | volume_fields
+{
+  "full_name": "main.test-schema-renamed.myvolume2",
+  "volume_id": "[UUID][1]"
+}
+
+=== The volume goes with the schema's delete, which fails: the volume stays in the state with the schema
+
+>>> musterr [CLI] bundle destroy --auto-approve
+Warning: searching "main.test-schema" for volume_id "[UUID][1]", as a read at its recorded ID did not return it: Fault injected by test.
+
+Warning: searching "main.test-schema-renamed" for volume_id "[UUID][1]": Fault injected by test.
+
+The following resources will be deleted:
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
+  delete resources.volumes.volume1
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
+
+This action will result in the deletion of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  delete resources.volumes.volume1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Error: cannot delete resources.schemas.schema1: deleting id=main.test-schema-renamed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: DELETE [DATABRICKS_URL]/api/2.1/unity-catalog/schemas/main.test-schema-renamed?force=true
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Error: cannot delete resources.volumes.volume1: dependency failed: resources.schemas.schema1
+
+Destroy: 0 deleted, 2 failed
+
+>>> print_requests.py //unity-catalog
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-renamed",
+  "q": {
+    "force": "true"
+  }
+}
+
+>>> summary_ids
+{
+  "schemas": {
+    "schema1": "main.test-schema"
+  },
+  "volumes": {
+    "volume1": "main.test-schema.myvolume"
+  }
+}

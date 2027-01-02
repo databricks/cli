@@ -1,0 +1,16 @@
+cp databricks.yml databricks.yml.full
+grep -v ADD_SPEC databricks.yml.full > databricks.yml
+
+title "Deploy two schemas, and rename one out of band"
+trace $CLI bundle deploy
+trace $CLI schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Remove the renamed schema from the config, and add a feature spec in the other schema"
+grep -v REMOVE_SCHEMA databricks.yml.full > databricks.yml
+rm databricks.yml.full
+
+title "Deploy deletes the schema at its new name: the new feature spec is in another schema"
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
+trace musterr $CLI schemas get "main.test-schema-renamed"

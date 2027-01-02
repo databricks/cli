@@ -8,14 +8,18 @@ trace $CLI bundle deploy
 rm -f "$OUT_REQUESTS"
 
 # A volume follows its schema's rename, so a parent its state records outside the selection
-# makes the whole bundle planned. These edges cannot carry a rename and keep the cheap path.
+# makes the whole bundle planned. A lifecycle edge cannot carry a rename and keeps the cheap path.
 
 title "An edge from lifecycle.depends_on: volume1's state still records schema2, which is not read"
 grep -v REMOVE_LIFECYCLE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace $CLI bundle plan --select volumes.volume1
 trace print_requests.py --get --oneline --sort //unity-catalog
 
-title "A deletion: volume2's state records schema1, which is not read"
+title "A deletion of a UC resource: the whole bundle is planned, as only reads tell whether volume2's schema was renamed out of band, with volume2 in it (see filterBeforeReads)"
 grep -v REMOVE_VOLUME2 databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace $CLI bundle plan --select volumes.volume2
+trace print_requests.py --get --oneline --sort //unity-catalog
+
+title "The deletion is outside the closure of volume1, so selecting volume1 still reads only its closure"
+trace $CLI bundle plan --select volumes.volume1
 trace print_requests.py --get --oneline --sort //unity-catalog

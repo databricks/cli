@@ -1,0 +1,26 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+OLD_SCHEMA="main.test-schema-${UNIQUE_NAME}"
+NEW_SCHEMA="main.test-schema-moved-${UNIQUE_NAME}"
+
+cleanup() {
+    $CLI schemas delete "$NEW_SCHEMA" --force > LOG.cleanup 2>&1 || true
+    $CLI schemas delete "$OLD_SCHEMA" --force >> LOG.cleanup 2>&1 || true
+    print_requests.py //unity-catalog &> LOG.cleanup_requests
+}
+trap cleanup EXIT
+
+title "Deploy a schema with two volumes in it"
+trace $CLI bundle deploy
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Out of band, rename one volume and the schema, and delete the other volume"
+trace $CLI volumes update "$OLD_SCHEMA.renamed" --new-name renamed2 | volume_fields
+trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-moved-${UNIQUE_NAME}" | schema_fields
+trace $CLI volumes delete "$NEW_SCHEMA.deleted"
+print_requests.py //unity-catalog &> LOG.oob_requests
+
+title "Destroy finds the renamed volume by its volume_id and deletes it there; the deleted one is gone, so its prevent_destroy does not block"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace musterr $CLI schemas get "$NEW_SCHEMA"

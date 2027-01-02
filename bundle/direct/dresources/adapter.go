@@ -131,8 +131,20 @@ type IResource interface {
 	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
 	// is built from their own fields (a UC full name). With it, an update that changes the ID only to
 	// follow a parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
+	// For a UC parent (a schema, a volume) and the resources in it (parent_id_fields,
+	// moves_with_parent), it is a UC full name: dot-joined, parent first, compared
+	// case-insensitively; the plan finds the resources in a renamed parent by it (see
+	// findInMovedParents). Another form (grants: schemas/main.s) is the prefix of no resource ID.
 	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
 	IDFromState(state any) string
+
+	// [Optional] DoFindByInternalID returns the ID of the resource whose internal ID (see
+	// internal_id_field) is the one in state, or "" if none is found. It looks where the resource
+	// can be without its name: a resource to be deleted (by destroy, or removed from config) has
+	// no config to give its new name after a rename out of band. The engine reads what it returns
+	// and checks the internal ID again.
+	// Example: func (r *ResourceSchema) DoFindByInternalID(ctx context.Context, state *SchemaState) (string, error)
+	DoFindByInternalID(ctx context.Context, state any) (string, error)
 }
 
 // Adapter wraps resource implementation, validates signatures and type consistency across methods
@@ -157,6 +169,7 @@ type Adapter struct {
 	status             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
 	keyedSlicesCall    *calladapt.BoundCaller
+	findByInternalID   *calladapt.BoundCaller
 
 	resourceConfig          *ResourceLifecycleConfig
 	generatedResourceConfig *ResourceLifecycleConfig
@@ -302,6 +315,7 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 		status:                  nil,
 		idFromState:             nil,
 		keyedSlicesCall:         nil,
+		findByInternalID:        nil,
 		internalIDPath:          nil,
 		namePath:                nil,
 		createTimePath:          nil,
@@ -340,7 +354,7 @@ func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCa
 
 // callers lists every BoundCaller field so bind can rebind them all;
 // TestAdapterBindsAllCallers fails if one is missing.
-func (a *Adapter) callers() [16]**calladapt.BoundCaller {
+func (a *Adapter) callers() [17]**calladapt.BoundCaller {
 	return [...]**calladapt.BoundCaller{
 		&a.prepareState,
 		&a.remapState,
@@ -358,6 +372,7 @@ func (a *Adapter) callers() [16]**calladapt.BoundCaller {
 		&a.status,
 		&a.idFromState,
 		&a.keyedSlicesCall,
+		&a.findByInternalID,
 	}
 }
 
@@ -453,6 +468,11 @@ func (a *Adapter) initMethods(resource any) error {
 	}
 
 	a.idFromState, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "IDFromState")
+	if err != nil {
+		return err
+	}
+
+	a.findByInternalID, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "DoFindByInternalID")
 	if err != nil {
 		return err
 	}
@@ -626,6 +646,10 @@ func (a *Adapter) validate() error {
 			return fmt.Errorf("creator_field must be a string in the remote type, not %s", t)
 		}
 		a.creatorPath = path
+	}
+
+	if a.findByInternalID != nil {
+		validations = append(validations, "DoFindByInternalID state", a.findByInternalID.InTypes[1], stateType)
 	}
 
 	if a.resourceConfig != nil && len(a.resourceConfig.ParentIDFields) > 0 && a.idFromState == nil {
@@ -1051,6 +1075,22 @@ func (a *Adapter) creator(remote any) string {
 	}
 	creator, _ := value.(string)
 	return creator
+}
+
+// HasFindByInternalID reports whether the resource can be searched for by its internal ID: it
+// implements DoFindByInternalID and has an internal_id_field to search by.
+func (a *Adapter) HasFindByInternalID() bool {
+	return a.findByInternalID != nil && a.internalIDPath != nil
+}
+
+// DoFindByInternalID returns the ID of the resource with the internal ID recorded in state, "" if
+// none is found; see IResource.DoFindByInternalID.
+func (a *Adapter) DoFindByInternalID(ctx context.Context, state any) (string, error) {
+	outs, err := a.findByInternalID.Call(ctx, state)
+	if err != nil {
+		return "", err
+	}
+	return outs[0].(string), nil
 }
 
 // RecordInternalID copies the internal ID from remoteState into state, which is about to be saved.

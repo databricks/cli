@@ -1,3 +1,5 @@
+# Inside its UC schema: a rename of the schema moves it, and its ID with it.
+moves_with_parent: true
 provided_id_fields:
   # parent + model_provider_service_id compose the server-derived resource
   # name (model-provider-services/{catalog}.{schema}.{model_provider_service}),

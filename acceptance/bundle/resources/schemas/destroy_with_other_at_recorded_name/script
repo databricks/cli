@@ -30,7 +30,7 @@ trace print_requests.py //unity-catalog
 
 grep -v PROTECTED databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 
-title "Without it, destroy sends no delete for the other schema: it warns and only drops the bundle's entry from the state"
+title "Without it, destroy finds the bundle's schema by its schema_id and deletes it at its new name, not the other one"
 trace $CLI bundle destroy --auto-approve
 trace print_requests.py //unity-catalog
 trace $CLI bundle summary --output json | jq '.resources.schemas.schema1 | {id, modified_status}'
@@ -38,5 +38,5 @@ trace $CLI bundle summary --output json | jq '.resources.schemas.schema1 | {id, 
 title "The other schema is left alone"
 trace $CLI schemas get "$SCHEMA" | schema_fields
 
-title "The bundle's renamed schema is left behind"
-trace $CLI schemas get "$MOVED_SCHEMA" | schema_fields
+title "The bundle's renamed schema is gone"
+trace musterr $CLI schemas get "$MOVED_SCHEMA"

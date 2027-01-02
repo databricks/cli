@@ -446,7 +446,11 @@ func TestLoadPlanFromFilePlanVersions(testingT *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "version 4 plan loads",
+			name:    "version 5 plan loads",
+			version: 5,
+		},
+		{
+			name:    "version 4 plan of an older CLI loads",
 			version: 4,
 		},
 		{
@@ -456,12 +460,12 @@ func TestLoadPlanFromFilePlanVersions(testingT *testing.T) {
 		{
 			name:    "version 2 plan is refused",
 			version: 2,
-			wantErr: "plan version mismatch: plan has version 2 (generated with CLI \"\"), but current version is 4",
+			wantErr: "plan version mismatch: plan has version 2 (generated with CLI \"\"), but current version is 5",
 		},
 		{
-			name:    "version 5 plan is refused",
-			version: 5,
-			wantErr: "plan version mismatch: plan has version 5 (generated with CLI \"\"), but current version is 4",
+			name:    "version 6 plan is refused",
+			version: 6,
+			wantErr: "plan version mismatch: plan has version 6 (generated with CLI \"\"), but current version is 5",
 		},
 	} {
 		testingT.Run(test.name, func(testingT *testing.T) {
@@ -552,4 +556,22 @@ func TestChangesHasIDChange(t *testing.T) {
 			assert.Equal(t, tt.want, tt.changes.HasIDChange())
 		})
 	}
+}
+
+func TestWithParentIsADeleteThatSendsNoCall(t *testing.T) {
+	gone := &deployplan.PlanEntry{Action: deployplan.Delete, Gone: true}
+	withParent := &deployplan.PlanEntry{Action: deployplan.Delete, WithParent: "resources.schemas.s"}
+
+	// A resource already gone is hidden and needs no call.
+	assert.True(t, gone.IsStateOnly())
+	assert.True(t, gone.SendsNoDelete())
+
+	// One that goes with its parent's delete is shown and approved as a deletion, but no delete is
+	// sent for it.
+	assert.False(t, withParent.IsStateOnly())
+	assert.True(t, withParent.SendsNoDelete())
+
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.volumes.v": withParent}}
+	actions := plan.GetActions()
+	assert.False(t, actions[0].IsStateOnly())
 }

@@ -1,0 +1,21 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    schema1:
+      catalog_name: main
+      name: test-schema
+  volumes: # REMOVE_VOLUME
+    volume1: # REMOVE_VOLUME
+      catalog_name: main # REMOVE_VOLUME
+      schema_name: ${resources.schemas.schema1.name} # REMOVE_VOLUME
+      name: myvolume # REMOVE_VOLUME
+  feature_specs:
+    spec1:
+      name: main.test-schema.myvolume2
+      features:
+        - feature_lookup:
+            table: main.test-schema.user_features
+            lookup_keys: [user_id]
+            feature_names: [age]

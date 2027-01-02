@@ -1,0 +1,26 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+RAW="main.test-schema-raw-${UNIQUE_NAME}"
+BRONZE="main.test-schema-bronze-${UNIQUE_NAME}"
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    $CLI schemas delete "$BRONZE" --force >> LOG.cleanup 2>&1 || true
+    $CLI schemas delete "$RAW" --force >> LOG.cleanup 2>&1 || true
+    print_requests.py //unity-catalog &> LOG.cleanup_requests
+}
+trap cleanup EXIT
+
+title "Deploy a schema, and rename it out of band"
+trace $CLI bundle deploy
+trace $CLI schemas update "$RAW" --new-name "test-schema-bronze-${UNIQUE_NAME}" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Rename the key in the config and follow the rename, without a bind"
+update_file.py databricks.yml "    raw:" "    bronze:"
+update_file.py databricks.yml "name: test-schema-raw-" "name: test-schema-bronze-"
+
+title "Deploy finds the old key's schema at the new name, which the new key's config names, so it sends no delete. The new key's create finds the schema there, which the warning says to bind"
+trace musterr $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
+trace $CLI schemas get "$BRONZE" | schema_fields

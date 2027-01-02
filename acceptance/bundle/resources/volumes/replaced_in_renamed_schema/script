@@ -1,0 +1,35 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+OLD_SCHEMA="main.test-schema-${UNIQUE_NAME}"
+NEW_SCHEMA="main.test-schema-renamed-${UNIQUE_NAME}"
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    $CLI schemas delete "$NEW_SCHEMA" --force > LOG.cleanup 2>&1 || true
+
+    # Consume the cleanup's requests so none are left recorded.
+    print_requests.py //unity-catalog &> LOG.destroy_requests
+}
+trap cleanup EXIT
+
+title "Deploy a schema with a volume in it"
+trace $CLI bundle deploy
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Out of band, rename the schema and the volume, and create another volume under the volume's old name"
+trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-renamed-${UNIQUE_NAME}" | schema_fields
+trace $CLI volumes update "$NEW_SCHEMA.myvolume" --new-name myvolume2 | volume_fields
+add_repl "$($CLI volumes read "$NEW_SCHEMA.myvolume2" | jq -r .volume_id)" VOLUME_ID
+add_repl "$($CLI volumes create main "test-schema-renamed-${UNIQUE_NAME}" myvolume MANAGED | jq -r .volume_id)" OTHER_VOLUME_ID
+print_requests.py //unity-catalog &> LOG.oob_requests
+
+title "Follow the schema's rename in the config and remove the volume from it: the plan finds the other volume under the old name, and finds the bundle's by its volume_id"
+grep -v REMOVE_VOLUME databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml "name: test-schema-${UNIQUE_NAME}" "name: test-schema-renamed-${UNIQUE_NAME}"
+trace $CLI bundle plan
+
+title "Deploy deletes the bundle's volume at its new name, and leaves the other one"
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
+trace musterr $CLI volumes read "$NEW_SCHEMA.myvolume2"
+trace $CLI volumes read "$NEW_SCHEMA.myvolume" | volume_fields

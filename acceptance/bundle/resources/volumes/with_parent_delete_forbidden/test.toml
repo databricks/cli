@@ -1,0 +1,7 @@
+# Local only: the denial of the schema's delete is injected.
+Cloud = false
+
+Ignore = [
+    ".databricks",
+    ".gitignore",
+]

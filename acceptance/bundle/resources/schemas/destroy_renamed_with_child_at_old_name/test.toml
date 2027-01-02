@@ -1,0 +1,8 @@
+# Local only: the fake server does not move a model service with its renamed schema, which stands in
+# for a type that would not follow the rename.
+Cloud = false
+
+Ignore = [
+    ".databricks",
+    ".gitignore",
+]
