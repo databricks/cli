@@ -1,0 +1,13 @@
+# The suite fails requests itself, which CI cloud runs can't; run it on cloud by hand through a
+# proxy with INVARIANT_CLOUD_SUITES (acceptance/invariant_test.go).
+Cloud = false
+# Fault mode: the suite fails requests itself, and its steps come from the reference deploy's
+# requests, which a retried fault would change.
+FaultInjection = false
+
+# A rule excludes a subtest when its config is one of the rule's INPUT_CONFIG values and its name,
+# <node>/<step>/<before|after>, matches one of its SUBTEST patterns.
+
+# A dashboard refuses a deploy over a remote modification without --force, which neither the
+# interrupted deploy nor the next one passes.
+EnvMatrixExclude.no_dashboard = ["INPUT_CONFIG=dashboard.yml.tmpl"]

@@ -1,0 +1,12 @@
+# Each marker step is two deploys; configs without enabled markers skip.
+EnvMatrix.DMS = [""]
+
+# The out-of-band RECREATE_TO deploy makes a new volume with the same name. The next deploy sees a
+# volume_id other than the recorded one and, by design, doesn't take it for its own, so its create
+# fails with RESOURCE_ALREADY_EXISTS.
+EnvMatrixExclude.volume_identity_check = ["INPUT_CONFIG=volume_external.yml.tmpl"]
+
+# Cloud only, as in field_ops/test.toml: a genie space title update leaves the old title, and the
+# backend refuses a target_qps change for about 5 minutes after the last one.
+EnvMatrixExclude.bug_genie_space_title_not_updated_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=genie_space.yml.tmpl"]
+EnvMatrixExclude.vector_search_qps_cooldown_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=vector_search_endpoint.yml.tmpl"]
