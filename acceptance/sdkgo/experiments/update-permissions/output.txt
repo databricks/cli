@@ -1,0 +1,106 @@
+
+=== update keeps the entries that it doesn't name
+
+>>> [CLI] experiments update-permissions "[ID]" --json '{"access_control_list": [{"service_principal_name": "[UUID]", "permission_level": "CAN_EDIT"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_READ"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_EDIT"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    }
+  ],
+  "object_id": "/experiments/[ID]",
+  "object_type": "mlflowExperiment"
+}
+
+=== update replaces the entry of a principal that it names
+
+>>> [CLI] experiments update-permissions "[ID]" --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_EDIT"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    }
+  ],
+  "object_id": "/experiments/[ID]",
+  "object_type": "mlflowExperiment"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //permissions/experiments
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/experiments/[ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_EDIT",
+        "service_principal_name": "[UUID]"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/experiments/[ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_MANAGE"
+      }
+    ]
+  }
+}

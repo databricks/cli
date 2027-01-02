@@ -2045,6 +2045,141 @@ func TestPlanLeavesAWellKnownInputClassicOnly(t *testing.T) {
 	}
 }
 
+// permissionsPlanner is testPlanner with a generic permissions method of sdk-go, which
+// takes the object type in a path parameter.
+func permissionsPlanner() *modularPlanner {
+	p := testPlanner()
+	p.climod.Schemas["access/v1.GetObjectPermissionsRequest"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{
+			"request_object_type": str("RequestObjectType"),
+			"request_object_id":   str("RequestObjectId"),
+		},
+	}
+	p.climod.Schemas["access/v1.PermissionsResponse"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{"object_id": str("ObjectId")},
+	}
+	p.climod.Methods["access/v1.GetObjectPermissions"] = &climodMethod{
+		Path:         "/api/2.0/permissions/{request_object_type}/{request_object_id}",
+		JoinKey:      "GET /api/2.0/permissions/{}/{}",
+		PathParams:   []string{"request_object_type", "request_object_id"},
+		Package:      "github.com/databricks/sdk-go/access/v1",
+		Constructor:  "NewClient",
+		Method:       "GetObjectPermissions",
+		Request:      "access/v1.GetObjectPermissionsRequest",
+		Response:     "access/v1.PermissionsResponse",
+		RequestJSON:  true,
+		ResponseJSON: true,
+	}
+	p.classic["compute.WidgetPermissions"] = &clijson.SchemaJSON{
+		Fields: map[string]*clijson.SchemaFieldJSON{"object_id": {}},
+	}
+	return newModularPlanner(p.climod, p.classic, nil)
+}
+
+// getWidgetPermissions is the classic permission method of the widgets service, whose
+// path names the object type.
+func getWidgetPermissions() *MethodJSON {
+	id := &FieldJSON{
+		Name:     "widget_id",
+		Required: true,
+		IsPath:   true,
+		Entity:   &EntityJSON{IsString: true},
+	}
+	return &MethodJSON{
+		Name: "GetPermissions",
+		Verb: "GET",
+		Path: "/api/2.0/permissions/widgets/{widget_id}",
+		Request: &EntityJSON{
+			PascalName:     "GetWidgetPermissionsRequest",
+			RequiredFields: []*FieldJSON{id},
+		},
+		Response:                       &EntityJSON{PascalName: "WidgetPermissions"},
+		AllFields:                      []*FieldJSON{id},
+		RequiredPositionalArguments:    []*FieldJSON{id},
+		HasRequiredPositionalArguments: true,
+	}
+}
+
+func TestPlanFillsTheObjectTypeOfAGenericPermissionsMethod(t *testing.T) {
+	p := permissionsPlanner()
+	m := getWidgetPermissions()
+	plan, reason := p.plan(testService(listWidgets(), m), m)
+	require.Empty(t, reason)
+
+	assert.Equal(t, "GetObjectPermissions", plan.Method.Method)
+	require.NotNil(t, plan.Prompt)
+	assert.Equal(t, "ListWidgets", plan.Prompt.Method.Method)
+	schema := p.climod.Schemas["access/v1.GetObjectPermissionsRequest"]
+	assert.Equal(t, &LiteralPlan{
+		Climod: schema.Fields["request_object_type"],
+		Value:  "widgets",
+	}, plan.ObjectType)
+	// The group's own path parameter sets the request's object id.
+	require.Len(t, plan.Args, 1)
+	assert.Equal(t, "widget_id", plan.Args[0].Field.Name)
+	assert.Equal(t, "RequestObjectId", plan.Args[0].Climod.Go)
+}
+
+func TestPlanReasonsOfAGenericPermissionsMethod(t *testing.T) {
+	testCases := []struct {
+		name    string
+		change  func(*modularPlanner, *MethodJSON)
+		classic classicOnly
+	}{
+		{
+			name: "a path that fixes the object id too",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.Path = "/api/2.0/permissions/authorization/tokens"
+				m.RequiredPositionalArguments = nil
+			},
+			classic: "no sdk-go method for GET /api/2.0/permissions/authorization/tokens",
+		},
+		{
+			name: "a path that names the object type in another segment",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.Path = "/api/2.0/widgets/permissions/{widget_id}"
+			},
+			classic: "no sdk-go method for GET /api/2.0/widgets/permissions/{}",
+		},
+		{
+			name: "an object type that sdk-go holds as an enum",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["access/v1.GetObjectPermissionsRequest"].Fields
+				fields["request_object_type"].Enum = "access/v1.ObjectType"
+			},
+			classic: "request field request_object_type isn't a string field " +
+				"of sdk-go's access/v1.GetObjectPermissionsRequest",
+		},
+		{
+			name: "an object id that sdk-go's request lacks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["access/v1.GetObjectPermissionsRequest"].Fields
+				delete(fields, "request_object_id")
+			},
+			classic: "path parameter widget_id is request_object_id in sdk-go, " +
+				"which isn't in sdk-go's access/v1.GetObjectPermissionsRequest",
+		},
+		{
+			name: "an unexported generic method",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				method := p.climod.Methods["access/v1.GetObjectPermissions"]
+				method.Method = "getObjectPermissions"
+			},
+			classic: "sdk-go's method getObjectPermissions is unexported",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := permissionsPlanner()
+			m := getWidgetPermissions()
+			tc.change(p, m)
+			plan, reason := p.plan(testService(), m)
+			assert.Nil(t, plan)
+			assert.Equal(t, tc.classic, reason)
+		})
+	}
+}
+
 func TestPlanChecksThePromptsListMethod(t *testing.T) {
 	p := testPlanner()
 	p.climod.Methods["widgets/v1.ListWidgets"].ResponseJSON = false

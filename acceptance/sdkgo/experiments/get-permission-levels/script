@@ -1,0 +1,9 @@
+create_experiment
+rm -f "$OUT_REQUESTS"
+
+# The test server models the permission levels of a few object types only, so it refuses
+# this request; the recorded request still shows the path that each SDK sends.
+trace musterr $CLI experiments get-permission-levels "$EXP"
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/experiments

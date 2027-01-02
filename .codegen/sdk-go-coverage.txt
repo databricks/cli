@@ -335,8 +335,8 @@ apps delete: classic-only: the override hook in overrides.go has no modular coun
 apps deploy: classic-only: the override hook in overrides.go has no modular counterpart
 apps get-app-deployment-scan-finding: modular
 apps get-deployment: modular
-apps get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}/permissionLevels
-apps get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}
+apps get-permission-levels: modular
+apps get-permissions: modular
 apps get-space-operation: modular
 apps get-space: modular
 apps get-update: modular
@@ -346,12 +346,12 @@ apps list-deployments: classic-only: the override hook in overrides.go has no mo
 apps list-spaces: modular
 apps list: classic-only: the override hook in overrides.go has no modular counterpart
 apps rollback: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
-apps set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/apps/{}
+apps set-permissions: modular
 apps start: classic-only: the override hook in overrides.go has no modular counterpart
 apps stop: classic-only: the override hook in overrides.go has no modular counterpart
 apps update-app-deployment-scan-finding: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 apps update-app-thumbnail: modular
-apps update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/apps/{}
+apps update-permissions: modular
 apps update-space: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 apps update: classic-only: the override hook in git_flags.go has no modular counterpart
 apps-settings create-custom-template: modular
@@ -410,19 +410,19 @@ clean-rooms update: modular
 cluster-policies create: modular
 cluster-policies delete: modular
 cluster-policies edit: modular
-cluster-policies get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/cluster-policies/{}/permissionLevels
-cluster-policies get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/cluster-policies/{}
+cluster-policies get-permission-levels: modular
+cluster-policies get-permissions: modular
 cluster-policies get: modular
 cluster-policies list: modular
-cluster-policies set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/cluster-policies/{}
-cluster-policies update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/cluster-policies/{}
+cluster-policies set-permissions: modular
+cluster-policies update-permissions: modular
 clusters change-owner: modular
 clusters create: classic-only: flag --num-workers sets a member of a oneof
 clusters delete: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters edit: classic-only: flag --num-workers sets a member of a oneof
 clusters events: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
-clusters get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/clusters/{}/permissionLevels
-clusters get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/clusters/{}
+clusters get-permission-levels: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
+clusters get-permissions: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters get: classic-only: response field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters list-node-types: classic-only: the override hook in overrides.go has no modular counterpart
 clusters list-zones: modular
@@ -431,11 +431,11 @@ clusters permanent-delete: classic-only: the ClusterDetailsClusterNameToClusterI
 clusters pin: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters resize: classic-only: flag --num-workers sets a member of a oneof
 clusters restart: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
-clusters set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/clusters/{}
+clusters set-permissions: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters spark-versions: classic-only: the override hook in overrides.go has no modular counterpart
 clusters start: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters unpin: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
-clusters update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/clusters/{}
+clusters update-permissions: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters update: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 compute-migrations approve-migration-execution: modular
 compute-migrations approve-migration-translation: modular
@@ -565,8 +565,8 @@ experiments get-history: modular
 experiments get-issue-detection-run: modular
 experiments get-issue: modular
 experiments get-logged-model: modular
-experiments get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/experiments/{}/permissionLevels
-experiments get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/experiments/{}
+experiments get-permission-levels: modular
+experiments get-permissions: modular
 experiments get-run: modular
 experiments list-artifacts: modular
 experiments list-experiments: modular
@@ -586,11 +586,11 @@ experiments search-logged-models: modular
 experiments search-runs: modular
 experiments set-experiment-tag: modular
 experiments set-logged-model-tags: modular
-experiments set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/experiments/{}
+experiments set-permissions: modular
 experiments set-tag: modular
 experiments update-experiment: modular
 experiments update-issue: classic-only: path parameter name is issue.name in sdk-go, which flag --name also sets
-experiments update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/experiments/{}
+experiments update-permissions: modular
 experiments update-run: modular
 external-lineage create-external-lineage-relationship: modular
 external-lineage delete-external-lineage-relationship: modular
@@ -725,12 +725,12 @@ groups-v2 update: modular
 instance-pools create: modular
 instance-pools delete: modular
 instance-pools edit: modular
-instance-pools get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/instance-pools/{}/permissionLevels
-instance-pools get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/instance-pools/{}
+instance-pools get-permission-levels: modular
+instance-pools get-permissions: modular
 instance-pools get: modular
 instance-pools list: classic-only: the override hook in overrides.go has no modular counterpart
-instance-pools set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/instance-pools/{}
-instance-pools update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/instance-pools/{}
+instance-pools set-permissions: modular
+instance-pools update-permissions: modular
 instance-profiles add: modular
 instance-profiles edit: modular
 instance-profiles list: classic-only: the override hook in overrides.go has no modular counterpart
@@ -747,8 +747,8 @@ jobs create: modular
 jobs delete-run: modular
 jobs delete: modular
 jobs export-run: modular
-jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}/permissionLevels
-jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
+jobs get-permission-levels: modular
+jobs get-permissions: modular
 jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
 jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs get: classic-only: the classic SDK's Jobs.Get merges every page of the job's tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one
@@ -757,9 +757,9 @@ jobs list: modular
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs reset: modular
 jobs run-now: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
+jobs set-permissions: modular
 jobs submit: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
+jobs update-permissions: modular
 jobs update: modular
 knowledge create-asset-link: modular
 knowledge create-page: modular
@@ -778,17 +778,17 @@ knowledge-assistants delete-knowledge-source: modular
 knowledge-assistants get-example: modular
 knowledge-assistants get-knowledge-assistant: modular
 knowledge-assistants get-knowledge-source: modular
-knowledge-assistants get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/knowledge-assistants/{}/permissionLevels
-knowledge-assistants get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/knowledge-assistants/{}
+knowledge-assistants get-permission-levels: modular
+knowledge-assistants get-permissions: modular
 knowledge-assistants list-examples: modular
 knowledge-assistants list-knowledge-assistants: modular
 knowledge-assistants list-knowledge-sources: modular
-knowledge-assistants set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/knowledge-assistants/{}
+knowledge-assistants set-permissions: modular
 knowledge-assistants sync-knowledge-sources: modular
 knowledge-assistants update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 knowledge-assistants update-knowledge-assistant: classic-only: path parameter name is knowledge_assistant.name in sdk-go, which flag --name also sets
 knowledge-assistants update-knowledge-source: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-knowledge-assistants update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/knowledge-assistants/{}
+knowledge-assistants update-permissions: modular
 lakeview create-schedule: classic-only: request field etag isn't in sdk-go's lakeview/v1.ScheduleCreate
 lakeview create-subscription: classic-only: request field etag isn't in sdk-go's lakeview/v1.SubscriptionCreate
 lakeview create: classic-only: the override hook in overrides.go has no modular counterpart
@@ -879,8 +879,8 @@ model-registry get-latest-versions: modular
 model-registry get-model-version-download-uri: modular
 model-registry get-model-version: modular
 model-registry get-model: modular
-model-registry get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/registered-models/{}/permissionLevels
-model-registry get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/registered-models/{}
+model-registry get-permission-levels: modular
+model-registry get-permissions: modular
 model-registry list-models: modular
 model-registry list-transition-requests: modular
 model-registry list-webhooks: modular
@@ -890,13 +890,13 @@ model-registry search-model-versions: modular
 model-registry search-models: modular
 model-registry set-model-tag: modular
 model-registry set-model-version-tag: modular
-model-registry set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/registered-models/{}
+model-registry set-permissions: modular
 model-registry test-registry-webhook: modular
 model-registry transition-stage: modular
 model-registry update-comment: modular
 model-registry update-model-version: modular
 model-registry update-model: modular
-model-registry update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/registered-models/{}
+model-registry update-permissions: modular
 model-registry update-webhook: modular
 model-versions delete: modular
 model-versions get-by-alias: modular
@@ -920,18 +920,18 @@ pipelines apply-environment: modular
 pipelines clone: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines create: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines delete: modular
-pipelines get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}/permissionLevels
-pipelines get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}
+pipelines get-permission-levels: modular
+pipelines get-permissions: modular
 pipelines get-update: classic-only: response field update.config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines get: classic-only: response field spec.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines list-graph-elements: modular
 pipelines list-pipeline-events: modular
 pipelines list-pipelines: modular
 pipelines list-updates: classic-only: response field updates[*].config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
-pipelines set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/pipelines/{}
+pipelines set-permissions: modular
 pipelines start-update: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
-pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
+pipelines update-permissions: modular
 pipelines update: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 policies create-policy: modular
 policies delete-policy: modular
@@ -1108,12 +1108,12 @@ registered-models set-alias: modular
 registered-models update: modular
 repos create: classic-only: the override hook in overrides.go has no modular counterpart
 repos delete: classic-only: the override hook in overrides.go has no modular counterpart
-repos get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/repos/{}/permissionLevels
-repos get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/repos/{}
+repos get-permission-levels: modular
+repos get-permissions: modular
 repos get: classic-only: the override hook in overrides.go has no modular counterpart
 repos list: classic-only: the override hook in overrides.go has no modular counterpart
-repos set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/repos/{}
-repos update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/repos/{}
+repos set-permissions: modular
+repos update-permissions: modular
 repos update: classic-only: the override hook in overrides.go has no modular counterpart
 resource-quotas get-quota: modular
 resource-quotas list-quotas: modular
@@ -1176,8 +1176,8 @@ serving-endpoints create: classic-only: request field config.served_entities[*].
 serving-endpoints delete: modular
 serving-endpoints export-metrics: classic-only: the response is a byte stream
 serving-endpoints get-open-api: classic-only: the response is a byte stream
-serving-endpoints get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/serving-endpoints/{}/permissionLevels
-serving-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/serving-endpoints/{}
+serving-endpoints get-permission-levels: modular
+serving-endpoints get-permissions: modular
 serving-endpoints get: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints http-request: classic-only: the response is a byte stream
 serving-endpoints list: modular
@@ -1187,10 +1187,10 @@ serving-endpoints patch: modular
 serving-endpoints put-ai-gateway: modular
 serving-endpoints put: modular
 serving-endpoints query: classic-only: sdk-go's modelservingquery/v1.QueryEndpointResponse has no JSON methods
-serving-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/serving-endpoints/{}
+serving-endpoints set-permissions: modular
 serving-endpoints update-config: classic-only: request field served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints update-notifications: modular
-serving-endpoints update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/serving-endpoints/{}
+serving-endpoints update-permissions: modular
 serving-endpoints update-provisioned-throughput-endpoint-config: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 settings aibi-dashboard-embedding-access-policy delete: classic-only: no sdk-go method for DELETE /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
 settings aibi-dashboard-embedding-access-policy get: classic-only: no sdk-go method for GET /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
@@ -1269,16 +1269,16 @@ supervisor-agents delete-example: modular
 supervisor-agents delete-supervisor-agent: modular
 supervisor-agents delete-tool: modular
 supervisor-agents get-example: modular
-supervisor-agents get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/supervisor-agents/{}/permissionLevels
-supervisor-agents get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/supervisor-agents/{}
+supervisor-agents get-permission-levels: modular
+supervisor-agents get-permissions: modular
 supervisor-agents get-supervisor-agent: modular
 supervisor-agents get-tool: modular
 supervisor-agents list-examples: modular
 supervisor-agents list-supervisor-agents: modular
 supervisor-agents list-tools: modular
-supervisor-agents set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/supervisor-agents/{}
+supervisor-agents set-permissions: modular
 supervisor-agents update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-supervisor-agents update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/supervisor-agents/{}
+supervisor-agents update-permissions: modular
 supervisor-agents update-supervisor-agent: classic-only: path parameter name is supervisor_agent.name in sdk-go, which flag --name also sets
 supervisor-agents update-tool: classic-only: path parameter name is tool.name in sdk-go, which flag --name also sets
 system-schemas disable: modular
@@ -1327,17 +1327,17 @@ users-v2 update: modular
 vector-search-endpoints create-endpoint: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 vector-search-endpoints delete-endpoint: modular
 vector-search-endpoints get-endpoint: modular
-vector-search-endpoints get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}/permissionLevels
-vector-search-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}
+vector-search-endpoints get-permission-levels: modular
+vector-search-endpoints get-permissions: modular
 vector-search-endpoints list-endpoints: modular
 vector-search-endpoints patch-endpoint: modular
 vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time is a string in the classic SDK, which sends the text as given, and a timestamp in sdk-go, which sends it in UTC with 0, 3, 6 or 9 fractional digits
-vector-search-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/vector-search-endpoints/{}
+vector-search-endpoints set-permissions: modular
 vector-search-endpoints start-endpoint: modular
 vector-search-endpoints stop-endpoint: modular
 vector-search-endpoints update-endpoint-budget-policy: modular
 vector-search-endpoints update-endpoint-custom-tags: modular
-vector-search-endpoints update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/vector-search-endpoints/{}
+vector-search-endpoints update-permissions: modular
 vector-search-indexes create-index: modular
 vector-search-indexes delete-data-vector-index: modular
 vector-search-indexes delete-index: modular
@@ -1359,18 +1359,18 @@ warehouses delete-default-warehouse-override: modular
 warehouses delete: modular
 warehouses edit: classic-only: cli.json gives no failure states or poll binding for the wait
 warehouses get-default-warehouse-override: modular
-warehouses get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/warehouses/{}/permissionLevels
-warehouses get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/warehouses/{}
+warehouses get-permission-levels: modular
+warehouses get-permissions: modular
 warehouses get-workspace-warehouse-config: modular
 warehouses get: modular
 warehouses list-default-warehouse-overrides: modular
 warehouses list: classic-only: the override hook in overrides.go has no modular counterpart
-warehouses set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/warehouses/{}
+warehouses set-permissions: modular
 warehouses set-workspace-warehouse-config: modular
 warehouses start: classic-only: cli.json gives no failure states or poll binding for the wait
 warehouses stop: classic-only: cli.json gives no failure states or poll binding for the wait
 warehouses update-default-warehouse-override: classic-only: path parameter name is default_warehouse_override.name in sdk-go, which flag --name also sets
-warehouses update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/warehouses/{}
+warehouses update-permissions: modular
 workspace delete: modular
 workspace export: classic-only: the override hook in overrides.go has no modular counterpart
 workspace get-permission-levels: modular
@@ -1440,12 +1440,12 @@ workspace-settings-v2 list-workspace-settings-metadata: modular
 workspace-settings-v2 patch-public-workspace-setting: modular
 zero-ops create-zero-ops-agent: modular
 zero-ops delete-zero-ops-agent: modular
-zero-ops get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/zero-ops-agents/{}/permissionLevels
-zero-ops get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/zero-ops-agents/{}
+zero-ops get-permission-levels: modular
+zero-ops get-permissions: modular
 zero-ops get-zero-ops-agent-notification-subscription: modular
 zero-ops get-zero-ops-agent: modular
 zero-ops list-zero-ops-agents: modular
-zero-ops set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/zero-ops-agents/{}
-zero-ops update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/zero-ops-agents/{}
+zero-ops set-permissions: modular
+zero-ops update-permissions: modular
 zero-ops update-zero-ops-agent-notification-subscription: classic-only: path parameter name is zero_ops_agent_notification_subscription.name in sdk-go, which flag --name also sets
 zero-ops update-zero-ops-agent: classic-only: path parameter name is zero_ops_agent.name in sdk-go, which flag --name also sets

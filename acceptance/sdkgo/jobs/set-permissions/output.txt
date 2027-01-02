@@ -1,0 +1,183 @@
+
+=== --json with a user, a group and a service principal
+
+>>> [CLI] jobs set-permissions [JOB_ID] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"group_name": "users", "permission_level": "CAN_VIEW"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_MANAGE_RUN"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_VIEW"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE_RUN"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/jobs/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/jobs/[JOB_ID]",
+  "object_type": "job"
+}
+
+=== set replaces the list
+
+>>> [CLI] jobs set-permissions [JOB_ID] --json '{"access_control_list": [{"service_principal_name": "[UUID]", "permission_level": "IS_OWNER"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/jobs/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/jobs/[JOB_ID]",
+  "object_type": "job"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] jobs set-permissions [JOB_ID] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}], "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:96
+
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/jobs/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/jobs/[JOB_ID]",
+  "object_type": "job"
+}
+
+=== a job that doesn't exist
+
+>>> musterr [CLI] jobs set-permissions 1 --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}'
+Error: job 1 does not exist
+
+=== Recorded requests
+
+>>> print_requests.py //permissions/jobs
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/jobs/[JOB_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "IS_OWNER",
+        "user_name": "alpha@example.com"
+      },
+      {
+        "group_name": "users",
+        "permission_level": "CAN_VIEW"
+      },
+      {
+        "permission_level": "CAN_MANAGE_RUN",
+        "service_principal_name": "[UUID]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/jobs/[JOB_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "IS_OWNER",
+        "service_principal_name": "[UUID]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/jobs/[JOB_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "IS_OWNER",
+        "user_name": "alpha@example.com"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/jobs/1",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "IS_OWNER",
+        "user_name": "alpha@example.com"
+      }
+    ]
+  }
+}

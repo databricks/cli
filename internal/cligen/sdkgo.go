@@ -33,6 +33,7 @@ type climodDoc struct {
 }
 
 type climodMethod struct {
+	Path        string   `json:"path"`
 	JoinKey     string   `json:"join_key"`
 	PathParams  []string `json:"path_params,omitempty"`
 	Package     string   `json:"package"`
@@ -96,18 +97,36 @@ func joinKey(verb, path string) string {
 // pathParamNameRE matches one path parameter of a path template and captures its name.
 var pathParamNameRE = regexp.MustCompile(`\{([^}=]*)(?:=[^}]*)?\}`)
 
+// objectTypeParam is the path parameter of sdk-go's generic permissions methods that
+// names the type of the object, such as clusters. sdk-go serves the permission paths of
+// each group, such as /api/2.0/permissions/clusters/{cluster_id}, only through these
+// methods.
+const objectTypeParam = "request_object_type"
+
 // pathParamFields returns the sdk-go field that each path parameter of m sets, keyed by
 // cli_v1's name, or why one has no input. The field is the JSON path, from cm's request
 // down, of the path parameter at the same position of cm's path, such as "name_arg" or
 // "budget.account_id". The join matched the two paths by verb and position, while cli_v1
 // names a path parameter after its OpenAPI parameter, which can differ from sdk-go's
 // field or sit outside the message that holds it.
-func pathParamFields(m *MethodJSON, cm *climodMethod) (map[string]string, classicOnly) {
+//
+// objectType is the segment of m's path that fills cm's objectTypeParam, or "". m's path
+// has no parameter there, so a generic permissions method's request_object_id takes the
+// group's own parameter, such as cluster_id.
+func pathParamFields(
+	m *MethodJSON, cm *climodMethod, objectType string,
+) (map[string]string, classicOnly) {
+	params := cm.PathParams
+	if objectType != "" {
+		params = slices.DeleteFunc(slices.Clone(params), func(p string) bool {
+			return p == objectTypeParam
+		})
+	}
 	fields := map[string]string{}
 	for i, match := range pathParamNameRE.FindAllStringSubmatch(m.Path, -1) {
 		name := match[1]
-		if i < len(cm.PathParams) {
-			fields[name] = cm.PathParams[i]
+		if i < len(params) {
+			fields[name] = params[i]
 		}
 		hasField := slices.ContainsFunc(m.AllFields, func(f *FieldJSON) bool {
 			return f.IsPath && f.Name == name
@@ -195,6 +214,10 @@ type ModularPlan struct {
 	Flags    []FlagPlan
 	Args     []FieldPlan
 	Required []FieldPlan
+
+	// ObjectType is the request_object_type field of a generic permissions method, which
+	// the command sets to the segment of its path, or nil.
+	ObjectType *LiteralPlan
 
 	// List is how a paginated command iterates over its items, and Prompt how its name
 	// prompt lists names; each is nil for a command without one.
@@ -284,6 +307,13 @@ type FieldPlan struct {
 func (fp FieldPlan) sameField(other FieldPlan) bool {
 	return fp.Climod == other.Climod && fp.InBody == other.InBody &&
 		slices.Equal(fp.Parents, other.Parents)
+}
+
+// LiteralPlan is a string field of an sdk-go request that the command sets to a
+// constant.
+type LiteralPlan struct {
+	Climod *sdkgo.Field
+	Value  string
 }
 
 // sdkGoTime is sdk-go's timestamp type, core/types.Time, as a climod key.
@@ -397,6 +427,10 @@ type modularPlanner struct {
 	classic map[string]*clijson.SchemaJSON
 	byKey   map[string]*climodMethod
 
+	// objectTypeMethods are the methods with an objectTypeParam segment in their path,
+	// in the order of their keys.
+	objectTypeMethods []*climodMethod
+
 	// hooks gives, for a service, the file that registers each of its methods' override
 	// hooks, keyed by the method's camel name.
 	hooks map[*ServiceJSON]map[string]string
@@ -407,11 +441,20 @@ func newModularPlanner(
 	classic map[string]*clijson.SchemaJSON,
 	hooks map[*ServiceJSON]map[string]string,
 ) *modularPlanner {
-	byKey := make(map[string]*climodMethod, len(doc.Methods))
-	for _, m := range doc.Methods {
-		byKey[m.JoinKey] = m
+	p := &modularPlanner{
+		climod:  doc,
+		classic: classic,
+		byKey:   make(map[string]*climodMethod, len(doc.Methods)),
+		hooks:   hooks,
 	}
-	return &modularPlanner{climod: doc, classic: classic, byKey: byKey, hooks: hooks}
+	for _, key := range slices.Sorted(maps.Keys(doc.Methods)) {
+		m := doc.Methods[key]
+		p.byKey[m.JoinKey] = m
+		if slices.Contains(strings.Split(m.Path, "/"), "{"+objectTypeParam+"}") {
+			p.objectTypeMethods = append(p.objectTypeMethods, m)
+		}
+	}
+	return p
 }
 
 // findOverrideHooks returns the override hooks that the hand-written files next to each
@@ -486,19 +529,42 @@ func isAppend(e ast.Expr) bool {
 	return ok && fun.Name == "append"
 }
 
-// join returns the sdk-go method of m, or why m has none.
-func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
+// join returns the sdk-go method of m, or why m has none. For a generic permissions
+// method, it also returns the segment of m's path that fills its objectTypeParam;
+// otherwise that is "".
+func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, string, classicOnly) {
 	key := joinKey(m.Verb, m.Path)
-	cm := p.byKey[key]
+	cm, objectType := p.byKey[key], ""
 	if cm == nil {
-		return nil, classicOnlyf("no sdk-go method for %s", key)
+		cm, objectType = p.joinObjectType(m)
+	}
+	if cm == nil {
+		return nil, "", classicOnlyf("no sdk-go method for %s", key)
 	}
 	// The modular constructor calls the method from the command's package, outside
 	// sdk-go's.
 	if !token.IsExported(cm.Method) {
-		return nil, classicOnlyf("sdk-go's method %s is unexported", cm.Method)
+		return nil, "", classicOnlyf("sdk-go's method %s is unexported", cm.Method)
 	}
-	return cm, ""
+	return cm, objectType, ""
+}
+
+// joinObjectType returns the generic permissions method whose path matches m's with the
+// segment of m's path in place of its objectTypeParam, and that segment, or nil.
+func (p *modularPlanner) joinObjectType(m *MethodJSON) (*climodMethod, string) {
+	segments := strings.Split(m.Path, "/")
+	for _, cm := range p.objectTypeMethods {
+		i := slices.Index(strings.Split(cm.Path, "/"), "{"+objectTypeParam+"}")
+		if i >= len(segments) || strings.ContainsAny(segments[i], "{}") {
+			continue
+		}
+		generic := slices.Clone(segments)
+		generic[i] = "{" + objectTypeParam + "}"
+		if joinKey(m.Verb, strings.Join(generic, "/")) == cm.JoinKey {
+			return cm, segments[i]
+		}
+	}
+	return nil, ""
 }
 
 // jsonView is how --json sees the sdk-go message Climod: as the classic schema Classic,
@@ -552,11 +618,11 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 func (p *modularPlanner) planCall(
 	s *ServiceJSON, m *MethodJSON,
 ) (*ModularPlan, classicOnly) {
-	cm, reason := p.join(m)
+	cm, objectType, reason := p.join(m)
 	if reason != "" {
 		return nil, reason
 	}
-	pathFields, reason := pathParamFields(m, cm)
+	pathFields, reason := pathParamFields(m, cm, objectType)
 	if reason != "" {
 		return nil, reason
 	}
@@ -569,6 +635,16 @@ func (p *modularPlanner) planCall(
 
 	plan := &ModularPlan{Group: s.commandGroup(), Method: cm}
 	pkg := s.Package.Name
+
+	if objectType != "" {
+		f := p.field(cm.Request, objectTypeParam)
+		if f == nil || goType(f) != "string" || f.OneofVariant != "" {
+			return nil, classicOnlyf(
+				"request field %s isn't a string field of sdk-go's %s",
+				objectTypeParam, cm.Request)
+		}
+		plan.ObjectType = &LiteralPlan{Climod: f, Value: objectType}
+	}
 
 	// The message that --json and cli_v1's request body fields write.
 	bodySchema := cm.Request
@@ -1080,14 +1156,14 @@ func (p *modularPlanner) planOperation(
 		return nil, classicOnlyf("the operation's get method %s isn't in cli.json", ref.PascalName)
 	}
 	get := s.Methods[i]
-	cm, reason := p.join(get)
+	cm, objectType, reason := p.join(get)
 	if reason != "" {
 		return nil, classicOnlyf("the operation's get method: %s", reason)
 	}
 	// The command sets the request field of path parameter name to the operation's name,
 	// which the operation types of sdk-go give as a *string, and sets nothing else, as the
 	// legacy command does.
-	pathFields, reason := pathParamFields(get, cm)
+	pathFields, reason := pathParamFields(get, cm, objectType)
 	if reason != "" {
 		return nil, classicOnlyf("the operation's get method: %s", reason)
 	}

@@ -11,6 +11,18 @@ import "github.com/databricks/cli/libs/sdkgo"
 // fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
+		"accessmanagement/v1.AccessControlRequest": {Fields: map[string]*sdkgo.Field{
+			"group_name":             {Go: "PrincipalName.GroupName", OneofVariant: "AccessControlRequest_PrincipalName_GroupName", Type: "string"},
+			"permission_level":       {Go: "PermissionLevel", Type: "string", Enum: "accessmanagement/v1.PermissionLevel"},
+			"service_principal_name": {Go: "PrincipalName.ServicePrincipalName", OneofVariant: "AccessControlRequest_PrincipalName_ServicePrincipalName", Type: "string"},
+			"user_name":              {Go: "PrincipalName.UserName", OneofVariant: "AccessControlRequest_PrincipalName_UserName", Type: "string"},
+		}},
+		"accessmanagement/v1.SetObjectPermissionsRequest": {Fields: map[string]*sdkgo.Field{
+			"access_control_list": {Go: "AccessControlList", Type: "array", Items: "object", Ref: "accessmanagement/v1.AccessControlRequest"},
+		}},
+		"accessmanagement/v1.UpdateObjectPermissionsRequest": {Fields: map[string]*sdkgo.Field{
+			"access_control_list": {Go: "AccessControlList", Type: "array", Items: "object", Ref: "accessmanagement/v1.AccessControlRequest"},
+		}},
 		"clusterpolicies/v2.CreatePolicyRequest": {Fields: map[string]*sdkgo.Field{
 			"definition":                         {Go: "Definition", Pointer: true, Type: "string"},
 			"description":                        {Go: "Description", Pointer: true, Type: "string"},
@@ -54,6 +66,29 @@ var climodMapping = sdkgo.Mapping{
 		"clusterpolicies/v2.RCranLibrary": {Fields: map[string]*sdkgo.Field{
 			"package": {Go: "Package", Pointer: true, Type: "string"},
 			"repo":    {Go: "Repo", Pointer: true, Type: "string"},
+		}},
+	},
+	Enums: map[string]*sdkgo.Enum{
+		"accessmanagement/v1.PermissionLevel": {Go: "PermissionLevel", Values: []sdkgo.EnumValue{
+			{Wire: "CAN_RESTART", Go: "PermissionLevel_CanRestart"},
+			{Wire: "CAN_ATTACH_TO", Go: "PermissionLevel_CanAttachTo"},
+			{Wire: "IS_OWNER", Go: "PermissionLevel_IsOwner"},
+			{Wire: "CAN_MANAGE_RUN", Go: "PermissionLevel_CanManageRun"},
+			{Wire: "CAN_VIEW", Go: "PermissionLevel_CanView"},
+			{Wire: "CAN_READ", Go: "PermissionLevel_CanRead"},
+			{Wire: "CAN_RUN", Go: "PermissionLevel_CanRun"},
+			{Wire: "CAN_EDIT", Go: "PermissionLevel_CanEdit"},
+			{Wire: "CAN_USE", Go: "PermissionLevel_CanUse"},
+			{Wire: "CAN_MANAGE_STAGING_VERSIONS", Go: "PermissionLevel_CanManageStagingVersions"},
+			{Wire: "CAN_MANAGE_PRODUCTION_VERSIONS", Go: "PermissionLevel_CanManageProductionVersions"},
+			{Wire: "CAN_EDIT_METADATA", Go: "PermissionLevel_CanEditMetadata"},
+			{Wire: "CAN_VIEW_METADATA", Go: "PermissionLevel_CanViewMetadata"},
+			{Wire: "CAN_BIND", Go: "PermissionLevel_CanBind"},
+			{Wire: "CAN_QUERY", Go: "PermissionLevel_CanQuery"},
+			{Wire: "CAN_MONITOR", Go: "PermissionLevel_CanMonitor"},
+			{Wire: "CAN_CREATE", Go: "PermissionLevel_CanCreate"},
+			{Wire: "CAN_MONITOR_ONLY", Go: "PermissionLevel_CanMonitorOnly"},
+			{Wire: "CAN_CREATE_APP", Go: "PermissionLevel_CanCreateApp"},
 		}},
 	},
 }

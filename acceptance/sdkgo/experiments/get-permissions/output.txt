@@ -1,0 +1,65 @@
+
+=== without the argument
+
+>>> musterr [CLI] experiments get-permissions
+Error: accepts 1 arg(s), received 0
+
+Usage:
+  databricks experiments get-permissions EXPERIMENT_ID [flags]
+
+Flags:
+  -h, --help[=true|false]   help for get-permissions
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== an entry for a user, a group and a service principal
+
+>>> [CLI] experiments get-permissions "[ID]"
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_READ"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_EDIT"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    }
+  ],
+  "object_id": "/experiments/[ID]",
+  "object_type": "mlflowExperiment"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/experiments
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/experiments/[ID]"
+}

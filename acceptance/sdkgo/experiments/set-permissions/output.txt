@@ -1,0 +1,130 @@
+
+=== --json with a user, a group and a service principal
+
+>>> [CLI] experiments set-permissions "[ID]" --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"group_name": "users", "permission_level": "CAN_READ"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_EDIT"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_READ"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_EDIT"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    }
+  ],
+  "object_id": "/experiments/[ID]",
+  "object_type": "mlflowExperiment"
+}
+
+=== set replaces the list
+
+>>> [CLI] experiments set-permissions "[ID]" --json '{"access_control_list": [{"service_principal_name": "[UUID]", "permission_level": "CAN_MANAGE"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    }
+  ],
+  "object_id": "/experiments/[ID]",
+  "object_type": "mlflowExperiment"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] experiments set-permissions "[ID]" --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}], "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:98
+
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/experiments/[ID]",
+  "object_type": "mlflowExperiment"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //permissions/experiments
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/experiments/[ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "alpha@example.com"
+      },
+      {
+        "group_name": "users",
+        "permission_level": "CAN_READ"
+      },
+      {
+        "permission_level": "CAN_EDIT",
+        "service_principal_name": "[UUID]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/experiments/[ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "service_principal_name": "[UUID]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/experiments/[ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "alpha@example.com"
+      }
+    ]
+  }
+}

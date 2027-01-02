@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	accessmanagement "github.com/databricks/sdk-go/accessmanagement/v1"
 	clusterpolicies "github.com/databricks/sdk-go/clusterpolicies/v2"
 	"github.com/spf13/cobra"
 )
@@ -66,11 +67,11 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newEdit(ctx))
 	cmd.AddCommand(newGet(ctx))
-	cmd.AddCommand(newGetPermissionLevels())
-	cmd.AddCommand(newGetPermissions())
+	cmd.AddCommand(newGetPermissionLevels(ctx))
+	cmd.AddCommand(newGetPermissions(ctx))
 	cmd.AddCommand(newList(ctx))
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdatePermissions())
+	cmd.AddCommand(newSetPermissions(ctx))
+	cmd.AddCommand(newUpdatePermissions(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -843,7 +844,19 @@ var getPermissionLevelsOverrides []func(
 	*compute.GetClusterPolicyPermissionLevelsRequest,
 )
 
-func newGetPermissionLevels() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPermissionLevelsModularOverrides []func(
+	*cobra.Command,
+	*accessmanagement.ListPermissionLevelsRequest,
+)
+
+func newGetPermissionLevels(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "cluster-policies", newGetPermissionLevelsLegacy, newGetPermissionLevelsModular)
+}
+
+func newGetPermissionLevelsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPermissionLevelsReq compute.GetClusterPolicyPermissionLevelsRequest
@@ -905,6 +918,84 @@ func newGetPermissionLevels() *cobra.Command {
 	return cmd
 }
 
+func newGetPermissionLevelsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPermissionLevelsReq accessmanagement.ListPermissionLevelsRequest
+
+	cmd.Use = "get-permission-levels CLUSTER_POLICY_ID"
+	cmd.Short = `Get cluster policy permission levels.`
+	cmd.Long = `Get cluster policy permission levels.
+
+  Gets the permission levels that a user can have on an object.
+
+  Arguments:
+    CLUSTER_POLICY_ID: The cluster policy for which to get or manage permissions.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, accessmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			promptClient, err := sdkgo.NewClient(ctx, w.Config, clusterpolicies.NewClient)
+			if err != nil {
+				return err
+			}
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No CLUSTER_POLICY_ID argument specified. Loading names for Cluster Policies drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*clusterpolicies.Policy, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				response, err := promptClient.ListPolicies(ctx, clusterpolicies.ListPoliciesRequest{})
+				return sdkgo.Page(response, err, func(r *clusterpolicies.ListPoliciesResponse) []clusterpolicies.Policy { return r.Policies })
+			}
+			name := func(item *clusterpolicies.Policy) *string { return item.Name }
+			id := func(item *clusterpolicies.Policy) *string { return item.PolicyId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Cluster Policies drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The cluster policy for which to get or manage permissions")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the cluster policy for which to get or manage permissions")
+		}
+		getPermissionLevelsReq.RequestObjectId = &args[0]
+
+		// sdk-go's generic permissions method takes the object type that this path fixes.
+		getPermissionLevelsReq.RequestObjectType = new("cluster-policies")
+
+		response, err := c.ListPermissionLevels(ctx, getPermissionLevelsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPermissionLevelsModularOverrides {
+		fn(cmd, &getPermissionLevelsReq)
+	}
+
+	return cmd
+}
+
 // start get-permissions command
 
 // Slice with functions to override default command behavior.
@@ -914,7 +1005,19 @@ var getPermissionsOverrides []func(
 	*compute.GetClusterPolicyPermissionsRequest,
 )
 
-func newGetPermissions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPermissionsModularOverrides []func(
+	*cobra.Command,
+	*accessmanagement.GetObjectPermissionsRequest,
+)
+
+func newGetPermissions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "cluster-policies", newGetPermissionsLegacy, newGetPermissionsModular)
+}
+
+func newGetPermissionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPermissionsReq compute.GetClusterPolicyPermissionsRequest
@@ -971,6 +1074,85 @@ func newGetPermissions() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range getPermissionsOverrides {
+		fn(cmd, &getPermissionsReq)
+	}
+
+	return cmd
+}
+
+func newGetPermissionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPermissionsReq accessmanagement.GetObjectPermissionsRequest
+
+	cmd.Use = "get-permissions CLUSTER_POLICY_ID"
+	cmd.Short = `Get cluster policy permissions.`
+	cmd.Long = `Get cluster policy permissions.
+
+  Gets the permissions of a cluster policy. Cluster policies can inherit
+  permissions from their root object.
+
+  Arguments:
+    CLUSTER_POLICY_ID: The cluster policy for which to get or manage permissions.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, accessmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			promptClient, err := sdkgo.NewClient(ctx, w.Config, clusterpolicies.NewClient)
+			if err != nil {
+				return err
+			}
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No CLUSTER_POLICY_ID argument specified. Loading names for Cluster Policies drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*clusterpolicies.Policy, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				response, err := promptClient.ListPolicies(ctx, clusterpolicies.ListPoliciesRequest{})
+				return sdkgo.Page(response, err, func(r *clusterpolicies.ListPoliciesResponse) []clusterpolicies.Policy { return r.Policies })
+			}
+			name := func(item *clusterpolicies.Policy) *string { return item.Name }
+			id := func(item *clusterpolicies.Policy) *string { return item.PolicyId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Cluster Policies drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The cluster policy for which to get or manage permissions")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the cluster policy for which to get or manage permissions")
+		}
+		getPermissionsReq.RequestObjectId = &args[0]
+
+		// sdk-go's generic permissions method takes the object type that this path fixes.
+		getPermissionsReq.RequestObjectType = new("cluster-policies")
+
+		response, err := c.GetObjectPermissions(ctx, getPermissionsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPermissionsModularOverrides {
 		fn(cmd, &getPermissionsReq)
 	}
 
@@ -1137,7 +1319,19 @@ var setPermissionsOverrides []func(
 	*compute.ClusterPolicyPermissionsRequest,
 )
 
-func newSetPermissions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var setPermissionsModularOverrides []func(
+	*cobra.Command,
+	*accessmanagement.SetObjectPermissionsRequest,
+)
+
+func newSetPermissions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "cluster-policies", newSetPermissionsLegacy, newSetPermissionsModular)
+}
+
+func newSetPermissionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var setPermissionsReq compute.ClusterPolicyPermissionsRequest
@@ -1218,6 +1412,101 @@ func newSetPermissions() *cobra.Command {
 	return cmd
 }
 
+func newSetPermissionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var setPermissionsReq accessmanagement.SetObjectPermissionsRequest
+	var setPermissionsJson flags.JsonFlag
+
+	cmd.Flags().Var(&setPermissionsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "set-permissions CLUSTER_POLICY_ID"
+	cmd.Short = `Set cluster policy permissions.`
+	cmd.Long = `Set cluster policy permissions.
+
+  Sets permissions on an object, replacing existing permissions if they exist.
+  Deletes all direct permissions if none are specified. Objects can inherit
+  permissions from their root object.
+
+  Arguments:
+    CLUSTER_POLICY_ID: The cluster policy for which to get or manage permissions.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, accessmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&setPermissionsJson, &setPermissionsReq, &climodMapping, "accessmanagement/v1.SetObjectPermissionsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if len(args) == 0 {
+			promptClient, err := sdkgo.NewClient(ctx, w.Config, clusterpolicies.NewClient)
+			if err != nil {
+				return err
+			}
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No CLUSTER_POLICY_ID argument specified. Loading names for Cluster Policies drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*clusterpolicies.Policy, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				response, err := promptClient.ListPolicies(ctx, clusterpolicies.ListPoliciesRequest{})
+				return sdkgo.Page(response, err, func(r *clusterpolicies.ListPoliciesResponse) []clusterpolicies.Policy { return r.Policies })
+			}
+			name := func(item *clusterpolicies.Policy) *string { return item.Name }
+			id := func(item *clusterpolicies.Policy) *string { return item.PolicyId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Cluster Policies drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The cluster policy for which to get or manage permissions")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the cluster policy for which to get or manage permissions")
+		}
+		setPermissionsReq.RequestObjectId = &args[0]
+
+		// sdk-go's generic permissions method takes the object type that this path fixes.
+		setPermissionsReq.RequestObjectType = new("cluster-policies")
+
+		response, err := c.SetObjectPermissions(ctx, setPermissionsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range setPermissionsModularOverrides {
+		fn(cmd, &setPermissionsReq)
+	}
+
+	return cmd
+}
+
 // start update-permissions command
 
 // Slice with functions to override default command behavior.
@@ -1227,7 +1516,19 @@ var updatePermissionsOverrides []func(
 	*compute.ClusterPolicyPermissionsRequest,
 )
 
-func newUpdatePermissions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updatePermissionsModularOverrides []func(
+	*cobra.Command,
+	*accessmanagement.UpdateObjectPermissionsRequest,
+)
+
+func newUpdatePermissions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "cluster-policies", newUpdatePermissionsLegacy, newUpdatePermissionsModular)
+}
+
+func newUpdatePermissionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updatePermissionsReq compute.ClusterPolicyPermissionsRequest
@@ -1301,6 +1602,100 @@ func newUpdatePermissions() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updatePermissionsOverrides {
+		fn(cmd, &updatePermissionsReq)
+	}
+
+	return cmd
+}
+
+func newUpdatePermissionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updatePermissionsReq accessmanagement.UpdateObjectPermissionsRequest
+	var updatePermissionsJson flags.JsonFlag
+
+	cmd.Flags().Var(&updatePermissionsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "update-permissions CLUSTER_POLICY_ID"
+	cmd.Short = `Update cluster policy permissions.`
+	cmd.Long = `Update cluster policy permissions.
+
+  Updates the permissions on a cluster policy. Cluster policies can inherit
+  permissions from their root object.
+
+  Arguments:
+    CLUSTER_POLICY_ID: The cluster policy for which to get or manage permissions.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, accessmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updatePermissionsJson, &updatePermissionsReq, &climodMapping, "accessmanagement/v1.UpdateObjectPermissionsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if len(args) == 0 {
+			promptClient, err := sdkgo.NewClient(ctx, w.Config, clusterpolicies.NewClient)
+			if err != nil {
+				return err
+			}
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No CLUSTER_POLICY_ID argument specified. Loading names for Cluster Policies drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*clusterpolicies.Policy, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				response, err := promptClient.ListPolicies(ctx, clusterpolicies.ListPoliciesRequest{})
+				return sdkgo.Page(response, err, func(r *clusterpolicies.ListPoliciesResponse) []clusterpolicies.Policy { return r.Policies })
+			}
+			name := func(item *clusterpolicies.Policy) *string { return item.Name }
+			id := func(item *clusterpolicies.Policy) *string { return item.PolicyId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Cluster Policies drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The cluster policy for which to get or manage permissions")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the cluster policy for which to get or manage permissions")
+		}
+		updatePermissionsReq.RequestObjectId = &args[0]
+
+		// sdk-go's generic permissions method takes the object type that this path fixes.
+		updatePermissionsReq.RequestObjectType = new("cluster-policies")
+
+		response, err := c.UpdateObjectPermissions(ctx, updatePermissionsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updatePermissionsModularOverrides {
 		fn(cmd, &updatePermissionsReq)
 	}
 

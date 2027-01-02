@@ -1,0 +1,12 @@
+ID=$($CLI cluster-policies create --name two-principals --definition '{}' | jq -r .policy_id)
+
+# KD-37: an access control entry of --json that sets two principals.
+title "set-permissions with an entry for a user and a group"
+trace_fails_on_modular $CLI cluster-policies set-permissions $ID --json '{"access_control_list": [{"user_name": "someone@example.test", "group_name": "users", "permission_level": "CAN_USE"}]}' &> out.set-permissions.$DATABRICKS_CLI_GO_SDK.txt
+
+# The test server stores the entry as the legacy SDK sends it, with both principals.
+DATABRICKS_CLI_GO_SDK=legacy $CLI cluster-policies set-permissions $ID --json '{"access_control_list": [{"user_name": "someone@example.test", "group_name": "users", "permission_level": "CAN_USE"}]}' > LOG.set-permissions
+
+# KD-37: an access control entry of a response that sets two principals.
+title "get-permissions"
+trace_fails_on_modular $CLI cluster-policies get-permissions $ID &> out.get-permissions.$DATABRICKS_CLI_GO_SDK.txt
