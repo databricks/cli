@@ -467,23 +467,11 @@ EnvMatrixExclude.wait_plans_create_vector_search_indexes = [
   "SUBTEST=vector_search_indexes.*/vector-search-endpoints/before",
 ]
 
-# CLI gap. A request after the create (an update, a publish, a library install, a subscription)
-# applied or failed, but the plan skips the resource, so the next deploy never sends it again.
-EnvMatrixExclude.follow_up_lost_catalogs = [
-  "INPUT_CONFIG=catalog_optional_fields.yml.tmpl",
-  "SUBTEST=catalogs.*/unity-catalog-catalogs-patch/after",
-]
+# CLI gap. A library install after the create applied or failed, but the plan skips the cluster,
+# so the next deploy never sends it again.
 EnvMatrixExclude.follow_up_lost_clusters = [
   "INPUT_CONFIG=cluster_libraries.yml.tmpl",
   "SUBTEST=clusters.*/libraries-install/after",
-]
-EnvMatrixExclude.follow_up_lost_dashboards = [
-  "INPUT_CONFIG=dashboard.yml.tmpl",
-  "SUBTEST=dashboards.*/lakeview-dashboards-published/after",
-]
-EnvMatrixExclude.follow_up_lost_zero_ops_agents = [
-  "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
-  "SUBTEST=zero_ops_agents.*/zero-ops-agents-notificationSubscription/after",
 ]
 
 # Not a CLI gap. The create applied and the state records it. The request that failed is the read
