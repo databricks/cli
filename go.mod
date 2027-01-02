@@ -74,7 +74,7 @@ require (
 	github.com/spf13/pflag v1.1.0 // BSD-3-Clause
 	github.com/stretchr/testify v1.12.1 // MIT
 	github.com/tailscale/hujson v0.0.0-20250605163823-992244df8c5a // BSD-3-Clause
-	github.com/zalando/go-keyring v0.2.8 // MIT
+	github.com/zalando/go-keyring v0.2.9 // MIT
 	go.yaml.in/yaml/v4 v4.0.0 // MIT AND Apache-2.0
 	golang.org/x/crypto v0.62.0 // BSD-3-Clause
 	golang.org/x/image v0.49.0 // BSD-3-Clause
