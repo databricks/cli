@@ -1,4 +1,2 @@
-Badness = "A saved plan that recreates a Genie agent is applied after its definition was edited remotely: the delete sends no etag, so the edited agent is moved to trash without --force. An update from the same plan fails with ABORTED."
-
 RecordRequests = false
 Ignore = ["databricks.yml", ".databricks", "remote.json", "plan.json"]

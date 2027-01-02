@@ -60,7 +60,7 @@ Recreated dashboards.my_dashboard
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
-=== A saved plan that recreates a dashboard edited after planning trashes the edit without --force
+=== A saved plan that recreates a dashboard edited after planning fails, even with --force
 
 >>> update_file.py databricks.yml folder-two folder-three
 
@@ -74,14 +74,35 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
   ]
 }
 
->>> [CLI] bundle deploy --plan plan.json --auto-approve
+>>> musterr [CLI] bundle deploy --plan plan.json --auto-approve --force
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-remote-edit-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following dashboards.
+This will result in changed IDs and permanent URLs of the dashboards that will be recreated:
+  recreate resources.dashboards.my_dashboard
+Error: cannot recreate resources.dashboards.my_dashboard: id=[SECOND_DASHBOARD_ID] was modified remotely after it was planned; inspect the remote resource and run 'bundle plan' to create a fresh plan before deploying again
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> [CLI] lakeview get "[SECOND_DASHBOARD_ID]" | dashboard_fields
+{
+  "lifecycle_state": "ACTIVE",
+  "pages": [
+    "Edited in the UI"
+  ]
+}
+
+=== A fresh forced deployment recreates it
+
+>>> [CLI] bundle deploy --force --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-remote-edit-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following dashboards.
 This will result in changed IDs and permanent URLs of the dashboards that will be recreated:
   recreate resources.dashboards.my_dashboard
 Recreated dashboards.my_dashboard
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 >>> [CLI] lakeview get "[SECOND_DASHBOARD_ID]" | jq '{lifecycle_state}'
