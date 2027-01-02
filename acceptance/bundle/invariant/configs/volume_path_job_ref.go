@@ -37,13 +37,14 @@ func volumePathJobRefCleanup(v invariant.Variant) {
 	// may already be done, which cancels it.
 	ctx, deadline := retry.StartDeadline(context.WithoutCancel(v.Context()), schemaGoneTimeout)
 	for {
-		_, _, _ = v.RunCLI("schemas", "delete", "main."+name, "--force")
+		// The last delete's output says why a schema that stays was kept.
+		_, deleteStderr, _ := v.RunCLI("schemas", "delete", "main."+name, "--force")
 		err := schemaListedWithout(v, name)
 		if err == nil {
 			return
 		}
 		if deadline.Passed() {
-			v.T().Errorf("schema main.%s may still be there after %s: %s", name, schemaGoneTimeout, err)
+			v.T().Errorf("schema main.%s may still be there after %s: %s\nlast delete:\n%s", name, schemaGoneTimeout, err, deleteStderr)
 			return
 		}
 		_ = retry.Sleep(ctx, 10*time.Second)
